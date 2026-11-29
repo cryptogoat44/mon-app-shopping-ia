@@ -54,3 +54,29 @@ describe("interrupteur de la grande image des résultats", () => {
     expect(await readResultsSwitch(undefined, "true")).toEqual({ results: false, upgrade: true });
   });
 });
+
+// MERCHANT_GALLERY_ENABLED (retours du build 4 : la galerie de photos d'une
+// pièce) : interrupteur à part, ÉTEINT par défaut, même règle, indépendant
+// des deux précédents.
+async function readGallerySwitch(value: string | undefined, results?: string): Promise<{ gallery: boolean; results: boolean }> {
+  vi.resetModules();
+  if (value === undefined) vi.stubEnv("MERCHANT_GALLERY_ENABLED", undefined as unknown as string);
+  else vi.stubEnv("MERCHANT_GALLERY_ENABLED", value);
+  vi.stubEnv("MERCHANT_IMAGE_RESULTS_ENABLED", results ?? (undefined as unknown as string));
+  const { merchantGalleryEnabled, merchantImageResultsEnabled } = await import("../src/lib/merchantImage.js");
+  return { gallery: merchantGalleryEnabled(), results: merchantImageResultsEnabled() };
+}
+
+describe("interrupteur de la galerie d'une pièce", () => {
+  it("permis : la valeur exacte « true », sans allumer celui des résultats", async () => {
+    expect(await readGallerySwitch("true")).toEqual({ gallery: true, results: false });
+  });
+
+  it.each(["1", "TRUE", "True", "true ", "yes", "false", ""])("refusé : « %s » le laisse éteint", async (value) => {
+    expect((await readGallerySwitch(value)).gallery).toBe(false);
+  });
+
+  it("refusé : absent, il reste éteint même quand celui des résultats est allumé", async () => {
+    expect(await readGallerySwitch(undefined, "true")).toEqual({ gallery: false, results: true });
+  });
+});
