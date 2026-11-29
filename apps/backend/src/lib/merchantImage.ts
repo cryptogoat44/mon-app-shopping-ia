@@ -453,9 +453,32 @@ export function isMerchantPage(url: string | null): url is string {
   return !isGoogleLink(url);
 }
 
+// Une seule lecture à la fois pour une même page, partagée entre la grande
+// image (file et pool des résultats) et la galerie (lib/merchantGallery.ts) :
+// une page déjà en cours de lecture n'est jamais demandée une seconde fois
+// à la boutique ; celui qui arrive attend la même lecture.
+const pageReads = new Map<string, Promise<{ html: string; url: string }>>();
+
+/** La lecture de cette page déjà en cours, ou null. */
+export function merchantPageReadInProgress(pageUrl: string): Promise<{ html: string; url: string }> | null {
+  return pageReads.get(pageUrl) ?? null;
+}
+
+/** fetchMerchantPage, ou la même lecture déjà en cours pour cette page (même
+ * résultat, même erreur ; rien n'est gardé une fois la lecture finie). */
+export function readMerchantPage(pageUrl: string, resolver?: Resolver): Promise<{ html: string; url: string }> {
+  const current = pageReads.get(pageUrl);
+  if (current) return current;
+  const read = fetchMerchantPage(pageUrl, resolver).finally(() => {
+    if (pageReads.get(pageUrl) === read) pageReads.delete(pageUrl);
+  });
+  pageReads.set(pageUrl, read);
+  return read;
+}
+
 /** Lit la page, trouve la grande image et la vérifie : son adresse, ou null. */
 export async function findMerchantImage(pageUrl: string, resolver?: Resolver): Promise<string | null> {
-  const page = await fetchMerchantPage(pageUrl, resolver);
+  const page = await readMerchantPage(pageUrl, resolver);
   // Galerie (retours du build 4) : la page déjà lue remplit aussi sa mémoire,
   // sans rien lire de plus ; seulement interrupteur allumé.
   if (merchantGalleryEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page));

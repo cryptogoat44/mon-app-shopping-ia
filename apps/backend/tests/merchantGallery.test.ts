@@ -343,6 +343,65 @@ describe("GET /api/product-matches/:id/photos", () => {
     await app.close();
   });
 
+  describe("une page déjà en cours de lecture pour la grande image n'est pas lue deux fois (décision 7)", () => {
+    const poolLog = { info: vi.fn(), warn: vi.fn() } as unknown as FastifyBaseLogger;
+    let portrait: Buffer;
+    beforeAll(async () => {
+      portrait = await sharp({ create: { width: 800, height: 1000, channels: 3, background: "#203040" } }).jpeg().toBuffer();
+    });
+    const pageRequests = () => httpsRequest.mock.calls.filter((call) => String(call[0]) === PAGE).length;
+    async function release() {
+      for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
+      const sends = held!;
+      held = null;
+      sends.forEach((send) => send());
+    }
+
+    it("permis : la galerie demandée pendant la lecture du pool attend cette lecture : une seule requête à la boutique, sans place du plafond", async () => {
+      switches.gallery = true;
+      switches.results = true;
+      answer = (url) =>
+        !url.includes("/media/")
+          ? { status: 200, headers: HTML, body: page(ld({ "@type": "Product", image: [photo(1), photo(2), photo(3)] })) }
+          : { status: 200, headers: { "content-type": "image/jpeg" }, body: portrait };
+      const db = seeded();
+      const app = await photoApp(db);
+      held = [];
+      const pool = upgradeResultMerchantImages({ supabaseAdmin: db.db } as unknown as FastifyInstance, poolLog, [{ id: MATCH, merchant_url: PAGE }]);
+      await vi.waitFor(() => expect(held!.length).toBe(1));
+      const gallery = ask(app);
+      await release();
+      expect((await gallery).json()).toEqual({ photos: [photo(1), photo(2), photo(3)] });
+      await pool;
+      expect(pageRequests()).toBe(1);
+      // Aucune place du plafond prise : il en reste GALLERY_READS_PER_MINUTE.
+      let n = 0;
+      ownMatchMock.mockImplementation(async () => ({ id: MATCH, imageUrl: THUMB, merchantUrl: `https://www.boutique.example/q${n++}`, merchantName: null }));
+      for (let i = 0; i < GALLERY_READS_PER_MINUTE; i++) expect((await ask(app)).json().photos.length).toBeGreaterThan(0);
+      await app.close();
+    });
+
+    it("refusé : la lecture du pool lancée pendant celle de la galerie ne redemande pas la page à la boutique", async () => {
+      switches.gallery = true;
+      switches.results = true;
+      answer = (url) =>
+        url === PAGE
+          ? { status: 200, headers: HTML, body: page(`<meta property="og:image" content="${photo(1)}">`) }
+          : { status: 200, headers: { "content-type": "image/jpeg" }, body: portrait };
+      const db = seeded();
+      const app = await photoApp(db);
+      held = [];
+      const gallery = ask(app);
+      await vi.waitFor(() => expect(held!.length).toBe(1));
+      const pool = upgradeResultMerchantImages({ supabaseAdmin: db.db } as unknown as FastifyInstance, poolLog, [{ id: MATCH, merchant_url: PAGE }]);
+      await release();
+      expect((await gallery).json()).toEqual({ photos: [photo(1)] });
+      expect(await pool).toMatchObject({ written: 1 });
+      expect(pageRequests()).toBe(1);
+      await app.close();
+    });
+  });
+
   it("refusé : plafond de la minute atteint → { photos: [] }, aucune lecture ; permis : sous le plafond, lue", async () => {
     switches.gallery = true;
     const db = seeded();

@@ -25,13 +25,23 @@
 // ET en taille, effacée au redémarrage, sans lien avec le compte), 30 pages
 // lues par minute pour tout le serveur (à part du pool des résultats), une
 // seule lecture à la fois pour une même page (les autres demandes attendent
-// la même), 60 demandes par heure et par membre (lib/rateLimits.ts). Toute
+// la même, y compris celle déjà lancée pour la grande image d'un résultat :
+// readMerchantPage), 60 demandes par heure et par membre (lib/rateLimits.ts). Toute
 // difficulté : « aucune photo », jamais une erreur visible. Journal : des
 // nombres seulement, jamais une adresse, un identifiant ni un nom de boutique.
 import type { FastifyBaseLogger } from "fastify";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
 import { z } from "zod";
-import { type GalleryPage, fetchMerchantPage, galleryOfPage, isMerchantPage, merchantGalleryEnabled, rememberGallery, rememberedGallery } from "./merchantImage.js";
+import {
+  type GalleryPage,
+  galleryOfPage,
+  isMerchantPage,
+  merchantGalleryEnabled,
+  merchantPageReadInProgress,
+  readMerchantPage,
+  rememberGallery,
+  rememberedGallery,
+} from "./merchantImage.js";
 import type { Resolver } from "./publicImage.js";
 import { singleFlight } from "./singleFlight.js";
 
@@ -158,13 +168,17 @@ export async function galleryOfMerchantPage(pageUrl: string, log: FastifyBaseLog
       // Une autre demande vient peut-être de la remplir.
       const again = rememberedGallery(pageUrl);
       if (again) return again;
-      if (!takeGalleryRead(Date.now())) {
+      // La même page en cours de lecture pour sa grande image (pool des
+      // résultats, file) : on attend cette lecture, sans en demander une
+      // seconde à la boutique ni prendre une place du plafond.
+      const inProgress = merchantPageReadInProgress(pageUrl);
+      if (!inProgress && !takeGalleryRead(Date.now())) {
         log.info("Galerie d'une pièce : plafond de la minute atteint");
         return null;
       }
       let page: GalleryPage;
       try {
-        page = galleryOfPage(pageUrl, await fetchMerchantPage(pageUrl, resolver));
+        page = galleryOfPage(pageUrl, await (inProgress ?? readMerchantPage(pageUrl, resolver)));
       } catch {
         page = { photos: [], pageHosts: [] };
       }
