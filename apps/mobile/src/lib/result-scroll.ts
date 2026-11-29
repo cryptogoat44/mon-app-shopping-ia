@@ -57,10 +57,15 @@ export const RESULT_ROWS = { top: 0, wordsLine: 1, sortChips: 2, infoLine: 3 } a
 
 /** Trié par prix, sur iPhone, la ligne regardée reste à sa place quand une
  * boutique arrive au-dessus (maintainVisibleContentPosition). Le repère est
- * cherché à partir de la ligne grise : jamais la rangée collée, déplacée par
- * une translation (iOS ne donne pas de cadre fiable pour une vue translatée),
- * qui ne bouge pas quand une boutique s'insère. */
-export const PRICE_SORT_ANCHOR_FROM = RESULT_ROWS.infoLine;
+ * cherché dès le haut de la liste (0), comme au build 3 : en haut de page,
+ * c'est le repère du haut (spot/result.tsx, « verdict-place »), qui ne bouge
+ * pas quand la phrase du verdict grandit vers le bas, visible. Ce nombre
+ * compte les vues NATIVES, rangées par zIndex (React Native 0.86, Fabric
+ * seulement) : la rangée collée (zIndex 10) passe après toutes les lignes ;
+ * elle n'est donc jamais choisie tant qu'une ligne est visible. Partir de la
+ * ligne grise (3) sauterait le repère du haut et la ligne grise : le verdict
+ * finirait à moitié caché sous la rangée collée. */
+export const PRICE_SORT_ANCHOR_FROM = RESULT_ROWS.top;
 
 /** Où amener la page pour poser une section juste sous la rangée collée
  * (et non dessous) ; jamais au-dessus du haut de la page. */

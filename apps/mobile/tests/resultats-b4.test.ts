@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { Children, createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -110,12 +111,18 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
   });
 });
 
-describe("tri par prix : la ligne regardée reste à sa place, la rangée collée n'est jamais le repère", () => {
-  it("refusé : minIndexForVisible 0 (il inclut la rangée collée) ; permis : à partir de la ligne grise", () => {
-    expect(screen).not.toContain("minIndexForVisible: 0");
+describe("tri par prix : la ligne regardée reste à sa place, repère cherché dès le haut de la liste", () => {
+  it("refusé : partir de la ligne grise ou plus bas (le verdict glisserait sous la rangée collée) ; permis : 0, « verdict-place »", () => {
+    expect(PRICE_SORT_ANCHOR_FROM).not.toBe(RESULT_ROWS.infoLine);
+    expect(PRICE_SORT_ANCHOR_FROM).toBeLessThan(RESULT_ROWS.wordsLine);
+    expect(PRICE_SORT_ANCHOR_FROM).toBe(RESULT_ROWS.top);
+    expect(PRICE_SORT_ANCHOR_FROM).toBe(0);
     expect(screen).toContain('maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: PRICE_SORT_ANCHOR_FROM } : undefined}');
-    expect(PRICE_SORT_ANCHOR_FROM).toBe(RESULT_ROWS.infoLine);
-    expect(PRICE_SORT_ANCHOR_FROM).toBeGreaterThan(RESULT_ROWS.sortChips);
+  });
+
+  it("la rangée collée garde son zIndex 10 chez React Native : rangée après les lignes, jamais le repère tant qu'une ligne est visible", () => {
+    const sticky = readFileSync(createRequire(join(__dirname, "..", "package.json")).resolve("react-native/Libraries/Components/ScrollView/ScrollViewStickyHeader.js"), "utf8");
+    expect(sticky).toMatch(/zIndex: 10/);
   });
 });
 

@@ -930,8 +930,8 @@ export default function ResultScreen() {
         onLayout={heroReveal.onViewportLayout}
         // Trié par prix : la ligne regardée reste à sa place quand une boutique arrive au-dessus
         // (iPhone ; le navigateur le fait de lui-même). « Pertinence » : inchangé.
-        // Retours du build 4 : le repère est cherché à partir de la ligne grise, jamais dans la rangée collée (translatée,
-        // son cadre n'est pas fiable sur iOS ; lib/result-scroll.ts, PRICE_SORT_ANCHOR_FROM).
+        // Le repère est cherché dès le haut (0, « verdict-place ») : la rangée collée (zIndex 10) est rangée après
+        // toutes les lignes parmi les vues natives, jamais choisie tant qu'une ligne est visible (lib/result-scroll.ts).
         maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: PRICE_SORT_ANCHOR_FROM } : undefined}
         // Retours du build 4 : la rangée « Pertinence / Avec prix / En stock » reste collée en haut quand on descend.
         // Les quatre premiers enfants sont toujours rendus, dans cet ordre (lib/result-scroll.ts, RESULT_ROWS).
