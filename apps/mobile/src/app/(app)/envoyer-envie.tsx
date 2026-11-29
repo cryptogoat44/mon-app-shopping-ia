@@ -101,7 +101,6 @@ export default function SendPieceScreen() {
             onChangeText={handleSearch}
             autoCapitalize="none"
             autoCorrect={false}
-            autoFocus
             accessibilityLabel={t.sendPiece.searchLabel}
           />
         </View>

@@ -246,6 +246,8 @@ export const fr = {
     usualVideo: "Cela prend en général 15 à 30 secondes.",
     // Lot « fidélité aux maquettes » : le bouton de l'écran « Entourez la pièce », pour une photo (la vidéo garde « Lancer »).
     searchPiece: "Chercher cette pièce",
+    // Retours du build 4 (29 novembre 2026) : zone manifestement large (deux pièces peut-être) — un conseil sous l'image, jamais un blocage.
+    wideZoneHint: "Zone large : entourez seulement la pièce, le résultat sera plus juste.",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -599,7 +601,7 @@ export const fr = {
   },
   result: {
     title: "Résultats",
-    reframe: "Recadrer",
+    reframe: "Entourer une autre pièce",
     count: (n: number, query: string | null | undefined) =>
       `${n} proposition${n > 1 ? "s" : ""}${query ? ` pour « ${query} »` : ""}`,
     sortedByWords: "Triées selon vos mots",

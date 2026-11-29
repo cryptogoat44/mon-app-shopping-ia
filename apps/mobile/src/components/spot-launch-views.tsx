@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
 import { Image } from "expo-image";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -9,9 +9,10 @@ import { ErrorMessage } from "@/components/error-message";
 import { VideoIcon } from "@/components/icons";
 import { LinkNotice } from "@/components/link-notice";
 import { PieceTracer } from "@/components/piece-tracer";
-import type { Size } from "@/lib/crop-geometry";
+import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
 import { placeholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
+import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
 import type { FramePreview } from "@/lib/video-timeline";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -69,13 +70,16 @@ export function LaunchPreview({ source, failed, duration, height }: { source: Fr
  * entière, 30 sur le vêtement seul — mesuré pendant une panne de SerpApi :
  * plausible, non confirmé. La pièce s'entoure au doigt (lot entourer la
  * pièce) ; « Utiliser toute l'image » sert à qui ne peut pas tracer
- * (VoiceOver, motricité) ou le préfère. */
+ * (VoiceOver, motricité) ou le préfère. Retours du build 4 : sous l'image,
+ * le conseil « Zone large » quand la zone tracée est manifestement large
+ * (zoneLooksWide) — jamais un blocage, annoncé une fois à VoiceOver. */
 export function PhotoFrame({
   uri,
   zone,
   onChange,
   onDragChange,
   onImageSize,
+  onHintMeasure,
   height,
   caption = t.targeting.caption,
 }: {
@@ -84,6 +88,8 @@ export function PhotoFrame({
   onChange: (zone: PieceZone) => void;
   onDragChange: (dragging: boolean) => void;
   onImageSize?: (size: Size) => void;
+  /** Hauteur mesurée du conseil « Zone large » (0 sans conseil) : l'écran règle la taille de la photo. */
+  onHintMeasure?: (height: number) => void;
   height: number;
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
@@ -97,11 +103,34 @@ export function PhotoFrame({
       <View style={styles.cropArea}>
         <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={onImageSize} height={height} />
       </View>
+      <WideZoneHint wide={zoneLooksWide(zone)} onMeasure={onHintMeasure} />
       {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
       <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
         <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>
       </Pressable>
     </>
+  );
+}
+
+/** « Zone large : entourez seulement la pièce… » : toujours en place (vide
+ * sans conseil, 0 de haut) pour que la région polie existe avant le texte
+ * (site, Android) ; sur iPhone, annoncé une seule fois, sans prendre le
+ * focus. */
+function WideZoneHint({ wide, onMeasure }: { wide: boolean; onMeasure?: (height: number) => void }) {
+  const announced = useRef(false);
+  useEffect(() => {
+    if (!wide || announced.current) return;
+    announced.current = true;
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.wideZoneHint);
+  }, [wide]);
+  return (
+    <View accessibilityLiveRegion="polite" onLayout={(event) => onMeasure?.(event.nativeEvent.layout.height)}>
+      {wide ? (
+        <Text style={styles.wideHint} testID="spot-wide-zone-hint">
+          {t.launch.wideZoneHint}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -173,8 +202,6 @@ export interface AskProps {
   linkWords?: boolean;
   /** Photo : la pièce pas encore entourée (rien de tracé, ou toute l'image), avec ou sans mots : conseil de l'entourer seule. */
   frameHint: boolean;
-  /** Vidéo : champ prêt à la saisie dès l'ouverture. */
-  autoFocus: boolean;
   query: string;
   onQuery: (value: string) => void;
   onLaunch: () => void;
@@ -195,8 +222,9 @@ export interface AskProps {
   onMeasure?: (part: "context" | "note", height: number) => void;
 }
 
-/** La question (vidéo analysée par l'IA, prête à la saisie dès l'ouverture),
- * ou les mots facultatifs d'une photo, puis « Lancer ». */
+/** La question (vidéo analysée par l'IA ; plus de clavier ouvert d'office,
+ * retours du build 4 : la personne touche le champ si elle veut écrire), ou
+ * — si SPOT_WORDS_FIELD — les mots facultatifs d'une photo, puis « Lancer ». */
 export function AskView(p: AskProps) {
   return (
     <>
@@ -205,26 +233,32 @@ export function AskView(p: AskProps) {
           {/* Lot « fidélité aux maquettes » (maquette « Écrin » 3) : la pastille de la vidéo, un seul champ, puis la note des mots —
               ce qu'ils deviennent est lu (et entendu avec VoiceOver) avant « Chercher cette pièce ». */}
           {p.context ? <View onLayout={(event) => p.onMeasure?.("context", event.nativeEvent.layout.height)}>{p.context}</View> : null}
-          <QueryInput
-            value={p.query}
-            onChangeText={p.onQuery}
-            onSubmit={() => p.canLaunch && p.onLaunch()}
-            testID="spot-photo-words"
-            placeholder={`${t.launch.photoLabel} · ${t.launch.photoPlaceholder}`}
-            shortPlaceholder={t.launch.photoLabel}
-            label={t.launch.photoLabel}
-            boxed
-          />
-          <Text style={styles.photoNote} onLayout={(event) => p.onMeasure?.("note", event.nativeEvent.layout.height)}>
-            {p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}
-          </Text>
+          {/* Retours du build 4 (« une seule voie ») : on entoure, puis « Chercher cette pièce » — le champ et sa note
+              ne sont affichés que si SPOT_WORDS_FIELD (l'écran du build 4, à l'identique). */}
+          {SPOT_WORDS_FIELD ? (
+            <>
+              <QueryInput
+                value={p.query}
+                onChangeText={p.onQuery}
+                onSubmit={() => p.canLaunch && p.onLaunch()}
+                testID="spot-photo-words"
+                placeholder={`${t.launch.photoLabel} · ${t.launch.photoPlaceholder}`}
+                shortPlaceholder={t.launch.photoLabel}
+                label={t.launch.photoLabel}
+                boxed
+              />
+              <Text style={styles.photoNote} onLayout={(event) => p.onMeasure?.("note", event.nativeEvent.layout.height)}>
+                {p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}
+              </Text>
+            </>
+          ) : null}
         </>
       ) : p.withQuery ? (
         <>
           <Text style={styles.title} accessibilityRole="header">
             {t.launch.title}
           </Text>
-          <QueryInput value={p.query} onChangeText={p.onQuery} onSubmit={() => p.canLaunch && p.onLaunch()} autoFocus={p.autoFocus} testID="spot-query" />
+          <QueryInput value={p.query} onChangeText={p.onQuery} onSubmit={() => p.canLaunch && p.onLaunch()} testID="spot-query" />
           <Text style={styles.note}>{t.launch.wordsHelpAi}</Text>
           {p.linkInQuery ? <LinkNotice style={styles.notice} onAddVideo={p.onAddVideo} busy={p.addingVideo} /> : null}
         </>
@@ -372,6 +406,8 @@ const styles = themedStyles(() => ({
   inputBoxedFocused: { borderWidth: 1, borderColor: color.vert },
   photoNote: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
   frameHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: 12 },
+  // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
+  wideHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, textAlign: "center" },
   primaryPhoto: { marginTop: 12 },
   notice: { marginTop: space.md },
   link: { minHeight: 44, justifyContent: "center", marginTop: space.sm },

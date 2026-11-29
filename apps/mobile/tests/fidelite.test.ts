@@ -586,8 +586,11 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
 
   it("la photo grandit avec l'écran (zones sûres comprises), entre 220 et 480 ; ce qui part au serveur ne change pas", () => {
     expect(launch).toContain("const insets = useSafeAreaInsets();");
-    expect(launch).toContain("clamp(windowHeight - insets.top - insets.bottom - PHOTO_FIXED_HEIGHT - contextHeight, 220, 480)");
+    // Retours du build 4 : sans le champ des mots (SPOT_WORDS_FIELD faux), l'écart 8 et le champ 44 sont rendus à la photo.
+    expect(launch).toContain("clamp(windowHeight - insets.top - insets.bottom - photoFixedHeight - contextHeight, 220, 480)");
     expect(launch).toContain("const PHOTO_FIXED_HEIGHT = 283;");
+    expect(launch).toContain("const photoFixedHeight = SPOT_WORDS_FIELD ? PHOTO_FIXED_HEIGHT : PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT;");
+    expect(launch).toContain("const WORDS_FIELD_HEIGHT = 52;");
     // Aucune occurrence nouvelle du calcul de la zone (piece-tracer.tsx, lot E, n'est pas touché).
     expect(launch.match(/zoneFromCrop/g)).toHaveLength(2);
     expect(launch).not.toContain("zoneFromTrace");

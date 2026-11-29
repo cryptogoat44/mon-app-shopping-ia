@@ -235,6 +235,8 @@ export const en: Catalog = {
     usualVideo: "This usually takes 15 to 30 seconds.",
     // "Matching the mockups" batch: the "Circle the piece" button, for a photo (a video keeps "Search").
     searchPiece: "Search for this piece",
+    // Build 4 feedback (29 November 2026): a clearly wide area (maybe two pieces) — a tip under the image, never a block.
+    wideZoneHint: "Wide area: circle only the piece for a more accurate result.",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {
@@ -558,7 +560,7 @@ export const en: Catalog = {
   },
   result: {
     title: "Results",
-    reframe: "Reframe",
+    reframe: "Circle another piece",
     count: (n: number, query: string | null | undefined) =>
       `${n} suggestion${n === 1 ? "" : "s"}${query ? ` for “${query}”` : ""}`,
     sortedByWords: "Sorted by your words",

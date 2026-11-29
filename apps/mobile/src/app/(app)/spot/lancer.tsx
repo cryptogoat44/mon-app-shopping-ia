@@ -12,6 +12,7 @@ import { WHOLE_IMAGE_ZONE, zoneFromCrop, zoneReady, type PieceZone } from "@/lib
 import { draftImageUri, getDraft, leaveLaunchScreen, updateDraft, type SpotDraft } from "@/lib/spot-draft";
 import { getSpotVideo, holdSpotVideo, importSpotVideo, letGoSpotVideo, videoImportMessage } from "@/lib/spot-video";
 import { blocksLaunch } from "@/lib/search-limits";
+import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
 import { useSearchLimits } from "@/lib/use-search-limits";
 import { useSpotLaunch, type LaunchPhase } from "@/lib/use-spot-launch";
 import { clampTime, formatClock, type FramePreview, type OpenedVideo } from "@/lib/video-timeline";
@@ -51,8 +52,12 @@ const isWholeImage = (crop: CropRect) => crop.x === 0 && crop.y === 0 && crop.wi
 /** Mots de départ : ceux de l'adresse (mots tapés sur l'accueil), sinon,
  * pour une photo, ceux du brouillon — la description d'un lien vidéo
  * analysé (video-link-run.ts), gardée hors de l'adresse. Sans eux, le
- * lancement automatique les effacerait du brouillon (launchPhoto). */
+ * lancement automatique les effacerait du brouillon (launchPhoto).
+ * Retours du build 4 : photo sans champ des mots (SPOT_WORDS_FIELD faux),
+ * aucun mot — ni de l'adresse ni du brouillon — puisque la personne ne les
+ * voit pas : rien ne part avec la recherche. */
 function initialQuery(param: string | string[] | undefined, media: Media): string {
+  if (media.source === "photo" && !SPOT_WORDS_FIELD) return "";
   if (typeof param === "string") return param;
   return media.source === "photo" ? (media.draft?.words ?? "") : "";
 }
@@ -85,8 +90,11 @@ function useLaunchPreview({ video, draft }: Media) {
 /** Hauteur fixe de l'écran « Entourez la pièce » autour de la photo (lot « fidélité aux maquettes ») :
  * barre 44 + titre 34 + écart 2 + consigne 18 + écart 12 (la photo) + écart 4 et « Utiliser toute l'image » 44
  * + écart 8 et champ 44 + écart 12 et bouton 52 + 9 de réserve = 283. S'y ajoutent, mesurées, la pastille de la
- * vidéo associée et la note des mots (toujours au-dessus du bouton). */
+ * vidéo associée et la note des mots (toujours au-dessus du bouton), et le conseil « Zone large » sous la photo. */
 const PHOTO_FIXED_HEIGHT = 283;
+/** Retours du build 4 : sans le champ des mots (SPOT_WORDS_FIELD faux), l'écart 8 et le champ 44 ne sont pas là. */
+const WORDS_FIELD_HEIGHT = 52;
+const photoFixedHeight = SPOT_WORDS_FIELD ? PHOTO_FIXED_HEIGHT : PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -178,7 +186,6 @@ function useAsk(
     linkWords: photoWords && media.draft?.textSearchIfNoPrice === true,
     // Tant que la pièce n'est pas entourée, avec ou sans mots (lots « premier essai » et « entourer la pièce »).
     frameHint: photoWords && !isAdjustedCrop(zone?.crop ?? null),
-    autoFocus: isVideo,
     query,
     onQuery: (value) => {
       setQuery(value);
@@ -200,19 +207,21 @@ function useAsk(
 }
 
 // Parcours unique du Spotter (lot 4 ter) : après le choix d'une vidéo ou
-// d'une photo, un seul écran — l'aperçu, « Que cherchez-vous ? » prêt à la
-// saisie, « Lancer ». Tout le reste s'enchaîne seul jusqu'aux résultats.
+// d'une photo, un seul écran — l'aperçu, « Que cherchez-vous ? » (clavier
+// ouvert seulement si la personne touche le champ, retours du build 4),
+// « Lancer ». Tout le reste s'enchaîne seul jusqu'aux résultats.
 export default function LaunchScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ source?: string; query?: string; auto?: string }>();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Photo : hauteurs mesurées de la pastille de la vidéo associée et de la note des mots, sous la photo.
-  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0 });
-  const contextHeight = contextHeights.context + contextHeights.note;
-  const measureAsk = useCallback((part: "context" | "note", height: number) => {
+  // Photo : hauteurs mesurées de la pastille de la vidéo associée, de la note des mots et du conseil « Zone large ».
+  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0 });
+  const contextHeight = contextHeights.context + contextHeights.note + contextHeights.hint;
+  const measureAsk = useCallback((part: "context" | "note" | "hint", height: number) => {
     setContextHeights((previous) => (Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }));
   }, []);
+  const measureHint = useCallback((height: number) => measureAsk("hint", height), [measureAsk]);
   const [media, setMedia] = useState(() => initialMedia(params.source));
   const [query, setQuery] = useState(() => initialQuery(params.query, media));
   // Photo : la zone entourée (rien tant que la pièce n'est pas entourée) ; le
@@ -311,7 +320,8 @@ export default function LaunchScreen() {
             onChange={changeZone}
             onDragChange={setDragging}
             // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.
-            height={clamp(windowHeight - insets.top - insets.bottom - PHOTO_FIXED_HEIGHT - contextHeight, 220, 480)}
+            height={clamp(windowHeight - insets.top - insets.bottom - photoFixedHeight - contextHeight, 220, 480)}
+            onHintMeasure={measureHint}
             caption={zoneFromAi ? t.targeting.aiCaption : t.targeting.caption}
           />
         ) : flow.phase.kind === "ask" ? (
