@@ -37,7 +37,7 @@ import { isBrandShop, withoutDubiousOffers, type TrustOffer } from "./shopTrust.
 import { verdictTier } from "./lightSort.js";
 import { AI_ERROR_KINDS, NO_QUERY_REASONS, totalSeconds, type AiErrorKind, type ComplementMeasure, type NoQueryReason } from "./searchMeasure.js";
 import { singleFlight } from "./singleFlight.js";
-import { sortByWords } from "./wordSort.js";
+import { sortByPiece } from "./wordSort.js";
 
 // ---- Contenus du cache (lus avec zod : un contenu illisible vaut « absent ») ----
 
@@ -426,6 +426,12 @@ export interface ComplementInput {
   deadline: Deadline;
   /** voieCAiEnabled() : interrupteur de l'IA allumé et clé présente. */
   aiEnabled: boolean;
+  /** Précision par écrit (lot 7A) : les mots du membre, déjà passés par
+   * sanitizeShoppingQuery (non vides), donnés par la route SEULEMENT quand
+   * WORDS_SHOP_SEARCH_ENABLED est allumé et qu'aucune proposition Lens ne
+   * nomme la pièce. Avec eux : aucune IA, aucun cache, la même recherche
+   * Google Shopping (même budget, même réservation) avec ces mots. */
+  words?: string;
 }
 
 /** Colonnes de product_searches que le complément connaît (la route y ajoute
@@ -702,6 +708,10 @@ export async function runComplement(ports: ComplementPorts, input: ComplementInp
     if (input.lens.length === 0) return finish(state, input, "no_query", [], true);
     if (!input.aiEnabled) return finish(state, input, "skipped", [], false);
 
+    // Précision par écrit (lot 7A) : la recherche part avec les mots du
+    // membre, à la place de la requête de l'IA — jamais en plus.
+    if (input.words) return await wordsShopping(ports, input, state, input.words);
+
     // b, c. La requête.
     const query = await queryStep(ports, input, state);
     if (query.kind === "stop") return finish(state, input, query.status, [], query.suggestText);
@@ -738,6 +748,31 @@ export async function runComplement(ports: ComplementPorts, input: ComplementInp
     ports.log.error({ step: "complement", errorName: errorName(error) }, "Complément de la voie C : exception inattendue, résultats Lens seuls");
     return finish(state, input, "error", [], false);
   }
+}
+
+/** Précision par écrit (lot 7A, WORDS_SHOP_SEARCH_ENABLED) : la recherche
+ * « autres boutiques » avec les mots du membre. Elle ne part qu'aux mêmes
+ * conditions que celle de l'IA (étape a passée : Lens a répondu, IA allumée)
+ * et la REMPLACE : aucune IA (ni son cache, ni sa limite), aucune lecture ni
+ * écriture du cache des boutiques (les mots n'y vont jamais), UN appel au
+ * plus avec le même budget de la photo et la même réservation
+ * (callShoppingOnce), mêmes filtres, tri par pièce, 20 au plus. Les mots ne
+ * reviennent ni dans la réponse (state.query reste null), ni dans la ligne
+ * « Mesure complément ». Rien de fiable à reproposer : « Que cherchez-vous ? »
+ * n'est pas reproposé (ce serait la même recherche payante). */
+async function wordsShopping(ports: ComplementPorts, input: ComplementInput, state: RunState, words: string): Promise<ComplementResult> {
+  const shopping = await callShoppingOnce(ports, input, state, words);
+  if (shopping.kind !== "answered") return finish(state, input, shopping.kind === "stop" ? shopping.status : null, [], false);
+  const fresh = withoutDubiousOffers(withoutKnownPages(shopping.filtered.matches, input.lens).matches, (match) => match, input.lens).kept;
+  const shown = keepShown(sortByPiece(fresh, words).matches, shopping.filtered);
+  Object.assign(state.measure, {
+    received: shown.measure.received,
+    kept: shown.measure.kept,
+    keptWithPrice: shown.measure.keptWithPrice,
+    googleLinks: shown.measure.googleLinks,
+  });
+  const result = finish(state, input, shown.matches.length > 0 ? "shown" : "empty", shown.matches, false);
+  return { ...result, reply: { ...result.reply, fromWords: true } };
 }
 
 /** Les lignes du complément n'ont pas pu être enregistrées : issue
@@ -834,7 +869,7 @@ export async function runTextComplement(ports: TextComplementPorts, input: TextC
     measure.shoppingMs = ports.now() - started;
     const filtered = filterShoppingItems(response, input.locale.country);
     const fresh = withoutDubiousOffers(withoutKnownPages(filtered.matches, input.existing).matches, (match) => match, input.existing).kept;
-    const shown = keepShown(sortByWords(fresh, input.words).matches, filtered);
+    const shown = keepShown(sortByPiece(fresh, input.words).matches, filtered);
     Object.assign(measure, {
       received: shown.measure.received,
       kept: shown.measure.kept,

@@ -59,6 +59,19 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - WORDS_SHOP_SEARCH_ENABLED (retours du build 4, lot 7A) : quand le
+  //   membre a précisé la pièce par écrit et qu'aucune proposition de la
+  //   recherche visuelle ne la nomme, la recherche « autres boutiques », qui
+  //   part de toute façon, part avec SES MOTS au lieu de la requête écrite
+  //   par l'IA (elle REMPLACE un appel, n'en ajoute jamais). ÉTEINT par
+  //   défaut : allumé, les mots partent vers Google Shopping (SerpApi) — la
+  //   note sous le champ et la politique de confidentialité doivent d'abord
+  //   être réécrites (lot « textes juridiques »). Lu seulement par
+  //   lib/aiSwitches.ts (wordsShopSearchEnabled).
+  WORDS_SHOP_SEARCH_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur

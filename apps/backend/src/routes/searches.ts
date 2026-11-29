@@ -68,8 +68,8 @@ import {
   type SearchReservation,
 } from "../lib/searchCapacity.js";
 import { breakerPause, observeBreakerAfter, SEARCH_PAUSED } from "../lib/searchBreaker.js";
-import { sortByWords } from "../lib/wordSort.js";
-import { assertNoUserImage, voieCAiEnabled } from "../lib/aiSwitches.js";
+import { sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
+import { assertNoUserImage, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
 import { photoCallsLeft, startDeadline, VOIE_C_BUDGET } from "../lib/deadline.js";
 import { lightSort } from "../lib/lightSort.js";
 import { brandShopColumnReady } from "../lib/brandShopColumn.js";
@@ -151,6 +151,35 @@ const runSearchSchema = z.object({
   // Absent (apps déjà installées) ou voie C coupée : rien ne change.
   complement: z.literal(COMPLEMENT_DEFERRED).optional(),
 });
+
+// Précision par écrit (lot 7A) : corps FACULTATIF de POST
+// /api/searches/:id/complement, envoyé par la nouvelle app seulement (les
+// apps installées n'envoient aucun corps : rien ne change pour elles). Les
+// mots ne servent que si WORDS_SHOP_SEARCH_ENABLED est allumé et qu'aucune
+// proposition Lens ne nomme la pièce ; jamais enregistrés ni journalisés.
+const complementBodySchema = z
+  .object({ words: z.string().max(SEARCH_QUERY_MAX_LENGTH).optional() })
+  .nullish();
+
+/** Précision par écrit (lot 7A) : champs facultatifs de la réponse du
+ * lancement, comme sortedByWords. wordsMatched : propositions « pleines » en
+ * tête (elles nomment la pièce et ses couleurs) ; wordsUnmatched : les mots
+ * nomment une pièce, et aucune proposition ne la nomme. Rien sans mot de pièce. */
+function wordsFields(byWords: Pick<PieceSortResult<unknown>, "fullCount" | "unmatched">): { wordsMatched?: number; wordsUnmatched?: true } {
+  if (byWords.fullCount > 0) return { wordsMatched: byWords.fullCount };
+  return byWords.unmatched ? { wordsUnmatched: true } : {};
+}
+
+/** Les mots à donner à la recherche « autres boutiques » (lot 7A) : seulement
+ * interrupteur allumé, des mots qui nomment une pièce, aucune proposition
+ * Lens qui la nomme, et une requête sûre non vide. Sinon : rien (la requête
+ * de l'IA, comme avant). */
+export function wordsForShops(words: string | null | undefined, lens: readonly { productName: string }[], enabled: boolean = wordsShopSearchEnabled()): string | undefined {
+  if (!enabled || !words) return undefined;
+  if (!sortByPiece(lens, words).unmatched) return undefined;
+  const query = sanitizeShoppingQuery(words);
+  return query === "" ? undefined : query;
+}
 
 // RGPD : l'image analysée (capture importée ou zone recadrée) n'est
 // stockée que le temps que SerpApi la lise, via une adresse temporaire
@@ -848,7 +877,8 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   }
 
   // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
-  const byWords = sortByWords(searched.matches, launch.input.query);
+  // Précision par écrit (lot 7A) : quand les mots nomment une pièce, seules les propositions qui la nomment remontent.
+  const byWords = sortByPiece(searched.matches, launch.input.query);
   const input: ComplementInput = {
     // Ordre de Google, avant le tri par les mots : ceux-ci ne partent nulle part.
     lens: searched.matches,
@@ -869,7 +899,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
     });
     if (!lens.lensFromCache) await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id);
     if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-    const sent = reply.send({ ...saved.search, sortedByWords: byWords.sorted, complement: saved.complement.reply });
+    const sent = reply.send({ ...saved.search, sortedByWords: byWords.sorted, ...wordsFields(byWords), complement: saved.complement.reply });
     observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
     return sent;
   }
@@ -892,7 +922,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   if (!lens.lensFromCache) await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id);
   // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
   if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-  const sent = reply.send({ ...saved.search, sortedByWords: byWords.sorted, complement: saved.complement.reply });
+  const sent = reply.send({ ...saved.search, sortedByWords: byWords.sorted, ...wordsFields(byWords), complement: saved.complement.reply });
   observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
   // Les boutiques : seulement celles enregistrées, et jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", saved.complement.matches, saved.lensSaved && !saved.complement.measure.shoppingFromCache);
@@ -1099,19 +1129,23 @@ async function runDeferredComplement(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  target: { row: SearchRow; matches: MatchRow[]; t0: number }
+  target: { row: SearchRow; matches: MatchRow[]; t0: number; words?: string }
 ): Promise<FastifyReply> {
   const { row, matches, t0 } = target;
   if (hasLensRanks(matches)) await forgetLensRanks(fastify, row.id);
   const lensFromCache = row.lens_from_cache === true;
+  const lens = lensInGoogleOrder(matches);
+  // Précision par écrit (lot 7A) : les mots du membre, seulement interrupteur allumé et aucune proposition qui nomme la pièce.
+  const words = wordsForShops(target.words, lens);
   const complement = await runComplement(complementPorts(fastify, request, { id: row.id, userId: row.user_id }), {
-    lens: lensInGoogleOrder(matches),
+    lens,
     lensFailed: false,
     lensCalled: !lensFromCache,
     shoppingCalls: row.shopping_calls ?? 0,
     locale: searchLocaleFor(request),
     deadline: startDeadline(t0, VOIE_C_BUDGET.totalMs),
     aiEnabled: voieCAiEnabled(),
+    ...(words ? { words } : {}),
   });
   if (complement.columns.complement_status === "ai_failed") noteFailure(request.log, "ia_voie_c");
   if (complement.columns.complement_status === "shopping_failed") noteFailure(request.log, "google_shopping");
@@ -1124,7 +1158,8 @@ async function runDeferredComplement(
   let savedCount = 0;
   if (offered.matches.length > 0) {
     const lastRank = matches.reduce((max, match) => Math.max(max, match.rank), 0);
-    const count = await saveComplementRows(fastify, row.id, offered.matches, "shopping", lastRank, matches.map(trustOfferOf));
+    // Trouvées avec les mots du membre (lot 7A) : origine « words », comme « Que cherchez-vous ? ».
+    const count = await saveComplementRows(fastify, row.id, offered.matches, offered.reply.fromWords ? "words" : "shopping", lastRank, matches.map(trustOfferOf));
     if (count === null) final = complementAfterSaveFailure(offered);
     else savedCount = count;
   }
@@ -1166,7 +1201,7 @@ async function serveDeferredComplement(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  target: { id: string; userId: string; t0: number }
+  target: { id: string; userId: string; t0: number; words?: string }
 ): Promise<FastifyReply | undefined> {
   // Deux tours au plus : un verrou perdu ne se perd qu'une fois (l'étape est alors « running » ou close).
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -1192,7 +1227,7 @@ async function serveDeferredComplement(
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue, réessayez." });
     }
     if (request.raw.socket?.destroyed) return undefined;
-    if (await claimDeferred(fastify, row)) return runDeferredComplement(fastify, request, reply, { row, matches, t0: target.t0 });
+    if (await claimDeferred(fastify, row)) return runDeferredComplement(fastify, request, reply, { row, matches, t0: target.t0, ...(target.words ? { words: target.words } : {}) });
   }
   if (request.raw.socket?.destroyed) return undefined;
   return sendSavedComplement(fastify, request, reply, target.id, target.userId);
@@ -1512,13 +1547,13 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       const call = await callLens(fastify, request, { id, userId, image: prepared.image });
       if (call.kind !== "searched") return sendWithoutCall(request, reply, call);
       // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
-      const byWords = sortByWords(call.outcome.matches, form.input.query);
+      const byWords = sortByPiece(call.outcome.matches, form.input.query);
       const outcome = { ...call.outcome, matches: byWords.matches };
       const { search: result, saved } = await saveOutcome(fastify, request, id, outcome, cropAreaPct(form.input.crop));
       await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id);
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);
-      const sent = reply.send({ ...result, sortedByWords: byWords.sorted });
+      const sent = reply.send({ ...result, sortedByWords: byWords.sorted, ...wordsFields(byWords) });
       // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
       observeFresh(fastify, request, "lens", call.outcome.matches, saved);
       return sent;
@@ -1663,7 +1698,11 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       if (!(await voieCActive(fastify)) || !(await deferredComplementReady(fastify))) return sendComplementRefusal(reply, "unavailable");
       const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
       if (!params) return;
-      return serveDeferredComplement(fastify, request, reply, { id: params.id, userId: request.user!.id, t0 });
+      // Précision par écrit (lot 7A) : corps facultatif ; trop long ou d'une autre forme : 400.
+      const parsedBody = complementBodySchema.safeParse(request.body);
+      if (!parsedBody.success) return reply.code(400).send({ error: "invalid_request", message: "Requête invalide." });
+      const words = parsedBody.data?.words?.trim();
+      return serveDeferredComplement(fastify, request, reply, { id: params.id, userId: request.user!.id, t0, ...(words ? { words } : {}) });
     }
   );
 

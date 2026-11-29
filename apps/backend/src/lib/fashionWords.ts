@@ -130,3 +130,74 @@ export function translationsOf(word: string): Set<string> {
 export function isTranslationForm(nameWord: string, translation: string): boolean {
   return nameWord === translation || nameWord === `${translation}s` || nameWord === `${translation}es` || nameWord === `${translation}x`;
 }
+
+// ---- Précision par écrit (retours du build 4, lot 7A, 29 novembre 2026) ----
+// Le tri « par pièce » (lib/wordSort.ts, sortByPiece) : quand le membre nomme
+// une PIÈCE (« pantalon rose »), seule une proposition qui nomme une pièce de
+// la même famille — et, s'il en a donné une, la même couleur — remonte. Un
+// mot de couleur seul ne remonte plus une autre pièce (« rose » ne remonte
+// plus un blouson rose). Aucun appel extérieur.
+// - Formes en minuscules, sans accents, au singulier (le pluriel est lu par
+//   sortByPiece : -s, -es, -x).
+// - Les matières qui servent aussi de pièce (« denim », « cuir ») n'y sont
+//   pas : « Pink denim jacket » n'est pas un pantalon.
+// - Un mot générique (« chaussure », « shoe ») est dans chaque famille de
+//   chaussures : « chaussures roses » trouve des baskets roses.
+
+/** Familles de mots qui désignent une pièce (français et anglais mêlés). */
+export const PIECE_FAMILIES: readonly (readonly string[])[] = [
+  ["pantalon", "jean", "jeans", "trousers", "pants", "chino", "jogging", "jogger", "legging", "slacks"],
+  ["veste", "blouson", "jacket", "blazer", "bomber", "manteau", "coat", "parka", "trench", "doudoune", "puffer", "perfecto", "impermeable", "raincoat"],
+  ["robe", "dress", "gown"],
+  ["jupe", "skirt"],
+  ["short", "shorts", "bermuda"],
+  ["chemise", "chemisier", "shirt", "blouse", "overshirt"],
+  ["tshirt", "tee", "top", "debardeur", "tank"],
+  ["pull", "pullover", "sweater", "jumper", "cardigan", "gilet"],
+  ["sweat", "sweatshirt", "hoodie"],
+  ["combinaison", "jumpsuit", "salopette", "overalls"],
+  ["costume", "tailleur", "suit"],
+  ["maillot", "swimsuit", "bikini"],
+  ["survetement", "tracksuit"],
+  ["chaussure", "shoe", "basket", "sneaker", "trainer"],
+  ["chaussure", "shoe", "botte", "bottine", "boot"],
+  ["chaussure", "shoe", "sandale", "sandal"],
+  ["chaussure", "shoe", "escarpin", "pump", "heel"],
+  ["chaussure", "shoe", "mocassin", "loafer"],
+  ["sac", "bag", "handbag", "tote", "pochette", "clutch", "backpack"],
+  ["ceinture", "belt"],
+  ["echarpe", "foulard", "scarf"],
+  ["chapeau", "hat"],
+  ["casquette", "cap"],
+  ["bonnet", "beanie"],
+  ["lunette", "glasses", "sunglasses"],
+  ["montre", "watch"],
+  ["collier", "necklace"],
+  ["bague", "ring"],
+  ["boucle", "earring"],
+  ["gant", "glove"],
+  ["chaussette", "sock"],
+  ["collant", "tights"],
+];
+
+/** Groupes de couleurs (les mêmes que FASHION_GROUPS), français et anglais mêlés. */
+export const COLOUR_WORDS: readonly (readonly string[])[] = [
+  ["noir", "noire", "black"],
+  ["blanc", "blanche", "white"],
+  ["gris", "grise", "grey", "gray"],
+  ["bleu", "bleue", "blue"],
+  ["marine", "navy"],
+  ["rouge", "red"],
+  ["vert", "verte", "green"],
+  ["jaune", "yellow"],
+  ["rose", "pink"],
+  ["marron", "brun", "brune", "brown"],
+  ["kaki", "khaki"],
+  ["bordeaux", "burgundy"],
+  ["violet", "violette", "purple"],
+  ["beige"],
+  ["orange"],
+  ["dore", "doree", "gold", "golden"],
+  ["argente", "argentee", "silver"],
+  ["creme", "cream"],
+];
