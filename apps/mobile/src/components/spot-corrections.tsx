@@ -131,8 +131,11 @@ const styles = themedStyles(() => ({
   link: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },
   linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" },
   // Boîte de 44 points (et plus au grand texte) dont seuls les points du bas, ceux du texte, comptent dans la ligne.
-  linkInline: { minHeight: 44, marginTop: -CORRECTIONS_LINK_OVERFLOW_UP, paddingTop: CORRECTIONS_LINK_OVERFLOW_UP, justifyContent: "flex-start", alignItems: "flex-start" },
-  linkLabelInline: { lineHeight: 18 },
+  // Retours du build 4 (capture 02) : dans sa colonne de droite (55 % au plus), le lien peut rétrécir et passer sur
+  // deux lignes, calées à droite, au lieu de tomber sous le prix. La ligne du prix ne passe plus à la ligne : Yoga y
+  // respecte la marge négative (dans une rangée qui passe à la ligne, il l'ignorait et descendait le lien de 13 points).
+  linkInline: { minHeight: 44, marginTop: -CORRECTIONS_LINK_OVERFLOW_UP, paddingTop: CORRECTIONS_LINK_OVERFLOW_UP, justifyContent: "flex-start", alignItems: "flex-end", flexShrink: 1, maxWidth: "55%" },
+  linkLabelInline: { lineHeight: 18, textAlign: "right" },
   backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingTop: 10 },
   grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.md },
