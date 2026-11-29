@@ -17,7 +17,9 @@ export const PLAYER_CONSENT_BY_PLAY_BUTTON = true;
 // entourer). Sur « Entourez la pièce », on entoure puis « Chercher cette
 // pièce » : plus de champ « Quelle pièce ? (facultatif) » ni sa note, et
 // aucun mot n'est envoyé. true : l'écran du build 4, à l'identique (le code
-// du champ et la note relue par l'avocat sont gardés tels quels).
+// du champ et la note relue par l'avocat sont gardés tels quels). Les mots
+// d'un lien analysé par l'IA (tapés dans le lecteur, jamais dans ce champ)
+// partent comme au build 4, quelle que soit cette valeur.
 export const SPOT_WORDS_FIELD = false;
 // Même lot : l'image à ne pas garder (instantané du lecteur, capture de la
 // recherche d'image d'iOS) reste sur le téléphone jusqu'à la fermeture des
@@ -25,4 +27,7 @@ export const SPOT_WORDS_FIELD = false;
 // effacée à « Fermer », à tout nouveau brouillon, quand « Entourez la pièce »
 // est quitté, et au lancement suivant de l'app. false : le comportement du
 // build 4, à l'identique (effacée dès que la recherche est partie).
-export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = true;
+// ÉTEINT par défaut : la politique de confidentialité dit encore « effacée
+// dès que la recherche est partie » (legal/confidentialite.ts et .en.ts) ;
+// le lot « textes juridiques » l'allume en réécrivant ces phrases.
+export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = false;

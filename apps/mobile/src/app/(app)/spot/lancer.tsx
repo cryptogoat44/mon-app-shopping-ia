@@ -55,9 +55,12 @@ const isWholeImage = (crop: CropRect) => crop.x === 0 && crop.y === 0 && crop.wi
  * lancement automatique les effacerait du brouillon (launchPhoto).
  * Retours du build 4 : photo sans champ des mots (SPOT_WORDS_FIELD faux),
  * aucun mot — ni de l'adresse ni du brouillon — puisque la personne ne les
- * voit pas : rien ne part avec la recherche. */
+ * voit pas : rien ne part avec la recherche. Sauf les mots d'un lien
+ * analysé par l'IA (textSearchIfNoPrice) : tapés ou choisis dans le
+ * lecteur, jamais dans ce champ, ils trient les propositions et servent à
+ * la recherche Shopping « lien vidéo sans prix », comme au build 4. */
 function initialQuery(param: string | string[] | undefined, media: Media): string {
-  if (media.source === "photo" && !SPOT_WORDS_FIELD) return "";
+  if (media.source === "photo" && !SPOT_WORDS_FIELD && media.draft?.textSearchIfNoPrice !== true) return "";
   if (typeof param === "string") return param;
   return media.source === "photo" ? (media.draft?.words ?? "") : "";
 }
@@ -322,6 +325,7 @@ export default function LaunchScreen() {
             // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.
             height={clamp(windowHeight - insets.top - insets.bottom - photoFixedHeight - contextHeight, 220, 480)}
             onHintMeasure={measureHint}
+            wideHint={!zoneFromAi}
             caption={zoneFromAi ? t.targeting.aiCaption : t.targeting.caption}
           />
         ) : flow.phase.kind === "ask" ? (

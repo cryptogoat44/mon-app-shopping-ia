@@ -54,10 +54,22 @@ describe("conseil « Zone large » : à l'écran", () => {
   it("sous l'image, dans le cadre commun (photo, capture, image du lecteur, « Entourer une autre pièce »)", () => {
     const frame = views.slice(views.indexOf("export function PhotoFrame("), views.indexOf("function WideZoneHint("));
     const tracer = frame.indexOf("<PieceTracer");
-    const hint = frame.indexOf("<WideZoneHint wide={zoneLooksWide(zone)}");
+    const hint = frame.indexOf("<WideZoneHint wide={wideHint && zoneLooksWide(zone)}");
     expect(tracer).toBeGreaterThan(-1);
     expect(hint).toBeGreaterThan(tracer);
     expect(hint).toBeLessThan(frame.indexOf("t.targeting.wholeImage"));
+  });
+
+  it("seulement sur une zone tracée par le membre : refusé sur le cadre posé par l'IA (et par défaut), permis une fois que le membre a tracé", () => {
+    const frame = views.slice(views.indexOf("export function PhotoFrame("), views.indexOf("function WideZoneHint("));
+    expect(frame).toContain("wideHint = false,");
+    // « Entourez la pièce » : pas sur le cadre de l'IA (zoneFromAi), oui dès que le membre retouche la zone.
+    expect(launch).toContain("wideHint={!zoneFromAi}");
+    // Ciblage : la zone est toujours celle du membre.
+    const ciblage = code("src/app/(app)/spot/ciblage.tsx");
+    expect(ciblage.slice(ciblage.indexOf("<PhotoFrame"), ciblage.indexOf("height={cropHeight}"))).toMatch(/\n\s*wideHint\n/);
+    // « N moments trouvés » (cadre de l'IA) : rien n'est passé, donc pas de conseil.
+    expect(code("src/components/video-link-analysis.tsx")).not.toContain("wideHint");
   });
 
   it("jamais un blocage : « Chercher cette pièce » n'attend que la zone ; refusé : le bouton lié au conseil", () => {
@@ -99,9 +111,9 @@ describe("une seule voie : plus de champ des mots sur « Entourez la pièce »",
     expect(ask.indexOf(") : null}", guard)).toBeGreaterThan(ask.indexOf("{p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}"));
   });
 
-  it("aucun mot n'est envoyé : ni ceux de l'adresse ni ceux du brouillon ; refusé : des mots invisibles qui partiraient", () => {
+  it("aucun mot n'est envoyé : ni ceux de l'adresse ni ceux du brouillon ; refusé : des mots invisibles qui partiraient ; permis : les mots du lien analysé par l'IA (textSearchIfNoPrice), tapés dans le lecteur", () => {
     const initial = launch.slice(launch.indexOf("function initialQuery("), launch.indexOf("/** Aperçu :"));
-    const guard = initial.indexOf('if (media.source === "photo" && !SPOT_WORDS_FIELD) return "";');
+    const guard = initial.indexOf('if (media.source === "photo" && !SPOT_WORDS_FIELD && media.draft?.textSearchIfNoPrice !== true) return "";');
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(initial.indexOf('if (typeof param === "string") return param;'));
   });
@@ -130,9 +142,18 @@ describe("image gardée jusqu'à la fermeture des résultats (« Entourer une au
     discard.mockReset();
   });
 
-  it("interrupteur allumé par défaut (le fondateur peut le refuser)", () => {
-    expect(KEEP_SEARCHED_IMAGE_UNTIL_CLOSE).toBe(true);
+  it("interrupteur éteint par défaut tant que la politique de confidentialité dit « effacée dès que la recherche est partie »", () => {
+    expect(KEEP_SEARCHED_IMAGE_UNTIL_CLOSE).toBe(false);
     expect(code("src/lib/spot-draft.ts")).toContain("keepUntilClose: boolean = KEEP_SEARCHED_IMAGE_UNTIL_CLOSE");
+    expect(code("src/legal/confidentialite.ts")).toContain("elle est effacée de votre téléphone dès que la recherche est partie");
+    expect(code("src/legal/confidentialite.en.ts")).toContain("it is deleted from your phone as soon as the search has started");
+  });
+
+  it("par défaut (éteint) : refusé, l'image gardée après l'envoi ; permis, effacée dès l'envoi comme au build 4", () => {
+    const draft = startDraft({ searchId: null, localImageUri: SNAPSHOT, imageSize: null, discardImageAfterSearch: true });
+    discardSearchedImage(draft);
+    expect(discard).toHaveBeenCalledWith(SNAPSHOT);
+    expect(getDraft()?.localImageUri).toBeNull();
   });
 
   it("allumé : l'image survit à l'envoi de la recherche, puis « Fermer » l'efface", () => {

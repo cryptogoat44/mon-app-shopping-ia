@@ -72,7 +72,9 @@ export function LaunchPreview({ source, failed, duration, height }: { source: Fr
  * pièce) ; « Utiliser toute l'image » sert à qui ne peut pas tracer
  * (VoiceOver, motricité) ou le préfère. Retours du build 4 : sous l'image,
  * le conseil « Zone large » quand la zone tracée est manifestement large
- * (zoneLooksWide) — jamais un blocage, annoncé une fois à VoiceOver. */
+ * (zoneLooksWide) — jamais un blocage, annoncé une fois à VoiceOver.
+ * Seulement sur une zone tracée par le membre (wideHint) : jamais sur le
+ * cadre posé par l'IA, que personne n'a encore tracé. */
 export function PhotoFrame({
   uri,
   zone,
@@ -80,6 +82,7 @@ export function PhotoFrame({
   onDragChange,
   onImageSize,
   onHintMeasure,
+  wideHint = false,
   height,
   caption = t.targeting.caption,
 }: {
@@ -90,6 +93,8 @@ export function PhotoFrame({
   onImageSize?: (size: Size) => void;
   /** Hauteur mesurée du conseil « Zone large » (0 sans conseil) : l'écran règle la taille de la photo. */
   onHintMeasure?: (height: number) => void;
+  /** La zone est celle du membre (pas le cadre de l'IA) : le conseil « Zone large » peut s'afficher. */
+  wideHint?: boolean;
   height: number;
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
@@ -103,7 +108,7 @@ export function PhotoFrame({
       <View style={styles.cropArea}>
         <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={onImageSize} height={height} />
       </View>
-      <WideZoneHint wide={zoneLooksWide(zone)} onMeasure={onHintMeasure} />
+      <WideZoneHint wide={wideHint && zoneLooksWide(zone)} onMeasure={onHintMeasure} />
       {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
       <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
         <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>

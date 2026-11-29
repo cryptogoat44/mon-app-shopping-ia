@@ -70,6 +70,7 @@ export default function TargetingScreen() {
             onChange={setZone}
             onDragChange={setDragging}
             onImageSize={(size) => updateDraft({ imageSize: size })}
+            wideHint
             height={cropHeight}
           />
 
