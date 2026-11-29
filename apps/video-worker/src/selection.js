@@ -150,6 +150,97 @@ export function pickMoment(candidates, atSeconds) {
   return closest(candidates.filter((candidate) => candidate.sharpness >= threshold));
 }
 
+// ---- Image du moment, règle « v2 » (lot 4a des retours du build 4) ----
+//
+// Derrière le réglage MOMENT_SHARP_SELECTION du service vidéo (éteint par
+// défaut : pickMoment ci-dessus reste alors la règle). L'image est choisie
+// comme la voie de l'IA choisissait les siennes : la plus nette de son plan,
+// jamais d'un autre plan, au plus près de l'image qui était à l'écran.
+//
+// D'où viennent ces valeurs : d'UNE vidéo de synthèse (conception « image
+// nette » du 29 novembre 2026). Une vraie coupure de montage y donnait 34
+// bits et 258 d'écart de couleur ; à l'intérieur d'un plan, 4 bits et 10 au
+// plus. À 40 % de la meilleure image de la seconde (règle v1), une image à
+// 2 % de la netteté normale du plan passait ; à 60 % du plan, une image
+// franche est prise. Toutes sont À CALIBRER sur une dizaine de vraies vidéos
+// (mouvements rapides, flash, changement de lumière, coupures) avant
+// d'allumer le réglage en production (scripts/comparer-moments.js).
+
+/** Coupure de montage : empreintes différentes de plus de 20 bits (sur 64)… */
+export const CUT_HASH_BITS = 20;
+/** … OU une des 9 zones qui change de couleur de plus de 40 (sur 255). */
+export const CUT_COLOR = 40;
+/** Nette : au moins 60 % de la netteté de référence du plan (80e centile). */
+export const MOMENT_SHARP_RATIO = 0.6;
+/** Paliers de distance à l'image affichée, en secondes : ±0,25 s, puis ±0,5 s, puis ±1,0 s. */
+export const MOMENT_TIERS = Object.freeze([0.25, 0.5, 1.0]);
+/** Tolérance sur l'horodatage de l'image affichée (arrondis à la milliseconde). */
+const ANCHOR_TOLERANCE_SECONDS = 0.001;
+/** Tolérance sur les distances (instants arrondis à la milliseconde). */
+const DISTANCE_EPSILON = 1e-6;
+
+/** Coupure de montage entre deux images consécutives (logique pure). */
+export function isCut(/** @type {FrameScore} */ a, /** @type {FrameScore} */ b) {
+  return hammingDistance(a.hash, b.hash) > CUT_HASH_BITS || colorDifference(a.colors, b.colors) > CUT_COLOR;
+}
+
+/**
+ * Règle v2 de l'image du moment. Logique pure.
+ * 1. Ancre : l'image qui était à l'écran, la dernière dont l'horodatage est
+ *    ≤ `atSeconds` + 1 ms (la première s'il n'y en a pas).
+ * 2. Plan : les images consécutives autour de l'ancre, sans franchir une
+ *    coupure (isCut).
+ * 3. Référence : 80e centile des nettetés du plan dans la fenêtre ; nette =
+ *    au moins 60 % de la référence et au moins MIN_SHARPNESS.
+ * 4. Paliers, distances mesurées depuis l'ANCRE : la plus proche des nettes
+ *    à ±0,25 s, sinon ±0,5 s, sinon ±1,0 s ; égalité : la plus nette. Si
+ *    l'ancre est nette, c'est donc elle, exactement l'image vue.
+ * 5. Rien de net à ±1,0 s : la plus nette du plan à ±1,0 s
+ *    (« best_available ») ; si même celle-là est unie : « blank_moment »
+ *    (jamais une image noire rendue).
+ * @template {FrameScore & { timeSeconds: number }} T
+ * @param {readonly T[]} candidates
+ * @param {number} atSeconds
+ * @returns {{ frame: T, quality: "sharp" | "best_available" }}
+ */
+export function pickSharpMoment(candidates, atSeconds) {
+  if (candidates.length === 0) throw new WorkerError("unavailable", "no_frames");
+  const frames = [...candidates].sort((a, b) => a.timeSeconds - b.timeSeconds);
+  const best = Math.max(...frames.map((candidate) => candidate.sharpness));
+  if (!(best >= MIN_SHARPNESS)) throw new WorkerError("unsupported", "blank_moment");
+
+  let anchor = 0;
+  for (let index = 0; index < frames.length; index += 1) if (frames[index].timeSeconds <= atSeconds + ANCHOR_TOLERANCE_SECONDS) anchor = index;
+  let from = anchor;
+  while (from > 0 && !isCut(frames[from - 1], frames[from])) from -= 1;
+  let to = anchor;
+  while (to < frames.length - 1 && !isCut(frames[to], frames[to + 1])) to += 1;
+  const shot = frames.slice(from, to + 1);
+
+  const anchorTime = frames[anchor].timeSeconds;
+  const distance = (/** @type {T} */ candidate) => Math.abs(candidate.timeSeconds - anchorTime);
+  const threshold = Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * percentile(shot.map((candidate) => candidate.sharpness), 0.8));
+  // La plus proche de l'ancre ; à égalité de distance, la plus nette.
+  const closer = (/** @type {T} */ chosen, /** @type {T} */ candidate) => {
+    const gap = distance(candidate) - distance(chosen);
+    if (gap < -DISTANCE_EPSILON) return candidate;
+    if (Math.abs(gap) <= DISTANCE_EPSILON && candidate.sharpness > chosen.sharpness) return candidate;
+    return chosen;
+  };
+  for (const tier of MOMENT_TIERS) {
+    const sharp = shot.filter((candidate) => distance(candidate) <= tier + DISTANCE_EPSILON && candidate.sharpness >= threshold);
+    if (sharp.length > 0) return { frame: sharp.reduce(closer), quality: "sharp" };
+  }
+  // Rien de net : la plus nette du plan à ±1,0 s (à égalité, la plus proche).
+  const near = shot.filter((candidate) => distance(candidate) <= MOMENT_TIERS[MOMENT_TIERS.length - 1] + DISTANCE_EPSILON);
+  const sharpest = near.reduce((chosen, candidate) => {
+    if (candidate.sharpness > chosen.sharpness) return candidate;
+    return candidate.sharpness === chosen.sharpness ? closer(chosen, candidate) : chosen;
+  });
+  if (!(sharpest.sharpness >= MIN_SHARPNESS)) throw new WorkerError("unsupported", "blank_moment");
+  return { frame: sharpest, quality: "best_available" };
+}
+
 /**
  * @template {FrameScore & { timeSeconds: number }} T
  * @param {readonly T[]} candidates

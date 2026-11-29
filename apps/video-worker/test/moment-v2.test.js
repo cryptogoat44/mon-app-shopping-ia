@@ -1,0 +1,287 @@
+// Image du moment, règle « v2 » (lot 4a des retours du build 4) : choix pur
+// (ancre, plan, paliers, rien de net, unie), arguments des deux passes,
+// réglage MOMENT_SHARP_SELECTION, contrat et journal du service (faux
+// yt-dlp et ffmpeg, boucle locale seulement). Les essais avec le vrai ffmpeg
+// sont dans real-ffmpeg.test.js.
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { readConfig } from "../src/config.js";
+import { exactFrameArgs, MOMENT_V2_LEAD_SECONDS, MOMENT_V2_MAX_FRAMES, MOMENT_V2_TRAIL_SECONDS, momentArgs, momentScanArgs, momentScanStart } from "../src/ffmpeg.js";
+import { CUT_COLOR, CUT_HASH_BITS, isCut, MOMENT_SHARP_RATIO, MOMENT_TIERS, pickMoment, pickSharpMoment } from "../src/selection.js";
+import { fakeIndexOf, sceneOf, startWorker, tiktok } from "./helpers.js";
+
+const HASH_A = "0".repeat(64);
+const HASH_B = "1".repeat(64);
+const COLORS_A = Array.from({ length: 27 }, () => 100);
+const COLORS_B = Array.from({ length: 27 }, () => 200);
+
+/** Image jugée de synthèse : instant, netteté, plan A ou B. */
+const frame = (/** @type {number} */ timeSeconds, /** @type {number} */ sharpness, /** @type {"A" | "B"} */ shot = "A") => ({
+  timeSeconds: Math.round(timeSeconds * 1000) / 1000,
+  sharpness,
+  hash: shot === "A" ? HASH_A : HASH_B,
+  colors: shot === "A" ? COLORS_A : COLORS_B,
+});
+/** Images de `from` à `to` (inclus), tous les `step`. */
+function frames(/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ step, /** @type {(t: number) => number} */ sharpness, /** @type {(t: number) => "A" | "B"} */ shot = () => "A") {
+  const list = [];
+  for (let index = 0; from + index * step <= to + 1e-9; index += 1) {
+    const t = Math.round((from + index * step) * 1000) / 1000;
+    list.push(frame(t, sharpness(t), shot(t)));
+  }
+  return list;
+}
+
+describe("règle v2 : constantes et coupures", () => {
+  it("valeurs de la fiche du lot (à calibrer sur de vraies vidéos)", () => {
+    assert.equal(CUT_HASH_BITS, 20);
+    assert.equal(CUT_COLOR, 40);
+    assert.equal(MOMENT_SHARP_RATIO, 0.6);
+    assert.deepEqual([...MOMENT_TIERS], [0.25, 0.5, 1.0]);
+    assert.equal(MOMENT_V2_LEAD_SECONDS, 1.5);
+    assert.equal(MOMENT_V2_TRAIL_SECONDS, 1.0);
+    assert.equal(MOMENT_V2_MAX_FRAMES, 80);
+  });
+
+  it("coupure : plus de 20 bits d'empreinte OU plus de 40 de couleur dans une zone ; refusé : 20 bits et 40 tout juste", () => {
+    const base = frame(0, 100);
+    const bits = (/** @type {number} */ n) => "1".repeat(n) + "0".repeat(64 - n);
+    // Permis (coupure vue).
+    assert.equal(isCut(base, { ...base, hash: bits(21) }), true);
+    assert.equal(isCut(base, { ...base, colors: [141, ...COLORS_A.slice(1)] }), true);
+    assert.equal(isCut(frame(0, 100, "A"), frame(0.033, 100, "B")), true);
+    // Refusé (même plan).
+    assert.equal(isCut(base, { ...base, hash: bits(20) }), false);
+    assert.equal(isCut(base, { ...base, colors: [140, ...COLORS_A.slice(1)] }), false);
+    assert.equal(isCut(base, frame(0.033, 900)), false, "la netteté seule ne fait pas une coupure");
+  });
+});
+
+describe("règle v2 : choix de l'image (pickSharpMoment, logique pure)", () => {
+  it("ancre = image affichée : à 2,36 s (30 images/s, toutes nettes) → l'image 70 (2,333 s), jamais la 71 (2,367 s, plus proche mais postérieure)", () => {
+    const all = Array.from({ length: 120 }, (_, n) => frame(n / 30, 1000));
+    const { frame: chosen, quality } = pickSharpMoment(all, 2.36);
+    assert.equal(quality, "sharp");
+    assert.equal(chosen.timeSeconds, all[70].timeSeconds);
+    assert.notEqual(chosen.timeSeconds, all[71].timeSeconds);
+    // La règle v1, elle, rendait la plus proche : la 71.
+    assert.equal(pickMoment(all, 2.36).timeSeconds, all[71].timeSeconds);
+    // Instant exact d'une image (arrondi à la milliseconde près) : cette image.
+    assert.equal(pickSharpMoment(all, 2.333).frame.timeSeconds, all[70].timeSeconds);
+    // Instant avant la première image décodée : la première.
+    assert.equal(pickSharpMoment(all.slice(30), 0.5).frame.timeSeconds, all[30].timeSeconds);
+  });
+
+  it("coupure : à 11,99 s, plan A flou en fin de plan, plan B net dès 12,0 s → une image du plan A ; refusé : une image ≥ 12,0 s", () => {
+    const list = frames(10.49, 12.99, 1 / 30, (t) => (t < 11.5 || t >= 12 ? 1000 : 50), (t) => (t < 12 ? "A" : "B"));
+    const { frame: chosen } = pickSharpMoment(list, 11.99);
+    assert.ok(chosen.timeSeconds < 12, String(chosen.timeSeconds));
+    assert.equal(chosen.hash, HASH_A);
+    assert.ok(chosen.sharpness >= 1000 * MOMENT_SHARP_RATIO);
+    // Sans la garde, la plus proche des nettes serait la première du plan B.
+    assert.ok(pickMoment(list, 11.99).timeSeconds >= 12);
+  });
+
+  it("paliers : une image nette à 0,2 s et une plus nette à 0,8 s → celle à 0,2 s ; refusé : celle à 0,8 s", () => {
+    // Plan de 3,0 à 6,0 s : net de 3,0 à 3,9 s (référence du plan), flou autour de l'ancre (5,0 s).
+    const sharpness = (/** @type {number} */ t) => (t < 3.95 ? 1000 : Math.abs(t - 5.2) < 1e-6 ? 700 : Math.abs(t - 5.8) < 1e-6 ? 1000 : 100);
+    const list = frames(3.0, 6.0, 0.1, sharpness);
+    const { frame: chosen, quality } = pickSharpMoment(list, 5.0);
+    assert.equal(quality, "sharp");
+    assert.equal(chosen.timeSeconds, 5.2);
+    // Sans celle à 0,2 s, le palier suivant (±1,0 s) donne celle à 0,8 s.
+    assert.equal(pickSharpMoment(list.filter((candidate) => candidate.timeSeconds !== 5.2), 5.0).frame.timeSeconds, 5.8);
+  });
+
+  it("ancre nette : c'est elle, exactement l'image vue (même si une plus nette est tout près)", () => {
+    const list = frames(3.0, 6.0, 1 / 30, (t) => (Math.abs(t - 5.033) < 0.001 ? 2000 : 1000));
+    assert.equal(pickSharpMoment(list, 5.0).frame.timeSeconds, 5);
+  });
+
+  it("égalité de distance : la plus nette", () => {
+    const list = [frame(4.0, 1000), frame(4.9, 100), frame(5.0, 100), frame(5.1, 100), frame(4.8, 900), frame(5.2, 950), frame(3.6, 1000), frame(3.7, 1000), frame(3.8, 1000), frame(3.9, 1000)];
+    // Ancre 5,0 (floue) ; à 0,2 s : 4,8 (900) et 5,2 (950), toutes deux nettes.
+    assert.equal(pickSharpMoment(list, 5.0).frame.timeSeconds, 5.2);
+  });
+
+  it("rien de net à ±1,0 s : « best_available », la plus nette du plan à ±1,0 s ; refusé : une image à plus de 1,0 s, ou une erreur", () => {
+    const sharpness = (/** @type {number} */ t) => (t < 3.95 ? 1000 : Math.abs(t - 5.6) < 1e-6 ? 300 : 100 + Math.round(t * 10));
+    const list = frames(3.0, 6.0, 0.1, sharpness);
+    const { frame: chosen, quality } = pickSharpMoment(list, 5.0);
+    assert.equal(quality, "best_available");
+    assert.equal(chosen.timeSeconds, 5.6);
+    assert.ok(Math.abs(chosen.timeSeconds - 5.0) <= 1.0);
+  });
+
+  it("unie : fenêtre toute noire, ou fondu au noir sans rien de texturé à ±1,0 s → blank_moment ; refusé : une image noire rendue", () => {
+    const blank = (/** @type {unknown} */ error) => /** @type {any} */ (error).code === "unsupported" && /** @type {any} */ (error).detail === "blank_moment";
+    assert.throws(() => pickSharpMoment(frames(3.5, 6.0, 1 / 30, () => 0.5), 5.0), blank);
+    // Fondu au noir (même plan, aucune coupure) : texturé jusqu'à 3,9 s, noir ensuite.
+    const fade = frames(3.0, 6.5, 0.1, (t) => (t < 3.95 ? 1000 : 0.5));
+    assert.throws(() => pickSharpMoment(fade, 5.5), blank);
+    // Moment pris pendant le fondu, une image texturée à moins de 1,0 s : elle, jamais une noire.
+    const near = pickSharpMoment(fade, 4.6);
+    assert.ok(near.frame.sharpness >= 2 && near.frame.timeSeconds === 3.9, JSON.stringify(near.frame));
+    assert.throws(() => pickSharpMoment([], 5), (/** @type {any} */ error) => error.code === "unavailable" && error.detail === "no_frames");
+  });
+});
+
+describe("règle v2 : arguments des deux passes", () => {
+  const input = { url: "http://127.0.0.1:43123/0123456789abcdef0123456789abcdef.mp4", protocolWhitelist: "http,tcp" };
+  const valuesOf = (/** @type {string[]} */ args, /** @type {string} */ flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
+
+  it("passe 1 : fenêtre de 1,5 s avant à 1,0 s après, 96 px seulement, 80 images au plus, sortie unique pipe:1, mêmes protections", () => {
+    const args = momentScanArgs({ input, atSeconds: 10, fps: 30 });
+    const at = (/** @type {string} */ flag) => args[args.indexOf(flag) + 1];
+    assert.ok(args.indexOf("-ss") >= 0 && args.indexOf("-ss") < args.indexOf("-i"));
+    assert.equal(at("-ss"), "8.5");
+    assert.equal(at("-t"), "2.5");
+    assert.deepEqual(valuesOf(args, "-frames:v"), ["80"]);
+    assert.equal(at("-protocol_whitelist"), "http,tcp");
+    assert.equal(at("-f"), "mp4");
+    assert.equal(at("-threads"), "1");
+    assert.ok(args.includes("-rw_timeout"));
+    assert.ok(at("-filter_complex").includes("scale=96:96:flags=area,format=rgb24"));
+    // Refusé : aucun JPEG, aucune image en 1 280 px, aucun fichier, ni images clés seules.
+    assert.ok(!args.includes("mjpeg"));
+    assert.ok(!at("-filter_complex").includes("1280"));
+    assert.deepEqual(args.filter((arg) => /^pipe:|^\/|\.(?:jpe?g|png)$/i.test(arg)), ["pipe:1"]);
+    assert.ok(!args.includes("-skip_frame"));
+    // 30 images/s : toutes les images (aucun select).
+    assert.ok(!at("-filter_complex").includes("select="));
+    // Départ jamais avant 0 ; fenêtre bornée au début de la vidéo.
+    assert.equal(momentScanStart(0.4), 0);
+    const early = momentScanArgs({ input, atSeconds: 0.4, fps: 30 });
+    assert.equal(early[early.indexOf("-ss") + 1], "0");
+    assert.equal(early[early.indexOf("-t") + 1], "1.4");
+  });
+
+  it("passe 1 : au-delà de 40 images/s, une image sur deux ; cadence inconnue, images espacées d'au moins 24 ms", () => {
+    const filter = (/** @type {number | null} */ fps) => {
+      const args = momentScanArgs({ input, atSeconds: 10, fps });
+      return args[args.indexOf("-filter_complex") + 1];
+    };
+    assert.ok(filter(60).includes("select='not(mod(n,2))'"));
+    assert.ok(filter(50).includes("select='not(mod(n,2))'"));
+    assert.ok(!filter(40).includes("select="));
+    assert.ok(!filter(25).includes("select="));
+    assert.ok(filter(null).includes("gte(t-prev_selected_t,0.024)"));
+  });
+
+  it("passe 2 : UNE image, -ss AVANT -i à 5 ms avant l'image choisie (jamais sous 0), 1 280 px au plus, -q:v 2, sortie pipe:1", () => {
+    const args = exactFrameArgs({ input, atSeconds: 70 / 30 });
+    const at = (/** @type {string} */ flag) => args[args.indexOf(flag) + 1];
+    assert.ok(args.indexOf("-ss") >= 0 && args.indexOf("-ss") < args.indexOf("-i"));
+    assert.equal(at("-ss"), "2.328");
+    assert.deepEqual(valuesOf(args, "-frames:v"), ["1"]);
+    assert.equal(at("-q:v"), "2");
+    assert.equal(at("-c:v"), "mjpeg");
+    assert.ok(at("-filter_complex").includes("min(1280,iw)"));
+    assert.equal(at("-protocol_whitelist"), "http,tcp");
+    assert.equal(at("-f"), "mp4");
+    assert.deepEqual(args.filter((arg) => /^pipe:|^\/|\.(?:jpe?g|png)$/i.test(arg)), ["pipe:1"]);
+    assert.equal(exactFrameArgs({ input, atSeconds: 0.002 })[exactFrameArgs({ input, atSeconds: 0.002 }).indexOf("-ss") + 1], "0");
+  });
+
+  it("v1 inchangée : momentArgs garde sa fenêtre d'une seconde et ses deux sorties", () => {
+    const args = momentArgs({ input, atSeconds: 3.2 });
+    assert.equal(args[args.indexOf("-ss") + 1], "2.7");
+    assert.equal(args[args.indexOf("-t") + 1], "1");
+    assert.deepEqual(valuesOf(args, "-frames:v"), ["32", "32"]);
+  });
+});
+
+describe("réglage MOMENT_SHARP_SELECTION (config.js)", () => {
+  const SECRET = "b".repeat(40);
+  it("permis : seule la valeur exacte « true » allume la règle v2", () => {
+    assert.equal(readConfig({ VIDEO_WORKER_SECRET: SECRET, MOMENT_SHARP_SELECTION: "true" }).momentSharpSelection, true);
+  });
+  it("refusé : absent, « 1 », « TRUE », « True », « true » avec des espaces, « yes », « false » → éteint", () => {
+    assert.equal(readConfig({ VIDEO_WORKER_SECRET: SECRET }).momentSharpSelection, false);
+    for (const value of ["1", "TRUE", "True", " true", "true ", "yes", "false", ""]) assert.equal(readConfig({ VIDEO_WORKER_SECRET: SECRET, MOMENT_SHARP_SELECTION: value }).momentSharpSelection, false, JSON.stringify(value));
+  });
+});
+
+describe("POST /frames, image du moment : réglage éteint (v1) et allumé (v2)", () => {
+  /** @type {Awaited<ReturnType<typeof startWorker>>} */
+  let v1;
+  /** @type {Awaited<ReturnType<typeof startWorker>>} */
+  let v2;
+  before(async () => {
+    // Réglage posé avec « TRUE » (pas la valeur exacte) : éteint.
+    v1 = await startWorker({ momentSharpSelection: readConfig({ MOMENT_SHARP_SELECTION: "TRUE" }).momentSharpSelection });
+    v2 = await startWorker({ momentSharpSelection: readConfig({ MOMENT_SHARP_SELECTION: "true" }).momentSharpSelection });
+  });
+  after(async () => {
+    await v1.stop();
+    await v2.stop();
+  });
+
+  it("éteint : exactement l'extraction d'aujourd'hui, UNE passe ffmpeg (arguments de momentArgs) ; refusé : deux passes", async () => {
+    const before = v1.records("ffmpeg").length;
+    const result = await v1.frames({ ...tiktok("ok8"), atSeconds: 3.2 });
+    assert.equal(result.status, 200);
+    const calls = v1.records("ffmpeg").slice(before);
+    assert.equal(calls.length, 1);
+    const { args } = calls[0];
+    assert.deepEqual(args, momentArgs({ input: { url: args[args.indexOf("-i") + 1], protocolWhitelist: "http,tcp" }, atSeconds: 3.2 }));
+    const entry = v1.logs.at(-1);
+    assert.equal(entry?.selection, "v1");
+    assert.equal(entry?.quality, undefined);
+    assert.equal(entry?.momentGapMs, undefined);
+  });
+
+  it("allumé : deux passes sur le même fichier servi (une seule récupération par yt-dlp), l'image exacte choisie, même contrat ; refusé : un champ en plus", async () => {
+    const ffmpegBefore = v2.records("ffmpeg").length;
+    const downloadsBefore = v2.records("yt-dlp").filter((entry) => entry.args.includes("--output")).length;
+    const result = await v2.frames({ ...tiktok("ok8"), atSeconds: 3.2 });
+    assert.equal(result.status, 200);
+    assert.deepEqual(Object.keys(result.body).sort(), ["durationSeconds", "frames"]);
+    assert.equal(result.body.durationSeconds, 8);
+    assert.equal(result.body.frames.length, 1);
+    const [image] = result.body.frames;
+    assert.deepEqual(Object.keys(image).sort(), ["height", "jpegBase64", "timeSeconds", "width"]);
+    // Image affichée à 3,2 s : la n° 96 de la vidéo, nette ; la passe 2 rend celle-là.
+    assert.equal(image.timeSeconds, 3.2);
+    assert.equal(fakeIndexOf(image.jpegBase64), 96);
+    assert.notEqual(sceneOf(96), null);
+    const calls = v2.records("ffmpeg").slice(ffmpegBefore);
+    assert.equal(calls.length, 2);
+    const [scan, exact] = calls.map((call) => call.args);
+    assert.equal(scan[scan.indexOf("-ss") + 1], "1.7");
+    assert.equal(scan[scan.indexOf("-t") + 1], "2.5");
+    assert.equal(exact[exact.indexOf("-ss") + 1], "3.195");
+    assert.equal(scan[scan.indexOf("-i") + 1], exact[exact.indexOf("-i") + 1], "même fichier servi pour les deux passes");
+    assert.equal(v2.records("yt-dlp").filter((entry) => entry.args.includes("--output")).length, downloadsBefore + 1, "un seul téléchargement");
+    // Rien sur le disque : des tuyaux seulement ; le fichier n'est plus servi après la réponse.
+    for (const args of [scan, exact]) assert.deepEqual(args.filter((/** @type {string} */ arg) => /^pipe:|^\/|\.(?:jpe?g|png)$/i.test(arg)), ["pipe:1"]);
+    await assert.rejects(fetch(exact[exact.indexOf("-i") + 1]));
+  });
+
+  it("journal en v2 : selection, quality et momentGapMs, jamais l'adresse ni l'instant", async () => {
+    await v2.frames({ ...tiktok("ok8"), atSeconds: 3.217 });
+    const entry = v2.logs.at(-1);
+    assert.equal(entry?.selection, "v2");
+    assert.equal(entry?.quality, "sharp");
+    assert.equal(typeof entry?.momentGapMs, "number");
+    // Un écart arrondi à 10 ms, d'une seconde au plus : jamais l'instant lui-même.
+    assert.equal(/** @type {number} */ (entry?.momentGapMs) % 10, 0);
+    assert.ok(/** @type {number} */ (entry?.momentGapMs) >= 0 && /** @type {number} */ (entry?.momentGapMs) <= 1000);
+    const text = JSON.stringify(v2.logs);
+    for (const forbidden of ["3.217", "3.2", "tiktok.com", "7000000000000000001"]) assert.ok(!text.includes(forbidden), forbidden);
+    // Hors du mode « moment » : ni selection, ni quality.
+    await v2.frames(tiktok("ok8"));
+    assert.equal(v2.logs.at(-1)?.selection, undefined);
+    assert.equal(v2.logs.at(-1)?.quality, undefined);
+  });
+
+  it("v2 : seconde toute noire → 422 unsupported (blank_moment), comme en v1 ; instant au-delà de la fin → la dernière image", async () => {
+    const black = await v2.frames({ ...tiktok("black8"), atSeconds: 3 });
+    assert.equal(black.status, 422);
+    assert.deepEqual(black.body, { error: "unsupported" });
+    assert.equal(v2.logs.at(-1)?.detail, "blank_moment");
+    const end = await v2.frames({ ...tiktok("ok8"), atSeconds: 9 });
+    assert.equal(end.status, 200);
+    assert.ok(end.body.frames[0].timeSeconds > 6.9 && end.body.frames[0].timeSeconds <= 8, String(end.body.frames[0].timeSeconds));
+  });
+});

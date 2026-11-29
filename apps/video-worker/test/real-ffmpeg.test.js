@@ -6,7 +6,10 @@
 // l'index est à la fin (illisible depuis un tuyau). Seul réseau : 127.0.0.1.
 // Vérifie aussi que la liste blanche refuse un fichier local et https, et
 // l'image du moment : une vidéo dont une barre blanche avance d'un pixel par
-// image dit, dans l'image rendue, de quel instant elle vient.
+// image dit, dans l'image rendue, de quel instant elle vient. Règle v2 (lot
+// 4a, réglage MOMENT_SHARP_SELECTION) : les deux passes réelles (job.js,
+// sharpMomentFrame) sur la vidéo « compteur » et sur une vidéo de deux plans
+// collés à 12,0 s, floue de 5,2 à 6,9 s.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -14,8 +17,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { LIMITS } from "../src/contract.js";
-import { extractCandidates } from "../src/ffmpeg.js";
-import { buildBody } from "../src/job.js";
+import { extractCandidates, extractExactFrame, MOMENT_V2_MAX_FRAMES, scanMoment } from "../src/ffmpeg.js";
+import { buildBody, buildSharpBody, sharpMomentFrame } from "../src/job.js";
+import { MOMENT_SHARP_RATIO } from "../src/selection.js";
 import { serveInMemory } from "../src/memserve.js";
 import { childEnvironment } from "../src/run.js";
 
@@ -71,6 +75,48 @@ function counterMp4(/** @type {number} */ seconds) {
   }
 }
 
+/** Deux plans collés à 12,0 s (MP4 ordinaire, 320 × 576, 30 images/s) :
+ * plan A (testsrc2, 12 s), flou de 5,2 à 6,9 s (flou de mouvement simulé),
+ * puis plan B (mire de barres, 2 s). */
+function shotsMp4() {
+  const dir = mkdtempSync(join(tmpdir(), "video-worker-plans-"));
+  try {
+    const file = join(dir, "v.mp4");
+    const graph = "testsrc2=size=320x576:rate=30:duration=12,boxblur=luma_radius=12:luma_power=2:chroma_radius=6:enable='between(t,5.2,6.9)'[a];smptebars=size=320x576:rate=30:duration=2[b];[a][b]concat=n=2:v=1:a=0,format=yuv420p";
+    const result = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", graph, ...videoCodec, file], { env, encoding: "utf8" });
+    assert.equal(result.status, 0, String(result.stderr));
+    return readFileSync(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Règle v2 sur un fichier servi depuis la mémoire, comme le service. */
+async function sharpMoment(/** @type {Buffer} */ video, /** @type {number} */ atSeconds) {
+  const served = await serveInMemory(video);
+  try {
+    return await sharpMomentFrame({ input: { url: served.url, protocolWhitelist: "http,tcp" }, atSeconds, fps: 30 }, { env, signal: new AbortController().signal, timeoutMs: () => 20_000 });
+  } finally {
+    await served.close();
+  }
+}
+
+/** Passe 1 seule (les images jugées de la fenêtre). */
+async function scan(/** @type {Buffer} */ video, /** @type {number} */ atSeconds) {
+  const served = await serveInMemory(video);
+  try {
+    return await scanMoment({ input: { url: served.url, protocolWhitelist: "http,tcp" }, atSeconds, fps: 30 }, { env, signal: new AbortController().signal, timeoutMs: 20_000 });
+  } finally {
+    await served.close();
+  }
+}
+
+/** Valeur au 80e centile. */
+function p80(/** @type {number[]} */ values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor(0.8 * sorted.length))];
+}
+
 /** Numéro de l'image lu dans un JPEG rendu : colonne la plus claire de la ligne du milieu, moins 20. */
 function counterOf(/** @type {string} */ jpegBase64, /** @type {number} */ width, /** @type {number} */ height) {
   const gray = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"], {
@@ -83,6 +129,23 @@ function counterOf(/** @type {string} */ jpegBase64, /** @type {number} */ width
   let brightest = 0;
   for (let x = 1; x < width; x += 1) if (row[x] > row[brightest]) brightest = x;
   return brightest - 20;
+}
+
+/** Numéro de l'image, lu au CENTRE de la barre (moyenne des colonnes, pondérée
+ * par leur éclat au-dessus du fond) : plus sûr que la première colonne la plus
+ * claire, que la compression peut décaler d'une image (253 contre 255). */
+function barOf(/** @type {Buffer} */ jpeg, /** @type {number} */ width, /** @type {number} */ height) {
+  const gray = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"], { env, input: jpeg, maxBuffer: 16 * 1024 * 1024 });
+  assert.equal(gray.status, 0, String(gray.stderr));
+  const row = gray.stdout.subarray(Math.floor(height / 2) * width, Math.floor(height / 2) * width + width);
+  let weighted = 0;
+  let total = 0;
+  for (let x = 0; x < width; x += 1) {
+    const light = Math.max(0, row[x] - 160);
+    weighted += light * x;
+    total += light;
+  }
+  return Math.round(weighted / total) - 20;
 }
 
 /** @param {Buffer} video */
@@ -206,6 +269,86 @@ describe("vrai ffmpeg (vidéo de synthèse, sans fichier ni réseau)", { skip },
         (/** @type {any} */ error) => error.code === "unavailable" && error.detail === "media_protocol_refused",
         url
       );
+    }
+  });
+});
+
+describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier servi en mémoire)", { skip }, () => {
+  /** @type {Buffer | undefined} */
+  let shots;
+  const shotsVideo = () => (shots ??= shotsMp4());
+
+  it("ancre = image affichée : à 2,36 s (30 images/s), l'image n° 70 (2,333 s) ; refusé : la n° 71, plus proche mais postérieure", async () => {
+    const chosen = await sharpMoment(counterMp4(4), 2.36);
+    try {
+      assert.equal(chosen.quality, "sharp");
+      assert.ok(Math.abs(chosen.timeSeconds - 70 / 30) < 0.002, String(chosen.timeSeconds));
+      const counter = barOf(chosen.jpeg, chosen.width, chosen.height);
+      assert.equal(counter, 70);
+      assert.notEqual(counter, 71);
+      // Même contrat que la v1 : une image, son instant réel.
+      const body = buildSharpBody(4, chosen, /** @type {any} */ ({}), 2.36);
+      assert.deepEqual(Object.keys(body).sort(), ["durationSeconds", "frames"]);
+      assert.equal(body.frames.length, 1);
+      assert.deepEqual(Object.keys(body.frames[0]).sort(), ["height", "jpegBase64", "timeSeconds", "width"]);
+      assert.equal(body.frames[0].timeSeconds, 2.333);
+    } finally {
+      chosen.release();
+    }
+  });
+
+  it("passe 2 exacte : image choisie n° 70 → l'image rendue en 1 280 px au plus porte le n° 70 ; refusé : la n° 71", async () => {
+    const served = await serveInMemory(counterMp4(4));
+    try {
+      const input = { url: served.url, protocolWhitelist: "http,tcp" };
+      const options = { env, signal: new AbortController().signal, timeoutMs: 20_000 };
+      for (const n of [70, 71, 0, 1]) {
+        const exact = await extractExactFrame({ input, atSeconds: Math.round((n / 30) * 1000) / 1000 }, options);
+        try {
+          assert.equal(exact.width, 320);
+          assert.equal(exact.height, 576);
+          assert.equal(barOf(exact.jpeg, exact.width, exact.height), n, `image n° ${n}`);
+        } finally {
+          exact.release();
+        }
+      }
+    } finally {
+      await served.close();
+    }
+  });
+
+  it("fenêtre entière : à 10,0 s d'une vidéo de 30 s, la passe 1 va jusqu'à 11,0 s (plafond de 80 images) ; refusé : arrêtée avant", async () => {
+    const window = await scan(counterMp4(30), 10);
+    const times = window.candidates.map((candidate) => candidate.timeSeconds);
+    assert.ok(window.candidates.length <= MOMENT_V2_MAX_FRAMES);
+    assert.ok(Math.min(...times) <= 8.5 + 0.002, String(Math.min(...times)));
+    assert.ok(Math.max(...times) >= 11.0 - 1 / 30 - 0.002, String(Math.max(...times)));
+    assert.ok(window.candidates.length >= 74, String(window.candidates.length));
+  });
+
+  it("coupure : deux plans collés à 12,0 s, à 11,99 s → une image du premier plan ; refusé : une image à 12,0 s ou après", async () => {
+    const chosen = await sharpMoment(shotsVideo(), 11.99);
+    try {
+      assert.ok(chosen.timeSeconds < 12, String(chosen.timeSeconds));
+      assert.ok(chosen.timeSeconds >= 10.99, String(chosen.timeSeconds));
+    } finally {
+      chosen.release();
+    }
+  });
+
+  it("flou sur toute la seconde (5,2 à 6,9 s), à 6,0 s → une image à 60 % au moins de la netteté du plan, à 1,0 s au plus ; refusé : l'image floue de 6,0 s", async () => {
+    const window = await scan(shotsVideo(), 6);
+    const reference = p80(window.candidates.map((candidate) => candidate.sharpness));
+    const blurred = window.candidates.find((candidate) => Math.abs(candidate.timeSeconds - 6) < 0.002);
+    assert.ok(blurred && blurred.sharpness < MOMENT_SHARP_RATIO * reference, "l'image de 6,0 s est bien floue");
+    const chosen = await sharpMoment(shotsVideo(), 6);
+    try {
+      assert.equal(chosen.quality, "sharp");
+      assert.ok(Math.abs(chosen.timeSeconds - 6) <= 1.0 + 1e-6, String(chosen.timeSeconds));
+      assert.ok(chosen.sharpness >= MOMENT_SHARP_RATIO * reference, `${chosen.sharpness} / ${reference}`);
+      assert.ok(Math.abs(chosen.timeSeconds - 6) > 0.002);
+    } finally {
+      chosen.release();
     }
   });
 });

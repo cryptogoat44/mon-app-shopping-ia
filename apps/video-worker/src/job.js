@@ -1,12 +1,14 @@
 // Une demande d'images, de bout en bout : yt-dlp (informations), contrôles
 // (direct, durée, format, adresse du fichier), yt-dlp (le fichier, en
 // mémoire), ffmpeg (images candidates, lues sur la boucle locale), choix des
-// images rendues (ou, avec `atSeconds`, l'image du moment). Rien n'est écrit sur le disque ; le fichier est effacé dès
+// images rendues (ou, avec `atSeconds`, l'image du moment ; avec le réglage
+// MOMENT_SHARP_SELECTION, la règle v2 en deux passes ffmpeg sur le même
+// fichier). Rien n'est écrit sur le disque ; le fichier est effacé dès
 // l'extraction finie, les images par `release()` après la réponse.
 import { LIMITS, WorkerError } from "./contract.js";
-import { decodePlan, extractCandidates } from "./ffmpeg.js";
+import { decodePlan, extractCandidates, extractExactFrame, scanMoment } from "./ffmpeg.js";
 import { serveInMemory } from "./memserve.js";
-import { pickMoment, selectFrames } from "./selection.js";
+import { pickMoment, pickSharpMoment, selectFrames } from "./selection.js";
 import { isAcceptableMediaUrl } from "./urls.js";
 import { chooseFormat, downloadMedia, probeVideo } from "./ytdlp.js";
 
@@ -43,6 +45,9 @@ const RESPONSE_MARGIN_MS = 300;
  * @property {number | undefined} candidates
  * @property {number | undefined} frames
  * @property {number | null | undefined} durationSeconds
+ * @property {"v1" | "v2" | undefined} [selection] Mode « moment » : règle de choix appliquée.
+ * @property {"sharp" | "best_available" | undefined} [quality] Règle v2 : image nette, ou la meilleure possible.
+ * @property {number | undefined} [momentGapMs] Règle v2 : écart entre l'instant demandé et l'image rendue (arrondi à 10 ms).
  */
 
 /**
@@ -58,10 +63,12 @@ const MOMENT_END_MARGIN_SECONDS = 0.05;
 /**
  * @param {{ url: string, platform: string, atSeconds?: number }} request
  *   `atSeconds` (facultatif) : mode « moment », UNE image de cet instant.
- * @param {{ env: Record<string, string>, signal: AbortSignal, deadlineAt: number, tools: { ytDlp: string, ffmpeg: string }, stats: JobStats }} context
+ * @param {{ env: Record<string, string>, signal: AbortSignal, deadlineAt: number, tools: { ytDlp: string, ffmpeg: string }, stats: JobStats, sharpMoment?: boolean }} context
+ *   `sharpMoment` : réglage MOMENT_SHARP_SELECTION, lu une fois au démarrage
+ *   (config.js) ; absent ou faux, le mode « moment » d'aujourd'hui (v1).
  * @returns {Promise<{ body: FramesBody, release: () => void }>}
  */
-export async function extractFrames({ url, atSeconds }, { env, signal, deadlineAt, tools, stats }) {
+export async function extractFrames({ url, atSeconds }, { env, signal, deadlineAt, tools, stats, sharpMoment = false }) {
   const remaining = () => deadlineAt - Date.now();
 
   // 1. Informations de la vidéo (yt-dlp), un second essai sur une erreur passagère.
@@ -124,20 +131,30 @@ export async function extractFrames({ url, atSeconds }, { env, signal, deadlineA
 
   // 4. Images candidates (ffmpeg lit le fichier sur la boucle locale) :
   //    réparties sur toute la vidéo, ou, en mode « moment », toutes celles
-  //    de la seconde autour du moment demandé (décodage complet).
+  //    de la seconde autour du moment demandé (décodage complet) ; règle v2 :
+  //    les deux passes de sharpMomentFrame.
   const at = atSeconds === undefined ? undefined : momentTime(atSeconds, info.durationSeconds);
   const plan = at === undefined ? decodePlan(info.durationSeconds, format.fps) : null;
   stats.mode = plan ? plan.mode : "moment";
+  if (at !== undefined) stats.selection = sharpMoment ? "v2" : "v1";
   let extracted;
+  /** @type {Awaited<ReturnType<typeof sharpMomentFrame>> | undefined} */
+  let sharp;
   try {
     const served = await serveInMemory(media);
     try {
       const startedAt = Date.now();
       const input = { url: served.url, protocolWhitelist: "http,tcp" };
-      extracted = await extractCandidates(
-        plan ? { input, mode: plan.mode, stepSeconds: plan.stepSeconds } : { input, mode: "moment", atSeconds: /** @type {number} */ (at) },
-        { env, signal, timeoutMs: Math.max(1, remaining() - RESPONSE_MARGIN_MS), command: tools.ffmpeg }
-      );
+      // Règle v2 : les deux passes ici, sur le même fichier servi, AVANT sa
+      // fermeture et son effacement (aucun second téléchargement).
+      if (at !== undefined && sharpMoment) {
+        sharp = await sharpMomentFrame({ input, atSeconds: at, fps: format.fps }, { env, signal, timeoutMs: () => Math.max(1, remaining() - RESPONSE_MARGIN_MS), command: tools.ffmpeg });
+      } else {
+        extracted = await extractCandidates(
+          plan ? { input, mode: plan.mode, stepSeconds: plan.stepSeconds } : { input, mode: "moment", atSeconds: /** @type {number} */ (at) },
+          { env, signal, timeoutMs: Math.max(1, remaining() - RESPONSE_MARGIN_MS), command: tools.ffmpeg }
+        );
+      }
       stats.ffmpegMs = Date.now() - startedAt;
     } finally {
       await served.close();
@@ -146,12 +163,84 @@ export async function extractFrames({ url, atSeconds }, { env, signal, deadlineA
     media.fill(0);
     media = Buffer.alloc(0);
   }
+  if (sharp) {
+    const chosen = sharp;
+    try {
+      return { body: buildSharpBody(info.durationSeconds, chosen, stats, /** @type {number} */ (at)), release: chosen.release };
+    } catch (error) {
+      chosen.release();
+      throw error;
+    }
+  }
+  const done = /** @type {NonNullable<typeof extracted>} */ (extracted);
   try {
-    return { body: buildBody(info.durationSeconds, extracted, stats, at), release: extracted.release };
+    return { body: buildBody(info.durationSeconds, done, stats, at), release: done.release };
   } catch (error) {
-    extracted.release();
+    done.release();
     throw error;
   }
+}
+
+/**
+ * Règle v2 de l'image du moment (réglage MOMENT_SHARP_SELECTION) : passe 1
+ * (la fenêtre en 96 px), choix (pickSharpMoment), passe 2 (l'image exacte en
+ * 1 280 px). Utilisée par extractFrames et par l'outil de calibration
+ * (scripts/comparer-moments.js), pour qu'il essaie le vrai chemin.
+ * @param {{ input: import("./ffmpeg.js").FfmpegInput, atSeconds: number, fps?: number | null }} plan
+ * @param {{ env: Record<string, string>, signal: AbortSignal, timeoutMs: () => number, command?: string }} options
+ *   `timeoutMs` : temps restant, relu avant chaque passe.
+ */
+export async function sharpMomentFrame({ input, atSeconds, fps = null }, { env, signal, timeoutMs, command = "ffmpeg" }) {
+  const scanStartedAt = Date.now();
+  const scan = await scanMoment({ input, atSeconds, fps }, { env, signal, timeoutMs: timeoutMs(), command });
+  const scanMs = Date.now() - scanStartedAt;
+  const { frame, quality } = pickSharpMoment(scan.candidates, atSeconds);
+  const exactStartedAt = Date.now();
+  const exact = await extractExactFrame({ input, atSeconds: frame.timeSeconds }, { env, signal, timeoutMs: timeoutMs(), command });
+  return {
+    /** Horodatage de l'image choisie en passe 1 (celui rendu dans `timeSeconds`). */
+    timeSeconds: frame.timeSeconds,
+    sharpness: frame.sharpness,
+    quality,
+    jpeg: exact.jpeg,
+    width: exact.width,
+    height: exact.height,
+    scanned: scan.candidates.length,
+    lastScannedSeconds: scan.candidates.reduce((latest, candidate) => Math.max(latest, candidate.timeSeconds), 0),
+    durationSeconds: scan.durationSeconds ?? exact.durationSeconds,
+    scanMs,
+    exactMs: Date.now() - exactStartedAt,
+    release: exact.release,
+  };
+}
+
+/**
+ * Corps de la réponse de la règle v2 : EXACTEMENT le contrat de toujours
+ * (durationSeconds, une image : timeSeconds, width, height, jpegBase64),
+ * avec les mêmes contrôles que buildBody en mode « moment ».
+ * @param {number | null} metadataDuration
+ * @param {Awaited<ReturnType<typeof sharpMomentFrame>>} chosen
+ * @param {JobStats} stats
+ * @param {number} atSeconds Instant demandé, borné à la vidéo (momentTime).
+ * @returns {FramesBody}
+ */
+export function buildSharpBody(metadataDuration, chosen, stats, atSeconds) {
+  stats.candidates = chosen.scanned;
+  const duration = metadataDuration ?? chosen.durationSeconds ?? chosen.lastScannedSeconds;
+  stats.durationSeconds = duration;
+  if (duration > LIMITS.maxVideoSeconds + 1) throw new WorkerError("too_long", "too_long_frames");
+  const usable = chosen.jpeg.length > 0 && chosen.jpeg.length <= LIMITS.maxFrameBytes && chosen.width >= 1 && chosen.height >= 1 && Math.max(chosen.width, chosen.height) <= LIMITS.maxFrameEdge;
+  if (!usable) throw new WorkerError("unavailable", "no_frames");
+  stats.frames = 1;
+  stats.quality = chosen.quality;
+  const roundedDuration = round3(duration);
+  const timeSeconds = Math.min(round3(chosen.timeSeconds), roundedDuration);
+  // Un écart, arrondi à 10 ms : jamais l'instant lui-même.
+  stats.momentGapMs = Math.round(Math.abs(timeSeconds - atSeconds) * 100) * 10;
+  return {
+    durationSeconds: roundedDuration,
+    frames: [{ timeSeconds, width: chosen.width, height: chosen.height, jpegBase64: chosen.jpeg.toString("base64") }],
+  };
 }
 
 /**

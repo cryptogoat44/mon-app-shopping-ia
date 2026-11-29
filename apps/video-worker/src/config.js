@@ -13,7 +13,7 @@ const BEARER = /^Bearer ([\x21-\x7e]{1,1024})$/;
 
 /**
  * @param {Record<string, string | undefined>} env
- * @returns {{ port: number, secret: string | null, problems: string[] }}
+ * @returns {{ port: number, secret: string | null, momentSharpSelection: boolean, problems: string[] }}
  */
 export function readConfig(env) {
   const problems = [];
@@ -31,7 +31,13 @@ export function readConfig(env) {
     if (/^\d{1,5}$/.test(rawPort) && parsed >= 1 && parsed <= 65535) port = parsed;
     else problems.push(`PORT : nombre de 1 à 65535 attendu (port ${DEFAULT_PORT} utilisé)`);
   }
-  return { port, secret, problems };
+  // Image du moment, règle « v2 » (lot 4a des retours du build 4) : l'image
+  // nette la plus proche, de son plan, en deux passes. ÉTEINTE par défaut :
+  // seule la valeur exacte « true » l'allume (« 1 », « TRUE », « true » avec
+  // des espaces : éteinte). Le fondateur seul la pose, à la main, dans Render,
+  // après la calibration sur de vraies vidéos (README.md).
+  const momentSharpSelection = env.MOMENT_SHARP_SELECTION === "true";
+  return { port, secret, momentSharpSelection, problems };
 }
 
 /**

@@ -24,13 +24,20 @@ let duration = 10;
 let announced = 10;
 const graph = args[args.indexOf("-filter_complex") + 1] ?? "";
 // Sans filtre select (image du moment) : toutes les images, une tous les 1/30 s.
-const step = graph.includes("select=") ? Number(/gte\(t-prev_selected_t,([0-9.]+)\)/.exec(graph)?.[1] ?? "1") : 0;
+// « not(mod(n,2)) » (règle v2, plus de 40 images/s) : une image sur deux.
+const step = graph.includes("not(mod(n,2))") ? 2 / 30 : graph.includes("select=") ? Number(/gte\(t-prev_selected_t,([0-9.]+)\)/.exec(graph)?.[1] ?? "1") : 0;
 // Image du moment : -ss avant -i, puis -t (fenêtre lue). Comme le vrai, les
 // instants de showinfo repartent de 0 au point de départ.
 const seek = args.indexOf("-ss") >= 0 && args.indexOf("-ss") < args.indexOf("-i") ? Number(args[args.indexOf("-ss") + 1]) : 0;
 const window = args.includes("-ss") ? Number(args[args.indexOf("-t") + 1]) : Infinity;
 const maxFrames = Number(args[args.indexOf("-frames:v") + 1] ?? "42");
 const keyframesOnly = args.includes("-skip_frame");
+// Règle v2 de l'image du moment (lot 4a) : passe 1, les seules petites images
+// sur la sortie standard (pas de pipe:3) ; passe 2, UNE image JPEG exacte.
+// Dans ces deux passes, chaque image porte son numéro DANS LA VIDÉO (30
+// images/s) : la passe 2 rend la première image dont l'instant atteint -ss.
+const scanPass = !args.includes("pipe:3") && args.includes("rawvideo");
+const exactPass = !args.includes("pipe:3") && !scanPass;
 
 main();
 
@@ -66,7 +73,8 @@ function run() {
   const lines = ["Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'https://…':", `  Duration: ${hh}:${mm}:${ss}, start: 0.000000, bitrate: 1500 kb/s`];
   times.forEach((t, n) => lines.push(`[Parsed_showinfo_1 @ 0x5555] n:${String(n).padStart(4)} pts:${String(Math.round(t * 15360)).padStart(7)} pts_time:${t}  duration:512 fmt:yuv420p s:720x1280 iskey:1`));
   const stdout = fs.createWriteStream(null, { fd: 1 });
-  const small = fs.createWriteStream(null, { fd: 3 });
+  // Passes de la règle v2 : pas de descripteur 3.
+  const small = scanPass || exactPass ? { end() {}, write() {} } : fs.createWriteStream(null, { fd: 3 });
   process.stderr.write(`${lines.slice(0, 2).join("\n")}\n`);
   if (announced > 91) {
     // Le vrai ffmpeg continuerait à lire : le service doit l'arrêter.
@@ -77,6 +85,18 @@ function run() {
   if (scenario === "garbage") {
     stdout.end(Buffer.from("pas des images".repeat(50)));
     small.end(Buffer.alloc(0));
+    return;
+  }
+  if (scanPass) {
+    small.end();
+    times.forEach((t) => stdout.write(pixelsFor(Math.round((seek + t) * 30))));
+    stdout.end();
+    return;
+  }
+  if (exactPass) {
+    small.end();
+    if (times.length > 0) stdout.write(jpegFor(Math.ceil(seek * 30 - 1e-6)));
+    stdout.end();
     return;
   }
   times.forEach((t, index) => {
