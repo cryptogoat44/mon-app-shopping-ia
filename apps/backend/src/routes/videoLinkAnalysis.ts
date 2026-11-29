@@ -43,8 +43,13 @@
 // (sans les pictogrammes de TikTok), réencodée ici. AUCUNE IA, aucun appel
 // payant : ni consentement « analyse_video_ia » (il parle de l'IA), ni
 // compteur de l'IA, ni plafond des recherches. Instagram est refusé (son
-// lecteur ne donne pas le temps). Rien n'est gardé, comme pour l'analyse ;
-// le journal ne note que des durées (jamais l'adresse, l'instant ni l'image).
+// lecteur ne donne pas le temps), SAUF avec l'interrupteur
+// VIDEO_LINK_FRAME_INSTAGRAM_ENABLED (lot 4a des retours du build 4, coupé
+// par défaut) : le lien d'une vidéo Instagram est alors traité exactement
+// comme celui de TikTok (mêmes gardes, mêmes plafonds, même tolérance, même
+// effacement, aucun appel payant). Rien n'est gardé, comme pour l'analyse ;
+// le journal ne note que la plateforme et des durées (jamais l'adresse,
+// l'instant ni l'image).
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
@@ -337,6 +342,18 @@ export function videoLinkFrameEnabled(): boolean {
   return env.VIDEO_LINK_FRAME_ENABLED === true;
 }
 
+/** Interrupteur de l'image du moment pour Instagram (lot 4a des retours du
+ * build 4), coupé par défaut ; ne sert qu'avec videoLinkFrameEnabled(). */
+export function videoLinkFrameInstagramEnabled(): boolean {
+  return env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED === true;
+}
+
+/** Plateformes permises pour l'image du moment : TikTok ; Instagram si son
+ * interrupteur est allumé (lu à chaque demande). */
+function framePlatformAllowed(platform: VideoPlatform): boolean {
+  return platform === "tiktok" || (platform === "instagram" && videoLinkFrameInstagramEnabled());
+}
+
 export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, options: VideoLinkAnalysisOptions) {
   // Réglages lus et vérifiés une seule fois, au démarrage (interrupteurs
   // coupés : ni l'adresse ni le secret ne sont lus). Un avertissement au plus ;
@@ -374,12 +391,16 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
   // L'app demande d'abord si l'analyse d'un lien est possible, pour ne pas la
   // proposer (ni demander de consentement) quand elle ne l'est pas ; `pieces`
   // (lot « propositions ») seulement si l'interrupteur est allumé aussi ;
-  // `frame` (image du moment) seulement si elle est possible, sinon absent.
+  // `frame` (image du moment, TikTok) seulement si elle est possible, sinon
+  // absent ; `frameInstagram` (lot 4a) seulement si elle l'est ET que
+  // l'interrupteur d'Instagram est allumé, sinon absent (champ additif : le
+  // build 4 l'ignore, et `frame` garde son sens exact pour lui).
   fastify.get("/api/video-links/analyze/status", { preHandler: fastify.requireAuth }, async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     const enabled = analysisReady() !== null;
     const status: VideoLinkAnalysisStatus = enabled && videoPiecesEnabled() ? { enabled, pieces: true } : { enabled };
     if (frameReady()) status.frame = true;
+    if (frameReady() && videoLinkFrameInstagramEnabled()) status.frameInstagram = true;
     return reply.send(status);
   });
 
@@ -547,9 +568,12 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
   );
 
   // Image du moment (retours du build 3) : UNE image nette de l'instant exact
-  // d'une vidéo TikTok, tirée par le service vidéo, sans IA. Mêmes protections
-  // que l'analyse (compte actif, plafond par membre, lien relu et revérifié,
-  // plafond commun des vidéos demandées, analyses en cours), aucun appel payant.
+  // d'une vidéo TikTok (ou Instagram, interrupteur
+  // VIDEO_LINK_FRAME_INSTAGRAM_ENABLED), tirée par le service vidéo, sans IA.
+  // Mêmes protections que l'analyse (compte actif, plafond par membre, lien
+  // relu et revérifié, plafond commun des vidéos demandées, analyses en
+  // cours), aucun appel payant ; interrupteur d'Instagram coupé : la réponse
+  // d'aujourd'hui (400 invalid_link), sans rien compter ni appeler.
   fastify.post(
     "/api/video-links/frame",
     {
@@ -565,10 +589,11 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
 
       const body = isRecord(request.body) ? request.body : {};
       const input = urlField.safeParse(body.url);
-      // TikTok seulement (vidéo ou lien court), reconnu dans l'adresse elle-même :
-      // Instagram, un profil, un autre site sont refusés sans aucun appel.
+      // TikTok (vidéo ou lien court), ou une vidéo Instagram si son
+      // interrupteur est allumé, reconnu dans l'adresse elle-même : un profil,
+      // un autre site (et Instagram, interrupteur coupé) sont refusés sans aucun appel.
       const parsed = input.success ? parseVideoLink(input.data) : null;
-      if (!input.success || !parsed || (parsed.kind === "video" && parsed.link.platform !== "tiktok")) return reply.code(400).send(INVALID_TIKTOK_LINK);
+      if (!input.success || !parsed || (parsed.kind === "video" && !framePlatformAllowed(parsed.link.platform))) return reply.code(400).send(INVALID_TIKTOK_LINK);
       const moment = momentField.safeParse(body.atSeconds);
       if (!moment.success) return reply.code(400).send(INVALID_MOMENT);
       const atSeconds = moment.data;
@@ -583,7 +608,8 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
         return transient ? reply.code(503).send(UNAVAILABLE) : reply.code(400).send(INVALID_TIKTOK_LINK);
       }
       const link = resolved.link;
-      if (link.platform !== "tiktok") return reply.code(400).send(INVALID_TIKTOK_LINK);
+      if (!framePlatformAllowed(link.platform)) return reply.code(400).send(INVALID_TIKTOK_LINK);
+      const platform = link.platform;
       const workerUrl = workerVideoUrl(link);
       if (!workerUrl) return reply.code(400).send(INVALID_TIKTOK_LINK);
 
@@ -596,7 +622,7 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
       let workerFrames: WorkerFrame[] = [];
       const startedAt = Date.now();
       try {
-        const fetched = await fetchVideoFrames(config, { url: workerUrl, platform: "tiktok", atSeconds }, { fetcher: options.workerFetch, timeoutMs: options.workerTimeoutMs });
+        const fetched = await fetchVideoFrames(config, { url: workerUrl, platform, atSeconds }, { fetcher: options.workerFetch, timeoutMs: options.workerTimeoutMs });
         workerFrames = fetched.frames;
         const workerMs = Date.now() - startedAt;
         const frame = workerFrames[0];
@@ -604,13 +630,13 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
         if (Math.abs(frame.timeSeconds - Math.min(atSeconds, fetched.durationSeconds)) > MOMENT_TIME_TOLERANCE_SECONDS) throw new VideoWorkerError("invalid_response");
         const { image, width, height } = await momentImageWithSize(frame);
         // Des durées seulement : jamais l'adresse, l'instant ni l'image.
-        log.info({ platform: "tiktok", workerMs, totalMs: Date.now() - startedAt }, "Image du moment d'une vidéo");
+        log.info({ platform, workerMs, totalMs: Date.now() - startedAt }, "Image du moment d'une vidéo");
         const response: VideoLinkFrameResponse = { image, width, height, timeSeconds: frame.timeSeconds };
         return reply.send(response);
       } catch (error) {
         if (error instanceof AnalysisStop) return reply.code(error.status).send(error.body);
         if (error instanceof VideoWorkerError) {
-          const failure = workerFailed(log, "tiktok", error, "Image du moment d'une vidéo");
+          const failure = workerFailed(log, platform, error, "Image du moment d'une vidéo");
           return reply.code(failure.status).send(failure.body);
         }
         throw error;

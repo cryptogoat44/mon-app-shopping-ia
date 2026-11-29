@@ -92,6 +92,14 @@ describe("garde-fou de Render : VIDEO_LINK_FRAME_ENABLED (image du moment, retou
     }
   });
 
+  it("refusé : VIDEO_LINK_FRAME_INSTAGRAM_ENABLED (lot 4a, image du moment pour Instagram) non plus, sur aucun service", () => {
+    for (const service of ["spotto-api", "site"] as const) {
+      for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, "VIDEO_LINK_FRAME_INSTAGRAM_ENABLED", value), `${service} ${value}`).toThrow(/refusée/);
+      // Le réglage du service vidéo (règle v2 de l'image du moment) n'est modifiable sur aucun service non plus.
+      expect(() => assertEditableVariable(service, "MOMENT_SHARP_SELECTION", "true"), service).toThrow(/refusée/);
+    }
+  });
+
   it("permis : les variables déjà autorisées le restent (SENTRY_ENVIRONMENT sur spotto-api)", () => {
     expect(assertEditableVariable("spotto-api", "SENTRY_ENVIRONMENT", "production")).toEqual({ key: "SENTRY_ENVIRONMENT", value: "production", mustExist: false });
   });

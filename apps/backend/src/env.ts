@@ -115,6 +115,17 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Image du moment pour Instagram (lot 4a des retours du build 4) : avec
+  // VIDEO_LINK_FRAME_ENABLED allumée aussi, POST /api/video-links/frame
+  // accepte un lien de vidéo Instagram et le service vidéo en rend l'image du
+  // moment choisi, sans IA ni appel payant, sans rien garder. COUPÉE par
+  // défaut : seule la valeur exacte "true" l'allume. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render (après le lot des textes juridiques).
+  VIDEO_LINK_FRAME_INSTAGRAM_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Propositions de l'IA (Parcours 2, lot « propositions », décision du
   // fondateur du 21 novembre 2026) : « Voir les propositions de l'IA » sur
   // l'écran d'un lien, l'IA nommant jusqu'à 3 pièces visibles sans les mots
