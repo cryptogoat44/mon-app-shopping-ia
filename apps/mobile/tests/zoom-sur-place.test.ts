@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { INPLACE_MAX_ZOOM, INPLACE_MIN_ZOOM, INPLACE_START, VIEWER_MAX_ZOOM, panInPlace, pinchInPlace } from "../src/lib/image-viewer";
+import {
+  INPLACE_MAX_ZOOM,
+  INPLACE_MIN_ZOOM,
+  INPLACE_START,
+  VIEWER_MAX_ZOOM,
+  clampInPlace,
+  inPlaceAfterLift,
+  inPlaceWantsGesture,
+  panInPlace,
+  pinchInPlace,
+} from "../src/lib/image-viewer";
 import { ZOOM_HINT_KEY, ZOOM_HINT_MS, claimZoomHint, loadZoomHintSeen, markZoomHintSeen, type ZoomHintStore } from "../src/lib/zoom-hint";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
@@ -53,6 +63,72 @@ describe("pincement sur place (calcul pur)", () => {
   it("un doigt levé : le zoom reste, le doigt restant déplace l'image", () => {
     expect(panInPlace({ scale: 2.5, x: 10, y: 20 }, 30, -5)).toEqual({ scale: 2.5, x: 40, y: 15 });
     expect(panInPlace(INPLACE_START, Number.NaN, 0)).toEqual(INPLACE_START);
+  });
+});
+
+// Retours du build 4 (29 novembre 2026), point 6 : « je t'avais demandé
+// qu'on puisse rester zoomé en laissant un doigt appuyé ensuite. Or,
+// lorsque j'enlève un seul doigt, la photo se dézoome immédiatement. »
+describe("zoom tenu par un doigt resté posé (calcul pur)", () => {
+  const TILE = { width: 300, height: 400 };
+
+  it("l'image agrandie ne sort jamais de son cadre : butée nette aux quatre bords", () => {
+    // Échelle 2 : (2 − 1) × 300 / 2 = 150 de chaque côté ; (2 − 1) × 400 / 2 = 200.
+    expect(clampInPlace({ scale: 2, x: 400, y: 0 }, TILE)).toEqual({ scale: 2, x: 150, y: 0 });
+    expect(clampInPlace({ scale: 2, x: -400, y: 0 }, TILE)).toEqual({ scale: 2, x: -150, y: 0 });
+    expect(clampInPlace({ scale: 2, x: 0, y: 900 }, TILE)).toEqual({ scale: 2, x: 0, y: 200 });
+    expect(clampInPlace({ scale: 2, x: 0, y: -900 }, TILE)).toEqual({ scale: 2, x: 0, y: -200 });
+    // Échelle 4 : 450 et 600.
+    expect(clampInPlace({ scale: 4, x: 1000, y: -1000 }, TILE)).toEqual({ scale: 4, x: 450, y: -600 });
+    // Permis : un déplacement dans les bornes passe tel quel.
+    expect(clampInPlace({ scale: 2, x: 120, y: -80 }, TILE)).toEqual({ scale: 2, x: 120, y: -80 });
+  });
+
+  it("refusé : à l'échelle 1, l'image ne bouge pas", () => {
+    expect(clampInPlace({ scale: 1, x: 40, y: -25 }, TILE)).toEqual(INPLACE_START);
+    expect(panInPlace(INPLACE_START, 80, 80, TILE)).toEqual(INPLACE_START);
+  });
+
+  it("le doigt restant déplace l'image dans ses bornes", () => {
+    expect(panInPlace({ scale: 2, x: 100, y: 0 }, 30, 0, TILE)).toEqual({ scale: 2, x: 130, y: 0 });
+    expect(panInPlace({ scale: 2, x: 100, y: 0 }, 400, 0, TILE)).toEqual({ scale: 2, x: 150, y: 0 });
+    expect(panInPlace({ scale: 4, x: 0, y: 0 }, -2000, 2000, TILE)).toEqual({ scale: 4, x: -450, y: 600 });
+  });
+
+  it("taille inconnue ou illisible : la vue telle quelle (comme au build 4), jamais NaN", () => {
+    expect(clampInPlace({ scale: 2, x: 400, y: 0 }, null)).toEqual({ scale: 2, x: 400, y: 0 });
+    expect(clampInPlace({ scale: 2, x: 400, y: 0 }, { width: 0, height: 0 })).toEqual({ scale: 2, x: 400, y: 0 });
+    expect(clampInPlace({ scale: Number.NaN, x: Number.NaN, y: 3 }, { width: Number.NaN, height: 10 })).toEqual({ scale: 1, x: 0, y: 3 });
+    expect(clampInPlace({ scale: 9, x: 0, y: 0 }, TILE).scale).toBe(4);
+  });
+
+  it("repincer depuis le zoom en cours : sans saut, borné à 4", () => {
+    const from = { scale: 2, x: 40, y: 0 };
+    // Ratio 1,5 autour du centre : échelle 3, le point sous les doigts reste sous les doigts.
+    expect(clampInPlace(pinchInPlace(CENTER, STILL, 1.5, from), TILE)).toEqual({ scale: 3, x: 60, y: 0 });
+    // Même écart : rien ne bouge.
+    expect(clampInPlace(pinchInPlace({ x: 30, y: 10 }, STILL, 1, from), TILE)).toEqual(from);
+    expect(pinchInPlace(CENTER, STILL, 3, from).scale).toBe(4);
+  });
+
+  it("un doigt levé : on garde le zoom seulement si un doigt posé SUR la tuile reste", () => {
+    // Permis : le doigt 7, posé sur la tuile, reste.
+    expect(inPlaceAfterLift(["7"], ["7", "8"])).toBe("keep");
+    expect(inPlaceAfterLift([7, 9], [7])).toBe("keep");
+    // Refusé : plus aucun doigt.
+    expect(inPlaceAfterLift([], ["7", "8"])).toBe("return");
+    // Refusé : le doigt restant a été posé à côté de la tuile (il ne pourrait ni déplacer l'image ni signaler sa levée).
+    expect(inPlaceAfterLift(["9"], ["7", "8"])).toBe("return");
+    expect(inPlaceAfterLift(["9"], [])).toBe("return");
+  });
+
+  it("un doigt seul n'est pris que s'il reste d'un zoom tenu", () => {
+    // Permis : deux doigts, ou le doigt resté posé d'un zoom tenu.
+    expect(inPlaceWantsGesture(2, false)).toBe(true);
+    expect(inPlaceWantsGesture(1, true)).toBe(true);
+    // Refusé : un doigt seul sur une image non zoomée (la page défile, un balayage reste libre).
+    expect(inPlaceWantsGesture(1, false)).toBe(false);
+    expect(inPlaceWantsGesture(0, true)).toBe(false);
   });
 });
 
@@ -134,23 +210,60 @@ describe("le zoom sur place dans EnlargeableImage (lecture du code)", () => {
     expect(enlargeable).toContain("<PinchInPlace ");
   });
 
-  it("deux doigts seulement : un doigt laisse défiler la page", () => {
+  it("deux doigts pour commencer : un doigt seul laisse défiler la page", () => {
     expect(inPlace).toContain("PanResponder.create");
     expect(inPlace).toContain("onStartShouldSetPanResponderCapture: (event) => event.nativeEvent.touches.length >= 2");
-    expect(inPlace).toContain("onMoveShouldSetPanResponderCapture: (event) => event.nativeEvent.touches.length >= 2");
+    // Un doigt n'est repris que s'il reste d'un zoom tenu.
+    expect(inPlace).toContain("onMoveShouldSetPanResponderCapture: (event) => inPlaceWantsGesture(event.nativeEvent.touches.length, held)");
     expect(inPlace).toContain("onPanResponderTerminationRequest: () => false");
     // Refusé : prendre le geste dès un doigt.
     expect(inPlace).not.toMatch(/onStartShouldSetPanResponder: \(\) => true/);
+    expect(inPlace).not.toMatch(/onStartShouldSetPanResponderCapture: \(event\) => inPlaceWantsGesture/);
     expect(inPlace).toContain("pinchInPlace(");
     expect(inPlace).toContain("panInPlace(");
-    // Mesure du centre à chaque toucher.
-    expect(inPlace).toContain("onTouchStart={measure}");
+    // Mesure du centre et de la taille à chaque toucher.
+    expect(inPlace).toMatch(/onTouchStart=\{\(event\) => \{\s+measure\(\);/);
     expect(inPlace).toContain("measureInWindow");
+    expect(inPlace).toContain("tileSize.current = { width, height };");
+  });
+
+  it("un doigt levé : le zoom reste tenu ; le doigt restant déplace l'image dans ses bornes", () => {
+    // Refusé : revenir dès que React Native annonce la fin (il l'annonce au PREMIER doigt levé).
+    expect(inPlace).not.toContain("onPanResponderRelease: giveBack");
+    const release = inPlace.slice(inPlace.indexOf("onPanResponderRelease"), inPlace.indexOf("onPanResponderTerminate"));
+    expect(release).toContain("const remaining = ids(event.nativeEvent.touches);");
+    expect(release).toContain('if (inPlaceAfterLift(remaining, own) === "keep") {');
+    expect(release.indexOf("return;")).toBeLessThan(release.indexOf("giveBack();"));
+    // Doigts posés sur la tuile : retenus au toucher, oubliés à la levée.
+    expect(inPlace).toContain("for (const id of ids(changedTouches)) own.add(id);");
+    expect(inPlace).toContain("for (const id of ids(changedTouches)) own.delete(id);");
+    // Bornes : au déplacement et au résultat du pincement.
+    expect(inPlace).toContain("show(panInPlace(base, finger.pageX - panStart.x, finger.pageY - panStart.y, size));");
+    expect(inPlace).toContain("show(clampInPlace(pinchInPlace(");
+    // Un doigt levé ou reposé : on repart de la vue en cours, jamais d'un ancien écart.
+    expect(inPlace).toContain("if (touches.length !== lastCount) {");
+    // Reprise d'un zoom tenu : rien à attendre (aucun retour en cours).
+    const grant = inPlace.slice(inPlace.indexOf("onPanResponderGrant"), inPlace.indexOf("onPanResponderMove"));
+    expect(grant.indexOf("if (held) {")).toBeLessThan(grant.indexOf("pending = 3;"));
+    // Repli : le doigt resté posé est suivi par les touchers bruts s'il n'a pas repris le geste.
+    expect(inPlace).toContain("if (held && !active) follow(event);");
+  });
+
+  it("filets : plus aucun doigt posé sur la tuile, système, fin manquée, démontage → retour", () => {
+    const end = inPlace.slice(inPlace.indexOf("onTouchEnd: (event"), inPlace.indexOf("onTouchCancel: () =>"));
+    expect(end).toContain('if (held && inPlaceAfterLift(remaining, own) === "return") giveBack();');
+    expect(inPlace).toMatch(/onTouchCancel: \(\) => \{[\s\S]*?giveBack\(\);/);
+    expect(inPlace).toMatch(/if \(held && touches\.length === 1\) \{\s+own\.clear\(\);\s+giveBack\(\);/);
+    expect(inPlace).toContain("onTouchEnd={responder.touchHandlers.onTouchEnd}");
+    expect(inPlace).toContain("onTouchCancel={responder.touchHandlers.onTouchCancel}");
+    // Retour une seule fois (Release puis onTouchEnd ne relancent pas le ressort).
+    expect(inPlace).toMatch(/const giveBack = \(\) => \{[\s\S]*?if \(!held\) return;\s+held = false;/);
+    // Démontage pendant un zoom : la page n'est jamais laissée bloquée.
+    expect(inPlace).toContain('if (zoomStateRef.current !== "idle") latest.current.onZoomStateChange?.("idle");');
   });
 
   it("au dernier doigt levé, ou geste repris par le système : retour en ressort, piloté en natif", () => {
-    expect(inPlace).toContain("onPanResponderRelease: giveBack");
-    expect(inPlace).toContain("onPanResponderTerminate: giveBack");
+    expect(inPlace).toMatch(/onPanResponderTerminate: \(\) => \{\s+active = false;\s+giveBack\(\);/);
     expect(inPlace).toContain("Animated.spring(value, { toValue, useNativeDriver: true, ...RETURN_SPRING })");
     expect(viewer).toContain("const RETURN_SPRING = { stiffness: 260, damping: 26, mass: 1 } as const;");
     // « Réduire les animations » : retour court, sans ressort.
@@ -165,7 +278,9 @@ describe("le zoom sur place dans EnlargeableImage (lecture du code)", () => {
 
   it("repincer pendant le retour : la tuile repart d'où elle est, sans saut", () => {
     const grant = inPlace.slice(inPlace.indexOf("onPanResponderGrant"), inPlace.indexOf("onPanResponderMove"));
-    const move = inPlace.slice(inPlace.indexOf("onPanResponderMove"), inPlace.indexOf("onPanResponderRelease"));
+    // Les mouvements passent tous par `follow` (geste à nous, ou repli des touchers bruts).
+    expect(inPlace).toContain("onPanResponderMove: (event) => follow(event),");
+    const move = inPlace.slice(inPlace.indexOf("const follow = "), inPlace.indexOf("const panHandlers = "));
     // Permis : les valeurs rendues (plus tard, en natif) vont dans la vue elle-même, et le geste les attend.
     expect(grant).toContain("pending = 3;");
     expect(grant).toContain("view = { ...view, ...patch };");

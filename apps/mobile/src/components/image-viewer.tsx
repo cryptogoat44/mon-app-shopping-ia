@@ -32,14 +32,18 @@ import {
   VIEWER_MIN_ZOOM,
   VIEWER_START,
   VIEWER_ZOOM_STEP,
+  clampInPlace,
   clampViewerView,
   doubleTapViewer,
+  inPlaceAfterLift,
+  inPlaceWantsGesture,
   isTap,
   panInPlace,
   panViewer,
   pinchInPlace,
   pinchViewerZoom,
   zoomViewerTo,
+  type InPlaceSize,
   type InPlaceView,
   type ViewerFrame,
   type ViewerView,
@@ -174,8 +178,12 @@ function PinchInPlace({
   latest.current = { reduceMotion, onZoomStateChange };
   const hintVisible = useRef(false);
   const center = useRef({ x: 0, y: 0 });
+  // Taille de la tuile, mesurée au toucher : bornes du déplacement.
+  const tileSize = useRef<InPlaceSize | null>(null);
+  const zoomStateRef = useRef<ZoomState>("idle");
 
   const changeState = (next: ZoomState) => {
+    zoomStateRef.current = next;
     setZoomState(next);
     latest.current.onZoomStateChange?.(next);
   };
@@ -221,6 +229,12 @@ function PinchInPlace({
     return () => clearTimeout(timer);
   }, [hintShown]);
 
+  // Retours du build 4 (« lorsque j'enlève un seul doigt, la photo se dézoome
+  // immédiatement ») : React Native 0.86 annonce la fin du geste
+  // (onPanResponderRelease) dès le PREMIER doigt levé. On compte donc
+  // nous-mêmes les doigts : le zoom est « tenu » (held) du premier pincement
+  // jusqu'à ce qu'aucun doigt posé SUR la tuile ne reste ; le doigt restant
+  // reprend le geste et déplace l'image, sans la faire sortir de son cadre.
   const responder = useMemo(() => {
     let view: InPlaceView = INPLACE_START;
     let base: InPlaceView = INPLACE_START;
@@ -230,15 +244,32 @@ function PinchInPlace({
     let panStart = { x: 0, y: 0 };
     let pending = 0;
     let grantCount = 0;
-    const show =(next: InPlaceView) => {
+    // Zoom tenu : vrai du premier pincement au dernier doigt levé.
+    let held = false;
+    // Le geste est à nous (entre Grant et Release / Terminate).
+    let active = false;
+    // Nombre de doigts au dernier mouvement suivi : un changement repart de la vue en cours.
+    let lastCount = 0;
+    // Doigts posés SUR la tuile (identifier) : eux seuls peuvent tenir le zoom.
+    const own = new Set<string>();
+    const show = (next: InPlaceView) => {
       view = next;
       scale.setValue(next.scale);
       tx.setValue(next.x);
       ty.setValue(next.y);
     };
-    const twoFingers = (event: GestureResponderEvent) => event.nativeEvent.touches.length >= 2;
+    // Numéro de chaque doigt (le même tant qu'il reste posé), lu comme texte quel que soit son type.
+    const ids = (touches: readonly { identifier: string | number }[]) => touches.map((touch) => String(touch.identifier));
+    /** Doigts encore posés : on oublie ceux qui ne le sont plus (fin manquée). */
+    const prune = (remaining: readonly string[]) => {
+      for (const id of own) if (!remaining.includes(id)) own.delete(id);
+    };
     const giveBack = () => {
+      // Déjà rendu (Release puis filet onTouchEnd, par exemple) : rien à refaire.
+      if (!held) return;
+      held = false;
       mode = null;
+      lastCount = 0;
       // Doigts levés avant les valeurs : on n'en a plus besoin, le retour repart d'où la tuile est.
       grantCount += 1;
       pending = 0;
@@ -260,14 +291,57 @@ function PinchInPlace({
         if (finished) changeStateRef.current("idle");
       });
     };
-    return PanResponder.create({
+    /** Suit les doigts posés : deux, le pincement ; un (zoom tenu), le déplacement. */
+    const follow = (event: GestureResponderEvent) => {
+      // Valeurs du retour interrompu pas encore arrivées : partir de là ferait sauter la tuile.
+      if (pending > 0) return;
+      const touches = event.nativeEvent.touches;
+      // Un doigt levé ou reposé : on repart de la vue en cours (jamais d'un ancien écart).
+      if (touches.length !== lastCount) {
+        lastCount = touches.length;
+        mode = null;
+      }
+      const size = tileSize.current;
+      if (touches.length >= 2) {
+        const distance = touchDistance(touches[0]!, touches[1]!);
+        const mid = midpoint(event);
+        if (mode !== "pinch") {
+          // Début du pincement, ou deuxième doigt reposé : on repart de la vue en cours.
+          mode = "pinch";
+          base = view;
+          startDistance = distance;
+          startMid = mid;
+        }
+        const focal = { x: startMid.x - center.current.x, y: startMid.y - center.current.y };
+        show(clampInPlace(pinchInPlace(focal, { dx: mid.x - startMid.x, dy: mid.y - startMid.y }, startDistance > 0 ? distance / startDistance : 1, base), size));
+        return;
+      }
+      const finger = touches[0];
+      if (!finger || !held) return;
+      if (mode !== "pan") {
+        // Un doigt levé : le zoom reste, le doigt restant déplace l'image.
+        mode = "pan";
+        base = view;
+        panStart = { x: finger.pageX, y: finger.pageY };
+      }
+      show(panInPlace(base, finger.pageX - panStart.x, finger.pageY - panStart.y, size));
+    };
+    const panHandlers = PanResponder.create({
       // Un doigt : rien n'est pris (la page défile, le toucher reste au bouton) ; deux doigts : le pincement.
       onStartShouldSetPanResponderCapture: (event) => event.nativeEvent.touches.length >= 2,
-      onMoveShouldSetPanResponderCapture: (event) => event.nativeEvent.touches.length >= 2,
+      // Après un doigt levé, le premier mouvement du doigt resté posé reprend le geste.
+      onMoveShouldSetPanResponderCapture: (event) => inPlaceWantsGesture(event.nativeEvent.touches.length, held),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         changeStateRef.current("zooming");
         hideHintRef.current();
+        active = true;
+        if (held) {
+          // Le doigt resté posé reprend un zoom tenu : rien n'est en train de revenir, rien à attendre.
+          mode = null;
+          return;
+        }
+        held = true;
         // Un retour en cours s'arrête là où il en est. Piloté en natif, l'iPhone ne rend ces
         // valeurs qu'un instant plus tard : le pincement attend les trois avant de partir de là.
         const grant = ++grantCount;
@@ -282,54 +356,89 @@ function PinchInPlace({
         tx.stopAnimation((value) => got({ x: value }));
         ty.stopAnimation((value) => got({ y: value }));
       },
-      onPanResponderMove: (event) => {
-        // Valeurs du retour interrompu pas encore arrivées : partir de là ferait sauter la tuile.
-        if (pending > 0) return;
-        const touches = event.nativeEvent.touches;
-        if (twoFingers(event)) {
-          const distance = touchDistance(touches[0]!, touches[1]!);
-          const mid = midpoint(event);
-          if (mode !== "pinch") {
-            // Début du pincement, ou deuxième doigt reposé : on repart de la vue en cours.
-            mode = "pinch";
-            base = view;
-            startDistance = distance;
-            startMid = mid;
-          }
-          const focal = { x: startMid.x - center.current.x, y: startMid.y - center.current.y };
-          show(pinchInPlace(focal, { dx: mid.x - startMid.x, dy: mid.y - startMid.y }, startDistance > 0 ? distance / startDistance : 1, base));
+      onPanResponderMove: (event) => follow(event),
+      // React Native l'annonce dès le PREMIER doigt levé : on ne revient que si aucun doigt
+      // posé sur la tuile ne reste ; sinon le zoom reste tenu, la page reste bloquée.
+      onPanResponderRelease: (event) => {
+        active = false;
+        const remaining = ids(event.nativeEvent.touches);
+        prune(remaining);
+        if (inPlaceAfterLift(remaining, own) === "keep") {
+          mode = null;
           return;
         }
-        const finger = touches[0];
-        if (!finger) return;
-        if (mode !== "pan") {
-          // Un doigt levé : le zoom reste, le doigt restant déplace l'image.
-          mode = "pan";
-          base = view;
-          panStart = { x: finger.pageX, y: finger.pageY };
-        }
-        show(panInPlace(base, finger.pageX - panStart.x, finger.pageY - panStart.y));
+        giveBack();
       },
-      // Dernier doigt levé, ou geste repris par le système : retour à la place d'avant.
-      onPanResponderRelease: giveBack,
-      onPanResponderTerminate: giveBack,
-    });
+      // Geste repris par le système (appel, centre de contrôle) : retour immédiat.
+      onPanResponderTerminate: () => {
+        active = false;
+        giveBack();
+      },
+    }).panHandlers;
+    // Filet (touchers bruts de la vue extérieure, reçus même quand elle n'a plus le geste).
+    const touchHandlers = {
+      onTouchStart: (event: GestureResponderEvent) => {
+        const { touches, changedTouches } = event.nativeEvent;
+        // Un seul doigt sur l'écran alors que le zoom est tenu : la fin nous a échappé.
+        if (held && touches.length === 1) {
+          own.clear();
+          giveBack();
+        }
+        for (const id of ids(changedTouches)) own.add(id);
+        mode = null;
+      },
+      onTouchMove: (event: GestureResponderEvent) => {
+        // Repli : si le doigt resté posé n'a pas repris le geste, on suit ses mouvements d'ici.
+        if (held && !active) follow(event);
+      },
+      onTouchEnd: (event: GestureResponderEvent) => {
+        const { touches, changedTouches } = event.nativeEvent;
+        for (const id of ids(changedTouches)) own.delete(id);
+        const remaining = ids(touches);
+        prune(remaining);
+        mode = null;
+        // Dernier doigt posé sur la tuile levé, avec ou sans mouvement : retour.
+        if (held && inPlaceAfterLift(remaining, own) === "return") giveBack();
+      },
+      onTouchCancel: () => {
+        // Touchers annulés par le système : retour immédiat.
+        own.clear();
+        active = false;
+        giveBack();
+      },
+    };
+    return { panHandlers, touchHandlers };
   }, [scale, tx, ty]);
 
-  // Mesure à chaque toucher (la page a pu défiler) : centre de la tuile dans la fenêtre.
+  // Démontage pendant un zoom (ou un retour) : l'écran ne doit jamais rester bloqué.
+  useEffect(
+    () => () => {
+      if (zoomStateRef.current !== "idle") latest.current.onZoomStateChange?.("idle");
+    },
+    []
+  );
+
+  // Mesure à chaque toucher (la page a pu défiler) : centre et taille de la tuile dans la fenêtre.
   const measure = () =>
     outer.current?.measureInWindow((x, y, width, height) => {
       center.current = { x: x + width / 2, y: y + height / 2 };
+      tileSize.current = { width, height };
     });
 
   return (
     <View
       ref={outer}
       onLayout={onLayout}
-      onTouchStart={measure}
       // Pendant le zoom, le cadre passe devant le titre et les boutons qui le suivent, et peut en sortir.
       style={[style, zoomState !== "idle" ? styles.lifted : null]}
       {...responder.panHandlers}
+      onTouchStart={(event) => {
+        measure();
+        responder.touchHandlers.onTouchStart(event);
+      }}
+      onTouchMove={responder.touchHandlers.onTouchMove}
+      onTouchEnd={responder.touchHandlers.onTouchEnd}
+      onTouchCancel={responder.touchHandlers.onTouchCancel}
     >
       <Animated.View style={{ transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
         <Pressable
