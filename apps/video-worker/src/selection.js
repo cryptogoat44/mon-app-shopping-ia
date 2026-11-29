@@ -196,7 +196,10 @@ export function isCut(/** @type {FrameScore} */ a, /** @type {FrameScore} */ b) 
  *    à ±0,25 s, sinon ±0,5 s, sinon ±1,0 s ; égalité : la plus nette. Si
  *    l'ancre est nette, c'est donc elle, exactement l'image vue.
  * 5. Rien de net à ±1,0 s : la plus nette du plan à ±1,0 s
- *    (« best_available ») ; si même celle-là est unie : « blank_moment »
+ *    (« best_available ») ; si même celle-là est unie (l'ancre tombe dans
+ *    un court passage au noir entre deux plans) : l'image texturée la plus
+ *    proche de l'ancre à ±1,0 s, tous plans confondus (« best_available ») ;
+ *    « blank_moment » seulement si toute la fenêtre de ±1,0 s est unie
  *    (jamais une image noire rendue).
  * @template {FrameScore & { timeSeconds: number }} T
  * @param {readonly T[]} candidates
@@ -237,8 +240,15 @@ export function pickSharpMoment(candidates, atSeconds) {
     if (candidate.sharpness > chosen.sharpness) return candidate;
     return candidate.sharpness === chosen.sharpness ? closer(chosen, candidate) : chosen;
   });
-  if (!(sharpest.sharpness >= MIN_SHARPNESS)) throw new WorkerError("unsupported", "blank_moment");
-  return { frame: sharpest, quality: "best_available" };
+  if (sharpest.sharpness >= MIN_SHARPNESS) return { frame: sharpest, quality: "best_available" };
+  // Le plan de l'ancre est tout uni (court passage au noir ou flash entre deux
+  // plans, ou noir du tout début) : l'image texturée la plus proche de l'ancre
+  // parmi TOUTES les images à ±1,0 s, même d'un plan voisin (à égalité, la
+  // plus nette), plutôt qu'une erreur. « blank_moment » seulement si toute la
+  // fenêtre de ±1,0 s est unie.
+  const textured = frames.filter((candidate) => distance(candidate) <= MOMENT_TIERS[MOMENT_TIERS.length - 1] + DISTANCE_EPSILON && candidate.sharpness >= MIN_SHARPNESS);
+  if (textured.length === 0) throw new WorkerError("unsupported", "blank_moment");
+  return { frame: textured.reduce(closer), quality: "best_available" };
 }
 
 /**

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { readConfig } from "../src/config.js";
-import { exactFrameArgs, MOMENT_V2_LEAD_SECONDS, MOMENT_V2_MAX_FRAMES, MOMENT_V2_TRAIL_SECONDS, momentArgs, momentScanArgs, momentScanStart } from "../src/ffmpeg.js";
+import { exactFrameArgs, MOMENT_V2_LEAD_SECONDS, MOMENT_V2_MAX_FRAMES, MOMENT_V2_MIN_SPACING_SECONDS, MOMENT_V2_TRAIL_SECONDS, momentArgs, momentScanArgs, momentScanStart } from "../src/ffmpeg.js";
 import { CUT_COLOR, CUT_HASH_BITS, isCut, MOMENT_SHARP_RATIO, MOMENT_TIERS, pickMoment, pickSharpMoment } from "../src/selection.js";
 import { fakeIndexOf, sceneOf, startWorker, tiktok } from "./helpers.js";
 
@@ -124,6 +124,27 @@ describe("règle v2 : choix de l'image (pickSharpMoment, logique pure)", () => {
     assert.ok(near.frame.sharpness >= 2 && near.frame.timeSeconds === 3.9, JSON.stringify(near.frame));
     assert.throws(() => pickSharpMoment([], 5), (/** @type {any} */ error) => error.code === "unavailable" && error.detail === "no_frames");
   });
+
+  it("court passage au noir entre deux plans, ancre dedans : l'image texturée la plus proche d'un plan voisin (« best_available ») ; refusé : blank_moment ou une image noire", () => {
+    // Plan A net jusqu'à 2,967 s, 4 images noires (3,0 à 3,1 s), plan B net ensuite.
+    const black = (/** @type {number} */ t) => t >= 2.99 && t <= 3.11;
+    const list = frames(1.5, 4.5, 1 / 30, (t) => (black(t) ? 0.5 : 1000), (t) => (t < 3.05 ? "A" : "B")).map((f) => (black(f.timeSeconds) ? { ...f, hash: HASH_A, colors: Array.from({ length: 27 }, () => 0) } : f));
+    for (const at of [3.0, 3.05, 3.1]) {
+      const { frame: chosen, quality } = pickSharpMoment(list, at);
+      assert.equal(quality, "best_available");
+      assert.ok(chosen.sharpness >= 2, `${at} : ${JSON.stringify(chosen)}`);
+      assert.ok(chosen.timeSeconds === 2.967 || chosen.timeSeconds === 3.133, `${at} : ${chosen.timeSeconds}`);
+    }
+    // Au plus près de l'ancre : à 3,0 s, la dernière du plan A ; à 3,1 s, la première du plan B.
+    assert.equal(pickSharpMoment(list, 3.0).frame.timeSeconds, 2.967);
+    assert.equal(pickSharpMoment(list, 3.1).frame.timeSeconds, 3.133);
+    // Noir au tout début de la vidéo, moment à 0 : la première image texturée à 1,0 s au plus.
+    const opening = frames(0, 2.5, 1 / 30, (t) => (t < 0.15 ? 0.5 : 1000)).map((f) => (f.timeSeconds < 0.15 ? { ...f, colors: Array.from({ length: 27 }, () => 0) } : f));
+    assert.equal(pickSharpMoment(opening, 0).frame.timeSeconds, 0.167);
+    // Refusé : rien de texturé à ±1,0 s de l'ancre, même dans un plan voisin → blank_moment.
+    const far = frames(1.0, 5.0, 0.1, (t) => (t < 1.95 || t > 4.05 ? 1000 : 0.5), (t) => (t < 1.95 ? "A" : t > 4.05 ? "B" : "A")).map((f) => (f.sharpness < 2 ? { ...f, colors: Array.from({ length: 27 }, () => 0) } : f));
+    assert.throws(() => pickSharpMoment(far, 3.0), (/** @type {any} */ error) => error.code === "unsupported" && error.detail === "blank_moment");
+  });
 });
 
 describe("règle v2 : arguments des deux passes", () => {
@@ -131,7 +152,7 @@ describe("règle v2 : arguments des deux passes", () => {
   const valuesOf = (/** @type {string[]} */ args, /** @type {string} */ flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
 
   it("passe 1 : fenêtre de 1,5 s avant à 1,0 s après, 96 px seulement, 80 images au plus, sortie unique pipe:1, mêmes protections", () => {
-    const args = momentScanArgs({ input, atSeconds: 10, fps: 30 });
+    const args = momentScanArgs({ input, atSeconds: 10 });
     const at = (/** @type {string} */ flag) => args[args.indexOf(flag) + 1];
     assert.ok(args.indexOf("-ss") >= 0 && args.indexOf("-ss") < args.indexOf("-i"));
     assert.equal(at("-ss"), "8.5");
@@ -147,25 +168,28 @@ describe("règle v2 : arguments des deux passes", () => {
     assert.ok(!at("-filter_complex").includes("1280"));
     assert.deepEqual(args.filter((arg) => /^pipe:|^\/|\.(?:jpe?g|png)$/i.test(arg)), ["pipe:1"]);
     assert.ok(!args.includes("-skip_frame"));
-    // 30 images/s : toutes les images (aucun select).
-    assert.ok(!at("-filter_complex").includes("select="));
+    // Seul tri : par le temps (32 ms), qui garde toutes les images à 30 images/s (vérifié avec le vrai ffmpeg).
+    assert.ok(!at("-filter_complex").includes("mod(n,"));
     // Départ jamais avant 0 ; fenêtre bornée au début de la vidéo.
     assert.equal(momentScanStart(0.4), 0);
-    const early = momentScanArgs({ input, atSeconds: 0.4, fps: 30 });
+    const early = momentScanArgs({ input, atSeconds: 0.4 });
     assert.equal(early[early.indexOf("-ss") + 1], "0");
     assert.equal(early[early.indexOf("-t") + 1], "1.4");
   });
 
-  it("passe 1 : au-delà de 40 images/s, une image sur deux ; cadence inconnue, images espacées d'au moins 24 ms", () => {
-    const filter = (/** @type {number | null} */ fps) => {
-      const args = momentScanArgs({ input, atSeconds: 10, fps });
-      return args[args.indexOf("-filter_complex") + 1];
-    };
-    assert.ok(filter(60).includes("select='not(mod(n,2))'"));
-    assert.ok(filter(50).includes("select='not(mod(n,2))'"));
-    assert.ok(!filter(40).includes("select="));
-    assert.ok(!filter(25).includes("select="));
-    assert.ok(filter(null).includes("gte(t-prev_selected_t,0.024)"));
+  it("passe 1 : images espacées d'au moins 32 ms d'après leurs instants réels, jamais d'après la cadence annoncée ; 2,5 s n'en font jamais plus de 80", () => {
+    const args = momentScanArgs({ input, atSeconds: 10 });
+    const filter = args[args.indexOf("-filter_complex") + 1];
+    // Permis : sélection par le temps.
+    assert.equal(MOMENT_V2_MIN_SPACING_SECONDS, 0.032);
+    assert.ok(filter.includes("select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.032)'"), filter);
+    // 30 images/s (33,3 ms) : toutes gardées ; 2,5 s à 32 ms au moins : 79 au plus, sous le plafond.
+    assert.ok(1 / 30 >= MOMENT_V2_MIN_SPACING_SECONDS);
+    assert.ok(Math.floor((MOMENT_V2_LEAD_SECONDS + MOMENT_V2_TRAIL_SECONDS) / MOMENT_V2_MIN_SPACING_SECONDS) + 1 <= MOMENT_V2_MAX_FRAMES);
+    // Refusé : un tri par numéro d'image, qui se fie à la cadence de yt-dlp.
+    assert.ok(!filter.includes("mod(n,"));
+    // La cadence annoncée ne change rien.
+    assert.deepEqual(momentScanArgs(/** @type {any} */ ({ input, atSeconds: 10, fps: 120 })), args);
   });
 
   it("passe 2 : UNE image, -ss AVANT -i à 5 ms avant l'image choisie (jamais sous 0), 1 280 px au plus, -q:v 2, sortie pipe:1", () => {
