@@ -216,13 +216,16 @@ export function gridFraming(): PieceFraming {
  * des bords connue à cet instant. Gardé tant que la même image reste à
  * l'écran (même `key`) : ni l'originale qui remplace la vignette, ni une
  * couleur arrivée plus tard par la relecture ne changent le cadrage. */
-export type HeroFirstSight = { key: string; natural: Dimensions; color: string | null };
+export type HeroFirstSight = { key: string; natural: Dimensions; color: string | null; sharperComing: boolean };
 
 /** Le premier affichage d'une grande image : le précédent s'il est de la
- * même image ; sinon le nouveau, dès que la taille est connue (null avant). */
-export function heroFirstSight(previous: HeroFirstSight | null, key: string, natural: Dimensions | null, edgeColor: string | null | undefined): HeroFirstSight | null {
+ * même image ; sinon le nouveau, dès que la taille est connue (null avant).
+ * `sharperComing` (une originale plus nette annoncée) est gardé lui aussi :
+ * une originale apportée plus tard par la relecture ne fait que rendre la
+ * photo plus nette dans la boîte déjà choisie, sans changer son cadrage. */
+export function heroFirstSight(previous: HeroFirstSight | null, key: string, natural: Dimensions | null, edgeColor: string | null | undefined, sharperComing = false): HeroFirstSight | null {
   if (previous && previous.key === key) return previous;
-  return known(natural) ? { key, natural: { width: natural.width, height: natural.height }, color: edgeBackground(edgeColor) } : null;
+  return known(natural) ? { key, natural: { width: natural.width, height: natural.height }, color: edgeBackground(edgeColor), sharperComing } : null;
 }
 
 /** Limite d'agrandissement de la grande image : un point par pixel, sauf

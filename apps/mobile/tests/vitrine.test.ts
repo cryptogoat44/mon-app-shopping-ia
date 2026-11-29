@@ -140,10 +140,10 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
   it("premier plan : remplie quand le cadrage le dit (lib/piece-image.ts), sinon la taille honnête, centrée", () => {
     // Retours du build 4 : grille toujours remplie ; grande image selon heroFraming, avec la taille et la couleur du PREMIER
     // affichage (refusé : un cadrage qui changerait quand l'originale ou la couleur arrive).
-    expect(tile).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(sight?.natural ?? null, frame, sight?.color ?? null, undefined, sharperComing);');
+    expect(tile).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(sight?.natural ?? null, inner, sight?.color ?? null, undefined, sight?.sharperComing ?? false);');
     expect(tile).not.toMatch(/background \?[^;\n]*TOLERANCE/);
     expect(tile).not.toMatch(/!background[^;\n]*TOLERANCE/);
-    expect(tile).toContain("const box = heroPhotoBox(sight.natural, frame, framing, PixelRatio.get(), sharperComing);");
+    expect(tile).toContain("const box = heroPhotoBox(sight.natural, inner, framing, PixelRatio.get(), sight.sharperComing);");
     expect(tile).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
     // Agrandissable : le libellé est porté une seule fois, par le bouton.
     expect(tile).toContain("accessibilityLabel={enlargeable ? undefined : accessibilityLabel}");
