@@ -13,6 +13,7 @@ import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
 import { placeholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
+import type { PhotoWordsMode } from "@/lib/words-outcome";
 import type { FramePreview } from "@/lib/video-timeline";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -99,6 +100,12 @@ export function PhotoFrame({
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
 }) {
+  // Lot 7A : la taille de l'image, pour la règle « silhouette » du conseil (zoneLooksWide).
+  const [imageSize, setImageSize] = useState<Size | null>(null);
+  const handleImageSize = (next: Size) => {
+    setImageSize(next);
+    onImageSize?.(next);
+  };
   return (
     <>
       <Text style={styles.frameTitle} accessibilityRole="header">
@@ -106,9 +113,9 @@ export function PhotoFrame({
       </Text>
       <Text style={styles.caption}>{caption}</Text>
       <View style={styles.cropArea}>
-        <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={onImageSize} height={height} />
+        <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />
       </View>
-      <WideZoneHint wide={wideHint && zoneLooksWide(zone)} onMeasure={onHintMeasure} />
+      <WideZoneHint wide={wideHint && zoneLooksWide(zone, imageSize)} onMeasure={onHintMeasure} />
       {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
       <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
         <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>
@@ -193,6 +200,55 @@ export function QueryInput({
   );
 }
 
+/** Lot 7A (retours du build 4, « préciser la pièce par écrit quand plusieurs
+ * pièces sont entourées ») : zone large, « Plusieurs pièces dans la zone ?
+ * Précisez laquelle. », le champ court et sa note ; sinon un seul lien
+ * « Préciser la pièce » qui ouvre le champ. Jamais de clavier d'office (le
+ * membre touche le champ s'il veut écrire), jamais un blocage du bouton. La
+ * note de l'avocat reste mot pour mot tant que le serveur n'annonce pas la
+ * recherche des boutiques avec les mots. */
+function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }) {
+  const announced = useRef(false);
+  const question = prompt.mode === "field" && prompt.wide;
+  // Annoncée une fois à VoiceOver sur iPhone, sans prendre le focus (comme le conseil « Zone large »).
+  useEffect(() => {
+    if (!question || announced.current) return;
+    announced.current = true;
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.wordsWideQuestion);
+  }, [question]);
+  if (prompt.mode === "link") {
+    return (
+      <Pressable onPress={prompt.onOpen} style={styles.nameLink} accessibilityRole="button" testID="spot-name-piece">
+        <Text style={styles.nameLinkLabel}>{t.launch.nameThePiece}</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <>
+      <View accessibilityLiveRegion="polite" onLayout={(event) => ask.onMeasure?.("question", event.nativeEvent.layout.height)}>
+        {question ? (
+          <Text style={styles.wordsQuestion} testID="spot-words-question">
+            {t.launch.wordsWideQuestion}
+          </Text>
+        ) : null}
+      </View>
+      <QueryInput
+        value={ask.query}
+        onChangeText={ask.onQuery}
+        onSubmit={() => ask.canLaunch && ask.onLaunch()}
+        testID="spot-photo-words"
+        placeholder={question ? t.launch.photoWordsExample : `${t.launch.photoLabel} · ${t.launch.photoWordsExample}`}
+        shortPlaceholder={question ? undefined : t.launch.photoWordsExample}
+        label={t.launch.photoLabel}
+        boxed
+      />
+      <Text style={styles.photoNote} onLayout={(event) => ask.onMeasure?.("note", event.nativeEvent.layout.height)}>
+        {ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : t.launch.photoWordsNote}
+      </Text>
+    </>
+  );
+}
+
 export interface AskProps {
   /** Le champ « Que cherchez-vous ? » : seulement pour une vidéo analysée par
    * l'IA, qui se sert des mots pour trouver la pièce. Vidéo sans l'IA : aucun
@@ -223,8 +279,21 @@ export interface AskProps {
   privacy: string | null;
   /** Photo : la pastille de la vidéo associée (et sa phrase), entre « Utiliser toute l'image » et le champ — donc avant le bouton. */
   context?: ReactNode;
-  /** Photo : hauteurs mesurées de la pastille et de la note des mots (l'écran règle la taille de la photo). */
-  onMeasure?: (part: "context" | "note", height: number) => void;
+  /** Photo : hauteurs mesurées de la pastille, de la note des mots et de la question « Plusieurs pièces… » (l'écran règle la taille de la photo). */
+  onMeasure?: (part: "context" | "note" | "question", height: number) => void;
+  /** Lot 7A (SPOT_WORDS_WHEN_WIDE) : le champ des mots quand il sert, ou le lien qui l'ouvre ; absent : rien. */
+  wordsPrompt?: PhotoWordsPrompt;
+}
+
+/** Lot 7A, préciser la pièce par écrit (lib/words-outcome.ts, photoWordsMode). */
+export interface PhotoWordsPrompt {
+  mode: Exclude<PhotoWordsMode, "none">;
+  /** Zone large (silhouette comprise) : la question au-dessus du champ. */
+  wide: boolean;
+  /** « Préciser la pièce » touché : le champ s'ouvre, sans clavier. */
+  onOpen: () => void;
+  /** Le serveur annonce la recherche des boutiques avec les mots : la note qui le dit, à la place de celle de l'avocat. */
+  shopsNote: boolean;
 }
 
 /** La question (vidéo analysée par l'IA ; plus de clavier ouvert d'office,
@@ -257,6 +326,7 @@ export function AskView(p: AskProps) {
               </Text>
             </>
           ) : null}
+          {p.wordsPrompt ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}
         </>
       ) : p.withQuery ? (
         <>
@@ -414,6 +484,10 @@ const styles = themedStyles(() => ({
   // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
   wideHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, textAlign: "center" },
   primaryPhoto: { marginTop: 12 },
+  // Lot 7A : la question au-dessus du champ (discrète, comme le conseil « Zone large ») ; le lien qui ouvre le champ (44 pt).
+  wordsQuestion: { fontSize: font.caption, lineHeight: 18, color: color.encre, marginTop: space.xs },
+  nameLink: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center" },
+  nameLinkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   notice: { marginTop: space.md },
   link: { minHeight: 44, justifyContent: "center", marginTop: space.sm },
   linkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },

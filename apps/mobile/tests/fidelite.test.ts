@@ -586,11 +586,14 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
 
   it("la photo grandit avec l'écran (zones sûres comprises), entre 220 et 480 ; ce qui part au serveur ne change pas", () => {
     expect(launch).toContain("const insets = useSafeAreaInsets();");
-    // Retours du build 4 : sans le champ des mots (SPOT_WORDS_FIELD faux), l'écart 8 et le champ 44 sont rendus à la photo.
-    expect(launch).toContain("clamp(windowHeight - insets.top - insets.bottom - photoFixedHeight - contextHeight, 220, 480)");
+    // Retours du build 4 : sans le champ des mots, l'écart 8 et le champ 44 sont rendus à la photo. Lot 7A : le champ
+    // quand il sert (283, comme le build 4 avec SPOT_WORDS_FIELD), sinon le lien « Préciser la pièce » (44) ou rien.
+    expect(launch).toContain("clamp(windowHeight - insets.top - insets.bottom - photoFixedHeightFor(wordsMode) - contextHeight, 220, 480)");
     expect(launch).toContain("const PHOTO_FIXED_HEIGHT = 283;");
-    expect(launch).toContain("const photoFixedHeight = SPOT_WORDS_FIELD ? PHOTO_FIXED_HEIGHT : PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT;");
+    expect(launch).toContain('if (mode === "field") return PHOTO_FIXED_HEIGHT;');
+    expect(launch).toContain('return PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT + (mode === "link" ? NAME_LINK_HEIGHT : 0);');
     expect(launch).toContain("const WORDS_FIELD_HEIGHT = 52;");
+    expect(launch).toContain("const NAME_LINK_HEIGHT = 44;");
     // Aucune occurrence nouvelle du calcul de la zone (piece-tracer.tsx, lot E, n'est pas touché).
     expect(launch.match(/zoneFromCrop/g)).toHaveLength(2);
     expect(launch).not.toContain("zoneFromTrace");

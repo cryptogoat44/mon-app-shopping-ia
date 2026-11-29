@@ -7,12 +7,13 @@ import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { containsLink } from "@/lib/link-detection";
 import { closeSpotter } from "@/lib/spot-navigation";
-import { isAdjustedCrop } from "@/lib/crop-geometry";
+import { isAdjustedCrop, zoneLooksWide, type Size } from "@/lib/crop-geometry";
 import { WHOLE_IMAGE_ZONE, zoneFromCrop, zoneReady, type PieceZone } from "@/lib/piece-trace";
 import { draftImageUri, getDraft, leaveLaunchScreen, updateDraft, type SpotDraft } from "@/lib/spot-draft";
 import { getSpotVideo, holdSpotVideo, importSpotVideo, letGoSpotVideo, videoImportMessage } from "@/lib/spot-video";
 import { blocksLaunch } from "@/lib/search-limits";
-import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
+import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "@/lib/spot-flags";
+import { photoWordsMode, type PhotoWordsMode } from "@/lib/words-outcome";
 import { useSearchLimits } from "@/lib/use-search-limits";
 import { useSpotLaunch, type LaunchPhase } from "@/lib/use-spot-launch";
 import { clampTime, formatClock, type FramePreview, type OpenedVideo } from "@/lib/video-timeline";
@@ -58,9 +59,12 @@ const isWholeImage = (crop: CropRect) => crop.x === 0 && crop.y === 0 && crop.wi
  * voit pas : rien ne part avec la recherche. Sauf les mots d'un lien
  * analysé par l'IA (textSearchIfNoPrice) : tapés ou choisis dans le
  * lecteur, jamais dans ce champ, ils trient les propositions et servent à
- * la recherche Shopping « lien vidéo sans prix », comme au build 4. */
+ * la recherche Shopping « lien vidéo sans prix », comme au build 4.
+ * Lot 7A (SPOT_WORDS_WHEN_WIDE) : les mots du brouillon reviennent (retour
+ * après une recherche annulée) — des mots tapés gardent le champ affiché
+ * (photoWordsMode) : ils sont toujours visibles, jamais envoyés en cachette. */
 function initialQuery(param: string | string[] | undefined, media: Media): string {
-  if (media.source === "photo" && !SPOT_WORDS_FIELD && media.draft?.textSearchIfNoPrice !== true) return "";
+  if (media.source === "photo" && !SPOT_WORDS_FIELD && !SPOT_WORDS_WHEN_WIDE && media.draft?.textSearchIfNoPrice !== true) return "";
   if (typeof param === "string") return param;
   return media.source === "photo" ? (media.draft?.words ?? "") : "";
 }
@@ -97,7 +101,14 @@ function useLaunchPreview({ video, draft }: Media) {
 const PHOTO_FIXED_HEIGHT = 283;
 /** Retours du build 4 : sans le champ des mots (SPOT_WORDS_FIELD faux), l'écart 8 et le champ 44 ne sont pas là. */
 const WORDS_FIELD_HEIGHT = 52;
-const photoFixedHeight = SPOT_WORDS_FIELD ? PHOTO_FIXED_HEIGHT : PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT;
+/** Lot 7A : le lien « Préciser la pièce » (cible de 44 pt), à la place du champ quand la zone n'est pas large. */
+const NAME_LINK_HEIGHT = 44;
+
+/** Hauteur fixe autour de la photo selon ce qui est affiché sous elle : le champ (52), le lien (44) ou rien. */
+function photoFixedHeightFor(mode: PhotoWordsMode): number {
+  if (mode === "field") return PHOTO_FIXED_HEIGHT;
+  return PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT + (mode === "link" ? NAME_LINK_HEIGHT : 0);
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -155,7 +166,8 @@ function useAsk(
   query: string,
   setQuery: (value: string) => void,
   flow: ReturnType<typeof useSpotLaunch>,
-  zone: PieceZone | null
+  zone: PieceZone | null,
+  wordsPrompt: AskProps["wordsPrompt"]
 ): AskProps {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
@@ -206,6 +218,7 @@ function useAsk(
     addingVideo,
     message,
     privacy: isVideo ? (flow.declined ? t.video.privacy : t.videoAuto.privacyNote) : null,
+    ...(photoWords && wordsPrompt ? { wordsPrompt } : {}),
   };
 }
 
@@ -218,10 +231,10 @@ export default function LaunchScreen() {
   const params = useLocalSearchParams<{ source?: string; query?: string; auto?: string }>();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Photo : hauteurs mesurées de la pastille de la vidéo associée, de la note des mots et du conseil « Zone large ».
-  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0 });
-  const contextHeight = contextHeights.context + contextHeights.note + contextHeights.hint;
-  const measureAsk = useCallback((part: "context" | "note" | "hint", height: number) => {
+  // Photo : hauteurs mesurées de la pastille de la vidéo associée, de la note des mots, du conseil « Zone large »
+  // et de la question « Plusieurs pièces… » (lot 7A).
+  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0, question: 0 });
+  const measureAsk = useCallback((part: "context" | "note" | "hint" | "question", height: number) => {
     setContextHeights((previous) => (Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }));
   }, []);
   const measureHint = useCallback((height: number) => measureAsk("hint", height), [measureAsk]);
@@ -233,6 +246,9 @@ export default function LaunchScreen() {
   // Le cadre affiché est encore celui de l'IA (jamais retouché par la personne).
   const [zoneFromAi, setZoneFromAi] = useState(() => media.draft?.zoneByAi === true && initialZone(media) !== null);
   const [dragging, setDragging] = useState(false);
+  // Lot 7A : la taille de l'image (règle « silhouette ») et le lien « Préciser la pièce » déjà touché.
+  const [imageSize, setImageSize] = useState<Size | null>(() => media.draft?.imageSize ?? null);
+  const [wordsOpened, setWordsOpened] = useState(false);
   const preview = useLaunchPreview(media);
   /** La personne entoure la pièce (ou choisit l'image entière) : la zone est la sienne, plus celle de l'IA. */
   const changeZone = (next: PieceZone) => {
@@ -257,7 +273,23 @@ export default function LaunchScreen() {
     // Une seule fois, à l'ouverture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const ask = useAsk(media, setMedia, query, setQuery, flow, zone);
+  // Lot 7A, préciser la pièce par écrit : le champ quand la zone tracée par le membre est large (silhouette comprise),
+  // ou quand des mots sont déjà tapés ; sinon le lien « Préciser la pièce ». Jamais sur le cadre de l'IA.
+  const wordsWhenWide = media.source === "photo" && !SPOT_WORDS_FIELD && SPOT_WORDS_WHEN_WIDE;
+  const memberZone = !zoneFromAi && zone !== null && zone.trace !== null;
+  const zoneWide = memberZone && zoneLooksWide(zone, imageSize);
+  const wordsMode: PhotoWordsMode = wordsWhenWide
+    ? photoWordsMode({ fieldAlways: false, whenWide: true, traced: memberZone, wide: zoneWide, typed: query.trim() !== "", opened: wordsOpened })
+    : SPOT_WORDS_FIELD
+      ? "field"
+      : "none";
+  const wordsPrompt: AskProps["wordsPrompt"] =
+    wordsWhenWide && wordsMode !== "none" ? { mode: wordsMode, wide: zoneWide, onOpen: () => setWordsOpened(true), shopsNote: limits.wordsShop } : undefined;
+  // Les hauteurs mesurées ne comptent que pour ce qui est affiché (une partie retirée ne remesure pas sa hauteur à 0).
+  const wordsFieldShown = SPOT_WORDS_FIELD || wordsMode === "field";
+  const contextHeight =
+    contextHeights.context + contextHeights.hint + (wordsFieldShown ? contextHeights.note : 0) + (wordsMode === "field" && zoneWide ? contextHeights.question : 0);
+  const ask = useAsk(media, setMedia, query, setQuery, flow, zone, wordsPrompt);
   // Photo : l'image occupe le haut de l'écran ; quand le clavier s'ouvre, on
   // descend jusqu'à « Lancer », sinon caché dessous (constaté sur iPhone).
   const scrollRef = useRef<ScrollView>(null);
@@ -323,9 +355,11 @@ export default function LaunchScreen() {
             onChange={changeZone}
             onDragChange={setDragging}
             // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.
-            height={clamp(windowHeight - insets.top - insets.bottom - photoFixedHeight - contextHeight, 220, 480)}
+            height={clamp(windowHeight - insets.top - insets.bottom - photoFixedHeightFor(wordsMode) - contextHeight, 220, 480)}
             onHintMeasure={measureHint}
-            wideHint={!zoneFromAi}
+            onImageSize={setImageSize}
+            // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » (au-dessus du champ) remplace ce conseil.
+            wideHint={!zoneFromAi && !wordsWhenWide}
             caption={zoneFromAi ? t.targeting.aiCaption : t.targeting.caption}
           />
         ) : flow.phase.kind === "ask" ? (

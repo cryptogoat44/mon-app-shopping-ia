@@ -31,3 +31,12 @@ export const SPOT_WORDS_FIELD = false;
 // dès que la recherche est partie » (legal/confidentialite.ts et .en.ts) ;
 // le lot « textes juridiques » l'allume en réécrivant ces phrases.
 export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = false;
+// Retours du build 4, lot 7A (29 novembre 2026, « préciser la pièce par
+// écrit quand plusieurs pièces sont entourées ») : sur « Entourez la pièce »,
+// quand la zone tracée est large (règle « zone large », silhouette comprise),
+// « Plusieurs pièces dans la zone ? Précisez laquelle » et le champ court
+// apparaissent sous l'image, sans clavier automatique ; sinon un seul petit
+// lien « Préciser la pièce » l'ouvre. Des mots tapés ne disparaissent jamais ;
+// « Chercher cette pièce » n'est jamais bloqué. false : l'écran du lot 5
+// (aucun champ). Sans effet quand SPOT_WORDS_FIELD est vrai (champ toujours là).
+export const SPOT_WORDS_WHEN_WIDE = true;

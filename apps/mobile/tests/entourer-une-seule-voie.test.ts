@@ -54,7 +54,8 @@ describe("conseil « Zone large » : à l'écran", () => {
   it("sous l'image, dans le cadre commun (photo, capture, image du lecteur, « Entourer une autre pièce »)", () => {
     const frame = views.slice(views.indexOf("export function PhotoFrame("), views.indexOf("function WideZoneHint("));
     const tracer = frame.indexOf("<PieceTracer");
-    const hint = frame.indexOf("<WideZoneHint wide={wideHint && zoneLooksWide(zone)}");
+    // Lot 7A : la taille de l'image compte aussi (règle « silhouette »).
+    const hint = frame.indexOf("<WideZoneHint wide={wideHint && zoneLooksWide(zone, imageSize)}");
     expect(tracer).toBeGreaterThan(-1);
     expect(hint).toBeGreaterThan(tracer);
     expect(hint).toBeLessThan(frame.indexOf("t.targeting.wholeImage"));
@@ -64,7 +65,8 @@ describe("conseil « Zone large » : à l'écran", () => {
     const frame = views.slice(views.indexOf("export function PhotoFrame("), views.indexOf("function WideZoneHint("));
     expect(frame).toContain("wideHint = false,");
     // « Entourez la pièce » : pas sur le cadre de l'IA (zoneFromAi), oui dès que le membre retouche la zone.
-    expect(launch).toContain("wideHint={!zoneFromAi}");
+    // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » au-dessus du champ remplace ce conseil sur cet écran.
+    expect(launch).toContain("wideHint={!zoneFromAi && !wordsWhenWide}");
     // Ciblage : la zone est toujours celle du membre.
     const ciblage = code("src/app/(app)/spot/ciblage.tsx");
     expect(ciblage.slice(ciblage.indexOf("<PhotoFrame"), ciblage.indexOf("height={cropHeight}"))).toMatch(/\n\s*wideHint\n/);
@@ -74,7 +76,8 @@ describe("conseil « Zone large » : à l'écran", () => {
 
   it("jamais un blocage : « Chercher cette pièce » n'attend que la zone ; refusé : le bouton lié au conseil", () => {
     expect(launch).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
-    expect(launch).not.toContain("zoneLooksWide");
+    // Lot 7A : la zone large décide du champ, jamais du bouton.
+    expect(launch).not.toMatch(/canLaunch:[^\n]*(zoneWide|zoneLooksWide|wordsMode)/);
   });
 
   it("annoncé une fois à VoiceOver, en région polie, sans prendre le focus", () => {
@@ -86,7 +89,10 @@ describe("conseil « Zone large » : à l'écran", () => {
   });
 
   it("sa hauteur est comptée : la photo rétrécit d'autant, le bouton reste visible sans défiler", () => {
-    expect(launch).toContain("const contextHeight = contextHeights.context + contextHeights.note + contextHeights.hint;");
+    // Lot 7A : la note et la question ne comptent que si elles sont affichées.
+    expect(launch).toContain(
+      "contextHeights.context + contextHeights.hint + (wordsFieldShown ? contextHeights.note : 0) + (wordsMode === \"field\" && zoneWide ? contextHeights.question : 0);"
+    );
     expect(launch).toContain("onHintMeasure={measureHint}");
   });
 
@@ -113,7 +119,8 @@ describe("une seule voie : plus de champ des mots sur « Entourez la pièce »",
 
   it("aucun mot n'est envoyé : ni ceux de l'adresse ni ceux du brouillon ; refusé : des mots invisibles qui partiraient ; permis : les mots du lien analysé par l'IA (textSearchIfNoPrice), tapés dans le lecteur", () => {
     const initial = launch.slice(launch.indexOf("function initialQuery("), launch.indexOf("/** Aperçu :"));
-    const guard = initial.indexOf('if (media.source === "photo" && !SPOT_WORDS_FIELD && media.draft?.textSearchIfNoPrice !== true) return "";');
+    // Lot 7A : avec SPOT_WORDS_WHEN_WIDE, les mots du brouillon reviennent, mais gardent le champ affiché (photoWordsMode : typed).
+    const guard = initial.indexOf('if (media.source === "photo" && !SPOT_WORDS_FIELD && !SPOT_WORDS_WHEN_WIDE && media.draft?.textSearchIfNoPrice !== true) return "";');
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(initial.indexOf('if (typeof param === "string") return param;'));
   });
