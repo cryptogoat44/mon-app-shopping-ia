@@ -237,6 +237,13 @@ export const en: Catalog = {
     searchPiece: "Search for this piece",
     // Build 4 feedback (29 November 2026): a clearly wide area (maybe two pieces) — a tip under the image, never a block.
     wideZoneHint: "Wide area: circle only the piece for a more accurate result.",
+    // Build 4 feedback, lot 7A (naming the piece in words): a wide area shows the question above the field;
+    // otherwise a small link opens the field. The note for when words may go to shops (server switch).
+    wordsWideQuestion: "Several pieces in the area? Say which one.",
+    photoWordsExample: "e.g. the pink trousers",
+    nameThePiece: "Name the piece",
+    photoWordsShopNote:
+      "Your words sort the suggestions: they aren't sent with the image to the search. If none matches, they are sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {
@@ -756,6 +763,12 @@ export const en: Catalog = {
     withPriceShort: "With a price",
     inStockShort: "In stock",
     moreShort: "More",
+    // Build 4 feedback, lot 7A (naming the piece in words): what the words gave, above the big card.
+    wordsUnmatched: (words: string) => `No suggestion matches “${words}” in what the image found.`,
+    wordsShopsPending: (words: string) => `Looking for “${words}” in shops…`,
+    wordsFoundTitle: (words: string) => `Found with your words: “${words}”`,
+    wordsShopsEmpty: (words: string) => `Nothing found in shops for “${words}” either.`,
+    matchesYourWords: "Matches your words",
   },
   wishlistItem: {
     back: "Wishlist",

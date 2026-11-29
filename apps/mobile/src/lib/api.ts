@@ -103,7 +103,7 @@ import type {
   SuggestionsResponse,
   UpdateDiscoverableRequest,
 } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -294,7 +294,9 @@ export async function runSearch(
   const waitMs = waitSince(startedAt);
   if (search.complement?.pending) {
     // spot_completed attend l'issue des boutiques, pour la compter une fois.
-    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal)).then((outcome) => {
+    // Précision par écrit (lot 7A) : les mots tapés sous la photo accompagnent la demande des boutiques ;
+    // le serveur ne s'en sert que si son interrupteur est allumé et qu'aucune proposition ne nomme la pièce.
+    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal, params.words)).then((outcome) => {
       if (sameAccount()) trackSpotCompleted(search, outcome.kind === "added" ? outcome.search : null, { waitMs, shopsWaitMs: waitSince(startedAt) });
     });
   } else if (sameAccount()) {
@@ -328,8 +330,11 @@ function trackSpotCompleted(launched: ProductSearch, final: ProductSearch | null
  * résultats sont déjà affichés. Le serveur ne fait l'étape payante qu'une
  * fois par recherche et renvoie la recherche entière, avec son complément
  * (et la requête de l'IA, seulement dans cette réponse). */
-export async function fetchShops(searchId: string, signal?: AbortSignal): Promise<ProductSearch> {
-  const response = await authorizedFetch(`/api/searches/${searchId}/complement`, { method: "POST", signal });
+export async function fetchShops(searchId: string, signal?: AbortSignal, words?: string | null): Promise<ProductSearch> {
+  // Précision par écrit (lot 7A) : un corps seulement si des mots ont été tapés (sinon, la demande d'avant, sans corps).
+  const trimmed = words?.trim();
+  const body: SearchComplementRequest | null = trimmed ? { words: trimmed } : null;
+  const response = await authorizedFetch(`/api/searches/${searchId}/complement`, { method: "POST", signal, ...(body ? { body: JSON.stringify(body) } : {}) });
   return response.json();
 }
 

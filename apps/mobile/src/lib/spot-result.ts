@@ -78,6 +78,8 @@ function complementOf(search: ProductSearch, pieces: readonly Piece[]): SpotComp
     suggestText: complement?.suggestText === true,
     textStatus: complement?.textStatus ?? null,
     ...(complement?.pending === true ? { pending: true } : {}),
+    // Précision par écrit (lot 7A) : seulement un vrai true du serveur.
+    ...(complement?.fromWords === true ? { fromWords: true as const } : {}),
   };
 }
 
@@ -119,6 +121,9 @@ export function toSpotResult(search: ProductSearch): SpotResult {
     ...(luxuryResale ? { luxuryResale } : {}),
     // Couleurs des bords en cours de mesure (lot « couleur des bords ») : seulement un vrai true du serveur.
     ...(search.edgeColorsPending === true ? { edgeColorsPending: true as const } : {}),
+    // Précision par écrit (lot 7A) : réponse du lancement seulement, sous une forme connue.
+    ...(typeof search.wordsMatched === "number" && Number.isInteger(search.wordsMatched) && search.wordsMatched > 0 ? { wordsMatched: search.wordsMatched } : {}),
+    ...(search.wordsUnmatched === true ? { wordsUnmatched: true as const } : {}),
   };
 }
 
@@ -132,8 +137,16 @@ export function toSpotResult(search: ProductSearch): SpotResult {
 export function withTextSearch(previous: SpotResult, search: ProductSearch): SpotResult {
   const next = toSpotResult(search);
   if (next.status === "success" && previous.sortedByWords) next.sortedByWords = true;
+  // Précision par écrit (lot 7A) : l'ordre de la recherche visuelle n'a pas changé, ce que les mots en disaient non plus.
+  if (next.status === "success" && previous.wordsMatched) next.wordsMatched = previous.wordsMatched;
+  if (next.status === "success" && previous.wordsUnmatched) next.wordsUnmatched = true;
   if (next.complement) {
-    next.complement = { ...next.complement, query: previous.complement?.query ?? null, ...(previous.complement?.late ? { late: true } : {}) };
+    next.complement = {
+      ...next.complement,
+      query: previous.complement?.query ?? null,
+      ...(previous.complement?.late ? { late: true } : {}),
+      ...(previous.complement?.fromWords ? { fromWords: true as const } : {}),
+    };
   }
   if (previous.owned) next.owned = previous.owned;
   // Couleurs des bords encore en mesure : la réponse des mots ne l'annonce que

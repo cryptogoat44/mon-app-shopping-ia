@@ -47,6 +47,8 @@ export function autoTextSearchDue(result: SpotResult | null): boolean {
   // Plafond ou limite atteints pour les boutiques : le serveur refuserait, rien n'est tenté.
   if (result.complement.status === "no_capacity") return false;
   if (result.complement.textStatus != null || result.complement.words.length > 0) return false;
+  // Précision par écrit (lot 7A) : les mots ont déjà servi à la recherche des boutiques.
+  if (result.complement.fromWords) return false;
   return noPriceAtAll(result);
 }
 
