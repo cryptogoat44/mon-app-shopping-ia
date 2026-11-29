@@ -118,6 +118,34 @@ describe("ce que fait chaque icône sur l'écran des résultats (lib/result-tab-
   });
 });
 
+describe("relecture du lot : la loupe lit la vraie position, et la pastille de l'Activité ne clignote pas", () => {
+  it("toucher l'heure : la position de fin (0) remplace un dernier onScroll resté à 4 ; refusé : remonter encore, permis : fermer", () => {
+    // Ce que fait useHeroReveal.onScroll : chaque événement écrit la position lue par la loupe.
+    expect(hook).toContain("viewport.current.scrollY = event.nativeEvent.contentOffset.y;");
+    const viewport = { scrollY: 0, height: 751 };
+    const onScroll = (y: number) => {
+      viewport.scrollY = y;
+    };
+    onScroll(4); // le dernier onScroll, envoyé avant la fin du mouvement d'iOS
+    expect(resultBarAction("index", viewport)).toEqual({ kind: "top" });
+    onScroll(0); // onScrollToTop, à la fin de la remontée
+    expect(resultBarAction("index", viewport)).toEqual({ kind: "close", href: "/" });
+    // Les trois événements de fin passent par la même fonction que onScroll.
+    for (const end of ["onScrollToTop", "onScrollEndDrag", "onMomentumScrollEnd"]) {
+      expect(screen, end).toContain(`${end}={heroReveal.onScroll}`);
+    }
+  });
+
+  it("la barre remontée repart du dernier nombre de non lus ; refusé : repartir de 0", () => {
+    expect(resultBar).toMatch(/^let lastUnread = 0;$/m);
+    expect(resultBar).toContain("useState(lastUnread)");
+    expect(resultBar).not.toContain("const [notificationsUnread, setNotificationsUnread] = useState(0);");
+    expect(resultBar).toContain("lastUnread = n;\n          setNotificationsUnread(n);");
+    // Hors ligne, l'échec ne remet pas le nombre à 0.
+    expect(resultBar).toContain(".catch(() => {});");
+  });
+});
+
 describe("VoiceOver : les rôles et libellés des onglets ; la loupe annonce « Revenir en haut » quand la page est descendue", () => {
   it("permis : l'indication seulement page descendue ; refusé : l'annoncer en haut de page, où la loupe ferme", () => {
     expect(resultBar).toContain("hint: scrolled ? t.result.backToTop : undefined");

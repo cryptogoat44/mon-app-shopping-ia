@@ -934,6 +934,11 @@ export default function ResultScreen() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         onScroll={heroReveal.onScroll}
+        // iPhone : le dernier onScroll peut arriver avant la fin d'un mouvement (toucher l'heure, doigt relâché, élan) ;
+        // ces trois événements de fin donnent la vraie position, pour que la loupe ferme bien une fois en haut.
+        onScrollToTop={heroReveal.onScroll}
+        onScrollEndDrag={heroReveal.onScroll}
+        onMomentumScrollEnd={heroReveal.onScroll}
         scrollEventThrottle={32}
         onLayout={heroReveal.onViewportLayout}
         // Trié par prix : la ligne regardée reste à sa place quand une boutique arrive au-dessus

@@ -51,6 +51,11 @@ function PublishDisk() {
   );
 }
 
+/** Le dernier nombre de notifications non lues reçu. La barre est retirée clavier ouvert et quand le chargement
+ * devient le résultat : remontée, elle repart de ce nombre (comme les onglets, qui ne repassent jamais à 0), au lieu
+ * de faire disparaître la pastille de l'Activité le temps de la nouvelle lecture (ou pour de bon, hors ligne). */
+let lastUnread = 0;
+
 export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: () => Viewport; scrolled: boolean; scrollToTop: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -58,12 +63,15 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
   // Les mêmes pastilles que sur les onglets : un partage qui attend le Spotter, l'Activité non lue.
   const spotter = spotterTab(usePendingSharedItem());
   const messages = useMessagesStatus();
-  const [notificationsUnread, setNotificationsUnread] = useState(0);
+  const [notificationsUnread, setNotificationsUnread] = useState(lastUnread);
   const unread = activityUnread(notificationsUnread, messages);
   useEffect(() => {
     const read = () =>
       fetchUnreadNotificationCount()
-        .then(setNotificationsUnread)
+        .then((n) => {
+          lastUnread = n;
+          setNotificationsUnread(n);
+        })
         .catch(() => {});
     read();
     return onUnreadChanged(read);
