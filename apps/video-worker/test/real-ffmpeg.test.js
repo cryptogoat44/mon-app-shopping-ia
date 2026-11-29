@@ -91,11 +91,24 @@ function shotsMp4() {
   }
 }
 
+/** MP4 ordinaire de synthèse (lavfi `graph`, 320 × 576), lu en mémoire. */
+function lavfiMp4(/** @type {string} */ graph) {
+  const dir = mkdtempSync(join(tmpdir(), "video-worker-lavfi-"));
+  try {
+    const file = join(dir, "v.mp4");
+    const result = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", graph, ...videoCodec, file], { env, encoding: "utf8" });
+    assert.equal(result.status, 0, String(result.stderr));
+    return readFileSync(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Règle v2 sur un fichier servi depuis la mémoire, comme le service. */
 async function sharpMoment(/** @type {Buffer} */ video, /** @type {number} */ atSeconds) {
   const served = await serveInMemory(video);
   try {
-    return await sharpMomentFrame({ input: { url: served.url, protocolWhitelist: "http,tcp" }, atSeconds, fps: 30 }, { env, signal: new AbortController().signal, timeoutMs: () => 20_000 });
+    return await sharpMomentFrame({ input: { url: served.url, protocolWhitelist: "http,tcp" }, atSeconds }, { env, signal: new AbortController().signal, timeoutMs: () => 20_000 });
   } finally {
     await served.close();
   }
@@ -105,7 +118,7 @@ async function sharpMoment(/** @type {Buffer} */ video, /** @type {number} */ at
 async function scan(/** @type {Buffer} */ video, /** @type {number} */ atSeconds) {
   const served = await serveInMemory(video);
   try {
-    return await scanMoment({ input: { url: served.url, protocolWhitelist: "http,tcp" }, atSeconds, fps: 30 }, { env, signal: new AbortController().signal, timeoutMs: 20_000 });
+    return await scanMoment({ input: { url: served.url, protocolWhitelist: "http,tcp" }, atSeconds }, { env, signal: new AbortController().signal, timeoutMs: 20_000 });
   } finally {
     await served.close();
   }
@@ -324,6 +337,44 @@ describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier serv
     assert.ok(Math.min(...times) <= 8.5 + 0.002, String(Math.min(...times)));
     assert.ok(Math.max(...times) >= 11.0 - 1 / 30 - 0.002, String(Math.max(...times)));
     assert.ok(window.candidates.length >= 74, String(window.candidates.length));
+  });
+
+  it("fenêtre entière quelle que soit la cadence : à 40, 60 et 120 images/s, la passe 1 va jusqu'à 1,0 s après le moment, 80 images au plus ; refusé : arrêtée avant", async () => {
+    // La cadence n'est plus lue chez yt-dlp (elle peut être fausse : un fichier à 60 images/s annoncé à 30) : seul compte l'instant réel des images.
+    for (const rate of [40, 60, 120]) {
+      const window = await scan(lavfiMp4(`testsrc2=size=320x576:rate=${rate}:duration=8,format=yuv420p`), 4);
+      const times = window.candidates.map((candidate) => candidate.timeSeconds);
+      assert.ok(window.candidates.length <= MOMENT_V2_MAX_FRAMES, `${rate} : ${window.candidates.length}`);
+      assert.ok(Math.min(...times) <= 2.5 + 0.002, `${rate} : ${Math.min(...times)}`);
+      // Jusqu'à 5,0 s moins un écart entre images gardées (50 ms au plus : à 40 images/s, une sur deux).
+      assert.ok(Math.max(...times) >= 5.0 - 0.05 - 0.002, `${rate} : ${Math.max(...times)}`);
+      // L'image à l'écran à 4,0 s est bien jugée (rien n'est coupé avant le moment).
+      assert.ok(times.some((t) => Math.abs(t - 4) < 0.002), `${rate} : 4,0 s absente`);
+    }
+  });
+
+  it("court passage au noir (4 images) entre deux plans, moment dedans → une image texturée d'un plan voisin à 1,0 s au plus ; refusé : 422 blank_moment ou une image noire", async () => {
+    const video = lavfiMp4("testsrc2=size=320x576:rate=30:duration=3[a];color=c=black:s=320x576:r=30:d=0.1333[k];smptebars=size=320x576:rate=30:duration=2[b];[a][k][b]concat=n=3:v=1:a=0,format=yuv420p");
+    for (const at of [3.05, 3.1]) {
+      const chosen = await sharpMoment(video, at);
+      try {
+        assert.equal(chosen.quality, "best_available");
+        assert.ok(chosen.sharpness >= 2, `${at} : ${chosen.sharpness}`);
+        assert.ok(chosen.timeSeconds < 3.0 || chosen.timeSeconds > 3.12, `${at} : ${chosen.timeSeconds}`);
+        assert.ok(Math.abs(chosen.timeSeconds - at) <= 1.0 + 1 / 30, `${at} : ${chosen.timeSeconds}`);
+      } finally {
+        chosen.release();
+      }
+    }
+    // Noir au tout début, moment à 0 : une image texturée, pas d'erreur.
+    const opening = await sharpMoment(lavfiMp4("color=c=black:s=320x576:r=30:d=0.2[k];testsrc2=size=320x576:rate=30:duration=3[a];[k][a]concat=n=2:v=1:a=0,format=yuv420p"), 0);
+    try {
+      assert.ok(opening.sharpness >= 2 && opening.timeSeconds >= 0.19 && opening.timeSeconds <= 1.0, `${opening.timeSeconds} / ${opening.sharpness}`);
+    } finally {
+      opening.release();
+    }
+    // Refusé : fenêtre toute noire → toujours 422 blank_moment.
+    await assert.rejects(sharpMoment(lavfiMp4("color=c=black:s=320x576:r=30:d=4,format=yuv420p"), 2), (/** @type {any} */ error) => error.code === "unsupported" && error.detail === "blank_moment");
   });
 
   it("coupure : deux plans collés à 12,0 s, à 11,99 s → une image du premier plan ; refusé : une image à 12,0 s ou après", async () => {

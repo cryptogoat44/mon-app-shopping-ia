@@ -91,10 +91,15 @@ constantes dans `src/contract.js`.
     de couleur de plus de 40) ; une image est nette si elle atteint 60 % de
     la netteté du plan (80e centile) ; on cherche à ±0,25 s, puis ±0,5 s,
     puis ±1,0 s ; si rien n'est net, la plus nette du plan à ±1,0 s ; si
-    tout est uni (noir, fondu) : 422 `unsupported` (`blank_moment`) ;
+    le plan est tout uni (court passage au noir entre deux plans), l'image
+    texturée la plus proche à ±1,0 s, même d'un plan voisin ; seulement si
+    toute la fenêtre de ±1,0 s est unie (noir, fondu) : 422 `unsupported`
+    (`blank_moment`) ;
   - deux passes ffmpeg sur le fichier déjà en mémoire (aucun second
     téléchargement) : toutes les images de 1,5 s avant à 1,0 s après, en
-    96 px seulement (80 au plus, une sur deux au-delà de 40 images/s), puis
+    96 px seulement (images espacées d'au moins 32 ms d'après leurs
+    instants réels, jamais d'après la cadence annoncée : toutes à 30
+    images/s, une sur deux à 40-60, 79 au plus pour un plafond de 80), puis
     UNE image exacte en 1 280 px ;
   - l'image rendue reste à 1,0 s au plus de l'image affichée : sous la
     tolérance de 1,5 s du serveur principal, qui l'accepte telle quelle
