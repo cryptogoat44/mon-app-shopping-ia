@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PixelRatio, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
-import { edgeBackground, gridFraming, heroFraming, honestSize, photoBox, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
+import { gridFraming, heroFirstSight, heroFraming, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { color, getActiveScheme, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -20,14 +20,20 @@ export type { PieceTileVariant } from "@/lib/piece-image";
 // - grande image (« hero ») : remplie dans les tolérances ; sinon entière sur
 //   la couleur unie de ses bords (`edgeColor`, mesurée par le serveur,
 //   interrupteur EDGE_COLOR_ENABLED) ; sinon selon HERO_UNFILLED_PHOTO
-//   (recadrée, ou entière sur le fond neutre de la tuile, coins arrondis)
-//   (heroFraming). La couleur prise en compte est celle connue au PREMIER
-//   affichage de l'image : une couleur arrivée plus tard par la relecture ne
-//   fait pas sauter l'image tant que la tuile reste à l'écran.
+//   (« whole » par défaut, choix du fondateur : entière dans un passe-partout
+//   du fond neutre de la carte, coins arrondis ; « crop » : recadrée)
+//   (heroFraming). Le cadrage est décidé UNE fois, au PREMIER affichage de
+//   l'image (heroFirstSight : taille de la première image arrivée, couleur
+//   connue à cet instant), et gardé tant que la tuile reste à l'écran : ni
+//   l'originale qui remplace la vignette, ni une couleur arrivée plus tard
+//   par la relecture ne le font sauter. Tant qu'il n'est pas décidé (taille
+//   pas encore connue), la photo n'est pas montrée : le fond de la tuile
+//   reste, comme pendant le chargement, et la première image vue a déjà son
+//   cadrage définitif (jamais « contenue » puis « recadrée »).
 // Sous une photo, aucun fond d'une autre couleur (plus la plinthe sombre :
 // fine ligne de la capture 14), et la photo entière est posée au pixel près
-// (photoBox). Une petite image n'est jamais agrandie au-delà d'un point par
-// pixel. Thème clair seulement : un filet très fin, pour qu'une photo sur
+// (heroPhotoBox). Une image seule n'est jamais agrandie au-delà d'un point
+// par pixel. Thème clair seulement : un filet très fin, pour qu'une photo sur
 // fond blanc ne se fonde pas dans la page. Aucun geste propre : la tuile peut
 // être posée telle quelle dans une galerie horizontale.
 export function PieceTile({
@@ -78,10 +84,13 @@ export function PieceTile({
   // taille mesurée reste jusqu'à ce que l'original soit vraiment chargé.
   const imageKey = fallbackUri;
   const naturalSize = natural?.uri === imageKey ? natural.size : null;
-  // Couleur des bords connue au premier affichage de cette image, gardée ensuite (aucun saut quand elle arrive après).
-  const [firstColor, setFirstColor] = useState<{ key: string; color: string | null } | null>(null);
-  if (variant === "hero" && naturalSize && firstColor?.key !== imageKey) setFirstColor({ key: imageKey, color: edgeBackground(edgeColor) });
-  const keptColor = firstColor?.key === imageKey ? firstColor.color : null;
+  // Premier affichage de cette image (taille de la première image arrivée, couleur des bords connue à cet instant),
+  // gardé ensuite : aucun saut quand l'originale remplace la vignette ou quand la couleur arrive après.
+  const [firstSight, setFirstSight] = useState<HeroFirstSight | null>(null);
+  const sight = variant === "hero" ? heroFirstSight(firstSight, imageKey, naturalSize, edgeColor) : null;
+  if (sight !== firstSight && sight !== null) setFirstSight(sight);
+  // Une originale plus nette va remplacer la vignette (chargement en deux temps de SpotImage) : la vignette prend déjà sa place.
+  const sharperComing = twoStepSources(size ?? "large", hdUri, fallbackUri) !== null;
 
   const handleLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -94,15 +103,24 @@ export function PieceTile({
     setFrame((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
   };
 
-  // Grande image dont la taille n'est pas encore connue : contenue sur toute la tuile (null).
-  const framing = variant === "grid" ? gridFraming() : heroFraming(naturalSize, frame, keptColor);
+  // Grande image dont la taille n'est pas encore connue : pas encore de cadrage (null), photo cachée.
+  const framing = variant === "grid" ? gridFraming() : heroFraming(sight?.natural ?? null, frame, sight?.color ?? null, undefined, sharperComing);
   const background = framing?.kind === "whole-on-color" ? framing.color : null;
+  // Filet de secours : si aucune taille n'arrivait jamais (image sans dimensions), la photo paraît quand même, contenue.
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const undecided = variant === "hero" && framing === null;
+  useEffect(() => {
+    if (!undecided) return;
+    const timer = setTimeout(() => setRevealedKey(imageKey), HERO_REVEAL_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [undecided, imageKey]);
+  const hidden = undecided && revealedKey !== imageKey;
   // Aucun fond sous la photo (transparent) : seul le fond de la tuile, ou sa couleur unie, peut se voir au bord.
-  let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: StyleSheet.absoluteFill, fit: "contain" };
+  let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, hidden ? styles.hidden : null], fit: "contain" };
   if (framing?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };
-  else if (framing && naturalSize) {
+  else if (framing && sight) {
     // Photo entière : sa boîte a sa forme (au pixel près) ; « cover » y rogne au plus un pixel, sans jamais laisser de liseré.
-    const box = photoBox(honestSize(naturalSize, frame, "hero"), frame, PixelRatio.get());
+    const box = heroPhotoBox(sight.natural, frame, framing, PixelRatio.get(), sharperComing);
     foreground = { style: [styles.whole, box, framing.kind === "whole-on-tile" ? styles.wholeOnTile : null], fit: "cover" };
   }
 
@@ -152,13 +170,16 @@ export function PieceTile({
   );
 }
 
+/** Filet de secours : délai après lequel une grande image dont la taille n'est jamais connue paraît quand même (contenue). */
+const HERO_REVEAL_FALLBACK_MS = 4000;
+
 const tile = (rounded: number): ViewStyle => ({
   width: "100%",
   aspectRatio: 4 / 5,
   overflow: "hidden",
   borderRadius: rounded,
   borderCurve: "continuous",
-  // Pendant le chargement, image en erreur, et marge de la photo entière (« whole ») : la plinthe, fond neutre.
+  // Pendant le chargement, image en erreur, et passe-partout de la photo entière (« whole ») : la plinthe, fond neutre.
   backgroundColor: color.plinthe,
   padding: 0,
   // Thème clair seulement : un filet très fin (aucun en sombre).
@@ -171,8 +192,17 @@ const styles = themedStyles(() => ({
   grid: tile(radius.pieceGrid),
   // Enveloppe de zoom (agrandissable) : aussi large que la tuile le serait seule.
   zoomFrame: { width: "100%" },
-  // Photo entière, centrée (position au pixel : photoBox).
+  // Photo entière, centrée (position au pixel : heroPhotoBox).
   whole: { position: "absolute" },
-  // Entière sur le fond neutre de la tuile : coins arrondis au rayon de la grande tuile.
-  wholeOnTile: { borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
+  // Entière dans le passe-partout du fond neutre : coins arrondis au rayon des tuiles, et en thème clair le même filet
+  // très fin que la tuile (une photo sur fond blanc garde son bord ; aucun en sombre).
+  wholeOnTile: {
+    borderRadius: radius.pieceGrid,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
+    borderColor: color.filet,
+  },
+  // Grande image dont le cadrage n'est pas encore décidé : rien n'est montré (le fond de la tuile reste).
+  hidden: { opacity: 0 },
 }));

@@ -94,9 +94,12 @@ export function twoStepLayers(state: TwoStepState): { showThumb: boolean; showHd
 // de rien d'autre, il ne change jamais sous les yeux du membre.
 // Grande image (heroFraming) : remplie quand le recadrage reste dans les
 // tolérances ; sinon entière sur la couleur unie de ses bords quand le
-// serveur l'a donnée ; sinon selon HERO_UNFILLED_PHOTO. Une petite image
-// n'est jamais agrandie au-delà d'un point d'écran par pixel de l'image
-// (sinon elle devient floue en grand).
+// serveur l'a donnée ; sinon selon HERO_UNFILLED_PHOTO (« whole » : entière
+// dans un passe-partout du fond de la carte). Une image seule n'est jamais
+// agrandie au-delà d'un point d'écran par pixel (sinon elle devient floue en
+// grand) ; une vignette qu'une originale plus nette va remplacer prend déjà
+// la place de l'originale. Le cadrage est décidé UNE fois, au premier
+// affichage (heroFirstSight) : il ne change jamais sous les yeux du membre.
 
 /** Ratio largeur / hauteur de toute tuile de pièce. */
 export const TILE_RATIO = 4 / 5;
@@ -112,7 +115,8 @@ export const GRID_WIDE_FILL_TOLERANCE = 0.26;
  * remplit ; une photo en pied 2:3, écart 17 %, reste entière) : ni la tête
  * ni les pieds ne sont coupés. */
 export const GRID_TALL_FILL_TOLERANCE = FILL_TOLERANCE;
-/** Grandes images seulement : au plus ce nombre de points d'écran par pixel de l'image (1 = une vignette de 260 px ne dépasse pas 260 pt). */
+/** Grandes images seulement : au plus ce nombre de points d'écran par pixel de l'image (1 = une vignette de 260 px ne dépasse pas 260 pt),
+ * quand aucune image plus nette ne doit la remplacer. */
 export const HERO_MAX_POINTS_PER_PIXEL = 1;
 
 export type PieceTileVariant = "hero" | "grid";
@@ -130,8 +134,10 @@ function known(natural: Dimensions | null | undefined): natural is Dimensions {
  * affichage) — GRID_WIDE_FILL_TOLERANCE (26 %) pour une photo plus large que
  * le cadre, GRID_TALL_FILL_TOLERANCE (12 %) pour une photo plus haute.
  * Grande image : FILL_TOLERANCE (12 %) dans les deux sens et, en plus,
- * seulement si remplir ne dépasse pas HERO_MAX_POINTS_PER_PIXEL. */
-export function fillsTile(natural: Dimensions | null, frame: Dimensions, variant: PieceTileVariant): boolean {
+ * seulement si remplir ne dépasse pas `maxPointsPerPixel`
+ * (HERO_MAX_POINTS_PER_PIXEL ; Infinity quand une image plus nette va
+ * remplacer celle-ci : heroFraming). */
+export function fillsTile(natural: Dimensions | null, frame: Dimensions, variant: PieceTileVariant, maxPointsPerPixel: number = HERO_MAX_POINTS_PER_PIXEL): boolean {
   if (!known(natural)) return false;
   const frameRatio = frame.width > 0 && frame.height > 0 ? frame.width / frame.height : TILE_RATIO;
   const relative = natural.width / natural.height / frameRatio;
@@ -140,14 +146,14 @@ export function fillsTile(natural: Dimensions | null, frame: Dimensions, variant
   if (gap > FILL_TOLERANCE) return false;
   // Remplir (comme cover) agrandit l'image du plus grand des deux rapports.
   const scale = Math.max(frame.width / natural.width, frame.height / natural.height);
-  return scale <= HERO_MAX_POINTS_PER_PIXEL;
+  return scale <= maxPointsPerPixel;
 }
 
-/** Taille d'affichage, en points : tient dans le cadre (comme contain). Grille : toujours le plus grand possible dans le cadre. Grande image : jamais plus de HERO_MAX_POINTS_PER_PIXEL point par pixel de l'image. Dimensions inconnues ou nulles : le cadre. */
-export function honestSize(natural: Dimensions | null, frame: Dimensions, variant: PieceTileVariant): Dimensions {
+/** Taille d'affichage, en points : tient dans le cadre (comme contain). Grille : toujours le plus grand possible dans le cadre. Grande image : jamais plus de `maxPointsPerPixel` (HERO_MAX_POINTS_PER_PIXEL par défaut) point par pixel de l'image. Dimensions inconnues ou nulles : le cadre. */
+export function honestSize(natural: Dimensions | null, frame: Dimensions, variant: PieceTileVariant, maxPointsPerPixel: number = HERO_MAX_POINTS_PER_PIXEL): Dimensions {
   if (!known(natural)) return { width: frame.width, height: frame.height };
   const contain = Math.min(frame.width / natural.width, frame.height / natural.height);
-  const scale = variant === "hero" ? Math.min(contain, HERO_MAX_POINTS_PER_PIXEL) : contain;
+  const scale = variant === "hero" ? Math.min(contain, maxPointsPerPixel) : contain;
   return { width: natural.width * scale, height: natural.height * scale };
 }
 
@@ -164,9 +170,9 @@ export function edgeBackground(value: string | null | undefined): string | null 
  * une petite boîte centrée (marges sur les quatre côtés, dont deux que le
  * serveur n'a pas mesurées).
  * Taille ou cadre encore inconnus : oui. */
-export function edgeColorApplies(natural: Dimensions | null, frame: Dimensions, variant: PieceTileVariant): boolean {
+export function edgeColorApplies(natural: Dimensions | null, frame: Dimensions, variant: PieceTileVariant, maxPointsPerPixel: number = HERO_MAX_POINTS_PER_PIXEL): boolean {
   if (variant === "grid" || !known(natural) || !(frame.width > 0) || !(frame.height > 0)) return true;
-  const shown = honestSize(natural, frame, variant);
+  const shown = honestSize(natural, frame, variant, maxPointsPerPixel);
   return Math.abs(shown.width - frame.width) < 1 || Math.abs(shown.height - frame.height) < 1;
 }
 
@@ -174,21 +180,28 @@ export function edgeColorApplies(natural: Dimensions | null, frame: Dimensions, 
 // des règles pures ; la tuile ne fait que le dessiner.
 
 /** Grande image, photo qui ne remplit pas le cadre dans les tolérances et
- * dont la couleur unie des bords n'est pas connue. « crop » (par défaut,
- * cohérent avec « Écrin », la pièce remplit son cadre) : la photo est
- * recadrée au centre pour remplir — sauf si cela l'agrandissait au-delà
- * d'un point par pixel (vignette en attendant la grande image : elle reste
- * alors entière, le temps que la grande image arrive). « whole » : la photo
- * est montrée entière, centrée, sur le fond neutre de la tuile (une marge
- * unie et nette, jamais étirée), coins arrondis. Le fondateur choisit sur
- * captures. */
+ * dont la couleur unie des bords n'est pas connue. « whole » (par défaut :
+ * choix du fondateur sur l'image de comparaison, 29 novembre 2026, « je
+ * préfère la deuxième version, la entière ») : la photo est montrée entière,
+ * centrée dans un passe-partout (une marge unie et nette du fond neutre de la
+ * carte, HERO_WHOLE_INSET tout autour, jamais rien d'étiré ni de coupé),
+ * coins arrondis. « crop » (ancienne valeur par défaut, gardée et testée) :
+ * la photo est recadrée au centre pour remplir — sauf si cela agrandissait
+ * l'image au-delà d'un point par pixel alors qu'aucune image plus nette ne
+ * doit arriver (elle reste alors entière). */
 export type HeroUnfilledPhoto = "crop" | "whole";
-export const HERO_UNFILLED_PHOTO: HeroUnfilledPhoto = "crop";
+export const HERO_UNFILLED_PHOTO: HeroUnfilledPhoto = "whole";
+
+/** Photo entière sur le fond neutre (« whole-on-tile ») : marge minimale, en
+ * points, entre la photo et chaque bord de la carte. La photo ne touche
+ * jamais le bord : la marge se lit comme un passe-partout voulu, pas comme
+ * une bande restée vide. */
+export const HERO_WHOLE_INSET = 12;
 
 /** Comment une photo est posée dans sa tuile.
  * « fill » : remplit la tuile, recadrée au centre (cover).
  * « whole-on-color » : entière, centrée, sur la couleur unie `color` de ses bords (aucun raccord visible).
- * « whole-on-tile » : entière, centrée, sur le fond neutre de la tuile, coins arrondis. */
+ * « whole-on-tile » : entière, centrée dans un passe-partout du fond neutre de la tuile, coins arrondis. */
 export type PieceFraming = { kind: "fill" } | { kind: "whole-on-color"; color: string } | { kind: "whole-on-tile" };
 
 /** Grilles : toujours remplir, quel que soit le format de la photo et
@@ -198,18 +211,53 @@ export function gridFraming(): PieceFraming {
   return { kind: "fill" };
 }
 
-/** Grande image. `edgeColor` : la couleur des bords connue AU PREMIER
- * AFFICHAGE de l'image (la tuile la garde : une couleur arrivée plus tard
- * par la relecture ne fait pas sauter l'image). Taille ou cadre encore
- * inconnus : « fill » n'est pas décidé, la tuile garde la photo contenue
- * (null). */
-export function heroFraming(natural: Dimensions | null, frame: Dimensions, edgeColor: string | null | undefined, unfilled: HeroUnfilledPhoto = HERO_UNFILLED_PHOTO): PieceFraming | null {
+/** Ce que la grande image retient de son PREMIER affichage : la taille de la
+ * première image arrivée (vignette, ou originale déjà en cache) et la couleur
+ * des bords connue à cet instant. Gardé tant que la même image reste à
+ * l'écran (même `key`) : ni l'originale qui remplace la vignette, ni une
+ * couleur arrivée plus tard par la relecture ne changent le cadrage. */
+export type HeroFirstSight = { key: string; natural: Dimensions; color: string | null };
+
+/** Le premier affichage d'une grande image : le précédent s'il est de la
+ * même image ; sinon le nouveau, dès que la taille est connue (null avant). */
+export function heroFirstSight(previous: HeroFirstSight | null, key: string, natural: Dimensions | null, edgeColor: string | null | undefined): HeroFirstSight | null {
+  if (previous && previous.key === key) return previous;
+  return known(natural) ? { key, natural: { width: natural.width, height: natural.height }, color: edgeBackground(edgeColor) } : null;
+}
+
+/** Limite d'agrandissement de la grande image : un point par pixel, sauf
+ * quand une image plus nette va remplacer celle-ci (`sharperComing` :
+ * chargement en deux temps, twoStepSources) — la vignette prend alors déjà
+ * le cadrage et la place de l'originale (un peu douce le temps qu'elle
+ * arrive) : rien ne change de forme ni de taille quand l'originale paraît. */
+function heroMaxPointsPerPixel(sharperComing: boolean): number {
+  return sharperComing ? Number.POSITIVE_INFINITY : HERO_MAX_POINTS_PER_PIXEL;
+}
+
+/** Grande image. `natural` et `edgeColor` : ceux du PREMIER affichage
+ * (heroFirstSight). `sharperComing` : une originale plus nette doit
+ * remplacer la vignette (même photo, même format) ; le cadrage ne dépend
+ * alors que du format de la photo, jamais de la résolution de la vignette.
+ * Taille ou cadre encore inconnus : rien n'est décidé (null ; la tuile
+ * n'affiche pas encore la photo). */
+export function heroFraming(natural: Dimensions | null, frame: Dimensions, edgeColor: string | null | undefined, unfilled: HeroUnfilledPhoto = HERO_UNFILLED_PHOTO, sharperComing = false): PieceFraming | null {
   if (!known(natural) || !(frame.width > 0) || !(frame.height > 0)) return null;
-  if (fillsTile(natural, frame, "hero")) return { kind: "fill" };
-  const color = edgeColorApplies(natural, frame, "hero") ? edgeBackground(edgeColor) : null;
+  const maxPoints = heroMaxPointsPerPixel(sharperComing);
+  if (fillsTile(natural, frame, "hero", maxPoints)) return { kind: "fill" };
+  const color = edgeColorApplies(natural, frame, "hero", maxPoints) ? edgeBackground(edgeColor) : null;
   if (color) return { kind: "whole-on-color", color };
-  if (unfilled === "crop" && Math.max(frame.width / natural.width, frame.height / natural.height) <= HERO_MAX_POINTS_PER_PIXEL) return { kind: "fill" };
+  if (unfilled === "crop" && Math.max(frame.width / natural.width, frame.height / natural.height) <= maxPoints) return { kind: "fill" };
   return { kind: "whole-on-tile" };
+}
+
+/** Boîte de la photo entière d'une grande image, au pixel près : sur sa
+ * couleur unie, aussi grande que le cadre le permet ; sur le fond neutre,
+ * dans le passe-partout (HERO_WHOLE_INSET de chaque côté). Jamais plus d'un
+ * point par pixel, sauf quand une image plus nette doit arriver. */
+export function heroPhotoBox(natural: Dimensions, frame: Dimensions, framing: PieceFraming, pixelRatio: number, sharperComing = false): { left: number; top: number; width: number; height: number } {
+  const inset = framing.kind === "whole-on-tile" ? HERO_WHOLE_INSET : 0;
+  const inner = { width: Math.max(0, frame.width - 2 * inset), height: Math.max(0, frame.height - 2 * inset) };
+  return photoBox(honestSize(natural, inner, "hero", heroMaxPointsPerPixel(sharperComing)), frame, pixelRatio);
 }
 
 /** Boîte de la photo entière, centrée, posée au pixel près de l'écran

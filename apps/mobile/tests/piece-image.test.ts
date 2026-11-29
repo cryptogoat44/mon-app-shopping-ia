@@ -6,7 +6,10 @@ import {
   edgeColorApplies,
   gridFraming,
   HERO_UNFILLED_PHOTO,
+  HERO_WHOLE_INSET,
+  heroFirstSight,
   heroFraming,
+  heroPhotoBox,
   photoBox,
   FILL_TOLERANCE,
   fillsTile,
@@ -339,13 +342,14 @@ describe("tuile de pièce : remplir, taille honnête, couleur des bords", () => 
     expect(edgeColorApplies(null, HERO, "hero")).toBe(true);
     expect(edgeColorApplies({ width: 200, height: 300 }, { width: 0, height: 0 }, "hero")).toBe(true);
     // Lot « photos sans bandes » : la règle passe par heroFraming (grande image seulement).
-    expect(readFileSync(join(__dirname, "../src/lib/piece-image.ts"), "utf8")).toContain('const color = edgeColorApplies(natural, frame, "hero") ? edgeBackground(edgeColor) : null;');
+    expect(readFileSync(join(__dirname, "../src/lib/piece-image.ts"), "utf8")).toContain('const color = edgeColorApplies(natural, frame, "hero", maxPoints) ? edgeBackground(edgeColor) : null;');
   });
 });
 
 // Retours du build 4 (29 novembre 2026, lot « photos sans bandes ») : plus
 // rien n'est étiré autour d'une photo ; grilles toujours pleines ; grande
-// image recadrée ou entière selon HERO_UNFILLED_PHOTO ; photo posée au pixel.
+// image entière (« whole », choix du fondateur) ou recadrée selon
+// HERO_UNFILLED_PHOTO ; cadrage décidé une fois ; photo posée au pixel.
 describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
   const tileSrc = readFileSync(join(__dirname, "../src/components/piece-tile.tsx"), "utf8");
   const SQUARE = { width: 388, height: 388 };
@@ -361,21 +365,26 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       expect(gridFraming.length).toBe(0);
     });
     it("refusé : une tuile de grille dont le cadrage dépend de la couleur des bords ou de la taille de la photo", () => {
-      expect(tileSrc).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(naturalSize, frame, keptColor);');
+      expect(tileSrc).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(sight?.natural ?? null, frame, sight?.color ?? null, undefined, sharperComing);');
       expect(tileSrc).not.toMatch(/fillsTile\(/);
-      // La grille ne demande même pas la taille de l'image (aucun redessin au chargement).
+      // La grille ne demande même pas la taille de l'image (aucun redessin au chargement), et n'est jamais cachée.
       expect(tileSrc).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
       expect(tileSrc).toContain('if (framing?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };');
+      expect(tileSrc).toContain('const undecided = variant === "hero" && framing === null;');
     });
   });
 
   describe("grande image", () => {
-    it("constante : « crop » par défaut", () => {
-      expect(HERO_UNFILLED_PHOTO).toBe("crop");
+    it("constante : « whole » par défaut (choix du fondateur : « la entière ») ; refusé : « crop » par défaut", () => {
+      expect(HERO_UNFILLED_PHOTO).toBe("whole");
+      expect(HERO_UNFILLED_PHOTO).not.toBe("crop");
+      // Sans mode donné, c'est la valeur par défaut qui joue : la photo en pied sans couleur reste entière.
+      expect(heroFraming(TALL, SQUARE, null)).toEqual({ kind: "whole-on-tile" });
     });
-    it("permis : dans les tolérances → remplir (carrée dans le carré, 4:5 dans une tuile 4:5)", () => {
+    it("permis : dans les tolérances → remplir (carrée dans le carré, 4:5 dans une tuile 4:5), dans les deux modes", () => {
       expect(heroFraming(SQUARE_PHOTO, SQUARE, null)).toEqual({ kind: "fill" });
       expect(heroFraming({ width: 1200, height: 1500 }, { width: 358, height: 447.5 }, null, "whole")).toEqual({ kind: "fill" });
+      expect(heroFraming({ width: 1200, height: 1500 }, { width: 358, height: 447.5 }, null, "crop")).toEqual({ kind: "fill" });
     });
     it("au-delà, couleur connue → entière sur cette couleur exacte (les deux valeurs de la constante)", () => {
       expect(heroFraming(TALL, SQUARE, STUDIO, "crop")).toEqual({ kind: "whole-on-color", color: STUDIO });
@@ -385,32 +394,88 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
     it("refusé : une couleur mal formée compte comme inconnue", () => {
       expect(heroFraming(TALL, SQUARE, "red", "whole")).toEqual({ kind: "whole-on-tile" });
     });
-    it("au-delà, sans couleur : « crop » remplit, « whole » montre entière sur le fond neutre", () => {
-      expect(heroFraming(TALL, SQUARE, null, "crop")).toEqual({ kind: "fill" });
-      expect(heroFraming(WIDE, SQUARE, undefined, "crop")).toEqual({ kind: "fill" });
+    it("au-delà, sans couleur : « whole » montre entière sur le fond neutre, « crop » remplit", () => {
       expect(heroFraming(TALL, SQUARE, null, "whole")).toEqual({ kind: "whole-on-tile" });
       expect(heroFraming(WIDE, SQUARE, null, "whole")).toEqual({ kind: "whole-on-tile" });
+      expect(heroFraming(TALL, SQUARE, null, "crop")).toEqual({ kind: "fill" });
+      expect(heroFraming(WIDE, SQUARE, undefined, "crop")).toEqual({ kind: "fill" });
     });
-    it("refusé : « crop » n'agrandit jamais une vignette au-delà d'un point par pixel (260 × 390 px dans 388 pt) ; elle reste entière", () => {
+    it("image seule (aucune plus nette à venir) : refusé, « crop » qui l'agrandit au-delà d'un point par pixel ; permis, la grande recadrée", () => {
       expect(heroFraming({ width: 260, height: 390 }, SQUARE, null, "crop")).toEqual({ kind: "whole-on-tile" });
-      // Permis : la grande image de la même photo, 1200 × 1800 px, est recadrée.
       expect(heroFraming({ width: 1200, height: 1800 }, SQUARE, null, "crop")).toEqual({ kind: "fill" });
+      // Une vignette carrée de 260 px seule n'est pas étirée sur 388 pt : entière, dans une petite boîte.
+      expect(heroFraming({ width: 260, height: 260 }, SQUARE, null, "whole")).toEqual({ kind: "whole-on-tile" });
     });
-    it("petite image qui ne touche aucun bord : la couleur du serveur ne vaut pas (deux côtés non mesurés)", () => {
+    it("petite image seule qui ne touche aucun bord : la couleur du serveur ne vaut pas (deux côtés non mesurés)", () => {
       expect(heroFraming({ width: 200, height: 300 }, SQUARE, STUDIO, "whole")).toEqual({ kind: "whole-on-tile" });
     });
-    it("taille ou cadre inconnus : rien n'est décidé (la photo reste contenue)", () => {
+    it("taille ou cadre inconnus : rien n'est décidé (null : la photo n'est pas encore montrée)", () => {
       expect(heroFraming(null, SQUARE, STUDIO)).toBeNull();
       expect(heroFraming(TALL, { width: 0, height: 0 }, STUDIO)).toBeNull();
     });
-    it("décidé une fois : la couleur gardée est celle du premier affichage de l'image (refusé : la couleur vivante)", () => {
-      expect(tileSrc).toContain("if (variant === \"hero\" && naturalSize && firstColor?.key !== imageKey) setFirstColor({ key: imageKey, color: edgeBackground(edgeColor) });");
-      expect(tileSrc).toContain("const keptColor = firstColor?.key === imageKey ? firstColor.color : null;");
+  });
+
+  // Relecture du tour 1 : la grande image ne doit JAMAIS changer de cadrage sous les yeux du membre (ni entière puis
+  // recadrée quand l'originale arrive, ni contenue puis recadrée quand la taille devient connue).
+  describe("aucun saut : le cadrage ne change pas quand l'originale remplace la vignette", () => {
+    const pairs: Array<[string, { width: number; height: number }, { width: number; height: number }]> = [
+      ["en pied 2:3", { width: 260, height: 390 }, { width: 1000, height: 1500 }],
+      ["carrée", { width: 260, height: 260 }, { width: 1000, height: 1000 }],
+      ["en largeur 3:2", { width: 320, height: 213 }, { width: 1500, height: 1000 }],
+      ["4:5", { width: 240, height: 300 }, { width: 1200, height: 1500 }],
+    ];
+    const frames = [SQUARE, { width: 358, height: 447.5 }];
+    for (const mode of ["whole", "crop"] as const) {
+      for (const [name, thumb, hd] of pairs) {
+        it(`permis (${mode}, ${name}) : même cadrage et même boîte pour la vignette et l'originale quand l'originale doit arriver`, () => {
+          for (const frame of frames) {
+            const a = heroFraming(thumb, frame, null, mode, true);
+            const b = heroFraming(hd, frame, null, mode, true);
+            expect(a).toEqual(b);
+            if (a!.kind !== "fill") {
+              const boxA = heroPhotoBox(thumb, frame, a!, 3, true);
+              const boxB = heroPhotoBox(hd, frame, b!, 3, true);
+              for (const key of ["left", "top", "width", "height"] as const) expect(Math.abs(boxA[key] - boxB[key])).toBeLessThanOrEqual(1);
+            }
+          }
+        });
+      }
+    }
+    it("refusé : l'ancienne règle (vignette jugée à sa résolution) faisait sauter la vignette carrée de 260 px d'entière à remplie", () => {
+      // Sans originale annoncée, la vignette seule reste entière (anti-flou) ; avec elle, elle prend déjà sa place.
+      expect(heroFraming({ width: 260, height: 260 }, SQUARE, null, "whole", false)).toEqual({ kind: "whole-on-tile" });
+      expect(heroFraming({ width: 260, height: 260 }, SQUARE, null, "whole", true)).toEqual({ kind: "fill" });
+      expect(heroFraming({ width: 260, height: 390 }, SQUARE, null, "crop", false)).toEqual({ kind: "whole-on-tile" });
+      expect(heroFraming({ width: 260, height: 390 }, SQUARE, null, "crop", true)).toEqual({ kind: "fill" });
+    });
+    it("premier affichage gardé : refusé, une taille (originale) ou une couleur arrivée après qui le change ; permis, une autre image repart de zéro", () => {
+      const first = heroFirstSight(null, "vignette-a", { width: 260, height: 390 }, null)!;
+      expect(first).toEqual({ key: "vignette-a", natural: { width: 260, height: 390 }, color: null });
+      // L'originale arrive, puis la couleur des bords par la relecture : rien ne change.
+      expect(heroFirstSight(first, "vignette-a", { width: 1000, height: 1500 }, STUDIO)).toBe(first);
+      // Avant toute taille : rien n'est retenu.
+      expect(heroFirstSight(null, "vignette-a", null, STUDIO)).toBeNull();
+      // Couleur déjà connue au premier affichage (réouverture) : gardée ; mal formée : ignorée.
+      expect(heroFirstSight(null, "vignette-a", TALL, STUDIO)!.color).toBe(STUDIO);
+      expect(heroFirstSight(null, "vignette-a", TALL, "red")!.color).toBeNull();
+      // Une autre pièce (autre vignette) : nouveau premier affichage.
+      expect(heroFirstSight(first, "vignette-b", TALL, STUDIO)).toEqual({ key: "vignette-b", natural: TALL, color: STUDIO });
+    });
+    it("la tuile : le premier affichage gardé, l'originale annoncée comme SpotImage la charge, la photo cachée tant que rien n'est décidé", () => {
+      expect(tileSrc).toContain("const sight = variant === \"hero\" ? heroFirstSight(firstSight, imageKey, naturalSize, edgeColor) : null;");
+      expect(tileSrc).toContain("if (sight !== firstSight && sight !== null) setFirstSight(sight);");
+      expect(tileSrc).toContain('const sharperComing = twoStepSources(size ?? "large", hdUri, fallbackUri) !== null;');
+      // Refusé : la taille ou la couleur vivantes passées au cadrage.
+      expect(tileSrc).not.toMatch(/heroFraming\(naturalSize/);
       expect(tileSrc).not.toMatch(/heroFraming\([^)]*edgeColor\)/);
+      // Pas de « contenue puis recadrée » : rien n'est montré avant la décision (filet de secours si aucune taille n'arrive).
+      expect(tileSrc).toContain("const hidden = undecided && revealedKey !== imageKey;");
+      expect(tileSrc).toContain("hidden: { opacity: 0 },");
+      expect(tileSrc).toMatch(/const HERO_REVEAL_FALLBACK_MS = \d{4};/);
     });
   });
 
-  describe("photo entière : posée au pixel, sans fond d'une autre couleur", () => {
+  describe("photo entière : passe-partout, posée au pixel, sans fond d'une autre couleur", () => {
     it("permis : les quatre bords tombent sur des pixels entiers, écrans à 2 et 3 pixels par point", () => {
       // Capture 14 : tuile de 190 × 237,5 pt, photo 2:3 de 158,33 pt : marge de 15,83 pt = 47,5 pixels (un demi-pixel).
       const frame = { width: 190, height: 237.5 };
@@ -427,11 +492,47 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       // Refusé : le demi-pixel de la capture 14 (47,5 pixels) n'est plus possible.
       expect(photoBox(shown, frame, 3).left * 3 % 1).toBe(0);
     });
-    it("refusé : la plinthe (ou toute autre couleur) sous la photo ; permis : rien dessous, la boîte au pixel, coins arrondis sur le fond neutre", () => {
+    it("passe-partout : permis, sur le fond neutre la photo garde HERO_WHOLE_INSET de marge de chaque côté ; refusé, qu'elle touche un bord", () => {
+      expect(HERO_WHOLE_INSET).toBe(12);
+      for (const ratio of [2, 3]) {
+        for (const natural of [TALL, WIDE]) {
+          const box = heroPhotoBox(natural, SQUARE, { kind: "whole-on-tile" }, ratio, true);
+          expect(box.left).toBeGreaterThanOrEqual(HERO_WHOLE_INSET - 1 / ratio);
+          expect(box.top).toBeGreaterThanOrEqual(HERO_WHOLE_INSET - 1 / ratio);
+          expect(SQUARE.width - box.left - box.width).toBeGreaterThanOrEqual(HERO_WHOLE_INSET - 1 / ratio);
+          expect(SQUARE.height - box.top - box.height).toBeGreaterThanOrEqual(HERO_WHOLE_INSET - 1 / ratio);
+          for (const edge of [box.left, box.top, box.left + box.width, box.top + box.height]) {
+            expect(Math.abs(edge * ratio - Math.round(edge * ratio))).toBeLessThan(1e-9);
+          }
+        }
+      }
+      // Photo en pied 2:3 dans le carré de 388 : 364 pt de haut, centrée.
+      const tall = heroPhotoBox(TALL, SQUARE, { kind: "whole-on-tile" }, 3, true);
+      expect(tall.top).toBe(12);
+      expect(tall.height).toBe(364);
+      expect(tall.width / tall.height).toBeCloseTo(2 / 3, 2);
+    });
+    it("sur sa couleur unie : la photo va jusqu'au bord (aucun passe-partout : aucun raccord visible)", () => {
+      const box = heroPhotoBox(TALL, SQUARE, { kind: "whole-on-color", color: STUDIO }, 3, true);
+      expect(box.top).toBe(0);
+      expect(box.height).toBe(388);
+    });
+    it("image seule trop petite : jamais plus d'un point par pixel, même dans le passe-partout", () => {
+      const box = heroPhotoBox({ width: 260, height: 260 }, SQUARE, { kind: "whole-on-tile" }, 3, false);
+      expect(box.width).toBeLessThanOrEqual(260);
+      expect(box.height).toBeLessThanOrEqual(260);
+    });
+    it("refusé : la plinthe (ou toute autre couleur) sous la photo ; permis : rien dessous, la boîte au pixel, coins arrondis et filet clair", () => {
       expect(tileSrc).not.toMatch(/foreground = \{[^\n]*backgroundColor/);
-      expect(tileSrc).toContain('const box = photoBox(honestSize(naturalSize, frame, "hero"), frame, PixelRatio.get());');
-      expect(tileSrc).toContain('wholeOnTile: { borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" }');
+      expect(tileSrc).toContain("const box = heroPhotoBox(sight.natural, frame, framing, PixelRatio.get(), sharperComing);");
       expect(tileSrc).toContain('framing.kind === "whole-on-tile" ? styles.wholeOnTile : null');
+      const whole = tileSrc.slice(tileSrc.indexOf("wholeOnTile: {"), tileSrc.indexOf("hidden: { opacity: 0 }"));
+      expect(whole).toContain("borderRadius: radius.pieceGrid,");
+      expect(whole).toContain('borderCurve: "continuous",');
+      expect(whole).toContain('overflow: "hidden",');
+      // Thème clair seulement : le filet des tuiles autour de la photo (refusé : un filet en sombre).
+      expect(whole).toContain('borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,');
+      expect(whole).toContain("borderColor: color.filet,");
     });
     it("plus aucun style ni élément de « bord prolongé » dans la tuile", () => {
       expect(tileSrc).not.toMatch(/edgeBands|\bband\.|bandCopy|blurRadius|EDGE_(STRIP|BLUR|INSET)/);

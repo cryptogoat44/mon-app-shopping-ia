@@ -138,12 +138,12 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
   });
 
   it("premier plan : remplie quand le cadrage le dit (lib/piece-image.ts), sinon la taille honnête, centrée", () => {
-    // Retours du build 4 : grille toujours remplie ; grande image selon heroFraming, avec la couleur du PREMIER affichage
-    // (refusé : un cadrage qui changerait quand la couleur arrive à la relecture).
-    expect(tile).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(naturalSize, frame, keptColor);');
+    // Retours du build 4 : grille toujours remplie ; grande image selon heroFraming, avec la taille et la couleur du PREMIER
+    // affichage (refusé : un cadrage qui changerait quand l'originale ou la couleur arrive).
+    expect(tile).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(sight?.natural ?? null, frame, sight?.color ?? null, undefined, sharperComing);');
     expect(tile).not.toMatch(/background \?[^;\n]*TOLERANCE/);
     expect(tile).not.toMatch(/!background[^;\n]*TOLERANCE/);
-    expect(tile).toContain('honestSize(naturalSize, frame, "hero")');
+    expect(tile).toContain("const box = heroPhotoBox(sight.natural, frame, framing, PixelRatio.get(), sharperComing);");
     expect(tile).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
     // Agrandissable : le libellé est porté une seule fois, par le bouton.
     expect(tile).toContain("accessibilityLabel={enlargeable ? undefined : accessibilityLabel}");
@@ -160,8 +160,8 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     // Plus aucune bande : sous la photo, aucun fond (transparent) ; seul le fond de la tuile ou sa couleur unie peut se voir.
     expect(tile).not.toMatch(/foreground = \{[^\n]*color\.plinthe/);
     expect(tile).toContain('if (framing?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };');
-    // Taille inconnue (grande image) : contenue, sans fond.
-    expect(tile).toContain('let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: StyleSheet.absoluteFill, fit: "contain" };');
+    // Taille inconnue (grande image) : contenue, sans fond, et cachée tant que le cadrage n'est pas décidé.
+    expect(tile).toContain('let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, hidden ? styles.hidden : null], fit: "contain" };');
     // Le fond uni est dessiné sous la photo.
     expect(tile.indexOf("{ backgroundColor: background }")).toBeLessThan(tile.indexOf("      {image}"));
   });
