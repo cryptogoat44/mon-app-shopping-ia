@@ -402,6 +402,21 @@ describe("GET /api/product-matches/:id/photos", () => {
     });
   });
 
+  it("permis : l'adresse de la grande image arrivée APRÈS une première demande ouvre son hôte à la demande suivante, servie par la mémoire (contrat 9b : rappeler la route quand imageHdUrl change)", async () => {
+    switches.gallery = true;
+    const cdn = (n: number) => photo(n, "cdn.hebergeur.example");
+    answer = () => ({ status: 200, headers: HTML, body: page(ld({ "@type": "Product", image: [cdn(1), cdn(2)] })) });
+    const db = seeded();
+    const app = await photoApp(db);
+    // Refusé : grande image pas encore écrite, les photos chez l'hébergeur ne passent pas le garde-fou.
+    expect((await ask(app)).json()).toEqual({ photos: [] });
+    // Permis : le pool a écrit image_hd_url ; la route relit la ligne, pas la page.
+    db.table("product_matches")[0]!.image_hd_url = cdn(2);
+    expect((await ask(app)).json()).toEqual({ photos: [cdn(2), cdn(1)] });
+    expect(httpsRequest).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
   it("refusé : plafond de la minute atteint → { photos: [] }, aucune lecture ; permis : sous le plafond, lue", async () => {
     switches.gallery = true;
     const db = seeded();
