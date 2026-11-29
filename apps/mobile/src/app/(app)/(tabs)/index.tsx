@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -32,6 +32,11 @@ import { useVideoImport } from "@/lib/use-video-import";
 import { discardLocalFile } from "@/lib/video-frames";
 import { moveIntoCaptureCache } from "@/lib/visual-search-intake";
 import { useSearchLimits } from "@/lib/use-search-limits";
+import { fetchSearchCapacity } from "@/lib/api";
+import { blocksLaunch, limitsNotice } from "@/lib/search-limits";
+import { WHOLE_IMAGE } from "@/lib/crop-geometry";
+import { updateDraft } from "@/lib/spot-draft";
+import { CAPACITY_WAIT_MS, settleWithin, visualCaptureOpening, visualCaptureStart } from "@/lib/visual-search-link";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
@@ -129,12 +134,39 @@ function useSpotterEntries(reveal: () => void) {
 
   /** Photo prête, choisie, partagée ou déposée : l'écran « Entourez la pièce ».
    * Un lien de vidéo en attente (10 minutes) lui est associé (lib/video-context.ts).
-   * `entry` : d'où vient la photo (mesure du parcours, journey_started). */
-  async function openPhoto(picked: ImportResult, unavailable: string, origin: PhotoOrigin, options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean }) {
+   * `entry` : d'où vient la photo (mesure du parcours, journey_started).
+   * `wholeImage` (capture déjà entourée dans iOS, retours du build 4) : toute
+   * l'image est la zone ; `auto` lance la recherche dès l'ouverture de l'écran. */
+  async function openPhoto(
+    picked: ImportResult,
+    unavailable: string,
+    origin: PhotoOrigin,
+    options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean } }
+  ) {
     if (picked.kind === "unavailable") return setMessage(unavailable);
     if (picked.kind !== "picked") return;
     await beginPhotoSearch(picked, origin, options);
-    router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
+    if (!options.wholeImage) return router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
+    // Jamais l'ancienne zone centrale par défaut : l'image reçue EST la zone entourée.
+    updateDraft({ crop: WHOLE_IMAGE });
+    router.push({ pathname: "/spot/lancer", params: options.wholeImage.auto ? { source: "photo", auto: "1" } : { source: "photo" } });
+  }
+
+  /** Retours du build 4, point 8 : « qu'il n'entoure qu'une seule fois la pièce ».
+   * Une capture entourée dans la feuille d'iOS part tout de suite (ou, constante
+   * VISUAL_CAPTURE_AUTO_SEARCH à faux, s'ouvre déjà cadrée). Le compteur de
+   * recherches est relu AVANT de décider (à l'ouverture à froid, il n'est pas
+   * encore connu) : épuisé ou en pause, l'écran d'aujourd'hui avec son avis ;
+   * lecture en échec ou trop lente, on lance (le serveur reste le garde-fou).
+   * Image aux proportions de l'écran (capture entière, non entourée) ou de
+   * taille inconnue : l'écran d'aujourd'hui, où l'on entoure. */
+  async function visualCaptureStartOptions(picked: ImportResult): Promise<{ auto: boolean } | undefined> {
+    if (picked.kind !== "picked") return undefined;
+    const screen = Dimensions.get("screen");
+    if (visualCaptureStart(picked, screen) === "circle") return undefined;
+    const status = await settleWithin(fetchSearchCapacity(), CAPACITY_WAIT_MS, null);
+    const opening = visualCaptureOpening({ image: picked, screen, blocked: blocksLaunch(limitsNotice(status, Date.now())) });
+    return opening.zone === "whole" ? { auto: opening.auto } : undefined;
   }
 
   const photoOrigin: PhotoOrigin = Platform.OS === "web" ? "web" : "app";
@@ -199,6 +231,8 @@ function useSpotterEntries(reveal: () => void) {
       await openPhoto(ready, t.share.imageUnreadable(t.spotter.tilePhoto), visual ? "visual_intelligence" : "share", {
         discardImageAfterSearch: visual,
         entry: visual ? "photo_visual_search" : "photo_share",
+        // Seulement la recherche d'image d'iOS : une image partagée d'ailleurs n'a pas été entourée.
+        wholeImage: visual ? await visualCaptureStartOptions(ready) : undefined,
       });
     } finally {
       setBusy(null);
