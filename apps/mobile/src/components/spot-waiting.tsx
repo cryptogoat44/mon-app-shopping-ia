@@ -8,6 +8,7 @@ import type { CropRect } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { croppedView } from "@/lib/crop-geometry";
+import { holdLightStatusBar } from "@/lib/preferences-context";
 import type { ImageSize } from "@/lib/spot-draft";
 import type { FramePreview } from "@/lib/video-timeline";
 import { themedStyles } from "@/theme/themed-styles";
@@ -22,13 +23,19 @@ export interface WaitingImage {
 
 /** Barre du haut (heure, batterie) en clair sur le fond sombre — seulement
  * tant que cet écran est affiché : il reste ouvert sous l'écran des résultats,
- * où le blanc devenait illisible en thème clair (lot 4 ter). */
+ * où le blanc devenait illisible en thème clair (lot 4 ter). En perdant le
+ * focus ou en se fermant, il rend à iOS le style du thème de l'app
+ * (retours du build 4 : heure et batterie sombres en thème clair). */
 function useFocused(): boolean {
   const [focused, setFocused] = useState(true);
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
-      return () => setFocused(false);
+      const release = holdLightStatusBar();
+      return () => {
+        setFocused(false);
+        release();
+      };
     }, [])
   );
   return focused;

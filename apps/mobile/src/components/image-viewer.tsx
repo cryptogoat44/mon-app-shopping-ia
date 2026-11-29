@@ -22,6 +22,7 @@ import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { touchDistance } from "@/lib/avatar-crop";
+import { holdLightStatusBar } from "@/lib/preferences-context";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useScreenReader } from "@/lib/use-screen-reader";
 import { ZOOM_HINT_MS, claimZoomHint } from "@/lib/zoom-hint";
@@ -476,6 +477,8 @@ export function ImageViewer({ hdUri, fallbackUri, label, onClose }: { hdUri?: st
   // Valeurs lues par les gestes (créés une seule fois).
   const latest = useRef({ view, frame });
   latest.current = { view, frame };
+  // Heure claire tant que le plein écran (sombre) est ouvert ; à sa fermeture, le style du thème est rendu à iOS.
+  useEffect(() => holdLightStatusBar(), []);
 
   const responder = useMemo(() => {
     let base: ViewerView = VIEWER_START;
