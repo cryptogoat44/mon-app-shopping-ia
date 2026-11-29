@@ -5,6 +5,7 @@
 // quand c'est possible, ou renvoie proprement vers Spotter.
 import type { CropRect, VideoPlatform, VideoSpotSource } from "@monapp/shared-types";
 import type { UnsettledLaunch } from "./spot-recovery";
+import { KEEP_SEARCHED_IMAGE_UNTIL_CLOSE } from "./spot-flags";
 
 /** Vidéo TikTok ou Instagram à laquelle la recherche est associée (mission
  * « liens vidéo ») : après une recherche réussie, le spot est noté pour elle
@@ -56,9 +57,11 @@ export interface SpotDraft {
   unsettled?: UnsettledLaunch | null;
   /** Vidéo associée (lecteur, ou lien en attente) ; null : aucune. */
   video?: DraftVideoContext | null;
-  /** Image à effacer de l'appareil dès que la recherche est partie
-   * (instantané du lecteur, capture reçue de la recherche d'image d'iOS),
-   * ou dès que le parcours est abandonné. */
+  /** Image à ne pas garder sur l'appareil (instantané du lecteur, capture
+   * reçue de la recherche d'image d'iOS) : effacée à la fermeture des
+   * résultats (« Fermer »), à tout nouveau brouillon, ou dès que le parcours
+   * est abandonné — et, si KEEP_SEARCHED_IMAGE_UNTIL_CLOSE est faux, dès que
+   * la recherche est partie (build 4). */
   discardImageAfterSearch?: boolean;
 }
 
@@ -112,12 +115,19 @@ export function leaveLaunchScreen(): void {
   if (current?.discardImageAfterSearch) clearDraft();
 }
 
-/** La recherche de `searched` est partie : son image à ne pas garder est
- * effacée, et le brouillon n'y renvoie plus (« Recadrer » n'est alors plus
- * proposé). */
-export function discardSearchedImage(searched: SpotDraft): void {
+/** La recherche de `searched` est partie. Retours du build 4
+ * (KEEP_SEARCHED_IMAGE_UNTIL_CLOSE) : son image à ne pas garder reste sur
+ * l'appareil tant que le brouillon en cours y renvoie, pour « Entourer une
+ * autre pièce » sur la même image ; elle est effacée avec le brouillon
+ * (clearDraft à « Fermer », startDraft, leaveLaunchScreen) et, app fermée
+ * entre-temps, par le ménage du lancement suivant. Sinon (constante fausse,
+ * ou image que le brouillon en cours ne montre plus) : effacée tout de
+ * suite, et le brouillon n'y renvoie plus (« Recadrer » n'est alors plus
+ * proposé), comme au build 4. */
+export function discardSearchedImage(searched: SpotDraft, keepUntilClose: boolean = KEEP_SEARCHED_IMAGE_UNTIL_CLOSE): void {
   const uri = searched.localImageUri;
   if (!searched.discardImageAfterSearch || !uri) return;
+  if (keepUntilClose && current?.discardImageAfterSearch && current.localImageUri === uri) return;
   discardImage(uri);
   if (current?.localImageUri === uri) current = { ...current, localImageUri: null };
 }
