@@ -1,0 +1,210 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+import { RESULT_BAR_TABS, SCROLLED_FROM, TAB_HREFS, pageScrolled, resultBarAction, resultBarCover, resultBottomSpace } from "../src/lib/result-tab-bar";
+import { FLOATING_BAR, barBottom, tabBarSpace } from "../src/lib/tab-bar-metrics";
+import { closeSpotter } from "../src/lib/spot-navigation";
+
+// Retours du build 4 (29 novembre 2026, 22 h) — lot 2b « résultats, barre du
+// bas » : le fondateur garde sa proposition. La barre d'icônes des onglets
+// reste affichée sur l'écran des résultats ; la loupe remonte tout en haut, ou
+// ferme les résultats quand la page est déjà en haut ; le bouton rond « ↑ »
+// est retiré.
+const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+const screen = read("src/app/(app)/spot/result.tsx");
+const resultBar = read("src/components/result-tab-bar.tsx");
+const tabBar = read("src/components/tab-bar.tsx");
+const layout = read("src/app/(app)/(tabs)/_layout.tsx");
+const hook = read("src/lib/use-hero-reveal.ts");
+const at = (y: number) => ({ scrollY: y, height: 751 });
+
+describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi aux résultats", () => {
+  it("la barre des onglets dessine avec les trois morceaux sortis, et garde seule le glissé entre onglets", () => {
+    expect(tabBar).toContain("<FloatingBarShell insets={insets} rowRef={rowRef} onRowLayout={onRowLayout} rowHandlers={responder.panHandlers}>");
+    expect(tabBar).toContain("{rowWidth > 0 ? <TabBarPill width={pillWidth} opacity={pillOpacity} translateX={pillX} /> : null}");
+    expect(tabBar).toContain('onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}');
+    expect(tabBar).toContain('<View ref={rowRef} style={styles.row} onLayout={onRowLayout} accessibilityRole="tablist" {...rowHandlers}>');
+    // Une seule feuille de styles : la pilule des résultats ne peut pas s'écarter de celle des onglets.
+    expect(tabBar.match(/themedStyles\(/g)).toHaveLength(1);
+    expect(resultBar).not.toContain("themedStyles(");
+  });
+
+  it("refusé : un glissé ou une autre pilule sur les résultats ; permis : les mêmes morceaux, des touchers seulement", () => {
+    expect(resultBar).toContain('import { FloatingBarShell, TabBarButton, TabBarPill } from "@/components/tab-bar";');
+    expect(resultBar).not.toMatch(/PanResponder|rowHandlers|panHandlers|onLongPress/);
+    expect(resultBar).not.toMatch(/position: "absolute"|backgroundColor: color\.barre|borderRadius: radius\.full,\s*borderWidth: StyleSheet/);
+    // La pastille de l'onglet ouvert, derrière la loupe (première place), immobile.
+    expect(resultBar).toContain("<TabBarPill width={rowWidth / RESULT_BAR_TABS.length} opacity={1} translateX={0} />");
+    expect(resultBar).toContain('focused={tab === "index"}');
+  });
+
+  it("mêmes icônes, mêmes libellés, mêmes pastilles, même « + » que les onglets ((tabs)/_layout.tsx)", () => {
+    expect(RESULT_BAR_TABS).toEqual(["index", "feed", "publish", "activite", "profile"]);
+    for (const icon of ["<SearchIcon", "<FeedIcon", "<BellIcon", "<PersonIcon", "<PlusIcon size={18} tint={color.dorure} />"]) {
+      expect(layout, icon).toContain(icon);
+      expect(resultBar, icon).toContain(icon);
+    }
+    // Le disque du « + » et la pastille ronde : recopiés tels quels (le fichier des onglets est à un autre lot).
+    const disk = (source: string) => source.slice(source.indexOf("width: 46,"), source.indexOf('justifyContent: "center",', source.indexOf("width: 46,"))).replace(/\s+/g, " ");
+    expect(disk(resultBar)).toBe(disk(layout));
+    expect(disk(resultBar)).toContain("backgroundColor: color.vertAnglais");
+    expect(resultBar).toContain("const dot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });");
+    expect(layout).toContain("const dot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });");
+    // Libellés VoiceOver des onglets.
+    expect(resultBar).toContain("label: spotter.accessibilityLabel");
+    expect(resultBar).toContain("label: unread > 0 ? t.tabs.unread(t.notifications.title, unread) : t.notifications.title");
+    expect(resultBar).toContain("badge: spotter.badge !== undefined");
+    expect(resultBar).toContain("badge: unread > 0");
+    // Couleurs des onglets : encre pour l'onglet ouvert, acier pour les autres ; aucune couleur en dur.
+    expect(layout).toContain("tabBarActiveTintColor: color.encre");
+    expect(layout).toContain("tabBarInactiveTintColor: color.acier");
+    expect(resultBar).toContain("const tint = (focused: boolean) => (focused ? color.encre : color.acier);");
+    expect(resultBar).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  });
+});
+
+describe("ce que fait chaque icône sur l'écran des résultats (lib/result-tab-bar.ts)", () => {
+  it("loupe, page descendue : remonter tout en haut (refusé : fermer)", () => {
+    expect(resultBarAction("index", at(1800))).toEqual({ kind: "top" });
+    expect(resultBarAction("index", at(40))).not.toEqual({ kind: "close", href: "/" });
+    expect(pageScrolled(at(SCROLLED_FROM + 0.5))).toBe(true);
+  });
+
+  it("loupe, page en haut : fermer comme « Fermer » (refusé : remonter encore) ; le rebond d'iOS compte comme le haut", () => {
+    expect(resultBarAction("index", at(0))).toEqual({ kind: "close", href: "/" });
+    expect(resultBarAction("index", at(0.3))).toEqual({ kind: "close", href: "/" });
+    expect(resultBarAction("index", at(-24))).toEqual({ kind: "close", href: "/" });
+    expect(resultBarAction("index", at(0))).not.toEqual({ kind: "top" });
+    expect(pageScrolled(at(Number.NaN))).toBe(false);
+  });
+
+  it("fil, activité, profil : fermer les résultats puis ouvrir leur onglet, page en haut ou descendue", () => {
+    for (const y of [0, 2400]) {
+      expect(resultBarAction("feed", at(y))).toEqual({ kind: "close", href: "/feed" });
+      expect(resultBarAction("activite", at(y))).toEqual({ kind: "close", href: "/activite" });
+      expect(resultBarAction("profile", at(y))).toEqual({ kind: "close", href: "/profile" });
+    }
+    expect(TAB_HREFS).toEqual({ index: "/", feed: "/feed", activite: "/activite", profile: "/profile" });
+  });
+
+  it("« + » : la publication par-dessus, comme sur les onglets (refusé : fermer les résultats)", () => {
+    expect(resultBarAction("publish", at(0))).toEqual({ kind: "publish" });
+    expect(resultBarAction("publish", at(900)).kind).not.toBe("close");
+    expect(resultBar).toContain('else if (action.kind === "publish") router.push("/post-item/new");');
+    expect(layout).toContain('router.push("/post-item/new");');
+  });
+
+  it("fermer par la barre fait le même ménage que « Fermer » : la même fonction (brouillon effacé), puis l'onglet", () => {
+    expect(resultBar).toContain("else closeSpotter(router, action.href);");
+    expect(resultBar).toContain("const action = resultBarAction(tab, viewport());");
+    expect(resultBar).not.toMatch(/router\.(navigate|replace|dismissTo)\(/);
+    expect(screen).toContain("onPress={() => closeSpotter(router)}");
+    const dismissTo = vi.fn();
+    closeSpotter({ dismissTo } as unknown as Parameters<typeof closeSpotter>[0], "/profile");
+    expect(dismissTo).toHaveBeenCalledWith("/profile");
+    closeSpotter({ dismissTo } as unknown as Parameters<typeof closeSpotter>[0]);
+    expect(dismissTo).toHaveBeenLastCalledWith("/");
+    expect(read("src/lib/spot-navigation.ts")).toContain("clearDraft();\n  router.dismissTo(href);");
+  });
+
+  it("la remontée : en douceur, d'un coup avec « Réduire les animations » ; la position lue au moment du toucher", () => {
+    expect(hook).toContain("const scrollToTop = () => scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });");
+    expect(hook).toContain("viewport: () => viewport.current,");
+    expect(screen).toContain("<ResultTabBar viewport={heroReveal.viewport} scrolled={heroReveal.scrolled} scrollToTop={heroReveal.scrollToTop} />");
+    // L'état « descendue » ne change qu'au passage du seuil (pas un rendu par défilement).
+    expect(hook).toContain("if (next === scrolledRef.current) return;");
+  });
+});
+
+describe("VoiceOver : les rôles et libellés des onglets ; la loupe annonce « Revenir en haut » quand la page est descendue", () => {
+  it("permis : l'indication seulement page descendue ; refusé : l'annoncer en haut de page, où la loupe ferme", () => {
+    expect(resultBar).toContain("hint: scrolled ? t.result.backToTop : undefined");
+    expect(resultBar).toContain("accessibilityHint={place.hint}");
+    expect(fr.result.backToTop).toBe("Revenir en haut");
+    expect(en.result.backToTop).toBe("Back to top");
+    // Les rôles viennent du bouton d'onglet commun : « bouton » sur iPhone, « onglet » ailleurs, dans une liste d'onglets.
+    expect(tabBar).toContain('accessibilityRole={Platform.OS === "ios" ? "button" : "tab"}');
+    expect(tabBar).toContain("accessibilityState={{ selected: focused }}");
+  });
+});
+
+describe("la barre se cache clavier ouvert, passe sous les feuilles, et n'est pas dans la page qui défile", () => {
+  it("refusé : la barre dans la ScrollView ou après les feuilles ; permis : après la page, avant les feuilles, absente clavier ouvert", () => {
+    expect(screen).toContain('const tabBar = keyboardOpen ? null : <ResultTabBar');
+    const page = screen.slice(screen.indexOf("<ScrollView\n        ref={scrollRef}"), screen.indexOf("</ScrollView>", screen.indexOf("<ScrollView\n        ref={scrollRef}")));
+    expect(page).not.toContain("{tabBar}");
+    const success = screen.slice(screen.indexOf("const screen = ("));
+    const barAt = success.indexOf("{tabBar}");
+    expect(barAt).toBeGreaterThan(success.indexOf("</ScrollView>"));
+    for (const sheet of ["<ResultFeedbackSheet", "<StockReportSheet", "<CorrectionsSheet", "<Modal visible={categoryOpen}", "<PurchaseQuestionSheet", "<LookConfirmSheet"]) {
+      expect(success.indexOf(sheet), sheet).toBeGreaterThan(barAt);
+    }
+  });
+
+  it("chargement : la barre déjà là (elle n'apparaît pas d'un coup) ; panne et « rien trouvé » : leurs boutons, sans barre", () => {
+    const loading = screen.slice(screen.indexOf('if (state.kind === "loading") {'), screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
+    expect(loading).toContain("{tabBar}");
+    const failure = screen.slice(screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'), screen.indexOf("const reportedFor"));
+    expect(failure).not.toContain("{tabBar}");
+  });
+});
+
+describe("plus de bouton rond « ↑ »", () => {
+  it("refusé : le bouton, sa fonction, sa taille, son style ; permis : la loupe de la barre fait ce geste", () => {
+    for (const gone of ["back-to-top", "backToTopShown", "BACK_TO_TOP_SIZE", "backToTopRight", 'direction="up"', "styles.backToTop"]) {
+      expect(screen, gone).not.toContain(gone);
+    }
+    expect(read("src/lib/result-scroll.ts")).not.toContain("showBackToTop");
+    expect(hook).not.toContain("backToTop");
+  });
+});
+
+// La place, sur un iPhone courant (390 × 844, Face ID) : mesures du lot « finitions de l'œil »
+// (retours3/rapports/lot-12-finitions.md, tableau « visible sans défiler »), dans la fenêtre de
+// l'écran qui commence sous la barre d'état (59) et finit au-dessus de la zone du bas (34).
+const IPHONE = { height: 844, statusBar: 59, homeArea: 34 };
+const LOT12 = { seeAtBottom: 683, actionsTop: 691, actionsBottom: 749, measureMargin: 2 };
+/** Haut de la pilule, compté depuis le haut de la fenêtre (sous la barre d'état). */
+const barTopInWindow = IPHONE.height - barBottom(IPHONE.homeArea) - FLOATING_BAR.height - IPHONE.statusBar;
+
+describe("la place à 390 × 844 : « Voir chez … » entièrement au-dessus de la barre ; la grande image n'est pas réduite", () => {
+  it("le calcul : pilule de 60 posée à 26 du bas, son haut à 699 dans la fenêtre", () => {
+    expect(barBottom(IPHONE.homeArea)).toBe(26);
+    expect(barTopInWindow).toBe(699);
+  });
+
+  it("permis : le bas de « Voir chez … » (683, 685 au pire des mesures) au-dessus du haut de la barre, avec de l'air ; refusé : dessous", () => {
+    expect(LOT12.seeAtBottom + LOT12.measureMargin).toBeLessThan(barTopInWindow);
+    expect(barTopInWindow - LOT12.seeAtBottom).toBe(FLOATING_BAR.contentGap);
+    // Refusé : le bouton principal derrière la barre (le cas d'une pilule 18 points plus haute).
+    expect(LOT12.seeAtBottom + LOT12.measureMargin).not.toBeLessThan(barTopInWindow - 18);
+  });
+
+  it("nouvelle vérité du lot 12 : la rangée « Garder / … / Plus » peut être en partie derrière la barre tant qu'on n'a pas défilé (choix du fondateur)", () => {
+    expect(LOT12.actionsTop).toBeLessThan(barTopInWindow);
+    expect(LOT12.actionsBottom).toBeGreaterThan(barTopInWindow);
+    // 50 de ses 58 points derrière la barre ; son haut (8 points) reste visible.
+    expect(LOT12.actionsBottom - barTopInWindow).toBe(50);
+    // Rien n'a été pris à la grande image pour cela (carrée, pleine largeur).
+    expect(screen).toContain("heroSkeleton: { width: \"100%\", aspectRatio: 1");
+  });
+
+  it("le bas de la page : la dernière ligne remonte au-dessus de la barre, avec 16 d'air ; jamais moins que les 48 d'avant", () => {
+    // iPhone à Face ID : la pilule recouvre 26 + 60 − 34 = 52 points du bas de la page (qui s'arrête au-dessus de la zone du bas).
+    expect(resultBarCover(34)).toBe(52);
+    expect(resultBottomSpace(34)).toBe(68);
+    expect(resultBottomSpace(34)).toBeGreaterThanOrEqual(resultBarCover(34) + FLOATING_BAR.contentGap);
+    // Le même bord que les onglets (dont la page va jusqu'en bas de l'écran) : tabBarSpace moins la zone du bas.
+    expect(resultBottomSpace(34)).toBe(tabBarSpace(34) - 34);
+    // iPhone à bouton et site (pilule de 62 à 12 du bas).
+    expect(resultBottomSpace(0)).toBe(88);
+    expect(resultBottomSpace(0, FLOATING_BAR.webHeight)).toBe(90);
+    // Refusé : moins que l'espace d'avant la barre.
+    expect(resultBottomSpace(34, 0)).toBe(48);
+    expect(screen).toContain("contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}");
+    expect(screen).toContain("scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}");
+    expect(screen).toContain('const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;');
+  });
+});

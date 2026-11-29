@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from "react-native";
 import { t } from "../i18n";
-import { returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, showBackToTop, type Area, type Viewport } from "./result-scroll";
+import { returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
+import { pageScrolled } from "./result-tab-bar";
 
 /** « Réduire les animations » (iPhone, ou réglage du navigateur) : la page
  * saute d'un coup au lieu de défiler. Lu une fois, comme l'écran d'attente.
@@ -22,35 +23,37 @@ export function useHeroReveal(scrollRef: RefObject<ScrollView | null>) {
   const viewport = useRef<Viewport>({ scrollY: 0, height: 0 });
   const hero = useRef<Area>({ top: 0, height: 0 });
   // Retours du build 4 (lot « résultats ») : hauteur de la rangée de pastilles collée en haut (0 tant qu'elle n'est
-  // pas mesurée), et le bouton « ↑ », dont l'état ne change qu'au passage du seuil (pas un rendu par défilement).
+  // pas mesurée), et « la page est-elle descendue ? » pour la loupe de la barre du bas (elle remonte, et VoiceOver
+  // l'annonce), dont l'état ne change qu'au passage du seuil (pas un rendu par défilement).
   const covered = useRef(0);
-  const [backToTop, setBackToTop] = useState(false);
-  const backToTopRef = useRef(false);
+  const [scrolled, setScrolled] = useState(false);
+  const scrolledRef = useRef(false);
   const reduceMotion = useReduceMotion();
-  const updateBackToTop = () => {
-    const next = showBackToTop(viewport.current);
-    if (next === backToTopRef.current) return;
-    backToTopRef.current = next;
-    setBackToTop(next);
+  const updateScrolled = () => {
+    const next = pageScrolled(viewport.current);
+    if (next === scrolledRef.current) return;
+    scrolledRef.current = next;
+    setScrolled(next);
   };
   const scrollToTop = () => scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
 
   return {
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       viewport.current.scrollY = event.nativeEvent.contentOffset.y;
-      updateBackToTop();
+      updateScrolled();
     },
     onViewportLayout: (event: LayoutChangeEvent) => {
       viewport.current.height = event.nativeEvent.layout.height;
-      updateBackToTop();
     },
     /** La rangée de pastilles collée en haut a été mesurée (elle grandit au grand texte). */
     onStickyLayout: (event: LayoutChangeEvent) => {
       covered.current = event.nativeEvent.layout.height;
     },
-    /** Le bouton rond « ↑ » est-il montré (lib/result-scroll.ts, showBackToTop) ? */
-    backToTopShown: backToTop,
-    /** « ↑ » touché : tout en haut, en douceur (d'un coup avec « Réduire les animations »). */
+    /** La page est-elle descendue (lib/result-tab-bar.ts, pageScrolled) ? Suivi au passage du seuil seulement. */
+    scrolled,
+    /** La position de la page au moment présent (la loupe de la barre décide d'après elle, au toucher). */
+    viewport: () => viewport.current,
+    /** La loupe touchée, page descendue : tout en haut, en douceur (d'un coup avec « Réduire les animations »). */
     scrollToTop,
     /** Un tri ou un filtre vient de changer : retour en douceur au début de la liste si la page était descendue. */
     afterViewChange: () => {

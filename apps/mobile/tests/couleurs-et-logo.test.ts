@@ -187,10 +187,16 @@ describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs 
 
   it("les deux couleurs de marque ne servent nulle part ailleurs dans l'app", () => {
     const ailleurs = sources
-      .filter(({ fichier }) => fichier !== join("app", "(app)", "(tabs)", "_layout.tsx") && fichier !== join("theme", "tokens.ts"))
+      // Retours du build 4 (lot 2b) : la même barre est posée sur l'écran des résultats ; son « + » y est recopié tel quel.
+      .filter(({ fichier }) => fichier !== join("app", "(app)", "(tabs)", "_layout.tsx") && fichier !== join("theme", "tokens.ts") && fichier !== join("components", "result-tab-bar.tsx"))
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
+    // Sur l'écran des résultats, ces couleurs ne servent qu'au disque du « + » (PublishDisk), rien d'autre.
+    const barre = sources.find(({ fichier }) => fichier === join("components", "result-tab-bar.tsx"))?.code ?? "";
+    const disque = barre.slice(barre.indexOf("function PublishDisk()"), barre.indexOf("export function ResultTabBar("));
+    expect(disque.match(/color\.(vertAnglais|dorure)\b/g)).toHaveLength(3);
+    expect(barre.replace(disque, "")).not.toMatch(/color\.(vertAnglais|dorure)\b/);
     expect(/color\.(vertAnglais|dorure)\b/.test("<View style={{ backgroundColor: color.dorure }} />")).toBe(true);
   });
 });

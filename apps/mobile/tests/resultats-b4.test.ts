@@ -12,14 +12,14 @@ import {
   sectionArrivedAbove,
   sectionScrollTarget,
   shouldRevealHero,
-  showBackToTop,
 } from "../src/lib/result-scroll";
 import { marksPullUp } from "../src/lib/price-row";
 
 // Retours du build 4 (29 novembre 2026, captures 14 et 02) — lot « résultats » :
-// la rangée « Pertinence / Avec prix / En stock » reste collée en haut, un
-// bouton « ↑ » pour remonter, toucher l'heure remonte, et « Ce n'est pas la
-// bonne pièce ? » ne chevauche plus les mentions.
+// la rangée « Pertinence / Avec prix / En stock » reste collée en haut,
+// toucher l'heure remonte, et « Ce n'est pas la bonne pièce ? » ne chevauche
+// plus les mentions. Le bouton « ↑ » de ce lot a été remplacé par la barre du
+// bas, dont la loupe remonte (lot 2b : tests/resultats-barre-du-bas.test.ts).
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 const screen = read("src/app/(app)/spot/result.tsx");
 const bar = read("src/components/result-sort-bar.tsx");
@@ -85,6 +85,8 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
     expect(bar).toContain('<View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">');
   });
 
+  // Les mesures du lot « finitions de l'œil » restent vraies en haut de page ; avec la barre du bas (lot 2b), elles
+  // prouvent « Voir chez … » au-dessus de la barre à 390 × 844 (tests/resultats-barre-du-bas.test.ts).
   it("aucune hauteur ajoutée en haut de page (mesures du lot « finitions de l'œil ») : la marge de 4 points est passée sous la ligne grise", () => {
     expect(styleOf(bar, "bar")).not.toMatch(/margin(Top|Bottom|Vertical)|padding(Top|Bottom|Vertical)|border|shadow|elevation|height/i);
     expect(styleOf(bar, "infoLine")).toBe(" marginBottom: space.xs ");
@@ -161,46 +163,6 @@ describe("sections amenées en haut : posées sous la rangée collée", () => {
     expect(shouldRevealHero({ scrollY: 288, height: 700 }, hero, 44)).toBe(true);
     // En haut de page, la grande image est sous la rangée : rien ne change.
     expect(shouldRevealHero({ scrollY: 0, height: 700 }, hero, 44)).toBe(false);
-  });
-});
-
-describe("le bouton rond « ↑ » (« Revenir en haut »)", () => {
-  it("refusé en haut de page et avant un écran de défilement ; permis au-delà ; jamais tant que l'écran n'est pas mesuré", () => {
-    expect(showBackToTop({ scrollY: 0, height: 751 })).toBe(false);
-    expect(showBackToTop({ scrollY: 600, height: 751 })).toBe(false);
-    expect(showBackToTop({ scrollY: 751, height: 751 })).toBe(false);
-    expect(showBackToTop({ scrollY: 752, height: 751 })).toBe(true);
-    expect(showBackToTop({ scrollY: 3000, height: 0 })).toBe(false);
-  });
-
-  it("n'existe que descendu et clavier fermé ; un bouton lu « Revenir en haut » / « Back to top »", () => {
-    expect(screen).toContain("{heroReveal.backToTopShown && !keyboardOpen ? (");
-    const button = screen.slice(screen.indexOf("{heroReveal.backToTopShown && !keyboardOpen ? ("), screen.indexOf(") : null}", screen.indexOf("{heroReveal.backToTopShown")));
-    expect(button).toContain("onPress={heroReveal.scrollToTop}");
-    expect(button).toContain('accessibilityRole="button"');
-    expect(button).toContain("accessibilityLabel={t.result.backToTop}");
-    expect(button).toContain('<ChevronIcon direction="up"');
-    expect(button).toContain("tint={color.encre}");
-    expect(fr.result.backToTop).toBe("Revenir en haut");
-    expect(en.result.backToTop).toBe("Back to top");
-    // L'état ne change qu'au passage du seuil.
-    expect(hook).toContain("if (next === backToTopRef.current) return;");
-  });
-
-  it("44 points, fond de carte et filet des jetons ; au-dessus de la zone du bas de l'iPhone ; le bas de la page agrandi d'autant", () => {
-    expect(screen).toContain("const BACK_TO_TOP_SIZE = 44;");
-    const style = screen.slice(screen.indexOf("  backToTop: {"), screen.indexOf("},", screen.indexOf("  backToTop: {")));
-    for (const part of ['position: "absolute"', "width: BACK_TO_TOP_SIZE", "height: BACK_TO_TOP_SIZE", "backgroundColor: color.surface", "borderColor: color.filet", "borderRadius: radius.full"]) {
-      expect(style, part).toContain(part);
-    }
-    expect(style).not.toMatch(/#[0-9a-fA-F]{3,6}/);
-    expect(screen).toContain("bottom: insets.bottom + space.md");
-    expect(styleOf(screen, "content")).toContain("paddingBottom: space.xxl + BACK_TO_TOP_SIZE");
-  });
-
-  it("aucune barre d'icônes ajoutée à cet écran (décision 5 de la fiche)", () => {
-    expect(screen).not.toContain("TabBar");
-    expect(screen).not.toContain("tabBarSpace");
   });
 });
 

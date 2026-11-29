@@ -73,14 +73,6 @@ export function sectionScrollTarget(sectionTop: number, covered = 0): number {
   return Math.max(0, sectionTop - covered);
 }
 
-/** Le bouton rond « ↑ » (« Revenir en haut ») : seulement après avoir
- * descendu de plus d'un écran ; jamais en haut de page, ni tant que la
- * hauteur de l'écran n'est pas connue. Il n'existe donc jamais par-dessus la
- * rangée « Garder / Je l'ai achetée / Partager / Plus ». */
-export function showBackToTop(viewport: Viewport): boolean {
-  return viewport.height > 0 && viewport.scrollY > viewport.height;
-}
-
 /** Changer un tri ou un filtre alors que la page est descendue (la rangée de
  * pastilles est alors collée en haut) : la page revient en douceur au début
  * de la liste, pour que la personne voie l'effet de son geste. En haut de

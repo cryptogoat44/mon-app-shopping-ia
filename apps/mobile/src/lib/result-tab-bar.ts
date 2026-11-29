@@ -1,0 +1,56 @@
+// Retours du build 4 (29 novembre 2026, 22 h) — lot « résultats, barre du bas » :
+// le fondateur garde sa proposition, « conserver la barre d'icône en bas… et
+// juste avoir à appuyer sur l'icône avec la loupe pour remonter ». La barre
+// flottante des onglets est donc dessinée aussi sur l'écran des résultats
+// (components/result-tab-bar.tsx). Ce que fait chaque icône, en logique pure,
+// testée ; l'écran ne fait qu'exécuter.
+import type { Viewport } from "./result-scroll";
+import { FLOATING_BAR, barBottom } from "./tab-bar-metrics";
+
+/** Les cinq places de la barre, dans l'ordre des onglets ((tabs)/_layout.tsx). */
+export const RESULT_BAR_TABS = ["index", "feed", "publish", "activite", "profile"] as const;
+export type ResultBarTab = (typeof RESULT_BAR_TABS)[number];
+
+/** L'adresse de chaque onglet qu'une icône ouvre après avoir fermé les résultats. */
+export const TAB_HREFS = { index: "/", feed: "/feed", activite: "/activite", profile: "/profile" } as const;
+
+/** Au-delà de ce défilement (en points), la page est « descendue ». Un point
+ * de marge : le rebond d'iOS et les arrondis laissent parfois 0,3 en haut. */
+export const SCROLLED_FROM = 1;
+
+/** La page est-elle descendue (la loupe remonte) plutôt qu'en haut (la loupe ferme) ? */
+export function pageScrolled(viewport: Viewport): boolean {
+  return Number.isFinite(viewport.scrollY) && viewport.scrollY > SCROLLED_FROM;
+}
+
+export type ResultBarAction =
+  /** Tout en haut de la page, en douceur (d'un coup avec « Réduire les animations »). */
+  | { kind: "top" }
+  /** Fermer les résultats (même ménage que « Fermer ») puis ouvrir cet onglet ; "/" : l'accueil, comme « Fermer ». */
+  | { kind: "close"; href: (typeof TAB_HREFS)[keyof typeof TAB_HREFS] }
+  /** Le « + » : la publication s'ouvre par-dessus, comme sur les onglets ; les résultats restent dessous. */
+  | { kind: "publish" };
+
+/** Ce que fait le toucher d'une icône de la barre sur l'écran des résultats. */
+export function resultBarAction(tab: ResultBarTab, viewport: Viewport): ResultBarAction {
+  if (tab === "publish") return { kind: "publish" };
+  if (tab === "index") return pageScrolled(viewport) ? { kind: "top" } : { kind: "close", href: TAB_HREFS.index };
+  return { kind: "close", href: TAB_HREFS[tab] };
+}
+
+/** Hauteur du bas de la page des résultats que la pilule recouvre. L'écran
+ * garde la zone sûre du bas (SafeAreaView) ; la pilule, elle, y descend (à
+ * 26 du bas sur un iPhone à Face ID) : elle recouvre barBottom + hauteur −
+ * zone du bas (26 + 60 − 34 = 52 sur un iPhone à Face ID). Aussi la marge de
+ * l'indicateur de défilement. */
+export function resultBarCover(insetBottom: number, height: number = FLOATING_BAR.height): number {
+  const inset = Number.isFinite(insetBottom) && insetBottom > 0 ? insetBottom : 0;
+  return Math.max(0, barBottom(inset) + height - inset);
+}
+
+/** Espace à laisser sous le contenu de la page des résultats : la dernière
+ * ligne remonte entièrement au-dessus de la pilule, avec les 16 d'air des
+ * onglets ; jamais moins que les 48 d'avant la barre. */
+export function resultBottomSpace(insetBottom: number, height: number = FLOATING_BAR.height, atLeast = 48): number {
+  return Math.max(atLeast, resultBarCover(insetBottom, height) + FLOATING_BAR.contentGap);
+}

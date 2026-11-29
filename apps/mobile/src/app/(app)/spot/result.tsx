@@ -56,7 +56,7 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { Skeleton } from "@/components/skeleton";
 import { PieceTile } from "@/components/piece-tile";
-import { BagCheckIcon, BookmarkIcon, ChevronIcon, ExternalLinkIcon, ShareIcon } from "@/components/icons";
+import { BagCheckIcon, BookmarkIcon, ExternalLinkIcon, ShareIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
 import { NoPriceNotice } from "@/components/no-price-notice";
@@ -73,6 +73,9 @@ import { YourPiece } from "@/components/your-piece";
 import { yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
+import { resultBarCover, resultBottomSpace } from "@/lib/result-tab-bar";
+import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
+import { ResultTabBar } from "@/components/result-tab-bar";
 import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
@@ -170,10 +173,13 @@ export default function ResultScreen() {
   // dans sa case : selon la largeur ET la taille du texte (lot « finitions de l'œil », lib/text-fit.ts).
   const { fontScale, width: windowWidth } = useWindowDimensions();
   const heroReveal = useHeroReveal(scrollRef);
-  // Retours du build 4 (lot « résultats ») : le bouton « ↑ » se pose au-dessus de la zone du bas de l'iPhone, et se
-  // cache clavier ouvert (« Que cherchez-vous ? » est en bas de la page).
+  // Retours du build 4 (barre du bas) : la barre flottante des onglets est posée sur cet écran (components/result-tab-bar.tsx) ;
+  // la page garde en bas la place qu'elle recouvre (lib/result-tab-bar.ts), et elle se cache clavier ouvert
+  // (« Que cherchez-vous ? » est en bas de la page), comme partout ailleurs.
   const insets = useSafeAreaInsets();
   const keyboardOpen = useKeyboardOpen();
+  const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;
+  const tabBar = keyboardOpen ? null : <ResultTabBar viewport={heroReveal.viewport} scrolled={heroReveal.scrolled} scrollToTop={heroReveal.scrollToTop} />;
   // Pour amener l'écran sur une section (relecture E2, ORD-5).
   const noPriceSection = useRef<View>(null);
   const noPriceTop = useRef(0);
@@ -759,6 +765,7 @@ export default function ResultScreen() {
           <Skeleton style={{ width: "35%", height: 12, marginTop: space.md }} />
           <Skeleton style={{ width: "80%", height: 22, marginTop: space.sm }} />
         </View>
+        {tabBar}
       </SafeAreaView>
     );
   }
@@ -922,7 +929,8 @@ export default function ResultScreen() {
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
+        scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         onScroll={heroReveal.onScroll}
@@ -1184,21 +1192,10 @@ export default function ResultScreen() {
         {textSearch(true)}
       </ScrollView>
 
-      {/* Retours du build 4 : « ↑ », en bas à droite, seulement après avoir descendu de plus d'un écran (jamais par-dessus
-          la rangée d'actions) ; caché clavier ouvert. La marge du bas de la page est agrandie d'autant. */}
-      {heroReveal.backToTopShown && !keyboardOpen ? (
-        <Pressable
-          onPress={heroReveal.scrollToTop}
-          style={[styles.backToTop, { bottom: insets.bottom + space.md, right: insets.right + backToTopRight(windowWidth) }]}
-          accessibilityRole="button"
-          accessibilityLabel={t.result.backToTop}
-          testID="back-to-top"
-        >
-          <View accessible={false}>
-            <ChevronIcon direction="up" size={20} tint={color.encre} strokeWidth={1.8} />
-          </View>
-        </Pressable>
-      ) : null}
+      {/* Retours du build 4 (proposition du fondateur) : la barre d'icônes du bas, la même que sur les onglets ; la loupe
+          remonte tout en haut, ou ferme les résultats quand la page est déjà en haut. Posée avant les feuilles : elles
+          passent par-dessus (Modal). */}
+      {tabBar}
 
       {lookTarget ? (
         <LookConfirmSheet date={formatLongDate(dayOf(result.createdAt) ?? "", getActiveLocale())} onConfirm={confirmLook} onClose={() => setLookTarget(null)} />
@@ -1266,7 +1263,7 @@ function useScrollToEndOnKeyboard(scrollRef: RefObject<ScrollView | null>, activ
   }, [scrollRef, active]);
 }
 
-/** Le clavier est-il ouvert ? (le bouton « ↑ » se cache alors). Sur le site, ces événements n'existent pas : faux. */
+/** Le clavier est-il ouvert ? (la barre du bas se cache alors). Sur le site, ces événements n'existent pas : faux. */
 function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -1278,16 +1275,6 @@ function useKeyboardOpen(): boolean {
     };
   }, []);
   return open;
-}
-
-/** Largeur maximale de la page des résultats (styles.content) ; le bouton « ↑ » reste à son bord droit sur un grand écran. */
-const CONTENT_MAX_WIDTH = 480;
-/** Taille du bouton « ↑ » (zone de toucher de 44 points). */
-const BACK_TO_TOP_SIZE = 44;
-
-/** Écart du bouton « ↑ » au bord droit de l'écran : 16 points, ou le bord droit de la page sur un grand écran (site). */
-function backToTopRight(windowWidth: number): number {
-  return Math.max(space.md, (windowWidth - CONTENT_MAX_WIDTH) / 2 + space.md);
 }
 
 function FailureView({
@@ -1367,8 +1354,8 @@ const styles = themedStyles(() => ({
   navTitleZone: { position: "absolute", top: 0, bottom: 0, left: NAV_TITLE_INSET, right: NAV_TITLE_INSET, justifyContent: "center" },
   // Même taille que « Fermer » (maquette 4) : les deux lignes de base sont alignées (lot « finitions de l'œil »).
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
-  // Retours du build 4 : le bas de la page est agrandi de la place du bouton « ↑ » (la dernière carte ne reste pas dessous).
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl + BACK_TO_TOP_SIZE, maxWidth: 480, alignSelf: "center", width: "100%" },
+  // Retours du build 4 (barre du bas) : la page des résultats prend en plus la place de la barre (resultBottomSpace, au rendu).
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
   heroSkeleton: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous" },
@@ -1429,16 +1416,4 @@ const styles = themedStyles(() => ({
   sheetTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.sm },
   sheetRow: { minHeight: 48, justifyContent: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
   sheetRowLabel: { fontSize: font.body, color: color.encre },
-  // « ↑ » : rond, fond de carte et filet des jetons, flèche de la couleur du texte (aucune couleur en dur).
-  backToTop: {
-    position: "absolute",
-    width: BACK_TO_TOP_SIZE,
-    height: BACK_TO_TOP_SIZE,
-    borderRadius: radius.full,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 }));
