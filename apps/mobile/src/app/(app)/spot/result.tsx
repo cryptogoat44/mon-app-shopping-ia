@@ -1,7 +1,7 @@
 import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
@@ -56,7 +56,7 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { Skeleton } from "@/components/skeleton";
 import { PieceTile } from "@/components/piece-tile";
-import { BagCheckIcon, BookmarkIcon, ExternalLinkIcon, ShareIcon } from "@/components/icons";
+import { BagCheckIcon, BookmarkIcon, ChevronIcon, ExternalLinkIcon, ShareIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
 import { NoPriceNotice } from "@/components/no-price-notice";
@@ -66,12 +66,14 @@ import { ReportedLine, ResultFeedbackButton, ResultFeedbackSheet } from "@/compo
 import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/components/result-complement";
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
 import { CheapestBadge, ProposalCard } from "@/components/proposal-card";
-import { FiltersEmpty, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
+import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
 import { yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
+import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
+import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
@@ -168,6 +170,10 @@ export default function ResultScreen() {
   // dans sa case : selon la largeur ET la taille du texte (lot « finitions de l'œil », lib/text-fit.ts).
   const { fontScale, width: windowWidth } = useWindowDimensions();
   const heroReveal = useHeroReveal(scrollRef);
+  // Retours du build 4 (lot « résultats ») : le bouton « ↑ » se pose au-dessus de la zone du bas de l'iPhone, et se
+  // cache clavier ouvert (« Que cherchez-vous ? » est en bas de la page).
+  const insets = useSafeAreaInsets();
+  const keyboardOpen = useKeyboardOpen();
   // Pour amener l'écran sur une section (relecture E2, ORD-5).
   const noPriceSection = useRef<View>(null);
   const noPriceTop = useRef(0);
@@ -683,6 +689,9 @@ export default function ResultScreen() {
       revealWords.current = false;
     }
     chooseResultView(next);
+    // Retours du build 4 : la rangée de pastilles est collée en haut, la page peut être loin dessous ; elle revient en
+    // douceur au début de la liste pour que la personne voie l'effet de son geste (rien ne bouge en haut de page).
+    heroReveal.afterViewChange();
   }
 
   /** « Résultats pour vos mots » vient d'arriver et de prendre sa place : une
@@ -853,6 +862,8 @@ export default function ResultScreen() {
     layout.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(layout.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
   // « Aucun prix » : en « Pertinence », comme avant ; trié par prix, quand rien n'a de prix ; jamais avec « Avec prix seulement ».
   const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(result).some(hasPrice) : noticeShown);
+  // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
+  const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;
 
   function toggleWithoutPrice() {
     const open = !noPriceOpen;
@@ -919,7 +930,12 @@ export default function ResultScreen() {
         onLayout={heroReveal.onViewportLayout}
         // Trié par prix : la ligne regardée reste à sa place quand une boutique arrive au-dessus
         // (iPhone ; le navigateur le fait de lui-même). « Pertinence » : inchangé.
-        maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: 0 } : undefined}
+        // Retours du build 4 : le repère est cherché à partir de la ligne grise, jamais dans la rangée collée (translatée,
+        // son cadre n'est pas fiable sur iOS ; lib/result-scroll.ts, PRICE_SORT_ANCHOR_FROM).
+        maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: PRICE_SORT_ANCHOR_FROM } : undefined}
+        // Retours du build 4 : la rangée « Pertinence / Avec prix / En stock » reste collée en haut quand on descend.
+        // Les quatre premiers enfants sont toujours rendus, dans cet ordre (lib/result-scroll.ts, RESULT_ROWS).
+        stickyHeaderIndices={[RESULT_ROWS.sortChips]}
         scrollEnabled={zoomState !== "zooming"}
       >
         {/* Le repère du haut de la liste : une boîte toujours là, vide (collapsable={false} : jamais aplatie), en premier :
@@ -932,18 +948,25 @@ export default function ResultScreen() {
             Prix d'abord : « aucun prix » quand la recherche visuelle n'en a aucun et que la grande carte
             d'office n'en a pas non plus (sinon elles sont toutes repliées en bas, avec le même texte). */}
         {/* Lot « fidélité aux maquettes » : le décompte est passé dans la barre du haut ; ici, l'ordre seul, quand il s'applique. */}
-        {wordsLine ? <Text style={styles.count}>{wordsLine}</Text> : null}
+        {/* Toujours posée (une boîte vide quand elle n'a rien à dire, jamais aplatie) : l'indice de la rangée collée ne
+            dépend d'aucune ligne facultative, sur l'iPhone comme sur le site (retours du build 4). */}
+        <View collapsable={false} testID="words-line">
+          {wordsLine ? <Text style={styles.count}>{wordsLine}</Text> : null}
+        </View>
         {/* Tri des résultats : en haut de la liste, la ligne des prix avec ; « En stock seulement » à côté
             de « Avec prix seulement », quand une offre dit son stock (ou qu'il est déjà choisi). */}
         {/* Lot « finitions de l'œil » : sous les pastilles, une seule ligne grise : le verdict (d'après les titres des boutiques ;
             rien quand le serveur ne sait pas, components/verdict-line.tsx), sinon le résumé des prix. */}
+        {/* Retours du build 4 : la rangée de pastilles (collée en haut) puis la ligne grise (qui défile), deux enfants. */}
         <ResultSortBar
           view={view}
           onChange={changeView}
           summary={summaryText}
           stockShown={stockFilterShown(result, view)}
-          verdict={verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null}
+          verdict={verdictNode}
+          onLayout={heroReveal.onStickyLayout}
         />
+        <ResultInfoLine summary={summaryText} verdict={verdictNode} />
         {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
         {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. */}
         {layout.emptyWithStockFilter ? <FiltersEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} /> : null}
@@ -977,7 +1000,7 @@ export default function ResultScreen() {
             <View style={styles.metaRow} pointerEvents="box-none">
               {/* Le texte du prix ne prend aucun toucher (une vue « none » : la propriété est peu fiable sur un Text d'iPhone) :
                   sous lui aussi, la zone de 44 points des mentions reste entière ; seul le lien gagne le recouvrement. */}
-              <View pointerEvents="none">
+              <View pointerEvents="none" style={styles.metaPrice}>
                 <Text style={styles.meta}>
                   {[piece.merchantName, displayPrice(piece)].filter(Boolean).join(" · ")}
                 </Text>
@@ -992,7 +1015,7 @@ export default function ResultScreen() {
             {/* Rien à dire (ni pastille, ni mention, ni stock) : pas de rangée, sa marge négative ne tire pas le bouton sur le prix.
                 « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus). */}
             {selectedIndex === cheapest || piece.offerMark || typeof piece.inStock === "boolean" ? (
-              <View style={[styles.marks, selectedIndex === cheapest ? styles.marksWithBadge : null]}>
+              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, selectedIndex === cheapest) }]}>
                 {selectedIndex === cheapest ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
                 <OfferMarkNote piece={piece} />
@@ -1161,6 +1184,22 @@ export default function ResultScreen() {
         {textSearch(true)}
       </ScrollView>
 
+      {/* Retours du build 4 : « ↑ », en bas à droite, seulement après avoir descendu de plus d'un écran (jamais par-dessus
+          la rangée d'actions) ; caché clavier ouvert. La marge du bas de la page est agrandie d'autant. */}
+      {heroReveal.backToTopShown && !keyboardOpen ? (
+        <Pressable
+          onPress={heroReveal.scrollToTop}
+          style={[styles.backToTop, { bottom: insets.bottom + space.md, right: insets.right + backToTopRight(windowWidth) }]}
+          accessibilityRole="button"
+          accessibilityLabel={t.result.backToTop}
+          testID="back-to-top"
+        >
+          <View accessible={false}>
+            <ChevronIcon direction="up" size={20} tint={color.encre} strokeWidth={1.8} />
+          </View>
+        </Pressable>
+      ) : null}
+
       {lookTarget ? (
         <LookConfirmSheet date={formatLongDate(dayOf(result.createdAt) ?? "", getActiveLocale())} onConfirm={confirmLook} onClose={() => setLookTarget(null)} />
       ) : null}
@@ -1225,6 +1264,30 @@ function useScrollToEndOnKeyboard(scrollRef: RefObject<ScrollView | null>, activ
     const subscription = Keyboard.addListener("keyboardDidShow", () => scrollRef.current?.scrollToEnd({ animated: true }));
     return () => subscription.remove();
   }, [scrollRef, active]);
+}
+
+/** Le clavier est-il ouvert ? (le bouton « ↑ » se cache alors). Sur le site, ces événements n'existent pas : faux. */
+function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => setOpen(true));
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setOpen(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return open;
+}
+
+/** Largeur maximale de la page des résultats (styles.content) ; le bouton « ↑ » reste à son bord droit sur un grand écran. */
+const CONTENT_MAX_WIDTH = 480;
+/** Taille du bouton « ↑ » (zone de toucher de 44 points). */
+const BACK_TO_TOP_SIZE = 44;
+
+/** Écart du bouton « ↑ » au bord droit de l'écran : 16 points, ou le bord droit de la page sur un grand écran (site). */
+function backToTopRight(windowWidth: number): number {
+  return Math.max(space.md, (windowWidth - CONTENT_MAX_WIDTH) / 2 + space.md);
 }
 
 function FailureView({
@@ -1304,7 +1367,8 @@ const styles = themedStyles(() => ({
   navTitleZone: { position: "absolute", top: 0, bottom: 0, left: NAV_TITLE_INSET, right: NAV_TITLE_INSET, justifyContent: "center" },
   // Même taille que « Fermer » (maquette 4) : les deux lignes de base sont alignées (lot « finitions de l'œil »).
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  // Retours du build 4 : le bas de la page est agrandi de la place du bouton « ↑ » (la dernière carte ne reste pas dessous).
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl + BACK_TO_TOP_SIZE, maxWidth: 480, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
   heroSkeleton: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous" },
@@ -1312,7 +1376,12 @@ const styles = themedStyles(() => ({
   rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   // zIndex : la ligne du prix passe au-dessus des mentions (ordre du toucher sur l'iPhone et le site), sans changer de hauteur.
-  metaRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: space.md, marginTop: space.xs, zIndex: 1 },
+  // Retours du build 4 (capture 02) : la ligne ne passe JAMAIS à la ligne (dans une rangée qui passe à la ligne, Yoga
+  // centre la boîte de 44 points du lien sans sa marge négative et la descend de 13 points, sur les mentions :
+  // CalculateLayout.cpp:2003-2010). Calée en haut : le prix et le lien rétrécissent, le lien passe sur deux lignes dans
+  // sa colonne (components/spot-corrections.tsx). Règle : jamais de marge négative d'un seul côté dans une rangée qui passe à la ligne.
+  metaRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", columnGap: space.md, marginTop: space.xs, zIndex: 1 },
+  metaPrice: { flexShrink: 1 },
   meta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
   // Sans grande carte, le lien garde sa place (à gauche, en haut de la liste).
   notRight: { alignItems: "flex-start", marginTop: 0 },
@@ -1321,8 +1390,8 @@ const styles = themedStyles(() => ({
   // sous le lien, c'est lui qui reçoit le toucher). alignSelf : la rangée a la largeur de son contenu ; minHeight :
   // « Le moins cher » seul y reste centré.
   marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
-  // Avec « Le moins cher » (une pastille pleine de 19 points, centrée) : 2 points de moins vers le prix, pour qu'elle ne le touche pas.
-  marksWithBadge: { marginTop: -6 },
+  // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, 6 avec
+  // « Le moins cher » (pastille de 19 points), moins au grand texte (retours du build 4, lib/price-row.ts, marksPullUp).
   primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: 12 },
   primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600", flexShrink: 1 },
   secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: space.sm },
@@ -1360,4 +1429,16 @@ const styles = themedStyles(() => ({
   sheetTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.sm },
   sheetRow: { minHeight: 48, justifyContent: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
   sheetRowLabel: { fontSize: font.body, color: color.encre },
+  // « ↑ » : rond, fond de carte et filet des jetons, flèche de la couleur du texte (aucune couleur en dur).
+  backToTop: {
+    position: "absolute",
+    width: BACK_TO_TOP_SIZE,
+    height: BACK_TO_TOP_SIZE,
+    borderRadius: radius.full,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.filet,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 }));

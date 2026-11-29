@@ -60,7 +60,8 @@ describe("le contrôle de tri, en haut de la liste", () => {
   });
 
   it("l'écran le place en haut, avant « Votre pièce » et la grande carte ; le choix vient de l'appareil", () => {
-    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null}\n        />");
+    // Retours du build 4 : la rangée de pastilles (collée en haut) puis la ligne grise, deux enfants de la page.
+    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />\n        <ResultInfoLine summary={summaryText} verdict={verdictNode} />");
     expect(sortBar).toBeGreaterThan(-1);
     expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} />"));
     expect(sortBar).toBeLessThan(screen.indexOf("onLayout={heroReveal.onHeroLayout}"));
@@ -125,7 +126,8 @@ describe("tri par prix : une seule liste, sans grande carte ni titre de section"
   });
 
   it("la page ne saute pas quand une boutique arrive au-dessus : position gardée (iPhone), en tri par prix seulement", () => {
-    expect(screen).toContain('maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: 0 } : undefined}');
+    // Retours du build 4 : le repère est cherché à partir de la ligne grise (jamais la rangée collée ; tests/resultats-b4.test.ts).
+    expect(screen).toContain('maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: PRICE_SORT_ANCHOR_FROM } : undefined}');
     // Les boutiques ensuite ne font jamais défiler l'écran : aucun défilement lié à leur arrivée.
     const shopsEffect = screen.slice(screen.indexOf("const shopsSearchId"), screen.indexOf("const lateQuery"));
     expect(shopsEffect).not.toMatch(/scrollTo|reveal/);

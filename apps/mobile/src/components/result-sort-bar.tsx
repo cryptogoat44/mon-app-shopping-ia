@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
 import { color, font, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -24,6 +24,12 @@ import { themedStyles } from "@/theme/themed-styles";
 // existe (elle dit déjà le nombre de boutiques et la fourchette de prix),
 // sinon « N offres · à partir de X € ». Avec le verdict, ce résumé n'est plus
 // affiché, mais il reste lu par VoiceOver, dans le nom de la pastille du tri.
+// Retours du build 4 (lot « résultats ») : la rangée de pastilles et la ligne
+// grise sont deux éléments posés l'un après l'autre dans la page
+// (ResultSortBar puis ResultInfoLine) : seule la rangée reste collée en haut
+// quand on descend, sur le fond de l'écran (rien ne se voit à travers), et la
+// ligne grise, qu'on lit une fois, part avec la page. Aucun point de hauteur
+// en plus en haut de page : la marge de 4 points est passée sous la ligne grise.
 
 function sortOptions(): { value: ResultSort; label: string }[] {
   return [
@@ -39,20 +45,25 @@ export function ResultSortBar({
   summary,
   stockShown = false,
   verdict = null,
+  onLayout,
 }: {
   view: ResultView;
   onChange: (view: ResultView) => void;
   summary: string | null;
   /** « En stock seulement » : quand une offre dit son stock, ou qu'il est déjà choisi (lib/result-sort.ts, stockFilterShown). */
   stockShown?: boolean;
-  /** La phrase du verdict (components/verdict-line.tsx), quand elle est montrée : seule ligne d'information. */
+  /** La phrase du verdict est montrée (ResultInfoLine) : le résumé des prix n'est plus que lu, dans le nom de la pastille du tri. */
   verdict?: ReactNode;
+  /** Hauteur de la rangée collée, pour poser une section juste dessous (lib/use-hero-reveal.ts). */
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   return (
-    <View style={styles.bar} testID="result-sort-bar">
+    <View style={styles.bar} onLayout={onLayout} testID="result-sort-bar">
       {/* Une seule rangée de pastilles, qui défile sur le côté quand elle ne tient pas (320 points, grand texte)
-          plutôt qu'une pastille seule sur une deuxième rangée (lot « finitions de l'œil »). */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips">
+          plutôt qu'une pastille seule sur une deuxième rangée (lot « finitions de l'œil »). scrollsToTop={false} :
+          toucher l'heure remonte la page, la seule liste de l'écran qui l'accepte (iOS ne remonte rien quand deux
+          listes l'acceptent ; retours du build 4). */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false}>
         <SortMenuButton view={view} onChange={onChange} hiddenSummary={verdict ? summary : null} />
         <Pressable
           accessibilityRole="switch"
@@ -73,18 +84,24 @@ export function ResultSortBar({
         </Pressable>
         {stockShown ? <InStockOnlyToggle view={view} onChange={onChange} /> : null}
       </ScrollView>
-      {/* Le verdict seul, ou le résumé des prix. La zone annoncée (site et Android, sans couper) est TOUJOURS là, autour
-          des deux : quand les boutiques arrivent avec un verdict, son changement est annoncé (une zone ajoutée déjà
-          remplie ne l'est pas). Correctif du lot « finitions de l'œil ». */}
-      <View accessibilityLiveRegion="polite" testID="info-line">
-        {verdict ? (
-          verdict
-        ) : (
-          <Text style={styles.summary} testID="price-summary">
-            {summary ?? ""}
-          </Text>
-        )}
-      </View>
+    </View>
+  );
+}
+
+/** La ligne grise sous les pastilles : le verdict seul, ou le résumé des prix. Elle défile avec la page. La zone
+ * annoncée (site et Android, sans couper) est TOUJOURS là, autour des deux : quand les boutiques arrivent avec un
+ * verdict, son changement est annoncé (une zone ajoutée déjà remplie ne l'est pas). Correctif du lot « finitions de
+ * l'œil ». collapsable={false} : jamais aplatie sur l'iPhone, elle reste le repère du tri par prix (lib/result-scroll.ts). */
+export function ResultInfoLine({ summary, verdict = null }: { summary: string | null; verdict?: ReactNode }) {
+  return (
+    <View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">
+      {verdict ? (
+        verdict
+      ) : (
+        <Text style={styles.summary} testID="price-summary">
+          {summary ?? ""}
+        </Text>
+      )}
     </View>
   );
 }
@@ -215,8 +232,12 @@ export function WithPriceOnlyEmpty({ onShowAll }: { onShowAll: () => void }) {
 }
 
 const styles = themedStyles(() => ({
-  bar: { marginBottom: space.xs },
-  filters: { flexDirection: "row", gap: space.sm },
+  // La rangée collée : le fond de l'écran jusqu'aux bords (la gouttière de 16 points comprise), sans trait ni ombre ;
+  // aucune marge ni hauteur en plus (le haut de la page reste celui mesuré au lot « finitions de l'œil »). La gouttière
+  // passe dans la rangée qui défile : les pastilles glissent jusqu'au bord de l'écran au lieu d'être coupées à 16 points.
+  bar: { backgroundColor: color.porcelaine, marginHorizontal: -space.md },
+  infoLine: { marginBottom: space.xs },
+  filters: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.md },
   // Zone tactile de 44 points autour d'une pastille de 32 (maquette « Écrin » 4). Grand texte : la pastille
   // grandit (minHeight, jamais height), ne dépasse jamais la ligne et son libellé passe à la ligne (aucun numberOfLines).
   chipZone: { minHeight: size.touchTarget, justifyContent: "center", flexShrink: 1, maxWidth: "100%" },

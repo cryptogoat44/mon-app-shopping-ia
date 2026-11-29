@@ -197,17 +197,22 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     expect(screen).not.toContain("t.result.count(result.pieces.length, result.query)");
     // Lot « finitions de l'œil » : barre du haut, pastilles, puis la phrase (seule ligne grise, rendue par la barre de tri
     // sous ses pastilles), puis la grande carte.
-    expect(line).toBeGreaterThan(screen.indexOf("<ResultSortBar"));
-    expect(line).toBeLessThan(screen.indexOf("{showBigCard ? ("));
+    // Retours du build 4 : la phrase est préparée une fois (verdictNode) et posée par la ligne grise, juste sous la rangée
+    // de pastilles (collée en haut), deux enfants de la page.
+    expect(screen).toContain("const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;");
+    const infoLine = screen.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} />");
+    expect(infoLine).toBeGreaterThan(screen.indexOf("<ResultSortBar"));
+    expect(infoLine).toBeLessThan(screen.indexOf("{showBigCard ? ("));
     const bar = read("src/components/result-sort-bar.tsx");
     expect(bar.indexOf("{verdict ? (")).toBeGreaterThan(bar.indexOf("<SortMenuButton"));
+    expect(bar.indexOf("{verdict ? (")).toBeGreaterThan(bar.indexOf("export function ResultInfoLine("));
     const component = read("src/components/verdict-line.tsx");
     expect(component).toContain("if (!verdict || !sentence) return null;");
     expect(component).toContain('accessibilityRole="button"');
     expect(component).toContain("accessibilityLabel={sentence}");
     expect(component).toContain("accessibilityHint={t.result.verdict.hint}");
     // La zone annoncée (site, Android) est celle, toujours là, de la ligne d'information (components/result-sort-bar.tsx).
-    expect(bar).toContain('<View accessibilityLiveRegion="polite" testID="info-line">');
+    expect(bar).toContain('<View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">');
     expect(component).not.toContain("accessibilityLiveRegion");
     expect(component).toContain("AccessibilityInfo.announceForAccessibilityWithOptions(sentence, { queue: true });");
     // Annoncée quand elle apparaît ou change.
@@ -223,7 +228,7 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     // sous les pastilles ; la boîte reste le repère, la phrase arrivée grandit sous lui).
     const firstChild = afterScrollOpen.replace(/^\s*\{\/\*[\s\S]*?\*\/\}\s*/, "");
     expect(firstChild.startsWith('<View collapsable={false} testID="verdict-place" style={styles.verdictPlace} />')).toBe(true);
-    expect(firstChild.indexOf("<ResultSortBar")).toBeLessThan(firstChild.indexOf("<VerdictLine verdict={result.verdict} />"));
+    expect(firstChild.indexOf("<ResultSortBar")).toBeLessThan(firstChild.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} />"));
     // Vide, elle a une hauteur (au moins 1) : iOS et Android la prennent pour repère dès le haut de la liste.
     expect(screen).toMatch(/\n  verdictPlace: \{ minHeight: 1 \},\n/);
   });

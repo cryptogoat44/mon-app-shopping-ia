@@ -6,6 +6,7 @@ import { EDGE_INSET_NATIVE, EDGE_INSET_PER_BLUR, EDGE_STRIP, edgeBands, fillsTil
 import { actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor } from "../src/lib/text-fit";
 import { rowHasMarksAt } from "../src/lib/result-sections";
 import { recentDayLabel, recentDayShort } from "../src/lib/recent-searches";
+import { marksPullUp } from "../src/lib/price-row";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
@@ -239,7 +240,8 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
   const verdict = read("src/components/verdict-line.tsx");
 
   it("verdict présent : lui seul à l'œil, le résumé des prix reste lu par VoiceOver (nom de la pastille du tri)", () => {
-    const info = bar.slice(bar.indexOf("{verdict ? ("), bar.indexOf("</View>\n  );\n}"));
+    // Retours du build 4 : la ligne grise est son propre élément (ResultInfoLine), sous la rangée de pastilles collée.
+    const info = bar.slice(bar.indexOf("{verdict ? ("), bar.indexOf("</View>\n  );\n}", bar.indexOf("{verdict ? (")));
     expect(info).toMatch(/\{verdict \? \(\s*verdict\s*\) : \(\s*<Text style=\{styles\.summary\}/);
     expect(bar).toContain("<SortMenuButton view={view} onChange={onChange} hiddenSummary={verdict ? summary : null} />");
     expect(bar).toContain("accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}");
@@ -250,7 +252,8 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(bar.match(/testID="price-summary"/g)).toHaveLength(1);
     expect(bar.indexOf('testID="price-summary"')).toBeGreaterThan(bar.indexOf(") : ("));
     expect(screen.match(/<VerdictLine /g)).toHaveLength(1);
-    expect(screen).toContain("verdict={verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null}");
+    expect(screen).toContain("const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;");
+    expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} />");
   });
 
   it("le « ⓘ » est lié au dernier mot par une espace insécable ; les mots du verdict ne changent pas", () => {
@@ -300,10 +303,13 @@ describe("3 · correctif : « Ce n'est pas la bonne pièce ? » ne grandit plus 
     expect(screen).not.toContain("setMarksRight");
     expect(read("src/lib/text-fit.ts")).not.toContain("marksUnderLink");
     expect(link).not.toContain("onLayout");
-    // Permis : les mentions remontent toujours de 8 points (6 avec « Le moins cher »), dans tous les cas.
-    expect(screen).toContain("<View style={[styles.marks, selectedIndex === cheapest ? styles.marksWithBadge : null]}>");
+    // Permis : les mentions remontent de 8 points (6 avec « Le moins cher ») au texte normal, sans mesure après coup.
+    // Retours du build 4 : au grand texte, seulement du vide réellement libre au-dessus de leur texte (lib/price-row.ts).
+    expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, selectedIndex === cheapest) }]}>");
     expect(style(screen, "marks")).toContain("marginVertical: -8");
-    expect(style(screen, "marksWithBadge")).toBe(" marginTop: -6 ");
+    expect(marksPullUp(1, false)).toBe(8);
+    expect(marksPullUp(1, true)).toBe(6);
+    expect(screen).not.toContain("marksWithBadge");
     // La ligne du prix passe au-dessus (zIndex) : le lien gagne les 8 points de recouvrement et la zone élargie des mentions ;
     // son vide laisse passer le toucher vers les mentions (box-none).
     expect(style(screen, "metaRow")).toContain("zIndex: 1");
@@ -319,8 +325,9 @@ describe("3 · correctif : « Ce n'est pas la bonne pièce ? » ne grandit plus 
     expect(row).not.toMatch(/pointerEvents="box-none">\s*<Text style=\{styles\.meta\}>/);
     expect(row).not.toContain("<Text style={styles.meta} pointerEvents");
     // Permis : une vue « none » autour du texte du prix ; le lien, lui, reste touchable dans la ligne.
-    expect(row).toMatch(/<View pointerEvents="none">\s*<Text style=\{styles\.meta\}>/);
-    const wrapperEnd = row.indexOf("</View>", row.indexOf('<View pointerEvents="none">'));
+    // Retours du build 4 : la vue du prix peut rétrécir (metaPrice), à côté du lien qui passe sur deux lignes.
+    expect(row).toMatch(/<View pointerEvents="none" style=\{styles\.metaPrice\}>\s*<Text style=\{styles\.meta\}>/);
+    const wrapperEnd = row.indexOf("</View>", row.indexOf('<View pointerEvents="none"'));
     expect(row.indexOf("<CorrectionsLink inline ")).toBeGreaterThan(wrapperEnd);
   });
 });

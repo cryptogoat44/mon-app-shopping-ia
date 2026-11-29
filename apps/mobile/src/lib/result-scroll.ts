@@ -15,8 +15,12 @@ export interface Area {
   height: number;
 }
 
-function visibleHeight(viewport: Viewport, area: Area): number {
-  const top = Math.max(viewport.scrollY, area.top);
+/** Retours du build 4 (lot « résultats ») : la rangée « Pertinence / Avec
+ * prix / En stock » reste collée en haut de la page quand on descend. Elle
+ * cache alors le haut de la partie visible : `covered` (sa hauteur mesurée,
+ * 0 tant qu'elle n'est pas connue) est retiré de ce que la personne voit. */
+function visibleHeight(viewport: Viewport, area: Area, covered = 0): number {
+  const top = Math.max(viewport.scrollY + covered, area.top);
   const bottom = Math.min(viewport.scrollY + viewport.height, area.top + area.height);
   return Math.max(0, bottom - top);
 }
@@ -24,9 +28,9 @@ function visibleHeight(viewport: Viewport, area: Area): number {
 /** Vrai quand moins de la moitié de la grande image est à l'écran (moitié de
  * l'écran s'il est plus petit qu'elle), ou quand sa place n'est pas encore
  * connue : il faut alors remonter pour voir la proposition choisie. */
-export function shouldRevealHero(viewport: Viewport, hero: Area): boolean {
+export function shouldRevealHero(viewport: Viewport, hero: Area, covered = 0): boolean {
   if (hero.height <= 0 || viewport.height <= 0) return true;
-  return visibleHeight(viewport, hero) < Math.min(hero.height, viewport.height) / 2;
+  return visibleHeight(viewport, hero, covered) < Math.min(hero.height, Math.max(0, viewport.height - covered)) / 2;
 }
 
 /** Vrai quand une section apparue d'elle-même commence au-dessus de la partie
@@ -36,6 +40,46 @@ export function shouldRevealHero(viewport: Viewport, hero: Area): boolean {
  * au champ « Que cherchez-vous ? »). Déjà à l'écran ou plus bas : la page ne
  * bouge pas, comme au choix d'une proposition — la personne a pu toucher une
  * carte pendant l'attente, passée en grand en haut de l'écran. */
-export function sectionArrivedAbove(viewport: Viewport, sectionTop: number): boolean {
-  return sectionTop < viewport.scrollY;
+export function sectionArrivedAbove(viewport: Viewport, sectionTop: number, covered = 0): boolean {
+  return sectionTop < viewport.scrollY + covered;
+}
+
+// ---- Retours du build 4 (lot « résultats ») ----
+
+/** Indices des premiers enfants de la page des résultats (spot/result.tsx),
+ * toujours rendus, dans cet ordre, sur l'iPhone comme sur le site : le repère
+ * du haut (0), la ligne « Triées selon vos mots » (1, une boîte vide quand
+ * elle n'a rien à dire), la rangée de pastilles collée en haut (2), puis la
+ * ligne grise du verdict ou des prix (3). Ils ne dépendent d'aucune ligne
+ * facultative : l'iPhone (React.Children.toArray, qui saute les vides) et le
+ * site (React.Children.map, qui les compte) désignent donc la même ligne. */
+export const RESULT_ROWS = { top: 0, wordsLine: 1, sortChips: 2, infoLine: 3 } as const;
+
+/** Trié par prix, sur iPhone, la ligne regardée reste à sa place quand une
+ * boutique arrive au-dessus (maintainVisibleContentPosition). Le repère est
+ * cherché à partir de la ligne grise : jamais la rangée collée, déplacée par
+ * une translation (iOS ne donne pas de cadre fiable pour une vue translatée),
+ * qui ne bouge pas quand une boutique s'insère. */
+export const PRICE_SORT_ANCHOR_FROM = RESULT_ROWS.infoLine;
+
+/** Où amener la page pour poser une section juste sous la rangée collée
+ * (et non dessous) ; jamais au-dessus du haut de la page. */
+export function sectionScrollTarget(sectionTop: number, covered = 0): number {
+  return Math.max(0, sectionTop - covered);
+}
+
+/** Le bouton rond « ↑ » (« Revenir en haut ») : seulement après avoir
+ * descendu de plus d'un écran ; jamais en haut de page, ni tant que la
+ * hauteur de l'écran n'est pas connue. Il n'existe donc jamais par-dessus la
+ * rangée « Garder / Je l'ai achetée / Partager / Plus ». */
+export function showBackToTop(viewport: Viewport): boolean {
+  return viewport.height > 0 && viewport.scrollY > viewport.height;
+}
+
+/** Changer un tri ou un filtre alors que la page est descendue (la rangée de
+ * pastilles est alors collée en haut) : la page revient en douceur au début
+ * de la liste, pour que la personne voie l'effet de son geste. En haut de
+ * page, rien ne bouge. */
+export function returnToTopOnViewChange(viewport: Viewport): boolean {
+  return viewport.scrollY > 0;
 }

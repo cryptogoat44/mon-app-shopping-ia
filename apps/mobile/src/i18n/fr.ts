@@ -845,6 +845,8 @@ export const fr = {
     withPriceShort: "Avec prix",
     inStockShort: "En stock",
     moreShort: "Plus",
+    // Retours du build 4 (lot « résultats ») : le bouton rond « ↑ » qui ramène en haut de la page, lu par VoiceOver.
+    backToTop: "Revenir en haut",
   },
   wishlistItem: {
     back: "Envies",

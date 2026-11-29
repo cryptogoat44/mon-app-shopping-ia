@@ -754,6 +754,8 @@ export const en: Catalog = {
     withPriceShort: "With a price",
     inStockShort: "In stock",
     moreShort: "More",
+    // Build 4 feedback ("results" batch): the round "↑" button that brings the page back to the top, read by VoiceOver.
+    backToTop: "Back to top",
   },
   wishlistItem: {
     back: "Wishlist",

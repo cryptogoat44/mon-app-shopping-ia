@@ -270,13 +270,15 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
   });
 
   it("barre de tri : résumé seul, puis les deux pastilles sur une ligne ; testID conservés", () => {
-    // Lot « finitions de l'œil » : resserrée (4 au lieu de 12), sans marge au-dessus des pastilles.
-    expect(styleOf(bar, "bar")).toContain("marginBottom: space.xs");
+    // Lot « finitions de l'œil » : resserrée (4 au lieu de 12), sans marge au-dessus des pastilles. Retours du build 4 :
+    // les 4 points sont passés sous la ligne grise (la rangée de pastilles, collée en haut, n'a aucune marge).
+    expect(styleOf(bar, "infoLine")).toContain("marginBottom: space.xs");
+    expect(styleOf(bar, "bar")).not.toContain("marginBottom");
     expect(styleOf(bar, "filters")).not.toContain("marginTop");
     // Lot « finitions de l'œil » : une seule rangée qui défile sur le côté (refusé : une pastille seule sur une deuxième rangée).
     expect(styleOf(bar, "filters")).toContain('flexDirection: "row", gap: space.sm');
     expect(styleOf(bar, "filters")).not.toContain("flexWrap");
-    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips">');
+    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false}>');
     expect(bar).not.toContain("stockLine");
     for (const id of ['testID="result-sort-bar"', 'testID="with-price-only"', 'testID="in-stock-only"', 'testID="price-summary"']) expect(bar).toContain(id);
     expect(screen).toContain('testID="verdict-place"');
