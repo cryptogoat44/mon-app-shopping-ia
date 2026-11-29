@@ -118,7 +118,7 @@ describe("ce que fait chaque icône sur l'écran des résultats (lib/result-tab-
   });
 });
 
-describe("relecture du lot : la loupe lit la vraie position, et la pastille de l'Activité ne clignote pas", () => {
+describe("relecture du lot : la loupe lit la vraie position, et la pastille de l'Activité n'est jamais fausse", () => {
   it("toucher l'heure : la position de fin (0) remplace un dernier onScroll resté à 4 ; refusé : remonter encore, permis : fermer", () => {
     // Ce que fait useHeroReveal.onScroll : chaque événement écrit la position lue par la loupe.
     expect(hook).toContain("viewport.current.scrollY = event.nativeEvent.contentOffset.y;");
@@ -136,13 +136,16 @@ describe("relecture du lot : la loupe lit la vraie position, et la pastille de l
     }
   });
 
-  it("la barre remontée repart du dernier nombre de non lus ; refusé : repartir de 0", () => {
-    expect(resultBar).toMatch(/^let lastUnread = 0;$/m);
-    expect(resultBar).toContain("useState(lastUnread)");
-    expect(resultBar).not.toContain("const [notificationsUnread, setNotificationsUnread] = useState(0);");
-    expect(resultBar).toContain("lastUnread = n;\n          setNotificationsUnread(n);");
-    // Hors ligne, l'échec ne remet pas le nombre à 0.
+  it("la pastille de l'Activité repart de 0 à chaque affichage ; refusé : un nombre gardé d'une barre à l'autre (déjà lu, ou d'un autre compte)", () => {
+    // Refusé : une variable de module qui survivrait à la barre (lue ailleurs dans l'Activité, ou après un changement de compte).
+    expect(resultBar).not.toMatch(/^let lastUnread/m);
+    expect(resultBar).not.toContain("useState(lastUnread)");
+    expect(resultBar).not.toMatch(/^(let|var) \w+/m);
+    // Permis : 0 au départ (pas de pastille tant que la lecture n'a pas répondu), puis le nombre lu par cette barre.
+    expect(resultBar).toContain("const [notificationsUnread, setNotificationsUnread] = useState(0);");
+    expect(resultBar).toContain(".then(setNotificationsUnread)");
     expect(resultBar).toContain(".catch(() => {});");
+    expect(resultBar).toContain("return onUnreadChanged(read);");
   });
 });
 
@@ -171,11 +174,13 @@ describe("la barre se cache clavier ouvert, passe sous les feuilles, et n'est pa
     }
   });
 
-  it("chargement : la barre déjà là (elle n'apparaît pas d'un coup) ; panne et « rien trouvé » : leurs boutons, sans barre", () => {
+  it("chargement : la barre déjà là (elle n'apparaît pas d'un coup) ; panne et « rien trouvé » : la barre reste, avec leurs boutons", () => {
     const loading = screen.slice(screen.indexOf('if (state.kind === "loading") {'), screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
     expect(loading).toContain("{tabBar}");
     const failure = screen.slice(screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'), screen.indexOf("const reportedFor"));
-    expect(failure).not.toContain("{tabBar}");
+    // Refusé : la barre qui disparaît quand la réponse arrive. Permis : erreur ou introuvable, puis rien trouvé ou échec.
+    expect(failure.match(/\{tabBar\}/g)).toHaveLength(2);
+    expect(failure).toContain("t.result.backToSpotter}");
   });
 });
 
@@ -234,5 +239,41 @@ describe("la place à 390 × 844 : « Voir chez … » entièrement au-dessus de
     expect(screen).toContain("contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}");
     expect(screen).toContain("scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}");
     expect(screen).toContain('const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;');
+  });
+});
+
+describe("la barre reste dans chaque état de l'écran des résultats (fiche 2b, décision 3 : aucune exception)", () => {
+  // Chaque « return ( » du composant de l'écran (jusqu'à FailureView) : chargement, erreur ou introuvable, rien trouvé ou échec.
+  const main = screen.slice(screen.indexOf("export default function"), screen.indexOf("function FailureView("));
+  const branches = main.split("return (").slice(1).filter((part) => part.trimStart().startsWith("<SafeAreaView"));
+
+  it("permis : {tabBar} dans les trois états à part et dans le résultat ; refusé : un état sans la barre", () => {
+    expect(branches.length).toBeGreaterThanOrEqual(3);
+    for (const branch of branches) {
+      const body = branch.slice(0, branch.indexOf("</SafeAreaView>"));
+      expect(body, body.slice(0, 120)).toContain("{tabBar}");
+    }
+    const success = screen.slice(screen.indexOf("const screen = ("), screen.indexOf("function FailureView("));
+    expect(success).toContain("{tabBar}");
+    // Refusé : une branche sans la barre serait vue par ce découpage.
+    const withoutBar = "return (\n      <SafeAreaView style={styles.screen}>\n        {nav}\n      </SafeAreaView>";
+    const fake = withoutBar.split("return (").slice(1)[0];
+    expect(fake.slice(0, fake.indexOf("</SafeAreaView>"))).not.toContain("{tabBar}");
+  });
+
+  it("rien trouvé et échecs : la page laisse la place de la barre et donne sa position à la loupe ; refusé : la place d'avant seule", () => {
+    const failure = screen.slice(screen.indexOf("function FailureView("), screen.indexOf("const NAV_TITLE_INSET"));
+    expect(failure).toContain("contentContainerStyle={[styles.failContent, { paddingBottom: bottomSpace }]}");
+    expect(failure).not.toContain("contentContainerStyle={styles.failContent}");
+    expect(failure).toContain("scrollIndicatorInsets={{ bottom: barCover }}");
+    for (const event of ["onScroll", "onScrollToTop", "onScrollEndDrag", "onMomentumScrollEnd"]) {
+      expect(failure, event).toContain(`${event}={onScroll}`);
+    }
+    // La loupe remonte cette page-ci : la même référence que la grande liste (qui n'est pas affichée ici).
+    expect(failure).not.toContain("const scrollRef = useRef<ScrollView>(null);");
+    expect(screen).toContain("scrollRef={scrollRef}\n          bottomSpace={resultBottomSpace(insets.bottom, barHeight)}");
+    expect(screen).toContain("onScroll={heroReveal.onScroll}\n        />\n");
+    // Erreur ou introuvable : rien ne défile (la loupe ferme), le bouton reste au-dessus de la barre.
+    expect(screen).toContain("<View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>");
   });
 });

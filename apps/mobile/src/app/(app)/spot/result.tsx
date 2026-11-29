@@ -1,6 +1,6 @@
 import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -775,7 +775,7 @@ export default function ResultScreen() {
     return (
       <SafeAreaView style={styles.screen}>
         {nav}
-        <View style={styles.failContent}>
+        <View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
           <Text style={styles.failTitle} accessibilityRole="header">
             {isError ? t.result.loadErrorTitle : t.result.missingTitle}
           </Text>
@@ -788,6 +788,8 @@ export default function ResultScreen() {
             <Text style={styles.primaryLabel}>{isError ? t.result.retry : t.result.backToSpotter}</Text>
           </Pressable>
         </View>
+        {/* Sheet 2b : la barre reste sur l'écran des résultats, dans chaque état (rien n'y défile : la loupe ferme). */}
+        {tabBar}
       </SafeAreaView>
     );
   }
@@ -829,7 +831,13 @@ export default function ResultScreen() {
           importing={corrections.importing}
           onBack={() => closeSpotter(router)}
           error={actionError}
+          scrollRef={scrollRef}
+          bottomSpace={resultBottomSpace(insets.bottom, barHeight)}
+          barCover={resultBarCover(insets.bottom, barHeight)}
+          onScroll={heroReveal.onScroll}
         />
+        {/* La barre reste aussi sur « rien trouvé » et les échecs ; la loupe remonte cette page-ci (même scrollRef). */}
+        {tabBar}
       </SafeAreaView>
     );
   }
@@ -1293,6 +1301,10 @@ function FailureView({
   importing,
   onBack,
   error,
+  scrollRef,
+  bottomSpace,
+  barCover,
+  onScroll,
 }: {
   reason: SpotFailReason;
   /** Voie B (lot c), « rien trouvé » seulement : « Que cherchez-vous ? »,
@@ -1309,8 +1321,14 @@ function FailureView({
   importing: boolean;
   onBack: () => void;
   error: string | null;
+  /** La référence de la page de l'écran (la grande liste n'est pas affichée ici) : la loupe de la barre remonte celle-ci. */
+  scrollRef: RefObject<ScrollView | null>;
+  /** Place de la barre du bas sous le contenu (resultBottomSpace) et marge de l'indicateur (resultBarCover). */
+  bottomSpace: number;
+  barCover: number;
+  /** La position de la page, lue par la loupe (useHeroReveal.onScroll). */
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
-  const scrollRef = useRef<ScrollView>(null);
   useScrollToEndOnKeyboard(scrollRef, Boolean(textSearch));
   const copy = {
     no_match: [t.result.noMatchTitle, t.result.noMatchTip],
@@ -1331,7 +1349,18 @@ function FailureView({
   }[reason];
 
   return (
-    <ScrollView ref={scrollRef} contentContainerStyle={styles.failContent} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <ScrollView
+      ref={scrollRef}
+      contentContainerStyle={[styles.failContent, { paddingBottom: bottomSpace }]}
+      scrollIndicatorInsets={{ bottom: barCover }}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      onScroll={onScroll}
+      onScrollToTop={onScroll}
+      onScrollEndDrag={onScroll}
+      onMomentumScrollEnd={onScroll}
+      scrollEventThrottle={32}
+    >
       <Text style={styles.failTitle} accessibilityRole="header">
         {copy[0]}
       </Text>
