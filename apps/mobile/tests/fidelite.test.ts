@@ -154,9 +154,11 @@ describe("Spotter (maquettes 1-accueil)", () => {
   it("phrase du quota : gardée, raccourcie, sous le champ de recherche ; refusé : retirée ou au-dessus du champ", () => {
     expect(fr.retrouverPieces.recentLead).toContain("Rouvrir");
     expect(en.retrouverPieces.recentLead).toContain("Reopening");
-    const header = home.slice(home.indexOf("function HistoryHeader("), home.indexOf("function HistoryFooter("));
-    expect(header.indexOf("<HistorySearchField")).toBeGreaterThan(-1);
-    expect(header.indexOf("{t.retrouverPieces.recentLead}")).toBeGreaterThan(header.indexOf("<HistorySearchField"));
+    // Retours du build 4 (point 3) : le champ et la phrase sont les deux premières lignes de la liste, dans cet ordre.
+    const rows = home.slice(home.indexOf("renderItem={({ item: row })"), home.indexOf("stickyHeaderIndices="));
+    expect(rows.indexOf("<HistorySearchField")).toBeGreaterThan(-1);
+    expect(rows.indexOf("{t.retrouverPieces.recentLead}")).toBeGreaterThan(rows.indexOf("<HistorySearchField"));
+    expect(code("lib/history-rows.ts")).toContain('fieldShown ? [{ kind: "field" }, { kind: "lead" }] : []');
   });
 
   it("« Récemment spottées » en Bodoni 23/34 ; refusé : le titre en police système 17", () => {

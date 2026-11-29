@@ -35,6 +35,8 @@ import { useSearchLimits } from "@/lib/use-search-limits";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
+import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
+import { historyFieldShown, historyRowKey, historyRows, historyStickyIndices, type HistoryRow } from "@/lib/history-rows";
 
 /** Dernière vidéo de la galerie (app iPhone, en option), relue à chaque retour
  * sur Spotter. L'accès aux photos n'est demandé à iOS qu'après un « oui ». */
@@ -241,9 +243,11 @@ function useSpotterEntries(reveal: () => void) {
   };
 }
 
-/** « Récemment spottées » (lot « historique ») : le titre de la section, une
- * phrase, et le champ de recherche — rien tant que l'historique est vide (ou
- * pas encore lu), sauf l'échec de la première lecture, dit avec « Réessayer ». */
+/** « Récemment spottées » (lot « historique ») : le titre de la section —
+ * rien tant que l'historique est vide (ou pas encore lu), sauf l'échec de la
+ * première lecture, dit avec « Réessayer ». Retours du build 4 (point 3) : le
+ * champ de recherche et la phrase du quota sont désormais les deux premières
+ * lignes de la liste (le champ y reste accroché en haut en descendant). */
 function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistory> }) {
   const failedFirst = history.status === "failed" && !history.loaded;
   if (!failedFirst && (!history.loaded || history.empty)) return null;
@@ -252,13 +256,6 @@ function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistor
       <Text style={styles.recentTitle} accessibilityRole="header">
         {t.spotter.recentlySpotted}
       </Text>
-      {failedFirst ? null : (
-        <>
-          <HistorySearchField value={history.text} onChangeText={history.onChangeText} onClear={history.clear} />
-          {/* Règle du quota : gardée, juste au-dessus des cases qu'elle concerne (lot « fidélité aux maquettes »). */}
-          <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
-        </>
-      )}
     </View>
   );
 }
@@ -296,18 +293,24 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
 // comme un élément (jamais un composant recréé à chaque rendu : les champs
 // perdraient le clavier et le texte) ; puis « Récemment spottées », tout
 // l'historique, chargé par pages de 20 en descendant.
-// Retours du build 3, point 7 : l'historique en grille de deux colonnes
-// (numColumns fixe, jamais changé : pas de `key` sur la liste ; l'écart entre
-// les colonnes est porté par chaque case, pour qu'une case seule en fin de
-// liste garde sa demi-largeur).
+// Retours du build 3, point 7 : l'historique en grille de deux colonnes (l'écart
+// entre les colonnes est porté par chaque case, pour qu'une case seule en fin
+// de liste garde sa demi-largeur, à côté d'une case vide).
+// Retours du build 4, points 2 et 3 : toucher la loupe de la barre, déjà sur
+// Spotter, remonte tout en haut ; le champ de recherche de l'historique reste
+// accroché en haut en descendant (lignes typées, lib/history-rows.ts : le
+// champ, la phrase du quota, puis les cases par paires, au lieu de
+// `numColumns` qui ne permet pas de ligne pleine largeur collante).
 export default function SpotterScreen() {
   const router = useRouter();
   const history = useSearchHistory();
   // Historique relu au moins une fois : « Comment ça marche » ne s'affiche pas avant.
   const recentLoaded = history.loaded;
   const [refreshing, setRefreshing] = useState(false);
-  const list = useRef<FlatList<HistoryEntry>>(null);
+  const list = useRef<FlatList<HistoryRow<HistoryEntry>>>(null);
   const entries = useSpotterEntries(() => list.current?.scrollToOffset({ offset: 0, animated: true }));
+  useTabScrollToTop(() => list.current);
+  const rows = historyRows(history.entries, historyFieldShown(history));
   const latestVideo = useLatestVideo();
   const latest = latestVideo.state.kind === "ready" ? latestVideo.state.video : null;
   // Lot limites annoncées : pause du service ou dernières recherches, dites avant de choisir une photo.
@@ -403,16 +406,31 @@ export default function SpotterScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <FlatList
         ref={list}
-        data={history.entries}
-        keyExtractor={(entry) => entry.searchId}
-        numColumns={2}
-        renderItem={({ item, index }) => <RecentSearchTile entry={item} column={index % 2 === 0 ? "left" : "right"} onOpen={() => openEntry(item)} />}
+        data={rows}
+        keyExtractor={(row) => historyRowKey(row, (entry) => entry.searchId)}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
+        scrollIndicatorInsets={{ bottom: tabBarSpace }}
+        renderItem={({ item: row }) =>
+          row.kind === "field" ? (
+            // Fond plein : les photos ne se voient pas à travers quand le champ est accroché.
+            <View style={styles.fieldRow}>
+              <HistorySearchField value={history.text} onChangeText={history.onChangeText} onClear={history.clear} />
+            </View>
+          ) : row.kind === "lead" ? (
+            // Règle du quota : gardée, juste au-dessus des cases qu'elle concerne (lot « fidélité aux maquettes »).
+            <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
+          ) : (
+            <View style={styles.pairRow}>
+              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} />
+              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} /> : <View style={styles.pairEmpty} />}
+            </View>
+          )
+        }
+        stickyHeaderIndices={historyStickyIndices(rows, true)}
         ListHeaderComponent={header}
         ListFooterComponent={<HistoryFooter history={history} />}
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
-        contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
-        scrollIndicatorInsets={{ bottom: tabBarSpace }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
@@ -429,9 +447,15 @@ const styles = themedStyles(() => ({
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: 18 },
   sharedHelp: { marginTop: space.lg },
   dropHint: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.sm, textAlign: "center" },
-  recentSection: { marginTop: space.lg, marginBottom: 12, gap: space.xs },
+  recentSection: { marginTop: space.lg },
   recentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  recentLead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
+  // Le champ, ligne collante : mêmes écarts qu'avant (4 pt sous le titre, 8 au-dessus de la phrase), fond de l'écran.
+  fieldRow: { backgroundColor: color.porcelaine, paddingTop: space.xs, paddingBottom: space.xs },
+  // Le champ ne colle pas à la première rangée de photos : 12 pt, la maquette (lot « fidélité aux maquettes »).
+  recentLead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, marginBottom: 12 },
+  // Deux cases côte à côte ; une case seule en fin de liste garde sa demi-largeur à côté d'une case vide.
+  pairRow: { flexDirection: "row" },
+  pairEmpty: { width: "50%" },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { alignItems: "center", marginTop: space.lg },
   historyMessage: { fontSize: font.secondary, textAlign: "center", lineHeight: 21 },

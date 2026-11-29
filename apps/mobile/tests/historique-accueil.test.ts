@@ -90,8 +90,10 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(home).not.toContain("SeeAllRecentLink");
     expect(home).not.toContain("<ScrollView");
     expect(home).toContain("<FlatList");
-    // Retours du build 3, point 7 : deux colonnes (voir « grille de deux colonnes » plus bas).
-    expect(home).toContain('renderItem={({ item, index }) => <RecentSearchTile entry={item} column={index % 2 === 0 ? "left" : "right"} onOpen={() => openEntry(item)} />}');
+    // Retours du build 3, point 7 : deux colonnes (voir « grille de deux colonnes » plus bas) ;
+    // retours du build 4, point 3 : par paires de cases, dans des lignes typées.
+    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} />');
+    expect(home).toContain('<RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} />');
     expect(home).toContain("onEndReached={history.loadMore}");
     expect(home).toContain("onEndReachedThreshold={0.5}");
     expect(home).toContain('keyboardShouldPersistTaps="handled"');
@@ -137,7 +139,12 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
   it("le champ : refusé tant que l'historique est vide ou pas encore lu ; permis sous le titre, avec son libellé et sa croix", () => {
     const header = home.slice(home.indexOf("function HistoryHeader("), home.indexOf("function HistoryFooter("));
     expect(header).toContain("if (!failedFirst && (!history.loaded || history.empty)) return null;");
-    expect(header.indexOf("{t.spotter.recentlySpotted}")).toBeLessThan(header.indexOf("<HistorySearchField"));
+    // Retours du build 4, point 3 : le champ est la première ligne de la liste, juste sous l'en-tête qui finit par le titre.
+    expect(header).toContain("{t.spotter.recentlySpotted}");
+    expect(home.indexOf("<HistoryHeader history={history} />")).toBeLessThan(home.indexOf("<HistorySearchField"));
+    expect(home).toContain("const rows = historyRows(history.entries, historyFieldShown(history));");
+    const rows = code("lib/history-rows.ts");
+    expect(rows).toContain("return !failedFirst && history.loaded && !history.empty;");
     const field = code("components/recent-searches.tsx");
     expect(field).toContain("accessibilityLabel={t.retrouverPieces.historySearchLabel}");
     expect(field).toContain("accessibilityLabel={t.retrouverPieces.historySearchClear}");
@@ -189,16 +196,22 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
   const list = home.slice(home.indexOf("<FlatList"), home.indexOf("</SafeAreaView>"));
   const tile = tiles.slice(tiles.indexOf("export function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
 
-  it("refusé : une liste recréée (`key`), `columnWrapperStyle` (une case seule s'étirerait), une ScrollView ; permis : `numColumns={2}` sur la même FlatList", () => {
-    expect(list).toContain("numColumns={2}");
+  // Retours du build 4, point 3 : `numColumns` ne permet pas la ligne pleine largeur collante du champ ;
+  // les cases sont rangées par paires (lib/history-rows.ts), une case vide à côté d'une case seule.
+  it("refusé : une liste recréée (`key`), `columnWrapperStyle` ou `numColumns` (une ligne pleine largeur impossible), une ScrollView ; permis : des paires de cases sur la même FlatList", () => {
+    expect(list).not.toContain("numColumns");
     expect(list).not.toContain("columnWrapperStyle");
     expect(list).not.toMatch(/\bkey=/);
     expect(home).not.toContain("<ScrollView");
     expect(home.match(/^\s*<FlatList$/gm)).toHaveLength(1);
+    expect(list).toContain("<View style={styles.pairRow}>");
+    expect(list).toContain(": <View style={styles.pairEmpty} />}");
+    expect(home).toContain('pairRow: { flexDirection: "row" }');
+    expect(home).toContain('pairEmpty: { width: "50%" }');
     // Le champ de recherche ne colle pas à la première rangée de photos.
-    // Lot « fidélité aux maquettes » : 12 pt, la maquette (jamais 0).
-    expect(home).toContain("recentSection: { marginTop: space.lg, marginBottom: 12, gap: space.xs }");
-    expect(home).not.toMatch(/recentSection: \{[^}]*marginBottom: 0/);
+    // Lot « fidélité aux maquettes » : 12 pt, la maquette (jamais 0) — sous la phrase du quota, désormais une ligne à part.
+    expect(home).toContain("recentLead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, marginBottom: 12 }");
+    expect(home).not.toMatch(/recentLead: \{[^}]*marginBottom: 0/);
   });
 
   it("refusé : la ligne et ses filets ; permis : la tuile de pièce de la grille, en deux temps (vignette puis originale)", () => {
