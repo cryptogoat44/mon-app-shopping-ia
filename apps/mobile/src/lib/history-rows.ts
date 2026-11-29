@@ -41,3 +41,30 @@ export function historyStickyIndices<T>(rows: readonly HistoryRow<T>[], hasListH
 export function historyRowKey<T>(row: HistoryRow<T>, idOf: (entry: T) => string): string {
   return row.kind === "pair" ? `paire-${idOf(row.left)}` : row.kind === "field" ? "champ" : "regle";
 }
+
+// Taper dans le champ accroché (ou toucher sa croix) vide la liste le temps de
+// la recherche : sans rien de plus, la liste devient plus courte que l'endroit
+// où l'on était, revient tout en haut, et le champ retombe sous tout l'en-tête
+// de Spotter. Tant que l'on tape dans le champ accroché, un pied de liste
+// assez haut l'en empêche, et la liste est ramenée sur le champ.
+
+/** Le champ est-il accroché en haut ? La liste est descendue jusqu'à lui ou
+ * plus bas (`fieldY` : sa position dans la liste ; inconnue tant qu'elle n'est
+ * pas mesurée, et alors jamais accroché). 1 point de marge pour les arrondis. */
+export function historyFieldPinned(scrollY: number, fieldY: number | null): boolean {
+  return fieldY !== null && fieldY > 0 && scrollY >= fieldY - 1;
+}
+
+/** Garder le champ en haut ? Décidé à chaque frappe ou toucher de la croix
+ * (`pinnedAtEdit` : le champ était accroché à ce moment-là) ; relâché quand
+ * tout l'historique est revenu (champ vide, plus rien en cours). */
+export function historyHoldsField(pinnedAtEdit: boolean, history: { text: string; query: string | null; status: string }): boolean {
+  return pinnedAtEdit && !(history.text === "" && history.query === null && history.status !== "loading");
+}
+
+/** Hauteur minimale du pied de liste pendant que le champ est gardé en haut :
+ * la hauteur de la liste moins celle du champ, pour que le contenu ne soit
+ * jamais plus court que le champ plus un écran ; aucune sinon. */
+export function historyFooterMinHeight(holding: boolean, listHeight: number, fieldRowHeight: number): number {
+  return holding ? Math.max(0, Math.round(listHeight - fieldRowHeight)) : 0;
+}

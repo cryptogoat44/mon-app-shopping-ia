@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -41,7 +41,16 @@ import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
-import { historyFieldShown, historyRowKey, historyRows, historyStickyIndices, type HistoryRow } from "@/lib/history-rows";
+import {
+  historyFieldPinned,
+  historyFieldShown,
+  historyFooterMinHeight,
+  historyHoldsField,
+  historyRowKey,
+  historyRows,
+  historyStickyIndices,
+  type HistoryRow,
+} from "@/lib/history-rows";
 
 /** Dernière vidéo de la galerie (app iPhone, en option), relue à chaque retour
  * sur Spotter. L'accès aux photos n'est demandé à iOS qu'après un « oui ». */
@@ -355,6 +364,27 @@ export default function SpotterScreen() {
   const guide = useFirstRunGuide(recentLoaded ? history.empty : null);
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière rangée remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
+  // Taper dans le champ accroché (ou toucher sa croix) : il reste en haut pendant
+  // la recherche, au lieu de retomber sous tout l'en-tête quand la liste se vide
+  // (lib/history-rows.ts). Position du champ dans la liste = marge du haut de la
+  // liste + hauteur de l'en-tête ; mesures prises à l'affichage, défilement suivi.
+  const scrollY = useRef(0);
+  const fieldY = useRef<number | null>(null);
+  const [listHeight, setListHeight] = useState(0);
+  const [fieldRowHeight, setFieldRowHeight] = useState(0);
+  const [pinnedAtEdit, setPinnedAtEdit] = useState(false);
+  const holdingField = historyHoldsField(pinnedAtEdit, history);
+  const holdingRef = useRef(holdingField);
+  holdingRef.current = holdingField;
+  const markEdit = () => setPinnedAtEdit(historyFieldPinned(scrollY.current, fieldY.current));
+  // La liste vient de se vider pour les nouveaux mots (ou la croix) : on la ramène
+  // sur le champ, la phrase et la roue juste dessous ; les résultats s'y ajoutent ensuite.
+  useEffect(() => {
+    if (!holdingRef.current || fieldY.current === null) return;
+    const offset = fieldY.current;
+    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [history.query]);
 
   const reloadHistory = history.reload;
   useFocusEffect(
@@ -380,7 +410,7 @@ export default function SpotterScreen() {
   }
 
   const header = (
-    <View>
+    <View onLayout={(event) => (fieldY.current = space.md + event.nativeEvent.layout.height)}>
       <Text style={styles.title} accessibilityRole="header">
         {t.spotter.title}
       </Text>
@@ -447,8 +477,18 @@ export default function SpotterScreen() {
         renderItem={({ item: row }) =>
           row.kind === "field" ? (
             // Fond plein : les photos ne se voient pas à travers quand le champ est accroché.
-            <View style={styles.fieldRow}>
-              <HistorySearchField value={history.text} onChangeText={history.onChangeText} onClear={history.clear} />
+            <View style={styles.fieldRow} onLayout={(event) => setFieldRowHeight(event.nativeEvent.layout.height)}>
+              <HistorySearchField
+                value={history.text}
+                onChangeText={(value) => {
+                  markEdit();
+                  history.onChangeText(value);
+                }}
+                onClear={() => {
+                  markEdit();
+                  history.clear();
+                }}
+              />
             </View>
           ) : row.kind === "lead" ? (
             // Règle du quota : gardée, juste au-dessus des cases qu'elle concerne (lot « fidélité aux maquettes »).
@@ -462,7 +502,14 @@ export default function SpotterScreen() {
         }
         stickyHeaderIndices={historyStickyIndices(rows, true)}
         ListHeaderComponent={header}
-        ListFooterComponent={<HistoryFooter history={history} />}
+        ListFooterComponent={
+          <View style={{ minHeight: historyFooterMinHeight(holdingField, listHeight, fieldRowHeight) }}>
+            <HistoryFooter history={history} />
+          </View>
+        }
+        onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
+        onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"

@@ -1,7 +1,15 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { historyFieldShown, historyRowKey, historyRows, historyStickyIndices } from "../src/lib/history-rows";
+import {
+  historyFieldPinned,
+  historyFieldShown,
+  historyFooterMinHeight,
+  historyHoldsField,
+  historyRowKey,
+  historyRows,
+  historyStickyIndices,
+} from "../src/lib/history-rows";
 import {
   CAPACITY_WAIT_MS,
   SCREEN_RATIO_TOLERANCE,
@@ -133,8 +141,54 @@ describe("le champ de l'historique reste accroché en haut", () => {
     expect(home).toContain("stickyHeaderIndices={historyStickyIndices(rows, true)}");
     expect(home).toContain("ListHeaderComponent={header}");
     expect(home).toContain("fieldRow: { backgroundColor: color.porcelaine,");
-    expect(home).toContain("<View style={styles.fieldRow}>");
+    expect(home).toContain("<View style={styles.fieldRow} onLayout={(event) => setFieldRowHeight(event.nativeEvent.layout.height)}>");
     expect(home).toContain("screen: { flex: 1, backgroundColor: color.porcelaine }");
+  });
+});
+
+describe("taper dans le champ accroché : il reste en haut", () => {
+  // Relecture du lot : taper deux lettres (ou toucher la croix) vidait la liste le
+  // temps de la recherche ; plus courte que l'endroit atteint, elle revenait tout
+  // en haut et le champ retombait sous l'en-tête de Spotter.
+  it("refusé : liste au-dessus du champ, ou position du champ inconnue ; permis : liste sur le champ ou plus bas", () => {
+    expect(historyFieldPinned(0, 760)).toBe(false);
+    expect(historyFieldPinned(700, 760)).toBe(false);
+    expect(historyFieldPinned(2000, null)).toBe(false);
+    expect(historyFieldPinned(2000, 0)).toBe(false);
+    expect(historyFieldPinned(760, 760)).toBe(true);
+    expect(historyFieldPinned(759.5, 760)).toBe(true);
+    expect(historyFieldPinned(2000, 760)).toBe(true);
+  });
+
+  it("refusé : garder le champ quand il n'était pas accroché, ou une fois tout l'historique revenu ; permis : mots tapés, recherche en cours, croix touchée", () => {
+    expect(historyHoldsField(false, { text: "sw", query: "sw", status: "loading" })).toBe(false);
+    expect(historyHoldsField(true, { text: "", query: null, status: "idle" })).toBe(false);
+    // Frappe en attente (350 ms), puis recherche en cours, puis résultats (même sans correspondance).
+    expect(historyHoldsField(true, { text: "s", query: null, status: "idle" })).toBe(true);
+    expect(historyHoldsField(true, { text: "sw", query: "sw", status: "loading" })).toBe(true);
+    expect(historyHoldsField(true, { text: "sw", query: "sw", status: "idle" })).toBe(true);
+    // La croix : tout l'historique se recharge, le champ reste en haut jusqu'à son retour.
+    expect(historyHoldsField(true, { text: "", query: null, status: "loading" })).toBe(true);
+  });
+
+  it("refusé : un pied de liste allongé hors frappe dans le champ accroché ; permis : la hauteur de la liste moins celle du champ", () => {
+    expect(historyFooterMinHeight(false, 700, 52)).toBe(0);
+    expect(historyFooterMinHeight(true, 0, 52)).toBe(0);
+    expect(historyFooterMinHeight(true, 700, 52)).toBe(648);
+  });
+
+  it("l'accueil : position du champ mesurée, défilement suivi, frappe et croix notées, pied allongé, liste ramenée sur le champ", () => {
+    const home = code("app/(app)/(tabs)/index.tsx");
+    expect(home).toContain("<View onLayout={(event) => (fieldY.current = space.md + event.nativeEvent.layout.height)}>");
+    expect(home).toContain("content: { paddingHorizontal: space.md, paddingTop: space.md,");
+    expect(home).toContain("onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}");
+    expect(home).toContain("const markEdit = () => setPinnedAtEdit(historyFieldPinned(scrollY.current, fieldY.current));");
+    expect(home.match(/markEdit\(\);/g)).toHaveLength(2);
+    expect(home).toContain("history.onChangeText(value);");
+    expect(home).toContain("history.clear();");
+    expect(home).toContain("minHeight: historyFooterMinHeight(holdingField, listHeight, fieldRowHeight)");
+    expect(home).toContain("list.current?.scrollToOffset({ offset, animated: false })");
+    expect(home).toContain("}, [history.query]);");
   });
 });
 
