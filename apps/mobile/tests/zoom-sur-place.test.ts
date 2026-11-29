@@ -235,7 +235,11 @@ describe("le zoom sur place dans EnlargeableImage (lecture du code)", () => {
     expect(release).toContain('if (inPlaceAfterLift(remaining, own) === "keep") {');
     expect(release.indexOf("return;")).toBeLessThan(release.indexOf("giveBack();"));
     // Doigts posés sur la tuile : retenus au toucher, oubliés à la levée.
-    expect(inPlace).toContain("for (const id of ids(changedTouches)) own.add(id);");
+    // Permis : seuls les doigts posés sur la cible de l'envoi (targetTouches) sont retenus.
+    expect(inPlace).toContain("for (const id of ids(changedTouches)) if (mine.includes(id)) own.add(id);");
+    expect(inPlace).toMatch(/const mine = ids\(\(event\.nativeEvent as unknown as \{ targetTouches\?: [^)]*\)\.targetTouches \?\? \[\]\);/);
+    // Refusé : retenir tous les changedTouches (sous Fabric, ils incluent les doigts posés à côté de la tuile).
+    expect(inPlace).not.toMatch(/for \(const id of ids\(changedTouches\)\) own\.add\(id\);/);
     expect(inPlace).toContain("for (const id of ids(changedTouches)) own.delete(id);");
     // Bornes : au déplacement et au résultat du pincement.
     expect(inPlace).toContain("show(panInPlace(base, finger.pageX - panStart.x, finger.pageY - panStart.y, size));");

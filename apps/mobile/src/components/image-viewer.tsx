@@ -385,7 +385,11 @@ function PinchInPlace({
           own.clear();
           giveBack();
         }
-        for (const id of ids(changedTouches)) own.add(id);
+        // Sous Fabric, changedTouches contient TOUS les doigts posés au même instant, même hors de
+        // la tuile : on ne retient que ceux posés sur la cible de cet envoi (targetTouches, que le
+        // type de React Native ne déclare pas). Chaque élément touché de la tuile envoie le sien.
+        const mine = ids((event.nativeEvent as unknown as { targetTouches?: readonly { identifier: string | number }[] }).targetTouches ?? []);
+        for (const id of ids(changedTouches)) if (mine.includes(id)) own.add(id);
         mode = null;
       },
       onTouchMove: (event: GestureResponderEvent) => {
