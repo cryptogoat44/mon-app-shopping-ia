@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   historyFieldPinned,
   historyFieldShown,
-  historyFooterMinHeight,
+  historyFooterExtra,
   historyHoldsField,
   historyRowKey,
   historyRows,
@@ -171,10 +171,19 @@ describe("taper dans le champ accroché : il reste en haut", () => {
     expect(historyHoldsField(true, { text: "", query: null, status: "loading" })).toBe(true);
   });
 
-  it("refusé : un pied de liste allongé hors frappe dans le champ accroché ; permis : la hauteur de la liste moins celle du champ", () => {
-    expect(historyFooterMinHeight(false, 700, 52)).toBe(0);
-    expect(historyFooterMinHeight(true, 0, 52)).toBe(0);
-    expect(historyFooterMinHeight(true, 700, 52)).toBe(648);
+  it("refusé : un ajout sous le pied hors frappe dans le champ accroché, ou sous des résultats qui remplissent déjà l'écran ; permis : juste ce qui manque", () => {
+    // Champ à 760 dans la liste, liste de 700 de haut, champ de 52.
+    expect(historyFooterExtra(false, 760, 700, 52, 900)).toBe(0);
+    expect(historyFooterExtra(true, null, 700, 52, 900)).toBe(0);
+    // Trente résultats : bien plus qu'un écran sous le champ, aucun vide ajouté (la page suivante part comme avant).
+    expect(historyFooterExtra(true, 760, 700, 52, 3400)).toBe(0);
+    expect(historyFooterExtra(true, 760, 700, 52, 1460)).toBe(0);
+    // Liste vide le temps de la recherche (en-tête, champ, phrase, marge du bas mesurés : 900) : on comble l'écart.
+    expect(historyFooterExtra(true, 760, 700, 52, 900)).toBe(560);
+    // Deux rangées de résultats (1260) : seulement le reste.
+    expect(historyFooterExtra(true, 760, 700, 52, 1260)).toBe(200);
+    // Pas encore mesurée pour ces lignes : la hauteur de la liste moins le champ, le temps de la mesure.
+    expect(historyFooterExtra(true, 760, 700, 52, null)).toBe(648);
   });
 
   it("l'accueil : position du champ mesurée, défilement suivi, frappe et croix notées, pied allongé, liste ramenée sur le champ", () => {
@@ -186,7 +195,10 @@ describe("taper dans le champ accroché : il reste en haut", () => {
     expect(home.match(/markEdit\(\);/g)).toHaveLength(2);
     expect(home).toContain("history.onChangeText(value);");
     expect(home).toContain("history.clear();");
-    expect(home).toContain("minHeight: historyFooterMinHeight(holdingField, listHeight, fieldRowHeight)");
+    expect(home).toContain("historyFooterExtra(holdingField, fieldY.current, listHeight, fieldRowHeight, measured && measured.rows === rows.length ? measured.height : null)");
+    expect(home).toContain("<View style={{ height: footerExtra }} />");
+    expect(home).toContain("height: height - footerExtraRef.current");
+    expect(home).not.toContain("historyFooterMinHeight");
     expect(home).toContain("list.current?.scrollToOffset({ offset, animated: false })");
     expect(home).toContain("}, [history.query]);");
   });

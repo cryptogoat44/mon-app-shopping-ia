@@ -44,7 +44,7 @@ import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import {
   historyFieldPinned,
   historyFieldShown,
-  historyFooterMinHeight,
+  historyFooterExtra,
   historyHoldsField,
   historyRowKey,
   historyRows,
@@ -377,6 +377,14 @@ export default function SpotterScreen() {
   const holdingRef = useRef(holdingField);
   holdingRef.current = holdingField;
   const markEdit = () => setPinnedAtEdit(historyFieldPinned(scrollY.current, fieldY.current));
+  // Hauteur du contenu sans l'ajout du pied, mesurée pour un nombre de lignes :
+  // l'ajout ne comble que ce qui manque sous les résultats (lib/history-rows.ts).
+  const [measured, setMeasured] = useState<{ rows: number; height: number } | null>(null);
+  const footerExtra = historyFooterExtra(holdingField, fieldY.current, listHeight, fieldRowHeight, measured && measured.rows === rows.length ? measured.height : null);
+  const footerExtraRef = useRef(footerExtra);
+  footerExtraRef.current = footerExtra;
+  const rowCountRef = useRef(rows.length);
+  rowCountRef.current = rows.length;
   // La liste vient de se vider pour les nouveaux mots (ou la croix) : on la ramène
   // sur le champ, la phrase et la roue juste dessous ; les résultats s'y ajoutent ensuite.
   useEffect(() => {
@@ -503,11 +511,16 @@ export default function SpotterScreen() {
         stickyHeaderIndices={historyStickyIndices(rows, true)}
         ListHeaderComponent={header}
         ListFooterComponent={
-          <View style={{ minHeight: historyFooterMinHeight(holdingField, listHeight, fieldRowHeight) }}>
+          <View>
             <HistoryFooter history={history} />
+            <View style={{ height: footerExtra }} />
           </View>
         }
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
+        onContentSizeChange={(_width, height) => {
+          const next = { rows: rowCountRef.current, height: height - footerExtraRef.current };
+          setMeasured((prev) => (prev && prev.rows === next.rows && Math.abs(prev.height - next.height) < 1 ? prev : next));
+        }}
         onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
         scrollEventThrottle={16}
         onEndReached={history.loadMore}

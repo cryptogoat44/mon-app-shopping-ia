@@ -62,9 +62,23 @@ export function historyHoldsField(pinnedAtEdit: boolean, history: { text: string
   return pinnedAtEdit && !(history.text === "" && history.query === null && history.status !== "loading");
 }
 
-/** Hauteur minimale du pied de liste pendant que le champ est gardé en haut :
- * la hauteur de la liste moins celle du champ, pour que le contenu ne soit
- * jamais plus court que le champ plus un écran ; aucune sinon. */
-export function historyFooterMinHeight(holding: boolean, listHeight: number, fieldRowHeight: number): number {
-  return holding ? Math.max(0, Math.round(listHeight - fieldRowHeight)) : 0;
+/** Hauteur ajoutée sous le pied de liste pendant que le champ est gardé en
+ * haut : juste ce qui manque pour que la liste puisse rester descendue sur le
+ * champ (`fieldY + listHeight` de contenu), jamais un écran de vide sous des
+ * résultats qui le remplissent déjà (la grille comme avant, et la page suivante
+ * demandée au même moment qu'avant). `contentHeight` : hauteur mesurée du
+ * contenu SANS cet ajout, pour les lignes affichées ; `null` tant qu'elle n'est
+ * pas mesurée pour elles (la liste vient de se vider) : on garde alors la
+ * hauteur de la liste moins celle du champ, pour que le champ ne retombe pas
+ * avant la mesure. Aucune hors frappe dans le champ accroché. */
+export function historyFooterExtra(
+  holding: boolean,
+  fieldY: number | null,
+  listHeight: number,
+  fieldRowHeight: number,
+  contentHeight: number | null
+): number {
+  if (!holding || fieldY === null) return 0;
+  if (contentHeight === null) return Math.max(0, Math.round(listHeight - fieldRowHeight));
+  return Math.max(0, Math.ceil(fieldY + listHeight - contentHeight));
 }
