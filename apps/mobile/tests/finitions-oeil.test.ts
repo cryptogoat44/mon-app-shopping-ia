@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale } from "../src/i18n";
-import { EDGE_INSET_NATIVE, EDGE_INSET_PER_BLUR, EDGE_STRIP, edgeBands, fillsTile } from "../src/lib/piece-image";
 import { actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor } from "../src/lib/text-fit";
 import { rowHasMarksAt } from "../src/lib/result-sections";
 import { recentDayLabel, recentDayShort } from "../src/lib/recent-searches";
@@ -13,223 +12,19 @@ import { en } from "../src/i18n/en";
 // regard exigeant voyait encore sur les vrais écrans.
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
-/** Où tombe, après l'étirement, le point `u` de la copie (coordonnées de la bande) : transform de React Native, centre pour origine. */
-function mapped(band: ReturnType<typeof edgeBands>[number], u: number): number {
-  const horizontal = band.side === "left" || band.side === "right";
-  const [move, scale] = band.transform as [Record<string, number>, Record<string, number>];
-  const c = horizontal ? band.copy.left + band.copy.width / 2 : band.copy.top + band.copy.height / 2;
-  const a = horizontal ? move.translateX : move.translateY;
-  const s = horizontal ? scale.scaleX : scale.scaleY;
-  return c + a + s * (u - c);
-}
-
-describe("1 · les bords prolongés (lib/piece-image.ts, edgeBands)", () => {
-  const square = { width: 358, height: 358 };
-  const gridTile = { width: 175, height: 218.75 };
-
-  it("photo 2:3 dans un carré : une bande à gauche et une à droite, de même largeur, sur toute la hauteur de la photo", () => {
-    const bands = edgeBands({ width: 1000, height: 1500 }, square, "hero");
-    expect(bands.map((b) => b.side)).toEqual(["left", "right"]);
-    const [left, right] = bands;
-    expect(left.box.width).toBeCloseTo(right.box.width, 6);
-    // La photo (1 point par pixel au plus : 358 de haut, 238,67 de large) laisse 59,67 points de chaque côté ; un point de plus sous la photo.
-    expect(left.box.width).toBeCloseTo((358 - (358 * 2) / 3) / 2 + 1, 4);
-    expect(left.box.left).toBe(0);
-    expect(right.box.left + right.box.width).toBeCloseTo(358, 6);
-    expect(left.box.height).toBeCloseTo(358, 6);
-  });
-
-  it("photo 16:9 dans un carré : une bande en haut et une en bas, aucune sur les côtés", () => {
-    const bands = edgeBands({ width: 1600, height: 900 }, square, "hero");
-    expect(bands.map((b) => b.side)).toEqual(["top", "bottom"]);
-    expect(bands[0].box.height).toBeCloseTo(bands[1].box.height, 6);
-    expect(bands[0].box.width).toBe(358);
-  });
-
-  it("photo qui remplit (carrée dans un carré, 4:5 dans une tuile, 3:4 en grille) : aucune bande", () => {
-    expect(edgeBands({ width: 1000, height: 1000 }, square, "hero")).toEqual([]);
-    expect(edgeBands({ width: 800, height: 1000 }, { width: 300, height: 375 }, "hero")).toEqual([]);
-    expect(fillsTile({ width: 750, height: 1000 }, gridTile, "grid")).toBe(true);
-    expect(edgeBands({ width: 750, height: 1000 }, gridTile, "grid")).toEqual([]);
-  });
-
-  it("taille ou cadre inconnus : aucune bande (la plinthe reste)", () => {
-    expect(edgeBands(null, square, "hero")).toEqual([]);
-    expect(edgeBands({ width: 0, height: 0 }, square, "hero")).toEqual([]);
-    expect(edgeBands({ width: 1000, height: 1500 }, { width: 0, height: 0 }, "hero")).toEqual([]);
-  });
-
-  it("petite image dans une grande tuile (jamais agrandie) : les quatre côtés", () => {
-    expect(edgeBands({ width: 200, height: 260 }, square, "hero").map((b) => b.side)).toEqual(["left", "right", "top", "bottom"]);
-  });
-
-  it("l'étirement part du bord : le point pris dans la photo touche la jointure, EDGE_STRIP points plus loin touchent le bord de la tuile (iPhone et site)", () => {
-    const cases = [
-      ...edgeBands({ width: 1000, height: 1500 }, square, "hero").concat(edgeBands({ width: 1600, height: 900 }, square, "hero")).map((band) => ({ band, inset: EDGE_INSET_NATIVE })),
-      ...edgeBands({ width: 1000, height: 1500 }, square, "hero", "web").concat(edgeBands({ width: 1600, height: 900 }, square, "hero", "web")).map((band) => ({ band, inset: band.blur * EDGE_INSET_PER_BLUR })),
-    ];
-    for (const { band, inset } of cases) {
-      if (band.side === "left") {
-        const seam = band.box.width - 1;
-        expect(mapped(band, seam + inset)).toBeCloseTo(seam, 6);
-        expect(mapped(band, seam + inset + EDGE_STRIP)).toBeCloseTo(0, 6);
-      } else if (band.side === "right") {
-        expect(mapped(band, 1 - inset)).toBeCloseTo(1, 6);
-        expect(mapped(band, 1 - inset - EDGE_STRIP)).toBeCloseTo(band.box.width, 6);
-      } else if (band.side === "top") {
-        const seam = band.box.height - 1;
-        expect(mapped(band, seam + inset)).toBeCloseTo(seam, 6);
-        expect(mapped(band, seam + inset + EDGE_STRIP)).toBeCloseTo(0, 6);
-      } else {
-        expect(mapped(band, 1 - inset)).toBeCloseTo(1, 6);
-        expect(mapped(band, 1 - inset - EDGE_STRIP)).toBeCloseTo(band.box.height, 6);
-      }
-    }
-  });
-
-  it("refusé (correctif) : la bande prise 21 points dans la photo et étirée le long du bord ; permis : sur l'iPhone, la colonne du bord, à l'échelle de la photo", () => {
-    const [left, right] = edgeBands({ width: 1000, height: 1500 }, square, "hero");
-    for (const band of [left, right]) {
-      // Chaque ligne de la bande prolonge la même ligne de la photo : la copie a la hauteur de la photo, posée sur elle.
-      expect(band.copy.top).toBe(0);
-      expect(band.copy.height).toBeCloseTo(band.box.height, 6);
-      expect(band.fill).toBeUndefined();
-    }
-    // Le point pris est à 1 point du bord (la colonne même du bord), plus à 3 fois le flou.
-    expect(mapped(left, left.box.width - 1 + 1)).toBeCloseTo(left.box.width - 1, 6);
-    expect(mapped(left, left.box.width - 1 + 21)).not.toBeCloseTo(left.box.width - 1, 0);
-    const [top] = edgeBands({ width: 1600, height: 900 }, square, "hero");
-    expect(top.copy.left).toBe(0);
-    expect(top.copy.width).toBe(358);
-  });
-
-  it("refusé (correctif) : petite image (quatre bandes), le haut et le bas copiés sur toute la largeur de la tuile (colonnes décalées et resserrées à la jointure) ; permis : à l'échelle de la photo, au-dessus d'elle, coins remplis par la copie de dessous", () => {
-    // 200 × 260 pixels, 1 point par pixel au plus : une boîte de 200 × 260 centrée dans le carré de 358, photo.left = 79.
-    const photoLeft = (358 - 200) / 2;
-    for (const platform of ["native", "web"] as const) {
-      const bands = edgeBands({ width: 200, height: 260 }, square, "hero", platform);
-      for (const band of bands.filter((b) => b.side === "top" || b.side === "bottom")) {
-        // Refusé : la copie étalée sur les 358 points de la tuile.
-        expect(band.copy.width).not.toBe(358);
-        // Permis : la colonne x de la bande est la colonne x de la photo.
-        expect(band.copy.left).toBe(photoLeft);
-        expect(band.copy.width).toBe(200);
-        expect(band.copy.height).toBe(260);
-        // La vue, elle, couvre toute la largeur ; les coins sont remplis par les bandes de côté (test suivant).
-        expect(band.box.width).toBe(358);
-        expect(band.corners).toHaveLength(2);
-        // L'étirement part toujours de la jointure.
-        const inset = platform === "web" ? band.blur * EDGE_INSET_PER_BLUR : EDGE_INSET_NATIVE;
-        if (band.side === "top") expect(mapped(band, band.box.height - 1 + inset)).toBeCloseTo(band.box.height - 1, 6);
-        else expect(mapped(band, 1 - inset)).toBeCloseTo(1, 6);
-      }
-    }
-    // Photo qui touche les côtés (16:9) sur l'iPhone : aucune copie de dessous, aucun coin, rien ne change.
-    for (const band of edgeBands({ width: 1600, height: 900 }, square, "hero")) {
-      expect(band.fill).toBeUndefined();
-      expect(band.corners).toBeUndefined();
-    }
-  });
-
-  it("refusé (correctif) : les coins d'une petite image remplis par une copie étirée sur toute la largeur (couture verticale au droit des côtés de la photo) ; permis : chaque coin reprend la bande de côté voisine, il prolonge le pixel du coin de la photo", () => {
-    // 200 × 260 dans le carré de 358 : photo.left = 79, photo.top = 49.
-    const photo = { left: 79, top: 49, width: 200, height: 260 };
-    /** Le point de la photo (colonne, ligne) montré au point (x, y) de la tuile par le coin `corner` de la bande `band`. */
-    const inverse = (move: number, scale: number, center: number, at: number) => center + (at - center - move) / scale;
-    const shownBy = (band: ReturnType<typeof edgeBands>[number], corner: NonNullable<ReturnType<typeof edgeBands>[number]["corners"]>[number], x: number, y: number) => {
-      const [moveY, scaleY] = band.transform as [{ translateY: number }, { scaleY: number }];
-      const [moveX, scaleX] = corner.side.transform as [{ translateX: number }, { scaleX: number }];
-      const yInBox = y - band.box.top;
-      const yInCorner = inverse(moveY.translateY, scaleY.scaleY, corner.box.top + corner.box.height / 2, yInBox) - corner.box.top;
-      const xInCorner = inverse(moveX.translateX, scaleX.scaleX, corner.side.copy.left + corner.side.copy.width / 2, x - corner.box.left);
-      return { column: xInCorner - corner.side.copy.left, row: yInCorner - corner.side.copy.top };
-    };
-    for (const platform of ["native", "web"] as const) {
-      const bands = edgeBands({ width: 200, height: 260 }, square, "hero", platform);
-      const [left, right, top, bottom] = bands;
-      expect(bands.map((b) => b.side)).toEqual(["left", "right", "top", "bottom"]);
-      const inset = platform === "web" ? top.blur * EDGE_INSET_PER_BLUR : EDGE_INSET_NATIVE;
-      // Refusé : plus aucune copie de dessous étirée sur toute la largeur de la tuile.
-      for (const band of [top, bottom]) {
-        if (platform === "native") expect(band.fill).toBeUndefined();
-        else expect(band.fill).toEqual({ ...band.copy, left: band.copy.left - inset, width: band.copy.width + 2 * inset });
-      }
-      // Permis : le coin du haut à gauche, au droit du côté gauche de la photo (x = photo.left), montre la colonne
-      // du bord de la photo (celle que prend la bande de gauche), plus la colonne 44 d'une copie étirée.
-      const [topLeft, topRight] = top.corners!;
-      const [bottomLeft, bottomRight] = bottom.corners!;
-      expect(topLeft.side).toEqual({ copy: left.copy, fill: left.fill, transform: left.transform });
-      expect(topRight.side).toEqual({ copy: right.copy, fill: right.fill, transform: right.transform });
-      const atLeft = shownBy(top, topLeft, photo.left, 20);
-      expect(atLeft.column).toBeCloseTo(inset, 6);
-      expect(atLeft.column).not.toBeCloseTo((photo.left * photo.width) / 358, 0);
-      // … et au droit du côté droit, la dernière colonne ; la ligne, elle, est celle de la bande du haut ou du bas.
-      expect(shownBy(top, topRight, photo.left + photo.width, 20).column).toBeCloseTo(photo.width - inset, 6);
-      expect(shownBy(top, topLeft, 10, photo.top).row).toBeCloseTo(inset, 6);
-      expect(shownBy(bottom, bottomLeft, photo.left, photo.top + photo.height).row).toBeCloseTo(photo.height - inset, 6);
-      expect(shownBy(bottom, bottomRight, photo.left + photo.width, photo.top + photo.height).column).toBeCloseTo(photo.width - inset, 6);
-      // Plus loin dans le coin : toujours le même pixel du coin (la bande de côté ne dépend pas de y, celle du haut pas de x).
-      expect(shownBy(top, topLeft, 0, 0).column).toBeCloseTo(shownBy(top, topLeft, 0, 40).column, 6);
-    }
-    // La tuile dessine les coins sous la copie de la bande, au-dessus de la copie de dessous.
-    const tile = read("src/components/piece-tile.tsx");
-    const corners = tile.indexOf("band.corners?.map(");
-    expect(corners).toBeGreaterThan(tile.indexOf("style={[styles.bandCopy, band.fill, { transform: band.transform }]}"));
-    expect(corners).toBeLessThan(tile.indexOf("style={[styles.bandCopy, band.copy, { transform: band.transform }]}"));
-    expect(tile).toContain("<View key={index} style={[styles.band, corner.box, { transform: band.transform }]}>");
-  });
-
-  it("site : la copie visible aussi à l'échelle de la photo ; la copie de dessous, plus longue, remplit seule les bouts que le flou CSS rend transparents", () => {
-    for (const band of edgeBands({ width: 1000, height: 1500 }, square, "hero", "web")) {
-      expect(band.copy.top).toBe(0);
-      expect(band.copy.height).toBeCloseTo(band.box.height, 6);
-      const inset = band.blur * EDGE_INSET_PER_BLUR;
-      expect(band.fill).toEqual({ ...band.copy, top: -inset, height: band.copy.height + 2 * inset });
-    }
-    for (const band of edgeBands({ width: 1600, height: 900 }, square, "hero", "web")) {
-      const inset = band.blur * EDGE_INSET_PER_BLUR;
-      expect(band.fill).toEqual({ ...band.copy, left: -inset, width: band.copy.width + 2 * inset });
-    }
-  });
-
-  it("le flou suit la taille de la photo : une grille floute moins qu'une grande image, toujours entre 2 et 10", () => {
-    const hero = edgeBands({ width: 1000, height: 1500 }, square, "hero")[0];
-    const grid = edgeBands({ width: 1000, height: 1500 }, gridTile, "grid")[0];
-    expect(grid.blur).toBeLessThan(hero.blur);
-    expect(grid.blur).toBeGreaterThanOrEqual(2);
-    expect(hero.blur).toBeLessThanOrEqual(10);
-  });
-
-  it("une photo en pied 2:3 en grille reste entière (12 %), avec ses deux bandes : les règles de remplissage ne changent pas", () => {
-    expect(fillsTile({ width: 1000, height: 1500 }, gridTile, "grid")).toBe(false);
-    expect(edgeBands({ width: 1000, height: 1500 }, gridTile, "grid").map((b) => b.side)).toEqual(["left", "right"]);
-  });
-});
-
-describe("1 · la tuile (components/piece-tile.tsx) dessine les bandes", () => {
+// Retours du build 4 (lot « photos sans bandes ») : les « bords prolongés » de ce lot sont retirés (traînées floues
+// et fines lignes des captures 02, 12, 14 et 15) ; leurs règles sont remplacées par celles de tests/piece-image.test.ts
+// (« photos sans bandes »). Ici, le garde-fou : ils ne reviennent pas.
+describe("1 · plus de bords prolongés (retirés au build 4)", () => {
   const tile = read("src/components/piece-tile.tsx");
+  const rules = read("src/lib/piece-image.ts");
 
-  it("refusé : la copie floue et agrandie sous toute la tuile ; permis : une vue qui coupe par bande, la copie étirée dedans", () => {
-    expect(tile).not.toMatch(/blurRadius=\{24\}/);
-    expect(tile).not.toContain("scale: 1.2");
-    expect(tile).toContain("bands.map((band) => (");
-    expect(tile).toContain('band: { position: "absolute", overflow: "hidden" }');
-    expect(tile).toContain("style={[styles.bandCopy, band.copy, { transform: band.transform }]}");
-    expect(tile).toContain('contentFit="fill"');
-  });
-
-  it("couleur des bords connue : fond uni, aucune bande ; taille inconnue : aucune bande", () => {
-    expect(tile).toContain('const bands = background || !shownUri ? [] : edgeBands(naturalSize, frame, variant, Platform.OS === "web" ? "web" : "native");');
-    // La copie de dessous (site seulement) est dessinée avant, donc sous la copie visible.
-    expect(tile.indexOf("style={[styles.bandCopy, band.fill, { transform: band.transform }]}")).toBeGreaterThan(-1);
-    expect(tile.indexOf("style={[styles.bandCopy, band.fill, { transform: band.transform }]}")).toBeLessThan(tile.indexOf("style={[styles.bandCopy, band.copy, { transform: band.transform }]}"));
+  it("refusé : une copie étirée ou floue de la photo autour d'elle ; permis : la photo seule, et un fond uni", () => {
+    expect(rules).not.toMatch(/export function edgeBands|EDGE_STRIP|EDGE_BLUR|EDGE_INSET/);
+    expect(tile).not.toMatch(/edgeBands|bands\.map|blurRadius|contentFit="fill"|scaleX|scaleY/);
+    expect(tile).not.toContain('from "expo-image"');
+    expect(tile.match(/<SpotImage/g)).toHaveLength(1);
     expect(tile).toContain("{ backgroundColor: background }");
-  });
-
-  it("les bandes copient l'image réellement affichée (vignette, puis originale), jamais lues par VoiceOver", () => {
-    expect(tile).toContain("source={{ uri: shownUri! }}");
-    expect(read("src/components/spot-image.tsx")).toContain("useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);");
-    expect(tile).toMatch(/key=\{band\.side\}\s+pointerEvents="none"\s+accessible=\{false\}\s+importantForAccessibility="no-hide-descendants"/);
   });
 });
 

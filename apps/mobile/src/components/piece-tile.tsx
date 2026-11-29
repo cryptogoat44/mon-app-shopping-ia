@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Platform, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
-import { Image } from "expo-image";
+import { PixelRatio, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
-import { edgeBackground, edgeBands, edgeColorApplies, fillsTile, honestSize, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
+import { edgeBackground, gridFraming, heroFraming, honestSize, photoBox, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { color, getActiveScheme, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -12,23 +11,25 @@ export type { PieceTileVariant } from "@/lib/piece-image";
 // La tuile de pièce de toute l'app, direction « Écrin » (retours du build 3,
 // 26 novembre 2026 : « des arrondis très légers mais qui font la
 // différence », « partout où on affiche les pièces »). Une seule forme :
-// 4:5, coins doux en courbe continue, plus aucune bande. Une photo presque
-// 4:5 remplit simplement la tuile (lib/piece-image.ts, fillsTile) ; sinon,
-// la photo entière et, autour, les « bords prolongés » (lot « finitions de
-// l'œil ») : chaque bande libre prolonge le bord même de la photo (l'image
-// affichée, déjà en cache), étiré à partir du bord et légèrement flouté
-// (lib/piece-image.ts, edgeBands) — plus de copie floue agrandie, ni sa
-// couture ni son halo. Taille encore inconnue, ou image en erreur : la plinthe. Grande image (« hero ») : une petite image n'est jamais
-// étirée au-delà d'un point par pixel ; grille (« grid ») : la pièce remplit
-// toujours sa tuile. Thème clair seulement : un filet très fin, pour qu'une
-// photo sur fond blanc ne se fonde pas dans la page. `edgeColor` (lot
-// « couleur des bords ») : la couleur unie « #RRGGBB » des bords de la
-// photo, mesurée par le serveur (interrupteur EDGE_COLOR_ENABLED) et reçue
-// avec la pièce, à la place des bords prolongés quand la photo touche le
-// cadre (lib/piece-image.ts, edgeColorApplies).
-//
-// Plan B si les bandes sont trop lentes dans une longue grille (essai sur
-// l'iPhone) : ne pas les dessiner en grille (la plinthe reste) — une ligne.
+// 4:5, coins doux en courbe continue, plus aucune bande.
+// Retours du build 4 (lot « photos sans bandes ») : plus rien n'est étiré
+// autour d'une photo (les « bords prolongés » sont retirés). Le cadrage vient
+// des règles pures de lib/piece-image.ts :
+// - grille (« grid ») : la photo remplit toujours sa case, recadrée au
+//   centre, dès le premier affichage (gridFraming) ;
+// - grande image (« hero ») : remplie dans les tolérances ; sinon entière sur
+//   la couleur unie de ses bords (`edgeColor`, mesurée par le serveur,
+//   interrupteur EDGE_COLOR_ENABLED) ; sinon selon HERO_UNFILLED_PHOTO
+//   (recadrée, ou entière sur le fond neutre de la tuile, coins arrondis)
+//   (heroFraming). La couleur prise en compte est celle connue au PREMIER
+//   affichage de l'image : une couleur arrivée plus tard par la relecture ne
+//   fait pas sauter l'image tant que la tuile reste à l'écran.
+// Sous une photo, aucun fond d'une autre couleur (plus la plinthe sombre :
+// fine ligne de la capture 14), et la photo entière est posée au pixel près
+// (photoBox). Une petite image n'est jamais agrandie au-delà d'un point par
+// pixel. Thème clair seulement : un filet très fin, pour qu'une photo sur
+// fond blanc ne se fonde pas dans la page. Aucun geste propre : la tuile peut
+// être posée telle quelle dans une galerie horizontale.
 export function PieceTile({
   hdUri,
   fallbackUri,
@@ -70,14 +71,17 @@ export function PieceTile({
   aspectRatio?: number;
 }) {
   const [frame, setFrame] = useState({ width: 0, height: 0 });
-  // `shown` : l'adresse de l'image réellement affichée (vignette, puis originale), copiée dans les bandes.
-  const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize; shown: string } | null>(null);
+  // Taille naturelle de l'image réellement affichée (grande image seulement : la grille ne dépend que de sa forme).
+  const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
   // Une autre pièce (liste qui réutilise ses éléments) repart de zéro. Clé
   // sur la vignette seule : quand la grande image arrive (relecture), la
   // taille mesurée reste jusqu'à ce que l'original soit vraiment chargé.
   const imageKey = fallbackUri;
   const naturalSize = natural?.uri === imageKey ? natural.size : null;
-  const shownUri = natural?.uri === imageKey ? natural.shown : null;
+  // Couleur des bords connue au premier affichage de cette image, gardée ensuite (aucun saut quand elle arrive après).
+  const [firstColor, setFirstColor] = useState<{ key: string; color: string | null } | null>(null);
+  if (variant === "hero" && naturalSize && firstColor?.key !== imageKey) setFirstColor({ key: imageKey, color: edgeBackground(edgeColor) });
+  const keptColor = firstColor?.key === imageKey ? firstColor.color : null;
 
   const handleLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -90,27 +94,16 @@ export function PieceTile({
     setFrame((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
   };
 
-  // Fond uni seulement si la photo touche le cadre sur l'axe que le serveur n'a pas mesuré (lib/piece-image.ts).
-  const background = edgeColorApplies(naturalSize, frame, variant) ? edgeBackground(edgeColor) : null;
-  // Sans couleur donnée : les bords prolongés, une bande par côté libre (aucune tant que la taille n'est pas connue).
-  // Site : le flou CSS rend transparents les bords de la copie (bande prise plus loin du bord, copie de dessous aux bouts).
-  const bands = background || !shownUri ? [] : edgeBands(naturalSize, frame, variant, Platform.OS === "web" ? "web" : "native");
-  // Taille inconnue : contenue sur toute la tuile ; sinon remplie, ou une
-  // boîte centrée à la taille honnête. Taille connue : un fond opaque juste
-  // sous la photo, pour qu'un détourage transparent ne laisse pas voir les
-  // bandes (elles passent d'un point sous la photo, sans fil à la jointure).
+  // Grande image dont la taille n'est pas encore connue : contenue sur toute la tuile (null).
+  const framing = variant === "grid" ? gridFraming() : heroFraming(naturalSize, frame, keptColor);
+  const background = framing?.kind === "whole-on-color" ? framing.color : null;
+  // Aucun fond sous la photo (transparent) : seul le fond de la tuile, ou sa couleur unie, peut se voir au bord.
   let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: StyleSheet.absoluteFill, fit: "contain" };
-  if (naturalSize && frame.width > 0 && frame.height > 0) {
-    // Remplir ou non dépend du ratio seul (grille : une photo carrée remplit, une photo en pied reste
-    // entière) ; la couleur de fond, même arrivée plus tard, ne peint que le fond d'une photo qui ne remplit pas.
-    if (fillsTile(naturalSize, frame, variant)) foreground = { style: [StyleSheet.absoluteFill, { backgroundColor: color.plinthe }], fit: "cover" };
-    else {
-      const shown = honestSize(naturalSize, frame, variant);
-      foreground = {
-        style: { position: "absolute", width: shown.width, height: shown.height, left: (frame.width - shown.width) / 2, top: (frame.height - shown.height) / 2, backgroundColor: color.plinthe },
-        fit: "contain",
-      };
-    }
+  if (framing?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };
+  else if (framing && naturalSize) {
+    // Photo entière : sa boîte a sa forme (au pixel près) ; « cover » y rogne au plus un pixel, sans jamais laisser de liseré.
+    const box = photoBox(honestSize(naturalSize, frame, "hero"), frame, PixelRatio.get());
+    foreground = { style: [styles.whole, box, framing.kind === "whole-on-tile" ? styles.wholeOnTile : null], fit: "cover" };
   }
 
   const image = (
@@ -124,7 +117,7 @@ export function PieceTile({
       // Agrandissable : le libellé est porté par le bouton qui l'entoure (lu une seule fois).
       accessibilityLabel={enlargeable ? undefined : accessibilityLabel}
       recyclingKey={recyclingKey}
-      onImageSize={(measured, shown) => setNatural({ uri: imageKey, size: measured, shown })}
+      onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}
     />
   );
 
@@ -135,63 +128,7 @@ export function PieceTile({
     >
       {background ? (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]} accessible={false} importantForAccessibility="no-hide-descendants" />
-      ) : (
-        bands.map((band) => (
-          <View
-            key={band.side}
-            pointerEvents="none"
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-            style={[styles.band, band.box]}
-          >
-            {band.fill ? (
-              <Image
-                source={{ uri: shownUri! }}
-                contentFit="fill"
-                blurRadius={band.blur}
-                cachePolicy="memory-disk"
-                recyclingKey={recyclingKey}
-                accessible={false}
-                style={[styles.bandCopy, band.fill, { transform: band.transform }]}
-              />
-            ) : null}
-            {/* Petite image (quatre bandes) : chaque coin reprend la bande de côté voisine, étirée en plus le long de y. */}
-            {band.corners?.map((corner, index) => (
-              <View key={index} style={[styles.band, corner.box, { transform: band.transform }]}>
-                {corner.side.fill ? (
-                  <Image
-                    source={{ uri: shownUri! }}
-                    contentFit="fill"
-                    blurRadius={band.blur}
-                    cachePolicy="memory-disk"
-                    recyclingKey={recyclingKey}
-                    accessible={false}
-                    style={[styles.bandCopy, corner.side.fill, { transform: corner.side.transform }]}
-                  />
-                ) : null}
-                <Image
-                  source={{ uri: shownUri! }}
-                  contentFit="fill"
-                  blurRadius={band.blur}
-                  cachePolicy="memory-disk"
-                  recyclingKey={recyclingKey}
-                  accessible={false}
-                  style={[styles.bandCopy, corner.side.copy, { transform: corner.side.transform }]}
-                />
-              </View>
-            ))}
-            <Image
-              source={{ uri: shownUri! }}
-              contentFit="fill"
-              blurRadius={band.blur}
-              cachePolicy="memory-disk"
-              recyclingKey={recyclingKey}
-              accessible={false}
-              style={[styles.bandCopy, band.copy, { transform: band.transform }]}
-            />
-          </View>
-        ))
-      )}
+      ) : null}
       {image}
     </View>
   );
@@ -221,7 +158,7 @@ const tile = (rounded: number): ViewStyle => ({
   overflow: "hidden",
   borderRadius: rounded,
   borderCurve: "continuous",
-  // Pendant le chargement, et si les bords prolongés échouent : la plinthe.
+  // Pendant le chargement, image en erreur, et marge de la photo entière (« whole ») : la plinthe, fond neutre.
   backgroundColor: color.plinthe,
   padding: 0,
   // Thème clair seulement : un filet très fin (aucun en sombre).
@@ -234,7 +171,8 @@ const styles = themedStyles(() => ({
   grid: tile(radius.pieceGrid),
   // Enveloppe de zoom (agrandissable) : aussi large que la tuile le serait seule.
   zoomFrame: { width: "100%" },
-  // Une bande des bords prolongés : coupe ce qui dépasse de la copie étirée.
-  band: { position: "absolute", overflow: "hidden" },
-  bandCopy: { position: "absolute" },
+  // Photo entière, centrée (position au pixel : photoBox).
+  whole: { position: "absolute" },
+  // Entière sur le fond neutre de la tuile : coins arrondis au rayon de la grande tuile.
+  wholeOnTile: { borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
 }));
