@@ -55,6 +55,8 @@ export function PostCarousel({ photos, label, recyclingKey, onPress }: { photos:
           ref={listRef}
           data={photos}
           horizontal
+          // Retours du build 4 : le toucher de l'heure remonte le fil, jamais ce carrousel (une seule liste candidate par écran sur iPhone).
+          scrollsToTop={false}
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           keyExtractor={(photo, position) => `${position}-${photo.url}`}

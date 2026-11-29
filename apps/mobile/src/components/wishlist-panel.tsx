@@ -34,6 +34,7 @@ import { WishAlertBell, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { WishAlertNewsBanner } from "@/components/wish-alert-news-banner";
 import { bannerItems, trackNewsOpened, trackNewsShown, unseenItems } from "@/lib/wish-alert-news";
 import type { WishAlertNewsState } from "@/lib/use-wish-alert-news";
+import { useScrollTargetRef, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { themedStyles } from "@/theme/themed-styles";
 
 function displayPrice(item: Piece): string | null {
@@ -73,8 +74,21 @@ function chunk<T>(items: T[], size: number): T[][] {
 // onglets), posé tout en haut de la liste : il défile lui aussi.
 // Retours du build 3 (point 5) : `bottomSpace`, la place laissée en bas sous la barre
 // flottante (donnée par le Profil, lib/use-tab-bar-space.ts) ; sans elle, l'écart d'avant.
-export function WishlistPanel({ news, header, bottomSpace }: { news: WishAlertNewsState; header?: ReactNode; bottomSpace?: number }) {
+// Retours du build 4 (point 2) : `scrollRef` reçoit la liste affichée (« Mes envies » ou
+// « Reçues ») pour que toucher l'onglet Profil déjà ouvert la remonte.
+export function WishlistPanel({
+  news,
+  header,
+  bottomSpace,
+  scrollRef,
+}: {
+  news: WishAlertNewsState;
+  header?: ReactNode;
+  bottomSpace?: number;
+  scrollRef?: { current: ScrollTopTarget | null };
+}) {
   const [view, setView] = useState<"mine" | "received">("mine");
+  const attachScroll = useScrollTargetRef(scrollRef);
   const switcher = (
     <SegmentedChoice
       label={t.wishlist.tabsLabel}
@@ -87,9 +101,10 @@ export function WishlistPanel({ news, header, bottomSpace }: { news: WishAlertNe
     />
   );
   return view === "mine" ? (
-    <MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} />
+    <MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} />
   ) : (
     <ScrollView
+      ref={attachScroll}
       contentContainerStyle={bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null}
       scrollIndicatorInsets={bottomSpace !== undefined ? { bottom: bottomSpace } : undefined}
     >
@@ -100,7 +115,19 @@ export function WishlistPanel({ news, header, bottomSpace }: { news: WishAlertNe
   );
 }
 
-function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: WishAlertNewsState; switcher: ReactNode; profileHeader?: ReactNode; bottomSpace?: number }) {
+function MyWishlist({
+  news,
+  switcher,
+  profileHeader,
+  bottomSpace,
+  attachScroll,
+}: {
+  news: WishAlertNewsState;
+  switcher: ReactNode;
+  profileHeader?: ReactNode;
+  bottomSpace?: number;
+  attachScroll?: (node: ScrollTopTarget | null) => void;
+}) {
   const router = useRouter();
   const { showToast } = useToast();
   // Envies lues pour la puce choisie, dans l'ordre récent, et le curseur de
@@ -324,6 +351,8 @@ function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: Wish
         <View style={styles.chipsWrap}>
           <ScrollView
             horizontal
+            // Retours du build 4 : le toucher de l'heure remonte les Envies, jamais les puces.
+            scrollsToTop={false}
             showsHorizontalScrollIndicator={false}
             style={styles.chipsScroll}
             contentContainerStyle={styles.chips}
@@ -444,6 +473,7 @@ function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: Wish
       ) : null}
       {/* Une seule liste, chargement compris : le haut (puces, recherche) n'est jamais recréé quand une puce est choisie. */}
       <FlatList
+          ref={attachScroll}
           data={loading ? [] : chunk(view.visible, 3)}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[styles.gridContent, isEmpty || error ? styles.emptyContent : null, bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}
