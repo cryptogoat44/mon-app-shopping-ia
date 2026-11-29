@@ -12,3 +12,17 @@ export const PLAYER_CONSENT_GATE = true;
 // dessous). false : l'écran d'accord d'avant (stage « consent »), inchangé,
 // si l'avocat le demande à la relecture juridique.
 export const PLAYER_CONSENT_BY_PLAY_BUTTON = true;
+
+// Retours du build 4 (fondateur, 29 novembre 2026 : « une seule voie »,
+// entourer). Sur « Entourez la pièce », on entoure puis « Chercher cette
+// pièce » : plus de champ « Quelle pièce ? (facultatif) » ni sa note, et
+// aucun mot n'est envoyé. true : l'écran du build 4, à l'identique (le code
+// du champ et la note relue par l'avocat sont gardés tels quels).
+export const SPOT_WORDS_FIELD = false;
+// Même lot : l'image à ne pas garder (instantané du lecteur, capture de la
+// recherche d'image d'iOS) reste sur le téléphone jusqu'à la fermeture des
+// résultats, pour « Entourer une autre pièce » sur la même image ; elle est
+// effacée à « Fermer », à tout nouveau brouillon, quand « Entourez la pièce »
+// est quitté, et au lancement suivant de l'app. false : le comportement du
+// build 4, à l'identique (effacée dès que la recherche est partie).
+export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = true;

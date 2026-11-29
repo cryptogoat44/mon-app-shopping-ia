@@ -86,3 +86,25 @@ export function croppedView(image: Size, crop: CropRect, frameWidth: number, max
     },
   };
 }
+
+// Retours du build 4 (29 novembre 2026) : deux pièces dans la zone entourée.
+// Avant la recherche, un conseil discret, jamais un blocage, quand la zone
+// tracée est manifestement large. Règle purement géométrique : aucune IA,
+// aucun appel.
+
+/** Part de la surface de l'image au-delà de laquelle la zone est « large ». */
+export const WIDE_ZONE_AREA = 0.55;
+/** Silhouette entière : au moins cette part de la hauteur de l'image… */
+export const WIDE_ZONE_HEIGHT = 0.65;
+/** … avec au moins cette part de sa largeur. */
+export const WIDE_ZONE_MIN_WIDTH = 0.3;
+
+/** La zone tracée couvre au moins 55 % de l'image, ou au moins 65 % de sa
+ * hauteur sur au moins 30 % de sa largeur (une personne entière). Jamais
+ * avant qu'une zone soit tracée, ni pour « Utiliser toute l'image » (zone
+ * sans tracé : un choix volontaire, la photo d'une pièce seule). */
+export function zoneLooksWide(zone: { crop: CropRect; trace: readonly unknown[] | null } | null): boolean {
+  if (!zone || zone.trace === null) return false;
+  const { width, height } = zone.crop;
+  return width * height >= WIDE_ZONE_AREA || (height >= WIDE_ZONE_HEIGHT && width >= WIDE_ZONE_MIN_WIDTH);
+}
