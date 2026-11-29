@@ -30,6 +30,12 @@
 //   boutique (nom d'hôte), 16 s au total par section (ce qui n'a pas commencé
 //   est abandonné), 30 lectures par minute pour tout le serveur (au-delà, le
 //   reste est abandonné).
+// - MERCHANT_GALLERY_ENABLED (retours du build 4) : la GALERIE d'une pièce,
+//   lue à la demande par lib/merchantGallery.ts. Ici seulement l'extraction
+//   de toutes les photos d'une page (extractMerchantImageUrls, à côté de
+//   extractMerchantImageUrl qui ne change pas) et sa mémoire de 24 h, que la
+//   lecture déjà faite par les deux interrupteurs ci-dessus remplit aussi au
+//   passage, sans rien lire de plus (seulement si la galerie est allumée).
 //
 // Vie privée : la boutique ne reçoit RIEN du membre — ni identité, ni adresse
 // IP (c'est notre serveur qui appelle), ni cookie, ni « referer » : seulement
@@ -51,6 +57,7 @@
 // erreur est avalée (journal : compteurs seulement, jamais d'adresse ni
 // d'identifiant). Une tentative par résultat et par jour au plus (mémoire du
 // processus, commune aux deux, effacée au redémarrage).
+import { isIP } from "node:net";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { env } from "../env.js";
@@ -219,6 +226,179 @@ export function extractMerchantImageUrl(html: string, pageUrl: string): string |
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Galerie de photos d'une pièce (retours du build 4, MERCHANT_GALLERY_ENABLED,
+// lib/merchantGallery.ts) : la même page, mais TOUTES les adresses d'images
+// du produit. extractMerchantImageUrl ci-dessus ne change pas.
+
+/** Adresses d'images gardées au plus par page lue (avant le garde-fou d'hôte
+ * et la limite de 6 photos de la réponse, appliqués par lib/merchantGallery.ts). */
+export const MERCHANT_GALLERY_CANDIDATES_MAX = 12;
+
+/** Toutes les valeurs des balises <meta> dont property ou name vaut l'un des
+ * noms, dans l'ordre de la page (mêmes gardes que metaContent). */
+function allMetaContents(html: string, names: readonly string[]): string[] {
+  const values: string[] = [];
+  for (const tag of html.match(/<meta\b[^<>]*>/gi) ?? []) {
+    if (tag.length > MAX_META_TAG_LENGTH) continue;
+    const attributes = attributesOf(tag);
+    const key = (attributes.get("property") ?? attributes.get("name") ?? "").toLowerCase();
+    const content = attributes.get("content");
+    if (names.includes(key) && content) values.push(content);
+  }
+  return values;
+}
+
+/** Toutes les images d'une valeur « image » de JSON-LD (texte, objet, tableau). */
+function allImages(value: unknown, into: string[], depth = 0): void {
+  if (depth > 3 || into.length >= 50) return;
+  if (typeof value === "string") {
+    if (value.trim()) into.push(value.trim());
+  } else if (Array.isArray(value)) {
+    for (const entry of value.slice(0, 50)) allImages(entry, into, depth + 1);
+  } else if (value && typeof value === "object") {
+    const url = (value as Record<string, unknown>).url ?? (value as Record<string, unknown>).contentUrl;
+    if (typeof url === "string" && url.trim()) into.push(url.trim());
+  }
+}
+
+/** Toute la liste « image » du premier « Product » décrit en JSON-LD qui en a
+ * une (même lecture linéaire et mêmes gardes que jsonLdProductImage). */
+function jsonLdProductImages(html: string): string[] {
+  const close = /<\/script\s*>/gi;
+  let resumeAt = 0;
+  for (const match of html.matchAll(/<script\b[^<>]*type\s*=\s*["']?application\/ld\+json["']?[^<>]*>/gi)) {
+    if (match.index < resumeAt) continue;
+    const start = match.index + match[0].length;
+    close.lastIndex = start;
+    const closing = close.exec(html);
+    if (!closing) break;
+    const end = closing.index;
+    resumeAt = close.lastIndex;
+    let data: unknown;
+    try {
+      data = JSON.parse(html.slice(start, end));
+    } catch {
+      continue;
+    }
+    const queue: unknown[] = [data];
+    for (let seen = 0; queue.length > 0 && seen < 200; seen++) {
+      const node = queue.shift();
+      if (Array.isArray(node)) queue.push(...node);
+      else if (node && typeof node === "object") {
+        const record = node as Record<string, unknown>;
+        if (isProduct(record)) {
+          const images: string[] = [];
+          allImages(record.image, images);
+          if (images.length > 0) return images;
+        }
+        if (record["@graph"]) queue.push(record["@graph"]);
+      }
+    }
+  }
+  return [];
+}
+
+/** Toutes les adresses d'images d'un produit annoncées par une page HTML :
+ * chaque og:image (dans l'ordre de la page), puis toute la liste « image » du
+ * premier « Product » en JSON-LD ; rendues absolues, sans doublon, au plus
+ * `max`. Mêmes gardes que extractMerchantImageUrl : https seulement,
+ * checkImageUrl (jamais http, data:, ni localhost…), 2 048 caractères au
+ * plus ; en plus, jamais une adresse IP écrite en chiffres (le téléphone ne
+ * doit jamais être envoyé vers une machine désignée par son adresse). */
+export function extractMerchantImageUrls(html: string, pageUrl: string, max = MERCHANT_GALLERY_CANDIDATES_MAX): string[] {
+  const candidates = [...allMetaContents(html, ["og:image:secure_url", "og:image", "og:image:url"]), ...jsonLdProductImages(html)];
+  const found: string[] = [];
+  for (const candidate of candidates) {
+    if (found.length >= max) break;
+    if (!candidate || candidate.length > MAX_URL_LENGTH) continue;
+    try {
+      const url = checkImageUrl(new URL(candidate, pageUrl).toString());
+      if (isIP(url.hostname.replace(/^\[|\]$/g, ""))) continue;
+      url.hash = "";
+      const address = url.toString();
+      if (address.length <= MAX_URL_LENGTH && !found.includes(address)) found.push(address);
+    } catch {
+      // Candidat suivant.
+    }
+  }
+  return found;
+}
+
+/** La galerie lue sur une page : ses adresses d'images (avant le garde-fou
+ * d'hôte), et les noms d'hôte de la page (demandée, puis finale après les
+ * redirections). */
+export interface GalleryPage {
+  photos: string[];
+  pageHosts: string[];
+}
+
+/** Mémoire de la galerie, 24 h par page (lib/merchantGallery.ts). */
+export const GALLERY_MEMORY_MS = 24 * 60 * 60 * 1000;
+/** Pages gardées au plus. */
+export const GALLERY_MEMORY_MAX_ENTRIES = 2_000;
+/** Caractères gardés au plus pour toutes les pages (adresses seulement :
+ * 2 millions de caractères, soit quelques Mo au plus). */
+export const GALLERY_MEMORY_MAX_CHARS = 2_000_000;
+
+const galleryMemory = new Map<string, { at: number; page: GalleryPage; size: number }>();
+let galleryMemoryChars = 0;
+
+/** L'interrupteur de la galerie : seule la valeur exacte "true" l'allume (src/env.ts). */
+export function merchantGalleryEnabled(): boolean {
+  return env.MERCHANT_GALLERY_ENABLED;
+}
+
+function forgetGalleryEntry(key: string): void {
+  const entry = galleryMemory.get(key);
+  if (!entry) return;
+  galleryMemoryChars -= entry.size;
+  galleryMemory.delete(key);
+}
+
+/** La galerie gardée pour cette page (demandée), si elle a moins de 24 h. */
+export function rememberedGallery(pageUrl: string, now = Date.now()): GalleryPage | null {
+  const entry = galleryMemory.get(pageUrl);
+  if (!entry) return null;
+  if (now - entry.at < GALLERY_MEMORY_MS) return entry.page;
+  forgetGalleryEntry(pageUrl);
+  return null;
+}
+
+/** Garde la galerie d'une page (une liste vide aussi : la page n'est pas
+ * relue avant 24 h). Bornée en nombre de pages ET en taille : les plus
+ * anciennes sont oubliées d'abord. Rien du membre, aucun identifiant. */
+export function rememberGallery(pageUrl: string, page: GalleryPage, now = Date.now()): void {
+  forgetGalleryEntry(pageUrl);
+  const size = pageUrl.length + page.photos.reduce((sum, photo) => sum + photo.length, 0) + page.pageHosts.reduce((sum, host) => sum + host.length, 0);
+  if (size > GALLERY_MEMORY_MAX_CHARS) return;
+  galleryMemory.set(pageUrl, { at: now, page, size });
+  galleryMemoryChars += size;
+  while (galleryMemory.size > GALLERY_MEMORY_MAX_ENTRIES || galleryMemoryChars > GALLERY_MEMORY_MAX_CHARS) {
+    const oldest = galleryMemory.keys().next().value;
+    if (oldest === undefined) break;
+    forgetGalleryEntry(oldest);
+  }
+}
+
+/** Pour les tests : taille de la mémoire de la galerie. */
+export function galleryMemoryStats(): { entries: number; chars: number } {
+  return { entries: galleryMemory.size, chars: galleryMemoryChars };
+}
+
+/** La galerie d'une page déjà lue (`page`, rendue par fetchMerchantPage). */
+export function galleryOfPage(pageUrl: string, page: { html: string; url: string }): GalleryPage {
+  const hosts = new Set<string>();
+  for (const address of [pageUrl, page.url]) {
+    try {
+      hosts.add(new URL(address).hostname.toLowerCase());
+    } catch {
+      // Adresse illisible : ignorée.
+    }
+  }
+  return { photos: extractMerchantImageUrls(page.html, page.url), pageHosts: [...hosts] };
+}
+
 /** Les premiers octets (512 Ko au plus) de la page publique d'une boutique,
  * avec les garde-fous de lib/publicImage.ts ; refus si ce n'est pas du HTML. */
 export async function fetchMerchantPage(pageUrl: string, resolver?: Resolver): Promise<{ html: string; url: string }> {
@@ -276,6 +456,9 @@ export function isMerchantPage(url: string | null): url is string {
 /** Lit la page, trouve la grande image et la vérifie : son adresse, ou null. */
 export async function findMerchantImage(pageUrl: string, resolver?: Resolver): Promise<string | null> {
   const page = await fetchMerchantPage(pageUrl, resolver);
+  // Galerie (retours du build 4) : la page déjà lue remplit aussi sa mémoire,
+  // sans rien lire de plus ; seulement interrupteur allumé.
+  if (merchantGalleryEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page));
   const imageUrl = extractMerchantImageUrl(page.html, page.url);
   if (!imageUrl) return null;
   const data = await downloadPublicImage(imageUrl, resolver);
@@ -341,6 +524,8 @@ export function resetMerchantImageMemory(): void {
   resultActive = 0;
   resultWindowStart = 0;
   resultWindowCount = 0;
+  galleryMemory.clear();
+  galleryMemoryChars = 0;
 }
 
 function minuteFull(now: number): boolean {
