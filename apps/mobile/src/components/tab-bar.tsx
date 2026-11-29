@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderHandlers, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { BottomTabBarProps } from "expo-router/tabs";
 import { color, getActiveScheme, radius } from "@/theme/tokens";
@@ -44,8 +44,6 @@ type Measure = { x: number; y: number; width: number };
 
 export function TabBar({ state, descriptors, navigation, insets, tapOnlyRoutes }: BottomTabBarProps & { tapOnlyRoutes: readonly string[] }) {
   const reduceMotion = useReduceMotion();
-  const reduceTransparency = useReduceTransparency();
-  const window = useWindowDimensions();
   const routes = state.routes;
   const count = routes.length;
   // Les places qui ne s'ouvrent qu'au toucher, jamais au glissé (le « + » de la publication).
@@ -168,8 +166,63 @@ export function TabBar({ state, descriptors, navigation, insets, tapOnlyRoutes }
   }, [state.index, rowWidth, count, pillX, pillOpacity]);
 
   const pillWidth = rowWidth / Math.max(1, count);
-  const frame = barFrame(window.width, Math.max(insets.left, insets.right));
 
+  return (
+    <FloatingBarShell insets={insets} rowRef={rowRef} onRowLayout={onRowLayout} rowHandlers={responder.panHandlers}>
+      {rowWidth > 0 ? <TabBarPill width={pillWidth} opacity={pillOpacity} translateX={pillX} /> : null}
+      {routes.map((route, index) => {
+        const options = descriptors[route.key]?.options ?? {};
+        const focused = index === state.index;
+        const tint = String(focused ? (options.tabBarActiveTintColor ?? color.encre) : (options.tabBarInactiveTintColor ?? color.acier));
+        // Plus de libellé affiché (icônes seules) : le nom de l'onglet sert à VoiceOver
+        // (tabBarAccessibilityLabel) et à la loupe d'iOS du grand texte (appui long).
+        const title = typeof options.tabBarLabel === "string" ? options.tabBarLabel : (options.title ?? route.name);
+        return (
+          <TabBarButton
+            key={route.key}
+            focused={focused}
+            onPress={() => {
+              if (Date.now() < slidUntil.current) return;
+              openTab(index);
+            }}
+            onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
+            accessibilityLabel={options.tabBarAccessibilityLabel}
+            title={title}
+            testID={options.tabBarButtonTestID}
+            icon={options.tabBarIcon?.({ focused, color: tint, size: ICON_SIZE })}
+            badge={options.tabBarBadge !== undefined}
+            badgeStyle={options.tabBarBadgeStyle as StyleProp<ViewStyle>}
+          />
+        );
+      })}
+    </FloatingBarShell>
+  );
+}
+
+// ---- La partie purement visuelle de la barre ----
+// Retours du build 4 (lot « résultats », barre du bas) : la même pilule est dessinée sur l'écran des résultats
+// (components/result-tab-bar.tsx), qui n'est pas un onglet. Ces trois morceaux sont ceux de la barre des onglets,
+// sortis tels quels : la pilule flottante et sa rangée, la pastille de l'onglet ouvert, un bouton d'onglet.
+
+/** La pilule flottante (forme, fond, filet, place) et sa rangée de boutons. `rowHandlers` : le glissé entre onglets
+ * de la barre des onglets ; l'écran des résultats n'en donne pas (des touchers seulement). */
+export function FloatingBarShell({
+  insets,
+  rowRef,
+  onRowLayout,
+  rowHandlers,
+  children,
+}: {
+  /** Zones sûres de l'écran (bas ; côtés, iPhone couché). */
+  insets: { bottom: number; left: number; right: number };
+  rowRef?: RefObject<View | null>;
+  onRowLayout?: (event: LayoutChangeEvent) => void;
+  rowHandlers?: GestureResponderHandlers;
+  children: ReactNode;
+}) {
+  const reduceTransparency = useReduceTransparency();
+  const window = useWindowDimensions();
+  const frame = barFrame(window.width, Math.max(insets.left, insets.right));
   return (
     <View
       style={[
@@ -183,49 +236,67 @@ export function TabBar({ state, descriptors, navigation, insets, tapOnlyRoutes }
         },
       ]}
     >
-      <View ref={rowRef} style={styles.row} onLayout={onRowLayout} accessibilityRole="tablist" {...responder.panHandlers}>
-        {rowWidth > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.pillTrack, { width: pillWidth, opacity: pillOpacity, transform: [{ translateX: pillX }] }]}
-          >
-            <View style={styles.pill} />
-          </Animated.View>
-        ) : null}
-        {routes.map((route, index) => {
-          const options = descriptors[route.key]?.options ?? {};
-          const focused = index === state.index;
-          const tint = String(focused ? (options.tabBarActiveTintColor ?? color.encre) : (options.tabBarInactiveTintColor ?? color.acier));
-          // Plus de libellé affiché (icônes seules) : le nom de l'onglet sert à VoiceOver
-          // (tabBarAccessibilityLabel) et à la loupe d'iOS du grand texte (appui long).
-          const title = typeof options.tabBarLabel === "string" ? options.tabBarLabel : (options.title ?? route.name);
-          return (
-            <Pressable
-              key={route.key}
-              style={styles.item}
-              onPress={() => {
-                if (Date.now() < slidUntil.current) return;
-                openTab(index);
-              }}
-              onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
-              accessibilityRole={Platform.OS === "ios" ? "button" : "tab"}
-              accessibilityState={{ selected: focused }}
-              aria-selected={focused}
-              accessibilityLabel={options.tabBarAccessibilityLabel}
-              accessibilityLargeContentTitle={title}
-              accessibilityShowsLargeContentViewer
-              testID={options.tabBarButtonTestID}
-            >
-              <View style={styles.icon}>
-                {options.tabBarIcon?.({ focused, color: tint, size: ICON_SIZE })}
-                {/* Pastille ronde, sans chiffre (Spotter qui attend un partage, Activité). */}
-                {options.tabBarBadge !== undefined ? <View style={[styles.badge, options.tabBarBadgeStyle as StyleProp<ViewStyle>]} /> : null}
-              </View>
-            </Pressable>
-          );
-        })}
+      <View ref={rowRef} style={styles.row} onLayout={onRowLayout} accessibilityRole="tablist" {...rowHandlers}>
+        {children}
       </View>
     </View>
+  );
+}
+
+/** La pastille discrète derrière l'onglet ouvert (largeur d'une place, déplacée par `translateX`). */
+export function TabBarPill({ width, opacity, translateX }: { width: number; opacity: Animated.Value | number; translateX: Animated.Value | number }) {
+  return (
+    <Animated.View pointerEvents="none" style={[styles.pillTrack, { width, opacity, transform: [{ translateX }] }]}>
+      <View style={styles.pill} />
+    </Animated.View>
+  );
+}
+
+/** Un bouton d'onglet : icône seule (et sa pastille ronde), rôle « bouton » sur iPhone et « onglet » ailleurs,
+ * état choisi, libellé VoiceOver, nom pour la loupe d'iOS du grand texte. `badge` : la pastille est due. */
+export function TabBarButton({
+  focused,
+  onPress,
+  onLongPress,
+  accessibilityLabel,
+  accessibilityHint,
+  title,
+  testID,
+  icon,
+  badge,
+  badgeStyle,
+}: {
+  focused: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  title: string;
+  testID?: string;
+  icon: ReactNode;
+  badge: boolean;
+  badgeStyle?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Pressable
+      style={styles.item}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      accessibilityRole={Platform.OS === "ios" ? "button" : "tab"}
+      accessibilityState={{ selected: focused }}
+      aria-selected={focused}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityLargeContentTitle={title}
+      accessibilityShowsLargeContentViewer
+      testID={testID}
+    >
+      <View style={styles.icon}>
+        {icon}
+        {/* Pastille ronde, sans chiffre (Spotter qui attend un partage, Activité). */}
+        {badge ? <View style={[styles.badge, badgeStyle]} /> : null}
+      </View>
+    </Pressable>
   );
 }
 
