@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { PixelRatio, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
-import { gridFraming, heroFirstSight, heroFraming, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
+import { gridFraming, heroFirstSight, heroFraming, heroPhotoBox, heroSizeDecides, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { color, getActiveScheme, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -31,7 +31,10 @@ export type { PieceTileVariant } from "@/lib/piece-image";
 //   n'est pas montrée : le fond de la tuile reste, comme pendant le
 //   chargement, et la première image vue a déjà son cadrage définitif
 //   (jamais « contenue » puis « recadrée »). Filet de secours au bout de
-//   4 s : la photo paraît contenue, et le reste pour cette image.
+//   4 s : la photo paraît contenue (rien n'est encore peint si le chargement
+//   est lent : la taille qui arrive avec la première image décide encore ;
+//   seule l'originale d'un chargement en deux temps ne recadre plus, la
+//   vignette a pu paraître sans taille : heroSizeDecides).
 // Sous une photo, aucun fond d'une autre couleur (plus la plinthe sombre :
 // fine ligne de la capture 14), et la photo entière est posée au pixel près
 // (heroPhotoBox). Une image seule n'est jamais agrandie au-delà d'un point
@@ -80,7 +83,8 @@ export function PieceTile({
 }) {
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   // Taille naturelle de l'image réellement affichée (grande image seulement : la grille ne dépend que de sa forme).
-  const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
+  // `from` : l'adresse de l'image mesurée (vignette ou originale).
+  const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize; from: string } | null>(null);
   // Une autre pièce (liste qui réutilise ses éléments) repart de zéro. Clé
   // sur la vignette seule : quand la grande image arrive (relecture), la
   // taille mesurée reste jusqu'à ce que l'original soit vraiment chargé.
@@ -88,15 +92,21 @@ export function PieceTile({
   const naturalSize = natural?.uri === imageKey ? natural.size : null;
   // Une originale plus nette va remplacer la vignette (chargement en deux temps de SpotImage) : la vignette prend déjà sa place.
   // Valeur du moment : seule celle du premier affichage compte pour le cadrage (sight.sharperComing).
-  const sharperComing = twoStepSources(size ?? "large", hdUri, fallbackUri) !== null;
-  // Filet de secours : si aucune taille n'arrivait jamais (image sans dimensions), la photo paraît quand même, contenue,
-  // et le reste pour cette image (une taille arrivée après ne la recadre pas sous les yeux du membre).
+  const twoStep = twoStepSources(size ?? "large", hdUri, fallbackUri);
+  const sharperComing = twoStep !== null;
+  // Filet de secours : si aucune taille n'arrivait (image sans dimensions, ou chargement lent), la photo paraît quand même,
+  // contenue. Liée à l'image montrée : une autre image (ou le retour à celle-ci) repart de zéro.
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  if (revealedKey !== null && revealedKey !== imageKey) setRevealedKey(null);
+  const revealed = revealedKey === imageKey;
   // Premier affichage de cette image (taille de la première image arrivée, couleur des bords connue à cet instant,
   // originale annoncée ou non), gardé ensuite : aucun saut quand l'originale remplace la vignette, quand la relecture
   // apporte l'originale ou la couleur après.
   const [firstSight, setFirstSight] = useState<HeroFirstSight | null>(null);
-  const sight = variant === "hero" && revealedKey !== imageKey ? heroFirstSight(firstSight, imageKey, naturalSize, edgeColor, sharperComing) : null;
+  // Après la révélation, la taille de la première image peinte décide encore (rien n'était visible) ; celle de l'originale
+  // qui remplace une vignette déjà montrée sans taille, non (heroSizeDecides).
+  const sizeDecides = heroSizeDecides(revealed, natural?.uri === imageKey ? natural.from : null, twoStep);
+  const sight = variant === "hero" && sizeDecides ? heroFirstSight(firstSight, imageKey, naturalSize, edgeColor, sharperComing) : null;
   if (sight !== firstSight && sight !== null) setFirstSight(sight);
 
   const handleLayout = (event: LayoutChangeEvent) => {
@@ -122,7 +132,7 @@ export function PieceTile({
     const timer = setTimeout(() => setRevealedKey(imageKey), HERO_REVEAL_FALLBACK_MS);
     return () => clearTimeout(timer);
   }, [undecided, imageKey]);
-  const hidden = undecided && revealedKey !== imageKey;
+  const hidden = undecided && !revealed;
   // Aucun fond sous la photo (transparent) : seul le fond de la tuile, ou sa couleur unie, peut se voir au bord.
   let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, hidden ? styles.hidden : null], fit: "contain" };
   if (framing?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };
@@ -143,7 +153,7 @@ export function PieceTile({
       // Agrandissable : le libellé est porté par le bouton qui l'entoure (lu une seule fois).
       accessibilityLabel={enlargeable ? undefined : accessibilityLabel}
       recyclingKey={recyclingKey}
-      onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}
+      onImageSize={variant === "hero" ? (measured, from) => setNatural({ uri: imageKey, size: measured, from }) : undefined}
     />
   );
 

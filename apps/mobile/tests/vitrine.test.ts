@@ -144,7 +144,7 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).not.toMatch(/background \?[^;\n]*TOLERANCE/);
     expect(tile).not.toMatch(/!background[^;\n]*TOLERANCE/);
     expect(tile).toContain("const box = heroPhotoBox(sight.natural, inner, framing, PixelRatio.get(), sight.sharperComing);");
-    expect(tile).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
+    expect(tile).toContain('onImageSize={variant === "hero" ? (measured, from) => setNatural({ uri: imageKey, size: measured, from }) : undefined}');
     // Agrandissable : le libellé est porté une seule fois, par le bouton.
     expect(tile).toContain("accessibilityLabel={enlargeable ? undefined : accessibilityLabel}");
   });

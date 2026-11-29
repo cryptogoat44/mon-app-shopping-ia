@@ -10,6 +10,7 @@ import {
   heroFirstSight,
   heroFraming,
   heroPhotoBox,
+  heroSizeDecides,
   photoBox,
   FILL_TOLERANCE,
   fillsTile,
@@ -368,7 +369,7 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       expect(tileSrc).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(sight?.natural ?? null, inner, sight?.color ?? null, undefined, sight?.sharperComing ?? false);');
       expect(tileSrc).not.toMatch(/fillsTile\(/);
       // La grille ne demande même pas la taille de l'image (aucun redessin au chargement), et n'est jamais cachée.
-      expect(tileSrc).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
+      expect(tileSrc).toContain('onImageSize={variant === "hero" ? (measured, from) => setNatural({ uri: imageKey, size: measured, from }) : undefined}');
       expect(tileSrc).toContain('if (framing?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };');
       expect(tileSrc).toContain('const undecided = variant === "hero" && framing === null;');
     });
@@ -489,23 +490,45 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       expect(tileSrc).not.toMatch(/heroFraming\([^;\n]*, sharperComing\)/);
       expect(tileSrc).not.toMatch(/heroPhotoBox\([^;\n]*, sharperComing\)/);
     });
-    it("filet de secours : permis, la photo révélée contenue le reste pour cette image ; refusé, un cadrage décidé après la révélation", () => {
-      // Une fois révélée (revealedKey === imageKey), aucun premier affichage n'est décidé pour cette image : cadrage null, contenue.
-      expect(tileSrc).toContain("variant === \"hero\" && revealedKey !== imageKey ? heroFirstSight(");
-      expect(tileSrc).not.toMatch(/const sight = variant === "hero" \? heroFirstSight/);
-      // L'état de révélation est déclaré avant le premier affichage qui en dépend.
+    it("filet de secours, chargement lent : permis, la taille de la première image peinte décide encore après la révélation ; refusé, celle de l'originale qui remplace une vignette déjà montrée", () => {
+      const twoStep = twoStepSources("large", HD, THUMB);
+      // Permis : rien n'était peint au bout de 4 s (chargement lent) ; la taille arrive avec la première image : elle décide.
+      expect(heroSizeDecides(true, THUMB, twoStep)).toBe(true);
+      expect(heroSizeDecides(true, HD, null)).toBe(true);
+      expect(heroSizeDecides(true, THUMB, null)).toBe(true);
+      expect(heroSizeDecides(false, HD, twoStep)).toBe(true);
+      // Refusé : la vignette a pu paraître sans taille, contenue ; la taille de l'originale ne la recadre pas sous les yeux du membre.
+      expect(heroSizeDecides(true, HD, twoStep)).toBe(false);
+      // La photo révélée par le filet puis mesurée (sa première peinture) prend le cadrage de heroFraming, jamais « contenue ».
+      const frame = { width: 358, height: 447.5 };
+      const sight = heroSizeDecides(true, THUMB, twoStep) ? heroFirstSight(null, THUMB, { width: 600, height: 800 }, "#FFFFFF", true) : null;
+      expect(sight).not.toBeNull();
+      expect(heroFraming(sight!.natural, frame, sight!.color, "whole", sight!.sharperComing)).toEqual({ kind: "fill" });
+      // La tuile s'en sert, avec l'adresse mesurée que SpotImage lui passe.
+      expect(tileSrc).toContain("const sizeDecides = heroSizeDecides(revealed, natural?.uri === imageKey ? natural.from : null, twoStep);");
+      expect(tileSrc).toContain('const sight = variant === "hero" && sizeDecides ? heroFirstSight(');
+      expect(tileSrc).not.toContain("revealedKey !== imageKey ? heroFirstSight(");
       expect(tileSrc.indexOf("const [revealedKey, setRevealedKey]")).toBeGreaterThan(-1);
       expect(tileSrc.indexOf("const [revealedKey, setRevealedKey]")).toBeLessThan(tileSrc.indexOf("const sight = "));
     });
+    it("filet de secours lié à l'image montrée : permis, une autre image (ou le retour à celle-ci) repart de zéro ; refusé, une révélation gardée d'une image à l'autre", () => {
+      expect(tileSrc).toContain("if (revealedKey !== null && revealedKey !== imageKey) setRevealedKey(null);");
+      expect(tileSrc).toContain("const revealed = revealedKey === imageKey;");
+      // La remise à zéro vient avant tout usage de la révélation.
+      expect(tileSrc.indexOf("setRevealedKey(null);")).toBeLessThan(tileSrc.indexOf("const sizeDecides = "));
+      // Refusé : B révélé, puis A, puis B de nouveau (taille connue tout de suite) ne doit plus être figé « contenue ».
+      expect(tileSrc).not.toMatch(/revealedKey !== imageKey \?/);
+    });
     it("la tuile : le premier affichage gardé, l'originale annoncée comme SpotImage la charge, la photo cachée tant que rien n'est décidé", () => {
-      expect(tileSrc).toContain("const sight = variant === \"hero\" && revealedKey !== imageKey ? heroFirstSight(firstSight, imageKey, naturalSize, edgeColor, sharperComing) : null;");
+      expect(tileSrc).toContain("const sight = variant === \"hero\" && sizeDecides ? heroFirstSight(firstSight, imageKey, naturalSize, edgeColor, sharperComing) : null;");
       expect(tileSrc).toContain("if (sight !== firstSight && sight !== null) setFirstSight(sight);");
-      expect(tileSrc).toContain('const sharperComing = twoStepSources(size ?? "large", hdUri, fallbackUri) !== null;');
+      expect(tileSrc).toContain('const twoStep = twoStepSources(size ?? "large", hdUri, fallbackUri);');
+      expect(tileSrc).toContain("const sharperComing = twoStep !== null;");
       // Refusé : la taille ou la couleur vivantes passées au cadrage.
       expect(tileSrc).not.toMatch(/heroFraming\(naturalSize/);
       expect(tileSrc).not.toMatch(/heroFraming\([^)]*edgeColor\)/);
       // Pas de « contenue puis recadrée » : rien n'est montré avant la décision (filet de secours si aucune taille n'arrive).
-      expect(tileSrc).toContain("const hidden = undecided && revealedKey !== imageKey;");
+      expect(tileSrc).toContain("const hidden = undecided && !revealed;");
       expect(tileSrc).toContain("hidden: { opacity: 0 },");
       expect(tileSrc).toMatch(/const HERO_REVEAL_FALLBACK_MS = \d{4};/);
     });

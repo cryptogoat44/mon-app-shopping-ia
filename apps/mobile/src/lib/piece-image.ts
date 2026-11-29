@@ -228,6 +228,18 @@ export function heroFirstSight(previous: HeroFirstSight | null, key: string, nat
   return known(natural) ? { key, natural: { width: natural.width, height: natural.height }, color: edgeBackground(edgeColor), sharperComing } : null;
 }
 
+/** Filet de secours (la grande image paraît, contenue, si sa taille tarde) :
+ * la taille arrivée APRÈS la révélation décide-t-elle encore du premier
+ * affichage ? Oui quand elle vient de la première image montrée : sa taille
+ * arrive avec sa première peinture (onLoad), le membre n'a encore rien vu
+ * (chargement lent). Non seulement quand elle vient de l'originale d'un
+ * chargement en deux temps (`twoStep`, valeur du moment) : la vignette a pu
+ * paraître sans taille, contenue ; la recadrer serait un saut sous ses yeux. */
+export function heroSizeDecides(revealed: boolean, sizeFrom: string | null, twoStep: { thumb: string; hd: string } | null): boolean {
+  if (!revealed || !twoStep) return true;
+  return sizeFrom !== twoStep.hd;
+}
+
 /** Limite d'agrandissement de la grande image : un point par pixel, sauf
  * quand une image plus nette va remplacer celle-ci (`sharperComing` :
  * chargement en deux temps, twoStepSources) — la vignette prend alors déjà
