@@ -449,6 +449,14 @@ export const RATE_LIMITS = {
     error: "look_read_limit",
     message: "Trop de demandes en ce moment. Réessayez dans un instant.",
   },
+
+  // Galerie d'une pièce (retours du build 4, GET /api/product-matches/:id/photos,
+  // interrupteur MERCHANT_GALLERY_ENABLED) : une demande par pièce regardée en
+  // grand. Chaque demande compte, mémoire comprise (consumeRateLimit). Au-delà :
+  // JAMAIS de 429, la route répond « aucune photo » (la grande image reste
+  // celle d'aujourd'hui). Le plafond des pages lues pour tout le serveur (30
+  // par minute) est tenu à part, dans lib/merchantGallery.ts.
+  productMatchPhotos: { max: 60, windowMs: HOUR },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

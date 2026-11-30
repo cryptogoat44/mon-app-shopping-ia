@@ -163,6 +163,20 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Galerie de photos d'une pièce (retours du build 4, point 7, décision du
+  // fondateur : « fait dès maintenant ») : GET /api/product-matches/:id/photos
+  // lit, à la demande du membre qui regarde sa pièce en grand, la page
+  // publique de la boutique pour y trouver les adresses de ses autres photos
+  // (lib/merchantGallery.ts). ÉTEINTE par défaut : seule la valeur exacte
+  // "true" l'allume ; éteinte, la route répond « aucune photo » sans rien lire.
+  // À allumer seulement une fois la politique de confidentialité mise à jour.
+  // Indépendante des deux précédentes. Hors de la liste des variables
+  // modifiables par les outils (render-guard) : le fondateur seul la règle, à
+  // la main, dans Render.
+  MERCHANT_GALLERY_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses

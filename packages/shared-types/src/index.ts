@@ -681,6 +681,23 @@ export interface TrackProductMatchClickRequest {
   context?: MerchantLinkContext;
 }
 
+/** Galerie d'une pièce (retours du build 4) : photos rendues au plus. */
+export const PRODUCT_MATCH_PHOTOS_MAX = 6;
+
+/** GET /api/product-matches/:id/photos (retours du build 4, galerie d'une
+ * pièce ; interrupteur serveur MERCHANT_GALLERY_ENABLED, éteint par défaut) :
+ * les autres photos d'un résultat d'une recherche de la personne, lues sur la
+ * page publique de la boutique. Adresses https, PRODUCT_MATCH_PHOTOS_MAX au
+ * plus, sans doublon, toutes sur le site de la boutique ou sur l'hôte de la
+ * grande image déjà affichée ; la première est l'image déjà affichée
+ * (imageHdUrl, sinon imageUrl) quand elle figure dans la liste. Liste vide :
+ * aucune galerie (interrupteur éteint, pas de page de boutique, page
+ * illisible, plafond atteint) — jamais une erreur. 404 « product_match_not_found »
+ * : résultat inexistant ou d'une autre personne (même réponse). */
+export interface ProductMatchPhotosResponse {
+  photos: string[];
+}
+
 export type VaultCategory = "clothing" | "watches" | "accessories" | "shoes" | "bags" | "home" | "other";
 
 export interface VaultItem {
