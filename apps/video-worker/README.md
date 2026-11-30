@@ -93,7 +93,8 @@ constantes dans `src/contract.js`.
     n'est jamais jugé sur lui-même : une image **seule** entre deux
     coupures, au milieu d'autres images seules (panoramique filé : chaque
     image coupée de la suivante) ou seule entre deux morceaux du même plan
-    (flash), est jugée avec les vrais plans qui bordent ces images seules ;
+    (flash), est jugée avec les vrais plans qui bordent ces images seules
+    (jamais avec un plan uni, noir ou fondu, qui n'est pas une référence) ;
     sinon (morceau de 2 ou 3 images : vrai plan court, même dans un montage
     rapide ; début ou fin de la vidéo), rien n'y est déclaré net et l'on
     rend la plus nette de ce morceau (`best_available`), jamais une image

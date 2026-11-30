@@ -202,7 +202,8 @@ export const MIN_SHOT_FRAMES = 4;
  *      images seules (deux ou plus d'affilée : un panoramique filé coupe
  *      chaque image de la suivante), ou seule entre deux morceaux du MÊME
  *      plan (flash, image parasite) : c'est un passage du plan voisin, pas
- *      un plan ; on y joint les plans d'au moins MIN_SHOT_FRAMES images qui
+ *      un plan ; on y joint les plans d'au moins MIN_SHOT_FRAMES images, et
+ *      texturés (un plan uni, noir ou fondu, n'est pas une référence), qui
  *      bordent cette suite d'images seules ; chacun de ces plans est jugé
  *      par sa propre référence, les images du passage par la plus haute des
  *      deux ;
@@ -269,8 +270,10 @@ export function pickSharpMoment(candidates, atSeconds) {
       while (first > 0 && isSingle(pieces[first - 1])) first -= 1;
       while (last < pieces.length - 1 && isSingle(pieces[last + 1])) last += 1;
       // Seuls les vrais plans (au moins MIN_SHOT_FRAMES images) qui bordent la suite d'images seules ; un morceau de 2 ou 3 images n'est jamais joint.
-      const before = first > 0 && !isShort(pieces[first - 1]) ? pieces[first - 1] : null;
-      const after = last < pieces.length - 1 && !isShort(pieces[last + 1]) ? pieces[last + 1] : null;
+      // Un plan uni (noir, fondu : référence sous MIN_SHARPNESS) n'est pas joint non plus : comparée à lui, une image ne serait comparée à rien.
+      const isJoinable = (/** @type {{ from: number, to: number }} */ piece) => !isShort(piece) && referenceOf(piece) >= MIN_SHARPNESS;
+      const before = first > 0 && isJoinable(pieces[first - 1]) ? pieces[first - 1] : null;
+      const after = last < pieces.length - 1 && isJoinable(pieces[last + 1]) ? pieces[last + 1] : null;
       const movement = last > first && (before !== null || after !== null);
       const interruption = last === first && before !== null && after !== null && !isCut(frames[before.to], frames[after.from]);
       if (movement || interruption) {

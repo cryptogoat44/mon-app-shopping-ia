@@ -306,6 +306,43 @@ describe("règle v2 : montage rapide de vrais plans courts (jamais l'image d'un 
     assert.equal(late.frame.colors[0], 60);
   });
 
+  it("images seules bordées seulement par un plan noir : jamais « sharp » (comparées à rien) ; permis : bordées par un plan texturé → « sharp »", () => {
+    // 8 images noires | 6 images seules floues (panoramique filé, netteté 5) | 2 images liées.
+    const levelOf = (/** @type {number} */ n) => ((n - 7) * 41) % 256;
+    const blackThenPan = (/** @type {number} */ blackSharpness) =>
+      Array.from({ length: 16 }, (_, n) => {
+        if (n < 8) return scene(at30(n), blackSharpness, 0);
+        if (n < 14) return scene(at30(n), 5, levelOf(n));
+        return scene(at30(n), 400, 250);
+      });
+    const list = blackThenPan(0);
+    for (const n of [8, 10, 12]) {
+      const { frame: chosen, quality } = pickSharpMoment(list, at30(n));
+      assert.equal(quality, "best_available", `ancre ${n}`);
+      assert.equal(chosen.timeSeconds, Math.round(at30(n) * 1000) / 1000, `ancre ${n}`);
+    }
+    // Même liste coupée à la fin de la vidéo (les images seules touchent la fin).
+    const ended = list.slice(0, 14);
+    for (const n of [9, 13]) {
+      const { frame: chosen, quality } = pickSharpMoment(ended, at30(n));
+      assert.equal(quality, "best_available", `fin, ancre ${n}`);
+      assert.equal(chosen.timeSeconds, Math.round(at30(n) * 1000) / 1000, `fin, ancre ${n}`);
+    }
+    // Noir (4+) | une image texturée seule | noir (4+) : les deux noirs ne sont pas coupés l'un de l'autre.
+    const flash = Array.from({ length: 13 }, (_, n) => (n === 6 ? scene(at30(n), 5, 200, HASH_C) : scene(at30(n), 0, 0)));
+    const lone = pickSharpMoment(flash, at30(6));
+    assert.equal(lone.quality, "best_available");
+    assert.equal(lone.frame.colors[0], 200);
+    // Permis : le même plan d'ouverture, mais texturé (netteté 8 : les images seules à 5 en atteignent 60 %) → « sharp ».
+    const textured = pickSharpMoment(blackThenPan(8), at30(10));
+    assert.equal(textured.quality, "sharp");
+    const lit = pickSharpMoment(
+      flash.map((f, n) => (n === 6 ? f : { ...f, sharpness: 8 })),
+      at30(6),
+    );
+    assert.equal(lit.quality, "sharp");
+  });
+
   it("propriété, 600 listes d'images générées (graine fixe) : une image « sharp » ou « best_available » est dans le morceau de l'ancre, ou n'en est séparée que par des images seules (l'ancre comprise)", () => {
     // Générateur congruentiel à graine fixe : mêmes listes à chaque essai.
     let seed = 0x4a3;
