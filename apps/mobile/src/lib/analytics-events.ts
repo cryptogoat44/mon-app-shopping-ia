@@ -194,13 +194,23 @@ export const ANALYTICS_EVENTS = {
   // Retours du build 3 : image_source, « server » (l'image du moment rendue par
   // notre serveur, TikTok) ou « snapshot » (l'instantané contrôlé de l'écran) ;
   // absent : version d'avant (toujours l'instantané).
-  player_spot: { platform: PLAYER_PLATFORM, link_platform: PLAYER_PLATFORM, image_source: oneOf(["server", "snapshot"]) },
+  // Lot 4b : adjusted, comment le membre a visé avant de spotter — « drag »
+  // (la barre), « step » (« ‹ » « › »), « both » ou « none ». Jamais le temps.
+  player_spot: { platform: PLAYER_PLATFORM, link_platform: PLAYER_PLATFORM, image_source: oneOf(["server", "snapshot"]), adjusted: oneOf(["drag", "step", "both", "none"]) },
   // Retours du build 3 : l'image du moment n'est pas venue du serveur (l'instantané
   // prend le relais). La raison seulement : jamais l'adresse ni le temps. Pas de
   // « platform » (règle de l'en-tête) : link_platform seul.
   player_frame_failed: { reason: oneOf(FRAME_FAILURES), link_platform: PLAYER_PLATFORM },
   // Retours du build 2 : « Trouver la pièce automatiquement », touché sous le lecteur.
   player_to_ai: { platform: PLAYER_PLATFORM, from: oneOf(["player"]), link_platform: PLAYER_PLATFORM },
+  // Lot 4b : la vidéo ouverte en pause (« amorçage ») — « ready » (arrêtée sur
+  // sa première image), « timeout » (4 s sans y arriver : le voile se lève tel
+  // quel) ou « autoplay_refused » (le membre doit toucher la vidéo).
+  player_prime: { result: oneOf(["ready", "timeout", "autoplay_refused"]), link_platform: PLAYER_PLATFORM },
+  // Lot 4b : après « Spotter ce moment » — « cancel » (Annuler), « use_screen »
+  // (« Continuer avec l'image de l'écran ») ou « blurry » (image floue, le
+  // membre reste sur le lecteur). Jamais le temps de la vidéo.
+  player_moment: { action: oneOf(["cancel", "use_screen", "blurry"]), link_platform: PLAYER_PLATFORM },
   // Lot « vidéo auto » : analyse d'une vidéo à partir de son lien — la
   // plateforme, l'issue, la cause d'un échec et des nombres ; jamais le lien,
   // les mots, la vidéo ni ses images.

@@ -399,6 +399,27 @@ export const fr = {
     privacyFrame: (platform: string) => `Vidéo lue par ${platform}. Pour l'image de ce moment, notre serveur demande la vidéo publique à ${platform}, sans votre identité, et ne la garde pas. À défaut, seule l'image prise sur votre téléphone est envoyée, puis effacée de votre téléphone.`,
     // Lot « finitions de l'œil » : texte d'attente court quand le champ est étroit ou le texte agrandi (jamais coupé au milieu d'une lettre).
     linkPlaceholderShort: "Lien de la vidéo",
+    // Lot 4b (retours du build 4) : la vidéo s'ouvre en pause, la grande barre au dixième, le moment figé au toucher.
+    preparingVideo: "Préparation de la vidéo…",
+    scrub: {
+      hint: "Glissez jusqu'au bon moment",
+      back: "Reculer d'un dixième de seconde",
+      forward: "Avancer d'un dixième de seconde",
+      value: (current: string, total: string) => `${current} sur ${total}`,
+    },
+    moment: {
+      title: (time: string) => `Moment ${time}`,
+      titleNoTime: "Moment pris",
+      preparing: "Image nette en préparation…",
+      slow: "Encore un instant…",
+      useScreen: "Continuer avec l'image de l'écran",
+      cancel: "Annuler",
+      button: "Préparation de l'image…",
+      announce: (time: string) => `Moment ${time} choisi.`,
+      announceNoTime: "Moment choisi.",
+      blurry: "Image floue à ce moment. Essayez un peu avant ou après.",
+    },
+    instagramHelp: "Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».",
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.

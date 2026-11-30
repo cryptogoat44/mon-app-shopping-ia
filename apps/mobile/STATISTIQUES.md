@@ -147,7 +147,27 @@ vous verrez dans PostHog.
     30 s), `network` (réseau), `disabled` (interrupteur coupé) ou `invalid`
     (réponse refusée par l'app) ; `link_platform` = `tiktok`. Pas de
     `platform`. Jamais le lien ni le moment.
-  - Rien n'est mesuré sur la barre de lecture (ni glissé, ni son).
+  - Rien n'est mesuré sur la barre de lecture elle-même (ni glissé, ni son),
+    sauf `adjusted` ci-dessous.
+- **Le lecteur « une seule voie »** (retours du build 4, lot 4b, app iPhone) :
+  la vidéo TikTok s'ouvre en pause, la grande barre et les pas « ‹ » « › »
+  servent à viser, « Spotter ce moment » fige l'instant.
+  - **`player_spot`** : `adjusted` (nouveau) = comment le membre a visé avant
+    de spotter : `drag` (la barre), `step` (les pas « ‹ » « › »), `both` (les
+    deux) ou `none` (ni l'un ni l'autre). Absent : une version d'avant. Jamais
+    le temps de la vidéo.
+  - **`player_prime`** (nouveau) : la vidéo ouverte en pause. `result` =
+    `ready` (arrêtée sur sa première image), `timeout` (pas prête en 4 s : le
+    voile se lève sur le lecteur tel quel) ou `autoplay_refused` (TikTok
+    refuse la lecture automatique : le membre doit toucher la vidéo) ;
+    `link_platform` = `tiktok`. Pas de `platform`.
+  - **`player_moment`** (nouveau) : après « Spotter ce moment ». `action` =
+    `cancel` (« Annuler »), `use_screen` (« Continuer avec l'image de
+    l'écran », après 10 s d'attente) ou `blurry` (image floue : le membre
+    reste sur le lecteur) ; `link_platform`. Pas de `platform`, jamais le
+    temps de la vidéo.
+  - `player_to_ai` n'est plus envoyé (« Trouver la pièce automatiquement »
+    n'est plus proposé) ; il reste au catalogue pour les builds d'avant.
 
 ### 3b. Depuis une vidéo du téléphone
 
