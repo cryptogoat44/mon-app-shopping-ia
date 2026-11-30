@@ -133,21 +133,23 @@ export function isTranslationForm(nameWord: string, translation: string): boolea
 
 // ---- Précision par écrit (retours du build 4, lot 7A, 29 novembre 2026) ----
 // Le tri « par pièce » (lib/wordSort.ts, sortByPiece) : quand le membre nomme
-// une PIÈCE (« pantalon rose »), seule une proposition qui nomme une pièce de
-// la même famille — et, s'il en a donné une, la même couleur — remonte. Un
-// mot de couleur seul ne remonte plus une autre pièce (« rose » ne remonte
-// plus un blouson rose). Aucun appel extérieur.
+// une PIÈCE (« pantalon rose »), seule une proposition dont la pièce
+// PRINCIPALE est de la même famille — et qui nomme chaque couleur et chaque
+// matière demandées — remonte. Un mot de couleur seul ne remonte plus une
+// autre pièce (« rose » ne remonte plus un blouson rose). Aucun appel extérieur.
 // - Formes en minuscules, sans accents, au singulier (le pluriel est lu par
 //   sortByPiece : -s, -es, -x).
 // - Les matières qui servent aussi de pièce (« denim », « cuir ») n'y sont
 //   pas : « Pink denim jacket » n'est pas un pantalon.
 // - Un mot générique (« chaussure », « shoe ») est dans chaque famille de
 //   chaussures : « chaussures roses » trouve des baskets roses.
+// - Doudoune, parka : vestes ET manteaux.
 
 /** Familles de mots qui désignent une pièce (français et anglais mêlés). */
 export const PIECE_FAMILIES: readonly (readonly string[])[] = [
-  ["pantalon", "jean", "jeans", "trousers", "pants", "chino", "jogging", "jogger", "legging", "slacks"],
-  ["veste", "blouson", "jacket", "blazer", "bomber", "manteau", "coat", "parka", "trench", "doudoune", "puffer", "perfecto", "impermeable", "raincoat"],
+  ["pantalon", "jean", "jeans", "trousers", "pants", "chino", "jogging", "jogger", "legging", "slacks", "sweatpants", "trackpants", "cargo"],
+  ["veste", "blouson", "jacket", "blazer", "bomber", "perfecto", "doudoune", "puffer", "parka"],
+  ["manteau", "coat", "trench", "impermeable", "raincoat", "doudoune", "puffer", "parka"],
   ["robe", "dress", "gown"],
   ["jupe", "skirt"],
   ["short", "shorts", "bermuda"],
@@ -180,6 +182,27 @@ export const PIECE_FAMILIES: readonly (readonly string[])[] = [
   ["collant", "tights"],
 ];
 
+/** Mots de pièce seulement français : un nom qui commence par l'un d'eux se lit
+ * à la française (la pièce d'abord : « robe chemise » est une robe). */
+export const FRENCH_PIECE_WORDS: ReadonlySet<string> = new Set([
+  "pantalon", "jogging", "veste", "blouson", "doudoune", "manteau", "impermeable", "robe", "jupe", "chemise", "chemisier", "debardeur", "pull", "gilet",
+  "combinaison", "salopette", "costume", "tailleur", "maillot", "survetement", "chaussure", "basket", "botte", "bottine", "sandale", "escarpin", "mocassin",
+  "sac", "pochette", "ceinture", "echarpe", "foulard", "chapeau", "casquette", "bonnet", "lunette", "montre", "collier", "bague", "boucle", "gant",
+  "chaussette", "collant",
+]);
+
+/** Mots de pièce seulement anglais : un nom qui commence par l'un d'eux se lit
+ * à l'anglaise (la pièce à la fin : « shirt dress » est une robe). */
+export const ENGLISH_PIECE_WORDS: ReadonlySet<string> = new Set([
+  "trousers", "pants", "jogger", "slacks", "sweatpants", "trackpants", "jacket", "coat", "raincoat", "dress", "gown", "skirt", "shirt", "overshirt", "tee", "tank",
+  "sweater", "jumper", "jumpsuit", "overalls", "suit", "swimsuit", "tracksuit", "shoe", "sneaker", "trainer", "boot", "sandal", "pump", "heel", "loafer",
+  "bag", "handbag", "tote", "clutch", "backpack", "belt", "scarf", "hat", "cap", "beanie", "glasses", "sunglasses", "watch", "necklace", "ring", "earring",
+  "glove", "sock", "tights",
+]);
+
+/** Petits mots qui disent qu'un nom est en français (la pièce y vient d'abord). */
+export const FRENCH_MARKERS: ReadonlySet<string> = new Set(["de", "du", "des", "d", "en", "avec", "pour", "la", "le", "les", "sans", "et", "femme", "homme", "fille", "garcon", "enfant", "taille"]);
+
 /** Groupes de couleurs (les mêmes que FASHION_GROUPS), français et anglais mêlés. */
 export const COLOUR_WORDS: readonly (readonly string[])[] = [
   ["noir", "noire", "black"],
@@ -200,4 +223,43 @@ export const COLOUR_WORDS: readonly (readonly string[])[] = [
   ["dore", "doree", "gold", "golden"],
   ["argente", "argentee", "silver"],
   ["creme", "cream"],
+];
+
+/** Nuances : [groupe de la nuance, groupe de base], par mots repères. « bleu
+ * marine » est UNE couleur (marine ou bleu suffit), et une couleur de base
+ * demandée accepte ses nuances (« jean bleu » trouve un jean marine). */
+export const COLOUR_SHADES: readonly (readonly [string, string])[] = [
+  ["marine", "bleu"],
+  ["kaki", "vert"],
+  ["bordeaux", "rouge"],
+];
+
+/** Groupes de matières (les mêmes que FASHION_GROUPS), et le denim : une
+ * matière demandée doit être nommée (« veste en cuir » ne trouve pas une
+ * doudoune). « jean » compte comme denim quand il n'est pas la pièce
+ * (« veste en jean »). */
+export const MATERIAL_WORDS: readonly (readonly string[])[] = [
+  ["cuir", "leather"],
+  ["daim", "suede"],
+  ["laine", "wool"],
+  ["cachemire", "cashmere"],
+  ["coton", "cotton"],
+  ["lin", "linen"],
+  ["soie", "silk"],
+  ["velours", "velvet", "corduroy"],
+  ["fourrure", "fur"],
+  ["maille", "tricot", "knit", "knitted", "knitwear"],
+  ["denim", "jean", "jeans"],
+];
+
+/** Noms de marques faits de mots de pièce ou de couleur, lus comme rien
+ * (jamais un ordre ni une préférence : seulement ne pas les prendre pour une
+ * pièce ou une couleur). Écrits sur le texte en minuscules sans accents. */
+export const BRAND_PHRASES: readonly RegExp[] = [
+  /\bjean[\s-]+paul\b/g,
+  /\bpull\s*(?:&|and|n|\+)?\s*bear\b/g,
+  /\brobe\s+di\s+kappa\b/g,
+  /\bmarine\s+serre\b/g,
+  /\boff[\s-]?white\b/g,
+  /\btommy\s+jeans?\b/g,
 ];
