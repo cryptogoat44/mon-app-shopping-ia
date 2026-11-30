@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -51,6 +51,12 @@ import {
   historyStickyIndices,
   type HistoryRow,
 } from "@/lib/history-rows";
+
+// Site : le navigateur « ancre » la liste sur la roue du pied et la fait descendre
+// quand les résultats arrivent au-dessus d'elle (les premiers passaient sous le
+// champ accroché). Coupé pendant la frappe dans le champ accroché : les résultats
+// commencent sous le champ, comme sur l'iPhone, qui n'ancre jamais.
+const WEB_NO_SCROLL_ANCHOR: ViewStyle | null = Platform.OS === "web" ? ({ overflowAnchor: "none" } as unknown as ViewStyle) : null;
 
 /** Dernière vidéo de la galerie (app iPhone, en option), relue à chaque retour
  * sur Spotter. L'accès aux photos n'est demandé à iOS qu'après un « oui ». */
@@ -481,6 +487,7 @@ export default function SpotterScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <FlatList
         ref={list}
+        style={holdingField ? WEB_NO_SCROLL_ANCHOR : null}
         data={rows}
         keyExtractor={(row) => historyRowKey(row, (entry) => entry.searchId)}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace, minHeight: contentMinHeight }]}
