@@ -475,7 +475,7 @@ export function PlayerControls(p: PlayerControlsProps) {
           <Pressable
             onPress={p.playing ? p.onPause : p.onPlay}
             disabled={Boolean(p.locked)}
-            style={styles.playDisc}
+            style={[styles.playDisc, p.locked ? styles.playDiscLocked : null]}
             accessibilityRole="button"
             accessibilityLabel={p.playing ? t.player.controls.pause : t.player.controls.play}
             accessibilityState={{ disabled: Boolean(p.locked) }}
@@ -496,12 +496,16 @@ export function PlayerControls(p: PlayerControlsProps) {
           </Pressable>
         </View>
         <View style={styles.spacer} />
-        {enabled ? (
+        {/* Le temps dès que la durée est connue (même sous le voile) ; sans elle, une place de la largeur du son :
+            la rangée « ‹ Lecture › » reste centrée, rien ne saute à l'arrivée de la durée. */}
+        {fraction !== null && !p.idle ? (
           <Text style={[styles.time, narrow ? styles.timeNarrow : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
             <LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} />
             {` / ${formatPlayerTime(total)}`}
           </Text>
-        ) : null}
+        ) : (
+          <View style={styles.timeSlot} />
+        )}
       </View>
     </View>
   );
@@ -596,6 +600,9 @@ const styles = themedStyles(() => ({
   groupNarrow: { gap: space.xs },
   stepButton: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
   playDisc: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.encre, alignItems: "center", justifyContent: "center", paddingLeft: 2 },
+  // Sous le voile de l'amorçage, Lecture est inactif : il le montre (au plus 4 s).
+  playDiscLocked: { opacity: 0.4 },
+  timeSlot: { width: 44 },
   time: { fontSize: font.secondary, color: color.acier, fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "right" },
   // Colonne étroite (iPhone SE, 320 pt) : le temps en plus petit pour tenir sans être coupé.
   timeNarrow: { fontSize: font.caption },
