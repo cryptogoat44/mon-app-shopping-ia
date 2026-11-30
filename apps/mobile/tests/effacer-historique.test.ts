@@ -1,0 +1,204 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Effacer l'historique de ses recherches (lot « effacer l'historique »), côté
+// app : le statut du serveur, les appels, les cases cachées pendant
+// l'effacement, la feuille de confirmation, et les écrans lus comme du texte
+// (pas de rendu ici). `fetch` est simulé. Un cas refusé, un cas permis par règle.
+vi.hoisted(() => {
+  process.env.EXPO_PUBLIC_API_URL = "https://api.exemple.test";
+});
+vi.mock("../src/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "jeton-factice" } } }) } } }));
+vi.mock("../src/lib/analytics", () => ({ track: vi.fn(), setAnalyticsConsent: vi.fn() }));
+vi.mock("../src/lib/auth-context", () => ({ useAuth: () => ({ session: null }) }));
+vi.mock("../src/lib/image-file", () => ({ imageFileFromUri: vi.fn() }));
+
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+import { setActiveLocale } from "../src/i18n";
+import {
+  deleteAllSearches,
+  deleteSearch,
+  erasedLocally,
+  fetchHistoryEraseStatus,
+  readHistoryEraseStatus,
+  resetHistoryEraseForTests,
+  eraseMessage,
+  eraseSheetText,
+  visibleHistory,
+} from "../src/lib/history-erase";
+import { historyRows, historyStickyIndices } from "../src/lib/history-rows";
+
+const SRC = join(__dirname, "../src");
+const source = (path: string) => readFileSync(join(SRC, path), "utf8");
+
+type Call = { url: string; init: RequestInit | undefined };
+let calls: Call[] = [];
+function answer(status: number, body: unknown = null) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    })
+  );
+}
+
+beforeEach(() => {
+  calls = [];
+  resetHistoryEraseForTests();
+  setActiveLocale("fr");
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const entry = (searchId: string) => ({ searchId, createdAt: "2026-11-30T10:00:00Z" });
+
+describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () => {
+  it("refusé : réponse sans `available: true`, serveur sans 0059 ou plus ancien (400, 404) → indisponible ; permis : `available: true`", async () => {
+    expect(readHistoryEraseStatus(null)).toEqual({ available: false });
+    expect(readHistoryEraseStatus({ available: "true" })).toEqual({ available: false });
+    expect(readHistoryEraseStatus({ available: false })).toEqual({ available: false });
+    expect(readHistoryEraseStatus({ available: true })).toEqual({ available: true });
+    for (const status of [400, 404]) {
+      answer(status, { error: "invalid_id", message: "x" });
+      expect(await fetchHistoryEraseStatus()).toEqual({ available: false });
+    }
+    answer(200, { available: true });
+    expect(await fetchHistoryEraseStatus()).toEqual({ available: true });
+    expect(calls.at(-1)!.url).toMatch(/\/api\/searches\/erase-status$/);
+  });
+
+  it("panne du serveur ou hors ligne : une erreur (le hook garde tout caché, redemandé plus tard)", async () => {
+    answer(503, { error: "x", message: "x" });
+    await expect(fetchHistoryEraseStatus()).rejects.toBeTruthy();
+    const hook = source("lib/history-erase.ts");
+    expect(hook).toContain("() => active && setAvailable(false)");
+    expect(hook).toContain("Boolean(userId && cached?.userId === userId && cached.available)");
+  });
+
+  it("l'accueil, la case et Réglages : sans le feu vert, ni lien « Effacer », ni appui long, ni ligne ; avec, les trois", () => {
+    const sheet = source("components/history-erase-sheet.tsx");
+    expect(sheet).toContain("askOne: available ? (searchId: string) => setTarget({ scope: \"one\", searchId }) : undefined,");
+    expect(sheet).toContain("askAll: available ? () => setTarget({ scope: \"all\" }) : undefined,");
+    expect(sheet).toMatch(/export function EraseThisSearchLink[\s\S]*?if \(!available\) return null;/);
+    const home = source("app/(app)/(tabs)/index.tsx");
+    expect(home).toContain("<HistoryHeader history={history} onEraseAll={historyErase.askAll} />");
+    expect(home).toContain("{onEraseAll && history.loaded && !history.empty ? (");
+    expect(home).toContain("onErase={historyErase.askOne ? () => historyErase.askOne?.(row.left.searchId) : undefined}");
+    expect(home).toContain("onErase={historyErase.askOne ? () => historyErase.askOne?.(row.right!.searchId) : undefined}");
+    const tile = source("components/recent-searches.tsx");
+    expect(tile).toContain("onLongPress={onErase}");
+    expect(tile).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.historyErase.tileAction }] : undefined}');
+    expect(tile).toContain('onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}');
+    const setting = source("components/history-erase-setting.tsx");
+    expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<View style=\{settingsGroup\.divider\} \/>/);
+    expect(source("app/(app)/settings.tsx")).toContain("<HistoryEraseSetting />");
+  });
+});
+
+describe("confirmation obligatoire", () => {
+  it("refusé : l'appui long, le lien et la ligne n'ouvrent que la feuille (aucun appel) ; permis : seul « Effacer » efface", () => {
+    const sheet = source("components/history-erase-sheet.tsx");
+    // Demander = ouvrir la feuille ; seul onConfirm (bouton « Effacer ») appelle remove / clearAll / deleteSearch.
+    expect(sheet.match(/history\.remove\(|history\.clearAll\(|deleteSearch\(/g)?.length).toBe(3);
+    expect(sheet).toMatch(/<Pressable style=\{styles\.confirm\} onPress=\{onConfirm\}/);
+    expect(sheet).toMatch(/<Pressable style=\{styles\.backdrop\} onPress=\{onClose\}/);
+    expect(sheet).toContain("onRequestClose={onClose}");
+    const setting = source("components/history-erase-setting.tsx");
+    expect(setting.match(/deleteAllSearches\(/g)?.length).toBe(1);
+    expect(setting).toMatch(/async function confirm\(\) \{[\s\S]*?deleteAllSearches\(\)/);
+  });
+
+  it("la feuille dit ce qui part et ce qui reste, en deux phrases ; « tout » pendant une recherche dans l'historique le précise", () => {
+    const one = eraseSheetText("one", false);
+    expect(one.title).toBe("Supprimer cette recherche ?");
+    expect(one.body).toContain("c'est définitif");
+    for (const kept of ["Envies", "Vault", "alertes de prix", "publications", "envoyé à un ami"]) expect(one.body).toContain(kept);
+    expect(eraseSheetText("all", false).body).not.toContain(fr.historyErase.allWhileSearching);
+    expect(eraseSheetText("all", true).body).toContain(fr.historyErase.allWhileSearching);
+    expect(fr.historyErase.confirm).toBe("Effacer");
+    expect(fr.historyErase.cancel).toBe("Annuler");
+  });
+});
+
+describe("la case disparaît tout de suite, et revient si le serveur échoue", () => {
+  it("refusé : une case en cours d'effacement (ou tout, pendant « tout effacer ») n'est plus montrée ; permis : retirée de la liste d'attente, elle revient à sa place", () => {
+    const entries = [entry("a"), entry("b"), entry("c")];
+    expect(visibleHistory(entries, new Set(["b"]), false).map((e) => e.searchId)).toEqual(["a", "c"]);
+    expect(visibleHistory(entries, new Set(), true)).toEqual([]);
+    expect(visibleHistory(entries, new Set(), false).map((e) => e.searchId)).toEqual(["a", "b", "c"]);
+  });
+
+  it("refusé : en cas d'échec (hors ligne, panne), rien n'est retenu comme effacé et le message le dit ; permis : effacée, elle ne revient pas à la relecture", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Network request failed");
+      })
+    );
+    expect(await deleteSearch("a")).toBe("failed");
+    expect(erasedLocally("a")).toBe(false);
+    expect(eraseMessage("one", "failed")).toBe("L'effacement n'a pas abouti. Vérifiez votre connexion et réessayez.");
+    answer(204);
+    expect(await deleteSearch("a")).toBe("done");
+    expect(erasedLocally("a")).toBe(true);
+    // Une relecture partie avant l'effacement ne la remontre pas.
+    expect(visibleHistory([entry("a"), entry("b")], new Set(), false).map((e) => e.searchId)).toEqual(["b"]);
+    expect(calls.at(-1)!.init?.method).toBe("DELETE");
+    expect(calls.at(-1)!.url).toMatch(/\/api\/searches\/a$/);
+  });
+
+  it("recherche en cours : 409 → « en cours », rien n'est retenu comme effacé", async () => {
+    answer(409, { error: "search_running", message: "x" });
+    expect(await deleteSearch("b")).toBe("running");
+    expect(erasedLocally("b")).toBe(false);
+    expect(eraseMessage("one", "running")).toBe(fr.historyErase.running);
+  });
+
+  it("le crochet de l'historique : la case cachée revient en cas d'échec, et rien n'est retiré de la liste avant la réponse", () => {
+    const hook = source("lib/use-search-history.ts");
+    const remove = hook.slice(hook.indexOf("const remove = useCallback("), hook.indexOf("const clearAll = useCallback("));
+    expect(remove.indexOf("setHidden((previous) => new Set(previous).add(searchId));")).toBeLessThan(remove.indexOf("await deleteSearch(searchId)"));
+    expect(remove).toMatch(/next\.delete\(searchId\);[\s\S]*?if \(result !== "done"\) return result;[\s\S]*?setEntries\(remaining\)/);
+    const clearAll = hook.slice(hook.indexOf("const clearAll = useCallback("));
+    expect(clearAll).toMatch(/if \(result !== "done"\) \{\n\s+setClearing\(false\);\n\s+void load\(\);\n\s+return result;/);
+    expect(hook).toContain("entries: visibleHistory(entries, hidden, clearing),");
+  });
+});
+
+describe("tout effacer", () => {
+  it("le corps obligatoire { scope: \"all\" } part avec la demande ; échec → « failed »", async () => {
+    answer(204);
+    expect(await deleteAllSearches()).toBe("done");
+    expect(calls[0]!.init?.method).toBe("DELETE");
+    expect(calls[0]!.url).toMatch(/\/api\/searches$/);
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ scope: "all" });
+    answer(500, { error: "internal_error", message: "x" });
+    expect(await deleteAllSearches()).toBe("failed");
+    expect(eraseMessage("all", "done")).toBe("Historique effacé.");
+  });
+
+  it("tout effacé → aucune ligne, aucun champ accroché (lib/history-rows.ts inchangé)", () => {
+    const rows = historyRows([], false);
+    expect(rows).toEqual([]);
+    expect(historyStickyIndices(rows, true)).toEqual([]);
+  });
+});
+
+describe("textes FR et EN", () => {
+  it("mêmes clés, aucun texte vide, « vous » en français ; aucun mot interdit", () => {
+    expect(Object.keys(en.historyErase).sort()).toEqual(Object.keys(fr.historyErase).sort());
+    for (const value of [...Object.values(fr.historyErase), ...Object.values(en.historyErase)]) {
+      expect(typeof value === "string" && value.trim().length > 0).toBe(true);
+      expect(String(value)).not.toMatch(/authentique|promotion|prix de référence/i);
+    }
+    expect(fr.historyErase.oneBody).toContain("vous");
+    expect(fr.historyErase.oneBody).not.toMatch(/\btu\b|\bton\b|\btes\b/);
+    setActiveLocale("en");
+    expect(eraseSheetText("one", false).title).toBe("Remove this search?");
+    expect(eraseMessage("all", "done")).toBe("History erased.");
+  });
+});

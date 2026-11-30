@@ -1,0 +1,146 @@
+// Effacer l'historique de ses recherches (lot « effacer l'historique »,
+// migration facultative 0059 côté serveur). Trois appels, chacun avec la
+// session du membre (authorizedFetch), aucun appel payant :
+//  - le statut (GET /api/searches/erase-status) : tant qu'il n'a pas dit
+//    « disponible », AUCUN bouton d'effacement n'est montré (serveur sans
+//    0059, serveur plus ancien qui répond 400, hors ligne : tout reste caché) ;
+//  - une recherche (DELETE /api/searches/:id) ;
+//  - tout l'historique (DELETE /api/searches, corps { scope: "all" }).
+// Aucune file d'attente : hors ligne, l'effacement échoue et la case revient.
+// Les recherches effacées pendant cette visite sont retenues en mémoire
+// (jamais sur l'appareil) : une relecture de l'historique partie avant
+// l'effacement ne peut pas les faire réapparaître.
+import { useEffect, useState } from "react";
+import type { EraseAllSearchesRequest, HistoryEraseStatus } from "@monapp/shared-types";
+import { ApiError, authorizedFetch } from "./api";
+import { useAuth } from "./auth-context";
+import { t } from "../i18n";
+
+/** Lit la réponse du statut : seul un `true` explicite montre les boutons. */
+export function readHistoryEraseStatus(body: unknown): HistoryEraseStatus {
+  return { available: typeof body === "object" && body !== null && (body as { available?: unknown }).available === true };
+}
+
+/** GET /api/searches/erase-status. Serveur sans 0059 ou plus ancien (4xx) :
+ * indisponible ; panne ou hors ligne : une erreur (redemandé plus tard). */
+export async function fetchHistoryEraseStatus(): Promise<HistoryEraseStatus> {
+  try {
+    const response = await authorizedFetch("/api/searches/erase-status");
+    return readHistoryEraseStatus(await response.json().catch(() => null));
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) return { available: false };
+    throw error;
+  }
+}
+
+// Statut lu une fois par compte et par session (comme les pages look).
+let cached: { userId: string; available: boolean } | null = null;
+let pending: { userId: string; promise: Promise<boolean> } | null = null;
+
+function ensureStatus(userId: string): Promise<boolean> {
+  if (cached?.userId === userId) return Promise.resolve(cached.available);
+  if (pending?.userId === userId) return pending.promise;
+  const promise = fetchHistoryEraseStatus().then(
+    (status) => {
+      cached = { userId, available: status.available };
+      pending = null;
+      return status.available;
+    },
+    (error: unknown) => {
+      pending = null;
+      throw error;
+    }
+  );
+  pending = { userId, promise };
+  return promise;
+}
+
+/** L'effacement est-il proposé au compte connecté ? false tant que ce n'est pas sûr. */
+export function useHistoryEraseAvailable(): boolean {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
+  const [available, setAvailable] = useState(() => Boolean(userId && cached?.userId === userId && cached.available));
+  useEffect(() => {
+    if (!userId) {
+      setAvailable(false);
+      return;
+    }
+    let active = true;
+    ensureStatus(userId).then(
+      (value) => active && setAvailable(value),
+      () => active && setAvailable(false)
+    );
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+  return available;
+}
+
+/** Tests seulement : oublie le statut et les recherches effacées. */
+export function resetHistoryEraseForTests(): void {
+  cached = null;
+  pending = null;
+  erasedThisVisit.clear();
+}
+
+// ---- Les recherches effacées pendant cette visite (mémoire seulement) ----
+
+const erasedThisVisit = new Set<string>();
+
+/** Effacée pendant cette visite (aucune relecture ne la remontre). */
+export function erasedLocally(searchId: string): boolean {
+  return erasedThisVisit.has(searchId);
+}
+
+/** Issue d'un effacement : `running` (409) : la recherche est en cours ; `failed` : rien n'est effacé (hors ligne, panne). */
+export type EraseResult = "done" | "running" | "failed";
+
+/** DELETE /api/searches/:id. 204 aussi pour une recherche déjà effacée ou inconnue. */
+export async function deleteSearch(searchId: string): Promise<EraseResult> {
+  try {
+    await authorizedFetch(`/api/searches/${encodeURIComponent(searchId)}`, { method: "DELETE" });
+  } catch (error) {
+    return error instanceof ApiError && error.status === 409 ? "running" : "failed";
+  }
+  erasedThisVisit.add(searchId);
+  return "done";
+}
+
+/** DELETE /api/searches avec le corps obligatoire { scope: "all" }. */
+export async function deleteAllSearches(): Promise<EraseResult> {
+  const body: EraseAllSearchesRequest = { scope: "all" };
+  try {
+    await authorizedFetch("/api/searches", { method: "DELETE", body: JSON.stringify(body) });
+  } catch {
+    return "failed";
+  }
+  return "done";
+}
+
+// ---- L'historique affiché pendant un effacement (règles pures) ----
+
+/** Les cases visibles : sans celles qu'on est en train d'effacer (ou déjà
+ * effacées pendant cette visite) ; aucune pendant « tout effacer ». Si le
+ * serveur échoue, il suffit de retirer l'identifiant de `hidden` (ou de
+ * couper `clearing`) : la case revient à sa place, sans rien relire. */
+export function visibleHistory<T extends { searchId: string }>(entries: readonly T[], hidden: ReadonlySet<string>, clearing: boolean): T[] {
+  if (clearing) return [];
+  return entries.filter((entry) => !hidden.has(entry.searchId) && !erasedThisVisit.has(entry.searchId));
+}
+
+// ---- Les textes de la feuille et du message (règles pures) ----
+
+export type HistoryEraseScope = "one" | "all";
+
+/** Le message montré après un effacement (toast, lu par VoiceOver). */
+export function eraseMessage(scope: HistoryEraseScope, result: EraseResult): string {
+  if (result === "done") return scope === "one" ? t.historyErase.doneOne : t.historyErase.doneAll;
+  return result === "running" ? t.historyErase.running : t.historyErase.failed;
+}
+
+/** Les deux phrases de la feuille (plus une, pendant une recherche dans l'historique, pour « tout »). */
+export function eraseSheetText(scope: HistoryEraseScope, searching: boolean): { title: string; body: string } {
+  if (scope === "one") return { title: t.historyErase.oneTitle, body: t.historyErase.oneBody };
+  return { title: t.historyErase.allTitle, body: searching ? `${t.historyErase.allBody} ${t.historyErase.allWhileSearching}` : t.historyErase.allBody };
+}

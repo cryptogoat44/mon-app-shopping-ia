@@ -24,7 +24,11 @@ export interface RecentSearch {
  * étiquette VoiceOver par case : la tuile n'en porte pas. Image en deux temps
  * (la vignette de la recherche, puis l'originale du marchand si elle est plus
  * nette), comme les grilles des Envies et du Vault. */
-export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void }) {
+// Lot « effacer l'historique » : `onErase` (seulement quand le serveur propose
+// l'effacement) ouvre la feuille de confirmation par un appui long, et la même
+// action est offerte à VoiceOver (« Supprimer de l'historique », menu Actions).
+// L'appui long seul n'efface rien.
+export function RecentSearchTile({ entry, column, onOpen, onErase }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void; onErase?: () => void }) {
   const { piece } = entry;
   // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
@@ -35,6 +39,9 @@ export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearc
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`${piece.name}, ${spoken}`}
+      onLongPress={onErase}
+      accessibilityActions={onErase ? [{ name: "erase", label: t.historyErase.tileAction }] : undefined}
+      onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}
     >
       {piece.imageUrl ? (
         <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} />

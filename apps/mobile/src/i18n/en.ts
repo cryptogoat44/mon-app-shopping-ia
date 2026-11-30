@@ -2031,4 +2031,24 @@ export const en: Catalog = {
     moderationStopped: "Page stopped.",
     tapToShare: "The link is ready: tap “Share the look” to send it.",
   },
+  historyErase: {
+    eraseAllLink: "Erase",
+    eraseAllLinkLabel: "Erase all search history",
+    tileAction: "Remove from history",
+    oneTitle: "Remove this search?",
+    oneBody:
+      "It disappears from your history along with its results (and its shared look page, if it has one): this can't be undone. What you kept from it stays: your Wishlist, your Vault, your price alerts, your posts and what you sent to a friend.",
+    allTitle: "Erase all history?",
+    allBody:
+      "All your searches disappear from your history along with their results (and their shared look pages): this can't be undone. What you kept stays: your Wishlist, your Vault, your price alerts, your posts and what you sent to a friend.",
+    allWhileSearching: "Your whole history is erased, not just the searches shown.",
+    confirm: "Erase",
+    cancel: "Cancel",
+    doneOne: "Search removed.",
+    doneAll: "History erased.",
+    failed: "Erasing didn't go through. Check your connection and try again.",
+    running: "This search is in progress: try again in a moment.",
+    settingsEntry: "Erase search history",
+    resultEntry: "Remove this search",
+  },
 };

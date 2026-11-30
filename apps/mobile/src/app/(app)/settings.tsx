@@ -37,6 +37,7 @@ import { formatLongDate } from "@/lib/format";
 import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 import { useLookPagesStatus } from "@/lib/look-pages";
+import { HistoryEraseSetting } from "@/components/history-erase-setting";
 
 // Le site ne garde le lien du fichier que le temps que le navigateur lance le
 // téléchargement.
@@ -266,6 +267,8 @@ export default function SettingsScreen() {
                 </Pressable>
               </>
             ) : null}
+            {/* Lot « effacer l'historique » : caché tant que le serveur n'a pas la migration 0059 (filet compris). */}
+            <HistoryEraseSetting />
             <View style={group.divider} />
             {!choosingExport ? (
               <Pressable accessibilityRole="button" onPress={() => setChoosingExport(true)} style={group.linkRow}>

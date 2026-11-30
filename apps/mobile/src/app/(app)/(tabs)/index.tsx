@@ -11,6 +11,7 @@ import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { useHistoryErase } from "@/components/history-erase-sheet";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
@@ -297,14 +298,20 @@ function useSpotterEntries(reveal: () => void) {
  * première lecture, dit avec « Réessayer ». Retours du build 4 (point 3) : le
  * champ de recherche et la phrase du quota sont désormais les deux premières
  * lignes de la liste (le champ y reste accroché en haut en descendant). */
-function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistory> }) {
+function HistoryHeader({ history, onEraseAll }: { history: ReturnType<typeof useSearchHistory>; onEraseAll?: () => void }) {
   const failedFirst = history.status === "failed" && !history.loaded;
   if (!failedFirst && (!history.loaded || history.empty)) return null;
   return (
-    <View style={styles.recentSection}>
+    <View style={[styles.recentSection, styles.recentTitleRow]}>
       <Text style={styles.recentTitle} accessibilityRole="header">
         {t.spotter.recentlySpotted}
       </Text>
+      {/* Lot « effacer l'historique » : à droite du titre, seulement quand le serveur le propose et qu'il y a un historique. */}
+      {onEraseAll && history.loaded && !history.empty ? (
+        <Pressable onPress={onEraseAll} style={styles.eraseAll} accessibilityRole="button" accessibilityLabel={t.historyErase.eraseAllLinkLabel} testID="effacer-historique">
+          <Text style={styles.eraseAllLabel}>{t.historyErase.eraseAllLink}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -353,6 +360,8 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
 export default function SpotterScreen() {
   const router = useRouter();
   const history = useSearchHistory();
+  // Lot « effacer l'historique » : appui long sur une case, lien « Effacer », feuille de confirmation (rien sans 0059).
+  const historyErase = useHistoryErase(history);
   // Historique relu au moins une fois : « Comment ça marche » ne s'affiche pas avant.
   const recentLoaded = history.loaded;
   const [refreshing, setRefreshing] = useState(false);
@@ -479,7 +488,7 @@ export default function SpotterScreen() {
       {latestVideo.state.kind === "ask" ? <LatestVideoQuestion onAnswer={latestVideo.choose} saving={latestVideo.saving} failed={latestVideo.failed} /> : null}
       {latestVideo.note ? <LatestVideoNote message={latestVideo.note} /> : null}
       {recentLoaded && history.empty && guide.state !== "shown" ? <HowItWorksCard /> : null}
-      <HistoryHeader history={history} />
+      <HistoryHeader history={history} onEraseAll={historyErase.askAll} />
     </View>
   );
 
@@ -513,8 +522,12 @@ export default function SpotterScreen() {
             <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
           ) : (
             <View style={styles.pairRow}>
-              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} />
-              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} /> : <View style={styles.pairEmpty} />}
+              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} onErase={historyErase.askOne ? () => historyErase.askOne?.(row.left.searchId) : undefined} />
+              {row.right ? (
+                <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} onErase={historyErase.askOne ? () => historyErase.askOne?.(row.right!.searchId) : undefined} />
+              ) : (
+                <View style={styles.pairEmpty} />
+              )}
             </View>
           )
         }
@@ -530,6 +543,7 @@ export default function SpotterScreen() {
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
       />
+      {historyErase.sheet}
     </SafeAreaView>
   );
 }
@@ -557,4 +571,8 @@ const styles = themedStyles(() => ({
   retry: { marginTop: space.sm, minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "center" },
   retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.lg, textAlign: "center" },
+  // Lot « effacer l'historique » : le titre et « Effacer » sur une ligne ; à 320 pt en grand texte, « Effacer » passe dessous.
+  recentTitleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
+  eraseAll: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
+  eraseAllLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert },
 }));

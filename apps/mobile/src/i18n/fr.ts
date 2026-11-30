@@ -2202,4 +2202,31 @@ export const fr = {
     // Site : le navigateur a refusé le partage après l'attente de la création du lien.
     tapToShare: "Le lien est créé : touchez « Partager le look » pour l'envoyer.",
   },
+  // Effacer l'historique de ses recherches (lot « effacer l'historique ») :
+  // une recherche (appui long sur sa case), tout l'historique (lien « Effacer »
+  // sur l'accueil, ligne dans Réglages), avec la même feuille de confirmation.
+  historyErase: {
+    eraseAllLink: "Effacer",
+    // Lu par VoiceOver sur le lien « Effacer », à côté du titre de l'historique.
+    eraseAllLinkLabel: "Effacer tout l'historique des recherches",
+    // Action VoiceOver de chaque case (la même chose que l'appui long).
+    tileAction: "Supprimer de l'historique",
+    oneTitle: "Supprimer cette recherche ?",
+    oneBody:
+      "Elle disparaît de votre historique avec ses propositions (et sa page look partagée, s'il y en a une) : c'est définitif. Ce que vous en avez gardé reste : vos Envies, votre Vault, vos alertes de prix, vos publications et ce que vous avez envoyé à un ami.",
+    allTitle: "Effacer tout l'historique ?",
+    allBody:
+      "Toutes vos recherches disparaissent de votre historique avec leurs propositions (et leurs pages look partagées) : c'est définitif. Ce que vous avez gardé reste : vos Envies, votre Vault, vos alertes de prix, vos publications et ce que vous avez envoyé à un ami.",
+    // Ajouté quand des mots sont tapés dans le champ de l'historique.
+    allWhileSearching: "Tout l'historique est effacé, pas seulement les recherches affichées.",
+    confirm: "Effacer",
+    cancel: "Annuler",
+    doneOne: "Recherche supprimée.",
+    doneAll: "Historique effacé.",
+    failed: "L'effacement n'a pas abouti. Vérifiez votre connexion et réessayez.",
+    running: "Cette recherche est en cours : réessayez dans un instant.",
+    settingsEntry: "Effacer l'historique des recherches",
+    // Écran du résultat (posé par l'assemblage, dans le fichier d'un autre lot).
+    resultEntry: "Supprimer cette recherche",
+  },
 } as const;
