@@ -121,15 +121,24 @@ export function momentArgs({ input, atSeconds }) {
 //   au plus, même qualité que l'extraction de toujours.
 export const MOMENT_V2_LEAD_SECONDS = 1.5;
 export const MOMENT_V2_TRAIL_SECONDS = 1.0;
-/** 80 images au plus : 2,5 s à 30 images/s en font 75 (à 64, la fenêtre
+/** 84 images au plus : 2,5 s à 30 images/s en font 75 (à 64, la fenêtre
  * s'arrêterait vers +0,63 s et le palier ±1,0 s serait amputé). */
-export const MOMENT_V2_MAX_FRAMES = 80;
+export const MOMENT_V2_MAX_FRAMES = 84;
 /** La passe 1 garde les images espacées d'au moins 32 ms, mesuré sur les
  * instants réels des images et JAMAIS sur la cadence annoncée par yt-dlp
  * (elle peut être fausse ou variable) : à 30 images/s, toutes ; à 40, 50
- * ou 60, une sur deux ; à 120, une sur quatre. Sur 2,5 s, cela fait 79
- * images au plus : le plafond de 80 ne coupe donc jamais la fenêtre. */
+ * ou 60, une sur deux ; à 120, une sur quatre. SAUF de 34 ms avant à 1 ms
+ * après le moment (MOMENT_V2_KEEP_BEFORE_SECONDS) : là, toutes les images
+ * sont gardées, pour que l'image à l'écran ne soit jamais écartée (à 60
+ * images/s, la première image d'un nouveau plan pouvait l'être, et la
+ * règle aurait alors travaillé dans le plan d'avant). Sur 2,5 s : 46
+ * images avant ce bout, 32 après, et dedans 3 à 60 images/s, 5 à 120 :
+ * 83 au plus, le plafond de 84 ne coupe donc jamais la fenêtre. */
 export const MOMENT_V2_MIN_SPACING_SECONDS = 0.032;
+/** Toute image espacée de moins de 32 ms de la précédente l'est aussi de
+ * l'instant demandé (moins d'une image d'écart) : 34 ms couvrent donc
+ * toujours l'image à l'écran, avec 2 ms de marge pour les arrondis. */
+export const MOMENT_V2_KEEP_BEFORE_SECONDS = 0.034;
 /** Passe 2 : 5 ms avant l'image choisie, pour qu'un arrondi ne fasse jamais
  * sauter à l'image suivante (la recherche exacte rend la première image dont
  * l'horodatage atteint ce point). */
@@ -146,7 +155,8 @@ export function momentScanStart(/** @type {number} */ atSeconds) {
  * sortie unique : les petites images rouge-vert-bleu sur pipe:1. Mêmes
  * protections que momentArgs. Les instants de showinfo repartent de 0 au
  * point de départ (scanMoment l'ajoute). Images espacées d'au moins 32 ms
- * (MOMENT_V2_MIN_SPACING_SECONDS), quelle que soit la cadence annoncée.
+ * (MOMENT_V2_MIN_SPACING_SECONDS), quelle que soit la cadence annoncée,
+ * sauf juste autour du moment, où toutes sont gardées.
  * @param {{ input: FfmpegInput, atSeconds: number }} plan
  * @returns {string[]}
  */
@@ -157,7 +167,12 @@ export function momentScanArgs({ input, atSeconds }) {
   args.push("-protocol_whitelist", input.protocolWhitelist);
   if (input.url.startsWith("http://")) args.push("-rw_timeout", String(LIMITS.networkTimeoutSeconds * 1_000_000));
   args.push("-threads", "1", "-ss", String(start), "-t", String(window), "-f", "mp4", "-i", input.url);
-  const thin = `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${MOMENT_V2_MIN_SPACING_SECONDS})',`;
+  // Instants de showinfo et de select : 0 au point de départ. L'image à
+  // l'écran (la dernière jusqu'à 1 ms après le moment, comme l'ancre de
+  // pickSharpMoment) est toujours gardée.
+  const at = round3(atSeconds - start);
+  const keep = `between(t,${round3(at - MOMENT_V2_KEEP_BEFORE_SECONDS)},${round3(at + 0.001)})`;
+  const thin = `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${MOMENT_V2_MIN_SPACING_SECONDS})+${keep}',`;
   args.push("-filter_complex", `[0:v:0]${thin}showinfo,scale=${SCORING_EDGE}:${SCORING_EDGE}:flags=area,format=rgb24[smallout]`);
   args.push("-map", "[smallout]", "-an", "-sn", "-dn", "-fps_mode", "passthrough", "-frames:v", String(MOMENT_V2_MAX_FRAMES), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1");
   return args;

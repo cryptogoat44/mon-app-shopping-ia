@@ -110,8 +110,10 @@ constantes dans `src/contract.js`.
     téléchargement) : toutes les images de 1,5 s avant à 1,0 s après, en
     96 px seulement (images espacées d'au moins 32 ms d'après leurs
     instants réels, jamais d'après la cadence annoncée : toutes à 30
-    images/s, une sur deux à 40-60, 79 au plus pour un plafond de 80), puis
-    UNE image exacte en 1 280 px ;
+    images/s, une sur deux à 40-60 ; mais toutes de 34 ms avant à 1 ms
+    après le moment, pour que l'image à l'écran soit toujours jugée, même
+    la première d'un nouveau plan à 60 images/s ; 83 au plus pour un
+    plafond de 84), puis UNE image exacte en 1 280 px ;
   - l'image rendue reste à 1,0 s au plus de l'image affichée : sous la
     tolérance de 1,5 s du serveur principal, qui l'accepte telle quelle
     (rien à déployer côté serveur pour cela) ;

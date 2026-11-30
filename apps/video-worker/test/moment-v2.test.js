@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { readConfig } from "../src/config.js";
-import { exactFrameArgs, MOMENT_V2_LEAD_SECONDS, MOMENT_V2_MAX_FRAMES, MOMENT_V2_MIN_SPACING_SECONDS, MOMENT_V2_TRAIL_SECONDS, momentArgs, momentScanArgs, momentScanStart } from "../src/ffmpeg.js";
+import { exactFrameArgs, MOMENT_V2_KEEP_BEFORE_SECONDS, MOMENT_V2_LEAD_SECONDS, MOMENT_V2_MAX_FRAMES, MOMENT_V2_MIN_SPACING_SECONDS, MOMENT_V2_TRAIL_SECONDS, momentArgs, momentScanArgs, momentScanStart } from "../src/ffmpeg.js";
 import { CUT_COLOR, CUT_HASH_BITS, isCut, MOMENT_SHARP_RATIO, MOMENT_TIERS, pickMoment, pickSharpMoment } from "../src/selection.js";
 import { fakeIndexOf, sceneOf, startWorker, tiktok } from "./helpers.js";
 
@@ -40,7 +40,7 @@ describe("règle v2 : constantes et coupures", () => {
     assert.deepEqual([...MOMENT_TIERS], [0.25, 0.5, 1.0]);
     assert.equal(MOMENT_V2_LEAD_SECONDS, 1.5);
     assert.equal(MOMENT_V2_TRAIL_SECONDS, 1.0);
-    assert.equal(MOMENT_V2_MAX_FRAMES, 80);
+    assert.equal(MOMENT_V2_MAX_FRAMES, 84);
   });
 
   it("coupure : plus de 20 bits d'empreinte OU plus de 40 de couleur dans une zone ; refusé : 20 bits et 40 tout juste", () => {
@@ -411,13 +411,13 @@ describe("règle v2 : arguments des deux passes", () => {
   const input = { url: "http://127.0.0.1:43123/0123456789abcdef0123456789abcdef.mp4", protocolWhitelist: "http,tcp" };
   const valuesOf = (/** @type {string[]} */ args, /** @type {string} */ flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
 
-  it("passe 1 : fenêtre de 1,5 s avant à 1,0 s après, 96 px seulement, 80 images au plus, sortie unique pipe:1, mêmes protections", () => {
+  it("passe 1 : fenêtre de 1,5 s avant à 1,0 s après, 96 px seulement, 84 images au plus, sortie unique pipe:1, mêmes protections", () => {
     const args = momentScanArgs({ input, atSeconds: 10 });
     const at = (/** @type {string} */ flag) => args[args.indexOf(flag) + 1];
     assert.ok(args.indexOf("-ss") >= 0 && args.indexOf("-ss") < args.indexOf("-i"));
     assert.equal(at("-ss"), "8.5");
     assert.equal(at("-t"), "2.5");
-    assert.deepEqual(valuesOf(args, "-frames:v"), ["80"]);
+    assert.deepEqual(valuesOf(args, "-frames:v"), ["84"]);
     assert.equal(at("-protocol_whitelist"), "http,tcp");
     assert.equal(at("-f"), "mp4");
     assert.equal(at("-threads"), "1");
@@ -437,15 +437,29 @@ describe("règle v2 : arguments des deux passes", () => {
     assert.equal(early[early.indexOf("-t") + 1], "1.4");
   });
 
-  it("passe 1 : images espacées d'au moins 32 ms d'après leurs instants réels, jamais d'après la cadence annoncée ; 2,5 s n'en font jamais plus de 80", () => {
+  it("passe 1 : images espacées d'au moins 32 ms d'après leurs instants réels, jamais d'après la cadence annoncée ; 2,5 s n'en font jamais plus de 84", () => {
     const args = momentScanArgs({ input, atSeconds: 10 });
     const filter = args[args.indexOf("-filter_complex") + 1];
-    // Permis : sélection par le temps.
+    // Permis : sélection par le temps, sauf de 34 ms avant à 1 ms après le moment (1,5 s après le départ), où tout est gardé.
     assert.equal(MOMENT_V2_MIN_SPACING_SECONDS, 0.032);
-    assert.ok(filter.includes("select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.032)'"), filter);
-    // 30 images/s (33,3 ms) : toutes gardées ; 2,5 s à 32 ms au moins : 79 au plus, sous le plafond.
+    assert.equal(MOMENT_V2_KEEP_BEFORE_SECONDS, 0.034);
+    assert.ok(filter.includes("select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.032)+between(t,1.466,1.501)'"), filter);
+    // 30 images/s (33,3 ms) : toutes gardées. 2,5 s : 46 images à 32 ms avant le bout gardé, 32 après, et dedans
+    // (35 ms) 5 au plus jusqu'à 120 images/s : 83, sous le plafond.
     assert.ok(1 / 30 >= MOMENT_V2_MIN_SPACING_SECONDS);
-    assert.ok(Math.floor((MOMENT_V2_LEAD_SECONDS + MOMENT_V2_TRAIL_SECONDS) / MOMENT_V2_MIN_SPACING_SECONDS) + 1 <= MOMENT_V2_MAX_FRAMES);
+    const keepWidth = MOMENT_V2_KEEP_BEFORE_SECONDS + 0.001;
+    const lead = MOMENT_V2_LEAD_SECONDS - MOMENT_V2_KEEP_BEFORE_SECONDS;
+    const trail = MOMENT_V2_TRAIL_SECONDS - 0.001;
+    const bound = (/** @type {number} */ rate) => Math.floor(lead / MOMENT_V2_MIN_SPACING_SECONDS) + 1 + Math.floor(keepWidth * rate + 1e-9) + 1 + Math.floor(trail / MOMENT_V2_MIN_SPACING_SECONDS) + 1;
+    assert.equal(bound(120), 83);
+    assert.ok(bound(120) <= MOMENT_V2_MAX_FRAMES && bound(60) <= MOMENT_V2_MAX_FRAMES);
+    // Toute image écartée l'est à moins de 32 ms de la précédente, donc l'image à l'écran est à moins de 32 ms du moment : couverte.
+    assert.ok(MOMENT_V2_KEEP_BEFORE_SECONDS > MOMENT_V2_MIN_SPACING_SECONDS);
+    // Départ à 0 (moment à 0,4 s) : le bout gardé suit l'instant relatif.
+    const early = momentScanArgs({ input, atSeconds: 0.4 });
+    assert.ok(early[early.indexOf("-filter_complex") + 1].includes("+between(t,0.366,0.401)'"));
+    // Refusé : un tri par le temps seul, qui peut écarter l'image à l'écran (à 60 images/s, une sur deux).
+    assert.ok(!filter.includes("select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.032)'"), filter);
     // Refusé : un tri par numéro d'image, qui se fie à la cadence de yt-dlp.
     assert.ok(!filter.includes("mod(n,"));
     // La cadence annoncée ne change rien.

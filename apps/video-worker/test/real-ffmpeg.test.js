@@ -339,7 +339,7 @@ describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier serv
     assert.ok(window.candidates.length >= 74, String(window.candidates.length));
   });
 
-  it("fenêtre entière quelle que soit la cadence : à 40, 60 et 120 images/s, la passe 1 va jusqu'à 1,0 s après le moment, 80 images au plus ; refusé : arrêtée avant", async () => {
+  it("fenêtre entière quelle que soit la cadence : à 40, 60 et 120 images/s, la passe 1 va jusqu'à 1,0 s après le moment, 84 images au plus ; refusé : arrêtée avant", async () => {
     // La cadence n'est plus lue chez yt-dlp (elle peut être fausse : un fichier à 60 images/s annoncé à 30) : seul compte l'instant réel des images.
     for (const rate of [40, 60, 120]) {
       const window = await scan(lavfiMp4(`testsrc2=size=320x576:rate=${rate}:duration=8,format=yuv420p`), 4);
@@ -350,6 +350,32 @@ describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier serv
       assert.ok(Math.max(...times) >= 5.0 - 0.05 - 0.002, `${rate} : ${Math.max(...times)}`);
       // L'image à l'écran à 4,0 s est bien jugée (rien n'est coupé avant le moment).
       assert.ok(times.some((t) => Math.abs(t - 4) < 0.002), `${rate} : 4,0 s absente`);
+    }
+  });
+
+  it("coupure à 3,0 s d'une vidéo à 50 ou 60 images/s, moment dans la première image du nouveau plan → une image du nouveau plan ; refusé : la dernière image du plan d'avant, dite nette", async () => {
+    // Avant : la passe 1 gardait une image sur deux, et selon le point de départ la première image du nouveau plan (3,000 s) manquait.
+    for (const rate of [60, 50]) {
+      const video = lavfiMp4(`testsrc2=size=320x576:rate=${rate}:duration=3[a];smptebars=size=320x576:rate=${rate}:duration=2[b];[a][b]concat=n=2:v=1:a=0,format=yuv420p`);
+      for (const at of [3.0, 3.005, 3.01, 3.015]) {
+        const window = await scan(video, at);
+        assert.ok(window.candidates.some((candidate) => Math.abs(candidate.timeSeconds - 3) < 0.002), `${rate} / ${at} : image de 3,000 s absente de la passe 1`);
+        const chosen = await sharpMoment(video, at);
+        try {
+          assert.ok(chosen.timeSeconds >= 3 - 0.002, `${rate} / ${at} : ${chosen.timeSeconds} (plan d'avant)`);
+          assert.ok(chosen.timeSeconds <= at + 1.0 + 1e-6, `${rate} / ${at} : ${chosen.timeSeconds}`);
+        } finally {
+          chosen.release();
+        }
+      }
+    }
+    // Permis : moment dans la dernière image du plan d'avant (2,99 s) → une image de ce plan.
+    const video = lavfiMp4("testsrc2=size=320x576:rate=60:duration=3[a];smptebars=size=320x576:rate=60:duration=2[b];[a][b]concat=n=2:v=1:a=0,format=yuv420p");
+    const before = await sharpMoment(video, 2.99);
+    try {
+      assert.ok(before.timeSeconds < 3 - 0.002, String(before.timeSeconds));
+    } finally {
+      before.release();
     }
   });
 
