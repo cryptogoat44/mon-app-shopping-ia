@@ -388,6 +388,13 @@ describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier serv
       // Condition de l'essai : l'image affichée est floue et isolée par des « coupures » des deux côtés.
       assert.ok(isCut(window.candidates[index - 1], shown) && isCut(shown, window.candidates[index + 1]), `${at} : pas isolée`);
       assert.ok(shown.sharpness < 20, `${at} : ${shown.sharpness}`);
+      // Le panoramique réel ne se découpe qu'en images SEULES entre deux vrais plans (aucun morceau de 2 ou 3 images) : c'est ce qui permet d'en sortir.
+      const sizes = [1];
+      for (let n = 1; n < window.candidates.length; n += 1) {
+        if (isCut(window.candidates[n - 1], window.candidates[n])) sizes.push(1);
+        else sizes[sizes.length - 1] += 1;
+      }
+      assert.ok(sizes.length > 3 && sizes.slice(1, -1).every((size) => size === 1) && sizes[0] >= 4 && sizes.at(-1) >= 4, `${at} : ${sizes.join(",")}`);
       const chosen = await sharpMoment(video, at);
       try {
         assert.equal(chosen.quality, "sharp", String(at));
@@ -405,6 +412,34 @@ describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier serv
       assert.ok(early.timeSeconds < 2.0 && early.timeSeconds > 1.9, String(early.timeSeconds));
     } finally {
       early.release();
+    }
+  });
+
+  it("montage rapide : trois vrais plans de 3 images entre deux plans longs, moment dans chacun → une image de CE plan (« best_available ») ; refusé : une image nette d'un autre plan", async () => {
+    // testsrc2 1,5 s | mire de barres 3 images | motif sinusoïdal peu net 3 images | rgbtestsrc 3 images | testsrc2 retourné.
+    const s = "s=320x576:r=30";
+    const video = lavfiMp4(`testsrc2=${s}:d=1.5[a];smptebars=${s}:d=0.1[x];color=c=0x8090a0:${s}:d=0.1,geq=lum=128+30*sin(X/6)*sin(Y/6):cb=128:cr=140[y];rgbtestsrc=${s}:d=0.1[z];testsrc2=${s}:d=1.5,hflip,hue=h=120[b];[a][x][y][z][b]concat=n=5:v=1:a=0,format=yuv420p`);
+    // Condition de l'essai : chaque plan court fait bien 3 images, coupé de ses voisins.
+    const window = await scan(video, 1.633);
+    const cuts = window.candidates.flatMap((candidate, n) => (n > 0 && isCut(window.candidates[n - 1], candidate) ? [Math.round(candidate.timeSeconds * 30)] : []));
+    assert.deepEqual(cuts, [45, 48, 51, 54]);
+    for (const [at, first] of [[1.5, 45], [1.533, 45], [1.6, 48], [1.633, 48], [1.667, 48], [1.7, 51], [1.767, 51]]) {
+      const chosen = await sharpMoment(video, at);
+      try {
+        assert.equal(chosen.quality, "best_available", String(at));
+        const n = Math.round(chosen.timeSeconds * 30);
+        assert.ok(n >= first && n < first + 3, `${at} : image n° ${n}, hors du plan ${first}-${first + 2}`);
+      } finally {
+        chosen.release();
+      }
+    }
+    // Permis : moment dans un plan long, juste avant le montage → une image nette de ce plan.
+    const before = await sharpMoment(video, 1.4);
+    try {
+      assert.equal(before.quality, "sharp");
+      assert.ok(Math.round(before.timeSeconds * 30) < 45, String(before.timeSeconds));
+    } finally {
+      before.release();
     }
   });
 

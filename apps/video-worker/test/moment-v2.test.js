@@ -227,6 +227,149 @@ describe("règle v2 : plans trop courts pour être jugés (1 à 3 images entre d
   });
 });
 
+describe("règle v2 : montage rapide de vrais plans courts (jamais l'image d'un autre plan)", () => {
+  // Priorité : une image légèrement floue du bon moment vaut mieux qu'une image nette d'un autre plan.
+  const scene = (/** @type {number} */ timeSeconds, /** @type {number} */ sharpness, /** @type {number} */ level, /** @type {string} */ hash = HASH_A) => ({
+    timeSeconds: Math.round(timeSeconds * 1000) / 1000,
+    sharpness,
+    hash,
+    colors: Array.from({ length: 27 }, () => level),
+  });
+  const at30 = (/** @type {number} */ n) => n / 30;
+  const HASH_C = "01".repeat(32);
+
+  it("A | X 3 images | Y 3 images (peu texturé) | Z 3 images | B, moment dans Y → une image de Y, « best_available » ; refusé : une image de X (nette, d'un autre plan)", () => {
+    const list = Array.from({ length: 75 }, (_, n) => {
+      if (n < 45) return scene(at30(n), 400, 100, HASH_A);
+      if (n < 48) return scene(at30(n), 400, 30, HASH_B);
+      if (n < 51) return scene(at30(n), n === 49 ? 110 : 100, 160, HASH_A);
+      if (n < 54) return scene(at30(n), 400, 230, HASH_B);
+      return scene(at30(n), 400, 60, HASH_C);
+    });
+    for (const at of [1.6, 1.633, 1.667]) {
+      const { frame: chosen, quality } = pickSharpMoment(list, at);
+      assert.equal(quality, "best_available", String(at));
+      assert.equal(chosen.colors[0], 160, `${at} : ${JSON.stringify(chosen)}`);
+      assert.equal(chosen.timeSeconds, 1.633, String(at));
+    }
+    // Moment dans X ou dans Z : toujours une image de CE plan.
+    assert.equal(pickSharpMoment(list, 1.533).frame.colors[0], 30);
+    assert.equal(pickSharpMoment(list, 1.733).frame.colors[0], 230);
+    // Permis : les mêmes morceaux faits d'images SEULES (panoramique filé) → une image nette d'un plan voisin.
+    const pan = Array.from({ length: 75 }, (_, n) => {
+      if (n < 45) return scene(at30(n), 400, 100, HASH_A);
+      if (n < 54) return scene(at30(n), 100, n % 2 === 0 ? 30 : 230, n % 2 === 0 ? HASH_B : HASH_A);
+      return scene(at30(n), 400, 60, HASH_C);
+    });
+    const moved = pickSharpMoment(pan, 1.6);
+    assert.equal(moved.quality, "sharp");
+    assert.ok(moved.frame.timeSeconds < 1.5 || moved.frame.timeSeconds >= 1.8, String(moved.frame.timeSeconds));
+  });
+
+  it("fin de vidéo : A | B 2 images | 1 image noire, moment dans B → une image de B, « best_available » ; refusé : une image de A", () => {
+    const list = Array.from({ length: 40 }, (_, n) => (n < 37 ? scene(at30(n), 400, 100) : n < 39 ? scene(at30(n), n === 37 ? 120 : 90, 200, HASH_B) : scene(at30(n), 0, 0, HASH_A)));
+    for (const at of [1.233, 1.267]) {
+      const { frame: chosen, quality } = pickSharpMoment(list, at);
+      assert.equal(quality, "best_available", String(at));
+      assert.equal(chosen.colors[0], 200, `${at} : ${JSON.stringify(chosen)}`);
+      assert.equal(chosen.timeSeconds, 1.233);
+    }
+    // Début de vidéo : X 2 images | Y 3 images | A, moment à 0 → une image de X.
+    const opening = Array.from({ length: 40 }, (_, n) => (n < 2 ? scene(at30(n), 50, 30, HASH_B) : n < 5 ? scene(at30(n), 400, 160) : scene(at30(n), 400, 100, HASH_C)));
+    const first = pickSharpMoment(opening, 0);
+    assert.equal(first.quality, "best_available");
+    assert.equal(first.frame.colors[0], 30);
+    // Permis : A puis trois images seules à la toute fin (panoramique qui finit la vidéo) → une image nette de A.
+    const panEnd = Array.from({ length: 40 }, (_, n) => (n < 37 ? scene(at30(n), 400, 100) : scene(at30(n), 5, n % 2 === 0 ? 30 : 230, n % 2 === 0 ? HASH_B : HASH_C)));
+    const ended = pickSharpMoment(panEnd, 1.267);
+    assert.equal(ended.quality, "sharp");
+    assert.equal(ended.frame.colors[0], 100);
+  });
+
+  it("panoramique dont un morceau fait 2 images : moment dans ce morceau → la plus nette de ce morceau (« best_available ») ; moment dans les images seules → une image nette du plan qui les borde", () => {
+    // A (net) | 3 images seules | 2 images liées | 3 images seules | B (net).
+    const levels = [30, 230, 30, 160, 160, 230, 30, 230];
+    const list = Array.from({ length: 70 }, (_, n) => {
+      if (n < 45) return scene(at30(n), 400, 100, HASH_A);
+      if (n < 53) return scene(at30(n), n === 49 ? 8 : 4, levels[n - 45], n === 48 || n === 49 || n % 2 === 0 ? HASH_B : HASH_C);
+      return scene(at30(n), 400, 60, HASH_A);
+    });
+    const inPair = pickSharpMoment(list, at30(48));
+    assert.equal(inPair.quality, "best_available");
+    assert.equal(inPair.frame.timeSeconds, Math.round(at30(49) * 1000) / 1000);
+    // Images seules bordées par A d'un côté (le morceau de 2 images n'est jamais joint) → une image de A.
+    const early = pickSharpMoment(list, at30(46));
+    assert.equal(early.quality, "sharp");
+    assert.equal(early.frame.colors[0], 100);
+    const late = pickSharpMoment(list, at30(51));
+    assert.equal(late.quality, "sharp");
+    assert.equal(late.frame.colors[0], 60);
+  });
+
+  it("propriété, 600 listes d'images générées (graine fixe) : une image « sharp » ou « best_available » est dans le morceau de l'ancre, ou n'en est séparée que par des images seules (l'ancre comprise)", () => {
+    // Générateur congruentiel à graine fixe : mêmes listes à chaque essai.
+    let seed = 0x4a3;
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    const pick = (/** @type {readonly any[]} */ values) => values[Math.floor(next() * values.length)];
+    const LEVELS = [20, 90, 160, 230];
+    const HASHES = [HASH_A, HASH_B, HASH_C];
+    let crossed = 0;
+    let shortHome = 0;
+    for (let round = 0; round < 600; round += 1) {
+      /** @type {ReturnType<typeof scene>[]} */
+      const list = [];
+      let level = -1;
+      while (list.length < 20 + Math.floor(next() * 40)) {
+        const length = pick([1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 10, 20]);
+        level = pick(LEVELS.filter((value) => value !== level));
+        const hash = pick(HASHES);
+        const sharpness = pick([0.5, 5, 60, 100, 400, 1000]);
+        for (let k = 0; k < length; k += 1) list.push(scene(at30(list.length), pick([sharpness, sharpness, pick([0.5, 5, 60, 400, 1000])]), level, hash));
+      }
+      const atSeconds = Math.round(next() * (list.length + 3)) / 30;
+      // Morceaux et ancre recalculés comme le service les voit.
+      const pieceOf = [0];
+      for (let n = 1; n < list.length; n += 1) pieceOf.push(pieceOf[n - 1] + (isCut(list[n - 1], list[n]) ? 1 : 0));
+      const sizes = pieceOf.reduce((counts, piece) => ((counts[piece] = (counts[piece] ?? 0) + 1), counts), /** @type {number[]} */ ([]));
+      let anchor = 0;
+      for (let n = 0; n < list.length; n += 1) if (list[n].timeSeconds <= atSeconds + 0.001) anchor = n;
+      const home = pieceOf[anchor];
+      const homeBlank = list.every((f, n) => pieceOf[n] !== home || f.sharpness < 2);
+      if (sizes[home] > 1) shortHome += sizes[home] < 4 ? 1 : 0;
+      /** @type {{ frame: ReturnType<typeof scene>, quality: string } | undefined} */
+      let result;
+      try {
+        result = pickSharpMoment(list, atSeconds);
+      } catch (error) {
+        assert.equal(/** @type {any} */ (error).detail, "blank_moment", `liste ${round}`);
+        assert.ok(homeBlank, `liste ${round} : blank_moment alors que le morceau de l'ancre est texturé`);
+        continue;
+      }
+      const index = list.indexOf(result.frame);
+      assert.ok(index >= 0, `liste ${round}`);
+      const piece = pieceOf[index];
+      if (piece === home) continue;
+      const low = Math.min(piece, home);
+      const high = Math.max(piece, home);
+      let throughSingles = sizes[home] === 1;
+      for (let between = low + 1; between < high; between += 1) throughSingles &&= sizes[between] === 1;
+      if (throughSingles) {
+        crossed += 1;
+        continue;
+      }
+      // Seule exception, déjà en place : morceau de l'ancre tout uni (le membre voyait un écran noir) → l'image texturée la plus proche, « best_available ».
+      assert.ok(homeBlank, `liste ${round} : ancre dans un morceau de ${sizes[home]} images, image rendue d'un autre morceau à travers un morceau de plusieurs images (${result.quality})`);
+      assert.equal(result.quality, "best_available", `liste ${round}`);
+    }
+    // Les deux familles sont bien couvertes : des passages franchis (images seules) et des ancres dans des morceaux de 2-3 images.
+    assert.ok(crossed > 10, `passages franchis : ${crossed}`);
+    assert.ok(shortHome > 50, `ancres dans un morceau de 2-3 images : ${shortHome}`);
+  });
+});
+
 describe("règle v2 : arguments des deux passes", () => {
   const input = { url: "http://127.0.0.1:43123/0123456789abcdef0123456789abcdef.mp4", protocolWhitelist: "http,tcp" };
   const valuesOf = (/** @type {string[]} */ args, /** @type {string} */ flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));

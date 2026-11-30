@@ -90,12 +90,16 @@ constantes dans `src/contract.js`.
     montage (empreinte différente de plus de 20 bits, ou une zone qui change
     de couleur de plus de 40) ; une image est nette si elle atteint 60 % de
     la netteté du plan (80e centile) ; un « plan » de moins de 4 images
-    n'est jamais jugé sur lui-même : au milieu de plusieurs coupures
-    d'affilée (mouvement rapide, panoramique filé) ou seul entre deux
-    morceaux du même plan (flash), il est jugé avec les plans qui
-    l'entourent ; sinon (vrai plan très court, début ou fin de la vidéo),
-    rien n'y est déclaré net et l'on rend la plus nette de ce plan
-    (`best_available`) ; on cherche à ±0,25 s, puis ±0,5 s,
+    n'est jamais jugé sur lui-même : une image **seule** entre deux
+    coupures, au milieu d'autres images seules (panoramique filé : chaque
+    image coupée de la suivante) ou seule entre deux morceaux du même plan
+    (flash), est jugée avec les vrais plans qui bordent ces images seules ;
+    sinon (morceau de 2 ou 3 images : vrai plan court, même dans un montage
+    rapide ; début ou fin de la vidéo), rien n'y est déclaré net et l'on
+    rend la plus nette de ce morceau (`best_available`), jamais une image
+    d'un autre plan. **Priorité** : quand on ne peut pas distinguer un
+    mouvement rapide d'un vrai plan court, une image légèrement floue du bon
+    moment vaut mieux qu'une image nette d'un autre plan ; on cherche à ±0,25 s, puis ±0,5 s,
     puis ±1,0 s ; si rien n'est net, la plus nette du plan à ±1,0 s ; si
     le plan est tout uni (court passage au noir entre deux plans), l'image
     texturée la plus proche à ±1,0 s, même d'un plan voisin ; seulement si

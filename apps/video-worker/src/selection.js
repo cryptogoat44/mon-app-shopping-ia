@@ -198,16 +198,18 @@ export const MIN_SHOT_FRAMES = 4;
  * 3. Référence : 80e centile des nettetés du plan dans la fenêtre ; nette =
  *    au moins 60 % de la référence et au moins MIN_SHARPNESS.
  *    Plan de moins de MIN_SHOT_FRAMES images (rien à quoi comparer l'ancre) :
- *    - au milieu de deux coupures ou plus d'affilée (mouvement rapide : un
- *      panoramique filé coupe chaque image de la suivante), ou seul entre
- *      deux morceaux du MÊME plan (flash, image parasite) : c'est un passage
- *      du plan voisin, pas un plan ; on y joint les plans d'au moins
- *      MIN_SHOT_FRAMES images qui l'entourent ; chacun de ces plans est jugé
+ *    - l'ancre est une image SEULE entre deux coupures, au milieu d'autres
+ *      images seules (deux ou plus d'affilée : un panoramique filé coupe
+ *      chaque image de la suivante), ou seule entre deux morceaux du MÊME
+ *      plan (flash, image parasite) : c'est un passage du plan voisin, pas
+ *      un plan ; on y joint les plans d'au moins MIN_SHOT_FRAMES images qui
+ *      bordent cette suite d'images seules ; chacun de ces plans est jugé
  *      par sa propre référence, les images du passage par la plus haute des
  *      deux ;
- *    - sinon (vrai plan très court, début ou fin de la fenêtre) : aucune
- *      image n'est déclarée nette ; on passe directement au point 5, dans
- *      ce plan seulement.
+ *    - sinon (morceau de 2 ou 3 images : un vrai plan court, même au milieu
+ *      d'un montage rapide ; ou début ou fin de la fenêtre) : aucune image
+ *      n'est déclarée nette ; on passe directement au point 5, dans ce
+ *      morceau seulement.
  * 4. Paliers, distances mesurées depuis l'ANCRE : la plus proche des nettes
  *    à ±0,25 s, sinon ±0,5 s, sinon ±1,0 s ; égalité : la plus nette. Si
  *    l'ancre est nette, c'est donc elle, exactement l'image vue.
@@ -251,24 +253,37 @@ export function pickSharpMoment(candidates, atSeconds) {
     const threshold = Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * referenceOf(pieces[home]));
     thresholdAt = () => threshold;
   } else {
-    let first = home;
-    let last = home;
-    while (first > 0 && isShort(pieces[first - 1])) first -= 1;
-    while (last < pieces.length - 1 && isShort(pieces[last + 1])) last += 1;
-    const before = first > 0 ? pieces[first - 1] : null;
-    const after = last < pieces.length - 1 ? pieces[last + 1] : null;
-    const movement = last > first && (before !== null || after !== null);
-    const interruption = last === first && before !== null && after !== null && !isCut(frames[before.to], frames[after.from]);
-    if (movement || interruption) {
-      const referenceBefore = before ? referenceOf(before) : 0;
-      const referenceAfter = after ? referenceOf(after) : 0;
-      const referencePassage = Math.max(referenceBefore, referenceAfter);
-      from = (before ?? pieces[first]).from;
-      to = (after ?? pieces[last]).to;
-      thresholdAt = (index) => {
-        const reference = before && index <= before.to ? referenceBefore : after && index >= after.from ? referenceAfter : referencePassage;
-        return Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * reference);
-      };
+    // PRIORITÉ : une image légèrement floue du bon moment vaut mieux qu'une
+    // image nette d'un autre plan. Une image d'un autre morceau n'est donc
+    // jamais rendue, sauf si l'ancre et tout ce qui la sépare de ce morceau
+    // sont des images SEULES (chacune coupée de ses deux voisines : la
+    // signature du panoramique filé, qu'un vrai plan de 2 ou 3 images n'a
+    // pas). Dès qu'un morceau de 2 ou 3 images est en jeu (montage rapide de
+    // vrais plans courts, fin de vidéo), on ne peut pas distinguer un
+    // mouvement d'un vrai plan : on reste dans le morceau de l'ancre
+    // (« best_available »).
+    const isSingle = (/** @type {{ from: number, to: number }} */ piece) => piece.from === piece.to;
+    if (isSingle(pieces[home])) {
+      let first = home;
+      let last = home;
+      while (first > 0 && isSingle(pieces[first - 1])) first -= 1;
+      while (last < pieces.length - 1 && isSingle(pieces[last + 1])) last += 1;
+      // Seuls les vrais plans (au moins MIN_SHOT_FRAMES images) qui bordent la suite d'images seules ; un morceau de 2 ou 3 images n'est jamais joint.
+      const before = first > 0 && !isShort(pieces[first - 1]) ? pieces[first - 1] : null;
+      const after = last < pieces.length - 1 && !isShort(pieces[last + 1]) ? pieces[last + 1] : null;
+      const movement = last > first && (before !== null || after !== null);
+      const interruption = last === first && before !== null && after !== null && !isCut(frames[before.to], frames[after.from]);
+      if (movement || interruption) {
+        const referenceBefore = before ? referenceOf(before) : 0;
+        const referenceAfter = after ? referenceOf(after) : 0;
+        const referencePassage = Math.max(referenceBefore, referenceAfter);
+        from = (before ?? pieces[first]).from;
+        to = (after ?? pieces[last]).to;
+        thresholdAt = (index) => {
+          const reference = before && index <= before.to ? referenceBefore : after && index >= after.from ? referenceAfter : referencePassage;
+          return Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * reference);
+        };
+      }
     }
   }
   const shot = frames.slice(from, to + 1);
