@@ -36,7 +36,7 @@ import type { SearchReservation } from "./searchCapacity.js";
 import { isBrandShop, withoutDubiousOffers, type TrustOffer } from "./shopTrust.js";
 import { verdictTier } from "./lightSort.js";
 import { AI_ERROR_KINDS, NO_QUERY_REASONS, totalSeconds, type AiErrorKind, type ComplementMeasure, type NoQueryReason } from "./searchMeasure.js";
-import { singleFlight } from "./singleFlight.js";
+import { singleFlight, singleFlightBusy } from "./singleFlight.js";
 import { sortByPiece } from "./wordSort.js";
 
 // ---- Contenus du cache (lus avec zod : un contenu illisible vaut « absent ») ----
@@ -429,8 +429,9 @@ export interface ComplementInput {
   /** Précision par écrit (lot 7A) : les mots du membre, déjà passés par
    * sanitizeShoppingQuery (non vides), donnés par la route SEULEMENT quand
    * WORDS_SHOP_SEARCH_ENABLED est allumé et qu'aucune proposition Lens ne
-   * nomme la pièce. Avec eux : aucune IA, aucun cache, la même recherche
-   * Google Shopping (même budget, même réservation) avec ces mots. */
+   * nomme la pièce. Avec eux : l'IA comme avant ; si sa recherche allait
+   * être payée (ni cache, ni appel en cours), la même recherche Google
+   * Shopping (même budget, même réservation) part avec ces mots à sa place. */
   words?: string;
 }
 
@@ -708,13 +709,15 @@ export async function runComplement(ports: ComplementPorts, input: ComplementInp
     if (input.lens.length === 0) return finish(state, input, "no_query", [], true);
     if (!input.aiEnabled) return finish(state, input, "skipped", [], false);
 
-    // Précision par écrit (lot 7A) : la recherche part avec les mots du
-    // membre, à la place de la requête de l'IA — jamais en plus.
-    if (input.words) return await wordsShopping(ports, input, state, input.words);
-
     // b, c. La requête.
     const query = await queryStep(ports, input, state);
     if (query.kind === "stop") return finish(state, input, query.status, [], query.suggestText);
+
+    // Précision par écrit (lot 7A) : la recherche qui allait partir avec la
+    // requête de l'IA part avec les mots du membre — à sa place, jamais en
+    // plus. Seulement quand cette recherche allait vraiment être payée : servie
+    // gratuitement (cache, ou même appel déjà en cours), elle reste celle de l'IA.
+    if (input.words && !(await aiShoppingIsFree(ports, input, query.query))) return await wordsShopping(ports, input, state, input.words);
     state.query = query.query;
 
     // d. Google Shopping.
@@ -750,12 +753,26 @@ export async function runComplement(ports: ComplementPorts, input: ComplementInp
   }
 }
 
+/** Précision par écrit (lot 7A) : la recherche de l'IA serait-elle servie
+ * sans appel payé — même recherche déjà en cours dans ce processus, ou
+ * réponse dans le cache ? Alors elle reste celle de l'IA (gratuite, comme
+ * avant) : les mots ne font jamais payer une recherche qui ne l'aurait pas été.
+ * Sans le temps de lire le cache : faux (callShoppingOnce, plus exigeant sur
+ * le temps, n'enverra alors rien non plus). */
+async function aiShoppingIsFree(ports: ComplementPorts, input: ComplementInput, query: string): Promise<boolean> {
+  const key = ports.cacheKey("shopping", shoppingCacheParts(query, input.locale));
+  if (singleFlightBusy(key)) return true;
+  if (!canReadCache(input.deadline)) return false;
+  return (await readCacheSafely(ports, key, SHOPPING_CACHE_PAYLOAD)) !== null;
+}
+
 /** Précision par écrit (lot 7A, WORDS_SHOP_SEARCH_ENABLED) : la recherche
- * « autres boutiques » avec les mots du membre. Elle ne part qu'aux mêmes
- * conditions que celle de l'IA (étape a passée : Lens a répondu, IA allumée)
- * et la REMPLACE : aucune IA (ni son cache, ni sa limite), aucune lecture ni
- * écriture du cache des boutiques (les mots n'y vont jamais), UN appel au
- * plus avec le même budget de la photo et la même réservation
+ * « autres boutiques » avec les mots du membre. Elle ne part qu'au moment où
+ * celle de l'IA allait partir et être payée (étape a passée, l'IA a écrit sa
+ * requête — l'appel à l'IA qui partait déjà, rien de plus — et cette requête
+ * n'est ni dans le cache ni en cours : aiShoppingIsFree) et la REMPLACE :
+ * aucune écriture du cache des boutiques (les mots n'y vont jamais), UN appel
+ * au plus avec le même budget de la photo et la même réservation
  * (callShoppingOnce), mêmes filtres, tri par pièce, 20 au plus. Les mots ne
  * reviennent ni dans la réponse (state.query reste null), ni dans la ligne
  * « Mesure complément ». Rien de fiable à reproposer : « Que cherchez-vous ? »

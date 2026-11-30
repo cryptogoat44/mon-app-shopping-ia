@@ -55,7 +55,7 @@ import { reserveSearch, releaseReservation, searchCapacityBeforeComplementAi } f
 import { aiQuotaFor } from "../src/lib/aiQuota.js";
 import { assertNoUserImage } from "../src/lib/aiSwitches.js";
 import { LENS_CACHE_PAYLOAD, resetVoieCSchemaProbe, type LensAnswer } from "../src/lib/voieC.js";
-import { readCache } from "../src/lib/searchCache.js";
+import { readCache, writeCache } from "../src/lib/searchCache.js";
 import { COMPLEMENT_PENDING_MAX_MS, COMPLEMENT_RUNNING_MAX_MS, resetDeferredSchemaProbe } from "../src/lib/deferredComplement.js";
 import { brandShopColumnReady, resetBrandShopColumnProbe } from "../src/lib/brandShopColumn.js";
 import { resetStockColumnProbe, stockColumnReady } from "../src/lib/stockColumn.js";
@@ -1349,22 +1349,21 @@ describe("précision par écrit (lot 7A) : le cas du fondateur, par les routes",
     expect(matchRows(id).filter((row) => row.origin === "words")).toEqual([]);
   });
 
-  it("interrupteur ALLUMÉ : aucune IA, UNE recherche avec « pantalon rose » (pas une de plus), origine « words », rien d'enregistré ni de journalisé des mots", async () => {
+  it("interrupteur ALLUMÉ : l'IA comme avant, puis UNE recherche avec « pantalon rose » à la place de la sienne (pas une de plus), origine « words », rien d'enregistré ni de journalisé des mots", async () => {
     env.WORDS_SHOP_SEARCH_ENABLED = true;
     shoppingMock.mockResolvedValue(WORDS_SHOPPING);
     const target = await buildApp();
     const id = await deferredLaunch(target, { query: "pantalon rose" });
-    vi.mocked(readCache).mockClear();
     const shops = await complementWith(target, id, { words: "pantalon rose" });
     expect(shops.statusCode).toBe(200);
-    expect(paidCalls()).toEqual({ ai: 0, shopping: 1, shoppingReservations: 1 });
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
     expect(vi.mocked(shoppingMock).mock.calls[0]![0]).toBe("pantalon rose");
     const body = shops.json();
     expect(body.complement).toEqual({ status: "shown", suggestText: false, textStatus: null, fromWords: true });
     expect(matchRows(id).filter((row) => row.origin === "words").map((row) => row.product_name)).toEqual(["Pink wide leg jeans", "Pantalon large rose"]);
     expect(searchRow(id)).toMatchObject({ complement_status: "shown", shopping_calls: 1, text_suggested: false });
     // Ni cache, ni journal, ni ligne de la recherche ne gardent les mots.
-    expect(readCache).not.toHaveBeenCalled();
+    expect(JSON.stringify(vi.mocked(writeCache).mock.calls)).not.toContain("pantalon rose");
     expect(logs.join("\n")).not.toContain("pantalon rose");
     expect(JSON.stringify(searchRow(id))).not.toContain("pantalon rose");
   });
