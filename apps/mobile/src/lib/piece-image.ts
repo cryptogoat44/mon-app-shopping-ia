@@ -211,33 +211,43 @@ export function gridFraming(): PieceFraming {
   return { kind: "fill" };
 }
 
-/** Ce que la grande image retient de son PREMIER affichage : la taille de la
- * première image arrivée (vignette, ou originale déjà en cache) et la couleur
- * des bords connue à cet instant. Gardé tant que la même image reste à
- * l'écran (même `key`) : ni l'originale qui remplace la vignette, ni une
- * couleur arrivée plus tard par la relecture ne changent le cadrage. */
-export type HeroFirstSight = { key: string; natural: Dimensions; color: string | null; sharperComing: boolean };
+/** Ce que la grande image montre : un cadrage de heroFraming, ou « contain »
+ * (filet de secours : la photo paraît contenue quand sa taille n'est pas
+ * connue au bout de HERO_REVEAL_FALLBACK_MS, components/piece-tile.tsx). */
+export type HeroShown = PieceFraming | { kind: "contain" };
 
-/** Le premier affichage d'une grande image : le précédent s'il est de la
- * même image ; sinon le nouveau, dès que la taille est connue (null avant).
- * `sharperComing` (une originale plus nette annoncée) est gardé lui aussi :
- * une originale apportée plus tard par la relecture ne fait que rendre la
- * photo plus nette dans la boîte déjà choisie, sans changer son cadrage. */
-export function heroFirstSight(previous: HeroFirstSight | null, key: string, natural: Dimensions | null, edgeColor: string | null | undefined, sharperComing = false): HeroFirstSight | null {
+/** La décision UNIQUE d'une grande image (une par image affichée, `key`) :
+ * ce qui était connu quand la photo a pu paraître pour la première fois (la
+ * taille de la première image arrivée, vignette ou originale en cache, le
+ * cadre, la couleur des bords connue à cet instant, une originale annoncée ou
+ * non) et le cadrage qui en découle (`shown`). `natural` : null quand la
+ * photo a paru par le filet de secours, sans taille connue. */
+export type HeroFirstSight = { key: string; natural: Dimensions | null; color: string | null; sharperComing: boolean; shown: HeroShown };
+
+/** Une seule règle (relectures des tours 1 à 3 : chaque correction partielle
+ * ouvrait un nouvel ordre d'événements où la photo sautait) : la photo reste
+ * cachée tant que rien n'est décidé ; la décision est prise au PREMIER des
+ * deux moments, taille ET cadre connus (cadrage de heroFraming) ou filet de
+ * secours écoulé (`timedOut` : « contain ») ; elle est ensuite rendue telle
+ * quelle tant que la même image reste (même `key`) : ni l'originale qui
+ * remplace la vignette, ni une originale ou une couleur apportées plus tard
+ * par la relecture, ni une taille arrivée après le filet ne la changent.
+ * Une autre image (autre pièce, ligne de liste réutilisée) repart de zéro. */
+export function heroFirstSight(
+  previous: HeroFirstSight | null,
+  key: string,
+  natural: Dimensions | null,
+  frame: Dimensions,
+  edgeColor: string | null | undefined,
+  sharperComing: boolean,
+  timedOut: boolean,
+  unfilled: HeroUnfilledPhoto = HERO_UNFILLED_PHOTO,
+): HeroFirstSight | null {
   if (previous && previous.key === key) return previous;
-  return known(natural) ? { key, natural: { width: natural.width, height: natural.height }, color: edgeBackground(edgeColor), sharperComing } : null;
-}
-
-/** Filet de secours (la grande image paraît, contenue, si sa taille tarde) :
- * la taille arrivée APRÈS la révélation décide-t-elle encore du premier
- * affichage ? Oui quand elle vient de la première image montrée : sa taille
- * arrive avec sa première peinture (onLoad), le membre n'a encore rien vu
- * (chargement lent). Non seulement quand elle vient de l'originale d'un
- * chargement en deux temps (`twoStep`, valeur du moment) : la vignette a pu
- * paraître sans taille, contenue ; la recadrer serait un saut sous ses yeux. */
-export function heroSizeDecides(revealed: boolean, sizeFrom: string | null, twoStep: { thumb: string; hd: string } | null): boolean {
-  if (!revealed || !twoStep) return true;
-  return sizeFrom !== twoStep.hd;
+  const color = edgeBackground(edgeColor);
+  const framing = heroFraming(natural, frame, color, unfilled, sharperComing);
+  if (framing && known(natural)) return { key, natural: { width: natural.width, height: natural.height }, color, sharperComing, shown: framing };
+  return timedOut ? { key, natural: null, color, sharperComing, shown: { kind: "contain" } } : null;
 }
 
 /** Limite d'agrandissement de la grande image : un point par pixel, sauf

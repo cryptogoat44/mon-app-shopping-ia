@@ -116,7 +116,7 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     // Refusé : la copie floue et agrandie d'avant, puis les bords prolongés (retirés au build 4, tests/piece-image.test.ts).
     expect(tile).not.toContain("blurRadius");
     expect(tile).not.toContain("transform: [{ scale: 1.2 }]");
-    expect(tile).toContain('const background = framing?.kind === "whole-on-color" ? framing.color : null;');
+    expect(tile).toContain('const background = shown?.kind === "whole-on-color" ? shown.color : null;');
     expect(tile).toContain('<View style={[StyleSheet.absoluteFill, { backgroundColor: background }]} accessible={false} importantForAccessibility="no-hide-descendants" />');
   });
 
@@ -140,11 +140,11 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
   it("premier plan : remplie quand le cadrage le dit (lib/piece-image.ts), sinon la taille honnête, centrée", () => {
     // Retours du build 4 : grille toujours remplie ; grande image selon heroFraming, avec la taille et la couleur du PREMIER
     // affichage (refusé : un cadrage qui changerait quand l'originale ou la couleur arrive).
-    expect(tile).toContain('const framing = variant === "grid" ? gridFraming() : heroFraming(sight?.natural ?? null, inner, sight?.color ?? null, undefined, sight?.sharperComing ?? false);');
+    expect(tile).toContain('const shown = variant === "grid" ? gridFraming() : (sight?.shown ?? null);');
     expect(tile).not.toMatch(/background \?[^;\n]*TOLERANCE/);
     expect(tile).not.toMatch(/!background[^;\n]*TOLERANCE/);
-    expect(tile).toContain("const box = heroPhotoBox(sight.natural, inner, framing, PixelRatio.get(), sight.sharperComing);");
-    expect(tile).toContain('onImageSize={variant === "hero" ? (measured, from) => setNatural({ uri: imageKey, size: measured, from }) : undefined}');
+    expect(tile).toContain("const box = heroPhotoBox(sight.natural, inner, shown, PixelRatio.get(), sight.sharperComing);");
+    expect(tile).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
     // Agrandissable : le libellé est porté une seule fois, par le bouton.
     expect(tile).toContain("accessibilityLabel={enlargeable ? undefined : accessibilityLabel}");
   });
@@ -159,9 +159,9 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
   it("refusé : une couleur différente sous la photo (fine ligne sombre, capture 14 du build 4) ; permis : rien sous la photo", () => {
     // Plus aucune bande : sous la photo, aucun fond (transparent) ; seul le fond de la tuile ou sa couleur unie peut se voir.
     expect(tile).not.toMatch(/foreground = \{[^\n]*color\.plinthe/);
-    expect(tile).toContain('if (framing?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };');
-    // Taille inconnue (grande image) : contenue, sans fond, et cachée tant que le cadrage n'est pas décidé.
-    expect(tile).toContain('let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, hidden ? styles.hidden : null], fit: "contain" };');
+    expect(tile).toContain('if (shown?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };');
+    // Grande image : sans fond, cachée tant que rien n'est décidé, contenue après le filet de secours.
+    expect(tile).toContain('let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, shown === null ? styles.hidden : null], fit: "contain" };');
     // Le fond uni est dessiné sous la photo.
     expect(tile.indexOf("{ backgroundColor: background }")).toBeLessThan(tile.indexOf("      {image}"));
   });
