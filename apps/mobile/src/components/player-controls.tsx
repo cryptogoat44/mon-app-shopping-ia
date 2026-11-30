@@ -1,57 +1,86 @@
-// Notre barre de lecture (retours du build 3, fondateur : « le truc rouge où on
-// défile ne me convient pas, pourquoi ne pas le faire à notre couleur »).
-// TikTok seulement (Instagram n'offre ni commande ni temps). Posée SOUS la
-// vidéo, jamais dessus : rien n'est posé sur le lecteur officiel, masqué ni
-// modifié (ses commandes sont cachées par ses paramètres officiels,
-// lib/player-link.ts). Rangée de 44 pt : lecture/pause, le trait (piste
-// `filet`, partie lue et rond `encre` : ivoire en sombre, encre en clair), le
-// temps, et le son.
-// - Tant qu'aucune durée n'est arrivée (le lecteur ne construit sa vidéo
-//   qu'au premier lancement) : trait à 0, sans rond ni temps, il ne prend pas
-//   le doigt ; lecture/pause, lui, marche (il relance une lecture automatique
-//   refusée, erreur 3002).
-// - Glissé et toucher : PanResponder + Animated de React Native seulement (ni
-//   gesture-handler ni Reanimated, non initialisés dans l'app ; comme
-//   tab-bar.tsx). Pendant le glissé, la position suit le doigt, un seekTo au
-//   plus toutes les 250 ms, un dernier au lâcher ; un toucher simple saute à
-//   cet endroit. Après un seekTo, les temps plus anciens sont ignorés 400 ms
-//   (sinon le rond revient en arrière).
-// - Entre deux temps du lecteur : avance linéaire (Animated.timing) ;
-//   « Réduire les animations » : saut direct.
-// - Son (tranché le 26 novembre 2026) : les commandes de TikTok cachées, il
-//   n'y aurait sinon aucun moyen de remettre le son. Trois états : inconnu,
-//   activé, muet ; il suit onMute s'il arrive, sinon notre dernière commande.
-// - Largeur : celle de la vidéo, jamais moins de 300 pt (controlsRowWidth),
-//   dans la largeur de la colonne : sur un petit iPhone ou en grand texte, la
-//   vidéo rétrécit et le trait garderait sinon quelques points à peine. Le
-//   temps est plafonné en grand texte (TIME_MAX_FONT_SCALE).
-// - Pendant le glissé, onDraggingChange bloque le défilement de l'écran (sur
-//   iPhone, un défilement qui démarre prend le doigt) ; si le geste est quand
-//   même repris, le dernier seekTo part quand même.
+// Notre barre de lecture, sous la vidéo TikTok (retours du build 3 ; grande
+// barre précise, retours du build 4, lot 4b : « que la personne puisse plus
+// facilement arriver vers le moment visé avec l'endroit pour défiler un peu
+// plus gros » ; maquettes validées : « fluide et précis »).
+// Deux rangées sur toute la largeur de la colonne (108 pt en tout, la carte du
+// moment de l'écran prend exactement cette place) :
+// - la barre : zone tactile de 56 pt, trait de 6 pt (piste `filet`, partie lue
+//   `encre`), rond de 24 pt, 32 pt pendant le glissé. Toucher le rond (à 22 pt
+//   près) l'attrape SANS saut (glissé relatif) ; toucher ailleurs sur le trait
+//   fait sauter la vidéo là. Pendant le glissé, une bulle au-dessus du rond dit
+//   le temps au dixième ; elle déborde sur le bas de la vidéo tant que le doigt
+//   est posé (la seule vue de cette barre posée sur la vidéo, décision 12 du
+//   lot 4b). Sous le trait, la consigne « Glissez jusqu'au bon moment » tant
+//   que la barre n'a pas servi une fois depuis le lancement de l'app (variable
+//   du module, aucun stockage) ; sa disparition ne change aucune hauteur.
+// - la rangée : son à gauche ; « ‹ » Lecture/Pause « › » ; le temps au dixième
+//   à droite. Les pas reculent ou avancent d'un dixième de seconde ; maintenus,
+//   ils répètent après 400 ms, toutes les 100 ms.
+// FLUIDITÉ : pendant le glissé et les pas, rien ne re-dessine l'écran. Le rond,
+// la partie lue et la bulle suivent des valeurs Animated (transformations
+// seulement : aucune mise en page à refaire), le temps affiché est un petit composant à part qui
+// ne change que quand le dixième change, et les positions demandées au lecteur
+// partent au plus toutes les 250 ms (glissé) ou 150 ms (pas), la dernière
+// toujours (au lâcher, ou par une minuterie de fin). L'écran n'apprend la
+// position finale qu'à la fin du geste (onSettled).
+// - Tant qu'aucune durée n'est arrivée (le lecteur ne construit sa vidéo qu'au
+//   premier lancement) : barre et pas éteints ; lecture/pause, lui, marche (il
+//   relance une lecture automatique refusée, erreur 3002). `locked` (voile de
+//   l'amorçage) : tout est inactif.
+// - Après une position demandée, les temps du lecteur plus anciens sont
+//   ignorés 400 ms (sinon le rond revient en arrière).
+// - Entre deux temps du lecteur : avance linéaire ; « Réduire les animations » :
+//   saut direct.
+// - PanResponder + Animated de React Native seulement (ni gesture-handler ni
+//   Reanimated, non initialisés dans l'app ; comme tab-bar.tsx). Pas de
+//   « réglage fin » caché (glissé ralenti) : invisible, en conflit avec le
+//   défilement, absent pour VoiceOver ; les pas le remplacent.
+// - Pendant le glissé, onDraggingChange bloque le défilement de l'écran ; si
+//   le geste est quand même repris, la dernière position part quand même.
+// La carte du moment (MomentCard) prend exactement la place de ces deux
+// rangées après « Spotter ce moment » (lot 4b, maquette 3).
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
-import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, PanResponder, Pressable, Text, View, type AccessibilityActionEvent, type LayoutChangeEvent } from "react-native";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { color, font, space } from "@/theme/tokens";
-import { t } from "@/i18n";
-import { controlsRowWidth, formatPlayerTime, progressFraction, seekSeconds } from "@/lib/player-state";
+import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
+import { getActiveLocale, t } from "@/i18n";
+import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type PlayerSound = "unknown" | "on" | "muted";
 
-/** Un seekTo au plus toutes les 250 ms pendant le glissé. */
+/** Une position demandée au plus toutes les 250 ms pendant le glissé. */
 const SEEK_THROTTLE_MS = 250;
-/** Après un seekTo : les temps du lecteur plus anciens sont ignorés. */
-const SEEK_SETTLE_MS = 400;
-/** VoiceOver : balayer haut/bas avance ou recule de 2 s. */
-const ACCESSIBILITY_STEP_S = 2;
+/** Pas « ‹ » « › » : une position demandée au plus toutes les 150 ms (la dernière toujours). */
+const STEP_THROTTLE_MS = 150;
+/** Pas maintenu : répétition après 400 ms, toutes les 100 ms. */
+const STEP_REPEAT_DELAY_MS = 400;
+const STEP_REPEAT_MS = 100;
+/** VoiceOver : balayer haut/bas sur la barre avance ou recule d'une seconde (les pas font le dixième). */
+const ACCESSIBILITY_STEP_S = 1;
 const ICON = 20;
 /** Le temps grandit avec le texte, au plus de 30 %. */
 export const TIME_MAX_FONT_SCALE = 1.3;
+/** Rond au repos et pendant le glissé ; le toucher l'attrape à 22 pt près. */
+const KNOB = 24;
+const KNOB_DRAGGING = 32;
+const KNOB_GRAB_SLOP = 22;
+/** Centre du trait (6 pt) depuis le haut de la zone de 56 pt ; consigne à 34 pt (maquette 1). */
+const TRACK_Y = 19;
+const TRACK_HEIGHT = 6;
+const HINT_TOP = 34;
+/** Bulle du temps, au-dessus du rond grossi. */
+const BUBBLE_WIDTH = 84;
+const BUBBLE_HEIGHT = 30;
+const BUBBLE_TOP = TRACK_Y - KNOB_DRAGGING / 2 - 2 - BUBBLE_HEIGHT;
+
+/** La barre a-t-elle déjà servi depuis le lancement de l'app ? (consigne ; aucun stockage) */
+let usedSinceLaunch = false;
 
 export interface PlayerControlsProps {
-  width: number;
   /** Durée de la vidéo (onCurrentTime) ; null tant qu'elle n'est pas arrivée. */
   duration: number | null;
   currentTime: number | null;
@@ -59,10 +88,21 @@ export interface PlayerControlsProps {
   sound: PlayerSound;
   onPlay: () => void;
   onPause: () => void;
+  /** Position à demander au lecteur (déjà espacée par la barre). */
   onSeek: (seconds: number) => void;
   onSound: () => void;
+  /** Fin d'un glissé, d'une série de pas ou d'un réglage VoiceOver : la position finale. */
+  onSettled?: (seconds: number) => void;
+  /** Le membre a visé : par la barre (« drag ») ou par les pas (« step »). */
+  onScrubbed?: (how: "drag" | "step") => void;
+  /** Pas des boutons « ‹ » « › », en secondes. */
+  step: number;
+  /** Consigne sous le trait (tant que la barre n'a pas servi depuis le lancement de l'app). */
+  hint?: string | null;
   /** La toute première fois (bouton Lecture = accord) : la rangée au repos, son bouton son éteint. */
   idle?: boolean;
+  /** Voile de l'amorçage : barre, pas, lecture et son inactifs. */
+  locked?: boolean;
   /** Glissé en cours (true) ou fini (false) : l'écran bloque son défilement pendant ce temps. */
   onDraggingChange?: (dragging: boolean) => void;
 }
@@ -83,6 +123,14 @@ function PauseIcon({ stroke }: { stroke: string }) {
   );
 }
 
+function ChevronIcon({ back, stroke }: { back: boolean; stroke: string }) {
+  return (
+    <Svg width={ICON} height={ICON} viewBox="0 0 24 24">
+      <Path d={back ? "M14.5 6l-6 6 6 6" : "M9.5 6l6 6-6 6"} stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </Svg>
+  );
+}
+
 function SoundIcon({ stroke, muted }: { stroke: string; muted: boolean }) {
   return (
     <Svg width={ICON} height={ICON} viewBox="0 0 24 24">
@@ -96,72 +144,163 @@ function SoundIcon({ stroke, muted }: { stroke: string; muted: boolean }) {
   );
 }
 
+interface LiveTimeHandle {
+  set: (seconds: number) => void;
+}
+
+/** Temps au dixième, re-dessiné seul et seulement quand le dixième change (jamais toute la barre). */
+const LiveTime = forwardRef<LiveTimeHandle, { initial: number; style: StyleProp<TextStyle> }>(function LiveTime({ initial, style }, ref) {
+  const [text, setText] = useState(() => formatPreciseTime(initial, getActiveLocale()));
+  useImperativeHandle(
+    ref,
+    () => ({
+      set: (seconds: number) => {
+        const next = formatPreciseTime(seconds, getActiveLocale());
+        setText((current) => (current === next ? current : next));
+      },
+    }),
+    []
+  );
+  return <Text style={style}>{text}</Text>;
+});
+
+/** Abscisse de la bulle (bord gauche) pour chaque position : centrée sur le rond, jamais hors de la zone. */
+function bubbleRange(zoneWidth: number, trackWidth: number): { inputRange: number[]; outputRange: number[] } {
+  const maxX = Math.max(0, zoneWidth - BUBBLE_WIDTH);
+  if (trackWidth <= 0) return { inputRange: [0, 1], outputRange: [0, 0] };
+  const offset = KNOB / 2 - BUBBLE_WIDTH / 2;
+  const f1 = Math.min(1, Math.max(0, -offset / trackWidth));
+  const f2 = Math.min(1, Math.max(f1, (maxX - offset) / trackWidth));
+  return { inputRange: [0, f1, f2, 1], outputRange: [0, 0, maxX, maxX] };
+}
+
 export function PlayerControls(p: PlayerControlsProps) {
   const reduceMotion = useReduceMotion();
-  const [trackWidth, setTrackWidth] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  // Position affichée pendant le glissé (fraction), sinon celle du lecteur.
-  const [dragFraction, setDragFraction] = useState<number | null>(null);
-  const progress = useRef(new Animated.Value(0)).current;
+  const [zoneWidth, setZoneWidth] = useState(0);
+  const [hintGone, setHintGone] = useState(usedSinceLaunch);
+  const trackWidth = Math.max(0, zoneWidth - KNOB);
+  // Position affichée (fraction de la durée), échelle du rond, bulle : pilotées hors des rendus.
+  const position = useRef(new Animated.Value(0)).current;
+  const knobScale = useRef(new Animated.Value(1)).current;
+  const bubbleOpacity = useRef(new Animated.Value(0)).current;
+  const shown = useRef(p.currentTime ?? 0);
+  const rowTime = useRef<LiveTimeHandle>(null);
+  const bubbleTime = useRef<LiveTimeHandle>(null);
   const lastUpdate = useRef<number | null>(null);
   const lastSeekAt = useRef(0);
   const lastSeekSent = useRef(0);
-  const startX = useRef(0);
+  const pendingSeek = useRef<number | null>(null);
+  const trailingSeek = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragStart = useRef(0);
   const lastTarget = useRef(0);
+  const stepPressed = useRef(false);
+  const holdingStep = useRef(false);
+  const repeatDelay = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const repeatTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fraction = progressFraction(p.currentTime, p.duration);
-  const enabled = fraction !== null && !p.idle;
+  const enabled = fraction !== null && !p.idle && !p.locked;
 
   // Le PanResponder est créé une fois : il lit l'état du moment ici.
-  const live = useRef({ duration: p.duration, trackWidth, enabled, onSeek: p.onSeek, onDraggingChange: p.onDraggingChange });
-  live.current = { duration: p.duration, trackWidth, enabled, onSeek: p.onSeek, onDraggingChange: p.onDraggingChange };
+  const live = useRef({ duration: p.duration, trackWidth, enabled, step: p.step, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange });
+  live.current = { duration: p.duration, trackWidth, enabled, step: p.step, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange };
   // Trait encore sans largeur : il ne prend pas le doigt (un toucher ramènerait sinon à 0:00).
   const canDrag = () => live.current.enabled && live.current.trackWidth > 0;
-  // Rangée retirée en plein glissé (repli sur les commandes de TikTok) : le défilement de l'écran revient.
+  // Rangée retirée en plein glissé (carte du moment, repli sur les commandes de TikTok) : le défilement de l'écran revient.
   const draggingNow = useRef(false);
   function reportDragging(value: boolean) {
     draggingNow.current = value;
     live.current.onDraggingChange?.(value);
   }
+
   useEffect(
     () => () => {
       if (draggingNow.current) live.current.onDraggingChange?.(false);
+      if (trailingSeek.current) clearTimeout(trailingSeek.current);
+      if (repeatDelay.current) clearTimeout(repeatDelay.current);
+      if (repeatTimer.current) clearInterval(repeatTimer.current);
     },
     []
   );
 
-  // Avancement entre deux temps du lecteur (jamais pendant le glissé, ni juste après un seekTo).
-  useEffect(() => {
-    if (dragging || fraction === null) {
-      if (fraction === null) progress.setValue(0);
-      return;
-    }
-    const now = Date.now();
-    if (now - lastSeekAt.current < SEEK_SETTLE_MS) return;
-    const since = lastUpdate.current === null ? 0 : Math.min(1000, now - lastUpdate.current);
-    lastUpdate.current = now;
-    if (reduceMotion || since === 0) {
-      progress.setValue(fraction);
-      return;
-    }
-    const animation = Animated.timing(progress, { toValue: fraction, duration: since, easing: Easing.linear, useNativeDriver: false });
-    animation.start();
-    return () => animation.stop();
-  }, [fraction, dragging, reduceMotion, progress]);
-
-  function fractionAt(x: number): number {
-    const width = live.current.trackWidth;
-    return width > 0 ? Math.min(1, Math.max(0, x / width)) : 0;
+  /** Affiche une position (secondes) : rond, partie lue, temps de la rangée et de la bulle. */
+  function show(seconds: number) {
+    const duration = live.current.duration;
+    shown.current = seconds;
+    position.setValue(duration !== null && duration > 0 ? Math.min(1, Math.max(0, seconds / duration)) : 0);
+    rowTime.current?.set(seconds);
+    if (draggingNow.current) bubbleTime.current?.set(seconds);
   }
 
-  function seekTo(target: number, force: boolean) {
-    const { duration, onSeek } = live.current;
-    if (duration === null || duration <= 0) return;
+  // Temps du lecteur (jamais pendant le glissé ou les pas, ni un temps d'avant la dernière position demandée).
+  useEffect(() => {
+    if (fraction === null) {
+      position.setValue(0);
+      shown.current = 0;
+      return;
+    }
+    if (draggingNow.current || holdingStep.current) return;
     const now = Date.now();
-    if (!force && now - lastSeekSent.current < SEEK_THROTTLE_MS) return;
+    const current = p.currentTime ?? 0;
+    if (now - lastSeekAt.current < SEEK_SETTLE_MS && Math.abs(current - lastTarget.current) > 0.25) return;
+    shown.current = current;
+    rowTime.current?.set(current);
+    const since = lastUpdate.current === null ? 0 : Math.min(1000, now - lastUpdate.current);
+    lastUpdate.current = now;
+    if (reduceMotion || since === 0 || !p.playing) {
+      position.setValue(fraction);
+      return;
+    }
+    const animation = Animated.timing(position, { toValue: fraction, duration: since, easing: Easing.linear, useNativeDriver: false });
+    animation.start();
+    return () => animation.stop();
+    // Seulement quand le lecteur donne un autre temps (ou une autre durée).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fraction, reduceMotion]);
+
+  function sendPending() {
+    if (trailingSeek.current) clearTimeout(trailingSeek.current);
+    trailingSeek.current = null;
+    const target = pendingSeek.current;
+    if (target === null) return;
+    pendingSeek.current = null;
+    const now = Date.now();
     lastSeekSent.current = now;
     lastSeekAt.current = now;
-    onSeek(seekSeconds(target, duration));
+    live.current.onSeek(target);
+  }
+
+  /** Position demandée au lecteur : tout de suite si l'écart est passé (ou `force`), sinon à la fin de l'écart (la dernière gagne). */
+  function seekTo(target: number, force: boolean, spacing = SEEK_THROTTLE_MS) {
+    const { duration } = live.current;
+    if (duration === null || duration <= 0) return;
+    pendingSeek.current = target;
+    lastSeekAt.current = Date.now();
+    const wait = spacing - (Date.now() - lastSeekSent.current);
+    if (force || wait <= 0) return sendPending();
+    if (!trailingSeek.current) trailingSeek.current = setTimeout(sendPending, wait);
+  }
+
+  function markUsed(how: "drag" | "step") {
+    if (!usedSinceLaunch) usedSinceLaunch = true;
+    setHintGone(true);
+    live.current.onScrubbed?.(how);
+  }
+
+  function endDrag(target: number) {
+    lastTarget.current = target;
+    show(target);
+    seekTo(target, true);
+    lastUpdate.current = null;
+    if (reduceMotion) {
+      knobScale.setValue(1);
+      bubbleOpacity.setValue(0);
+    } else {
+      Animated.timing(knobScale, { toValue: 1, duration: 120, useNativeDriver: false }).start();
+      Animated.timing(bubbleOpacity, { toValue: 0, duration: 120, useNativeDriver: false }).start();
+    }
+    reportDragging(false);
+    live.current.onSettled?.(target);
   }
 
   const pan = useRef(
@@ -171,110 +310,318 @@ export function PlayerControls(p: PlayerControlsProps) {
       // Le défilement de l'écran ne prend pas le geste en cours.
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (event) => {
-        startX.current = event.nativeEvent.locationX;
-        const target = fractionAt(startX.current);
-        lastTarget.current = target;
+        const { duration, trackWidth: width } = live.current;
+        if (duration === null || width <= 0) return;
+        const x = event.nativeEvent.locationX;
+        const knobX = KNOB / 2 + (shown.current / duration) * width;
+        // Sur le rond : on l'attrape là où il est (aucun saut) ; ailleurs sur le trait : la vidéo saute là.
+        const grabbed = Math.abs(x - knobX) <= KNOB_GRAB_SLOP;
+        dragStart.current = grabbed ? shown.current : seekSeconds((x - KNOB / 2) / width, duration);
+        lastTarget.current = dragStart.current;
         reportDragging(true);
-        setDragging(true);
-        setDragFraction(target);
-        progress.setValue(target);
+        markUsed("drag");
+        knobScale.setValue(KNOB_DRAGGING / KNOB);
+        bubbleTime.current?.set(dragStart.current);
+        bubbleOpacity.setValue(1);
+        show(dragStart.current);
+        if (!grabbed) seekTo(dragStart.current, false);
       },
       onPanResponderMove: (_event, gesture) => {
-        const target = fractionAt(startX.current + gesture.dx);
+        const { duration, trackWidth: width } = live.current;
+        if (duration === null) return;
+        const target = dragSeconds(dragStart.current, gesture.dx, width, duration);
         lastTarget.current = target;
-        setDragFraction(target);
-        progress.setValue(target);
+        show(target);
         seekTo(target, false);
       },
       onPanResponderRelease: (_event, gesture) => {
-        const target = fractionAt(startX.current + gesture.dx);
-        progress.setValue(target);
-        seekTo(target, true);
-        lastUpdate.current = null;
-        setDragFraction(null);
-        setDragging(false);
-        reportDragging(false);
+        const { duration, trackWidth: width } = live.current;
+        endDrag(duration === null ? lastTarget.current : dragSeconds(dragStart.current, gesture.dx, width, duration));
       },
       // Geste repris (défilement, appel…) : le dernier endroit atteint part quand même.
       onPanResponderTerminate: () => {
-        seekTo(lastTarget.current, true);
-        lastUpdate.current = null;
-        setDragFraction(null);
-        setDragging(false);
-        reportDragging(false);
+        endDrag(lastTarget.current);
       },
     })
   ).current;
 
-  function onAccessibilityAction(event: AccessibilityActionEvent) {
-    if (!enabled || p.duration === null) return;
-    const now = p.currentTime ?? 0;
-    const step = event.nativeEvent.actionName === "increment" ? ACCESSIBILITY_STEP_S : event.nativeEvent.actionName === "decrement" ? -ACCESSIBILITY_STEP_S : 0;
-    if (step === 0) return;
-    lastSeekAt.current = Date.now();
-    const target = seekSeconds((now + step) / p.duration, p.duration);
-    progress.setValue(target / p.duration);
-    p.onSeek(target);
+  function stepOnce(direction: 1 | -1): boolean {
+    const next = stepSeconds(shown.current, direction * live.current.step, live.current.duration);
+    if (next === null) return false;
+    lastTarget.current = next;
+    show(next);
+    seekTo(next, false, STEP_THROTTLE_MS);
+    return true;
   }
 
-  const shownTime = dragFraction !== null && p.duration !== null ? dragFraction * p.duration : (p.currentTime ?? 0);
+  function stopRepeat() {
+    if (repeatDelay.current) clearTimeout(repeatDelay.current);
+    if (repeatTimer.current) clearInterval(repeatTimer.current);
+    repeatDelay.current = null;
+    repeatTimer.current = null;
+  }
+
+  function onStepPressIn(direction: 1 | -1) {
+    if (!enabled) return;
+    stepPressed.current = true;
+    holdingStep.current = true;
+    markUsed("step");
+    stepOnce(direction);
+    stopRepeat();
+    repeatDelay.current = setTimeout(() => {
+      repeatTimer.current = setInterval(() => {
+        if (!stepOnce(direction)) stopRepeat();
+      }, STEP_REPEAT_MS);
+    }, STEP_REPEAT_DELAY_MS);
+  }
+
+  function onStepPressOut() {
+    stopRepeat();
+    if (!holdingStep.current) return;
+    holdingStep.current = false;
+    sendPending();
+    live.current.onSettled?.(lastTarget.current);
+  }
+
+  /** Activation sans doigt posé (VoiceOver, clavier) : un pas. Après un appui du doigt, déjà fait. */
+  function onStepPress(direction: 1 | -1) {
+    if (stepPressed.current) {
+      stepPressed.current = false;
+      return;
+    }
+    if (!enabled) return;
+    markUsed("step");
+    if (stepOnce(direction)) {
+      sendPending();
+      live.current.onSettled?.(lastTarget.current);
+    }
+  }
+
+  function onAccessibilityAction(event: AccessibilityActionEvent) {
+    if (!enabled || p.duration === null) return;
+    const delta = event.nativeEvent.actionName === "increment" ? ACCESSIBILITY_STEP_S : event.nativeEvent.actionName === "decrement" ? -ACCESSIBILITY_STEP_S : 0;
+    const target = delta === 0 ? null : stepSeconds(shown.current, delta, p.duration);
+    if (target === null) return;
+    markUsed("drag");
+    lastTarget.current = target;
+    show(target);
+    seekTo(target, true);
+    p.onSettled?.(target);
+  }
+
+  const locale = getActiveLocale();
   const total = p.duration ?? 0;
-  const timeText = enabled ? `${formatPlayerTime(shownTime)} / ${formatPlayerTime(total)}` : null;
-  const fillWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(0, trackWidth)], extrapolate: "clamp" });
-  const knob = dragging ? 14 : 10;
-  const knobLeft = progress.interpolate({ inputRange: [0, 1], outputRange: [-knob / 2, Math.max(0, trackWidth) - knob / 2], extrapolate: "clamp" });
+  const narrow = zoneWidth > 0 && zoneWidth < 340;
+  const stepWidth = narrow ? 44 : 52;
+  const fillX = position.interpolate({ inputRange: [0, 1], outputRange: [-trackWidth, 0], extrapolate: "clamp" });
+  const knobX = position.interpolate({ inputRange: [0, 1], outputRange: [0, trackWidth], extrapolate: "clamp" });
+  const tailX = position.interpolate({ inputRange: [0, 1], outputRange: [KNOB / 2 - 5, KNOB / 2 - 5 + trackWidth], extrapolate: "clamp" });
+  const bubbleX = position.interpolate({ ...bubbleRange(zoneWidth, trackWidth), extrapolate: "clamp" });
   const soundLabel = p.sound === "on" ? t.player.controls.mute : p.sound === "muted" ? t.player.controls.unmute : t.player.controls.sound;
+  const soundOff = Boolean(p.idle || p.locked);
+  const showHint = Boolean(p.hint) && !hintGone && enabled;
 
   return (
-    <View style={[styles.row, { width: controlsRowWidth(p.width) }]}>
-      <Pressable
-        onPress={p.playing ? p.onPause : p.onPlay}
-        style={styles.button}
-        accessibilityRole="button"
-        accessibilityLabel={p.playing ? t.player.controls.pause : t.player.controls.play}
-      >
-        {p.playing ? <PauseIcon stroke={color.encre} /> : <PlayIcon fill={color.encre} />}
-      </Pressable>
+    <View style={styles.root} pointerEvents={p.locked ? "none" : "auto"}>
       <View
-        style={styles.trackZone}
-        onLayout={(event: LayoutChangeEvent) => setTrackWidth(event.nativeEvent.layout.width)}
+        style={styles.zone}
+        onLayout={(event: LayoutChangeEvent) => setZoneWidth(event.nativeEvent.layout.width)}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={t.player.controls.position}
+        accessibilityHint={showHint ? (p.hint ?? undefined) : undefined}
         accessibilityState={{ disabled: !enabled }}
         accessibilityValue={
           enabled && p.duration !== null
-            ? { min: 0, max: Math.round(p.duration), now: Math.round(p.currentTime ?? 0), text: t.player.controls.positionValue(formatPlayerTime(p.currentTime ?? 0), formatPlayerTime(p.duration)) }
+            ? { min: 0, max: Math.round(p.duration), now: Math.round(shown.current), text: t.player.scrub.value(formatPreciseTime(shown.current, locale), formatPlayerTime(p.duration)) }
             : undefined
         }
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={onAccessibilityAction}
         {...pan.panHandlers}
       >
-        <View pointerEvents="none" style={[styles.track, dragging ? styles.trackDragging : null]}>
-          <Animated.View style={[styles.fill, { width: fillWidth }]} />
+        <View pointerEvents="none" style={styles.track}>
+          <Animated.View style={[styles.fill, { width: trackWidth, transform: [{ translateX: fillX }] }]} />
         </View>
-        {enabled ? <Animated.View pointerEvents="none" style={[styles.knob, { width: knob, height: knob, borderRadius: knob / 2, marginTop: -knob / 2, left: knobLeft }]} /> : null}
+        {enabled ? <Animated.View pointerEvents="none" style={[styles.knob, { transform: [{ translateX: knobX }, { scale: knobScale }] }]} /> : null}
+        {showHint ? (
+          <Text pointerEvents="none" style={styles.hint} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} importantForAccessibility="no">
+            {p.hint}
+          </Text>
+        ) : null}
+        <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.tail, { opacity: bubbleOpacity, transform: [{ translateX: tailX }, { rotate: "45deg" }] }]} />
+        <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.bubble, { opacity: bubbleOpacity, transform: [{ translateX: bubbleX }] }]}>
+          <LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} />
+        </Animated.View>
       </View>
-      {timeText ? (
-        <Text style={styles.time} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
-          {timeText}
+      <View style={styles.row}>
+        <Pressable onPress={p.onSound} disabled={soundOff} style={styles.sound} accessibilityRole="button" accessibilityLabel={soundLabel} accessibilityState={{ disabled: soundOff }}>
+          <SoundIcon stroke={color.acier} muted={p.sound === "muted"} />
+        </Pressable>
+        <View style={styles.spacer} />
+        <View style={[styles.group, narrow ? styles.groupNarrow : null]}>
+          <Pressable
+            onPressIn={() => onStepPressIn(-1)}
+            onPressOut={onStepPressOut}
+            onPress={() => onStepPress(-1)}
+            disabled={!enabled}
+            style={[styles.stepButton, { width: stepWidth }]}
+            accessibilityRole="button"
+            accessibilityLabel={t.player.scrub.back}
+            accessibilityState={{ disabled: !enabled }}
+          >
+            <ChevronIcon back stroke={enabled ? color.encre : color.acier} />
+          </Pressable>
+          <Pressable
+            onPress={p.playing ? p.onPause : p.onPlay}
+            disabled={Boolean(p.locked)}
+            style={styles.playDisc}
+            accessibilityRole="button"
+            accessibilityLabel={p.playing ? t.player.controls.pause : t.player.controls.play}
+            accessibilityState={{ disabled: Boolean(p.locked) }}
+          >
+            {p.playing ? <PauseIcon stroke={color.blanc} /> : <PlayIcon fill={color.blanc} />}
+          </Pressable>
+          <Pressable
+            onPressIn={() => onStepPressIn(1)}
+            onPressOut={onStepPressOut}
+            onPress={() => onStepPress(1)}
+            disabled={!enabled}
+            style={[styles.stepButton, { width: stepWidth }]}
+            accessibilityRole="button"
+            accessibilityLabel={t.player.scrub.forward}
+            accessibilityState={{ disabled: !enabled }}
+          >
+            <ChevronIcon back={false} stroke={enabled ? color.encre : color.acier} />
+          </Pressable>
+        </View>
+        <View style={styles.spacer} />
+        {enabled ? (
+          <Text style={[styles.time, narrow ? styles.timeNarrow : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+            <LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} />
+            {` / ${formatPlayerTime(total)}`}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Fine barre d'attente au bas de la carte du moment : avance vers 90 % en 10 s, sans jamais finir seule. */
+function MomentWait({ startedAt }: { startedAt: number }) {
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let active = true;
+    let animation: Animated.CompositeAnimation | null = null;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (!active) return;
+        if (reduce) return progress.setValue(0.3);
+        animation = Animated.timing(progress, { toValue: 0.9, duration: PLAYER_TIMINGS.momentSlowMs, easing: Easing.out(Easing.quad), useNativeDriver: false });
+        animation.start();
+      });
+    return () => {
+      active = false;
+      animation?.stop();
+    };
+  }, [progress, startedAt]);
+  const width = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
+  return (
+    <View pointerEvents="none" style={styles.momentWaitTrack}>
+      <Animated.View style={[styles.momentWaitFill, { width }]} />
+    </View>
+  );
+}
+
+export interface MomentCardProps {
+  /** « Moment 0:07,4 » (ou « Moment pris »). */
+  title: string;
+  /** « Image nette en préparation… », « Préparation de l'image… » ou « Encore un instant… ». */
+  line: string;
+  /** Instantané contrôlé (vignette) ; null : la carte seule, jamais une image vide. */
+  thumb: string | null;
+  /** « Continuer avec l'image de l'écran » (après 10 s, instantané contrôlé seulement) ; null : absent. */
+  onUseScreen: (() => void) | null;
+  onCancel: () => void;
+  startedAt: number;
+}
+
+/** La carte du moment (lot 4b, maquette 3) : après « Spotter ce moment », à la place EXACTE de la barre et de
+ * sa rangée (même hauteur, 108 pt : la vidéo ne change pas de taille) ; vignette, « Moment 0:07,4 » en Bodoni,
+ * l'attente, « Annuler », une fine barre d'attente. */
+export function MomentCard(p: MomentCardProps) {
+  return (
+    <View style={styles.momentCard}>
+      {p.thumb ? <Image source={{ uri: p.thumb }} style={styles.momentThumb} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+      <View style={styles.momentText}>
+        <Text style={styles.momentTitle} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+          {p.title}
         </Text>
-      ) : null}
-      <Pressable onPress={p.onSound} disabled={p.idle} style={styles.button} accessibilityRole="button" accessibilityLabel={soundLabel} accessibilityState={{ disabled: Boolean(p.idle) }}>
-        <SoundIcon stroke={color.acier} muted={p.sound === "muted"} />
+        <Text style={styles.momentLine} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+          {p.line}
+        </Text>
+        {p.onUseScreen ? (
+          <Pressable onPress={p.onUseScreen} hitSlop={{ top: 12, bottom: 12 }} style={styles.momentLinkBox} accessibilityRole="button">
+            <Text style={styles.momentLink} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+              {t.player.moment.useScreen}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Pressable onPress={p.onCancel} style={styles.momentCancel} accessibilityRole="button">
+        <Text style={styles.momentCancelLabel} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+          {t.player.moment.cancel}
+        </Text>
       </Pressable>
+      <MomentWait startedAt={p.startedAt} />
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  row: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: space.xs, maxWidth: "100%" },
-  button: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  trackZone: { flex: 1, height: 44, justifyContent: "center" },
-  track: { height: 2, borderRadius: 2, backgroundColor: color.filet, overflow: "hidden" },
-  trackDragging: { height: 4 },
-  fill: { height: "100%", borderRadius: 2, backgroundColor: color.encre },
-  knob: { position: "absolute", top: "50%", backgroundColor: color.encre },
-  time: { fontSize: font.caption, color: color.acier, fontVariant: ["tabular-nums"], paddingLeft: space.xs },
+  root: { alignSelf: "stretch", height: CONTROLS_HEIGHT, zIndex: 1 },
+  zone: { height: SCRUB_ZONE_HEIGHT, alignSelf: "stretch" },
+  track: { position: "absolute", top: TRACK_Y - TRACK_HEIGHT / 2, left: KNOB / 2, right: KNOB / 2, height: TRACK_HEIGHT, borderRadius: TRACK_HEIGHT / 2, backgroundColor: color.filet, overflow: "hidden" },
+  fill: { height: "100%", borderRadius: TRACK_HEIGHT / 2, backgroundColor: color.encre },
+  knob: { position: "absolute", top: TRACK_Y - KNOB / 2, left: 0, width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: color.encre },
+  hint: { position: "absolute", top: HINT_TOP, left: 0, right: 0, textAlign: "center", fontSize: font.caption, lineHeight: 18, color: color.acier },
+  tail: { position: "absolute", top: BUBBLE_TOP + BUBBLE_HEIGHT - 7, left: 0, width: 10, height: 10, backgroundColor: color.encre },
+  bubble: { position: "absolute", top: BUBBLE_TOP, left: 0, width: BUBBLE_WIDTH, height: BUBBLE_HEIGHT, borderRadius: BUBBLE_HEIGHT / 2, backgroundColor: color.encre, alignItems: "center", justifyContent: "center" },
+  bubbleText: { fontSize: font.body, fontWeight: "600", color: color.blanc, fontVariant: ["tabular-nums"] },
+  row: { height: CONTROLS_ROW_HEIGHT, flexDirection: "row", alignItems: "center", alignSelf: "stretch" },
+  sound: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  spacer: { flex: 1, minWidth: space.xs },
+  group: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  groupNarrow: { gap: space.xs },
+  stepButton: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
+  playDisc: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.encre, alignItems: "center", justifyContent: "center", paddingLeft: 2 },
+  time: { fontSize: font.secondary, color: color.acier, fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "right" },
+  // Colonne étroite (iPhone SE, 320 pt) : le temps en plus petit pour tenir sans être coupé.
+  timeNarrow: { fontSize: font.caption },
+  timeNow: { color: color.encre, fontWeight: "600" },
+  // La carte du moment : exactement la place de la barre et de sa rangée (108 pt), rien ne saute.
+  momentCard: {
+    height: CONTROLS_HEIGHT,
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingLeft: 10,
+    paddingRight: space.xs,
+    backgroundColor: color.surface,
+    borderRadius: radius.piece,
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
+  momentThumb: { width: 50, height: 88, borderRadius: radius.pieceThumb, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
+  momentText: { flex: 1, justifyContent: "center", gap: 2 },
+  momentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  momentLine: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  momentLinkBox: { alignSelf: "flex-start", paddingTop: 2 },
+  momentLink: { ...lienSouligne, fontSize: font.caption, color: color.vert },
+  momentCancel: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, justifyContent: "center", alignItems: "center" },
+  momentCancelLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert },
+  momentWaitTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: color.filet },
+  momentWaitFill: { height: "100%", backgroundColor: color.acier },
 }));

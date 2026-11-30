@@ -2,8 +2,10 @@
 // l'app, chargées dans la vue web par source={{ html, baseUrl }}
 // (react-native-webview 13.16.1). Elles ne contiennent AUCUN texte visible :
 // tout texte d'interface reste dans l'app (tests/no-hardcoded-text.test.ts).
-// Elles ne touchent jamais au lecteur officiel : rien n'est posé dessus,
-// masqué ni modifié ; elles relaient ses messages, et rien d'autre.
+// Elles ne touchent jamais au lecteur officiel : elles ne posent rien dessus,
+// ne masquent ni ne modifient rien ; elles relaient ses messages, et rien
+// d'autre. (Par-dessus la vue web, l'écran de l'app peut poser trois vues,
+// chacune sous sa condition : lot 4b, décision 12, spot/lecteur.tsx.)
 // - TikTok : le cadre https://www.tiktok.com/player/v1/{id}, construit à
 //   partir du seul identifiant de la vidéo (aucun appel à TikTok par l'app).
 // - Instagram : le code d'intégration officiel rendu par le serveur

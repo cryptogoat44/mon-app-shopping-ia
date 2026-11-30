@@ -1,7 +1,10 @@
 // Lecteur officiel TikTok ou Instagram dans une vue web (mission « liens
 // vidéo », app iPhone). La page hôte est écrite par l'app
-// (lib/player-host-page.ts) ; rien n'est posé sur le lecteur, masqué ni
-// modifié. Réglages vérifiés dans react-native-webview 13.16.1. Seul fichier
+// (lib/player-host-page.ts) ; ce composant ne pose rien sur le lecteur, ne
+// masque ni ne modifie rien (l'écran peut poser par-dessus trois vues de
+// l'app, sous condition : lot 4b, décision 12, spot/lecteur.tsx). Instagram
+// (lot 4b) : l'écran passe `scrollable` à faux, sa carte ne défile plus.
+// Réglages vérifiés dans react-native-webview 13.16.1. Seul fichier
 // de l'app qui importe la vue web ; version site : embedded-player.web.tsx
 // (rien : jamais de lecteur sur le site).
 import type { RefObject } from "react";
