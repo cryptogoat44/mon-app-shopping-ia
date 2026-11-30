@@ -148,8 +148,10 @@ interface LiveTimeHandle {
   set: (seconds: number) => void;
 }
 
-/** Temps au dixième, re-dessiné seul et seulement quand le dixième change (jamais toute la barre). */
-const LiveTime = forwardRef<LiveTimeHandle, { initial: number; style: StyleProp<TextStyle> }>(function LiveTime({ initial, style }, ref) {
+/** Temps au dixième, re-dessiné seul et seulement quand le dixième change (jamais toute la barre).
+ * `maxFontSizeMultiplier` : seul (la bulle), le temps est plafonné comme les autres ; dans la rangée, c'est le
+ * texte qui l'entoure qui le plafonne. */
+const LiveTime = forwardRef<LiveTimeHandle, { initial: number; style: StyleProp<TextStyle>; maxFontSizeMultiplier?: number }>(function LiveTime({ initial, style, maxFontSizeMultiplier }, ref) {
   const [text, setText] = useState(() => formatPreciseTime(initial, getActiveLocale()));
   useImperativeHandle(
     ref,
@@ -161,7 +163,11 @@ const LiveTime = forwardRef<LiveTimeHandle, { initial: number; style: StyleProp<
     }),
     []
   );
-  return <Text style={style}>{text}</Text>;
+  return (
+    <Text style={style} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+      {text}
+    </Text>
+  );
 });
 
 /** Abscisse de la bulle (bord gauche) pour chaque position : centrée sur le rond, jamais hors de la zone. */
@@ -451,7 +457,7 @@ export function PlayerControls(p: PlayerControlsProps) {
         ) : null}
         <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.tail, { opacity: bubbleOpacity, transform: [{ translateX: tailX }, { rotate: "45deg" }] }]} />
         <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.bubble, { opacity: bubbleOpacity, transform: [{ translateX: bubbleX }] }]}>
-          <LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} />
+          <LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} />
         </Animated.View>
       </View>
       <View style={styles.row}>
@@ -541,7 +547,7 @@ function MomentWait({ startedAt }: { startedAt: number }) {
 export interface MomentCardProps {
   /** « Moment 0:07,4 » (ou « Moment pris »). */
   title: string;
-  /** « Image nette en préparation… », « Préparation de l'image… » ou « Encore un instant… ». */
+  /** « Image du moment en préparation… », « Préparation de l'image… » ou « Encore un instant… ». */
   line: string;
   /** Instantané contrôlé (vignette) ; null : la carte seule, jamais une image vide. */
   thumb: string | null;
@@ -559,15 +565,17 @@ export function MomentCard(p: MomentCardProps) {
     <View style={styles.momentCard}>
       {p.thumb ? <Image source={{ uri: p.thumb }} style={styles.momentThumb} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
       <View style={styles.momentText}>
-        <Text style={styles.momentTitle} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+        {/* Colonne étroite (320 pt avec la vignette, ou grand texte) : le titre rapetisse plutôt que de perdre
+            l'instant ; la ligne d'attente et « Continuer… » passent sur deux lignes (la carte garde ses 108 pt). */}
+        <Text style={styles.momentTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
           {p.title}
         </Text>
-        <Text style={styles.momentLine} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+        <Text style={styles.momentLine} numberOfLines={2} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
           {p.line}
         </Text>
         {p.onUseScreen ? (
           <Pressable onPress={p.onUseScreen} hitSlop={{ top: 12, bottom: 12 }} style={styles.momentLinkBox} accessibilityRole="button">
-            <Text style={styles.momentLink} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+            <Text style={styles.momentLink} numberOfLines={2} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
               {t.player.moment.useScreen}
             </Text>
           </Pressable>
