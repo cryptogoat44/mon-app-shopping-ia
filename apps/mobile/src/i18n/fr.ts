@@ -410,7 +410,7 @@ export const fr = {
     moment: {
       title: (time: string) => `Moment ${time}`,
       titleNoTime: "Moment pris",
-      preparing: "Image nette en préparation…",
+      preparing: "Image du moment en préparation…",
       slow: "Encore un instant…",
       useScreen: "Continuer avec l'image de l'écran",
       cancel: "Annuler",

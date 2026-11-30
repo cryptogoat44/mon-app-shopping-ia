@@ -102,6 +102,7 @@ import {
   momentSeconds,
   playerCommand,
   playerLayout,
+  primeLateCommands,
   primeOver,
   primeStep,
   seekCommand,
@@ -146,7 +147,7 @@ type Notice = "tap_to_play" | "leave" | "reloaded" | "blurry";
 interface Moment {
   at: number | null;
   startedAt: number;
-  /** L'image est demandée au serveur (« Image nette en préparation… »). */
+  /** L'image est demandée au serveur (« Image du moment en préparation… » ; jamais « nette » : rien ne dit à l'app si la règle de l'image nette est allumée). */
   askServer: boolean;
   /** Nos commandes étaient là : la carte prend leur place ; liseré, pastille et image figée sur la vidéo. */
   card: boolean;
@@ -254,12 +255,20 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const scrubbing = useRef(false);
   // Amorçage : son état, ses minuteries, le voile ; le premier Lecture remet le son (il a été coupé).
   const primeRef = useRef<PrimeState | null>(null);
+  // Les 4 s de l'amorçage ont commencé (premier message de la page hôte).
+  const primeArmed = useRef(false);
   const primeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const primeNext = useRef(PLAYER_OPEN_PAUSED);
   const unmuteOnPlay = useRef(false);
   const [veiled, setVeiled] = useState(false);
   // Lecture automatique refusée (3002) : la couche tactile s'efface, le membre touche le lecteur lui-même.
   const [autoplayRefused, setAutoplayRefused] = useState(false);
+  // Le même, lu par les messages du lecteur sans attendre un nouveau rendu.
+  const autoplayRefusedRef = useRef(false);
+  const refuseAutoplay = (value: boolean) => {
+    autoplayRefusedRef.current = value;
+    setAutoplayRefused(value);
+  };
   // « Spotter ce moment » : l'instant noté au toucher, le moment en cours, la raison d'un arrêt.
   const tapRef = useRef<{ at: number | null; tappedAt: number } | null>(null);
   const [moment, setMoment] = useState<Moment | null>(null);
@@ -348,7 +357,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     setEmbedSize(null);
     setPlaying(false);
     setProgress(null);
-    setAutoplayRefused(false);
+    refuseAutoplay(false);
     const title = t.player.frameTitle(t.spotter.platformName[video.platform]);
     if (video.platform === "tiktok") {
       // Lot 4b : ouverte en pause (amorçage), sauf juste après l'appui sur Lecture, et jamais en repli.
@@ -443,6 +452,13 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
    * ajoutée lui sera associée, même après une longue analyse), et la description sera reprise (openPicked). */
   function showCapture() {
     if (!alive.current) return;
+    // « Spotter ce moment » encore en attente (lien sous la carte Instagram) : arrêté comme par « Annuler »,
+    // rien ne part, l'instantané est effacé, et le membre n'est pas emmené ensuite sur « Entourez la pièce ».
+    if (spotAbort.current) {
+      stopReason.current = "cancel";
+      spotAbort.current.abort();
+      setMoment(null);
+    }
     setMessage(null);
     if (platform) void pendingVideoLinks.hold({ url: link?.canonicalUrl ?? url, platform, creatorHandle: handle });
     setStage({ kind: Platform.OS === "web" ? "web" : "capture" });
@@ -531,19 +547,36 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
 
   // ---- Amorçage (lot 4b) : la vidéo TikTok s'ouvre en pause sur sa première image, son coupé ----
 
-  /** Page TikTok (re)chargée avec nos commandes : voile posé, 4 s au plus avant de le lever quoi qu'il arrive. */
+  /** Page TikTok (re)chargée avec nos commandes : voile posé. Les 4 s comptent à partir du premier message de
+   * la page (armPrime) ; si la page ne dit jamais rien, une minuterie de secours lève le voile avant les 12 s. */
   function beginPrime() {
     clearPrimeTimers();
     primeRef.current = "waitingReady";
+    primeArmed.current = false;
     unmuteOnPlay.current = false;
     setVeiled(true);
+    primeTimers.current.push(setTimeout(() => primeEvent({ kind: "primeTimeout" }), PLAYER_TIMINGS.primeBackstopMs));
+  }
+
+  /** Premier message de la page hôte pendant l'amorçage : la page est chargée, les 4 s commencent. */
+  function armPrime() {
+    if (primeArmed.current || primeOver(primeRef.current)) return;
+    primeArmed.current = true;
     primeTimers.current.push(setTimeout(() => primeEvent({ kind: "primeTimeout" }), PLAYER_TIMINGS.primeMs));
   }
 
   /** Un message du lecteur (ou une minuterie) fait avancer l'amorçage : ses commandes partent, dans l'ordre. Jamais « play ». */
   function primeEvent(event: PrimeEvent) {
     const current = primeRef.current;
-    if (current === null || primeOver(current) || !alive.current) return;
+    if (!alive.current) return;
+    // Amorçage abandonné (minuterie) avant que le lecteur ne soit prêt : le son est quand même coupé à son
+    // « prêt » tardif (au pire le build 4, son coupé) ; le premier Lecture du membre le remettra.
+    for (const command of primeLateCommands(current, event)) {
+      sendCommand(playerCommand(command));
+      unmuteOnPlay.current = true;
+      setSound("muted");
+    }
+    if (current === null || primeOver(current)) return;
     const next = primeStep(current, event);
     if (next.state === current) return;
     primeRef.current = next.state;
@@ -563,7 +596,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     clearPrimeTimers();
     setVeiled(false);
     if (next.state === "primed") {
-      setPlaying(false);
+      // L'état réel du lecteur : s'il n'a pas obéi à « pause », notre bouton reste « Pause » et marche.
+      setPlaying(playerState.current === "playing" || playerState.current === "buffering");
       lastTime.current = 0;
       lastTimeAt.current = Date.now();
       lastSeekAt.current = lastTimeAt.current;
@@ -575,6 +609,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
 
   function onHostMessage(hostMessage: HostMessage) {
     if (isPlayerAnswer(hostMessage)) answered.current = true;
+    armPrime();
     if (hostMessage.kind === "other") {
       if (__DEV__) console.info("[player] message", hostMessage.type, hostMessage.origin);
       return;
@@ -584,20 +619,28 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (hostMessage.kind === "error") {
       primeEvent({ kind: "error", code: hostMessage.code });
       if (tiktokErrorAction(hostMessage.code) === "tap_to_play") {
-        setAutoplayRefused(true);
+        refuseAutoplay(true);
         return setNotice("tap_to_play");
       }
       return fallback("player_error");
     }
     if (hostMessage.kind === "state") {
-      primeEvent({ kind: "state", state: hostMessage.state });
+      // L'état noté d'abord : la fin de l'amorçage le lit.
       playerState.current = hostMessage.state;
+      primeEvent({ kind: "state", state: hostMessage.state });
       const nowPlaying = hostMessage.state === "playing" || hostMessage.state === "buffering";
       // Relance brève de PAUSED_SEEK_NUDGE : l'icône ne clignote pas.
       if (!nudge.current) setPlaying(nowPlaying);
       if (hostMessage.state === "playing") {
         sawPlaying.current = true;
-        setAutoplayRefused(false);
+        // Lecture automatique refusée (3002) puis lancée par le membre sur le lecteur de TikTok : c'est son
+        // premier Lecture, le son revient (unMute), comme par notre bouton.
+        if (autoplayRefusedRef.current && unmuteOnPlay.current && primeOver(primeRef.current)) {
+          unmuteOnPlay.current = false;
+          sendCommand(playerCommand("unMute"));
+          setSound("on");
+        }
+        refuseAutoplay(false);
       }
     }
     if (hostMessage.kind === "muted") setSound(hostMessage.muted ? "muted" : "on");
@@ -1217,9 +1260,12 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // lecture automatique (3002 : le membre touche le lecteur lui-même), ni pendant un moment.
     const tapLayer = VIDEO_TAP_TOGGLES && isTikTokPlayer && controlsMode === "ours" && !veiled && !autoplayRefused && moment === null;
     const spotDisabled = !ready || busy !== null || veiled || moment !== null;
-    // Pendant un moment, la ligne d'avis montrée au toucher reste telle quelle (la vidéo ne change pas de taille).
+    // Pendant un moment, la ligne d'avis montrée au toucher garde sa place (la vidéo ne change pas de taille) ;
+    // l'avis « Image floue » d'un moment précédent et son lien y sont seulement réservés : invisibles, inactifs.
     const shownNotice = moment ? moment.notice : notice;
     const noticeLine = noticeText(shownNotice);
+    const staleBlurry = moment !== null && shownNotice === "blurry";
+    const reserved = staleBlurry ? ({ pointerEvents: "none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : null;
     body = (
       <View style={styles.playerContent}>
         <View style={{ width: frameWidth, height: frameHeight }}>
@@ -1305,9 +1351,17 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
               </Pressable>
             ) : null}
           </View>
-          {noticeLine ? <Text style={styles.notice}>{noticeLine}</Text> : null}
+          {noticeLine ? (
+            <View style={[styles.noticeBox, staleBlurry ? styles.reserved : null]} {...reserved}>
+              <Text style={styles.notice}>{noticeLine}</Text>
+            </View>
+          ) : null}
           {/* Image floue : l'autre moyen de chercher, sous l'avis (la politique le promet). */}
-          {shownNotice === "blurry" ? captureLink : null}
+          {shownNotice === "blurry" ? (
+            <View style={staleBlurry ? styles.reserved : null} {...reserved}>
+              {captureLink}
+            </View>
+          ) : null}
           <Pressable
             style={[styles.primary, spotDisabled ? styles.primaryDisabled : null]}
             onPressIn={spotPressIn}
@@ -1372,6 +1426,9 @@ const styles = themedStyles(() => ({
   caption: { fontSize: font.caption, color: color.acier, flexShrink: 1 },
   link: { minHeight: 36, justifyContent: "center" },
   linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
+  // Place gardée sans rien montrer (avis d'un moment précédent, pendant un nouveau moment).
+  reserved: { opacity: 0 },
+  noticeBox: { alignSelf: "stretch" },
   notice: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch", textAlign: "center" },
   primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 56, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md, alignSelf: "stretch" },
   primaryDisabled: { backgroundColor: color.inactif },

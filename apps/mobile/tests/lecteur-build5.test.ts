@@ -76,7 +76,7 @@ describe("une seule voie : la porte unique dans load()", () => {
   it("« Faire une capture à la place » : sur la première fois, sous la carte Instagram, sous l'avis « Image floue » ; jamais sous un lecteur TikTok qui marche", () => {
     expect(firstPlayBranch()).toContain("captureLink");
     const branch = playerBranch();
-    expect(branch).toContain("{shownNotice === \"blurry\" ? captureLink : null}");
+    expect(branch).toMatch(/\{shownNotice === "blurry" \? \(\s*<View style=\{staleBlurry \? styles\.reserved : null\} \{\.\.\.reserved\}>\s*\{captureLink\}/);
     expect(branch).toContain("{isEmbed ? captureLink : null}");
     expect(branch.match(/captureLink/g)).toHaveLength(2);
   });
@@ -127,6 +127,61 @@ describe("ouverture en pause : l'amorçage et son voile", () => {
     expect(prime).toContain("lastSeekAt.current = lastTimeAt.current;");
     // Refusé : la commande brute, sans rien noter.
     expect(prime).not.toContain("seekCommand(0)");
+  });
+});
+
+describe("amorçage : ce qui reste sûr quand TikTok n'obéit pas ou tarde", () => {
+  const prime = () => between(screen, "function primeEvent(", "function onHostMessage(");
+  it("pause ignorée — permis : au voile levé, Lecture/Pause suit l'état réel du lecteur ; refusé : forcé à « en pause »", () => {
+    expect(prime()).toContain('setPlaying(playerState.current === "playing" || playerState.current === "buffering");');
+    expect(prime()).not.toContain("setPlaying(false)");
+    // L'état est noté avant d'être donné à l'amorçage.
+    const state = between(screen, 'if (hostMessage.kind === "state") {', 'if (hostMessage.kind === "muted")');
+    expect(state.indexOf("playerState.current = hostMessage.state;")).toBeLessThan(state.indexOf("primeEvent({ kind: \"state\""));
+  });
+
+  it("les 4 s comptent depuis le premier message de la page ; une minuterie de secours, sous les 12 s, lève le voile si elle ne dit rien", () => {
+    const begin = between(screen, "function beginPrime() {", "function armPrime()");
+    expect(begin).toContain("PLAYER_TIMINGS.primeBackstopMs");
+    expect(begin).not.toContain("PLAYER_TIMINGS.primeMs)");
+    const arm = between(screen, "function armPrime() {", "function primeEvent(");
+    expect(arm).toContain("if (primeArmed.current || primeOver(primeRef.current)) return;");
+    expect(arm).toContain("PLAYER_TIMINGS.primeMs");
+    const host = between(screen, "function onHostMessage(", 'if (hostMessage.kind === "other")');
+    expect(host).toContain("armPrime();");
+  });
+
+  it("« prêt » tardif après un amorçage abandonné : le son est coupé quand même (au pire le build 4, son coupé)", () => {
+    const fn = prime();
+    expect(fn.indexOf("primeLateCommands(current, event)")).toBeGreaterThan(0);
+    expect(fn.indexOf("primeLateCommands(current, event)")).toBeLessThan(fn.indexOf("if (current === null || primeOver(current)) return;"));
+    expect(fn).toMatch(/primeLateCommands\(current, event\)\) \{\s*sendCommand\(playerCommand\(command\)\);\s*unmuteOnPlay\.current = true;\s*setSound\("muted"\);/);
+  });
+
+  it("lecture automatique refusée puis lancée par le membre sur le lecteur de TikTok : le son revient ; refusé : sans refus (lecture automatique muette), pas d'unMute", () => {
+    const state = between(screen, 'if (hostMessage.kind === "state") {', 'if (hostMessage.kind === "muted")');
+    expect(state).toMatch(/if \(autoplayRefusedRef\.current && unmuteOnPlay\.current && primeOver\(primeRef\.current\)\) \{\s*unmuteOnPlay\.current = false;\s*sendCommand\(playerCommand\("unMute"\)\);\s*setSound\("on"\);/);
+    // La ref suit l'état à chaque changement (aucun appel direct à setAutoplayRefused ailleurs).
+    expect(screen.match(/setAutoplayRefused\(/g)).toHaveLength(1);
+    expect(screen).toContain("autoplayRefusedRef.current = value;");
+  });
+});
+
+describe("grand texte et colonne étroite : l'instant ne se perd jamais", () => {
+  const controls = code(CONTROLS);
+  it("carte du moment — permis : le titre rapetisse (jusqu'à 70 %), la ligne d'attente et « Continuer… » passent sur deux lignes ; refusé : titre coupé sur une ligne fixe", () => {
+    const card = between(controls, "export function MomentCard(", "const styles = ");
+    expect(card).toContain("<Text style={styles.momentTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>");
+    expect(card).toContain("<Text style={styles.momentLine} numberOfLines={2} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>");
+    expect(card).toContain("<Text style={styles.momentLink} numberOfLines={2} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>");
+    expect(card).not.toContain("<Text style={styles.momentTitle} numberOfLines={1} maxFontSizeMultiplier");
+  });
+
+  it("bulle du glissé — permis : son temps plafonné comme les autres (1,3×) ; refusé : un texte sans plafond", () => {
+    expect(controls).toContain("<LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} />");
+    const live = between(controls, "const LiveTime = forwardRef", "function bubbleRange(");
+    expect(live).toContain("<Text style={style} maxFontSizeMultiplier={maxFontSizeMultiplier}>");
+    expect(live).not.toContain("<Text style={style}>");
   });
 });
 
@@ -227,7 +282,7 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(fn).not.toContain("fallback(choice.reason)");
     expect(fn).toContain('return fallback("snapshot_failed");');
     const branch = playerBranch();
-    expect(branch.indexOf("{noticeLine ? <Text style={styles.notice}>{noticeLine}</Text> : null}")).toBeLessThan(branch.indexOf('{shownNotice === "blurry" ? captureLink : null}'));
+    expect(branch.indexOf("<Text style={styles.notice}>{noticeLine}</Text>")).toBeLessThan(branch.indexOf('{shownNotice === "blurry" ? ('));
   });
 
   it("l'instant noté avec le spot : celui de l'image du serveur s'il est proche, sinon celui du doigt", () => {
@@ -252,6 +307,28 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(branch).toContain("const shownNotice = moment ? moment.notice : notice;");
     expect(branch).toContain("{moment ? t.player.moment.button : t.player.spot}");
     expect(branch).toMatch(/numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.8\}>\s*\{moment \? t\.player\.moment\.button : t\.player\.spot\}/);
+  });
+
+  it("pendant un nouveau moment, l'avis « Image floue » d'avant et son lien gardent leur place, invisibles et inactifs ; hors moment, ils sont là", () => {
+    const branch = playerBranch();
+    expect(branch).toContain('const staleBlurry = moment !== null && shownNotice === "blurry";');
+    expect(branch).toContain('const reserved = staleBlurry ? ({ pointerEvents: "none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : null;');
+    // Permis : sans moment, ni opacité 0 ni blocage (staleBlurry faux) ; refusé : le lien rendu nu, actif pendant un moment.
+    expect(branch).toContain("<View style={[styles.noticeBox, staleBlurry ? styles.reserved : null]} {...reserved}>");
+    expect(branch).not.toContain('{shownNotice === "blurry" ? captureLink : null}');
+    expect(screen).toContain("reserved: { opacity: 0 },");
+  });
+
+  it("« Faire une capture à la place » pendant un moment (carte Instagram) : le moment est arrêté comme par « Annuler » ; refusé : laissé en route", () => {
+    const fn = between(screen, "function showCapture() {", "function backToAuto()");
+    const stop = fn.indexOf("if (spotAbort.current) {");
+    expect(stop).toBeGreaterThan(0);
+    expect(fn.indexOf('stopReason.current = "cancel";')).toBeGreaterThan(stop);
+    expect(fn.indexOf("spotAbort.current.abort();")).toBeGreaterThan(stop);
+    expect(fn.indexOf("setMoment(null);")).toBeGreaterThan(stop);
+    expect(fn.indexOf("spotAbort.current.abort();")).toBeLessThan(fn.indexOf("setStage("));
+    // Le moment arrêté ne mène plus nulle part : spotMoment s'arrête sur un abandon sans « use_screen ».
+    expect(spotFn()).toContain("if (!alive.current || (controller.signal.aborted && !usingScreen)) return;");
   });
 
   it("double toucher — refusé : un second « Spotter ce moment » pendant que le premier part (même image) ; permis : le premier", () => {
@@ -389,6 +466,11 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     expect(fr.player.moment.title("0:07,4")).toBe("Moment 0:07,4");
     expect(fr.player.moment.announce("0:07")).toBe("Moment 0:07 choisi.");
     expect(en.player.moment.announce("0:07")).toBe("Moment 0:07 chosen.");
+    // Jamais « nette » : l'app ne sait pas si la règle de l'image nette est allumée sur le service vidéo.
+    expect(fr.player.moment.preparing).toBe("Image du moment en préparation…");
+    expect(en.player.moment.preparing).toBe("Preparing the image of this moment…");
+    for (const text of [fr.player.moment.preparing, fr.player.moment.button, fr.player.moment.slow]) expect(text).not.toMatch(/nette/i);
+    for (const text of [en.player.moment.preparing, en.player.moment.button, en.player.moment.slow]) expect(text).not.toMatch(/sharp/i);
     expect(fr.player.moment.blurry).toBe("Image floue à ce moment. Essayez un peu avant ou après.");
     expect(en.player.moment.useScreen).toBe("Continue with the on-screen image");
     expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");

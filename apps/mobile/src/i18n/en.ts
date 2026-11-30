@@ -390,7 +390,7 @@ export const en: Catalog = {
     moment: {
       title: (time: string) => `Moment ${time}`,
       titleNoTime: "Moment taken",
-      preparing: "Preparing a sharp image…",
+      preparing: "Preparing the image of this moment…",
       slow: "Almost there…",
       useScreen: "Continue with the on-screen image",
       cancel: "Cancel",

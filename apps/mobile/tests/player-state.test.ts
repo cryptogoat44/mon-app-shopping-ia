@@ -13,6 +13,7 @@ import {
   acceptPlayerTime,
   dragSeconds,
   formatPreciseTime,
+  primeLateCommands,
   primeOver,
   primeStep,
   stepSeconds,
@@ -296,6 +297,10 @@ describe("grande barre précise (lot 4b) : glissé relatif, pas d'un dixième, t
 describe("amorçage : la vidéo s'ouvre en pause sur sa première image (lot 4b)", () => {
   it("les minuteries : 4 s en tout, 400 ms pour la pause, 600 ms pour le retour à 0 ; 10 s avant « Encore un instant… »", () => {
     expect(PLAYER_TIMINGS.primeMs).toBe(4_000);
+    // Page muette : le voile se lève avant l'écran de secours des 12 s, jamais avant les 4 s.
+    expect(PLAYER_TIMINGS.primeBackstopMs).toBe(10_000);
+    expect(PLAYER_TIMINGS.primeBackstopMs).toBeLessThan(PLAYER_TIMINGS.noAnswerMs);
+    expect(PLAYER_TIMINGS.primeBackstopMs).toBeGreaterThan(PLAYER_TIMINGS.primeMs);
     expect(PLAYER_TIMINGS.primePauseMs).toBe(400);
     expect(PLAYER_TIMINGS.primeSeekMs).toBe(600);
     expect(PLAYER_TIMINGS.momentSlowMs).toBe(10_000);
@@ -354,6 +359,18 @@ describe("amorçage : la vidéo s'ouvre en pause sur sa première image (lot 4b)
     expect(primeStep("waitingBuilt", { kind: "error", code: 2001 })).toEqual({ state: "waitingBuilt", commands: [] });
     expect(primeOver(null)).toBe(true);
     expect(primeOver("seeking")).toBe(false);
+  });
+});
+
+describe("amorçage abandonné puis « prêt » tardif (primeLateCommands)", () => {
+  it("permis : gaveUp + prêt → mute (au pire le build 4, son coupé)", () => {
+    expect(primeLateCommands("gaveUp", { kind: "ready" })).toEqual(["mute"]);
+  });
+  it("refusé : amorçage réussi, en cours ou absent ; un autre message après gaveUp", () => {
+    expect(primeLateCommands("primed", { kind: "ready" })).toEqual([]);
+    expect(primeLateCommands("waitingReady", { kind: "ready" })).toEqual([]);
+    expect(primeLateCommands(null, { kind: "ready" })).toEqual([]);
+    expect(primeLateCommands("gaveUp", { kind: "time", currentTime: 1, duration: 30 })).toEqual([]);
   });
 });
 

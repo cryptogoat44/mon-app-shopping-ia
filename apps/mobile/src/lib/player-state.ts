@@ -8,8 +8,10 @@ import { PLAYER_PLATFORM_LIST, type PlayerPlatform } from "./player-link";
 export const PLAYER_TIMINGS = {
   /** Sans nouvelles du lecteur : écran de secours. */
   noAnswerMs: 12_000,
-  /** Amorçage (vidéo en pause à l'ouverture, lot 4b) : au plus 4 s après le chargement, le voile se lève quoi qu'il arrive. */
+  /** Amorçage (vidéo en pause à l'ouverture, lot 4b) : au plus 4 s après le chargement de la page (son premier message), le voile se lève quoi qu'il arrive. */
   primeMs: 4_000,
+  /** Amorçage : page qui ne dit jamais rien — le voile se lève quand même, avant l'écran de secours des 12 s. */
+  primeBackstopMs: 10_000,
   /** Amorçage : après « pause », l'état « en pause » du lecteur ou ce délai, puis « seekTo 0 ». */
   primePauseMs: 400,
   /** Amorçage : après « seekTo 0 », un temps proche de 0 ou ce délai, puis le voile se lève. */
@@ -497,6 +499,12 @@ export function primeStep(state: PrimeState, event: PrimeEvent): { state: PrimeS
     default:
       return stay;
   }
+}
+
+/** Après un amorçage abandonné (minuterie, 3002), un « prêt » tardif du lecteur : le son est coupé quand même
+ * (au pire le build 4, son coupé). Rien dans les autres cas (amorçage en cours, réussi, ou absent). */
+export function primeLateCommands(state: PrimeState | null, event: PrimeEvent): "mute"[] {
+  return state === "gaveUp" && event.kind === "ready" ? ["mute"] : [];
 }
 
 /** Hauteur d'un code d'intégration : celle qu'il annonce, dans la place disponible. */
