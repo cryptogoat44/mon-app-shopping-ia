@@ -42,7 +42,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import {
-  historyFieldPinned,
+  historyPinnedAtEdit,
   historyFieldShown,
   historyContentMinHeight,
   historyHoldsField,
@@ -383,7 +383,7 @@ export default function SpotterScreen() {
   const holdingField = historyHoldsField(pinnedAtEdit, history);
   const holdingRef = useRef(holdingField);
   holdingRef.current = holdingField;
-  const markEdit = () => setPinnedAtEdit(historyFieldPinned(scrollY.current, fieldY.current));
+  const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));
   // Hauteur minimale du contenu tant que le champ est gardé en haut : la mise en
   // page ne comble que ce qui manque sous les résultats, sans aucune mesure du
   // contenu qui pourrait être périmée (roue, texte du pied, lignes, largeur).

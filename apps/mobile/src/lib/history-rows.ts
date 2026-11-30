@@ -55,6 +55,14 @@ export function historyFieldPinned(scrollY: number, fieldY: number | null): bool
   return fieldY !== null && fieldY > 0 && scrollY >= fieldY - 1;
 }
 
+/** À chaque frappe ou toucher de la croix : le champ déjà gardé en haut le
+ * reste, même si le membre a un peu remonté la liste dans le vide sous les
+ * résultats (sinon le minimum tombe, la liste revient tout en haut et le champ
+ * retombe sous l'en-tête) ; sinon, gardé seulement s'il est accroché. */
+export function historyPinnedAtEdit(wasHolding: boolean, scrollY: number, fieldY: number | null): boolean {
+  return wasHolding || historyFieldPinned(scrollY, fieldY);
+}
+
 /** Garder le champ en haut ? Décidé à chaque frappe ou toucher de la croix
  * (`pinnedAtEdit` : le champ était accroché à ce moment-là) ; relâché quand
  * tout l'historique est revenu (champ vide, plus rien en cours). */

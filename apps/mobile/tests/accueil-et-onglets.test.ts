@@ -6,6 +6,7 @@ import {
   historyContentMinHeight,
   historyFieldShown,
   historyHoldsField,
+  historyPinnedAtEdit,
   historyRowKey,
   historyRows,
   historyStickyIndices,
@@ -160,6 +161,16 @@ describe("taper dans le champ accroché : il reste en haut", () => {
     expect(historyFieldPinned(2000, 760)).toBe(true);
   });
 
+  it("refusé : se mettre à garder un champ qui n'est pas accroché ; permis : garder un champ déjà gardé, même la liste un peu remontée dans le vide", () => {
+    // Champ pas encore gardé : décidé par la position, comme avant.
+    expect(historyPinnedAtEdit(false, 700, 760)).toBe(false);
+    expect(historyPinnedAtEdit(false, 2000, null)).toBe(false);
+    expect(historyPinnedAtEdit(false, 760, 760)).toBe(true);
+    // Déjà gardé (frappe précédente) : la liste remontée de 60 dans le vide, ou tout en haut, ne le relâche pas.
+    expect(historyPinnedAtEdit(true, 700, 760)).toBe(true);
+    expect(historyPinnedAtEdit(true, 0, 760)).toBe(true);
+  });
+
   it("refusé : garder le champ quand il n'était pas accroché, ou une fois tout l'historique revenu ; permis : mots tapés, recherche en cours, croix touchée", () => {
     expect(historyHoldsField(false, { text: "sw", query: "sw", status: "loading" })).toBe(false);
     expect(historyHoldsField(true, { text: "", query: null, status: "idle" })).toBe(false);
@@ -233,7 +244,7 @@ describe("taper dans le champ accroché : il reste en haut", () => {
     expect(home).toContain("setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));");
     expect(home).toContain("content: { paddingHorizontal: space.md, paddingTop: space.md,");
     expect(home).toContain("onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}");
-    expect(home).toContain("const markEdit = () => setPinnedAtEdit(historyFieldPinned(scrollY.current, fieldY.current));");
+    expect(home).toContain("const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));");
     expect(home.match(/markEdit\(\);/g)).toHaveLength(2);
     expect(home).toContain("history.onChangeText(value);");
     expect(home).toContain("history.clear();");
