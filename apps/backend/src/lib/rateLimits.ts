@@ -449,6 +449,15 @@ export const RATE_LIMITS = {
     error: "look_read_limit",
     message: "Trop de demandes en ce moment. Réessayez dans un instant.",
   },
+  // Effacer l'historique de ses recherches (lot « effacer l'historique »,
+  // migration 0059) : une recherche ou tout l'historique, 30 demandes par
+  // heure et par membre (large pour un membre, bloque un script).
+  historyErase: {
+    max: 30,
+    windowMs: HOUR,
+    error: "history_erase_limit",
+    message: "Vous avez effacé beaucoup de recherches en peu de temps. Réessayez dans une heure.",
+  },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

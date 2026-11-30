@@ -362,6 +362,10 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Ce lien n'est pas celui d'une vidéo TikTok.": "This link isn't a TikTok video.",
   "Vous avez demandé beaucoup d'images de vidéos en peu de temps. Réessayez dans un moment.":
     "You've requested a lot of video images in a short time. Please try again in a moment.",
+  // Effacer l'historique (lot « effacer l'historique », routes/searchErase.ts, lib/rateLimits.ts).
+  "L'effacement de l'historique n'est pas encore disponible.": "Erasing your history isn't available yet.",
+  "Cette recherche est en cours : réessayez dans un instant.": "This search is in progress: please try again in a moment.",
+  "Vous avez effacé beaucoup de recherches en peu de temps. Réessayez dans une heure.": "You've erased a lot of searches in a short time. Please try again in an hour.",
 };
 
 /** Message dans la langue voulue. Un message inconnu (par exemple un texte
