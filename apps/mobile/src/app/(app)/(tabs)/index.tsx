@@ -44,7 +44,7 @@ import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import {
   historyFieldPinned,
   historyFieldShown,
-  historyFooterExtra,
+  historyContentMinHeight,
   historyHoldsField,
   historyRowKey,
   historyRows,
@@ -370,21 +370,18 @@ export default function SpotterScreen() {
   // liste + hauteur de l'en-tête ; mesures prises à l'affichage, défilement suivi.
   const scrollY = useRef(0);
   const fieldY = useRef<number | null>(null);
+  // La même position, pour le rendu : l'écran n'est redessiné que si l'en-tête change de hauteur.
+  const [fieldTop, setFieldTop] = useState<number | null>(null);
   const [listHeight, setListHeight] = useState(0);
-  const [fieldRowHeight, setFieldRowHeight] = useState(0);
   const [pinnedAtEdit, setPinnedAtEdit] = useState(false);
   const holdingField = historyHoldsField(pinnedAtEdit, history);
   const holdingRef = useRef(holdingField);
   holdingRef.current = holdingField;
   const markEdit = () => setPinnedAtEdit(historyFieldPinned(scrollY.current, fieldY.current));
-  // Hauteur du contenu sans l'ajout du pied, mesurée pour un nombre de lignes :
-  // l'ajout ne comble que ce qui manque sous les résultats (lib/history-rows.ts).
-  const [measured, setMeasured] = useState<{ rows: number; height: number } | null>(null);
-  const footerExtra = historyFooterExtra(holdingField, fieldY.current, listHeight, fieldRowHeight, measured && measured.rows === rows.length ? measured.height : null);
-  const footerExtraRef = useRef(footerExtra);
-  footerExtraRef.current = footerExtra;
-  const rowCountRef = useRef(rows.length);
-  rowCountRef.current = rows.length;
+  // Hauteur minimale du contenu tant que le champ est gardé en haut : la mise en
+  // page ne comble que ce qui manque sous les résultats, sans aucune mesure du
+  // contenu qui pourrait être périmée (roue, texte du pied, lignes, largeur).
+  const contentMinHeight = historyContentMinHeight(holdingField, fieldTop, listHeight);
   // La liste vient de se vider pour les nouveaux mots (ou la croix) : on la ramène
   // sur le champ, la phrase et la roue juste dessous ; les résultats s'y ajoutent ensuite.
   useEffect(() => {
@@ -418,7 +415,13 @@ export default function SpotterScreen() {
   }
 
   const header = (
-    <View onLayout={(event) => (fieldY.current = space.md + event.nativeEvent.layout.height)}>
+    <View
+      onLayout={(event) => {
+        const top = space.md + event.nativeEvent.layout.height;
+        fieldY.current = top;
+        setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
+      }}
+    >
       <Text style={styles.title} accessibilityRole="header">
         {t.spotter.title}
       </Text>
@@ -480,12 +483,12 @@ export default function SpotterScreen() {
         ref={list}
         data={rows}
         keyExtractor={(row) => historyRowKey(row, (entry) => entry.searchId)}
-        contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace, minHeight: contentMinHeight }]}
         scrollIndicatorInsets={{ bottom: tabBarSpace }}
         renderItem={({ item: row }) =>
           row.kind === "field" ? (
             // Fond plein : les photos ne se voient pas à travers quand le champ est accroché.
-            <View style={styles.fieldRow} onLayout={(event) => setFieldRowHeight(event.nativeEvent.layout.height)}>
+            <View style={styles.fieldRow}>
               <HistorySearchField
                 value={history.text}
                 onChangeText={(value) => {
@@ -510,17 +513,8 @@ export default function SpotterScreen() {
         }
         stickyHeaderIndices={historyStickyIndices(rows, true)}
         ListHeaderComponent={header}
-        ListFooterComponent={
-          <View>
-            <HistoryFooter history={history} />
-            <View style={{ height: footerExtra }} />
-          </View>
-        }
+        ListFooterComponent={<HistoryFooter history={history} />}
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
-        onContentSizeChange={(_width, height) => {
-          const next = { rows: rowCountRef.current, height: height - footerExtraRef.current };
-          setMeasured((prev) => (prev && prev.rows === next.rows && Math.abs(prev.height - next.height) < 1 ? prev : next));
-        }}
         onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
         scrollEventThrottle={16}
         onEndReached={history.loadMore}

@@ -45,8 +45,8 @@ export function historyRowKey<T>(row: HistoryRow<T>, idOf: (entry: T) => string)
 // Taper dans le champ accroché (ou toucher sa croix) vide la liste le temps de
 // la recherche : sans rien de plus, la liste devient plus courte que l'endroit
 // où l'on était, revient tout en haut, et le champ retombe sous tout l'en-tête
-// de Spotter. Tant que l'on tape dans le champ accroché, un pied de liste
-// assez haut l'en empêche, et la liste est ramenée sur le champ.
+// de Spotter. Tant que l'on tape dans le champ accroché, le contenu de la liste
+// garde une hauteur minimale qui l'en empêche, et la liste est ramenée sur le champ.
 
 /** Le champ est-il accroché en haut ? La liste est descendue jusqu'à lui ou
  * plus bas (`fieldY` : sa position dans la liste ; inconnue tant qu'elle n'est
@@ -62,23 +62,20 @@ export function historyHoldsField(pinnedAtEdit: boolean, history: { text: string
   return pinnedAtEdit && !(history.text === "" && history.query === null && history.status !== "loading");
 }
 
-/** Hauteur ajoutée sous le pied de liste pendant que le champ est gardé en
- * haut : juste ce qui manque pour que la liste puisse rester descendue sur le
- * champ (`fieldY + listHeight` de contenu), jamais un écran de vide sous des
- * résultats qui le remplissent déjà (la grille comme avant, et la page suivante
- * demandée au même moment qu'avant). `contentHeight` : hauteur mesurée du
- * contenu SANS cet ajout, pour les lignes affichées ; `null` tant qu'elle n'est
- * pas mesurée pour elles (la liste vient de se vider) : on garde alors la
- * hauteur de la liste moins celle du champ, pour que le champ ne retombe pas
- * avant la mesure. Aucune hors frappe dans le champ accroché. */
-export function historyFooterExtra(
-  holding: boolean,
-  fieldY: number | null,
-  listHeight: number,
-  fieldRowHeight: number,
-  contentHeight: number | null
-): number {
-  if (!holding || fieldY === null) return 0;
-  if (contentHeight === null) return Math.max(0, Math.round(listHeight - fieldRowHeight));
-  return Math.max(0, Math.ceil(fieldY + listHeight - contentHeight));
+/** Hauteur minimale du contenu de la liste (le conteneur des lignes, marges
+ * comprises) pendant que le champ est gardé en haut : `fieldY + listHeight`,
+ * juste de quoi laisser la liste descendue sur le champ. C'est la mise en page
+ * elle-même qui ne comble que ce qui manque : sous des résultats qui
+ * remplissent déjà l'écran, rien n'est ajouté (la grille comme avant, et la page
+ * suivante demandée au même moment qu'avant) ; sous une liste vide ou courte,
+ * le vide va juste jusqu'au bas de l'écran. Elle ne dépend d'aucune mesure du
+ * contenu : ni le nombre de lignes, ni le pied (roue, « Fin de votre
+ * historique », « Aucune pièce pour… », « Réessayer »), ni les résultats, ni la
+ * largeur ou la taille du texte ne peuvent la rendre périmée — la liste ne
+ * raccourcit jamais sous le champ, pas même le temps d'une image. `0` hors frappe dans le
+ * champ accroché, ou tant que la position du champ ou la hauteur de la liste
+ * ne sont pas mesurées. */
+export function historyContentMinHeight(holding: boolean, fieldY: number | null, listHeight: number): number {
+  if (!holding || fieldY === null || fieldY <= 0 || listHeight <= 0) return 0;
+  return Math.ceil(fieldY + listHeight);
 }
