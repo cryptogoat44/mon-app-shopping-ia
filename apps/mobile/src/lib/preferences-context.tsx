@@ -1,13 +1,14 @@
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { Platform, StatusBar as NativeStatusBar, useColorScheme } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
 import { StatusBar } from "expo-status-bar";
 import { setActiveLocale, setDeviceRegion } from "@/i18n";
-import { color, setActiveScheme } from "@/theme/tokens";
+import { color, setActiveScheme, type ColorScheme } from "@/theme/tokens";
 import { useAuth } from "@/lib/auth-context";
 import { updateMyLocale } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
+import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { track } from "@/lib/analytics";
 import { DEFAULT_RESULT_VIEW, parseResultView, RESULT_VIEW_STORAGE_KEY, resultViewChangeProps, serializeResultView, type ResultView } from "@/lib/result-sort";
 import { readWishlistSort, saveWishlistSort, wishlistSortChangeProps, type WishlistSort } from "@/lib/wishlist-view";
@@ -50,6 +51,49 @@ interface PreferencesValue {
 }
 
 const PreferencesContext = createContext<PreferencesValue | null>(null);
+
+// Heure et batterie (retours du build 4, point 15 : « lorsque l'application
+// est claire, on ne voit plus l'heure, ni la batterie […] il faudrait que ce
+// soit noir »). Le style de la barre d'état suit le thème CHOISI DANS L'APP
+// (Réglages : Automatique / Clair / Sombre), pas celui du téléphone : texte
+// sombre en thème clair, clair en thème sombre. Seuls les écrans qui restent
+// sombres dans les deux thèmes (plein écran d'une image, attente d'une
+// recherche) demandent un texte clair, et seulement tant qu'ils sont affichés.
+//
+// Le composant <StatusBar> ne renvoie son style à iOS que s'il a changé
+// (cache de React Native) : si un écran qui n'est pas à nous (navigateur
+// d'une boutique, vidéo passée en plein écran, autre app) a remis l'heure en
+// blanc, il ne la corrigeait jamais. `reaffirmStatusBar` renvoie donc le bon
+// style directement à iOS : au retour de l'app au premier plan, au changement
+// de thème, et quand un écran sombre se ferme ou perd le focus.
+
+/** Style attendu de la barre d'état : clair si un écran sombre est ouvert, sinon celui du thème de l'app. */
+export function expectedBarStyle(scheme: ColorScheme, darkScreensOpen: number): "light-content" | "dark-content" {
+  if (darkScreensOpen > 0) return "light-content";
+  return scheme === "dark" ? "light-content" : "dark-content";
+}
+
+let barScheme: ColorScheme = "light";
+let darkScreensOpen = 0;
+
+/** Renvoie à iOS le style attendu, sans passer par le cache de <StatusBar>. Sans effet sur le site. */
+export function reaffirmStatusBar(): void {
+  if (Platform.OS === "web") return;
+  NativeStatusBar.setBarStyle(expectedBarStyle(barScheme, darkScreensOpen), false);
+}
+
+/** Un écran sombre s'ouvre (heure claire) ; la fonction rendue le ferme et rend le style du thème. */
+export function holdLightStatusBar(): () => void {
+  darkScreensOpen += 1;
+  reaffirmStatusBar();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    darkScreensOpen = Math.max(0, darkScreensOpen - 1);
+    reaffirmStatusBar();
+  };
+}
 
 interface Stored {
   locale: Locale;
@@ -97,7 +141,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const scheme = resolveScheme(stored?.theme ?? "system", system);
   // Avant le rendu des écrans : ils lisent directement textes et couleurs.
   setActiveScheme(scheme);
+  barScheme = scheme;
   if (locale) setActiveLocale(locale);
+
+  // Heure et batterie : le style du thème choisi, réaffirmé à chaque changement
+  // de thème et à chaque retour au premier plan (un écran étranger a pu le changer).
+  useEffect(() => {
+    reaffirmStatusBar();
+  }, [scheme]);
+  useForegroundReturn(reaffirmStatusBar);
 
   useEffect(() => {
     if (!locale || !session || !profile || profile.locale === locale) return;

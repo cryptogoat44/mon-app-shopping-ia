@@ -75,8 +75,10 @@ export function isTap(dx: number, dy: number): boolean {
 // « qu'avec deux doigts seulement on puisse zoomer dessus sans cliquer » ;
 // « en relâchant simplement les deux doigts […] revenir au point de
 // départ »). iPhone seulement : la tuile de la fiche grandit sous les
-// doigts, autour du point entre eux, et revient à sa place au dernier doigt
-// levé (components/image-viewer.tsx, EnlargeableImage). Les fonctions
+// doigts, autour du point entre eux, reste agrandie tant qu'un doigt posé
+// sur elle reste posé (retours du build 4 : « je t'avais demandé qu'on
+// puisse rester zoomé en laissant un doigt appuyé »), et revient à sa place
+// au dernier doigt levé (components/image-viewer.tsx, EnlargeableImage). Les fonctions
 // ci-dessus restent celles du plein écran (site et VoiceOver).
 
 /** Zoom sur place (iPhone) : bornes du pincement. */
@@ -115,7 +117,57 @@ export function pinchInPlace(
   return { scale, x: focal.x + (moved.dx || 0) - scale * pointX + 0, y: focal.y + (moved.dy || 0) - scale * pointY + 0 };
 }
 
-/** Un doigt levé : le zoom reste, le doigt restant déplace l'image (sans borne : elle revient au relâché). */
-export function panInPlace(from: InPlaceView, dx: number, dy: number): InPlaceView {
-  return { scale: from.scale, x: from.x + (dx || 0), y: from.y + (dy || 0) };
+/** Taille de la tuile (pt), mesurée au toucher. */
+export interface InPlaceSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * Retours du build 4 (29 novembre 2026) : l'image agrandie ne sort jamais de
+ * son cadre d'origine. Agrandie autour de son centre, elle dépasse de
+ * (échelle − 1) × largeur / 2 de chaque côté : c'est le déplacement permis,
+ * butée nette (pas d'effet élastique). À l'échelle 1, elle ne bouge pas.
+ * Taille inconnue (pas encore mesurée, illisible) : la vue telle quelle,
+ * comme au build 4 — elle revient de toute façon au dernier doigt levé.
+ */
+export function clampInPlace(view: InPlaceView, size?: InPlaceSize | null): InPlaceView {
+  const scale = clamp(Number.isFinite(view.scale) ? view.scale : INPLACE_MIN_ZOOM, INPLACE_MIN_ZOOM, INPLACE_MAX_ZOOM);
+  const x = Number.isFinite(view.x) ? view.x : 0;
+  const y = Number.isFinite(view.y) ? view.y : 0;
+  if (!size || !(size.width > 0) || !(size.height > 0) || !Number.isFinite(size.width) || !Number.isFinite(size.height)) {
+    return { scale, x: x + 0, y: y + 0 };
+  }
+  const maxX = ((scale - 1) * size.width) / 2;
+  const maxY = ((scale - 1) * size.height) / 2;
+  return { scale, x: clamp(x, -maxX, maxX), y: clamp(y, -maxY, maxY) };
+}
+
+/** Un doigt levé : le zoom reste, le doigt restant déplace l'image, sans la faire sortir de son cadre (taille connue). */
+export function panInPlace(from: InPlaceView, dx: number, dy: number, size?: InPlaceSize | null): InPlaceView {
+  const moved = { scale: from.scale, x: from.x + (dx || 0), y: from.y + (dy || 0) };
+  return size ? clampInPlace(moved, size) : moved;
+}
+
+/**
+ * Un doigt vient de se lever pendant le zoom (React Native 0.86 annonce
+ * alors la fin du geste dès le PREMIER doigt levé, même s'il en reste un :
+ * retours4/etude/zoom-un-doigt-pose.md). On ne le croit plus : on garde le
+ * zoom seulement si l'un des doigts encore posés (`remaining`) a été posé
+ * SUR la tuile (`own`) — lui seul peut encore déplacer l'image et signaler
+ * sa levée. Plus aucun doigt, ou seulement des doigts posés à côté : retour.
+ * Jamais d'image restée agrandie avec la page bloquée.
+ */
+export function inPlaceAfterLift<Id>(remaining: readonly Id[], own: Iterable<Id>): "keep" | "return" {
+  const mine = new Set(own);
+  return remaining.some((id) => mine.has(id)) ? "keep" : "return";
+}
+
+/**
+ * Le zoom prend-il ce geste ? Deux doigts : oui (le pincement). Un doigt :
+ * seulement s'il reste d'un zoom tenu ; un doigt seul sur une image non
+ * zoomée n'est jamais pris (la page défile, un balayage reste libre).
+ */
+export function inPlaceWantsGesture(touchCount: number, held: boolean): boolean {
+  return touchCount >= 2 || (held && touchCount >= 1);
 }
