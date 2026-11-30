@@ -548,7 +548,9 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (next.state === current) return;
     primeRef.current = next.state;
     for (const command of next.commands) {
-      sendCommand(command === "seekStart" ? seekCommand(0) : playerCommand(command));
+      // seekTo 0 par seekVideo : comme un saut du membre, un temps d'avant (déjà en route) est ignoré 400 ms.
+      if (command === "seekStart") seekVideo(0);
+      else sendCommand(playerCommand(command));
       if (command === "mute") {
         unmuteOnPlay.current = true;
         setSound("muted");
@@ -564,6 +566,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       setPlaying(false);
       lastTime.current = 0;
       lastTimeAt.current = Date.now();
+      lastSeekAt.current = lastTimeAt.current;
       setProgress((value) => (value ? { ...value, currentTime: 0 } : value));
     }
     const result = next.state === "primed" ? "ready" : event.kind === "error" ? "autoplay_refused" : "timeout";

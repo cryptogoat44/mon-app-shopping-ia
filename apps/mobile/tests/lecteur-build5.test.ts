@@ -119,6 +119,15 @@ describe("ouverture en pause : l'amorçage et son voile", () => {
     expect(prime).toContain("primeStep(current, event)");
     expect(prime).toContain('track("player_prime", { result, link_platform: platform });');
   });
+
+  it("le retour à 0 de l'amorçage passe par seekVideo : un temps d'avant, déjà en route, ne remet pas la barre à 0:00,5", () => {
+    const prime = between(screen, "function primeEvent(", "function onHostMessage(");
+    // Permis : seekVideo(0) (lastSeekAt noté, acceptPlayerTime filtre 400 ms), et lastSeekAt noté au voile levé.
+    expect(prime).toContain('if (command === "seekStart") seekVideo(0);');
+    expect(prime).toContain("lastSeekAt.current = lastTimeAt.current;");
+    // Refusé : la commande brute, sans rien noter.
+    expect(prime).not.toContain("seekCommand(0)");
+  });
 });
 
 describe("les vues posées sur le lecteur (décision 12, remplace l'ancienne règle « rien dessus »)", () => {
