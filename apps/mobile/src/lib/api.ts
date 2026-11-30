@@ -129,6 +129,7 @@ import { serverRequestStarted } from "./server-first-response";
 import { abortForTimeout, wasTimedOut } from "./app-timeout";
 import { parseVideoLinkFrame } from "./spot-moment";
 import { recentSearchesPath } from "./recent-searches";
+import { readPhotosResponse } from "./piece-gallery";
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
@@ -398,6 +399,25 @@ export async function trackProductMatchClick(
     keepalive: true,
   });
   return response.json();
+}
+
+/** Galerie d'une pièce (retours du build 4, lot 9b) : les autres photos d'un
+ * résultat de SA recherche, lues par le serveur sur la page publique de la
+ * boutique (route du lot « galerie serveur », interrupteur
+ * MERCHANT_GALLERY_ENABLED : éteint, elle répond une liste vide). Gratuit :
+ * aucun crédit de recherche, aucune IA. Réponse revérifiée ici
+ * (lib/piece-gallery.ts). null : pas de réponse utilisable (404 d'un serveur
+ * plus ancien, 400, 401, panne, réponse illisible) — l'écran n'affiche alors
+ * aucune galerie, en silence, et rien n'est gardé en mémoire. */
+export async function fetchProductMatchPhotos(matchId: string): Promise<string[] | null> {
+  try {
+    const response = await authorizedFetch(`/api/product-matches/${encodeURIComponent(matchId)}/photos`);
+    const body: unknown = await response.json().catch(() => null);
+    if (!body || typeof body !== "object" || !Array.isArray((body as { photos?: unknown }).photos)) return null;
+    return readPhotosResponse(body);
+  } catch {
+    return null;
+  }
 }
 
 /** Lot limites annoncées : le compteur des recherches, lu sans rien réserver
