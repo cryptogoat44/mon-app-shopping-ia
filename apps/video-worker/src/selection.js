@@ -184,6 +184,11 @@ export function isCut(/** @type {FrameScore} */ a, /** @type {FrameScore} */ b) 
   return hammingDistance(a.hash, b.hash) > CUT_HASH_BITS || colorDifference(a.colors, b.colors) > CUT_COLOR;
 }
 
+/** Plan trop court pour juger la netteté : moins de 4 images entre deux
+ * coupures (avec 1 à 3 images, l'image affichée ne serait comparée qu'à
+ * elle-même ou presque, et passerait toujours pour nette). */
+export const MIN_SHOT_FRAMES = 4;
+
 /**
  * Règle v2 de l'image du moment. Logique pure.
  * 1. Ancre : l'image qui était à l'écran, la dernière dont l'horodatage est
@@ -192,6 +197,17 @@ export function isCut(/** @type {FrameScore} */ a, /** @type {FrameScore} */ b) 
  *    coupure (isCut).
  * 3. Référence : 80e centile des nettetés du plan dans la fenêtre ; nette =
  *    au moins 60 % de la référence et au moins MIN_SHARPNESS.
+ *    Plan de moins de MIN_SHOT_FRAMES images (rien à quoi comparer l'ancre) :
+ *    - au milieu de deux coupures ou plus d'affilée (mouvement rapide : un
+ *      panoramique filé coupe chaque image de la suivante), ou seul entre
+ *      deux morceaux du MÊME plan (flash, image parasite) : c'est un passage
+ *      du plan voisin, pas un plan ; on y joint les plans d'au moins
+ *      MIN_SHOT_FRAMES images qui l'entourent ; chacun de ces plans est jugé
+ *      par sa propre référence, les images du passage par la plus haute des
+ *      deux ;
+ *    - sinon (vrai plan très court, début ou fin de la fenêtre) : aucune
+ *      image n'est déclarée nette ; on passe directement au point 5, dans
+ *      ce plan seulement.
  * 4. Paliers, distances mesurées depuis l'ANCRE : la plus proche des nettes
  *    à ±0,25 s, sinon ±0,5 s, sinon ±1,0 s ; égalité : la plus nette. Si
  *    l'ancre est nette, c'est donc elle, exactement l'image vue.
@@ -214,15 +230,51 @@ export function pickSharpMoment(candidates, atSeconds) {
 
   let anchor = 0;
   for (let index = 0; index < frames.length; index += 1) if (frames[index].timeSeconds <= atSeconds + ANCHOR_TOLERANCE_SECONDS) anchor = index;
-  let from = anchor;
-  while (from > 0 && !isCut(frames[from - 1], frames[from])) from -= 1;
-  let to = anchor;
-  while (to < frames.length - 1 && !isCut(frames[to], frames[to + 1])) to += 1;
+  // Morceaux sans coupure : [première, dernière] (indices dans `frames`).
+  /** @type {Array<{ from: number, to: number }>} */
+  const pieces = [{ from: 0, to: 0 }];
+  for (let index = 1; index < frames.length; index += 1) {
+    if (isCut(frames[index - 1], frames[index])) pieces.push({ from: index, to: index });
+    else pieces[pieces.length - 1].to = index;
+  }
+  const home = pieces.findIndex((piece) => piece.from <= anchor && anchor <= piece.to);
+  const isShort = (/** @type {{ from: number, to: number }} */ piece) => piece.to - piece.from + 1 < MIN_SHOT_FRAMES;
+  const referenceOf = (/** @type {{ from: number, to: number }} */ piece) => percentile(frames.slice(piece.from, piece.to + 1).map((candidate) => candidate.sharpness), 0.8);
+
+  // Plan de l'ancre et seuil de netteté de chacune de ses images ; `null` :
+  // rien à quoi comparer, aucune image ne sera déclarée nette.
+  let from = pieces[home].from;
+  let to = pieces[home].to;
+  /** @type {((index: number) => number) | null} */
+  let thresholdAt = null;
+  if (!isShort(pieces[home])) {
+    const threshold = Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * referenceOf(pieces[home]));
+    thresholdAt = () => threshold;
+  } else {
+    let first = home;
+    let last = home;
+    while (first > 0 && isShort(pieces[first - 1])) first -= 1;
+    while (last < pieces.length - 1 && isShort(pieces[last + 1])) last += 1;
+    const before = first > 0 ? pieces[first - 1] : null;
+    const after = last < pieces.length - 1 ? pieces[last + 1] : null;
+    const movement = last > first && (before !== null || after !== null);
+    const interruption = last === first && before !== null && after !== null && !isCut(frames[before.to], frames[after.from]);
+    if (movement || interruption) {
+      const referenceBefore = before ? referenceOf(before) : 0;
+      const referenceAfter = after ? referenceOf(after) : 0;
+      const referencePassage = Math.max(referenceBefore, referenceAfter);
+      from = (before ?? pieces[first]).from;
+      to = (after ?? pieces[last]).to;
+      thresholdAt = (index) => {
+        const reference = before && index <= before.to ? referenceBefore : after && index >= after.from ? referenceAfter : referencePassage;
+        return Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * reference);
+      };
+    }
+  }
   const shot = frames.slice(from, to + 1);
 
   const anchorTime = frames[anchor].timeSeconds;
   const distance = (/** @type {T} */ candidate) => Math.abs(candidate.timeSeconds - anchorTime);
-  const threshold = Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * percentile(shot.map((candidate) => candidate.sharpness), 0.8));
   // La plus proche de l'ancre ; à égalité de distance, la plus nette.
   const closer = (/** @type {T} */ chosen, /** @type {T} */ candidate) => {
     const gap = distance(candidate) - distance(chosen);
@@ -230,9 +282,12 @@ export function pickSharpMoment(candidates, atSeconds) {
     if (Math.abs(gap) <= DISTANCE_EPSILON && candidate.sharpness > chosen.sharpness) return candidate;
     return chosen;
   };
-  for (const tier of MOMENT_TIERS) {
-    const sharp = shot.filter((candidate) => distance(candidate) <= tier + DISTANCE_EPSILON && candidate.sharpness >= threshold);
-    if (sharp.length > 0) return { frame: sharp.reduce(closer), quality: "sharp" };
+  if (thresholdAt) {
+    const isSharp = shot.map((candidate, offset) => candidate.sharpness >= thresholdAt(from + offset));
+    for (const tier of MOMENT_TIERS) {
+      const sharp = shot.filter((candidate, offset) => isSharp[offset] && distance(candidate) <= tier + DISTANCE_EPSILON);
+      if (sharp.length > 0) return { frame: sharp.reduce(closer), quality: "sharp" };
+    }
   }
   // Rien de net : la plus nette du plan à ±1,0 s (à égalité, la plus proche).
   const near = shot.filter((candidate) => distance(candidate) <= MOMENT_TIERS[MOMENT_TIERS.length - 1] + DISTANCE_EPSILON);

@@ -147,6 +147,86 @@ describe("règle v2 : choix de l'image (pickSharpMoment, logique pure)", () => {
   });
 });
 
+describe("règle v2 : plans trop courts pour être jugés (1 à 3 images entre deux coupures)", () => {
+  /** Image d'une scène quelconque : couleur unie `level` dans les 9 zones, empreinte `hash`. */
+  const scene = (/** @type {number} */ timeSeconds, /** @type {number} */ sharpness, /** @type {number} */ level, /** @type {string} */ hash = HASH_A) => ({
+    timeSeconds: Math.round(timeSeconds * 1000) / 1000,
+    sharpness,
+    hash,
+    colors: Array.from({ length: 27 }, () => level),
+  });
+  const at30 = (/** @type {number} */ n) => n / 30;
+  const isA = (/** @type {{ colors: number[] }} */ f) => f.colors[0] === 100;
+  const isB = (/** @type {{ colors: number[] }} */ f) => f.colors[0] === 200;
+
+  it("panoramique filé : chaque image du passage coupée de la suivante, ancre floue dedans → une image nette hors du passage (« sharp ») ; refusé : l'ancre floue déclarée nette", () => {
+    // Plan A net jusqu'à 2,267 s, passage de 9 images floues toutes différentes (2,3 à 2,567 s), plan B net dès 2,6 s.
+    const list = Array.from({ length: 61 }, (_, i) => {
+      const n = 45 + i;
+      if (n < 69) return scene(at30(n), 400, 100);
+      if (n < 78) return scene(at30(n), 3, n % 2 === 0 ? 0 : 255, n % 2 === 0 ? HASH_A : HASH_B);
+      return scene(at30(n), 300, 200, HASH_B);
+    });
+    for (let n = 70; n < 78; n += 1) assert.equal(isCut(list[n - 45 - 1], list[n - 45]), true, "chaque image du passage est une « coupure »");
+    for (const at of [2.4, 2.5]) {
+      const { frame: chosen, quality } = pickSharpMoment(list, at);
+      assert.equal(quality, "sharp", String(at));
+      assert.ok(chosen.timeSeconds < 2.29 || chosen.timeSeconds >= 2.6, `${at} : ${chosen.timeSeconds}`);
+      assert.ok(chosen.sharpness >= 300 * MOMENT_SHARP_RATIO, `${at} : ${chosen.sharpness}`);
+      assert.ok(Math.abs(chosen.timeSeconds - at) <= 0.25 + 1 / 30, `${at} : ${chosen.timeSeconds}`);
+    }
+    // Au plus près : à 2,4 s, la dernière de A (0,133 s) ; à 2,5 s, la première de B (0,1 s).
+    assert.ok(isA(pickSharpMoment(list, 2.4).frame));
+    assert.ok(isB(pickSharpMoment(list, 2.5).frame));
+  });
+
+  it("flash d'une image au milieu d'un même plan → une image nette du plan autour (« sharp ») ; refusé : le flash déclaré net", () => {
+    const list = Array.from({ length: 60 }, (_, n) => (n === 45 ? scene(at30(n), 5, 255, HASH_B) : scene(at30(n), 400, 100)));
+    const { frame: chosen, quality } = pickSharpMoment(list, 1.5);
+    assert.equal(quality, "sharp");
+    assert.ok(isA(chosen) && chosen.timeSeconds !== 1.5, JSON.stringify(chosen));
+    assert.ok(Math.abs(chosen.timeSeconds - 1.5) < 0.04);
+  });
+
+  it("vrai plan de 1 ou 2 images entre deux plans différents → la plus nette de CE plan, « best_available » ; refusé : « sharp », ou une image d'un autre plan", () => {
+    // A (net) | X X (2 images, plus floues) | B (net).
+    const two = Array.from({ length: 60 }, (_, n) => (n < 45 ? scene(at30(n), 400, 100) : n === 45 ? scene(at30(n), 50, 30, HASH_B) : n === 46 ? scene(at30(n), 80, 30, HASH_B) : scene(at30(n), 400, 200)));
+    const shortShot = pickSharpMoment(two, 1.5);
+    assert.equal(shortShot.quality, "best_available");
+    assert.equal(shortShot.frame.timeSeconds, 1.533);
+    assert.equal(shortShot.frame.colors[0], 30);
+    // A | Y (une image) | B : Y elle-même, jamais déclarée nette.
+    const one = Array.from({ length: 60 }, (_, n) => (n < 45 ? scene(at30(n), 400, 100) : n === 45 ? scene(at30(n), 50, 30, HASH_B) : scene(at30(n), 400, 200)));
+    const single = pickSharpMoment(one, 1.5);
+    assert.equal(single.quality, "best_available");
+    assert.equal(single.frame.timeSeconds, 1.5);
+  });
+
+  it("plan de 4 images : jugé comme un plan ordinaire (« sharp », une image de ce plan) ; refusé : une image d'un plan voisin", () => {
+    const list = Array.from({ length: 60 }, (_, n) => (n < 45 ? scene(at30(n), 400, 100) : n < 49 ? scene(at30(n), n === 45 ? 50 : 300, 30, HASH_B) : scene(at30(n), 400, 200)));
+    const { frame: chosen, quality } = pickSharpMoment(list, 1.5);
+    assert.equal(quality, "sharp");
+    assert.equal(chosen.colors[0], 30);
+    assert.equal(chosen.timeSeconds, 1.533);
+  });
+
+  it("début et fin de la vidéo : une image isolée par une coupure au tout début, deux à la toute fin → « best_available », jamais « sharp » ni une image d'un autre plan", () => {
+    // Image 0 : un carton différent ; ensuite le plan A.
+    const opening = Array.from({ length: 40 }, (_, n) => (n === 0 ? scene(0, 60, 30, HASH_B) : scene(at30(n), 400, 100)));
+    const first = pickSharpMoment(opening, 0);
+    assert.equal(first.quality, "best_available");
+    assert.equal(first.frame.timeSeconds, 0);
+    // Plan A puis, à la fin de la vidéo, deux images d'un plan B.
+    const ending = Array.from({ length: 40 }, (_, n) => (n < 38 ? scene(at30(n), 400, 100) : scene(at30(n), 60, 200, HASH_B)));
+    const last = pickSharpMoment(ending, 5);
+    assert.equal(last.quality, "best_available");
+    assert.ok(isB(last.frame), JSON.stringify(last.frame));
+    // Permis : la même fin, avec un plan B de 4 images → jugé, « sharp ».
+    const longer = Array.from({ length: 42 }, (_, n) => (n < 38 ? scene(at30(n), 400, 100) : scene(at30(n), 60, 200, HASH_B)));
+    assert.equal(pickSharpMoment(longer, 5).quality, "sharp");
+  });
+});
+
 describe("règle v2 : arguments des deux passes", () => {
   const input = { url: "http://127.0.0.1:43123/0123456789abcdef0123456789abcdef.mp4", protocolWhitelist: "http,tcp" };
   const valuesOf = (/** @type {string[]} */ args, /** @type {string} */ flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
@@ -283,10 +363,15 @@ describe("POST /frames, image du moment : réglage éteint (v1) et allumé (v2)"
   });
 
   it("journal en v2 : selection, quality et momentGapMs, jamais l'adresse ni l'instant", async () => {
+    // Un seul plan (scénario « static ») : l'image affichée est jugée parmi celles de son plan → « sharp ».
+    await v2.frames({ ...tiktok("static"), atSeconds: 3.217 });
+    assert.equal(v2.logs.at(-1)?.selection, "v2");
+    assert.equal(v2.logs.at(-1)?.quality, "sharp");
+    // Plans de 3 images seulement (scénario « varied ») : rien à quoi comparer l'image affichée → jamais « sharp ».
     await v2.frames({ ...tiktok("ok8"), atSeconds: 3.217 });
     const entry = v2.logs.at(-1);
     assert.equal(entry?.selection, "v2");
-    assert.equal(entry?.quality, "sharp");
+    assert.equal(entry?.quality, "best_available");
     assert.equal(typeof entry?.momentGapMs, "number");
     // Un écart arrondi à 10 ms, d'une seconde au plus : jamais l'instant lui-même.
     assert.equal(/** @type {number} */ (entry?.momentGapMs) % 10, 0);

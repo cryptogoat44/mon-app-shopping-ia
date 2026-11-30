@@ -89,7 +89,13 @@ constantes dans `src/contract.js`.
     l'instant est ≤ au moment demandé ; on ne franchit jamais une coupure de
     montage (empreinte différente de plus de 20 bits, ou une zone qui change
     de couleur de plus de 40) ; une image est nette si elle atteint 60 % de
-    la netteté du plan (80e centile) ; on cherche à ±0,25 s, puis ±0,5 s,
+    la netteté du plan (80e centile) ; un « plan » de moins de 4 images
+    n'est jamais jugé sur lui-même : au milieu de plusieurs coupures
+    d'affilée (mouvement rapide, panoramique filé) ou seul entre deux
+    morceaux du même plan (flash), il est jugé avec les plans qui
+    l'entourent ; sinon (vrai plan très court, début ou fin de la vidéo),
+    rien n'y est déclaré net et l'on rend la plus nette de ce plan
+    (`best_available`) ; on cherche à ±0,25 s, puis ±0,5 s,
     puis ±1,0 s ; si rien n'est net, la plus nette du plan à ±1,0 s ; si
     le plan est tout uni (court passage au noir entre deux plans), l'image
     texturée la plus proche à ±1,0 s, même d'un plan voisin ; seulement si

@@ -19,7 +19,7 @@ import { describe, it } from "node:test";
 import { LIMITS } from "../src/contract.js";
 import { extractCandidates, extractExactFrame, MOMENT_V2_MAX_FRAMES, scanMoment } from "../src/ffmpeg.js";
 import { buildBody, buildSharpBody, sharpMomentFrame } from "../src/job.js";
-import { MOMENT_SHARP_RATIO } from "../src/selection.js";
+import { isCut, MOMENT_SHARP_RATIO } from "../src/selection.js";
 import { serveInMemory } from "../src/memserve.js";
 import { childEnvironment } from "../src/run.js";
 
@@ -375,6 +375,37 @@ describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier serv
     }
     // Refusé : fenêtre toute noire → toujours 422 blank_moment.
     await assert.rejects(sharpMoment(lavfiMp4("color=c=black:s=320x576:r=30:d=4,format=yuv420p"), 2), (/** @type {any} */ error) => error.code === "unsupported" && error.detail === "blank_moment");
+  });
+
+  it("panoramique filé (2,0 à 2,6 s, flou de mouvement) : moment dedans, où chaque image est « coupée » de la suivante → une image nette hors du panoramique (« sharp ») ; refusé : l'image floue affichée déclarée nette", async () => {
+    // Bande de mire de 4 000 px dont on fait défiler une fenêtre de 320 px de 40 px par image, floue pendant le défilement.
+    const video = lavfiMp4("testsrc2=size=4000x576:rate=30:duration=5,crop=w=320:h=576:x='if(between(t,2,2.6),(t-2)*30*40,if(gt(t,2.6),0.6*30*40,0))':y=0,boxblur=luma_radius=20:luma_power=1:chroma_radius=10:enable='between(t,2,2.6)',format=yuv420p");
+    for (const at of [2.4, 2.5]) {
+      const window = await scan(video, at);
+      const index = window.candidates.findIndex((candidate) => Math.abs(candidate.timeSeconds - at) < 0.002);
+      assert.ok(index > 0, `${at} : image affichée absente`);
+      const shown = window.candidates[index];
+      // Condition de l'essai : l'image affichée est floue et isolée par des « coupures » des deux côtés.
+      assert.ok(isCut(window.candidates[index - 1], shown) && isCut(shown, window.candidates[index + 1]), `${at} : pas isolée`);
+      assert.ok(shown.sharpness < 20, `${at} : ${shown.sharpness}`);
+      const chosen = await sharpMoment(video, at);
+      try {
+        assert.equal(chosen.quality, "sharp", String(at));
+        assert.ok(chosen.timeSeconds < 2.0 || chosen.timeSeconds > 2.6, `${at} : ${chosen.timeSeconds}`);
+        assert.ok(Math.abs(chosen.timeSeconds - at) <= 1.0 + 1e-6, `${at} : ${chosen.timeSeconds}`);
+        assert.ok(chosen.sharpness > shown.sharpness, `${at} : ${chosen.sharpness}`);
+      } finally {
+        chosen.release();
+      }
+    }
+    // Un moment au début du panoramique (plan non coupé) : toujours la dernière image nette avant le flou.
+    const early = await sharpMoment(video, 2.2);
+    try {
+      assert.equal(early.quality, "sharp");
+      assert.ok(early.timeSeconds < 2.0 && early.timeSeconds > 1.9, String(early.timeSeconds));
+    } finally {
+      early.release();
+    }
   });
 
   it("coupure : deux plans collés à 12,0 s, à 11,99 s → une image du premier plan ; refusé : une image à 12,0 s ou après", async () => {
