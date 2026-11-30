@@ -595,6 +595,16 @@ origines d'une semaine à l'autre. Jamais la pièce, le texte ni la personne.
 
 « Plus disponible ? » n'envoie aucune statistique, avant comme après.
 
+## La galerie de photos d'une pièce (retours du build 4)
+
+**`piece_gallery_swiped`** est envoyé quand, sur la grande carte d'un
+résultat, le membre passe à une autre photo de la pièce (balayage, flèche du
+site ou VoiceOver) : une fois au plus par pièce montrée en grand. Aucune
+propriété : ni la pièce, ni la boutique, ni le prix, ni l'adresse d'une
+photo, ni leur nombre. La galerie n'existe que si le serveur a allumé
+`MERCHANT_GALLERY_ENABLED` et que la boutique montre au moins une autre
+photo utilisable : aucun chiffre avant cela.
+
 ## Les limites
 
 - **Un parcours n'a pas d'identifiant à lui** : les entonnoirs se font par

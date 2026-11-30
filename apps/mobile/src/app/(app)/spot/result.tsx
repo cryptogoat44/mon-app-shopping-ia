@@ -56,6 +56,8 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { Skeleton } from "@/components/skeleton";
 import { PieceTile } from "@/components/piece-tile";
+import { PieceGallery } from "@/components/piece-gallery";
+import { PIECE_GALLERY } from "@/lib/piece-gallery";
 import { BagCheckIcon, BookmarkIcon, ExternalLinkIcon, ShareIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
@@ -1006,19 +1008,34 @@ export default function ResultScreen() {
         {/* Tri par prix : pas de grande carte, sauf une carte touchée dans la liste ; « Avec prix seulement » : pas sans prix. */}
         {showBigCard ? (
           <>
-            {/* La grande tuile « Écrin » (components/piece-tile.tsx) : coins doux, la photo entière, entourée de ses bords prolongés. */}
-            <PieceTile
-              variant="hero"
-              enlargeable
-              aspectRatio={1}
-              hdUri={piece.imageHdUrl}
-              fallbackUri={piece.imageUrl}
-              edgeColor={piece.edgeColor}
-              accessibilityLabel={piece.name}
-              onLayout={heroReveal.onHeroLayout}
-              fullResolution
-              onZoomStateChange={setZoomState}
-            />
+            {/* La grande tuile « Écrin » (components/piece-tile.tsx) : coins doux, la photo entière, entourée de ses bords prolongés.
+                Retours du build 4 (galerie d'une pièce) : la même tuile, en première page d'une galerie qu'on balaye quand la
+                boutique montre d'autres photos (components/piece-gallery.tsx) ; PIECE_GALLERY à faux : la tuile seule, comme avant. */}
+            {PIECE_GALLERY ? (
+              <PieceGallery
+                matchId={piece.real ? piece.id : null}
+                hdUri={piece.imageHdUrl}
+                fallbackUri={piece.imageUrl}
+                edgeColor={piece.edgeColor}
+                label={piece.name}
+                estimatedWidth={Math.min(windowWidth, 480) - 2 * space.md}
+                onLayout={heroReveal.onHeroLayout}
+                onZoomStateChange={setZoomState}
+              />
+            ) : (
+              <PieceTile
+                variant="hero"
+                enlargeable
+                aspectRatio={1}
+                hdUri={piece.imageHdUrl}
+                fallbackUri={piece.imageUrl}
+                edgeColor={piece.edgeColor}
+                accessibilityLabel={piece.name}
+                onLayout={heroReveal.onHeroLayout}
+                fullResolution
+                onZoomStateChange={setZoomState}
+              />
+            )}
 
             <Text style={styles.rankLabel}>{bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex]))}</Text>
             <Text style={styles.name} accessibilityRole="header">

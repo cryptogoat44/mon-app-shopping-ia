@@ -295,6 +295,12 @@ export const ANALYTICS_EVENTS = {
   look_shared: { method: oneOf(["native", "copy"]), reused: bool },
   look_stopped: { from: oneOf(["settings"]) },
   look_signup: {},
+  // Retours du build 4 (galerie d'une pièce, lot 9b) : sur la grande carte
+  // d'un résultat, le membre est passé à une autre photo de la pièce (balayage,
+  // flèche du site ou VoiceOver), une fois au plus par pièce montrée. Aucune
+  // propriété : jamais la pièce, la boutique, le prix, l'adresse d'une photo
+  // ni leur nombre.
+  piece_gallery_swiped: {},
 } as const satisfies Record<string, Record<string, Rule>>;
 
 export type AnalyticsEvent = keyof typeof ANALYTICS_EVENTS;
