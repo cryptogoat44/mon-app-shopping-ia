@@ -180,7 +180,9 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(image).toContain('const hdOnTop = showHd && current.hd === "loaded";');
     expect(image).toContain("useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);");
     // Les cases qui ne demandent rien ne se redessinent pas au chargement.
-    expect(image).toContain("onLoad={onImageSize ? (event) => setLoaded({ uri, size: naturalSize(event.source) }) : undefined}");
+    expect(image).toContain("onImageSize || onImageLoadedWithoutSize");
+    expect(image).toContain("setLoaded({ uri, size: naturalSize(event.source) });");
+    expect(image).not.toContain("onLoad={(event) => setLoaded(");
   });
 });
 

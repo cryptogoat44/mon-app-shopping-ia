@@ -79,9 +79,9 @@ describe("carte des résultats : chargement en deux temps", () => {
     const image = readFileSync(join(__dirname, "../src/components/spot-image.tsx"), "utf8");
     // L'originale arrivée remplace la vignette ; bloquée par le marchand, la vignette reste.
     // (Lot « vitrine » : la taille naturelle est gardée en plus, pour la tuile de pièce.)
-    expect(image).toContain('onLoad={(event) => update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) })}');
+    expect(image).toContain('update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) });');
     expect(image).toContain('onError={() => update({ hd: "failed" })}');
-    expect(image).toContain("onLoad={(event) => update({ thumbLoaded: true, thumbWidth: event.source?.width ?? null, thumbSize: naturalSize(event.source) })}");
+    expect(image).toContain("update({ thumbLoaded: true, thumbWidth: event.source?.width ?? null, thumbSize: naturalSize(event.source) });");
     expect(image).toContain("const { showThumb, showHd } = twoStepLayers(current);");
     // Les images déjà vues restent en mémoire et sur le disque.
     expect(image.match(/cachePolicy="memory-disk"/g)?.length).toBeGreaterThanOrEqual(3);
@@ -507,7 +507,36 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       // Le filet n'est armé que tant que rien n'est décidé pour cette image.
       expect(tileSrc).toContain('const undecided = variant === "hero" && sight === null;');
       expect(tileSrc).toContain("const timer = setTimeout(() => setRevealedKey(imageKey), HERO_REVEAL_FALLBACK_MS);");
-      expect(tileSrc).toMatch(/const HERO_REVEAL_FALLBACK_MS = \d{4};/);
+      // Relecture du tour 4 (photos-t4c1-1-2) : le minuteur n'est plus qu'un dernier recours, bien plus long.
+      expect(tileSrc).toContain("const HERO_REVEAL_FALLBACK_MS = 15000;");
+    });
+    // Relecture du tour 4 (photos-t4c1-1-2) : le filet suit l'image, pas l'horloge.
+    it("filet de secours lié au chargement : permis, une image chargée sans taille paraît dès son chargement ; refusé, une image encore en route révélée par un minuteur court", () => {
+      expect(tileSrc).toContain("onImageLoadedWithoutSize={variant === \"hero\" ? (uri) => { if (uri === fallbackUri || uri === hdUri) setRevealedKey(imageKey); } : undefined}");
+      // Refusé : le minuteur de 4 s qui montrait une photo encore en chargement (bandes, coins carrés).
+      expect(tileSrc).not.toContain("HERO_REVEAL_FALLBACK_MS = 4000");
+      const image = readFileSync(join(__dirname, "../src/components/spot-image.tsx"), "utf8");
+      // Signalé seulement quand le chargement ne donne pas de taille (sinon, c'est la taille qui décide), pour les trois images.
+      expect(image).toContain("if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(thumb);");
+      expect(image).toContain("if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(hd);");
+      expect(image).toContain("if (uri && !naturalSize(event.source)) onImageLoadedWithoutSize?.(uri);");
+      expect(image.match(/onImageLoadedWithoutSize\?\.\(/g)).toHaveLength(3);
+    });
+    // Relecture du tour 4 (photos-t4c1-1-1) : le filet utilise la couleur des bords déjà connue.
+    it("filet de secours avec la couleur des bords connue : permis, entière sur cette couleur, figée ; refusé, contenue sur des bandes du fond neutre", () => {
+      const white = heroFirstSight(null, THUMB, null, { width: 358, height: 358 }, "#FFFFFF", true, true)!;
+      expect(white.shown).toEqual({ kind: "whole-on-color", color: "#FFFFFF" });
+      expect(white.natural).toBeNull();
+      expect(white.shown.kind).not.toBe("contain");
+      // La taille, l'originale, une autre couleur arrivées ensuite : rien ne change.
+      expect(heroFirstSight(white, THUMB, TALL, SQUARE, "#FFFFFF", true, true)).toBe(white);
+      expect(heroFirstSight(white, THUMB, { width: 1000, height: 1500 }, SQUARE, STUDIO, false, true)).toBe(white);
+      // Sans couleur (ou couleur mal formée) : contenue, comme avant.
+      expect(heroFirstSight(null, THUMB, null, SQUARE, null, true, true)!.shown).toEqual({ kind: "contain" });
+      expect(heroFirstSight(null, THUMB, null, SQUARE, "blanc", true, true)!.shown).toEqual({ kind: "contain" });
+      // La tuile dessine ce filet coloré en plein cadre (aucune boîte sans taille), sur la couleur.
+      expect(tileSrc).toContain('const background = shown?.kind === "whole-on-color" ? shown.color : null;');
+      expect(tileSrc).toContain('else if (shown && shown.kind !== "contain" && sight?.natural) {');
     });
     it("la tuile : la décision unique, la photo cachée tant que rien n'est décidé, contenue après le filet", () => {
       expect(tileSrc).toContain('const sight = variant === "hero" ? heroFirstSight(firstSight, imageKey, naturalSize, inner, edgeColor, sharperComing, timedOut) : null;');
@@ -531,6 +560,8 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       if (!sight) return "cachée";
       const shown = sight.shown;
       if (shown.kind === "contain" || shown.kind === "fill") return shown.kind;
+      // Filet de secours sur la couleur connue : contenue en plein cadre sur cette couleur (aucune boîte, taille inconnue).
+      if (!sight.natural) return `${shown.kind} ${shown.kind === "whole-on-color" ? shown.color : ""} plein cadre`;
       return `${shown.kind} ${shown.kind === "whole-on-color" ? shown.color : ""} ${JSON.stringify(heroPhotoBox(sight.natural!, frame, shown, 3, sight.sharperComing))}`;
     };
     // Tous les sous-ensembles ordonnés : un événement absent = jamais arrivé (originale refusée, couleur jamais mesurée…).
@@ -562,6 +593,7 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       let timedOut = false;
       let sight = null as ReturnType<typeof heroFirstSight>;
       let sizeBeforeTimeout = false;
+      let edgeAtFallback = false;
       const views: string[] = [];
       const render = () => {
         sight = heroFirstSight(sight, THUMB, natural, frame, edge, hdUri, timedOut, o.mode);
@@ -576,11 +608,11 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
         if (ev === "adresse-originale") hdUri = true;
         if (ev === "couleur") edge = STUDIO;
         // Le minuteur n'est armé que tant que rien n'est décidé (sinon il a été annulé).
-        if (ev === "filet" && sight === null) timedOut = true;
+        if (ev === "filet" && sight === null) { timedOut = true; edgeAtFallback = edge !== null; }
         if (!timedOut && natural && frame.width > 0) sizeBeforeTimeout = true;
         render();
       }
-      return { views, sizeBeforeTimeout };
+      return { views, sizeBeforeTimeout, edgeAtFallback };
     }
     let replayed = 0;
     for (const mode of ["whole", "crop"] as const) {
@@ -600,8 +632,12 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
                   if (first === -1) continue;
                   // Refusé : tout changement après la première apparition (y compris redevenir cachée).
                   for (const later of run.views.slice(first)) expect(later, `${order.join(" → ")}`).toBe(run.views[first]);
-                  // Permis : contenue seulement si le filet est passé avant que taille et cadre soient connus.
-                  expect(run.views[first] === "contain", `${order.join(" → ")}`).toBe(!run.sizeBeforeTimeout);
+                  // Permis : en plein cadre (contenue, ou sur la couleur des bords si elle était connue) seulement si le
+                  // filet est passé avant que taille et cadre soient connus.
+                  const fallback = run.views[first] === "contain" || run.views[first].endsWith(" plein cadre");
+                  expect(fallback, `${order.join(" → ")}`).toBe(!run.sizeBeforeTimeout);
+                  // Refusé : le filet en bandes du fond neutre alors que la couleur des bords était déjà connue.
+                  if (fallback) expect(run.views[first] === "contain", `${order.join(" → ")}`).toBe(!run.edgeAtFallback);
                 }
               }
             }

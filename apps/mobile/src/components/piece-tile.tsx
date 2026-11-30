@@ -27,8 +27,10 @@ export type { PieceTileVariant } from "@/lib/piece-image";
 //   décidé ; la décision est prise UNE fois par image, au premier des deux
 //   moments : taille de la première image arrivée et cadre connus (avec la
 //   couleur connue à cet instant, originale annoncée ou non), ou filet de
-//   secours de 4 s écoulé (la photo paraît alors contenue, et le reste pour
-//   cette image) ; puis elle ne change plus tant que la même image reste :
+//   secours — image chargée sans donner sa taille, ou, en dernier recours,
+//   15 s sans aucune nouvelle d'elle (la photo paraît alors contenue, sur la
+//   couleur de ses bords si elle est connue, et le reste pour cette image) ;
+//   puis elle ne change plus tant que la même image reste :
 //   ni l'originale qui remplace la vignette, ni une originale, une couleur ou
 //   une taille arrivées après ne la font sauter.
 // Sous une photo, aucun fond d'une autre couleur (plus la plinthe sombre :
@@ -88,7 +90,8 @@ export function PieceTile({
   // Une originale plus nette va remplacer la vignette (chargement en deux temps de SpotImage) : la vignette prend déjà sa place.
   // Valeur du moment : seule celle de la décision compte (sight.sharperComing).
   const sharperComing = twoStepSources(size ?? "large", hdUri, fallbackUri) !== null;
-  // Filet de secours écoulé pour cette image (une autre image, ou le retour à celle-ci, repart de zéro).
+  // Filet de secours pour cette image (une autre image, ou le retour à celle-ci, repart de zéro) : l'image s'est
+  // chargée sans donner sa taille, ou, en dernier recours, le minuteur s'est écoulé.
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   if (revealedKey !== null && revealedKey !== imageKey) setRevealedKey(null);
   const timedOut = revealedKey === imageKey;
@@ -122,7 +125,8 @@ export function PieceTile({
     return () => clearTimeout(timer);
   }, [undecided, imageKey]);
   // Aucun fond sous la photo (transparent) : seul le fond de la tuile, ou sa couleur unie, peut se voir au bord.
-  // Rien de décidé : cachée ; « contain » (filet de secours) : contenue, pour toujours pour cette image.
+  // Rien de décidé : cachée ; filet de secours (« contain », ou « whole-on-color » sans taille) : contenue en plein
+  // cadre, pour toujours pour cette image.
   let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, shown === null ? styles.hidden : null], fit: "contain" };
   if (shown?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };
   else if (shown && shown.kind !== "contain" && sight?.natural) {
@@ -143,6 +147,8 @@ export function PieceTile({
       accessibilityLabel={enlargeable ? undefined : accessibilityLabel}
       recyclingKey={recyclingKey}
       onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}
+      // Chargée sans taille : rien de plus à attendre pour cette image (une ancienne image d'une ligne réutilisée ne compte pas).
+      onImageLoadedWithoutSize={variant === "hero" ? (uri) => { if (uri === fallbackUri || uri === hdUri) setRevealedKey(imageKey); } : undefined}
     />
   );
 
@@ -177,8 +183,10 @@ export function PieceTile({
   );
 }
 
-/** Filet de secours : délai après lequel une grande image dont la taille n'est jamais connue paraît quand même (contenue). */
-const HERO_REVEAL_FALLBACK_MS = 4000;
+/** Dernier recours du filet de secours : délai après lequel une grande image paraît quand même (contenue, ou sur la
+ * couleur de ses bords) si aucune image n'a signalé ni sa taille ni son chargement (onLoad jamais reçu). Une image
+ * lente qui arrive avant reçoit son cadrage normal ; une image chargée sans taille paraît dès son chargement. */
+const HERO_REVEAL_FALLBACK_MS = 15000;
 
 const tile = (rounded: number): ViewStyle => ({
   width: "100%",
