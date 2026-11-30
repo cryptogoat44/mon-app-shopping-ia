@@ -205,5 +205,12 @@ describe("lot 4b : l'instant du doigt (timeAtTap) et l'instant noté avec le spo
     expect(momentFromServer(7.4, undefined)).toBe(7);
     expect(momentFromServer(7.4, 9.5)).toBe(7);
     expect(momentFromServer(null, 6.6)).toBeNull();
+    // Champ manquant (0) avec un instant visé proche du début : jamais « 0:00 » par erreur.
+    expect(momentFromServer(1.2, 0)).toBe(1);
+  });
+
+  it("momentFromServer — permis : près du début, l'instant réel de l'image s'il est connu (0,4 visé, 1,3 rendu → 1)", () => {
+    expect(momentFromServer(0.4, 1.3)).toBe(1);
+    expect(momentFromServer(0.4, 0)).toBe(0);
   });
 });

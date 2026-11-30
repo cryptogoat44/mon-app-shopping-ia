@@ -245,6 +245,21 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(branch).toMatch(/numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.8\}>\s*\{moment \? t\.player\.moment\.button : t\.player\.spot\}/);
   });
 
+  it("double toucher — refusé : un second « Spotter ce moment » pendant que le premier part (même image) ; permis : le premier", () => {
+    const fn = spotFn();
+    // La garde lit une ref (spotAbort), posée avant la première attente : l'état du rendu ne suffit pas.
+    expect(fn).toContain("if (!platform || busy || moment || spotAbort.current) return;");
+    expect(fn.indexOf("spotAbort.current = controller;")).toBeLessThan(fn.indexOf("await "));
+  });
+
+  it("mise en page des maquettes : 4 pt entre les commandes (ou la carte du moment) et « Vidéo TikTok de… »", () => {
+    const zone = between(playerBranch(), '{isTikTokPlayer && controlsMode === "ours" ? (', "{isEmbed ? <Text");
+    expect(zone).toContain("<View style={styles.controlsSlot}>");
+    expect(screen).toContain('controlsSlot: { alignSelf: "stretch", marginBottom: -space.xs },');
+    // Refusé : un écart propre à la carte du moment (elle et la barre partagent la même place).
+    expect(zone.match(/controlsSlot/g)).toHaveLength(1);
+  });
+
   it("retour d'« Entourez la pièce » — permis : le moment remis à null au retour ; refusé : l'image figée encore posée", () => {
     const focus = between(screen, "useFocusEffect(", "const momentStartedAt");
     expect(focus).toContain("setMoment(null);");

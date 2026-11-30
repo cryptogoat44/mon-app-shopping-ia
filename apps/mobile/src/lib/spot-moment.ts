@@ -75,10 +75,11 @@ export function timeAtTap(input: { lastTime: number | null; lastTimeAt: number |
 export const SERVER_TIME_TOLERANCE_S = 1.5;
 
 /** Moment noté avec le spot (secondes entières, vers le bas) quand l'image vient du serveur : l'instant
- * réel de l'image s'il est à 1,5 s au plus de l'instant visé, sinon l'instant visé (un champ manquant
- * vaut 0 : jamais « 0:00 » par erreur). */
+ * réel de l'image s'il est à 1,5 s au plus de l'instant visé, sinon l'instant visé. Un champ manquant
+ * vaut 0 (parseVideoLinkFrame) : 0 n'est donc jamais pris pour un instant réel (sinon un moment visé à
+ * 1,2 s serait noté « 0:00 ») ; viser avant 1 s donne de toute façon 0. */
 export function momentFromServer(at: number | null, timeSeconds: number | null | undefined): number | null {
-  const real = typeof timeSeconds === "number" && Number.isFinite(timeSeconds) && timeSeconds >= 0 ? timeSeconds : null;
+  const real = typeof timeSeconds === "number" && Number.isFinite(timeSeconds) && timeSeconds > 0 ? timeSeconds : null;
   if (at === null || !Number.isFinite(at)) return null;
   const chosen = real !== null && Math.abs(real - at) <= SERVER_TIME_TOLERANCE_S ? real : at;
   return Math.max(0, Math.floor(chosen));

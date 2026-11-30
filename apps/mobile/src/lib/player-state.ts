@@ -361,11 +361,11 @@ const NAV_HEIGHT = 47;
 const GAP = 8;
 
 /** Avant la première mesure de la zone d'actions (lot 4b) : ligne @pseudo 36 + Spotter 56 + 2 × 8 ; notre
- * barre et sa rangée 56 + 52 + 8 ; (+ Trouver 48 + 8 si l'analyse est allumée ; + phrase d'accord 44 + 8 la
+ * barre et sa rangée 56 + 52 + 4 (4 pt seulement jusqu'à la ligne @pseudo, maquettes) ; (+ Trouver 48 + 8 si l'analyse est allumée ; + phrase d'accord 44 + 8 la
  * première fois). La hauteur MESURÉE fait foi : ceci n'est que l'estimation d'avant la mesure. */
 export function estimatedActionsHeight(input: { analysis: boolean; firstPlay: boolean; controls: boolean }): number {
   let height = 36 + 56 + 2 * GAP;
-  if (input.controls) height += CONTROLS_HEIGHT + GAP;
+  if (input.controls) height += CONTROLS_HEIGHT + GAP / 2;
   if (input.analysis) height += 48 + GAP;
   if (input.firstPlay) height += 44 + GAP;
   return height;

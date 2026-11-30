@@ -158,9 +158,9 @@ describe("taille du lecteur (retours du build 3 : 9:16, la place qui reste aprè
     // Lot 4b : ligne @pseudo 36, Spotter 56, barre et rangée 56 + 52 (la mesure fait foi ensuite).
     expect(CONTROLS_HEIGHT).toBe(108);
     expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: false })).toBe(36 + 56 + 16);
-    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: true })).toBe(108 + 36 + 56 + 3 * 8);
-    expect(estimatedActionsHeight({ analysis: true, firstPlay: false, controls: true })).toBe(224 + 48 + 8);
-    expect(estimatedActionsHeight({ analysis: true, firstPlay: true, controls: true })).toBe(224 + 48 + 8 + 44 + 8);
+    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: true })).toBe(108 + 4 + 36 + 56 + 2 * 8);
+    expect(estimatedActionsHeight({ analysis: true, firstPlay: false, controls: true })).toBe(220 + 48 + 8);
+    expect(estimatedActionsHeight({ analysis: true, firstPlay: true, controls: true })).toBe(220 + 48 + 8 + 44 + 8);
   });
 
   it("code d'intégration : sa hauteur, dans la place disponible ; plus haut : défilement", () => {

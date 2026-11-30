@@ -816,7 +816,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
    * L'image du serveur d'abord, sinon l'instantané contrôlé ; instantané flou : on reste sur le lecteur ;
    * noir, blanc ou impossible : l'écran de secours. Puis « Entourez la pièce », sans autre toucher. */
   async function spotMoment() {
-    if (!platform || busy || moment) return;
+    // Double toucher dans la même image (l'état du rendu n'a pas encore changé) : un seul moment.
+    if (!platform || busy || moment || spotAbort.current) return;
     const now = Date.now();
     const tap = tapRef.current;
     tapRef.current = null;
@@ -1259,33 +1260,35 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         {/* Zone d'actions, mesurée : la vidéo prend la place qui reste, l'action reste visible sans défiler. */}
         <View style={styles.actions} onLayout={(event) => setActionsHeight(Math.ceil(event.nativeEvent.layout.height))}>
           {isTikTokPlayer && controlsMode === "ours" ? (
-            momentCard ? (
-              <MomentCard
-                title={moment.at !== null ? t.player.moment.title(formatPreciseTime(moment.at, locale)) : t.player.moment.titleNoTime}
-                line={moment.slow ? t.player.moment.slow : moment.askServer ? t.player.moment.preparing : t.player.moment.button}
-                thumb={moment.thumb}
-                onUseScreen={moment.slow && moment.thumb ? continueWithScreen : null}
-                onCancel={cancelMoment}
-                startedAt={moment.startedAt}
-              />
-            ) : (
-              <PlayerControls
-                duration={progress?.duration ?? null}
-                currentTime={progress?.currentTime ?? null}
-                playing={playing}
-                sound={sound}
-                onPlay={playVideo}
-                onPause={pauseVideo}
-                onSeek={seekVideo}
-                onSound={toggleSound}
-                onSettled={settle}
-                onScrubbed={onScrubbed}
-                step={PLAYER_STEP_SECONDS}
-                hint={t.player.scrub.hint}
-                locked={veiled}
-                onDraggingChange={onScrubbingChange}
-              />
-            )
+            <View style={styles.controlsSlot}>
+              {momentCard ? (
+                <MomentCard
+                  title={moment.at !== null ? t.player.moment.title(formatPreciseTime(moment.at, locale)) : t.player.moment.titleNoTime}
+                  line={moment.slow ? t.player.moment.slow : moment.askServer ? t.player.moment.preparing : t.player.moment.button}
+                  thumb={moment.thumb}
+                  onUseScreen={moment.slow && moment.thumb ? continueWithScreen : null}
+                  onCancel={cancelMoment}
+                  startedAt={moment.startedAt}
+                />
+              ) : (
+                <PlayerControls
+                  duration={progress?.duration ?? null}
+                  currentTime={progress?.currentTime ?? null}
+                  playing={playing}
+                  sound={sound}
+                  onPlay={playVideo}
+                  onPause={pauseVideo}
+                  onSeek={seekVideo}
+                  onSound={toggleSound}
+                  onSettled={settle}
+                  onScrubbed={onScrubbed}
+                  step={PLAYER_STEP_SECONDS}
+                  hint={t.player.scrub.hint}
+                  locked={veiled}
+                  onDraggingChange={onScrubbingChange}
+                />
+              )}
+            </View>
           ) : null}
           {/* Instagram (lot 4b, décision 11) : sa carte, figée, sans défilement ; la marche à suivre dessous. */}
           {isEmbed ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}
@@ -1410,4 +1413,7 @@ const styles = themedStyles(() => ({
   momentPill: { backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4 },
   momentPillText: { color: color.surImage, fontSize: font.secondary, fontWeight: "600", fontVariant: ["tabular-nums"] },
   help: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch", textAlign: "center" },
+  // Maquettes du lecteur : 4 pt (et non 8) entre la rangée des commandes, ou la carte du moment, et « Vidéo TikTok de… » :
+  // zone d'actions de 212 pt (barre 56 + rangée 52 + 4 + ligne 36 + 8 + bouton 56).
+  controlsSlot: { alignSelf: "stretch", marginBottom: -space.xs },
 }));
