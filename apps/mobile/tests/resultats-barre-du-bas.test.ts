@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { RESULT_BAR_TABS, SCROLLED_FROM, TAB_HREFS, pageScrolled, resultBarAction, resultBarCover, resultBottomSpace } from "../src/lib/result-tab-bar";
+import { RESULT_BAR_TABS, SCROLLED_FROM, TAB_HREFS, pageScrolled, resetPagePosition, resultBarAction, resultPage, resultBarCover, resultBottomSpace } from "../src/lib/result-tab-bar";
 import { FLOATING_BAR, barBottom, tabBarSpace } from "../src/lib/tab-bar-metrics";
 import { closeSpotter } from "../src/lib/spot-navigation";
 
@@ -275,5 +275,52 @@ describe("la barre reste dans chaque état de l'écran des résultats (fiche 2b,
     expect(screen).toContain("onScroll={heroReveal.onScroll}\n        />\n");
     // Erreur ou introuvable : rien ne défile (la loupe ferme), le bouton reste au-dessus de la barre.
     expect(screen).toContain("<View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>");
+  });
+});
+
+describe("« rien trouvé » puis des résultats : la nouvelle page repart d'en haut (la loupe ferme)", () => {
+  it("refusé : la position de « rien trouvé » gardée (la loupe remonterait une page déjà en haut) ; permis : remise à 0", () => {
+    const viewport = at(240);
+    // Sans remise à 0, la liste ouverte en haut serait crue descendue : la loupe ne ferait rien.
+    expect(resultBarAction("index", viewport)).toEqual({ kind: "top" });
+    expect(resetPagePosition(viewport)).toBe(viewport);
+    expect(viewport).toEqual({ scrollY: 0, height: 751 });
+    expect(pageScrolled(viewport)).toBe(false);
+    expect(resultBarAction("index", viewport)).toEqual({ kind: "close", href: "/" });
+  });
+
+  it("une page par état de l'écran : refusé, « rien trouvé » et la liste confondus ; permis, chacune la sienne", () => {
+    expect(resultPage("loading", true)).toBe("loading");
+    expect(resultPage("error", true)).toBe("error");
+    expect(resultPage("missing", true)).toBe("error");
+    expect(resultPage("ready", true)).toBe("failure");
+    expect(resultPage("ready", false)).toBe("results");
+    // « rien trouvé » puis la liste (recherche par les mots) : la page change, la position repart de 0.
+    expect(resultPage("ready", true)).not.toBe(resultPage("ready", false));
+    // Erreur puis « Réessayer » (chargement) : la page change aussi.
+    expect(resultPage("error", true)).not.toBe(resultPage("loading", true));
+  });
+
+  it("dans une même page, la position n'est pas remise à 0 (la vue reste, elle redonne sa position)", () => {
+    // Un tri, un filtre ou une autre proposition laissent la page « results » : pas de remise à 0, la position réelle compte.
+    expect(resultPage("ready", false)).toBe(resultPage("ready", false));
+    expect(resultBarAction("index", at(240))).toEqual({ kind: "top" });
+  });
+
+  it("l'écran remet la position à 0 à chaque changement de page, avant tout retour anticipé", () => {
+    expect(hook).toContain("resetPosition: () => {\n      resetPagePosition(viewport.current);\n      updateScrolled();\n    },");
+    const main = screen.slice(screen.indexOf("export default function"), screen.indexOf("function FailureView("));
+    const effect =
+      'const failurePage = !result || result.status === "failed" || !piece;\n  const page = resultPage(state.kind, failurePage);\n  useEffect(() => {\n    heroReveal.resetPosition();\n  }, [page]);';
+    expect(main).toContain(effect);
+    // Placé avant le premier « return ( » de l'écran (l'ordre des hooks ne change pas), et la même condition décide la page.
+    expect(main.indexOf(effect)).toBeLessThan(main.indexOf("return (\n      <SafeAreaView"));
+    expect(main).toContain("if (failurePage) {\n    const reason");
+    // Refusé : la condition recopiée à part (les deux pourraient diverger), ou la remise à 0 seulement sur « rien trouvé ».
+    expect(main).not.toContain('if (!result || result.status === "failed" || !piece) {');
+    expect(main).not.toContain("}, [failurePage]);");
+    // Les branches de l'écran sont bien celles de resultPage : chargement, erreur / introuvable, échec, liste.
+    expect(main).toContain('if (state.kind === "loading") {');
+    expect(main).toContain('if (state.kind === "error" || state.kind === "missing") {');
   });
 });

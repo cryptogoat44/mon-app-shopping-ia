@@ -152,7 +152,9 @@ describe("l'écran : l'entrée sous la grande carte, ou sous « Ce n'est pas la 
   });
 
   it("refusé : jamais sur l'écran d'échec (l'entrée vient après le retour de l'écran d'échec), jamais sans champ (ancien serveur)", () => {
-    const failure = screen.indexOf('if (!result || result.status === "failed" || !piece)');
+    // Retours du build 4 (barre du bas) : la condition de l'écran d'échec est nommée failurePage, testée telle quelle.
+    expect(screen).toContain('const failurePage = !result || result.status === "failed" || !piece;');
+    const failure = screen.indexOf("if (failurePage) {");
     expect(failure).toBeGreaterThan(-1);
     expect(screen.indexOf("<LuxuryResaleEntry")).toBeGreaterThan(failure);
     const component = code("src/components/luxury-resale.tsx");

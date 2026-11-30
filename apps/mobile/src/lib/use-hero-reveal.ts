@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from "react-native";
 import { t } from "../i18n";
 import { returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
-import { pageScrolled } from "./result-tab-bar";
+import { pageScrolled, resetPagePosition } from "./result-tab-bar";
 
 /** « Réduire les animations » (iPhone, ou réglage du navigateur) : la page
  * saute d'un coup au lieu de défiler. Lu une fois, comme l'écran d'attente.
@@ -48,6 +48,11 @@ export function useHeroReveal(scrollRef: RefObject<ScrollView | null>) {
     /** La rangée de pastilles collée en haut a été mesurée (elle grandit au grand texte). */
     onStickyLayout: (event: LayoutChangeEvent) => {
       covered.current = event.nativeEvent.layout.height;
+    },
+    /** Une autre page s'affiche (« rien trouvé » ↔ la liste des résultats) : elle s'ouvre en haut, la position repart de 0. */
+    resetPosition: () => {
+      resetPagePosition(viewport.current);
+      updateScrolled();
     },
     /** La page est-elle descendue (lib/result-tab-bar.ts, pageScrolled) ? Suivi au passage du seuil seulement. */
     scrolled,

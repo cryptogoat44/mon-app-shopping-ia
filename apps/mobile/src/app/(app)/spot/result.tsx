@@ -73,7 +73,7 @@ import { YourPiece } from "@/components/your-piece";
 import { yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
-import { resultBarCover, resultBottomSpace } from "@/lib/result-tab-bar";
+import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
 import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
 import { ResultTabBar } from "@/components/result-tab-bar";
 import { marksPullUp } from "@/lib/price-row";
@@ -252,6 +252,15 @@ export default function ResultScreen() {
     setBlockedMerchantUrl(null);
     setActionError(null);
   }, [pieceId]);
+
+  // Retours du build 4 (barre du bas) : chargement, erreur, « rien trouvé » et la liste des résultats sont des pages
+  // différentes, chacune sa vue qui défile ; la nouvelle s'ouvre en haut, la position lue par la loupe repart donc de 0
+  // à chaque changement de page (lib/result-tab-bar.ts, resultPage ; sinon la loupe croirait la page encore descendue).
+  const failurePage = !result || result.status === "failed" || !piece;
+  const page = resultPage(state.kind, failurePage);
+  useEffect(() => {
+    heroReveal.resetPosition();
+  }, [page]);
 
   // Résultat absent de la mémoire (rouvert depuis « Récemment spottées »,
   // page rechargée) : relu sur le serveur, sans relancer d'identification.
@@ -815,7 +824,7 @@ export default function ResultScreen() {
       <TextSearchAlreadyUsed />
     ) : null;
 
-  if (!result || result.status === "failed" || !piece) {
+  if (failurePage) {
     const reason = result?.failReason ?? "no_match";
     return (
       <SafeAreaView style={styles.screen}>
