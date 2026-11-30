@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FRAME_FAILURES, chooseSpotImage, frameFailureReason, frameSeconds, parseVideoLinkFrame, shouldAskServer, snapshotErrorCode } from "../src/lib/spot-moment";
+import { FRAME_FAILURES, chooseSpotImage, frameFailureReason, frameSeconds, momentFromServer, parseVideoLinkFrame, shouldAskServer, snapshotErrorCode, timeAtTap } from "../src/lib/spot-moment";
 
 // Retours du build 3 : « Spotter ce moment » — l'image du serveur (TikTok,
 // `frame: true`) d'abord, l'instantané contrôlé en secours, sinon le secours.
@@ -10,8 +10,10 @@ const SHOT = { uri: "file:///cache/lecteur-instantane/1.jpg", width: 1600, heigh
 
 describe("chooseSpotImage", () => {
   it("image du serveur reçue : elle passe (l'instantané éventuel est effacé par l'appelant)", () => {
-    expect(chooseSpotImage({ server: SERVER, snapshot: SHOT, snapshotError: null })).toEqual({ source: "server", ...SERVER });
-    expect(chooseSpotImage({ server: SERVER, snapshot: null, snapshotError: "blurry_frame" })).toEqual({ source: "server", ...SERVER });
+    expect(chooseSpotImage({ server: SERVER, snapshot: SHOT, snapshotError: null })).toEqual({ source: "server", ...SERVER, timeSeconds: null });
+    expect(chooseSpotImage({ server: SERVER, snapshot: null, snapshotError: "blurry_frame" })).toEqual({ source: "server", ...SERVER, timeSeconds: null });
+    // Lot 4b : l'instant réel de l'image rendue est gardé (ServerFrame.timeSeconds).
+    expect(chooseSpotImage({ server: { ...SERVER, timeSeconds: 6.6 }, snapshot: null, snapshotError: null })).toEqual({ source: "server", ...SERVER, timeSeconds: 6.6 });
   });
 
   it("serveur en échec, instantané net : l'instantané", () => {
@@ -29,6 +31,15 @@ describe("shouldAskServer / frameSeconds", () => {
   it("permis : TikTok, serveur qui le permet, temps connu", () => {
     expect(shouldAskServer({ platform: "tiktok", frame: true, lastTime: 3.2 })).toBe(true);
     expect(shouldAskServer({ platform: "tiktok", frame: true, lastTime: 0 })).toBe(true);
+  });
+
+  it("lot 4b — permis : Instagram avec `frame` ET `frameInstagram` et un temps ; refusé : Instagram sans `frameInstagram`, temps null", () => {
+    expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: true, lastTime: 3 })).toBe(true);
+    expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: false, lastTime: 3 })).toBe(false);
+    expect(shouldAskServer({ platform: "instagram", frame: false, frameInstagram: true, lastTime: 3 })).toBe(false);
+    expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: true, lastTime: null })).toBe(false);
+    // TikTok ne dépend pas de `frameInstagram`.
+    expect(shouldAskServer({ platform: "tiktok", frame: true, frameInstagram: false, lastTime: 3 })).toBe(true);
   });
 
   it("refusé : temps inconnu, Instagram, ou `frame` faux (serveur sans le lot 1)", () => {
@@ -162,5 +173,37 @@ describe("contrat de l'image du moment : app (lot 2) ↔ serveur (lot 1)", () =>
     expect(appMs).toBeGreaterThan(workerMs);
     // Le serveur n'attend jamais plus longtemps que l'app : sinon il travaillerait pour personne.
     expect(serverMs).toBeLessThanOrEqual(appMs);
+  });
+});
+
+describe("lot 4b : l'instant du doigt (timeAtTap) et l'instant noté avec le spot (momentFromServer)", () => {
+  const base = { lastTime: 7.2, lastTimeAt: 10_000, duration: 30 };
+
+  it("timeAtTap — permis : en lecture, 7,2 s reçu il y a 0,3 s → 7,5", () => {
+    expect(timeAtTap({ ...base, now: 10_300, state: "playing" })).toBe(7.5);
+  });
+
+  it("timeAtTap — refusé : en pause, en chargement, ou message de plus de 1,5 s → 7,2 (pas de prolongation)", () => {
+    expect(timeAtTap({ ...base, now: 10_300, state: "paused" })).toBe(7.2);
+    expect(timeAtTap({ ...base, now: 10_300, state: "buffering" })).toBe(7.2);
+    expect(timeAtTap({ ...base, now: 11_600, state: "playing" })).toBe(7.2);
+    expect(timeAtTap({ ...base, now: 9_000, state: "playing" })).toBe(7.2);
+  });
+
+  it("timeAtTap — borné à la durée (7,9 + 0,5 sur 8 s → 8) ; aucun temps → null", () => {
+    expect(timeAtTap({ lastTime: 7.9, lastTimeAt: 10_000, now: 10_500, state: "playing", duration: 8 })).toBe(8);
+    expect(timeAtTap({ lastTime: null, lastTimeAt: null, now: 10_500, state: "playing", duration: 8 })).toBeNull();
+  });
+
+  it("momentFromServer — permis : visé 7,4, image rendue à 6,6 → 6 (l'instant réel de l'image)", () => {
+    expect(momentFromServer(7.4, 6.6)).toBe(6);
+    expect(momentFromServer(7.4, 8.9)).toBe(8);
+  });
+
+  it("momentFromServer — refusé : champ manquant (0) avec 7,4 visé → jamais 0, donne 7 ; trop loin → l'instant visé", () => {
+    expect(momentFromServer(7.4, 0)).toBe(7);
+    expect(momentFromServer(7.4, undefined)).toBe(7);
+    expect(momentFromServer(7.4, 9.5)).toBe(7);
+    expect(momentFromServer(null, 6.6)).toBeNull();
   });
 });

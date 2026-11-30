@@ -7,9 +7,15 @@ import { decodePngSample } from "../src/lib/png-pixels";
 import {
   BLUR_LIMITS,
   blurCheckApplies,
-  CONTROLS_MIN_WIDTH,
-  controlsRowWidth,
+  CONTROLS_HEIGHT,
   PLAYER_MIN_HEIGHT,
+  PLAYER_TIMINGS,
+  acceptPlayerTime,
+  dragSeconds,
+  formatPreciseTime,
+  primeOver,
+  primeStep,
+  stepSeconds,
   embedHeight,
   estimatedActionsHeight,
   formatPlayerTime,
@@ -149,10 +155,12 @@ describe("taille du lecteur (retours du build 3 : 9:16, la place qui reste aprè
   });
 
   it("avant la première mesure : une estimation de la zone d'actions", () => {
-    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: false })).toBe(44 + 52 + 16);
-    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: true })).toBe(44 + 44 + 52 + 3 * 8);
-    expect(estimatedActionsHeight({ analysis: true, firstPlay: false, controls: true })).toBe(220);
-    expect(estimatedActionsHeight({ analysis: true, firstPlay: true, controls: true })).toBe(220 + 44 + 8);
+    // Lot 4b : ligne @pseudo 36, Spotter 56, barre et rangée 56 + 52 (la mesure fait foi ensuite).
+    expect(CONTROLS_HEIGHT).toBe(108);
+    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: false })).toBe(36 + 56 + 16);
+    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: true })).toBe(108 + 36 + 56 + 3 * 8);
+    expect(estimatedActionsHeight({ analysis: true, firstPlay: false, controls: true })).toBe(224 + 48 + 8);
+    expect(estimatedActionsHeight({ analysis: true, firstPlay: true, controls: true })).toBe(224 + 48 + 8 + 44 + 8);
   });
 
   it("code d'intégration : sa hauteur, dans la place disponible ; plus haut : défilement", () => {
@@ -236,17 +244,116 @@ describe("barre de lecture (retours du build 3)", () => {
   });
 });
 
-describe("largeur de notre barre de lecture (petit iPhone, grand texte)", () => {
-  it("refusé : la seule largeur de la vidéo quand elle est étroite (iPhone SE : vidéo de 209 pt, trait de ≈ 30 pt)", () => {
-    expect(CONTROLS_MIN_WIDTH).toBe(300);
-    expect(controlsRowWidth(209)).toBe(300);
-    expect(controlsRowWidth(135)).toBe(300);
-    expect(controlsRowWidth(Number.NaN)).toBe(300);
+// Lot 4b : la barre prend la largeur de la colonne (controlsRowWidth et CONTROLS_MIN_WIDTH retirés,
+// vérifié dans tests/lecteur-build5.test.ts) ; logique pure de la grande barre et de l'amorçage.
+describe("grande barre précise (lot 4b) : glissé relatif, pas d'un dixième, temps au dixième", () => {
+  it("dragSeconds — permis : début 7,0 s, + 11,2 pt sur une course de 336 pt, vidéo de 30 s → 8,0 s", () => {
+    expect(dragSeconds(7, 11.2, 336, 30)).toBe(8);
+    expect(dragSeconds(7, 0, 336, 30)).toBe(7);
   });
 
-  it("permis : la largeur de la vidéo quand elle laisse assez de trait (iPhone du fondateur : 300 pt et plus)", () => {
-    expect(controlsRowWidth(300)).toBe(300);
-    expect(controlsRowWidth(342.6)).toBe(342);
+  it("dragSeconds — refusé : jamais la durée (+ 500 pt → 29,9) ni sous 0 (− 500 pt → 0) ; course nulle : pas de mouvement", () => {
+    expect(dragSeconds(7, 500, 336, 30)).toBe(29.9);
+    expect(dragSeconds(7, -500, 336, 30)).toBe(0);
+    expect(dragSeconds(7, 40, 0, 30)).toBe(7);
+    expect(dragSeconds(7, 40, 336, 0)).toBe(0);
+  });
+
+  it("stepSeconds — permis : 7,4 + 0,1 → 7,5 ; 0,3 − 0,1 → 0,2 exactement (jamais 0,1999…)", () => {
+    expect(stepSeconds(7.4, 0.1, 30)).toBe(7.5);
+    expect(stepSeconds(0.3, -0.1, 30)).toBe(0.2);
+    expect(formatPreciseTime(stepSeconds(0.3, -0.1, 30)!, "fr")).toBe("0:00,2");
+  });
+
+  it("stepSeconds — refusé : 29,9 + 0,1 → 29,9 ; 0 − 0,1 → 0 ; durée inconnue → aucun pas", () => {
+    expect(stepSeconds(29.9, 0.1, 30)).toBe(29.9);
+    expect(stepSeconds(0, -0.1, 30)).toBe(0);
+    expect(stepSeconds(7.4, 0.1, null)).toBeNull();
+    expect(stepSeconds(7.4, 0.1, 0)).toBeNull();
+  });
+
+  it("formatPreciseTime — permis : 7,46 → « 0:07,4 » (fr), « 0:07.4 » (en) ; 62,5 → « 1:02,5 »", () => {
+    expect(formatPreciseTime(7.46, "fr")).toBe("0:07,4");
+    expect(formatPreciseTime(7.46, "en")).toBe("0:07.4");
+    expect(formatPreciseTime(62.5, "fr")).toBe("1:02,5");
+    expect(formatPreciseTime(0, "fr")).toBe("0:00,0");
+  });
+
+  it("formatPreciseTime — refusé : 7,99 n'affiche jamais « 0:08,0 » (arrondi vers le bas) ; −1 ou NaN → « 0:00,0 »", () => {
+    expect(formatPreciseTime(7.99, "fr")).toBe("0:07,9");
+    expect(formatPreciseTime(-1, "fr")).toBe("0:00,0");
+    expect(formatPreciseTime(Number.NaN, "en")).toBe("0:00.0");
+  });
+
+  it("acceptPlayerTime — refusé : un temps d'avant le saut, dans les 400 ms ; permis : proche de la cible, ou après 400 ms", () => {
+    expect(acceptPlayerTime({ now: 1_200, lastSeekAt: 1_000, target: 7.4, currentTime: 3 })).toBe(false);
+    expect(acceptPlayerTime({ now: 1_200, lastSeekAt: 1_000, target: 7.4, currentTime: 7.5 })).toBe(true);
+    expect(acceptPlayerTime({ now: 1_400, lastSeekAt: 1_000, target: 7.4, currentTime: 3 })).toBe(true);
+    expect(acceptPlayerTime({ now: 1_200, lastSeekAt: null, target: 7.4, currentTime: 3 })).toBe(true);
+  });
+});
+
+describe("amorçage : la vidéo s'ouvre en pause sur sa première image (lot 4b)", () => {
+  it("les minuteries : 4 s en tout, 400 ms pour la pause, 600 ms pour le retour à 0 ; 10 s avant « Encore un instant… »", () => {
+    expect(PLAYER_TIMINGS.primeMs).toBe(4_000);
+    expect(PLAYER_TIMINGS.primePauseMs).toBe(400);
+    expect(PLAYER_TIMINGS.primeSeekMs).toBe(600);
+    expect(PLAYER_TIMINGS.momentSlowMs).toBe(10_000);
+    // Retirée (jamais lue).
+    expect("pauseSettleMs" in PLAYER_TIMINGS).toBe(false);
+  });
+
+  it("permis : prêt → mute ; temps avec durée → pause ; état 2 → seekTo 0 ; temps 0,1 → primed", () => {
+    let step = primeStep("waitingReady", { kind: "ready" });
+    expect(step).toEqual({ state: "waitingBuilt", commands: ["mute"] });
+    step = primeStep(step.state, { kind: "time", currentTime: 0.2, duration: 30 });
+    expect(step).toEqual({ state: "pausing", commands: ["pause"] });
+    step = primeStep(step.state, { kind: "state", state: "paused" });
+    expect(step).toEqual({ state: "seeking", commands: ["seekStart"] });
+    step = primeStep(step.state, { kind: "time", currentTime: 0.1, duration: 30 });
+    expect(step).toEqual({ state: "primed", commands: [] });
+    expect(primeOver(step.state)).toBe(true);
+  });
+
+  it("permis : sans réponse, les minuteries font avancer (400 ms → seekTo 0 ; 600 ms → primed)", () => {
+    expect(primeStep("pausing", { kind: "pauseTimeout" })).toEqual({ state: "seeking", commands: ["seekStart"] });
+    expect(primeStep("seeking", { kind: "seekTimeout" })).toEqual({ state: "primed", commands: [] });
+    // Prêt jamais annoncé, vidéo déjà construite : le son coupé d'abord, puis la pause.
+    expect(primeStep("waitingReady", { kind: "time", currentTime: 0.3, duration: 12 })).toEqual({ state: "pausing", commands: ["mute", "pause"] });
+  });
+
+  it("refusé : un temps SANS durée ne déclenche pas la pause ; un temps loin de 0 ne lève pas le voile", () => {
+    expect(primeStep("waitingBuilt", { kind: "time", currentTime: 0, duration: 0 })).toEqual({ state: "waitingBuilt", commands: [] });
+    expect(primeStep("waitingReady", { kind: "time", currentTime: 0, duration: 0 })).toEqual({ state: "waitingReady", commands: [] });
+    expect(primeStep("seeking", { kind: "time", currentTime: 1.2, duration: 30 })).toEqual({ state: "seeking", commands: [] });
+  });
+
+  it("refusé : aucune commande « play », jamais, quel que soit l'enchaînement", () => {
+    const states = ["waitingReady", "waitingBuilt", "pausing", "seeking", "primed", "gaveUp"] as const;
+    const events = [
+      { kind: "ready" },
+      { kind: "time", currentTime: 0.1, duration: 30 },
+      { kind: "time", currentTime: 0, duration: 0 },
+      { kind: "state", state: "paused" },
+      { kind: "state", state: "playing" },
+      { kind: "error", code: 3002 },
+      { kind: "error", code: 2001 },
+      { kind: "pauseTimeout" },
+      { kind: "seekTimeout" },
+      { kind: "primeTimeout" },
+    ] as const;
+    for (const state of states) for (const event of events) expect(primeStep(state, event).commands as string[]).not.toContain("play");
+  });
+
+  it("3002 → gaveUp sans commande ; 4 s → gaveUp ; après primed (ou gaveUp), plus rien ne bouge", () => {
+    expect(primeStep("pausing", { kind: "error", code: 3002 })).toEqual({ state: "gaveUp", commands: [] });
+    expect(primeStep("waitingReady", { kind: "primeTimeout" })).toEqual({ state: "gaveUp", commands: [] });
+    expect(primeStep("primed", { kind: "primeTimeout" })).toEqual({ state: "primed", commands: [] });
+    expect(primeStep("gaveUp", { kind: "ready" })).toEqual({ state: "gaveUp", commands: [] });
+    // Une autre erreur : l'écran de secours s'en charge, l'amorçage ne bouge pas.
+    expect(primeStep("waitingBuilt", { kind: "error", code: 2001 })).toEqual({ state: "waitingBuilt", commands: [] });
+    expect(primeOver(null)).toBe(true);
+    expect(primeOver("seeking")).toBe(false);
   });
 });
 
