@@ -1,0 +1,374 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
+import { LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
+import { formatPlayerTime } from "../src/lib/player-state";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+
+// Retours du build 4, lot 4b : le lecteur « parfait » pour TikTok — une seule
+// voie (entourer), vidéo en pause à l'ouverture, grande barre précise au
+// dixième, moment figé au toucher. Tests qui lisent le source (style du
+// projet), un cas permis et un cas refusé par règle.
+const MOBILE = join(__dirname, "..");
+const read = (path: string) => readFileSync(join(MOBILE, path), "utf8");
+/** Code sans ses commentaires. */
+const code = (path: string) =>
+  read(path)
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+const SCREEN = "src/app/(app)/spot/lecteur.tsx";
+const CONTROLS = "src/components/player-controls.tsx";
+const screen = code(SCREEN);
+const between = (text: string, start: string, end: string) => {
+  const from = text.indexOf(start);
+  expect(from, start).toBeGreaterThanOrEqual(0);
+  return text.slice(from, text.indexOf(end, from + start.length));
+};
+const firstPlayBranch = () => between(screen, '} else if (stage.kind === "firstPlay") {', "} else {");
+const playerBranch = () => {
+  const start = screen.indexOf("} else {", screen.indexOf('} else if (stage.kind === "firstPlay") {'));
+  return screen.slice(start, screen.indexOf("return (", start));
+};
+const spotFn = () => between(screen, "async function spotMoment() {", "function cancelMoment()");
+
+describe("les réglages du lecteur (lib/player-flags.ts)", () => {
+  it("décisions du fondateur : une seule voie, ouverture en pause, pas d'un dixième, toucher = lecture/pause ; relance en pause coupée", () => {
+    expect(LINK_AI_OFFERED).toBe(false);
+    expect(PLAYER_OPEN_PAUSED).toBe(true);
+    expect(PLAYER_STEP_SECONDS).toBe(0.1);
+    expect(VIDEO_TAP_TOGGLES).toBe(true);
+    expect(PAUSED_SEEK_NUDGE).toBe(false);
+    // Chacune a sa ligne d'explication en français.
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(5);
+  });
+});
+
+describe("une seule voie : la porte unique dans load()", () => {
+  it("permis : l'analyse et ses propositions passent par LINK_AI_OFFERED, et c'est la seule source de analysisRef / setAnalysisEnabled", () => {
+    const load = between(screen, "async function load() {", "function openPlayerPath()");
+    expect(load).toContain("const enabled = LINK_AI_OFFERED && status.enabled;");
+    expect(load).toContain("setPiecesEnabled(LINK_AI_OFFERED && status.pieces);");
+    expect(screen.match(/analysisRef\.current = /g)).toEqual(["analysisRef.current = "]);
+    expect(screen.match(/setAnalysisEnabled\(/g)).toHaveLength(1);
+    expect(load).toContain("setAnalysisEnabled(enabled);");
+  });
+
+  it("refusé : `status.enabled` ou `status.pieces` lus ailleurs sans la constante ; le crochet de l'analyse actif sans elle", () => {
+    expect(screen.match(/status\.enabled/g)).toHaveLength(1);
+    expect(screen.match(/status\.pieces/g)).toHaveLength(1);
+    // Le crochet ne s'allume (et ne lit l'accord de l'IA) qu'avec analysisEnabled, faux tant que la constante l'est.
+    expect(screen).toContain("active: analysisEnabled,");
+    expect(code("src/lib/use-video-link-analysis.ts")).toContain("if (active && !choice.current) loadChoice().catch(() => undefined);");
+  });
+
+  it("permis : le code de l'analyse est toujours là (rien de supprimé), le statut est toujours lu pour `frame`", () => {
+    for (const path of ["src/components/video-link-analysis.tsx", "src/lib/use-video-link-analysis.ts", "src/lib/video-link-analysis.ts"]) expect(existsSync(join(MOBILE, path)), path).toBe(true);
+    expect(screen).toContain('} else if (stage.kind === "auto") {');
+    expect(screen).toContain("setFrameEnabled(status.frame);");
+    expect(screen).toContain("setFrameInstagramEnabled(status.frameInstagram);");
+    // player-decision.ts inchangé : avec l'analyse coupée, openingPath et afterPlayerFailure rendent déjà « decide » / « screenshot ».
+    expect(screen).toContain('if (openingPath({ os: Platform.OS, offered, analysis: enabled }) === "auto") return setStage({ kind: "auto" });');
+  });
+
+  it("« Faire une capture à la place » : sur la première fois, sous la carte Instagram, sous l'avis « Image floue » ; jamais sous un lecteur TikTok qui marche", () => {
+    expect(firstPlayBranch()).toContain("captureLink");
+    const branch = playerBranch();
+    expect(branch).toContain("{shownNotice === \"blurry\" ? captureLink : null}");
+    expect(branch).toContain("{isEmbed ? captureLink : null}");
+    expect(branch.match(/captureLink/g)).toHaveLength(2);
+  });
+});
+
+describe("ouverture en pause : l'amorçage et son voile", () => {
+  it("permis : amorçage pour une page TikTok avec nos commandes ; refusé : juste après l'appui sur Lecture (firstPlay) et en repli", () => {
+    const decide = between(screen, "async function decide(", "async function load()");
+    expect(decide).toContain("primeNext.current = PLAYER_OPEN_PAUSED && consentOverride !== true;");
+    const firstPlay = between(screen, "async function firstPlay()", "async function acceptConsent()");
+    expect(firstPlay).toContain("void decide(lookup, true)");
+    const start = between(screen, "async function startPlayer(", "async function decide(");
+    expect(start).toContain('if (primeNext.current && controlsModeRef.current === "ours") beginPrime();');
+    // Rechargement après un arrêt de la vue web : l'amorçage repart, avec nos commandes seulement.
+    expect(between(screen, "function onCrash()", "function openVideo()")).toContain('if (PLAYER_OPEN_PAUSED && platform === "tiktok" && controlsModeRef.current === "ours") beginPrime();');
+  });
+
+  it("refusé : rien de l'amorçage ni du lecteur dans l'étape firstPlay (rien n'est chargé avant l'appui)", () => {
+    const branch = firstPlayBranch();
+    for (const forbidden of ["beginPrime", "veiled", "startPlayer", "EmbeddedPlayer", "preparingVideo"]) expect(branch, forbidden).not.toContain(forbidden);
+    expect(playerBranch()).toContain("{t.player.preparingVideo}");
+  });
+
+  it("refusé : barre, pas, Lecture/son et « Spotter ce moment » actifs sous le voile ; minuterie du repli avant la fin de l'amorçage", () => {
+    const branch = playerBranch();
+    expect(branch).toContain("locked={veiled}");
+    expect(branch).toContain("const spotDisabled = !ready || busy !== null || veiled || moment !== null;");
+    expect(code(CONTROLS)).toContain('<View style={styles.root} pointerEvents={p.locked ? "none" : "auto"}>');
+    expect(code(CONTROLS)).toContain("const enabled = fraction !== null && !p.idle && !p.locked;");
+    expect(screen).toContain('if (!isTikTokPlayer || controlsMode !== "ours" || !ready || !link || veiled) return;');
+    expect(screen).toContain("}, [isTikTokPlayer, controlsMode, ready, generation, link, veiled]);");
+  });
+
+  it("le premier Lecture après l'amorçage remet le son (unMute puis play) ; l'amorçage n'envoie jamais « play »", () => {
+    const play = between(screen, "function playVideo() {", "function pauseVideo()");
+    expect(play.indexOf('sendCommand(playerCommand("unMute"));')).toBeGreaterThan(0);
+    expect(play.indexOf('sendCommand(playerCommand("unMute"));')).toBeLessThan(play.indexOf('sendCommand(playerCommand("play"));'));
+    const prime = between(screen, "function primeEvent(", "function onHostMessage(");
+    expect(prime).not.toContain('"play"');
+    expect(prime).toContain("primeStep(current, event)");
+    expect(prime).toContain('track("player_prime", { result, link_platform: platform });');
+  });
+});
+
+describe("les vues posées sur le lecteur (décision 12, remplace l'ancienne règle « rien dessus »)", () => {
+  const branch = playerBranch();
+  const frameBox = between(branch, "<View style={{ width: frameWidth, height: frameHeight }}>", "<View style={styles.actions}");
+
+  it("permis : exactement le voile (amorçage), la couche tactile (réglage et nos commandes), l'image figée et le liseré (moment)", () => {
+    const afterPlayer = frameBox.slice(frameBox.indexOf("onCrash={onCrash}"));
+    expect(afterPlayer.match(/styles\.overlay/g)).toHaveLength(4);
+    expect(afterPlayer).toContain('{veiled ? (\n            <View pointerEvents="none" style={[styles.poster, styles.overlay]}>');
+    expect(afterPlayer).toContain('{tapLayer ? <Pressable onPress={toggleFromVideo} style={styles.overlay} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}');
+    expect(afterPlayer).toContain("{momentCard && moment.thumb ? <Image source={{ uri: moment.thumb }} style={[styles.overlay, styles.frozen]}");
+    expect(afterPlayer).toContain('{momentCard ? (\n            <View pointerEvents="none" style={[styles.overlay, styles.momentFrame]}>');
+    expect(branch).toContain('const tapLayer = VIDEO_TAP_TOGGLES && isTikTokPlayer && controlsMode === "ours" && !veiled && !autoplayRefused && moment === null;');
+    expect(branch).toContain("const momentCard = moment !== null && moment.card;");
+    expect(code(SCREEN)).toContain('overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },');
+  });
+
+  it("refusé : toute autre vue posée (overlay ailleurs, position absolue écrite dans le rendu), l'une des trois sans sa condition, un dégradé", () => {
+    expect(branch.match(/styles\.overlay/g)).toHaveLength(4);
+    expect(branch).not.toMatch(/position: "absolute"/);
+    expect(branch).not.toContain("LinearGradient");
+    // Chacune derrière sa condition : aucune ligne de vue posée qui ne commence par « {condition ? ».
+    for (const line of frameBox.split("\n").filter((l) => l.includes("styles.overlay"))) expect(line.trim().startsWith("{") || /\? \($/.test(frameBox.slice(0, frameBox.indexOf(line)).trimEnd().split("\n").pop() ?? "")).toBe(true);
+    // Le voile et l'image figée ne prennent pas le doigt.
+    expect(frameBox.match(/pointerEvents="none"/g)).toHaveLength(2);
+  });
+
+  it("la bulle du glissé, seule vue de la barre qui déborde sur la vidéo, ne prend jamais le doigt et n'apparaît que pendant le glissé", () => {
+    const controls = code(CONTROLS);
+    expect(controls).toContain("style={[styles.bubble, { opacity: bubbleOpacity, transform: [{ translateX: bubbleX }] }]}");
+    expect(controls).toMatch(/<Animated\.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style=\{\[styles\.bubble/);
+    expect(controls).toContain("bubbleOpacity.setValue(1);");
+    expect(between(controls, "function endDrag(", "const pan = useRef(")).toContain("Animated.timing(bubbleOpacity, { toValue: 0");
+  });
+});
+
+describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", () => {
+  it("permis : l'instant (timeAtTap), la vibration et le moment affiché AVANT la première attente ; instantané et serveur lancés ensemble", () => {
+    const fn = spotFn();
+    const firstAwait = fn.indexOf("await ");
+    expect(firstAwait).toBeGreaterThan(0);
+    for (const before of ["const at = tap && now - tap.tappedAt < TAP_FRESH_MS ? tap.at : instantNow(now);", "Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});", "setMoment({ at, startedAt: now", "AccessibilityInfo.announceForAccessibility(", "const snapshotTask = ", "const serverTask = "]) {
+      expect(fn.indexOf(before), before).toBeGreaterThan(0);
+      expect(fn.indexOf(before), before).toBeLessThan(firstAwait);
+    }
+    expect(fn.slice(firstAwait)).toMatch(/^await Promise\.allSettled\(\[snapshotTask, serverTask\]\);/);
+    expect(screen).toContain("return timeAtTap({ lastTime: lastTime.current, lastTimeAt: lastTimeAt.current, now, state: playerState.current, duration: progress?.duration ?? null });");
+    // L'instant est noté quand le doigt se pose.
+    expect(playerBranch()).toContain("onPressIn={spotPressIn}");
+  });
+
+  it("refusé : le temps relu après une attente ; une attente de la pause avant l'instantané", () => {
+    const fn = spotFn();
+    expect(fn.slice(fn.indexOf("await "))).not.toContain("lastTime.current");
+    expect(fn).not.toContain("waitForPause");
+    // La pause part sans être attendue.
+    expect(fn).toContain('if (isTikTokPlayer && readyRef.current && wasPlaying) sendCommand(playerCommand("pause"));');
+  });
+
+  it("« Continuer avec l'image de l'écran » — permis : la raison « use_screen » mène à beginFromPhoto avec l'instantané ; refusé : « Annuler » ou écran quitté", () => {
+    const fn = spotFn();
+    expect(fn).toContain('const usingScreen = controller.signal.aborted && stopReason.current === "use_screen" && shot !== null;');
+    const guard = fn.indexOf("if (!alive.current || (controller.signal.aborted && !usingScreen)) return;");
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(fn.indexOf("beginFromPhoto("));
+    // Avec l'écran : la demande au serveur est ignorée, l'instantané contrôlé part.
+    expect(fn).toContain('const server: ServerFrame | null = !usingScreen && serverResult.status === "fulfilled" ? serverResult.value : null;');
+    const useScreen = between(screen, "function continueWithScreen()", "/** Retours du build 3 : le premier appui");
+    expect(useScreen).toContain("if (!moment?.thumb) return;");
+    expect(useScreen.indexOf('stopReason.current = "use_screen";')).toBeLessThan(useScreen.indexOf("spotAbort.current?.abort();"));
+    const cancel = between(screen, "function cancelMoment()", "function continueWithScreen()");
+    expect(cancel.indexOf('stopReason.current = "cancel";')).toBeLessThan(cancel.indexOf("spotAbort.current?.abort();"));
+    // Annuler : pause puis saut à l'instant pris AVANT de retirer l'image figée.
+    expect(cancel.indexOf("restoreAt(moment.at);")).toBeLessThan(cancel.indexOf("setMoment(null);"));
+    // Écran quitté : l'abandon sans raison « use_screen ».
+    const unmount = between(screen, "alive.current = false;", "function clearPrimeTimers()");
+    expect(unmount).toContain("spotAbort.current?.abort();");
+    expect(unmount).not.toContain("use_screen");
+    // L'instantané qui n'a pas servi est toujours effacé.
+    expect(fn).toContain("if (shot) discardLocalFile(shot.uri);");
+  });
+
+  it("le lien de sortie n'apparaît qu'après 10 s ET avec un instantané contrôlé", () => {
+    expect(playerBranch()).toContain("onUseScreen={moment.slow && moment.thumb ? continueWithScreen : null}");
+    expect(screen).toContain("PLAYER_TIMINGS.momentSlowMs");
+  });
+
+  it("image floue — permis : on reste sur le lecteur, avis « Image floue » et capture dessous ; refusé : l'écran de secours pour le flou", () => {
+    const fn = spotFn();
+    const blurry = between(fn, 'if (choice.reason === "snapshot_blurry") {', "return fallback(");
+    expect(blurry).toContain("restoreAt(at);");
+    expect(blurry).toContain("setMoment(null);");
+    expect(blurry).toContain('setNotice("blurry");');
+    expect(blurry).toContain('track("player_moment", { action: "blurry", link_platform: platform });');
+    expect(fn).not.toContain('fallback("snapshot_blurry")');
+    expect(fn).not.toContain("fallback(choice.reason)");
+    expect(fn).toContain('return fallback("snapshot_failed");');
+    const branch = playerBranch();
+    expect(branch.indexOf("{noticeLine ? <Text style={styles.notice}>{noticeLine}</Text> : null}")).toBeLessThan(branch.indexOf('{shownNotice === "blurry" ? captureLink : null}'));
+  });
+
+  it("l'instant noté avec le spot : celui de l'image du serveur s'il est proche, sinon celui du doigt", () => {
+    expect(spotFn()).toContain('momentSeconds: choice.source === "server" ? momentFromServer(at, choice.timeSeconds) : momentSeconds(at),');
+  });
+
+  it("carte du moment — permis : seulement avec nos commandes, à leur place ; refusé : pour la carte Instagram figée ou le repli « commandes de TikTok »", () => {
+    expect(spotFn()).toContain('card: isTikTokPlayer && controlsMode === "ours"');
+    const branch = playerBranch();
+    const zone = between(branch, '{isTikTokPlayer && controlsMode === "ours" ? (', "{isEmbed ? <Text");
+    expect(zone).toContain("momentCard ? (");
+    expect(zone).toContain("<MomentCard");
+    expect(zone).toContain("<PlayerControls");
+    expect(branch.match(/<MomentCard/g)).toHaveLength(1);
+    // Même hauteur que la barre et sa rangée : la vidéo ne change pas de taille au toucher.
+    expect(code(CONTROLS)).toMatch(/momentCard: \{\s+height: CONTROLS_HEIGHT,/);
+    expect(code(CONTROLS)).toContain('root: { alignSelf: "stretch", height: CONTROLS_HEIGHT, zIndex: 1 },');
+  });
+
+  it("pendant un moment, la ligne d'avis reste celle du toucher (rien n'apparaît ni ne disparaît) ; le bouton garde une ligne", () => {
+    const branch = playerBranch();
+    expect(branch).toContain("const shownNotice = moment ? moment.notice : notice;");
+    expect(branch).toContain("{moment ? t.player.moment.button : t.player.spot}");
+    expect(branch).toMatch(/numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.8\}>\s*\{moment \? t\.player\.moment\.button : t\.player\.spot\}/);
+  });
+
+  it("retour d'« Entourez la pièce » — permis : le moment remis à null au retour ; refusé : l'image figée encore posée", () => {
+    const focus = between(screen, "useFocusEffect(", "const momentStartedAt");
+    expect(focus).toContain("setMoment(null);");
+    expect(focus).toContain("return () => pausePlayer();");
+    // L'image figée et le liseré n'existent qu'avec un moment.
+    expect(playerBranch()).toContain("{momentCard && moment.thumb ? <Image");
+  });
+});
+
+describe("Instagram dans ce lot : sa carte, figée", () => {
+  it("refusé : le cadre d'Instagram qui défile ; permis : la marche à suivre et la capture sous la carte", () => {
+    const branch = playerBranch();
+    expect(branch).toContain("scrollable={false}");
+    expect(branch).not.toContain("embedBox.scroll");
+    expect(branch).not.toMatch(/scrollable=\{isEmbed/);
+    expect(branch).toContain("{isEmbed ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}");
+    expect(branch.indexOf("{isEmbed ? <Text style={styles.help}>")).toBeLessThan(branch.indexOf("{isEmbed ? captureLink : null}"));
+  });
+});
+
+describe("la grande barre (components/player-controls.tsx)", () => {
+  const controls = code(CONTROLS);
+
+  it("PanResponder et Animated seulement ; jamais gesture-handler ni Reanimated", () => {
+    expect(controls).toContain("PanResponder.create(");
+    expect(controls).not.toMatch(/react-native-gesture-handler|react-native-reanimated/);
+  });
+
+  it("fluidité : pendant le geste, aucun état de la barre ni de l'écran n'est changé (valeurs Animated, temps à part, fin du geste seulement)", () => {
+    const move = between(controls, "onPanResponderMove:", "onPanResponderRelease:");
+    // Aucun appel d'état React (setXxx) ; seules les valeurs Animated (.setValue) bougent.
+    expect(move).not.toMatch(/(^|[^.\w])set[A-Z]\w*\(/m);
+    expect(move).toContain("show(target);");
+    expect(move).toContain("seekTo(target, false);");
+    const show = between(controls, "function show(seconds: number) {", "useEffect(");
+    expect(show).toContain("position.setValue(");
+    expect(show).not.toMatch(/(^|[^.\w])set[A-Z]\w*\(/m);
+    // L'écran : la position par les refs pendant le geste, l'état à la fin (settle).
+    const seek = between(screen, "function seekVideo(seconds: number) {", "function settle(");
+    expect(seek).not.toContain("setProgress");
+    expect(between(screen, "function settle(seconds: number) {", "function onScrubbed(")).toContain("setProgress(");
+    expect(playerBranch()).toContain("onSettled={settle}");
+  });
+
+  it("toucher le rond l'attrape sans saut (22 pt) ; ailleurs, la vidéo saute là ; glissé relatif (dragSeconds)", () => {
+    expect(controls).toContain("const KNOB_GRAB_SLOP = 22;");
+    expect(controls).toContain("dragStart.current = grabbed ? shown.current : seekSeconds((x - KNOB / 2) / width, duration);");
+    expect(controls).toContain("const target = dragSeconds(dragStart.current, gesture.dx, width, duration);");
+    expect(controls).toContain("const KNOB = 24;");
+    expect(controls).toContain("const KNOB_DRAGGING = 32;");
+  });
+
+  it("les pas : un dixième, répétés après 400 ms toutes les 100 ms, demande au plus toutes les 150 ms (la dernière toujours)", () => {
+    expect(controls).toContain("const STEP_THROTTLE_MS = 150;");
+    expect(controls).toContain("const STEP_REPEAT_DELAY_MS = 400;");
+    expect(controls).toContain("const STEP_REPEAT_MS = 100;");
+    expect(controls).toContain("seekTo(next, false, STEP_THROTTLE_MS);");
+    expect(between(controls, "function onStepPressOut()", "function onStepPress(")).toContain("sendPending();");
+    expect(controls).toContain("accessibilityLabel={t.player.scrub.back}");
+    expect(controls).toContain("accessibilityLabel={t.player.scrub.forward}");
+    expect(playerBranch()).toContain("step={PLAYER_STEP_SECONDS}");
+    // Pas de « réglage fin » caché (glissé ralenti selon la hauteur du doigt).
+    expect(controls).not.toMatch(/gesture\.dy|moveY/);
+  });
+
+  it("la consigne : seulement tant que la barre n'a pas servi depuis le lancement (variable du module, aucun stockage) et barre active", () => {
+    expect(controls).toContain("let usedSinceLaunch = false;");
+    expect(controls).toContain("const showHint = Boolean(p.hint) && !hintGone && enabled;");
+    expect(controls).not.toMatch(/AsyncStorage|SecureStore|localStorage/);
+    expect(playerBranch()).toContain("hint={t.player.scrub.hint}");
+  });
+
+  it("aucune couleur en dur : jetons seulement", () => {
+    expect(controls).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  });
+});
+
+describe("« Entourez la pièce » : l'instant pris suit le libellé", () => {
+  const label = code("src/components/video-context-label.tsx");
+
+  it("permis : momentSeconds 7 → « · 0:07 » ; refusé : sans instant, le libellé d'avant", () => {
+    expect(label).toContain("const label = video.momentSeconds !== null && video.momentSeconds !== undefined ? `${base} · ${formatPlayerTime(video.momentSeconds)}` : base;");
+    expect(formatPlayerTime(7)).toBe("0:07");
+    expect(formatPlayerTime(7.9)).toBe("0:07");
+  });
+});
+
+describe("statistiques du lot 4b (ajouts seulement ; jamais le temps, l'adresse ni « platform »)", () => {
+  it("player_prime : result et link_platform seulement", () => {
+    expect(Object.keys(ANALYTICS_EVENTS.player_prime).sort()).toEqual(["link_platform", "result"]);
+    expect(sanitizeProps("player_prime", { result: "ready", link_platform: "tiktok", currentTime: 0.2 })).toEqual({ result: "ready", link_platform: "tiktok" });
+    expect(sanitizeProps("player_prime", { result: "0:07" })).toEqual({});
+  });
+
+  it("player_moment : action (cancel, use_screen, blurry) et link_platform ; autre valeur jetée", () => {
+    expect(Object.keys(ANALYTICS_EVENTS.player_moment).sort()).toEqual(["action", "link_platform"]);
+    for (const action of ["cancel", "use_screen", "blurry"]) expect(sanitizeProps("player_moment", { action, link_platform: "tiktok" })).toEqual({ action, link_platform: "tiktok" });
+    expect(sanitizeProps("player_moment", { action: "7.4", atSeconds: 7.4 })).toEqual({});
+  });
+
+  it("player_spot gagne adjusted ; image_source inchangé ; le temps jamais", () => {
+    expect(sanitizeProps("player_spot", { image_source: "server", adjusted: "both", link_platform: "tiktok" })).toEqual({ image_source: "server", adjusted: "both", link_platform: "tiktok" });
+    expect(sanitizeProps("player_spot", { adjusted: "7.4", momentSeconds: 7 })).toEqual({});
+    expect(read("STATISTIQUES.md")).toContain("`player_prime`");
+    expect(read("STATISTIQUES.md")).toContain("`player_moment`");
+    expect(read("STATISTIQUES.md")).toContain("`adjusted`");
+  });
+});
+
+describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
+  it("les textes exacts de la fiche", () => {
+    expect(fr.player.preparingVideo).toBe("Préparation de la vidéo…");
+    expect(en.player.preparingVideo).toBe("Preparing the video…");
+    expect(fr.player.scrub.hint).toBe("Glissez jusqu'au bon moment");
+    expect(en.player.scrub.hint).toBe("Slide to the right moment");
+    expect(fr.player.scrub.value("0:07,4", "0:30")).toBe("0:07,4 sur 0:30");
+    expect(en.player.scrub.value("0:07.4", "0:30")).toBe("0:07.4 of 0:30");
+    expect(fr.player.moment.title("0:07,4")).toBe("Moment 0:07,4");
+    expect(fr.player.moment.announce("0:07")).toBe("Moment 0:07 choisi.");
+    expect(en.player.moment.announce("0:07")).toBe("Moment 0:07 chosen.");
+    expect(fr.player.moment.blurry).toBe("Image floue à ce moment. Essayez un peu avant ou après.");
+    expect(en.player.moment.useScreen).toBe("Continue with the on-screen image");
+    expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");
+    expect(Object.keys(fr.player.moment).sort()).toEqual(Object.keys(en.player.moment).sort());
+    expect(Object.keys(fr.player.scrub).sort()).toEqual(Object.keys(en.player.scrub).sort());
+  });
+});

@@ -65,10 +65,15 @@ describe("les appels de l'écran « vidéo partagée » et le mode d'emploi", ()
     const calls = screen.match(/track\("player_[a-z_]+", \{[^}]*\}\)/g) ?? [];
     // Retours du build 2 : + player_to_ai (« Trouver la pièce automatiquement » sous le lecteur).
     // Retours du build 3 : + player_consent au premier appui sur Lecture (firstPlay), + player_frame_failed.
-    expect(calls).toHaveLength(9);
+    // Lot 4b : + player_prime (amorçage), + player_moment (« Annuler », « Continuer avec l'image de l'écran », image floue).
+    expect(calls).toHaveLength(13);
     for (const call of calls) expect(call).toMatch(/link_platform: platform \}\)$/);
-    // Les événements d'avant gardent leur « platform » ; le nouveau player_frame_failed n'en a pas (règle du catalogue).
-    for (const call of calls.filter((c) => !c.startsWith('track("player_frame_failed"'))) expect(call).toMatch(/^track\("player_[a-z_]+", \{ platform, .*link_platform: platform \}\)$/);
+    // Les événements d'avant gardent leur « platform » ; les nouveaux (player_frame_failed, player_prime, player_moment) n'en ont pas (règle du catalogue).
+    const NEW_EVENTS = ['track("player_frame_failed"', 'track("player_prime"', 'track("player_moment"'];
+    const isNew = (c: string) => NEW_EVENTS.some((start) => c.startsWith(start));
+    for (const call of calls.filter((c) => !isNew(c))) expect(call).toMatch(/^track\("player_[a-z_]+", \{ platform, .*link_platform: platform \}\)$/);
+    for (const call of calls.filter(isNew)) expect(call).not.toMatch(/\{ platform[,\s]/);
+    expect(calls.filter((c) => c.startsWith('track("player_moment"'))).toHaveLength(3);
     expect(calls.filter((c) => c.startsWith('track("player_frame_failed"'))).toEqual(['track("player_frame_failed", { reason: frameFailureReason(serverResult.reason), link_platform: platform })']);
   });
 
