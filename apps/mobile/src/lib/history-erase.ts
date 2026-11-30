@@ -135,12 +135,12 @@ export type HistoryEraseScope = "one" | "all";
 
 /** Le message montré après un effacement (toast, lu par VoiceOver). */
 export function eraseMessage(scope: HistoryEraseScope, result: EraseResult): string {
-  if (result === "done") return scope === "one" ? t.historyErase.doneOne : t.historyErase.doneAll;
-  return result === "running" ? t.historyErase.running : t.historyErase.failed;
+  if (result === "done") return scope === "one" ? t.retrouverPieces.eraseDoneOne : t.retrouverPieces.eraseDoneAll;
+  return result === "running" ? t.retrouverPieces.eraseRunning : t.retrouverPieces.eraseFailed;
 }
 
 /** Les deux phrases de la feuille (plus une, pendant une recherche dans l'historique, pour « tout »). */
 export function eraseSheetText(scope: HistoryEraseScope, searching: boolean): { title: string; body: string } {
-  if (scope === "one") return { title: t.historyErase.oneTitle, body: t.historyErase.oneBody };
-  return { title: t.historyErase.allTitle, body: searching ? `${t.historyErase.allBody} ${t.historyErase.allWhileSearching}` : t.historyErase.allBody };
+  if (scope === "one") return { title: t.retrouverPieces.eraseOneTitle, body: t.retrouverPieces.eraseOneBody };
+  return { title: t.retrouverPieces.eraseAllTitle, body: searching ? `${t.retrouverPieces.eraseAllBody} ${t.retrouverPieces.eraseAllWhileSearching}` : t.retrouverPieces.eraseAllBody };
 }

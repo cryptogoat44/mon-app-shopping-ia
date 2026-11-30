@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { color, font, getActiveScheme, radius, size, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
@@ -8,6 +8,7 @@ import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { placeholderFor } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
+import { HistoryEraseContext } from "@/components/history-erase-sheet";
 
 /** Une recherche récente : sa meilleure proposition et son jour. */
 export interface RecentSearch {
@@ -24,12 +25,14 @@ export interface RecentSearch {
  * étiquette VoiceOver par case : la tuile n'en porte pas. Image en deux temps
  * (la vignette de la recherche, puis l'originale du marchand si elle est plus
  * nette), comme les grilles des Envies et du Vault. */
-// Lot « effacer l'historique » : `onErase` (seulement quand le serveur propose
-// l'effacement) ouvre la feuille de confirmation par un appui long, et la même
-// action est offerte à VoiceOver (« Supprimer de l'historique », menu Actions).
-// L'appui long seul n'efface rien.
-export function RecentSearchTile({ entry, column, onOpen, onErase }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void; onErase?: () => void }) {
+// Lot « effacer l'historique » : sur l'accueil, et seulement quand le serveur
+// propose l'effacement (HistoryEraseContext), l'appui long ouvre la feuille de
+// confirmation, et la même action est offerte à VoiceOver (« Supprimer de
+// l'historique », menu Actions). L'appui long seul n'efface rien.
+export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void }) {
   const { piece } = entry;
+  const askOne = useContext(HistoryEraseContext).askOne;
+  const onErase = askOne ? () => askOne(entry.searchId) : undefined;
   // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
@@ -40,7 +43,7 @@ export function RecentSearchTile({ entry, column, onOpen, onErase }: { entry: Re
       accessibilityRole="button"
       accessibilityLabel={`${piece.name}, ${spoken}`}
       onLongPress={onErase}
-      accessibilityActions={onErase ? [{ name: "erase", label: t.historyErase.tileAction }] : undefined}
+      accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}
       onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}
     >
       {piece.imageUrl ? (

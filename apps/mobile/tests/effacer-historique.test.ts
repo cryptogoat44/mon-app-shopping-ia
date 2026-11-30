@@ -81,17 +81,19 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
 
   it("l'accueil, la case et Réglages : sans le feu vert, ni lien « Effacer », ni appui long, ni ligne ; avec, les trois", () => {
     const sheet = source("components/history-erase-sheet.tsx");
-    expect(sheet).toContain("askOne: available ? (searchId: string) => setTarget({ scope: \"one\", searchId }) : undefined,");
-    expect(sheet).toContain("askAll: available ? () => setTarget({ scope: \"all\" }) : undefined,");
+    expect(sheet).toContain("const context = useMemo<HistoryEraseActions>(() => (available ? { askOne, askAll } : {}), [available, askOne, askAll]);");
+    expect(sheet).toContain("export const HistoryEraseContext = createContext<HistoryEraseActions>({});");
     expect(sheet).toMatch(/export function EraseThisSearchLink[\s\S]*?if \(!available\) return null;/);
     const home = source("app/(app)/(tabs)/index.tsx");
-    expect(home).toContain("<HistoryHeader history={history} onEraseAll={historyErase.askAll} />");
+    expect(home).toContain("const onEraseAll = useContext(HistoryEraseContext).askAll;");
     expect(home).toContain("{onEraseAll && history.loaded && !history.empty ? (");
-    expect(home).toContain("onErase={historyErase.askOne ? () => historyErase.askOne?.(row.left.searchId) : undefined}");
-    expect(home).toContain("onErase={historyErase.askOne ? () => historyErase.askOne?.(row.right!.searchId) : undefined}");
+    expect(home).toMatch(/<HistoryEraseContext\.Provider value=\{historyErase\.context\}>\n\s+<FlatList[\s\S]*<\/FlatList>|<HistoryEraseContext\.Provider value=\{historyErase\.context\}>[\s\S]*?\/>\n\s+<\/HistoryEraseContext\.Provider>/);
     const tile = source("components/recent-searches.tsx");
+    // Hors de l'accueil (contexte vide), ou sans le feu vert : aucun appui long.
+    expect(tile).toContain("const askOne = useContext(HistoryEraseContext).askOne;");
+    expect(tile).toContain("const onErase = askOne ? () => askOne(entry.searchId) : undefined;");
     expect(tile).toContain("onLongPress={onErase}");
-    expect(tile).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.historyErase.tileAction }] : undefined}');
+    expect(tile).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}');
     expect(tile).toContain('onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}');
     const setting = source("components/history-erase-setting.tsx");
     expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<View style=\{settingsGroup\.divider\} \/>/);
@@ -117,10 +119,10 @@ describe("confirmation obligatoire", () => {
     expect(one.title).toBe("Supprimer cette recherche ?");
     expect(one.body).toContain("c'est définitif");
     for (const kept of ["Envies", "Vault", "alertes de prix", "publications", "envoyé à un ami"]) expect(one.body).toContain(kept);
-    expect(eraseSheetText("all", false).body).not.toContain(fr.historyErase.allWhileSearching);
-    expect(eraseSheetText("all", true).body).toContain(fr.historyErase.allWhileSearching);
-    expect(fr.historyErase.confirm).toBe("Effacer");
-    expect(fr.historyErase.cancel).toBe("Annuler");
+    expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.eraseAllWhileSearching);
+    expect(eraseSheetText("all", true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
+    expect(fr.retrouverPieces.eraseConfirm).toBe("Effacer");
+    expect(fr.retrouverPieces.eraseCancel).toBe("Annuler");
   });
 });
 
@@ -155,7 +157,7 @@ describe("la case disparaît tout de suite, et revient si le serveur échoue", (
     answer(409, { error: "search_running", message: "x" });
     expect(await deleteSearch("b")).toBe("running");
     expect(erasedLocally("b")).toBe(false);
-    expect(eraseMessage("one", "running")).toBe(fr.historyErase.running);
+    expect(eraseMessage("one", "running")).toBe(fr.retrouverPieces.eraseRunning);
   });
 
   it("le crochet de l'historique : la case cachée revient en cas d'échec, et rien n'est retiré de la liste avant la réponse", () => {
@@ -190,13 +192,13 @@ describe("tout effacer", () => {
 
 describe("textes FR et EN", () => {
   it("mêmes clés, aucun texte vide, « vous » en français ; aucun mot interdit", () => {
-    expect(Object.keys(en.historyErase).sort()).toEqual(Object.keys(fr.historyErase).sort());
-    for (const value of [...Object.values(fr.historyErase), ...Object.values(en.historyErase)]) {
+    expect(Object.keys(en.retrouverPieces).filter((k) => k.startsWith("erase")).sort()).toEqual(Object.keys(fr.retrouverPieces).filter((k) => k.startsWith("erase")).sort());
+    for (const value of [...Object.entries(fr.retrouverPieces).filter(([k]) => k.startsWith("erase")).map(([, v]) => v), ...Object.entries(en.retrouverPieces).filter(([k]) => k.startsWith("erase")).map(([, v]) => v)]) {
       expect(typeof value === "string" && value.trim().length > 0).toBe(true);
       expect(String(value)).not.toMatch(/authentique|promotion|prix de référence/i);
     }
-    expect(fr.historyErase.oneBody).toContain("vous");
-    expect(fr.historyErase.oneBody).not.toMatch(/\btu\b|\bton\b|\btes\b/);
+    expect(fr.retrouverPieces.eraseOneBody).toContain("vous");
+    expect(fr.retrouverPieces.eraseOneBody).not.toMatch(/\btu\b|\bton\b|\btes\b/);
     setActiveLocale("en");
     expect(eraseSheetText("one", false).title).toBe("Remove this search?");
     expect(eraseMessage("all", "done")).toBe("History erased.");

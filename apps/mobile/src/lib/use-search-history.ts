@@ -210,11 +210,10 @@ export function useSearchHistory() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setText("");
     setQuery(null);
+    // La fin vue est oubliée par la relecture ci-dessous (liste vide : nouveau départ).
     setEntries([]);
-    setEnded(false);
-    setEndConfirmed(false);
     setEmpty(true);
-    stateRef.current = { ...stateRef.current, query: null, entries: [], ended: false };
+    stateRef.current = { ...stateRef.current, query: null, entries: [] };
     setClearing(false);
     void load(null);
     return result;

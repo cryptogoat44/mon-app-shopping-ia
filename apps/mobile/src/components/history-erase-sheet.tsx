@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useCallback, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { color, font, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -33,10 +33,10 @@ export function HistoryEraseSheet({ scope, searching = false, onConfirm, onClose
           <Text style={styles.body}>{text.body}</Text>
         </ScrollView>
         <Pressable style={styles.confirm} onPress={onConfirm} accessibilityRole="button" testID="effacer-confirmer">
-          <Text style={styles.confirmLabel}>{t.historyErase.confirm}</Text>
+          <Text style={styles.confirmLabel}>{t.retrouverPieces.eraseConfirm}</Text>
         </Pressable>
         <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button" testID="effacer-annuler">
-          <Text style={styles.cancelLabel}>{t.historyErase.cancel}</Text>
+          <Text style={styles.cancelLabel}>{t.retrouverPieces.eraseCancel}</Text>
         </Pressable>
       </View>
     </Modal>
@@ -44,6 +44,15 @@ export function HistoryEraseSheet({ scope, searching = false, onConfirm, onClose
 }
 
 type HistoryEraseTarget = { scope: "one"; searchId: string } | { scope: "all" };
+
+/** Ce que l'accueil offre à sa liste : demander l'effacement d'une case
+ * (appui long, action VoiceOver) ou de tout (lien « Effacer »). Vide hors de
+ * l'accueil, ou sans le feu vert du serveur : aucun geste d'effacement. */
+export interface HistoryEraseActions {
+  askOne?: (searchId: string) => void;
+  askAll?: () => void;
+}
+export const HistoryEraseContext = createContext<HistoryEraseActions>({});
 
 /** L'accueil : demander (appui long, lien « Effacer »), confirmer, puis le
  * message. Sans le feu vert du serveur (0059), `askOne` et `askAll` sont
@@ -59,14 +68,15 @@ export function useHistoryErase(history: { query: string | null; remove: (search
     showToast(eraseMessage(current.scope, result), result === "done" ? undefined : { durationMs: 4000 });
   }
 
+  // Stables : la liste et ses cases ne sont redessinées que si la disponibilité change.
+  const askOne = useCallback((searchId: string) => setTarget({ scope: "one", searchId }), []);
+  const askAll = useCallback(() => setTarget({ scope: "all" }), []);
+  const context = useMemo<HistoryEraseActions>(() => (available ? { askOne, askAll } : {}), [available, askOne, askAll]);
+
   const sheet = target ? (
     <HistoryEraseSheet scope={target.scope} searching={target.scope === "all" && history.query !== null} onConfirm={() => void confirm(target)} onClose={() => setTarget(null)} />
   ) : null;
-  return {
-    askOne: available ? (searchId: string) => setTarget({ scope: "one", searchId }) : undefined,
-    askAll: available ? () => setTarget({ scope: "all" }) : undefined,
-    sheet,
-  };
+  return { context, sheet };
 }
 
 /** « Supprimer cette recherche » sur l'écran du résultat (seul moyen trouvable
@@ -89,7 +99,7 @@ export function EraseThisSearchLink({ searchId, onErased }: { searchId: string; 
   return (
     <>
       <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.linkRow} testID="supprimer-cette-recherche">
-        <Text style={styles.link}>{t.historyErase.resultEntry}</Text>
+        <Text style={styles.link}>{t.retrouverPieces.eraseResultEntry}</Text>
       </Pressable>
       {asking ? <HistoryEraseSheet scope="one" onConfirm={() => void confirm()} onClose={() => setAsking(false)} /> : null}
     </>

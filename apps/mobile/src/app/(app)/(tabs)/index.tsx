@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -11,7 +11,7 @@ import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
-import { useHistoryErase } from "@/components/history-erase-sheet";
+import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
@@ -298,7 +298,9 @@ function useSpotterEntries(reveal: () => void) {
  * première lecture, dit avec « Réessayer ». Retours du build 4 (point 3) : le
  * champ de recherche et la phrase du quota sont désormais les deux premières
  * lignes de la liste (le champ y reste accroché en haut en descendant). */
-function HistoryHeader({ history, onEraseAll }: { history: ReturnType<typeof useSearchHistory>; onEraseAll?: () => void }) {
+function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistory> }) {
+  // Lot « effacer l'historique » : lien « Effacer », seulement quand le serveur le propose (contexte posé autour de la liste).
+  const onEraseAll = useContext(HistoryEraseContext).askAll;
   const failedFirst = history.status === "failed" && !history.loaded;
   if (!failedFirst && (!history.loaded || history.empty)) return null;
   return (
@@ -308,8 +310,8 @@ function HistoryHeader({ history, onEraseAll }: { history: ReturnType<typeof use
       </Text>
       {/* Lot « effacer l'historique » : à droite du titre, seulement quand le serveur le propose et qu'il y a un historique. */}
       {onEraseAll && history.loaded && !history.empty ? (
-        <Pressable onPress={onEraseAll} style={styles.eraseAll} accessibilityRole="button" accessibilityLabel={t.historyErase.eraseAllLinkLabel} testID="effacer-historique">
-          <Text style={styles.eraseAllLabel}>{t.historyErase.eraseAllLink}</Text>
+        <Pressable onPress={onEraseAll} style={styles.eraseAll} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.eraseAllLinkLabel} testID="effacer-historique">
+          <Text style={styles.eraseAllLabel}>{t.retrouverPieces.eraseAllLink}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -488,12 +490,14 @@ export default function SpotterScreen() {
       {latestVideo.state.kind === "ask" ? <LatestVideoQuestion onAnswer={latestVideo.choose} saving={latestVideo.saving} failed={latestVideo.failed} /> : null}
       {latestVideo.note ? <LatestVideoNote message={latestVideo.note} /> : null}
       {recentLoaded && history.empty && guide.state !== "shown" ? <HowItWorksCard /> : null}
-      <HistoryHeader history={history} onEraseAll={historyErase.askAll} />
+      <HistoryHeader history={history} />
     </View>
   );
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      {/* Lot « effacer l'historique » : appui long des cases et lien « Effacer » (rien sans le feu vert du serveur). */}
+      <HistoryEraseContext.Provider value={historyErase.context}>
       <FlatList
         ref={list}
         style={holdingField ? WEB_NO_SCROLL_ANCHOR : null}
@@ -522,12 +526,8 @@ export default function SpotterScreen() {
             <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
           ) : (
             <View style={styles.pairRow}>
-              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} onErase={historyErase.askOne ? () => historyErase.askOne?.(row.left.searchId) : undefined} />
-              {row.right ? (
-                <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} onErase={historyErase.askOne ? () => historyErase.askOne?.(row.right!.searchId) : undefined} />
-              ) : (
-                <View style={styles.pairEmpty} />
-              )}
+              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} />
+              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} /> : <View style={styles.pairEmpty} />}
             </View>
           )
         }
@@ -543,6 +543,7 @@ export default function SpotterScreen() {
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
       />
+      </HistoryEraseContext.Provider>
       {historyErase.sheet}
     </SafeAreaView>
   );

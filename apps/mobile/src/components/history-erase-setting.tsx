@@ -30,7 +30,7 @@ export function HistoryEraseSetting() {
     <>
       <View style={settingsGroup.divider} />
       <Pressable accessibilityRole="button" onPress={() => setAsking(true)} disabled={busy} accessibilityState={{ disabled: busy, busy }} style={settingsGroup.linkRow} testID="reglages-effacer-historique">
-        <Text style={settingsGroup.link}>{t.historyErase.settingsEntry}</Text>
+        <Text style={settingsGroup.link}>{t.retrouverPieces.eraseSettingsEntry}</Text>
       </Pressable>
       {asking ? <HistoryEraseSheet scope="all" onConfirm={() => void confirm()} onClose={() => setAsking(false)} /> : null}
     </>
