@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NAMED_PIECE_CONSENT_VERSION, type ConsentStatus, type ProductMatch, type ProductSearch } from "@monapp/shared-types";
-import { namedPieceAiAsked, namedPieceChoice, namedPieceConsentShown, type NamedPieceState } from "../src/lib/named-piece-ai";
+import { namedPieceAiAsked, namedPieceChoice, namedPieceConsentShown, namedPieceSettingShown, type NamedPieceState } from "../src/lib/named-piece-ai";
 import { pieceAiAllowed } from "../src/lib/spot-draft";
 import { toSpotResult, withTextSearch } from "../src/lib/spot-result";
 import { withShops } from "../src/lib/spot-shops";
@@ -20,21 +20,51 @@ import { APP_NAME_DISPLAY } from "../src/constants/brand";
 
 const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
-function status(version: string | null, granted: boolean): ConsentStatus {
-  return { type: "analyse_video_ia", grantedAt: granted ? "2026-12-01T10:00:00Z" : null, decidedAt: "2026-12-01T10:00:00Z", version, isCurrent: false };
+/** Le statut « analyse_video_ia » de GET /api/consents : le choix des vidéos, et celui de la précision à part (namedPiece). */
+function status(version: string | null, granted: boolean, namedPiece?: { granted: boolean; version?: string }): ConsentStatus {
+  const at = "2026-12-01T10:00:00Z";
+  return {
+    type: "analyse_video_ia",
+    grantedAt: granted ? at : null,
+    decidedAt: version === null ? null : at,
+    version,
+    isCurrent: granted,
+    ...(namedPiece ? { namedPiece: { grantedAt: namedPiece.granted ? at : null, decidedAt: at, version: namedPiece.version ?? NAMED_PIECE_CONSENT_VERSION } } : {}),
+  };
 }
 
-describe("l'accord du membre : seulement sur le nouveau texte, un refus jamais redemandé", () => {
-  it("à demander : jamais demandé, ou accord donné pour l'analyse des vidéos (ancien ou en vigueur)", () => {
+describe("l'accord du membre : seulement sur le nouveau texte, séparé de celui des vidéos, un refus jamais redemandé", () => {
+  it("à demander : jamais demandé, accord ou refus donnés pour l'analyse des vidéos seulement, serveur plus ancien (sans namedPiece)", () => {
     expect(namedPieceChoice([])).toBe("ask");
     expect(namedPieceChoice([status("analyse-video-ia-2026-11-15", true)])).toBe("ask");
     expect(namedPieceChoice([status("analyse-video-ia-2026-10-06", true)])).toBe("ask");
+    expect(namedPieceChoice([status("analyse-video-ia-2026-11-15", false)])).toBe("ask");
+    expect(namedPieceChoice([status(null, false, { granted: true, version: "autre-texte" })])).toBe("ask");
   });
 
-  it("refusé (ici ou pour les vidéos) : « declined », la recherche part sans IA, sans redemander ; permis : le nouveau texte", () => {
-    expect(namedPieceChoice([status(NAMED_PIECE_CONSENT_VERSION, false)])).toBe("declined");
-    expect(namedPieceChoice([status("analyse-video-ia-2026-11-15", false)])).toBe("declined");
-    expect(namedPieceChoice([status(NAMED_PIECE_CONSENT_VERSION, true)])).toBe("granted");
+  it("refusé ici : « declined », la recherche part sans IA, sans redemander ; permis : le nouveau texte, quel que soit le choix des vidéos", () => {
+    expect(namedPieceChoice([status("analyse-video-ia-2026-11-15", true, { granted: false })])).toBe("declined");
+    expect(namedPieceChoice([status(null, false, { granted: true })])).toBe("granted");
+    expect(namedPieceChoice([status("analyse-video-ia-2026-11-15", false, { granted: true })])).toBe("granted");
+  });
+});
+
+describe("Réglages → Vos données : l'accord de la précision, retirable", () => {
+  it("la ligne : refusée sans fonction annoncée ni accord (écran inchangé) ; permise fonction annoncée, ou accord donné (pour le retirer)", () => {
+    expect(namedPieceSettingShown(false, null)).toBe(false);
+    expect(namedPieceSettingShown(false, "ask")).toBe(false);
+    expect(namedPieceSettingShown(false, "declined")).toBe(false);
+    expect(namedPieceSettingShown(true, "ask")).toBe(true);
+    expect(namedPieceSettingShown(false, "granted")).toBe(true);
+  });
+
+  it("l'interrupteur enregistre l'accord de la précision (jamais celui des vidéos), puis relit les choix", () => {
+    const setting = code("src/components/named-piece-setting.tsx");
+    expect(setting).toContain("await recordNamedPieceChoice(granted);");
+    expect(setting).not.toContain("recordVideoAiChoice");
+    expect(setting).toContain("onChange(await fetchConsentStatus());");
+    expect(setting).toContain("enabled ? t.settings.namedPieceOn : t.settings.namedPieceOff");
+    expect(code("src/app/(app)/settings.tsx")).toContain("<NamedPieceSetting consents={consents} onChange={setConsents} />");
   });
 });
 
@@ -75,18 +105,37 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
 
   it("l'écran : « Non merci » et « Accepter » lancent aussitôt (sans, puis avec l'IA) ; « Chercher cette pièce » reste, jamais bloqué", () => {
     const screen = code("src/app/(app)/spot/lancer.tsx");
-    expect(screen).toContain("flow.launchPhotoWith(granted)");
-    expect(screen).toContain("flow.launchPhotoWith(false)");
+    expect(screen).toContain("stillAsking.current() && flow.launchPhotoWith(granted)");
+    expect(screen).toContain("stillAsking.current() && flow.launchPhotoWith(false)");
+    // Lu au retour de l'enregistrement, pas au toucher : écran quitté entre-temps → aucune recherche.
+    expect(screen).toContain("stillAsking.current = () => focused.current && canLaunchPhoto;");
+    expect(screen).not.toContain("canLaunchPhoto && flow.launchPhotoWith");
     expect(screen).toContain("pieceAi: namedPieceAiAsked(namedPieceState)");
     // L'accord n'est lu qu'interrupteurs allumés.
     expect(screen).toContain("useNamedPieceAi(wordsWhenWide && limits.namedPieceAi)");
   });
 
-  it("éteint : la note de l'avocat reste ; allumé : la note de l'IA (après celle d'un lien et celle des boutiques)", () => {
+  it("éteint : la note de l'avocat reste ; allumé : la note de l'IA ; IA et boutiques annoncées : la note qui dit les deux", () => {
     const views = code("src/components/spot-launch-views.tsx");
-    expect(views).toContain(
-      "ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote"
-    );
+    expect(views).toContain("if (ask.linkWords) return t.launch.linkWordsNote;");
+    expect(views).toContain("if (prompt.shopsNote && prompt.aiNote) return t.launch.photoWordsAiShopNote;");
+    expect(views).toContain("return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;");
+    // Les deux annoncées : rien ne dit que les mots « ne partent pas avec l'image ».
+    expect(fr.launch.photoWordsAiShopNote).toContain("Anthropic");
+    expect(fr.launch.photoWordsAiShopNote).toContain("SerpApi");
+    expect(fr.launch.photoWordsAiShopNote).not.toContain("ne partent pas avec l'image");
+    expect(en.launch.photoWordsAiShopNote).toContain("Anthropic");
+    expect(en.launch.photoWordsAiShopNote).not.toContain("aren't sent with the image");
+  });
+
+  it("la demande d'accord : l'écran descend jusqu'à elle ; la touche du clavier ferme le clavier au lieu de lancer sans IA ; VoiceOver l'annonce", () => {
+    const screen = code("src/app/(app)/spot/lancer.tsx");
+    expect(screen).toContain("const consentShown = namedPieceConsentShown(namedPieceState);");
+    expect(screen).toContain("requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }))");
+    const views = code("src/components/spot-launch-views.tsx");
+    // Refusé : lancer depuis le clavier pendant la question ; permis : lancer depuis le clavier sans question.
+    expect(views).toContain("onSubmit={() => (prompt.consent ? Keyboard.dismiss() : ask.canLaunch && ask.onLaunch())}");
+    expect(views).toContain('if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.namedPieceConsent);');
   });
 });
 
@@ -159,5 +208,12 @@ describe("textes FR et EN (provisoires, à faire valider)", () => {
     expect(en.launch.photoWordsAiNote).toContain("Anthropic");
     expect(fr.result.pieceFoundByAi("pantalon rose")).toBe("L'IA a repéré « pantalon rose » dans votre zone.");
     expect(en.result.pieceFoundByAi("pink trousers")).toBe("The AI found “pink trousers” in your area.");
+  });
+
+  it("Réglages : la ligne de l'accord, dans les deux langues, vraie de ce qui part (zone réduite et mots, Anthropic)", () => {
+    expect(fr.settings.namedPieceOn).toBe(`Activée : quand vous écrivez quelle pièce vous cherchez, la zone entourée (réduite) et vos mots sont envoyés à Anthropic (États-Unis) pour isoler la pièce, sans être conservés par ${APP_NAME_DISPLAY}.`);
+    expect(en.settings.namedPieceOn).toBe(`On: when you write which piece you're looking for, the circled area (reduced) and your words are sent to Anthropic (United States) to isolate the piece, without being kept by ${APP_NAME_DISPLAY}.`);
+    expect(fr.settings.namedPieceOff).toBe("Désactivée : quand vous précisez la pièce, ni l'image ni vos mots ne sont envoyés à l'IA.");
+    expect(en.settings.namedPieceOff).toBe("Off: when you name the piece, neither the image nor your words are sent to the AI.");
   });
 });
