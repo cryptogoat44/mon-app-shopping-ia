@@ -98,6 +98,7 @@ function styles(): { id: string; definition: string }[] {
 // Les seuls liens au milieu d'une phrase (texte imbriqué), avec leur raison.
 const LIENS_DANS_UNE_PHRASE: Record<string, string> = {
   "components/mention-text.tsx:link": "« @pseudo » imbriqué dans le texte d'un commentaire ou d'un message",
+  "components/spot-corrections.tsx:linkLabelWrapped": "« Ce n'est pas la bonne pièce ? » de la ligne du prix, seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
   "app/(app)/spot/lecteur.tsx:consentLink": "« Réglages » imbriqué dans la phrase sous le lecteur (« … dans Réglages. »)",
 };
 
@@ -144,6 +145,10 @@ describe("règle : un lien = ...lienSouligne (seul sur sa ligne) ou ...lienDansU
     const mention = readFileSync(join(SRC, "components/mention-text.tsx"), "utf8");
     expect(mention).toContain("À placer DANS un <Text>");
     expect(mention).toMatch(/<Text\s+key=\{index\}\s+style=\{\[styles\.link, linkStyle\]\}\s+onPress=/);
+    // « Ce n'est pas la bonne pièce ? » : le trait d'iOS seulement sur deux lignes ; sur une ligne, le trait continu.
+    const corrections = readFileSync(join(SRC, "components/spot-corrections.tsx"), "utf8");
+    expect(corrections).toContain("twoLines ? styles.linkLabelWrapped : styles.linkLabel");
+    expect(corrections).toContain("setTwoLines(event.nativeEvent.lines.length > 1)");
   });
 
   it("couleur du trait : celle du lien, lue dans le thème ; refusé : une couleur en dur ou un trait d'une autre couleur que le texte", () => {
