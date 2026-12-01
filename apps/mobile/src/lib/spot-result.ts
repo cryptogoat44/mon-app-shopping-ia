@@ -97,6 +97,13 @@ function wordsMatchedIdsOf(search: ProductSearch): string[] | null {
   return strings.length > 0 ? strings : null;
 }
 
+/** Lot 7B : un cadre en proportions 0–1, sinon rien (réponse jamais crue sur parole). */
+function isCropRect(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const box = value as Record<string, unknown>;
+  return ["x", "y", "width", "height"].every((key) => typeof box[key] === "number" && Number.isFinite(box[key]) && (box[key] as number) >= 0 && (box[key] as number) <= 1);
+}
+
 export function toSpotResult(search: ProductSearch): SpotResult {
   const all = search.matches.map(matchToPiece);
   const complement = complementOf(search, all);
@@ -134,6 +141,8 @@ export function toSpotResult(search: ProductSearch): SpotResult {
     // Précision par écrit (lot 7A) : réponse du lancement seulement, sous une forme connue.
     ...(wordsMatchedIdsOf(search) ? { wordsMatchedIds: wordsMatchedIdsOf(search)! } : {}),
     ...(search.wordsUnmatched === true ? { wordsUnmatched: true as const } : {}),
+    // Lot 7B : un vrai cadre du serveur (seule sa présence compte ; il n'est jamais gardé).
+    ...(isCropRect(search.cropByAi) ? { pieceFoundByAi: true as const } : {}),
   };
 }
 
@@ -151,6 +160,7 @@ export function withTextSearch(previous: SpotResult, search: ProductSearch): Spo
   // Par identifiant : une proposition absente de la relecture n'est simplement plus marquée.
   if (next.status === "success" && previous.wordsMatchedIds) next.wordsMatchedIds = previous.wordsMatchedIds;
   if (next.status === "success" && previous.wordsUnmatched) next.wordsUnmatched = true;
+  if (next.status === "success" && previous.pieceFoundByAi) next.pieceFoundByAi = true;
   if (next.complement) {
     next.complement = {
       ...next.complement,

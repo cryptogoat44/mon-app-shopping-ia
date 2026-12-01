@@ -255,6 +255,14 @@ export const fr = {
     nameThePiece: "Préciser la pièce",
     photoWordsShopNote:
       "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
+    // Retours du build 4, lot 7B (précision par écrit avec l'IA, deux interrupteurs du serveur) : la note sous le champ,
+    // et l'accord demandé une fois sous le champ quand des mots sont écrits. TEXTES PROVISOIRES, à faire valider par la juriste.
+    photoWordsAiNote:
+      "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté ; sinon, ils servent seulement à trier les propositions.",
+    namedPieceConsent:
+      "Pour isoler la pièce que vous nommez, l'image entourée et vos mots sont analysés par une IA (Anthropic, États-Unis). Rien n'est conservé par Spotto.",
+    namedPieceAccept: "Accepter",
+    namedPieceDecline: "Non merci",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -860,6 +868,8 @@ export const fr = {
     wordsFoundTitle: (words: string) => `Trouvé avec vos mots : « ${words} »`,
     wordsShopsEmpty: (words: string) => `Rien trouvé non plus dans les boutiques pour « ${words} ».`,
     matchesYourWords: "Correspond à vos mots",
+    // Retours du build 4, lot 7B : l'IA a resserré la recherche sur la pièce écrite.
+    pieceFoundByAi: (words: string) => `L'IA a repéré « ${words} » dans votre zone.`,
   },
   wishlistItem: {
     back: "Envies",

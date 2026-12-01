@@ -119,6 +119,10 @@ export interface SpotResult {
   /** Même lot : les mots nomment une pièce, et aucune proposition ne la
    * nomme (lib/words-outcome.ts : la ligne honnête). */
   wordsUnmatched?: true;
+  /** Lot 7B — réponse du lancement seulement : l'IA a repéré la pièce écrite,
+   * et la recherche visuelle a porté sur elle (components/words-outcome.tsx :
+   * « L'IA a repéré « … » dans votre zone »). Absent : pas d'IA. */
+  pieceFoundByAi?: true;
 }
 
 /** Complément des propositions de la recherche visuelle (voie C, lot c) :

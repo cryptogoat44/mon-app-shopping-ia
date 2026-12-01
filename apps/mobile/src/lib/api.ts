@@ -103,7 +103,7 @@ import type {
   SuggestionsResponse,
   UpdateDiscoverableRequest,
 } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -264,7 +264,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -281,6 +281,9 @@ export async function runSearch(
   // Mots d'une photo : le serveur s'en sert seulement pour trier les
   // propositions ; jamais envoyés à Google Lens, jamais enregistrés (petit lot 2).
   if (params.words) formData.append("query", params.words);
+  // Précision par écrit avec l'IA (lot 7B) : demandée seulement quand le membre a écrit la pièce dans le champ et donné
+  // son accord (lib/spot-draft.ts, pieceAiAllowed) ; le serveur vérifie encore ses interrupteurs, les mots et l'accord.
+  if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
   // Boutiques ensuite : les résultats d'abord, les autres boutiques juste après.
   formData.append("complement", COMPLEMENT_DEFERRED);
 
@@ -1299,6 +1302,15 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
  * accord (true) ou refus / retrait (false), événement daté et versionné. */
 export async function recordVideoAiChoice(granted: boolean): Promise<void> {
   const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: CONSENT_VERSIONS.analyse_video_ia, granted }] };
+  await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)
+ * donné sur SON texte (NAMED_PIECE_CONSENT_VERSION), sous le type
+ * « analyse_video_ia ». Le dernier choix l'emporte : un refus ici vaut aussi
+ * pour l'analyse des vidéos, et cet accord ne vaut pas pour elle. */
+export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
+  const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
 

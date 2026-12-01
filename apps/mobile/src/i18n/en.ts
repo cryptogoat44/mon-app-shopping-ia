@@ -244,6 +244,14 @@ export const en: Catalog = {
     nameThePiece: "Name the piece",
     photoWordsShopNote:
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
+    // Build 4 feedback, lot 7B (naming the piece with the AI, two server switches): the note under the field, and the
+    // agreement asked once under the field when words are written. PROVISIONAL TEXTS, to be approved by the lawyer.
+    photoWordsAiNote:
+      "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it; otherwise they are only used to sort the suggestions.",
+    namedPieceConsent:
+      "To isolate the piece you name, the circled image and your words are analyzed by an AI (Anthropic, United States). Spotto keeps nothing.",
+    namedPieceAccept: "Accept",
+    namedPieceDecline: "No thanks",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {
@@ -769,6 +777,8 @@ export const en: Catalog = {
     wordsFoundTitle: (words: string) => `Found with your words: “${words}”`,
     wordsShopsEmpty: (words: string) => `Nothing found in shops for “${words}” either.`,
     matchesYourWords: "Matches your words",
+    // Build 4 feedback, lot 7B: the AI narrowed the search to the written piece.
+    pieceFoundByAi: (words: string) => `The AI found “${words}” in your area.`,
   },
   wishlistItem: {
     back: "Wishlist",

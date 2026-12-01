@@ -158,9 +158,11 @@ export interface LaunchInput {
   auto: boolean;
   /** Précision par écrit (lot 7A) : la note qui annonce que les mots peuvent partir vers les boutiques est affichée sous le champ. */
   shopsNoteShown?: boolean;
+  /** Précision par écrit avec l'IA (lot 7B) : mots écrits, fonction allumée, accord donné. */
+  pieceAi?: boolean;
 }
 
-export function useSpotLaunch({ source, video, draft, preview, query, crop, auto, shopsNoteShown = false }: LaunchInput) {
+export function useSpotLaunch({ source, video, draft, preview, query, crop, auto, shopsNoteShown = false, pieceAi = false }: LaunchInput) {
   const flow = useLaunchRun(auto);
   const { router, setPhase } = flow;
   const ai = useVideoAiReadiness(source === "video");
@@ -190,11 +192,11 @@ export function useSpotLaunch({ source, video, draft, preview, query, crop, auto
     const { id, signal } = flow.begin(previewImage);
     flow.settle(id, await identifyNextMoment(video, signal, showPrepared(id)), consentRequired);
   }
-  async function runPhoto() {
+  async function runPhoto(withPieceAi = pieceAi) {
     if (!draft) return closeSpotter(router);
     const zone = crop ?? photoCrop(draft);
     const { id, signal } = flow.begin(draftImage(draft, zone));
-    flow.settle(id, await launchPhoto(draft, signal, zone, query, shopsNoteShown), consentRequired);
+    flow.settle(id, await launchPhoto(draft, signal, zone, query, shopsNoteShown, withPieceAi), consentRequired);
   }
   // Recherche coupée (lib/spot-recovery.ts) : « Relancer » reprend le même
   // brouillon (photo, ou image du moment de la vidéo), sans refaire l'analyse ;
@@ -256,6 +258,8 @@ export function useSpotLaunch({ source, video, draft, preview, query, crop, auto
     consentError: consent.error,
     declined: ai.readiness?.choice === "declined",
     launch: () => void launch(),
+    /** Lot 7B : « Accepter » (avec l'IA, accord enregistré) ou « Non merci » (sans) lancent aussitôt la photo. */
+    launchPhotoWith: (withPieceAi: boolean) => void runPhoto(withPieceAi),
     cancel: () => {
       flow.stop();
       track("spot_cancelled");
