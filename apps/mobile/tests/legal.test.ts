@@ -731,9 +731,13 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(serverEnv).toMatch(/VIDEO_LINK_FRAME_ENABLED: z\s*\.string\(\)\s*\.optional\(\)\s*\.transform\(\(value\) => value === "true"\)/);
     const fr = section(privacyPolicy, VIDEOS);
     const en = section(privacyPolicyEn, VIDEOS_EN);
-    expect(fr).toContain("Pour une vidéo TikTok, notre serveur peut aussi préparer lui-même l'image de ce moment : l'app lui envoie alors l'adresse publique de la vidéo et le moment choisi (à la milliseconde près)");
-    expect(en).toContain("For a TikTok video, our server may also prepare the image of this moment itself: the app then sends it the public address of the video and the chosen moment (to the millisecond)");
-    expect(fr).toContain("TikTok reçoit l'adresse de la vidéo, jamais votre identité ni votre adresse IP), en extrait une seule image de ce moment, sans IA");
+    expect(fr).toContain("Pour une vidéo TikTok ou Instagram, notre serveur peut aussi préparer lui-même l'image de ce moment : l'app lui envoie alors l'adresse publique de la vidéo et le moment choisi (à la milliseconde près)");
+    expect(en).toContain("For a TikTok or Instagram video, our server may also prepare the image of this moment itself: the app then sends it the public address of the video and the chosen moment (to the millisecond)");
+    expect(fr).toContain("TikTok ou Meta reçoivent l'adresse de la vidéo, jamais votre identité ni votre adresse IP), en extrait une seule image, celle de ce moment ou, selon un réglage de notre service vidéo, la plus nette et la plus proche de ce moment dans le même plan, au plus une seconde avant ou après, sans IA");
+    // Build 5 (lot 4a) : Instagram (VIDEO_LINK_FRAME_INSTAGRAM_ENABLED) et l'image nette (MOMENT_SHARP_SELECTION), deux possibilités.
+    expect(en).toContain("TikTok or Meta receive the address of the video, never your identity or your IP address), extracts a single image from it, the one of that moment or, depending on a setting of our video service, the sharpest and closest to that moment within the same shot, at most one second before or after, without AI");
+    expect(fr).not.toContain("par exemple pour une vidéo Instagram, ou si notre serveur ne peut pas préparer l'image");
+    expect(en).not.toContain("for example for an Instagram video, or if our server cannot prepare the image");
     expect(fr).toContain("Ni cette vidéo ni cette image ne sont conservées par Spotto");
     expect(fr).toContain("Chaque membre peut demander au plus 30 de ces images par heure.");
     expect(en).toContain("Each member can request at most 30 of these images per hour.");
@@ -755,12 +759,28 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(section(privacyPolicy, PROVIDERS)).toContain("le service vidéo ne reçoit, de notre serveur, que les adresses des vidéos à analyser ou dont vous demandez l'image d'un moment, et ce moment.");
     expect(section(privacyPolicyEn, PROVIDERS_EN)).toContain("the video service only receives, from our server, the addresses of the videos to analyze or whose image of a moment you request, and that moment.");
     expect(frText).not.toContain("le service vidéo ne reçoit que les adresses des vidéos à analyser, de notre serveur.");
-    expect(section(privacyPolicy, PROVIDERS)).toContain("Il peut aussi demander à TikTok la vidéo publique dont vous demandez l'image d'un moment");
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Préparer, pour une vidéo TikTok, l'image du moment que vous choisissez avec « Spotter ce moment »");
+    expect(section(privacyPolicy, PROVIDERS)).toContain("Il peut aussi leur demander la vidéo publique dont vous demandez l'image d'un moment");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Préparer, pour une vidéo TikTok ou Instagram, l'image du moment que vous choisissez avec « Spotter ce moment »");
     expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("et les vidéos analysées ou dont une image est extraite)");
     expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("and the videos analyzed or from which an image is extracted)");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("L'image d'un moment d'une vidéo TikTok préparée par notre service vidéo, et cette vidéo : jamais enregistrées par Spotto");
-    expect(section(privacyPolicyEn, "How long")).toContain("The image of a moment of a TikTok video prepared by our video service, and that video: never saved by Spotto");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("L'image d'un moment d'une vidéo TikTok ou Instagram préparée par notre service vidéo, et cette vidéo : jamais enregistrées par Spotto");
+    expect(section(privacyPolicyEn, "How long")).toContain("The image of a moment of a TikTok or Instagram video prepared by our video service, and that video: never saved by Spotto");
+  });
+
+  it("build 5 (lots 4a et 4b) : ouverture en pause, image floue, analyse d'un lien selon la version de l'app — permis et refusé", () => {
+    const fr = section(privacyPolicy, VIDEOS);
+    const en = section(privacyPolicyEn, VIDEOS_EN);
+    expect(fr).toContain("la vidéo TikTok peut s'ouvrir arrêtée sur sa première image, le son coupé : l'app la lance un court instant sans le son, puis la met en pause");
+    expect(en).toContain("the TikTok video may open stopped on its first frame, with the sound off: the app starts it for a brief moment without sound, then pauses it");
+    expect(fr).toContain("pour une image floue, elle vous laisse sur le lecteur pour choisir un autre moment ou faire une capture");
+    expect(en).toContain("for a blurred image, it keeps you on the player so you can choose another moment or take a screenshot");
+    expect(fr).toContain("L'analyse automatique d'un lien : dans les versions de l'app qui la proposent, si vous acceptez");
+    expect(en).toContain("Automatic analysis of a link: in the versions of the app that offer it, if you accept");
+    // Refusé : l'indicatif qui dirait l'analyse d'un lien offerte par toute version de l'app.
+    expect(fr).not.toContain("L'analyse automatique d'un lien : si vous acceptez");
+    expect(en).not.toContain("Automatic analysis of a link: if you accept");
+    expect(JSON.stringify(privacyPolicy)).not.toContain("\"Si vous donnez le lien d'une vidéo TikTok ou Instagram publique");
+    expect(JSON.stringify(privacyPolicyEn)).not.toContain("\"If you give the link to a public TikTok or Instagram video");
   });
 
   it("grandes images : étendues aux résultats (8 au plus par liste, jamais une page de Google), une possibilité tant que MERCHANT_IMAGE_RESULTS_ENABLED n'est allumé que par \"true\"", () => {
