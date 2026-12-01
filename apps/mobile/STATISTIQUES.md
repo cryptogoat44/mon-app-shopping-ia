@@ -168,6 +168,14 @@ vous verrez dans PostHog.
     temps de la vidéo.
   - `player_to_ai` n'est plus envoyé (« Trouver la pièce automatiquement »
     n'est plus proposé) ; il reste au catalogue pour les builds d'avant.
+  - **`player_ig_video`** (nouveau, lot 4c « Instagram comme TikTok ») :
+    `result` = `adopted` (la vidéo Instagram seule, avec nos commandes),
+    `not_found` (pas de vidéo trouvée dans la page d'Instagram en 6 s),
+    `not_adopted` (vidéo trouvée mais pas prise en main en 1,5 s) ou `lost`
+    (vidéo disparue de la page, ou vue web arrêtée) — ces trois-là rendent la
+    carte d'Instagram figée ; `link_platform` = `instagram`. Pas de
+    `platform`, jamais l'adresse, le temps ni le nom du compte. À regarder
+    après les essais : la part de `adopted` dit si le lecteur Instagram marche.
 
 ### 3b. Depuis une vidéo du téléphone
 

@@ -52,6 +52,13 @@
 //   pastille, image figée posée sur le lecteur), et la carte du moment prend
 //   la place de la barre (même hauteur : la vidéo ne bouge pas) ; image floue :
 //   on reste sur le lecteur ; Instagram : sa carte, figée, sans défilement.
+// Lot 4c (« Instagram comme TikTok ») : pour Instagram, un script de l'app
+// (lib/player-host-page.ts, instagramFrameScript), donné à la seule vue web de
+// l'étape « player », montre la vidéo seule et la fait piloter par nos
+// commandes (poignée de main found → adopt → adopted) ; même écran, mêmes
+// gestes que TikTok, cadre au format de la vidéo. Chaque attente a sa
+// minuterie (6 s, 1,5 s) et retombe sur la carte figée du lot 4b ;
+// INSTAGRAM_OUR_CONTROLS (lib/player-flags.ts) la rend directement.
 // Lot « propositions » (Parcours 2, 21 novembre 2026) : si le serveur dit
 // aussi `pieces` (valeur exacte `true`), la question propose d'abord « Voir
 // les propositions de l'IA » ; sinon elle reste celle d'avant.
@@ -86,8 +93,8 @@ import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries"
 import { detectLink } from "@/lib/link-detection";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
 import { afterPlayerFailure, decidePlayer, openingPath, playerOffered, playerStaysOffered, type FallbackReason } from "@/lib/player-decision";
-import { LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
-import { instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
+import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
+import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { snapshotAvailable, snapshotPlayer, type PlayerSnapshot } from "@/lib/player-snapshot";
 import {
@@ -160,6 +167,11 @@ interface Moment {
 }
 
 const BASE_URL = playerBaseUrl(PUBLIC_WEB_URL);
+/** Lot 4c : le script du cadre d'Instagram (null : interrupteur coupé ou origine illisible → la carte figée). */
+const IG_FRAME_SCRIPT = INSTAGRAM_OUR_CONTROLS ? instagramFrameScript(hostOrigin(BASE_URL)) : null;
+/** Instagram, lot 4c : « card » la carte figée (lot 4b, le repli) ; « looking » le script cherche la vidéo ;
+ * « adopting » adopt envoyé ; « adopted » la vidéo seule, nos commandes. */
+type IgMode = "card" | "looking" | "adopting" | "adopted";
 /** Repli : 5 s après la première lecture sans aucun temps avec une durée, les commandes de TikTok reviennent. */
 const CONTROLS_FALLBACK_MS = 5_000;
 /** « Spotter ce moment » : l'instant noté au toucher (onPressIn) sert s'il a moins d'une seconde à l'activation. */
@@ -277,17 +289,42 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const aimed = useRef({ drag: false, step: false });
   // PAUSED_SEEK_NUDGE (coupé) : relance brève après un geste, en pause.
   const nudge = useRef<{ target: number; timer: ReturnType<typeof setTimeout> | null; phase: "wait" | "playing" } | null>(null);
+  // Lot 4c, Instagram : où en est la poignée de main (ref lue par les messages et les minuteries), si le script
+  // est donné à la vue web de cette génération, le format de la vidéo, ses minuteries, et la durée annoncée.
+  const [igMode, setIgModeState] = useState<IgMode>("card");
+  const igModeRef = useRef<IgMode>("card");
+  const setIgMode = (value: IgMode) => {
+    igModeRef.current = value;
+    setIgModeState(value);
+  };
+  const [igScripted, setIgScripted] = useState(false);
+  const [igAspect, setIgAspect] = useState<number | null>(null);
+  const igTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const igFoundArmed = useRef(false);
+  const igDuration = useRef<number | null>(null);
+  // La toute première vidéo Instagram (l'appui sur Lecture vaut demande de lecture) : elle démarre à l'adoption.
+  const igPlayOnAdopt = useRef(false);
 
   const link: VideoLink | null = lookup?.link ?? null;
   const platform: PlayerPlatform | null = link?.platform ?? linkPlatform;
   const name = platform ? t.spotter.platformName[platform] : "";
   const openUrl = platform ? videoOpenUrl(url, platform, link) : null;
   const isTikTokPlayer = stage.kind === "player" && platform === "tiktok";
-  const ourControls = platform === "tiktok" && controlsMode === "ours";
+  // Lot 4c : nos commandes (barre, pas, toucher, carte du moment) pour TikTok (mode « ours ») ET pour
+  // Instagram une fois la vidéo adoptée par le script ; jamais sur la carte figée.
+  const hasOurControls = stage.kind === "player" && ((platform === "tiktok" && controlsMode === "ours") || (platform === "instagram" && igMode === "adopted"));
+  // Le lecteur qui obéit à pause (TikTok, même en repli ; Instagram adopté).
+  const playerTalks = stage.kind === "player" && (platform === "tiktok" || (platform === "instagram" && igMode === "adopted"));
+  // Instagram, script en route (sous le voile) : la place de la barre est gardée (au repos), rien ne saute.
+  const igPending = stage.kind === "player" && platform === "instagram" && (igMode === "looking" || igMode === "adopting");
+  const igOurControls = IG_FRAME_SCRIPT !== null;
+  const ourControls = (platform === "tiktok" && controlsMode === "ours") || (platform === "instagram" && igOurControls && (stage.kind === "firstPlay" || igMode !== "card"));
   const layout = playerLayout(
     screen.width,
     screen.height - insets.top - insets.bottom,
-    actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === "firstPlay", controls: ourControls })
+    actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === "firstPlay", controls: ourControls }),
+    // Instagram (lot 4c) : le format de la vidéo dès « found » (borné entre 9:16 et 1:1) ; sinon 9:16.
+    platform === "instagram" && igMode !== "card" && igAspect !== null ? igAspect : undefined
   );
   // « Regarder dans le lecteur » seulement s'il peut vraiment s'ouvrir : vidéo
   // reconnue par le serveur (sans elle, decide() tombe sur l'écran de secours)
@@ -315,6 +352,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       // Écran quitté pendant « Spotter ce moment » : la demande au serveur est abandonnée.
       spotAbort.current?.abort();
       clearPrimeTimers();
+      clearIgTimers();
       cancelNudge();
     },
     []
@@ -325,9 +363,15 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     primeTimers.current = [];
   }
 
+  function clearIgTimers() {
+    for (const timer of igTimers.current) clearTimeout(timer);
+    igTimers.current = [];
+  }
+
   function fallback(reason: FallbackReason) {
     if (!alive.current) return;
     clearPrimeTimers();
+    clearIgTimers();
     primeRef.current = null;
     setVeiled(false);
     // App iPhone, analyse allumée : la recherche automatique ; sinon l'écran de secours, comme avant.
@@ -368,6 +412,17 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       return html ? setStage({ kind: "player", html }) : fallback("player_error");
     }
     setStage({ kind: "preparing" });
+    // Lot 4c : le script du cadre (sauf interrupteur coupé), le voile jusqu'à l'adoption ; sans script, la carte figée.
+    clearIgTimers();
+    primeRef.current = null;
+    igFoundArmed.current = false;
+    igDuration.current = null;
+    setIgAspect(null);
+    const scripted = IG_FRAME_SCRIPT !== null;
+    setIgScripted(scripted);
+    setIgMode(scripted ? "looking" : "card");
+    igPlayOnAdopt.current = !primeNext.current;
+    setVeiled(scripted);
     try {
       const embed = await fetchInstagramEmbed(video.canonicalUrl);
       if (!alive.current) return;
@@ -491,10 +546,11 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, ready, generation]);
 
-  /** Pause par la commande officielle du lecteur TikTok (Instagram n'en offre aucune). */
+  /** Pause par la commande du lecteur : TikTok (commande officielle), Instagram adopté (lot 4c, notre script) ;
+   * la carte d'Instagram figée n'en a aucune. */
   const pausePlayer = useCallback(() => {
-    if (isTikTokPlayer && readyRef.current) webRef.current?.postMessage(playerCommand("pause"));
-  }, [isTikTokPlayer]);
+    if (playerTalks && readyRef.current) webRef.current?.postMessage(playerCommand("pause"));
+  }, [playerTalks]);
 
   // Arrière-plan, ou écran recouvert (« Entourez la pièce ») : la vidéo s'arrête où elle est.
   useEffect(() => {
@@ -615,6 +671,17 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       return;
     }
     if (hostMessage.kind === "size") return setEmbedSize(hostMessage.height);
+    // Lot 4c, Instagram : la poignée de main, le toucher, le nom du compte, les erreurs du script.
+    if (hostMessage.kind === "igFound") return igFound(hostMessage.duration, hostMessage.width, hostMessage.height);
+    if (hostMessage.kind === "igAdopted") return igAdopted(hostMessage.currentTime);
+    if (hostMessage.kind === "igTap") return igTap();
+    // Le nom du compte lu dans la page : seulement s'il est encore inconnu (celui du serveur d'abord) ; il reste
+    // sur le téléphone (ni envoyé au serveur, ni appris dans pendingVideoLinks).
+    if (hostMessage.kind === "author") return setHandle((current) => current ?? hostMessage.handle);
+    if (hostMessage.kind === "igError") return igError(hostMessage.code);
+    // Instagram : l'état, le temps et le son ne comptent qu'une fois la vidéo adoptée (jamais sur la carte figée).
+    if (platform === "instagram" && igModeRef.current !== "adopted" && (hostMessage.kind === "state" || hostMessage.kind === "time" || hostMessage.kind === "muted")) return;
+    if (hostMessage.kind === "embedReady") igEmbedReady();
     if (hostMessage.kind === "ready") primeEvent({ kind: "ready" });
     if (hostMessage.kind === "error") {
       primeEvent({ kind: "error", code: hostMessage.code });
@@ -641,6 +708,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
           setSound("on");
         }
         refuseAutoplay(false);
+        // Instagram : la vidéo joue enfin (toucher du membre après un refus) ; la phrase « Touchez la vidéo… » s'efface.
+        if (platform === "instagram") setNotice((current) => (current === "tap_to_play" ? null : current));
       }
     }
     if (hostMessage.kind === "muted") setSound(hostMessage.muted ? "muted" : "on");
@@ -663,6 +732,104 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       }
     }
     if (hostMessage.kind === "embedReady" || isPlaybackSignal(hostMessage)) markReady();
+  }
+
+  // ---- Instagram (lot 4c) : la vidéo seule, nos commandes — sinon la carte figée du lot 4b ----
+
+  /** Nos commandes, lues dans les refs (après une attente ou depuis un message) : TikTok « ours » ou Instagram adopté. */
+  function ourControlsNow(): boolean {
+    return (platform === "tiktok" && controlsModeRef.current === "ours") || (platform === "instagram" && igModeRef.current === "adopted");
+  }
+
+  /** Le cadre d'Instagram a chargé : le script a 6 s pour trouver la vidéo. Carte rechargée sans script : le voile se lève. */
+  function igEmbedReady() {
+    if (platform !== "instagram") return;
+    if (igModeRef.current === "card") return setVeiled(false);
+    if (igModeRef.current !== "looking" || igFoundArmed.current) return;
+    igFoundArmed.current = true;
+    igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.igFoundMs));
+  }
+
+  /** « found » : le cadre prend le format de la vidéo (sous le voile), puis « adopt » ; 1,5 s pour « adopted ». */
+  function igFound(duration: number, width: number, height: number) {
+    if (igModeRef.current !== "looking") return;
+    clearIgTimers();
+    igDuration.current = duration;
+    setIgAspect(width / height);
+    setIgMode("adopting");
+    sendCommand(playerCommand("adopt"));
+    igTimers.current.push(setTimeout(() => igToCard("not_adopted"), PLAYER_TIMINGS.igAdoptMs));
+  }
+
+  /** « adopted » : la vidéo seule, en pause là où elle est ; nos commandes, et le voile se lève. Toute première
+   * vidéo (l'appui sur Lecture vaut demande de lecture) : le son puis la lecture, comme le premier Lecture. */
+  function igAdopted(currentTime: number) {
+    if (igModeRef.current !== "adopting") return;
+    clearIgTimers();
+    setIgMode("adopted");
+    const duration = igDuration.current ?? 0;
+    const now = Date.now();
+    lastTime.current = currentTime;
+    lastTimeAt.current = now;
+    lastSeekAt.current = null;
+    playerState.current = "paused";
+    gotDuration.current = duration > 0;
+    setProgress(duration > 0 ? { currentTime: Math.min(currentTime, duration), duration } : null);
+    setPlaying(false);
+    // Comme après l'amorçage de TikTok : le premier Lecture remet le son.
+    unmuteOnPlay.current = true;
+    markReady();
+    setVeiled(false);
+    if (platform) track("player_ig_video", { result: "adopted", link_platform: platform });
+    if (igPlayOnAdopt.current) {
+      igPlayOnAdopt.current = false;
+      playVideo();
+    }
+  }
+
+  /** Toucher la vidéo adoptée (bouclier du script) : lecture/pause, aux mêmes conditions que la couche de TikTok. */
+  function igTap() {
+    if (!VIDEO_TAP_TOGGLES || igModeRef.current !== "adopted" || veiled || moment !== null || autoplayRefusedRef.current) return;
+    toggleFromVideo();
+  }
+
+  /** Lecture refusée deux fois (avec puis sans le son) : « Touchez la vidéo pour la lancer. » (le toucher du membre
+   * la lance, dans le cadre). Vidéo retirée de la page : la carte figée, rechargée sans script. */
+  function igError(code: "play_rejected" | "video_lost") {
+    if (igModeRef.current !== "adopted") return;
+    if (code === "video_lost") return igToCard("lost");
+    refuseAutoplay(true);
+    setPlaying(false);
+    setNotice("tap_to_play");
+  }
+
+  /** Le repli : la carte d'Instagram figée du lot 4b (sans défilement, phrase d'aide, « Spotter ce moment » par
+   * l'instantané, « Faire une capture à la place »). Si le script avait commencé à changer la page (adopt envoyé,
+   * ou vidéo perdue), la vue web est rechargée SANS script (génération suivante) et le voile reste jusqu'au
+   * chargement de la carte (au plus 6 s) ; sinon le voile se lève tout de suite. La taille de la carte est posée
+   * dans le même rendu que la levée du voile : jamais un cadre vide. `callerReloads` : l'appelant recharge déjà la
+   * vue web (arrêt de la vue web) ; elle repart alors elle aussi sans script. */
+  function igToCard(result: "not_found" | "not_adopted" | "lost", callerReloads = false) {
+    if (!alive.current || igModeRef.current === "card") return;
+    const touched = igModeRef.current !== "looking";
+    clearIgTimers();
+    setIgMode("card");
+    if (platform) track("player_ig_video", { result, link_platform: platform });
+    // Plus de barre : un moment en cours garde son bouton (et « Faire une capture à la place » l'arrête), sans carte ni image figée.
+    setMoment((current) => (current ? { ...current, card: false } : current));
+    setProgress(null);
+    setPlaying(false);
+    lastTime.current = null;
+    lastTimeAt.current = null;
+    gotDuration.current = false;
+    playerState.current = null;
+    refuseAutoplay(false);
+    setNotice((current) => (current === "tap_to_play" ? null : current));
+    if (!touched && !callerReloads) return setVeiled(false);
+    setIgScripted(false);
+    setVeiled(true);
+    igTimers.current.push(setTimeout(() => setVeiled(false), PLAYER_TIMINGS.igFoundMs));
+    if (!callerReloads) setGeneration((value) => value + 1);
   }
 
   // ---- Notre barre de lecture : les commandes officielles du lecteur TikTok (relayées par la page hôte) ----
@@ -733,7 +900,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   // PAUSED_SEEK_NUDGE (coupé, décision 8) : si l'image de TikTok ne suit pas un saut en pause, une relance
   // brève 300 ms après le geste, puis pause et saut au même endroit au premier temps (ou 150 ms).
   function scheduleNudge(target: number) {
-    if (!PAUSED_SEEK_NUDGE || playerState.current === "playing") return;
+    // TikTok seulement : la vidéo d'Instagram est pilotée directement (currentTime redessine l'image en pause).
+    if (!PAUSED_SEEK_NUDGE || platform !== "tiktok" || playerState.current === "playing") return;
     cancelNudge();
     const timer = setTimeout(() => {
       if (!nudge.current) return;
@@ -794,6 +962,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     setNotice("reloaded");
     // Lot 4b : la page TikTok rechargée repart en pause (amorçage), avec nos commandes.
     if (PLAYER_OPEN_PAUSED && platform === "tiktok" && controlsModeRef.current === "ours") beginPrime();
+    // Lot 4c : Instagram rechargé après un arrêt de la vue web, par prudence sans script : la carte figée.
+    if (platform === "instagram" && igModeRef.current !== "card") igToCard("lost", true);
     setGeneration((value) => value + 1);
   }
 
@@ -849,7 +1019,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   /** Après « Annuler » ou une image floue : la vidéo bien arrêtée sur l'instant pris (même si la première pause
    * n'avait pas pris), avant de retirer l'image figée. Nos commandes seulement. */
   function restoreAt(at: number | null) {
-    if (!isTikTokPlayer || controlsModeRef.current !== "ours" || !readyRef.current) return;
+    if (!ourControlsNow() || !readyRef.current) return;
     sendCommand(playerCommand("pause"));
     if (at === null) return;
     seekVideo(at);
@@ -879,7 +1049,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     aimed.current = { drag: false, step: false };
     cancelNudge();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setMoment({ at, startedAt: now, askServer, card: isTikTokPlayer && controlsMode === "ours", thumb: null, slow: false, notice });
+    setMoment({ at, startedAt: now, askServer, card: hasOurControls, thumb: null, slow: false, notice });
     clearBlurry();
     setMessage(null);
     setBusy("spot");
@@ -889,7 +1059,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     stopReason.current = null;
     let shot: PlayerSnapshot | null = null;
     try {
-      if (isTikTokPlayer && readyRef.current && wasPlaying) sendCommand(playerCommand("pause"));
+      if (playerTalks && readyRef.current && wasPlaying) sendCommand(playerCommand("pause"));
       const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
       const snapshotTask = tag === null ? Promise.reject(new Error("no_view")) : snapshotPlayer(tag, platform);
       const serverTask = askServer && video && at !== null ? fetchVideoLinkFrame({ url: video.canonicalUrl, atSeconds: frameSeconds(at) }, controller.signal) : Promise.resolve(null);
@@ -1194,7 +1364,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // La toute première fois (retours du build 3) : RIEN n'est chargé chez TikTok ni chez Instagram (ni image,
     // ni cadre, ni code d'intégration demandé au serveur) : un fond sobre au format du lecteur, notre bouton de
     // lecture au centre, une phrase dessous. Le premier appui vaut accord (firstPlay).
-    const isEmbed = platform === "instagram";
+    // Lot 4c : Instagram avec nos commandes prend le même cadre et la même barre au repos que TikTok.
+    const isEmbed = platform === "instagram" && !igOurControls;
     const lineLabel = `${t.player.firstPlay.lineLead(name)}${t.player.firstPlay.lineLink}${t.player.firstPlay.lineEnd}`;
     body = (
       <View style={styles.playerContent}>
@@ -1211,7 +1382,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         </Pressable>
         <View style={styles.actions} onLayout={(event) => setActionsHeight(Math.ceil(event.nativeEvent.layout.height))}>
           {/* Notre barre au repos (TikTok) : la place est gardée, rien ne saute à l'arrivée du lecteur. */}
-          {platform === "tiktok" ? (
+          {platform === "tiktok" || (platform === "instagram" && igOurControls) ? (
             <PlayerControls duration={null} currentTime={null} playing={false} sound="unknown" onPlay={() => void firstPlay()} onPause={() => void firstPlay()} onSeek={() => {}} onSound={() => {}} step={PLAYER_STEP_SECONDS} idle />
           ) : null}
           <Pressable onPress={() => router.push("/settings")} style={styles.consentLine} accessibilityRole="link" accessibilityLabel={lineLabel}>
@@ -1249,9 +1420,12 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     );
   } else {
     const isEmbed = platform === "instagram";
+    // Lot 4c : la carte d'Instagram figée (repli, ou interrupteur coupé) ; sinon le cadre au format de la vidéo
+    // (9:16 sous le voile avant « found »), comme TikTok.
+    const igCard = isEmbed && igMode === "card";
     const embedBox = embedHeight(embedSize, layout.height);
-    const frameWidth = isEmbed ? embedWidth : layout.width;
-    const frameHeight = isEmbed ? embedBox.height : layout.height;
+    const frameWidth = igCard ? embedWidth : layout.width;
+    const frameHeight = igCard ? embedBox.height : layout.height;
     const locale = getActiveLocale();
     // Lot 4b : la carte du moment, le liseré, la pastille et l'image figée n'existent que là où NOS commandes
     // existent (elles prennent leur place) ; sans elles (Instagram, repli), seul le bouton change.
@@ -1260,6 +1434,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // lecture automatique (3002 : le membre touche le lecteur lui-même), ni pendant un moment.
     const tapLayer = VIDEO_TAP_TOGGLES && isTikTokPlayer && controlsMode === "ours" && !veiled && !autoplayRefused && moment === null;
     const spotDisabled = !ready || busy !== null || veiled || moment !== null;
+    const privacyAsksServer = progress !== null && (isTikTokPlayer || hasOurControls) && platform !== null && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: 0 });
     // Pendant un moment, la ligne d'avis montrée au toucher garde sa place (la vidéo ne change pas de taille) ;
     // l'avis « Image floue » d'un moment précédent et son lien y sont seulement réservés : invisibles, inactifs.
     const shownNotice = moment ? moment.notice : notice;
@@ -1282,6 +1457,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
             onLeave={() => setNotice("leave")}
             onLoadFailure={() => fallback("webview_error")}
             onCrash={onCrash}
+            frameScript={isEmbed && igScripted && IG_FRAME_SCRIPT ? IG_FRAME_SCRIPT : undefined}
           />
           {/* Les trois seules vues posées sur le lecteur (lot 4b, décision 12), chacune sous sa condition. */}
           {veiled ? (
@@ -1308,7 +1484,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         </View>
         {/* Zone d'actions, mesurée : la vidéo prend la place qui reste, l'action reste visible sans défiler. */}
         <View style={styles.actions} onLayout={(event) => setActionsHeight(Math.ceil(event.nativeEvent.layout.height))}>
-          {isTikTokPlayer && controlsMode === "ours" ? (
+          {hasOurControls || igPending ? (
             <View style={styles.controlsSlot}>
               {momentCard ? (
                 <MomentCard
@@ -1339,8 +1515,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
               )}
             </View>
           ) : null}
-          {/* Instagram (lot 4b, décision 11) : sa carte, figée, sans défilement ; la marche à suivre dessous. */}
-          {isEmbed ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}
+          {/* Instagram (lot 4b, décision 11 ; lot 4c : le repli) : sa carte, figée, sans défilement ; la marche à suivre dessous. */}
+          {igCard ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}
           <View style={styles.captionRow}>
             <Text style={styles.caption} numberOfLines={1}>
               {videoLabel}
@@ -1380,11 +1556,12 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
               <Text style={styles.secondaryLabel}>{t.videoLinkAuto.backToAuto}</Text>
             </Pressable>
           ) : null}
-          {isEmbed ? captureLink : null}
+          {igCard ? captureLink : null}
         </View>
-        {/* L'image sera demandée à notre serveur (TikTok, interrupteur allumé, temps du lecteur connu : comme
-            shouldAskServer) : la phrase le dit ; sinon (temps pas encore arrivé, repli sans temps) celle d'avant. */}
-        <Text style={styles.privacy}>{frameEnabled && isTikTokPlayer && progress !== null ? t.player.privacyFrame(name) : t.player.privacy(name)}</Text>
+        {/* L'image sera demandée à notre serveur (TikTok, ou Instagram adopté avec `frameInstagram` (lot 4c) ;
+            interrupteur allumé, temps du lecteur connu : comme shouldAskServer) : la phrase le dit ; sinon (temps
+            pas encore arrivé, repli sans temps, carte d'Instagram figée) celle d'avant. */}
+        <Text style={styles.privacy}>{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}</Text>
         {errorLine}
         {memory}
       </View>

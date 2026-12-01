@@ -79,7 +79,8 @@ describe("une seule voie : la porte unique dans load()", () => {
     expect(firstPlayBranch()).toContain("captureLink");
     const branch = playerBranch();
     expect(branch).toMatch(/\{shownNotice === "blurry" \? \(\s*<View style=\{staleBlurry \? styles\.reserved : null\} \{\.\.\.reserved\}>\s*\{captureLink\}/);
-    expect(branch).toContain("{isEmbed ? captureLink : null}");
+    // Lot 4c : sous la carte Instagram figée seulement (jamais sous Instagram adopté, qui a nos commandes).
+    expect(branch).toContain("{igCard ? captureLink : null}");
     expect(branch.match(/captureLink/g)).toHaveLength(2);
   });
 });
@@ -242,7 +243,7 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(fn.slice(fn.indexOf("await "))).not.toContain("lastTime.current");
     expect(fn).not.toContain("waitForPause");
     // La pause part sans être attendue.
-    expect(fn).toContain('if (isTikTokPlayer && readyRef.current && wasPlaying) sendCommand(playerCommand("pause"));');
+    expect(fn).toContain('if (playerTalks && readyRef.current && wasPlaying) sendCommand(playerCommand("pause"));');
   });
 
   it("« Continuer avec l'image de l'écran » — permis : la raison « use_screen » mène à beginFromPhoto avec l'instantané ; refusé : « Annuler » ou écran quitté", () => {
@@ -292,9 +293,9 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
   });
 
   it("carte du moment — permis : seulement avec nos commandes, à leur place ; refusé : pour la carte Instagram figée ou le repli « commandes de TikTok »", () => {
-    expect(spotFn()).toContain('card: isTikTokPlayer && controlsMode === "ours"');
+    expect(spotFn()).toContain("card: hasOurControls, thumb");
     const branch = playerBranch();
-    const zone = between(branch, '{isTikTokPlayer && controlsMode === "ours" ? (', "{isEmbed ? <Text");
+    const zone = between(branch, "{hasOurControls || igPending ? (", "{igCard ? <Text");
     expect(zone).toContain("momentCard ? (");
     expect(zone).toContain("<MomentCard");
     expect(zone).toContain("<PlayerControls");
@@ -341,7 +342,7 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
   });
 
   it("mise en page des maquettes : 4 pt entre les commandes (ou la carte du moment) et « Vidéo TikTok de… »", () => {
-    const zone = between(playerBranch(), '{isTikTokPlayer && controlsMode === "ours" ? (', "{isEmbed ? <Text");
+    const zone = between(playerBranch(), "{hasOurControls || igPending ? (", "{igCard ? <Text");
     expect(zone).toContain("<View style={styles.controlsSlot}>");
     expect(screen).toContain('controlsSlot: { alignSelf: "stretch", marginBottom: -space.xs },');
     // Refusé : un écart propre à la carte du moment (elle et la barre partagent la même place).
@@ -357,14 +358,14 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
   });
 });
 
-describe("Instagram dans ce lot : sa carte, figée", () => {
+describe("Instagram : sa carte, figée (lot 4b ; lot 4c : le repli)", () => {
   it("refusé : le cadre d'Instagram qui défile ; permis : la marche à suivre et la capture sous la carte", () => {
     const branch = playerBranch();
     expect(branch).toContain("scrollable={false}");
     expect(branch).not.toContain("embedBox.scroll");
     expect(branch).not.toMatch(/scrollable=\{isEmbed/);
-    expect(branch).toContain("{isEmbed ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}");
-    expect(branch.indexOf("{isEmbed ? <Text style={styles.help}>")).toBeLessThan(branch.indexOf("{isEmbed ? captureLink : null}"));
+    expect(branch).toContain("{igCard ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}");
+    expect(branch.indexOf("{igCard ? <Text style={styles.help}>")).toBeLessThan(branch.indexOf("{igCard ? captureLink : null}"));
   });
 });
 
@@ -478,5 +479,139 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");
     expect(Object.keys(fr.player.moment).sort()).toEqual(Object.keys(en.player.moment).sort());
     expect(Object.keys(fr.player.scrub).sort()).toEqual(Object.keys(en.player.scrub).sort());
+  });
+});
+
+// ---- Lot 4c : Instagram comme TikTok (la vidéo seule, nos commandes, en pause à l'ouverture) ----
+describe("lot 4c — consentement : rien d'Instagram avant le premier appui sur Lecture", () => {
+  it("refusé : le script du cadre (ou sa prop) dans l'étape firstPlay ; permis : dans l'étape player, pour Instagram seulement", () => {
+    const branch = firstPlayBranch();
+    for (const forbidden of ["frameScript", "injectedJavaScript", "IG_FRAME_SCRIPT", "igScripted", "EmbeddedPlayer"]) expect(branch, forbidden).not.toContain(forbidden);
+    expect(playerBranch()).toContain("frameScript={isEmbed && igScripted && IG_FRAME_SCRIPT ? IG_FRAME_SCRIPT : undefined}");
+    expect(screen.match(/frameScript=\{/g)).toHaveLength(1);
+    // Le script n'est donné qu'à la vue web qu'ouvre startPlayer (étape player, après l'accord).
+    const start = between(screen, "async function startPlayer(", "async function decide(");
+    expect(start).toContain("const scripted = IG_FRAME_SCRIPT !== null;");
+    expect(start).toContain("setIgScripted(scripted);");
+  });
+
+  it("injectedJavaScriptForMainFrameOnly à faux seulement avec frameScript ; refusé : sur la vue web TikTok (aucun script injecté sans lui)", () => {
+    const player = code("src/components/embedded-player.tsx");
+    expect(player).toContain("{...(p.frameScript ? { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false } : null)}");
+    expect(player.match(/injectedJavaScriptForMainFrameOnly/g)).toHaveLength(1);
+    expect(player.match(/injectedJavaScript\b/g)).toHaveLength(1);
+    // Le filtre du pont reste.
+    expect(player).toContain("if (!sameDocument(event.nativeEvent.url, p.baseUrl)) return;");
+  });
+
+  it("une ligne revient à la carte figée : INSTAGRAM_OUR_CONTROLS coupé → aucun script, mode « card » dès le départ", () => {
+    expect(screen).toContain("const IG_FRAME_SCRIPT = INSTAGRAM_OUR_CONTROLS ? instagramFrameScript(hostOrigin(BASE_URL)) : null;");
+    expect(between(screen, "async function startPlayer(", "async function decide(")).toContain('setIgMode(scripted ? "looking" : "card");');
+  });
+});
+
+describe("lot 4c — la poignée de main et le chien de garde (jamais un cadre vide)", () => {
+  const fn = (name: string, next: string) => between(screen, `function ${name}(`, `function ${next}(`);
+
+  it("permis : 6 s après le chargement du cadre sans « found » → la carte ; 1,5 s après « adopt » sans « adopted » → la carte", () => {
+    expect(fn("igEmbedReady", "igFound")).toContain('igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.igFoundMs));');
+    const found = fn("igFound", "igAdopted");
+    expect(found).toContain('sendCommand(playerCommand("adopt"));');
+    expect(found).toContain('igTimers.current.push(setTimeout(() => igToCard("not_adopted"), PLAYER_TIMINGS.igAdoptMs));');
+    expect(found.indexOf("setIgAspect(width / height);")).toBeLessThan(found.indexOf('sendCommand(playerCommand("adopt"));'));
+    // Refusé : un « found » ou un « adopted » hors de son étape (en retard, ou après le repli).
+    expect(found).toContain('if (igModeRef.current !== "looking") return;');
+    expect(fn("igAdopted", "igTap")).toContain('if (igModeRef.current !== "adopting") return;');
+  });
+
+  it("le repli : la carte posée (mode « card ») avant ou avec la levée du voile ; si le script a touché la page, rechargée SANS script", () => {
+    const toCard = fn("igToCard", "sendCommand");
+    expect(toCard.indexOf('setIgMode("card");')).toBeGreaterThan(0);
+    expect(toCard.indexOf('setIgMode("card");')).toBeLessThan(toCard.indexOf("setVeiled("));
+    expect(toCard).toContain("if (!touched && !callerReloads) return setVeiled(false);");
+    expect(toCard.indexOf("setIgScripted(false);")).toBeLessThan(toCard.indexOf("setGeneration("));
+    expect(toCard).toContain("igTimers.current.push(setTimeout(() => setVeiled(false), PLAYER_TIMINGS.igFoundMs));");
+    // La taille de la carte suit le mode « card » (même rendu que la levée du voile).
+    const branch = playerBranch();
+    expect(branch).toContain('const igCard = isEmbed && igMode === "card";');
+    expect(branch).toContain("const frameWidth = igCard ? embedWidth : layout.width;");
+    expect(branch).toContain("const frameHeight = igCard ? embedBox.height : layout.height;");
+    // Vidéo perdue après l'adoption, ou vue web arrêtée : la carte, sans script.
+    expect(fn("igError", "igToCard")).toContain('if (code === "video_lost") return igToCard("lost");');
+    expect(between(screen, "function onCrash()", "function openVideo()")).toContain('if (platform === "instagram" && igModeRef.current !== "card") igToCard("lost", true);');
+    // Toutes les minuteries s'arrêtent avec l'écran et avec l'écran de secours.
+    expect(between(screen, "alive.current = false;", "function clearPrimeTimers()")).toContain("clearIgTimers();");
+    expect(between(screen, "function fallback(", "async function startPlayer(")).toContain("clearIgTimers();");
+  });
+
+  it("en pause à l'ouverture : le voile dès le chargement, levé à l'adoption ; refusé : « play » à l'adoption, sauf la toute première vidéo", () => {
+    const start = between(screen, "async function startPlayer(", "async function decide(");
+    expect(start).toContain("setVeiled(scripted);");
+    expect(start).toContain("igPlayOnAdopt.current = !primeNext.current;");
+    const adopted = fn("igAdopted", "igTap");
+    expect(adopted).toContain("setVeiled(false);");
+    expect(adopted).toContain("setPlaying(false);");
+    expect(adopted).toMatch(/if \(igPlayOnAdopt\.current\) \{\s*igPlayOnAdopt\.current = false;\s*playVideo\(\);/);
+    // playVideo : unMute puis play (premier Lecture).
+    expect(adopted).toContain("unmuteOnPlay.current = true;");
+  });
+});
+
+describe("lot 4c — nos commandes pour Instagram adopté, jamais sur la carte figée", () => {
+  it("permis : la barre, la carte du moment, la pause, Annuler pour Instagram adopté ; refusé : avant l'adoption (seule la place, au repos et inactive, sous le voile)", () => {
+    expect(screen).toContain('const igPending = stage.kind === "player" && platform === "instagram" && (igMode === "looking" || igMode === "adopting");');
+    expect(screen.match(/setIgMode\("adopted"\)/g)).toHaveLength(1);
+    expect(between(screen, "function igAdopted(", "function igTap(")).toContain('setIgMode("adopted");');
+    // Sous le voile, la barre n'a pas de durée (rien n'est accepté d'Instagram avant l'adoption) et ne prend pas le doigt.
+    expect(screen).toContain('if (platform === "instagram" && igModeRef.current !== "adopted" && (hostMessage.kind === "state" || hostMessage.kind === "time" || hostMessage.kind === "muted")) return;');
+    expect(playerBranch()).toContain("locked={veiled}");
+    // La carte du moment suit nos commandes ; le repli la retire.
+    expect(spotFn()).toContain("card: hasOurControls, thumb");
+    expect(between(screen, "function igToCard(", "function sendCommand(")).toContain("setMoment((current) => (current ? { ...current, card: false } : current));");
+    // Annuler et l'image floue : les refs, pour les deux plateformes.
+    expect(between(screen, "function ourControlsNow()", "function igEmbedReady()")).toContain('(platform === "instagram" && igModeRef.current === "adopted")');
+    expect(between(screen, "function restoreAt(", "async function spotMoment()")).toContain("if (!ourControlsNow() || !readyRef.current) return;");
+    // La pause (arrière-plan, écran recouvert) : TikTok et Instagram adopté.
+    expect(screen).toContain('const playerTalks = stage.kind === "player" && (platform === "tiktok" || (platform === "instagram" && igMode === "adopted"));');
+  });
+
+  it("toucher la vidéo (message « tap ») — permis : Instagram adopté, hors voile et hors moment ; refusé : sinon, et après un refus de lecture (le script lance lui-même au toucher)", () => {
+    const tap = between(screen, "function igTap() {", "function igError(");
+    expect(tap).toContain('if (!VIDEO_TAP_TOGGLES || igModeRef.current !== "adopted" || veiled || moment !== null || autoplayRefusedRef.current) return;');
+    expect(tap).toContain("toggleFromVideo();");
+  });
+
+  it("la relance en pause (PAUSED_SEEK_NUDGE) : TikTok seulement", () => {
+    expect(between(screen, "function scheduleNudge(", "function finishNudge(")).toContain('if (!PAUSED_SEEK_NUDGE || platform !== "tiktok" || playerState.current === "playing") return;');
+  });
+
+  it("le moment envoyé avec le spot : connu pour Instagram dès qu'un temps l'est (aucune exception Instagram)", () => {
+    expect(spotFn()).not.toMatch(/platform === "tiktok" \? [^:]*momentSeconds/);
+    expect(spotFn()).toContain('momentSeconds: choice.source === "server" ? momentFromServer(at, choice.timeSeconds) : momentSeconds(at),');
+  });
+
+  it("le nom du compte relayé : seulement s'il est inconnu ; refusé : envoyé au serveur ou appris dans pendingVideoLinks", () => {
+    const line = screen.split("\n").find((l) => l.includes('hostMessage.kind === "author"')) ?? "";
+    expect(line).toContain("setHandle((current) => current ?? hostMessage.handle)");
+    expect(line).not.toContain("pendingVideoLinks");
+    expect(screen.match(/pendingVideoLinks\.learn\(/g)).toHaveLength(2);
+  });
+
+  it("phrase de confidentialité et image du serveur pour Instagram : permis avec frameInstagram ; refusé sans", async () => {
+    const { shouldAskServer } = await import("../src/lib/spot-moment");
+    expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: true, lastTime: 3 })).toBe(true);
+    expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: false, lastTime: 3 })).toBe(false);
+    expect(shouldAskServer({ platform: "instagram", frame: true, lastTime: 3 })).toBe(false);
+    expect(spotFn()).toContain("shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: at })");
+    expect(playerBranch()).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+  });
+});
+
+describe("lot 4c — statistiques", () => {
+  it("player_ig_video : result (adopted, not_found, not_adopted, lost) et link_platform ; autre valeur jetée", () => {
+    expect(Object.keys(ANALYTICS_EVENTS.player_ig_video).sort()).toEqual(["link_platform", "result"]);
+    for (const result of ["adopted", "not_found", "not_adopted", "lost"]) expect(sanitizeProps("player_ig_video", { result, link_platform: "instagram" })).toEqual({ result, link_platform: "instagram" });
+    expect(sanitizeProps("player_ig_video", { result: "exemple.compte", handle: "exemple.compte", currentTime: 3 })).toEqual({});
+    expect(read("STATISTIQUES.md")).toContain("`player_ig_video`");
   });
 });

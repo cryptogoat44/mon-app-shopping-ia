@@ -130,13 +130,15 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     const branch = playerBranch();
     expect(branch).not.toContain("LinearGradient");
     expect(code(CONTROLS)).not.toContain("LinearGradient");
-    expect(branch).toMatch(/onCrash=\{onCrash\}\s*\/>/);
+    // Lot 4c : le dernier réglage de la vue web est le script d'Instagram (rien d'autre entre onCrash et la fin).
+    expect(branch).toMatch(/onCrash=\{onCrash\}\s*frameScript=\{[^}]*\}\s*\/>/);
     expect(branch.indexOf("<PlayerControls")).toBeGreaterThan(branch.indexOf("<EmbeddedPlayer"));
     expect(code("src/components/embedded-player.tsx")).not.toContain("PlayerControls");
   });
 
-  it("notre barre seulement pour TikTok, tant qu'elle n'est pas remplacée par le repli", () => {
-    expect(playerBranch()).toContain('{isTikTokPlayer && controlsMode === "ours" ? (');
+  it("notre barre : TikTok tant qu'elle n'est pas remplacée par le repli ; lot 4c : Instagram adopté (ou sa place gardée sous le voile)", () => {
+    expect(playerBranch()).toContain("{hasOurControls || igPending ? (");
+    expect(code(SCREEN)).toContain('const hasOurControls = stage.kind === "player" && ((platform === "tiktok" && controlsMode === "ours") || (platform === "instagram" && igMode === "adopted"));');
   });
 
   it("repli honnête : sans temps 5 s après la première lecture, le lecteur est rechargé UNE fois avec les commandes de TikTok", () => {
@@ -149,8 +151,9 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
 
   it("phrase de confidentialité : celle du serveur seulement quand il sera vraiment demandé (TikTok, temps du lecteur arrivé) ; sinon celle d'avant", () => {
     const branch = playerBranch();
-    // Permis : interrupteur allumé, lecteur TikTok, une durée arrivée (comme la demande au serveur).
-    expect(branch).toContain("{frameEnabled && isTikTokPlayer && progress !== null ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+    // Permis : interrupteur allumé, lecteur TikTok (ou Instagram adopté, lot 4c), une durée arrivée (comme la demande au serveur).
+    expect(branch).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+    expect(branch).toContain("const privacyAsksServer = progress !== null && (isTikTokPlayer || hasOurControls) && platform !== null && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: 0 });");
     // Refusé : la phrase du serveur pour toute vidéo TikTok, temps arrivé ou non (repli sans temps, « Spotter » trop tôt).
     expect(branch).not.toContain('{frameEnabled && platform === "tiktok" ? t.player.privacyFrame(name)');
   });

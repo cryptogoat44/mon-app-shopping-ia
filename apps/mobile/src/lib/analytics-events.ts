@@ -211,6 +211,12 @@ export const ANALYTICS_EVENTS = {
   // (« Continuer avec l'image de l'écran ») ou « blurry » (image floue, le
   // membre reste sur le lecteur). Jamais le temps de la vidéo.
   player_moment: { action: oneOf(["cancel", "use_screen", "blurry"]), link_platform: PLAYER_PLATFORM },
+  // Lot 4c : Instagram comme TikTok — « adopted » (la vidéo seule, nos
+  // commandes), « not_found » (pas de vidéo trouvée en 6 s), « not_adopted »
+  // (pas d'adoption en 1,5 s), « lost » (vidéo perdue, ou vue web arrêtée) :
+  // les trois derniers rendent la carte d'Instagram figée. Jamais l'adresse,
+  // le temps ni le nom du compte.
+  player_ig_video: { result: oneOf(["adopted", "not_found", "not_adopted", "lost"]), link_platform: PLAYER_PLATFORM },
   // Lot « vidéo auto » : analyse d'une vidéo à partir de son lien — la
   // plateforme, l'issue, la cause d'un échec et des nombres ; jamais le lien,
   // les mots, la vidéo ni ses images.
