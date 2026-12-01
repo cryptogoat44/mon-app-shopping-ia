@@ -733,9 +733,12 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     const en = section(privacyPolicyEn, VIDEOS_EN);
     expect(fr).toContain("Pour une vidéo TikTok ou Instagram, notre serveur peut aussi préparer lui-même l'image de ce moment : l'app lui envoie alors l'adresse publique de la vidéo et le moment choisi (à la milliseconde près)");
     expect(en).toContain("For a TikTok or Instagram video, our server may also prepare the image of this moment itself: the app then sends it the public address of the video and the chosen moment (to the millisecond)");
-    expect(fr).toContain("TikTok ou Meta reçoivent l'adresse de la vidéo, jamais votre identité ni votre adresse IP), en extrait une seule image, celle de ce moment ou, selon un réglage de notre service vidéo, la plus nette et la plus proche de ce moment dans le même plan, au plus une seconde avant ou après, sans IA");
+    expect(fr).toContain("TikTok ou Meta reçoivent l'adresse de la vidéo, jamais votre identité ni votre adresse IP), en extrait une seule image, celle de ce moment ou, selon un réglage de notre service vidéo, une image choisie pour sa netteté, au plus près de ce moment et de préférence dans le même plan, au plus une seconde avant ou après, sans IA");
     // Build 5 (lot 4a) : Instagram (VIDEO_LINK_FRAME_INSTAGRAM_ENABLED) et l'image nette (MOMENT_SHARP_SELECTION), deux possibilités.
-    expect(en).toContain("TikTok or Meta receive the address of the video, never your identity or your IP address), extracts a single image from it, the one of that moment or, depending on a setting of our video service, the sharpest and closest to that moment within the same shot, at most one second before or after, without AI");
+    expect(en).toContain("TikTok or Meta receive the address of the video, never your identity or your IP address), extracts a single image from it, the one of that moment or, depending on a setting of our video service, an image chosen for its sharpness, as close as possible to that moment and preferably within the same shot, at most one second before or after, without AI");
+    // Refusé : « dans le même plan » promis à coup sûr — le service vidéo peut prendre l'image d'un plan voisin (selection.js, passage au noir, image seule entre deux coupures).
+    expect(fr).not.toContain("la plus nette et la plus proche de ce moment dans le même plan");
+    expect(en).not.toContain("the sharpest and closest to that moment within the same shot");
     expect(fr).not.toContain("par exemple pour une vidéo Instagram, ou si notre serveur ne peut pas préparer l'image");
     expect(en).not.toContain("for example for an Instagram video, or if our server cannot prepare the image");
     expect(fr).toContain("Ni cette vidéo ni cette image ne sont conservées par Spotto");
