@@ -820,3 +820,35 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(fr.player.firstPlay.lineLead("TikTok")).toBe("En touchant Lecture, la vidéo est chargée chez TikTok, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans ");
   });
 });
+
+// Build 5, galerie d'une pièce (MERCHANT_GALLERY_ENABLED, serveur ; PIECE_GALLERY, app) : texte vrai
+// interrupteur éteint (« peut ») comme allumé ; la phrase des grandes images reste telle quelle.
+describe("politique : galerie de photos d'une pièce (build 5)", () => {
+  const section = (doc: LegalDocument, title: string) => {
+    const found = doc.sections.find((s) => s.title === title);
+    expect(found, title).toBeDefined();
+    return found!.blocks.flat().join("\n");
+  };
+  const frProviders = section(privacyPolicy, "Nos prestataires et les services tiers");
+  const enProviders = section(privacyPolicyEn, "Our providers and third-party services");
+
+  it("permis : lecture à la demande, mémoire de 24 heures sans lien au compte, photos chargées par le téléphone chez la boutique", () => {
+    expect(frProviders).toContain("Quand vous regardez en grand une pièce de vos résultats, quelle que soit la liste où elle est proposée, notre serveur peut aussi, à ce moment-là, consulter de la même façon la page publique de sa boutique (jamais une page de Google)");
+    expect(frProviders).toContain("Notre serveur garde les adresses relevées (12 au plus par page) en mémoire, jamais dans notre base de données, 24 heures au plus, sans lien avec votre compte ni vos recherches");
+    expect(frProviders).toContain("Il ne télécharge pas ces photos. Il renvoie à votre téléphone 6 adresses au plus");
+    expect(frProviders).toContain("seulement quand elle est affichée ou qu'elle est la suivante");
+    expect(enProviders).toContain("When you look at a piece of your results in large view, whatever the list it is suggested in, our server may also, at that moment, visit in the same way the public page of its shop (never a Google page)");
+    expect(enProviders).toContain("Our server keeps the addresses noted (12 at most per page) in memory, never in our database, for 24 hours at most, with no link to your account or your searches");
+    expect(enProviders).toContain("It does not download these photos. It returns at most 6 addresses to your phone");
+    expect(enProviders).toContain("only when it is shown or is the next one");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique : en mémoire de notre serveur, jamais dans notre base de données, 24 heures au plus");
+    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page: in our server's memory, never in our database, for 24 hours at most");
+  });
+
+  it("refusé : une promesse qui dirait la galerie toujours active, ou que le serveur ne garde que les photos du site de la boutique", () => {
+    expect(frProviders).not.toContain("notre serveur consulte aussi, à ce moment-là");
+    expect(enProviders).not.toContain("our server also visits, at that moment");
+    expect(frProviders).not.toContain("ne garde que celles du site de la boutique");
+    expect(enProviders).not.toContain("only keeps those on the shop's site");
+  });
+});
