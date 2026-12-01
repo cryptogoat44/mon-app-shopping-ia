@@ -12,7 +12,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // feuille de confirmation, la même pour une recherche (appui long sur sa
 // case, ou « Supprimer cette recherche » sur l'écran du résultat) et pour
 // tout l'historique (lien « Effacer » de l'accueil, ligne de Réglages).
-// Même forme que la feuille de la page look (components/look-confirm-sheet.tsx).
+// Même forme que la feuille de la page look (components/look-confirm-sheet.tsx) ;
+// boutons d'une feuille destructrice : « Effacer » en couleur de danger,
+// « Annuler » plein et gras, le bouton par défaut.
 // Elle dit ce qui part et ce qui reste ; « Effacer » efface, et tout le reste
 // (« Annuler », toucher hors de la feuille, retour d'Android, Échap sur le
 // site) annule : rien n'est jamais effacé sans ce bouton.
@@ -122,10 +124,12 @@ const styles = themedStyles(() => ({
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
   scroll: { maxHeight: 320 },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm, textAlign: "center" },
-  confirm: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  confirmLabel: { fontSize: font.body, fontWeight: "600", color: color.blanc, textAlign: "center" },
-  cancel: { marginTop: space.sm, minHeight: 48, alignItems: "center", justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, color: color.encre },
+  // Action destructrice nette, sans être le bouton plein : « Annuler » est le bouton par défaut
+  // (même convention que les autres feuilles destructrices de l'app, remove-follower-sheet.tsx).
+  confirm: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
+  confirmLabel: { fontSize: font.body, fontWeight: "600", color: color.danger, textAlign: "center" },
+  cancel: { marginTop: space.sm, minHeight: 48, borderRadius: radius.md, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
+  cancelLabel: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
   linkRow: { minHeight: 44, minWidth: 44, justifyContent: "center", alignSelf: "flex-start" },
   link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "400" },
 }));

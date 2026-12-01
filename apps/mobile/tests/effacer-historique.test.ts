@@ -124,6 +124,15 @@ describe("confirmation obligatoire", () => {
     expect(fr.retrouverPieces.eraseConfirm).toBe("Effacer");
     expect(fr.retrouverPieces.eraseCancel).toBe("Annuler");
   });
+
+  it("refusé : « Effacer » n'est jamais le bouton plein ; permis : « Annuler » est le bouton par défaut (plein, gras), « Effacer » en couleur de danger", () => {
+    const sheet = source("components/history-erase-sheet.tsx");
+    const style = (name: string) => sheet.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
+    expect(style("confirm")).not.toContain("backgroundColor");
+    expect(style("confirmLabel")).toContain("color: color.danger");
+    expect(style("cancel")).toContain("backgroundColor: color.plinthe");
+    expect(style("cancelLabel")).toContain('fontWeight: "600"');
+  });
 });
 
 describe("la case disparaît tout de suite, et revient si le serveur échoue", () => {
