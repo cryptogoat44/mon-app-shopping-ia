@@ -146,12 +146,12 @@ export default function CompleteProfileScreen() {
               />
               <View style={styles.legalLinks}>
                 <Link href="/conditions" asChild>
-                  <Pressable accessibilityRole="link" hitSlop={12}>
+                  <Pressable accessibilityRole="link" hitSlop={12} style={styles.legalLinkPress}>
                     <Text style={styles.legalLink}>{t.legal.readTerms}</Text>
                   </Pressable>
                 </Link>
                 <Link href="/confidentialite" asChild>
-                  <Pressable accessibilityRole="link" hitSlop={12}>
+                  <Pressable accessibilityRole="link" hitSlop={12} style={styles.legalLinkPress}>
                     <Text style={styles.legalLink}>{t.legal.readPrivacy}</Text>
                   </Pressable>
                 </Link>
@@ -184,7 +184,9 @@ const styles = themedStyles(() => ({
   consents: { marginTop: space.sm },
   consentRow: { marginTop: space.sm },
   legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, marginTop: space.xs, gap: space.sm },
-  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", minHeight: 20 },
+  // La hauteur de 20 points est portée par la zone de toucher : le trait reste sous les mots.
+  legalLinkPress: { minHeight: 20 },
+  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre },
   cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
   ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },

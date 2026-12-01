@@ -1003,7 +1003,7 @@ const styles = themedStyles(() => ({
   captionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, alignSelf: "stretch", minHeight: 44 },
   caption: { fontSize: font.caption, color: color.acier, flexShrink: 1 },
   link: { minHeight: 44, justifyContent: "center" },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
+  linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, alignSelf: "flex-start" },
   notice: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch", textAlign: "center" },
   primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md, alignSelf: "stretch" },
   primaryDisabled: { backgroundColor: color.inactif },

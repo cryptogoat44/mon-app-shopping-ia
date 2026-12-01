@@ -189,7 +189,7 @@ function LookContentView({ look, onFindMine }: { look: PublicLook; onFindMine: (
           </Text>
           {others.map((offer, index) => (
             <View key={`${offer.url}-${index}`} style={styles.row}>
-              <Pressable onPress={() => openShop(offer.url)} accessibilityRole="link" accessibilityLabel={lookShopLinkLabel(offer, look.searchedOn, t.look, locale)} hitSlop={6}>
+              <Pressable onPress={() => openShop(offer.url)} accessibilityRole="link" accessibilityLabel={lookShopLinkLabel(offer, look.searchedOn, t.look, locale)} hitSlop={6} style={styles.linkPress}>
                 <Text style={styles.link}>{t.result.viewAt(offer.shop)}</Text>
               </Pressable>
               <OfferLines offer={offer} searchedOn={look.searchedOn} />
@@ -272,11 +272,13 @@ const styles = themedStyles(() => ({
   small: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
   sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre, marginBottom: space.sm },
   row: { borderTopWidth: 1, borderTopColor: color.filet, paddingVertical: space.sm, gap: 2 },
-  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", minHeight: 32 },
+  // La hauteur de 32 points est portée par la zone de toucher : le trait reste sous les mots.
+  linkPress: { minHeight: 32 },
+  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   note: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.lg },
   primary: { backgroundColor: color.encre, borderRadius: radius.sm, minHeight: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: space.md, paddingVertical: space.sm, marginTop: space.sm },
   primaryLabel: { color: color.porcelaine, fontSize: font.body, fontWeight: "600", textAlign: "center" },
   footer: { marginTop: space.xl, gap: space.sm, borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.md },
   footerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
-  footerLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600" },
+  footerLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
 }));

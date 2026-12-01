@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
 import { color, font, radius, size, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { lienSouligne, RETRAIT_DU_TRAIT } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { formatPrice } from "@/lib/format";
 import { openMerchantLink } from "@/lib/merchant-links";
@@ -276,7 +276,7 @@ const styles = themedStyles(() => ({
   shopLinkLine: { flexDirection: "row", alignItems: "center" },
   shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: 17, color: color.vert, fontWeight: "400", flexShrink: 1 },
   shopLinkChevron: { fontSize: font.caption, lineHeight: 17, color: color.encre, flexShrink: 0 },
-  blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs },
+  blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
   // Ligne de la liste triée par prix : vignette à gauche, texte et prix à droite, le lien sous le texte.
   row: { width: "100%", paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
   rowMain: { flexDirection: "row", gap: 12 },

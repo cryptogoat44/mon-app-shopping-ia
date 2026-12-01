@@ -107,6 +107,6 @@ const styles = themedStyles(() => ({
   questionTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre, marginBottom: space.xs },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: 22, marginBottom: space.xs },
   placeholder: { fontWeight: "700", textDecorationLine: "underline" },
-  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   docLink: { paddingVertical: space.xs },
 }));

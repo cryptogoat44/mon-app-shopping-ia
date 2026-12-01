@@ -219,7 +219,7 @@ const styles = themedStyles(() => ({
   fieldError: { fontSize: font.caption, marginTop: space.xs },
   photoRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg },
   photoLink: { minHeight: 44, justifyContent: "center" },
-  photoLinkLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
+  photoLinkLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
   ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
   ctaLabelDisabled: { color: color.surInactif },

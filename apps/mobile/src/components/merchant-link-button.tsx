@@ -110,6 +110,6 @@ const styles = themedStyles(() => ({
   // Lot « finitions de l'œil » : la taille du bouton « Voir chez … » de la grande carte du Résultat (17 points).
   primaryLabel: { color: color.blanc, flexShrink: 1, fontSize: font.body },
   compact: { minHeight: 32, justifyContent: "center" },
-  compactLabel: { ...lienSouligne, fontSize: 11.5, color: color.vert, fontWeight: "600" },
-  blocked: { ...lienSouligne, fontSize: font.caption, color: color.vert, marginTop: 6 },
+  compactLabel: { ...lienSouligne, fontSize: 11.5, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
+  blocked: { ...lienSouligne, fontSize: font.caption, color: color.vert, marginTop: 6, alignSelf: "flex-start" },
 }));

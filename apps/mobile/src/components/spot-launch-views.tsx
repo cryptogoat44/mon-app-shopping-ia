@@ -538,7 +538,7 @@ const styles = themedStyles(() => ({
   nameLinkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   notice: { marginTop: space.md },
   link: { minHeight: 44, justifyContent: "center", marginTop: space.sm },
-  linkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  linkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   discreet: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.xs },
   discreetLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
   message: { fontSize: font.secondary, marginTop: space.md, lineHeight: 21 },
