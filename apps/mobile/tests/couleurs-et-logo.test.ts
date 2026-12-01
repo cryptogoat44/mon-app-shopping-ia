@@ -174,7 +174,9 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
 
 describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs du logo", () => {
   const onglets = readFileSync(join(SRC, "app/(app)/(tabs)/_layout.tsx"), "utf8");
-  const plus = onglets.slice(onglets.indexOf('name="publish"'), onglets.indexOf('name="activite"'));
+  // Assemblage 5 : un seul disque pour les onglets et la barre des résultats (components/tab-bar.tsx, PublishDisk).
+  const barreCommune = readFileSync(join(SRC, "components/tab-bar.tsx"), "utf8");
+  const plus = barreCommune.slice(barreCommune.indexOf("export function PublishDisk()"), barreCommune.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
 
   it("disque vert anglais, cercle fin (1,5 point) et signe « + » dorés", () => {
     expect(plus).toContain("backgroundColor: color.vertAnglais,");
@@ -183,18 +185,20 @@ describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs 
     expect(plus).toContain("<PlusIcon size={18} tint={color.dorure} />");
     // Refusé : l'accent, qui serait devenu un disque noir ou ivoire.
     expect(plus).not.toContain("color.vert,");
+    // Les onglets posent ce disque-là, et lui seul, sur le « + ».
+    expect(onglets.slice(onglets.indexOf('name="publish"'), onglets.indexOf('name="activite"'))).toContain("tabBarIcon: () => <PublishDisk />,");
   });
 
   it("les deux couleurs de marque ne servent nulle part ailleurs dans l'app", () => {
     const ailleurs = sources
-      // Retours du build 4 (lot 2b) : la même barre est posée sur l'écran des résultats ; son « + » y est recopié tel quel.
-      .filter(({ fichier }) => fichier !== join("app", "(app)", "(tabs)", "_layout.tsx") && fichier !== join("theme", "tokens.ts") && fichier !== join("components", "result-tab-bar.tsx"))
+      // Assemblage 5 : le disque du « + » vit dans components/tab-bar.tsx (PublishDisk), commun aux onglets et aux résultats.
+      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== join("components", "tab-bar.tsx"))
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
-    // Sur l'écran des résultats, ces couleurs ne servent qu'au disque du « + » (PublishDisk), rien d'autre.
-    const barre = sources.find(({ fichier }) => fichier === join("components", "result-tab-bar.tsx"))?.code ?? "";
-    const disque = barre.slice(barre.indexOf("function PublishDisk()"), barre.indexOf("export function ResultTabBar("));
+    // Dans la barre commune, ces couleurs ne servent qu'au disque du « + » (PublishDisk), rien d'autre.
+    const barre = sources.find(({ fichier }) => fichier === join("components", "tab-bar.tsx"))?.code ?? "";
+    const disque = barre.slice(barre.indexOf("export function PublishDisk()"), barre.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
     expect(disque.match(/color\.(vertAnglais|dorure)\b/g)).toHaveLength(3);
     expect(barre.replace(disque, "")).not.toMatch(/color\.(vertAnglais|dorure)\b/);
     expect(/color\.(vertAnglais|dorure)\b/.test("<View style={{ backgroundColor: color.dorure }} />")).toBe(true);

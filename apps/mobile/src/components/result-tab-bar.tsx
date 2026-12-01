@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import type { LayoutChangeEvent } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { color, radius } from "@/theme/tokens";
+import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { BellIcon, FeedIcon, PersonIcon, PlusIcon, SearchIcon } from "@/components/icons";
-import { FloatingBarShell, TabBarButton, TabBarPill } from "@/components/tab-bar";
+import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
+import { FloatingBarShell, PublishDisk, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";
 import { fetchUnreadNotificationCount } from "@/lib/api";
 import { activityUnread } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
@@ -28,28 +28,8 @@ import type { Viewport } from "@/lib/result-scroll";
 // Ce que fait chaque icône : lib/result-tab-bar.ts (resultBarAction), d'après
 // la position de la page au moment du toucher.
 
-/** Pastille ronde, sans chiffre : la même que celle des onglets ((tabs)/_layout.tsx, `dot`). */
-const dot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });
-
-/** Le « + » des onglets ((tabs)/_layout.tsx) : disque vert anglais de 46 points, cercle fin et « + » dorés. */
-function PublishDisk() {
-  return (
-    <View
-      style={{
-        width: 46,
-        height: 46,
-        borderRadius: radius.full,
-        backgroundColor: color.vertAnglais,
-        borderWidth: 1.5,
-        borderColor: color.dorure,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <PlusIcon size={18} tint={color.dorure} />
-    </View>
-  );
-}
+/** Pastille ronde, sans chiffre, et « + » : les mêmes composants que les onglets (components/tab-bar.tsx). */
+const dot = tabBadgeDot;
 
 export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: () => Viewport; scrolled: boolean; scrollToTop: () => void }) {
   const router = useRouter();

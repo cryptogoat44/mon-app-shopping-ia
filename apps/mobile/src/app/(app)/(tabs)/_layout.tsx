@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
 import { Tabs, usePathname, useRouter } from "expo-router";
-import { color, radius } from "@/theme/tokens";
+import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { BellIcon, FeedIcon, PersonIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
 import { fetchCollectionsStatus, fetchMessagesStatus, fetchUnreadNotificationCount } from "@/lib/api";
 import { collectionsStatus } from "@/lib/collections";
 import { activityUnread } from "@/lib/conversations";
@@ -11,12 +10,11 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { spotterTab } from "@/lib/shared-item";
 import { onUnreadChanged } from "@/lib/unread-notifications";
 import { usePendingSharedItem } from "@/lib/use-shared-item";
-import { TabBar } from "@/components/tab-bar";
+import { PublishDisk, TabBar, tabBadgeDot } from "@/components/tab-bar";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 
-// Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) ;
-// couleur lue à l'affichage, selon le thème en cours.
-const dot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });
+// Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) : components/tab-bar.tsx, tabBadgeDot.
+const dot = tabBadgeDot;
 
 // Barre de navigation (Lot F, proposition A validée par le fondateur) :
 // Spotter · Fil · + · Activité · Profil. Les Envies sont devenues un onglet
@@ -98,26 +96,8 @@ export default function TabsLayout() {
           title: t.profile.publish,
           tabBarLabel: () => null,
           tabBarAccessibilityLabel: t.profile.publish,
-          // Lot « couleurs et logo » : la seule touche de couleur de l'app, aux
-          // couleurs du logo et la même dans les deux thèmes — disque vert
-          // anglais, cercle fin et « + » dorés. Retours du build 3 : disque de
-          // 46 points (maquettes « Écrin »), centré dans la pilule.
-          tabBarIcon: () => (
-            <View
-              style={{
-                width: 46,
-                height: 46,
-                borderRadius: radius.full,
-                backgroundColor: color.vertAnglais,
-                borderWidth: 1.5,
-                borderColor: color.dorure,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <PlusIcon size={18} tint={color.dorure} />
-            </View>
-          ),
+          // Le disque aux couleurs du logo, le même que sur la barre des résultats (components/tab-bar.tsx, PublishDisk).
+          tabBarIcon: () => <PublishDisk />,
         }}
         listeners={{
           tabPress: (e) => {

@@ -8,6 +8,7 @@ import { isSlide, liftedAbove, slideTarget, tabIndexAt } from "@/lib/tab-bar-ges
 import { FLOATING_BAR, barBottom, barFrame } from "@/lib/tab-bar-metrics";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useReduceTransparency } from "@/lib/use-reduce-transparency";
+import { PlusIcon } from "@/components/icons";
 
 // Barre d'onglets maison (retours du build 2, point 8 : « comme sur
 // Instagram… on peut laisser son doigt et ça glisse d'un onglet à un
@@ -239,6 +240,33 @@ export function FloatingBarShell({
       <View ref={rowRef} style={styles.row} onLayout={onRowLayout} accessibilityRole="tablist" {...rowHandlers}>
         {children}
       </View>
+    </View>
+  );
+}
+
+/** Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) ; couleur lue à l'affichage, selon le thème
+ * en cours. Une seule pour les onglets ((tabs)/_layout.tsx) et la barre des résultats (components/result-tab-bar.tsx). */
+export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });
+
+/** Le « + » de la barre du bas. Lot « couleurs et logo » : la seule touche de couleur de l'app, aux couleurs du logo
+ * et la même dans les deux thèmes — disque vert anglais, cercle fin et « + » dorés. Retours du build 3 : disque de
+ * 46 points (maquettes « Écrin »), centré dans la pilule. Un seul composant pour les onglets et la barre des résultats
+ * (assemblage 5 : il était recopié). */
+export function PublishDisk() {
+  return (
+    <View
+      style={{
+        width: 46,
+        height: 46,
+        borderRadius: radius.full,
+        backgroundColor: color.vertAnglais,
+        borderWidth: 1.5,
+        borderColor: color.dorure,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <PlusIcon size={18} tint={color.dorure} />
     </View>
   );
 }

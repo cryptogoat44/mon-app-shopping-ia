@@ -223,7 +223,10 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
   });
 
   it("le « + » : disque de 46 points, centré dans la pilule ; refusé : l'ancien décalage vers les libellés", () => {
-    const plus = layout.slice(layout.indexOf('name="publish"'), layout.indexOf('name="activite"'));
+    // Assemblage 5 : le disque commun (components/tab-bar.tsx, PublishDisk), posé par les onglets.
+    expect(layout.slice(layout.indexOf('name="publish"'), layout.indexOf('name="activite"'))).toContain("tabBarIcon: () => <PublishDisk />,");
+    const shared = read("components/tab-bar.tsx");
+    const plus = shared.slice(shared.indexOf("export function PublishDisk()"), shared.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
     expect(plus).toContain("width: 46,");
     expect(plus).toContain("height: 46,");
     expect(plus).not.toContain("marginBottom: -6");

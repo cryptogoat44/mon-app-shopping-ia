@@ -32,7 +32,8 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
   });
 
   it("refusé : un glissé ou une autre pilule sur les résultats ; permis : les mêmes morceaux, des touchers seulement", () => {
-    expect(resultBar).toContain('import { FloatingBarShell, TabBarButton, TabBarPill } from "@/components/tab-bar";');
+    // Assemblage 5 : plus le disque du « + » et la pastille, communs aux deux barres.
+    expect(resultBar).toContain('import { FloatingBarShell, PublishDisk, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";');
     expect(resultBar).not.toMatch(/PanResponder|rowHandlers|panHandlers|onLongPress/);
     expect(resultBar).not.toMatch(/position: "absolute"|backgroundColor: color\.barre|borderRadius: radius\.full,\s*borderWidth: StyleSheet/);
     // La pastille de l'onglet ouvert, derrière la loupe (première place), immobile.
@@ -42,16 +43,19 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
 
   it("mêmes icônes, mêmes libellés, mêmes pastilles, même « + » que les onglets ((tabs)/_layout.tsx)", () => {
     expect(RESULT_BAR_TABS).toEqual(["index", "feed", "publish", "activite", "profile"]);
-    for (const icon of ["<SearchIcon", "<FeedIcon", "<BellIcon", "<PersonIcon", "<PlusIcon size={18} tint={color.dorure} />"]) {
+    for (const icon of ["<SearchIcon", "<FeedIcon", "<BellIcon", "<PersonIcon", "<PublishDisk />"]) {
       expect(layout, icon).toContain(icon);
       expect(resultBar, icon).toContain(icon);
     }
-    // Le disque du « + » et la pastille ronde : recopiés tels quels (le fichier des onglets est à un autre lot).
-    const disk = (source: string) => source.slice(source.indexOf("width: 46,"), source.indexOf('justifyContent: "center",', source.indexOf("width: 46,"))).replace(/\s+/g, " ");
-    expect(disk(resultBar)).toBe(disk(layout));
-    expect(disk(resultBar)).toContain("backgroundColor: color.vertAnglais");
-    expect(resultBar).toContain("const dot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });");
-    expect(layout).toContain("const dot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });");
+    // Assemblage 5 : le disque du « + » et la pastille ronde sont UN composant commun (components/tab-bar.tsx), plus
+    // deux copies. Refusé : un disque ou une pastille redessinés dans l'un des deux fichiers.
+    const shared = readFileSync(join(__dirname, "..", "src/components/tab-bar.tsx"), "utf8");
+    expect(shared).toMatch(/export function PublishDisk\(\) \{[\s\S]*?width: 46,[\s\S]*?backgroundColor: color\.vertAnglais,[\s\S]*?<PlusIcon size=\{18\} tint=\{color\.dorure\} \/>/);
+    expect(shared).toContain("export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });");
+    for (const source of [layout, resultBar]) {
+      expect(source).toContain("const dot = tabBadgeDot;");
+      expect(source).not.toMatch(/width: 46,|color\.vertAnglais|color\.dorure|<PlusIcon/);
+    }
     // Libellés VoiceOver des onglets.
     expect(resultBar).toContain("label: spotter.accessibilityLabel");
     expect(resultBar).toContain("label: unread > 0 ? t.tabs.unread(t.notifications.title, unread) : t.notifications.title");
