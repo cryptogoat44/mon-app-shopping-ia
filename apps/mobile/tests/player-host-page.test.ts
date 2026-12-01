@@ -222,7 +222,7 @@ describe("page hôte Instagram : le code officiel du serveur, vérifié, puis em
   });
 });
 
-describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« x-spotto-ig »)", () => {
+describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« x-ig-frame »)", () => {
   // Le relais exécuté avec une fausse page : #post et le cadre créé par embed.js, le pont vers l'app.
   function runRelay() {
     const toApp: string[] = [];
@@ -250,7 +250,7 @@ describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« 
     new Function("window", "document", "MutationObserver", INSTAGRAM_RELAY)(fakeWindow, fakeDocument, FakeObserver);
     toApp.length = 0;
     const dispatch = (event: { source: unknown; origin: string; data: unknown }) => listener?.(event);
-    const fromFrame = (type: string, value?: unknown, origin = "https://www.instagram.com", source: unknown = contentWindow) => dispatch({ source, origin, data: { "x-spotto-ig": 1, type, ...(value === undefined ? {} : { value }) } });
+    const fromFrame = (type: string, value?: unknown, origin = "https://www.instagram.com", source: unknown = contentWindow) => dispatch({ source, origin, data: { "x-ig-frame": 1, type, ...(value === undefined ? {} : { value }) } });
     const fromApp = (command: unknown) => dispatch({ source: null, origin: "", data: JSON.stringify(command) });
     return { toApp: () => toApp.map((message) => JSON.parse(message)), toFrame, contentWindow, root, dispatch, fromFrame, fromApp };
   }
@@ -275,7 +275,7 @@ describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« 
     for (const origin of ["https://evil.example", "https://instagram.com", "https://www.instagram.com.evil.example", "null"]) relay.fromFrame("adopted", { paused: true, currentTime: 0 }, origin);
     relay.fromFrame("adopted", { paused: true, currentTime: 0 }, "https://www.instagram.com", { postMessage: () => {} });
     relay.dispatch({ source: relay.contentWindow, origin: "https://www.instagram.com", data: { type: "adopted", value: null } });
-    relay.dispatch({ source: relay.contentWindow, origin: "https://www.instagram.com", data: { "x-spotto-ig": true, type: "tap" } });
+    relay.dispatch({ source: relay.contentWindow, origin: "https://www.instagram.com", data: { "x-ig-frame": true, type: "tap" } });
     relay.fromFrame("eval", "x");
     relay.fromFrame("MEASURE", { height: 900 });
     expect(relay.toApp()).toEqual([]);
@@ -289,13 +289,13 @@ describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« 
     relay.fromApp({ type: "seekTo", value: 7.4 });
     relay.fromApp({ type: "seekTo", value: -2 });
     expect(relay.toFrame).toEqual([
-      [{ "x-spotto-ig": 1, type: "adopt" }, "https://www.instagram.com"],
-      [{ "x-spotto-ig": 1, type: "play" }, "https://www.instagram.com"],
-      [{ "x-spotto-ig": 1, type: "pause" }, "https://www.instagram.com"],
-      [{ "x-spotto-ig": 1, type: "mute" }, "https://www.instagram.com"],
-      [{ "x-spotto-ig": 1, type: "unmute" }, "https://www.instagram.com"],
-      [{ "x-spotto-ig": 1, type: "seek", value: 7.4 }, "https://www.instagram.com"],
-      [{ "x-spotto-ig": 1, type: "seek", value: 0 }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "adopt" }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "play" }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "pause" }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "mute" }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "unmute" }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "seek", value: 7.4 }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "seek", value: 0 }, "https://www.instagram.com"],
     ]);
     expect(INSTAGRAM_RELAY).not.toContain('"*"');
   });
@@ -325,8 +325,8 @@ describe("page Instagram, lot 4c : la vidéo adoptée remplit la page", () => {
 
   it("le script du cadre n'est jamais écrit dans la page (la vue web l'injecte) ; la règle de sécurité ne change pas de forme", () => {
     const page = instagramPage();
-    expect(page).not.toContain("x-spotto-ig\";");
-    expect(page).not.toContain("__spottoIg");
+    expect(page).not.toContain("x-ig-frame\";");
+    expect(page).not.toContain("__igFrameAdopter");
     expect(page.match(/<script/g)).toHaveLength(1);
   });
 });

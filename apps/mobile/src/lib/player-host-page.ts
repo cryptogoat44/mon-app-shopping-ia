@@ -66,7 +66,7 @@ export const TIKTOK_RELAY = `(function () {
 // commande de lecteur documentée. Un script de l'app (instagramFrameScript,
 // ci-dessous), donné à la seule vue web du lecteur, est injecté par la vue web
 // dans le cadre d'Instagram : il montre la vidéo seule et la pilote, par un
-// protocole fermé avec cette page hôte (marque « x-spotto-ig »), qui relaie à
+// protocole fermé avec cette page hôte (marque « x-ig-frame »), qui relaie à
 // l'app. Rien de la page d'Instagram n'a pu être vérifié (réseau fermé) : à
 // chaque étape, l'app a une minuterie et revient à la carte d'Instagram figée
 // (lot 4b) ; INSTAGRAM_OUR_CONTROLS (lib/player-flags.ts) la rend directement.
@@ -79,7 +79,7 @@ export const INSTAGRAM_FRAME_MESSAGES = ["hello", "found", "adopted", "state", "
 // cadre a fini de charger, la page le dit à l'app (« embedReady ») ; elle
 // donne aussi la hauteur du contenu (« size ») pour que l'app dimensionne la
 // carte (repli). Lot 4c : un message de CE cadre, venu de l'origine
-// d'Instagram, marqué « x-spotto-ig » et d'un type de la liste → relayé à
+// d'Instagram, marqué « x-ig-frame » et d'un type de la liste → relayé à
 // l'app ({ kind: "ig", type, value }) ; « adopted » → classe « adopted » (la
 // page passe au noir, le cadre est étiré sur toute la page, règles CSS de
 // instagramHostPage). Commande de l'app (MessageEvent sans source, comme
@@ -122,7 +122,7 @@ export const INSTAGRAM_RELAY = `(function () {
       if (frame && event.source === frame.contentWindow) {
         if (event.origin !== IG) return;
         var data = event.data;
-        if (!data || typeof data !== "object" || data["x-spotto-ig"] !== 1 || TYPES.indexOf(data.type) < 0) return;
+        if (!data || typeof data !== "object" || data["x-ig-frame"] !== 1 || TYPES.indexOf(data.type) < 0) return;
         if (data.type === "found") found = true;
         if (data.type === "adopted") document.documentElement.className = "adopted";
         toApp({ kind: "ig", type: data.type, value: data.value === undefined ? null : data.value });
@@ -132,7 +132,7 @@ export const INSTAGRAM_RELAY = `(function () {
       var command = JSON.parse(event.data);
       if (!command || typeof command.type !== "string" || !Object.prototype.hasOwnProperty.call(COMMANDS, command.type)) return;
       if (!found || !frame || !frame.contentWindow) return;
-      var out = { "x-spotto-ig": 1, type: COMMANDS[command.type] };
+      var out = { "x-ig-frame": 1, type: COMMANDS[command.type] };
       if (out.type === "seek") {
         if (typeof command.value !== "number" || !isFinite(command.value)) return;
         out.value = Math.max(0, command.value);
@@ -172,15 +172,15 @@ export const INSTAGRAM_RELAY = `(function () {
 // expressions régulières restent telles quelles.
 const INSTAGRAM_FRAME_SCRIPT = String.raw`(function () {
   try {
-    var HOST = __SPOTTO_HOST_ORIGIN__;
+    var HOST = __HOST_ORIGIN__;
     var IG = "https://www.instagram.com";
-    var MARK = "x-spotto-ig";
+    var MARK = "x-ig-frame";
     var PATH = /^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]{5,64}\/embed(?:\/captioned)?\/?$/;
-    if (window.top === window || window.__spottoIg) return;
+    if (window.top === window || window.__igFrameAdopter) return;
     if (location.origin !== IG || !PATH.test(location.pathname)) return;
     var ancestors = location.ancestorOrigins;
     if (!ancestors || ancestors.length < 1 || ancestors[0] !== HOST) return;
-    window.__spottoIg = true;
+    window.__igFrameAdopter = true;
     var host = window.parent;
     var video = null;
     var found = false;
@@ -405,7 +405,7 @@ export function hostOrigin(baseUrl: string): string | null {
  * messages et seul expéditeur admis de ses commandes). null : origine illisible → pas de script, la carte figée. */
 export function instagramFrameScript(origin: string | null): string | null {
   if (!origin || !HOST_ORIGIN_SHAPE.test(origin)) return null;
-  return INSTAGRAM_FRAME_SCRIPT.replace("__SPOTTO_HOST_ORIGIN__", JSON.stringify(origin));
+  return INSTAGRAM_FRAME_SCRIPT.replace("__HOST_ORIGIN__", JSON.stringify(origin));
 }
 
 // Empreintes SHA-256 des deux relais ci-dessus (le script injecté dans le cadre
@@ -413,7 +413,7 @@ export function instagramFrameScript(origin: string | null): string | null {
 // modification d'un script : tests/player-host-page.test.ts compare et donne
 // la bonne valeur.
 export const TIKTOK_RELAY_SHA256 = "lSyRWY0mEaOyRvs3p4mTbjTubE4aVijcssn11WVfetQ=";
-export const INSTAGRAM_RELAY_SHA256 = "b5SnAI8hgDOFK0i6F/U2ql2cdPrT0OJW00HxTkSG4y4=";
+export const INSTAGRAM_RELAY_SHA256 = "SjRsDBimkIZkVvu9DYNL5ZjqRu+s05fKsSS/xFNxN54=";
 
 // Règles communes : aucun attribut onerror/onload, aucun lien javascript:,
 // aucun plugin, aucun <base>, aucun formulaire.

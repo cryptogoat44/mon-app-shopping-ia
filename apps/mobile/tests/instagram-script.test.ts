@@ -131,7 +131,7 @@ function run(options: Options = {}) {
   const fromHost = (data: unknown, source: unknown = hostWindow, origin = HOST) => {
     for (const fn of listeners.message ?? []) fn({ source, origin, data });
   };
-  const command = (type: string, value?: unknown) => fromHost({ "x-spotto-ig": 1, type, ...(value === undefined ? {} : { value }) });
+  const command = (type: string, value?: unknown) => fromHost({ "x-ig-frame": 1, type, ...(value === undefined ? {} : { value }) });
   const fire = (type: string) => {
     for (const fn of videoListeners[type] ?? []) fn({ type });
   };
@@ -146,9 +146,9 @@ describe("script du cadre d'Instagram : périmètre (il ne fait rien ailleurs)",
   it("permis : page d'intégration d'un reel, dans un cadre dont le parent est notre page hôte → hello, found, author, à notre seule origine", () => {
     const frame = run();
     expect(frame.types()).toEqual(["hello", "found", "author"]);
-    expect(frame.sent()[0]).toEqual({ "x-spotto-ig": 1, type: "hello", value: { v: 1 } });
-    expect(frame.sent()[1]).toEqual({ "x-spotto-ig": 1, type: "found", value: { duration: 14, width: 720, height: 1280 } });
-    expect(frame.sent()[2]).toEqual({ "x-spotto-ig": 1, type: "author", value: "exemple.compte" });
+    expect(frame.sent()[0]).toEqual({ "x-ig-frame": 1, type: "hello", value: { v: 1 } });
+    expect(frame.sent()[1]).toEqual({ "x-ig-frame": 1, type: "found", value: { duration: 14, width: 720, height: 1280 } });
+    expect(frame.sent()[2]).toEqual({ "x-ig-frame": 1, type: "author", value: "exemple.compte" });
     for (const entry of frame.toHost) expect(entry.target).toBe(HOST);
     // Rien n'est touché avant « adopt » : ni style, ni lecture, ni pause.
     expect(frame.video.style.props).toEqual({});
@@ -185,7 +185,7 @@ describe("script du cadre d'Instagram : périmètre (il ne fait rien ailleurs)",
 
   it("un seul passage : relancé dans la même page, il ne fait rien de plus", () => {
     const frame = run();
-    expect(frame.fakeWindow.__spottoIg).toBe(true);
+    expect(frame.fakeWindow.__igFrameAdopter).toBe(true);
   });
 
   it("origine de la page hôte — permis : https://hôte (et http en développement) ; refusé : illisible ou autre forme → pas de script", () => {
@@ -219,19 +219,19 @@ describe("script du cadre d'Instagram : commandes de notre page hôte seulement"
     expect(frame.counts).toEqual({ play: 0, pause: 1 });
     expect(frame.video.currentTime).toBe(2.5);
     expect(frame.sent().slice(-2)).toEqual([
-      { "x-spotto-ig": 1, type: "adopted", value: { paused: true, currentTime: 2.5 } },
-      { "x-spotto-ig": 1, type: "muted", value: false },
+      { "x-ig-frame": 1, type: "adopted", value: { paused: true, currentTime: 2.5 } },
+      { "x-ig-frame": 1, type: "muted", value: false },
     ]);
   });
 
   it("refusé : adopt d'une autre origine, d'une autre fenêtre, sans la marque, ou en texte → ignoré", () => {
     const frame = run();
-    frame.fromHost({ "x-spotto-ig": 1, type: "adopt" }, frame.fakeWindow.parent, "https://evil.example");
-    frame.fromHost({ "x-spotto-ig": 1, type: "adopt" }, { postMessage: () => {} });
-    frame.fromHost({ "x-spotto-ig": 1, type: "adopt" }, null);
+    frame.fromHost({ "x-ig-frame": 1, type: "adopt" }, frame.fakeWindow.parent, "https://evil.example");
+    frame.fromHost({ "x-ig-frame": 1, type: "adopt" }, { postMessage: () => {} });
+    frame.fromHost({ "x-ig-frame": 1, type: "adopt" }, null);
     frame.fromHost({ type: "adopt" });
-    frame.fromHost({ "x-spotto-ig": true, type: "adopt" });
-    frame.fromHost(JSON.stringify({ "x-spotto-ig": 1, type: "adopt" }));
+    frame.fromHost({ "x-ig-frame": true, type: "adopt" });
+    frame.fromHost(JSON.stringify({ "x-ig-frame": 1, type: "adopt" }));
     expect(frame.types()).not.toContain("adopted");
     expect(frame.video.style.props).toEqual({});
     expect(frame.counts.pause).toBe(0);
@@ -279,10 +279,10 @@ describe("script du cadre d'Instagram : commandes de notre page hôte seulement"
     frame.command("play");
     expect(frame.counts.play).toBe(1);
     frame.fire("playing");
-    expect(frame.sent().at(-1)).toEqual({ "x-spotto-ig": 1, type: "state", value: "playing" });
+    expect(frame.sent().at(-1)).toEqual({ "x-ig-frame": 1, type: "state", value: "playing" });
     frame.command("pause");
     frame.fire("pause");
-    expect(frame.sent().at(-1)).toEqual({ "x-spotto-ig": 1, type: "state", value: "paused" });
+    expect(frame.sent().at(-1)).toEqual({ "x-ig-frame": 1, type: "state", value: "paused" });
   });
 
   it("le son et le temps : mute/unmute, muted relayé ; time au plus toutes les 100 ms, et toujours après un saut", () => {
@@ -293,14 +293,14 @@ describe("script du cadre d'Instagram : commandes de notre page hôte seulement"
     frame.command("mute");
     expect(frame.video.muted).toBe(true);
     frame.fire("volumechange");
-    expect(frame.sent().at(-1)).toEqual({ "x-spotto-ig": 1, type: "muted", value: true });
+    expect(frame.sent().at(-1)).toEqual({ "x-ig-frame": 1, type: "muted", value: true });
     frame.video.currentTime = 3.2;
     frame.fire("timeupdate");
     frame.fire("timeupdate");
     expect(frame.sent().filter((message) => message.type === "time")).toHaveLength(1);
     frame.fire("seeked");
     expect(frame.sent().filter((message) => message.type === "time")).toHaveLength(2);
-    expect(frame.sent().at(-1)).toEqual({ "x-spotto-ig": 1, type: "time", value: { currentTime: 3.2, duration: 14 } });
+    expect(frame.sent().at(-1)).toEqual({ "x-ig-frame": 1, type: "time", value: { currentTime: 3.2, duration: 14 } });
   });
 });
 
@@ -311,7 +311,7 @@ describe("script du cadre d'Instagram : toucher, lecture refusée, vidéo perdue
     let prevented = false;
     frame.shields[0]!.click?.({ preventDefault: () => (prevented = true), stopPropagation: () => {} });
     expect(prevented).toBe(true);
-    expect(frame.sent().at(-1)).toEqual({ "x-spotto-ig": 1, type: "tap", value: null });
+    expect(frame.sent().at(-1)).toEqual({ "x-ig-frame": 1, type: "tap", value: null });
     expect(frame.counts.play).toBe(0);
   });
 
@@ -323,7 +323,7 @@ describe("script du cadre d'Instagram : toucher, lecture refusée, vidéo perdue
     await flush();
     expect(frame.counts.play).toBe(2);
     expect(frame.video.muted).toBe(true);
-    expect(frame.sent().at(-1)).toEqual({ "x-spotto-ig": 1, type: "error", value: "play_rejected" });
+    expect(frame.sent().at(-1)).toEqual({ "x-ig-frame": 1, type: "error", value: "play_rejected" });
     expect(frame.types().filter((type) => type === "error")).toHaveLength(1);
     // Aucune relance sans toucher.
     await flush();
@@ -356,7 +356,7 @@ describe("script du cadre d'Instagram : toucher, lecture refusée, vidéo perdue
     expect(frame.types()).not.toContain("error");
     frame.video.isConnected = false;
     lost();
-    expect(frame.sent().at(-1)).toEqual({ "x-spotto-ig": 1, type: "error", value: "video_lost" });
+    expect(frame.sent().at(-1)).toEqual({ "x-ig-frame": 1, type: "error", value: "video_lost" });
   });
 
   it("durée encore inconnue : rien n'est annoncé (il attend loadedmetadata) ; la recherche s'arrête d'elle-même", () => {
