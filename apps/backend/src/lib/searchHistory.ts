@@ -124,8 +124,11 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
       if (top && entries.length < limit) entries.push({ row, match: top });
     }
     // Une lecture plus courte que demandé n'est pas la fin (« Max rows ») : seule une lecture vide l'est.
-    if (!Array.isArray(data) || data.length === 0) break;
-    cursor = (data[data.length - 1] as { created_at: string }).created_at;
+    // Une page faite seulement de recherches effacées n'est pas la fin non plus.
+    const last: unknown = Array.isArray(data) ? data[data.length - 1] : undefined;
+    const lastCreatedAt = typeof last === "object" && last !== null ? (last as { created_at?: unknown }).created_at : undefined;
+    if (typeof lastCreatedAt !== "string") break;
+    cursor = lastCreatedAt;
   }
   return entries;
 }
