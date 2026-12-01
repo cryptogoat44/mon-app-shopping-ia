@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import type { PasteEventPayload } from "expo-clipboard";
 import { color, font, getActiveScheme, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ClipboardIcon, LinkIcon } from "@/components/icons";
@@ -8,6 +9,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { detectLink, type LinkDetection } from "@/lib/link-detection";
 import { linkRefusal, linkStep } from "@/lib/link-step";
 import { useLinkEntry } from "@/lib/use-link-entry";
+import { APPLE_PASTE_TYPES, applePastedText, pasteProblem, showApplePasteButton } from "@/lib/paste-entry";
 import { placeholderFor } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -21,7 +23,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // (un geste) ; un lien tapé garde le bouton et la touche « Aller ». Sur l'app,
 // plus de ligne d'aide qui promettrait le lecteur : selon le serveur, l'écran
 // suivant montre le lecteur, la recherche automatique ou la capture d'écran.
-// Le presse-papiers n'est lu qu'au toucher de « Coller », jamais de lui-même.
+// Le presse-papiers n'est lu qu'au toucher de « Coller », jamais de lui-même
+// (sur iPhone, le bouton d'Apple : lib/paste-entry.ts).
 
 function DetectionCard({ detection }: { detection: LinkDetection }) {
   if (detection.kind === "supported") {
@@ -50,6 +53,8 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
   // Posé dès le toucher (avant la lecture du presse-papiers) : un double toucher n'ouvre la vidéo qu'une fois.
   const opening = useRef(false);
   const detection = detectLink(link);
+  // iPhone (iOS 16 et suivants) : le bouton « Coller » d'Apple ; ailleurs, ou constante éteinte, celui d'aujourd'hui.
+  const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable);
   const canContinue = detection.kind === "supported" && !busy;
 
   async function handlePaste() {
@@ -65,17 +70,37 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
         setMessage(t.spotter.pasteDenied);
         return;
       }
-      if (!text || detectLink(text).kind === "not_a_link") {
-        setMessage(t.spotter.pasteEmpty);
-        return;
-      }
-      const pasted = text.trim();
-      setLink(pasted);
-      // Lien de vidéo TikTok ou Instagram reconnu : la vidéo s'ouvre tout de suite (décision du fondateur).
-      if (linkStep(pasted).kind === "video") await openPasted(pasted);
+      await takePastedText(text, Platform.OS === "ios");
     } finally {
       opening.current = false;
     }
+  }
+
+  /** Le bouton « Coller » d'Apple (iPhone) : il a déjà lu le presse-papiers, au toucher du membre,
+   * sans la question d'iOS. Une image collée n'ouvre rien (« ne contient pas de lien »). */
+  async function handleApplePaste(data: PasteEventPayload) {
+    if (opening.current || busy) return;
+    opening.current = true;
+    try {
+      setMessage(null);
+      await takePastedText(applePastedText(data), false);
+    } finally {
+      opening.current = false;
+    }
+  }
+
+  /** Le texte collé : le message s'il n'y a pas de lien, sinon le champ rempli (et la vidéo ouverte). */
+  async function takePastedText(text: string, iosMayAsk: boolean) {
+    const problem = pasteProblem(text, iosMayAsk);
+    if (problem) {
+      // Lot « simplicité » : iOS rend un texte vide quand on n'a pas touché « Autoriser ».
+      setMessage(problem === "refused" ? t.spotter.pasteRefused : t.spotter.pasteEmpty);
+      return;
+    }
+    const pasted = text.trim();
+    setLink(pasted);
+    // Lien de vidéo TikTok ou Instagram reconnu : la vidéo s'ouvre tout de suite (décision du fondateur).
+    if (linkStep(pasted).kind === "video") await openPasted(pasted);
   }
 
   /** La croix du champ : vide le lien collé ou tapé (et le message qui l'accompagnait). */
@@ -137,10 +162,25 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
             <Text style={styles.clearLabel}>×</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={handlePaste} style={styles.pasteButton} accessibilityRole="button">
-          <ClipboardIcon size={15} tint={color.encre} />
-          <Text style={styles.pasteLabel}>{t.spotter.paste}</Text>
-        </Pressable>
+        {applePaste ? (
+          // Lot « simplicité » : le bouton d'Apple colle sans « Autoriser le collage » ; Apple impose le mot et l'icône,
+          // largeur et hauteur fixées (sans elles il n'apparaît pas), couleurs et arrondi du bouton d'aujourd'hui.
+          <Clipboard.ClipboardPasteButton
+            onPress={(data) => void handleApplePaste(data)}
+            acceptedContentTypes={APPLE_PASTE_TYPES}
+            backgroundColor={color.porcelaine}
+            foregroundColor={color.encre}
+            cornerStyle="medium"
+            displayMode="iconAndLabel"
+            style={styles.applePasteButton}
+            testID="coller-apple"
+          />
+        ) : (
+          <Pressable onPress={handlePaste} style={styles.pasteButton} accessibilityRole="button">
+            <ClipboardIcon size={15} tint={color.encre} />
+            <Text style={styles.pasteLabel}>{t.spotter.paste}</Text>
+          </Pressable>
+        )}
       </View>
       {Platform.OS === "web" ? <Text style={styles.hint}>{t.player.linkHintWeb}</Text> : null}
       {link.length > 0 ? <DetectionCard detection={detection} /> : null}
@@ -200,6 +240,8 @@ const styles = themedStyles(() => ({
     borderWidth: 1,
     borderColor: color.filet,
   },
+  // Le bouton d'Apple : taille fixe obligatoire ; 44 de haut (la cible), assez large pour l'icône et « Coller ».
+  applePasteButton: { width: 112, height: 44 },
   pasteLabel: { fontSize: font.secondary, fontWeight: "500", color: color.encre },
   detected: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
   platformChip: { backgroundColor: color.encre, borderRadius: radius.full, paddingHorizontal: 11, height: 26, justifyContent: "center" },

@@ -101,6 +101,7 @@ export default function SendPieceScreen() {
             onChangeText={handleSearch}
             autoCapitalize="none"
             autoCorrect={false}
+            // Lot « simplicité » : plus de clavier d'office ; il s'ouvre quand le membre touche le champ.
             accessibilityLabel={t.sendPiece.searchLabel}
           />
         </View>

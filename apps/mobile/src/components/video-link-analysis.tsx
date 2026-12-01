@@ -77,7 +77,7 @@ export function LinkAskView({
         value={query}
         onChangeText={onQuery}
         onSubmit={() => !disabled && onFind()}
-        autoFocus
+        // Lot « simplicité » : plus de clavier d'office ; il s'ouvre quand le membre touche le champ.
         testID="video-link-query"
         placeholder={t.videoLinkAuto.placeholder}
         shortPlaceholder={t.videoLinkAuto.placeholderShort}

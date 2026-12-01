@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale, t } from "../src/i18n";
 import { authErrorKey, translateAuthError } from "../src/lib/auth-errors";
@@ -6,6 +8,7 @@ import {
   RESEND_COOLDOWN_MS,
   missingFieldsText,
   missingSignUpFields,
+  displayNameAfterUsername,
   secondsUntil,
   serverWaitSeconds,
   signUpOutcome,
@@ -16,8 +19,8 @@ import {
 // « Créer mon compte » est grisé, « Renvoyer l'e-mail » avec une minute
 // d'attente, le compte qui existe déjà, l'e-mail repris d'un écran à l'autre.
 
-const empty: SignUpForm = { email: "", password: "", confirmPassword: "", ageChecked: false, consentChecked: false };
-const complete: SignUpForm = { email: "camille@exemple.fr", password: "secret-123", confirmPassword: "secret-123", ageChecked: true, consentChecked: true };
+const empty: SignUpForm = { email: "", password: "", ageChecked: false, consentChecked: false };
+const complete: SignUpForm = { email: "camille@exemple.fr", password: "secret-123", ageChecked: true, consentChecked: true };
 
 afterEach(() => {
   setActiveLocale("fr");
@@ -26,7 +29,7 @@ afterEach(() => {
 
 describe("« Créer mon compte » grisé : dire ce qui manque", () => {
   it("tout, dans l'ordre de l'écran, au départ ; rien une fois le formulaire rempli", () => {
-    expect(missingSignUpFields(empty)).toEqual(["email", "password", "confirmPassword", "age", "consent"]);
+    expect(missingSignUpFields(empty)).toEqual(["email", "password", "age", "consent"]);
     expect(missingSignUpFields(complete)).toEqual([]);
   });
 
@@ -42,7 +45,7 @@ describe("« Créer mon compte » grisé : dire ce qui manque", () => {
     expect(missingFieldsText(["consent"])).toBe("Pour continuer, il reste à accepter les conditions.");
     expect(missingFieldsText(["age", "consent"])).toBe("Pour continuer, il reste à certifier votre âge et accepter les conditions.");
     expect(missingFieldsText(missingSignUpFields(empty))).toBe(
-      "Pour continuer, il reste à indiquer votre e-mail, choisir un mot de passe, confirmer le mot de passe, certifier votre âge et accepter les conditions."
+      "Pour continuer, il reste à indiquer votre e-mail, choisir un mot de passe, certifier votre âge et accepter les conditions."
     );
     expect(missingFieldsText([])).toBeNull();
     setActiveLocale("en");
@@ -130,5 +133,48 @@ describe("e-mail repris d'un écran à l'autre (en mémoire seulement)", () => {
     rememberEmail("camille@exemple.fr");
     forgetEmail();
     expect(rememberedEmail()).toBe("");
+  });
+});
+
+// Lot « simplicité » (n° 9, oui du fondateur le 30 novembre) : inscription plus courte.
+describe("inscription plus courte", () => {
+  const SRC = join(__dirname, "../src");
+  const signUp = readFileSync(join(SRC, "app/sign-up.tsx"), "utf8");
+  const completeProfile = readFileSync(join(SRC, "app/complete-profile.tsx"), "utf8");
+
+  it("permis : la création est possible sans « confirmer le mot de passe » ; refusé : jamais sans les cases d'âge et de conditions", () => {
+    expect(missingSignUpFields({ email: "camille@exemple.fr", password: "secret-123", ageChecked: true, consentChecked: true })).toEqual([]);
+    expect(missingSignUpFields({ ...complete, ageChecked: false })).toEqual(["age"]);
+    expect(missingSignUpFields({ ...complete, consentChecked: false })).toEqual(["consent"]);
+    expect(signUp).not.toContain("confirmPassword");
+    expect(signUp).not.toContain("t.auth.reset.mismatch");
+    // Les trois cases restent, séparées ; les deux obligatoires restent vérifiées à l'appui.
+    expect(signUp.match(/<CheckboxRow/g)).toHaveLength(3);
+    expect(signUp).toContain("setError(t.auth.signUp.ageRequired);");
+    expect(signUp).toContain("setError(t.auth.signUp.consentRequired);");
+    // Le mot de passe fort d'iOS continue de marcher.
+    expect(signUp).toContain('textContentType="newPassword"');
+  });
+
+  it("l'œil : caché par défaut, « Afficher » / « Masquer », 44 pt, nom lu par VoiceOver", () => {
+    expect(signUp).toContain("const [passwordShown, setPasswordShown] = useState(false);");
+    expect(signUp).toContain("secureTextEntry={!passwordShown}");
+    expect(signUp).toContain("accessibilityLabel={passwordShown ? t.auth.signUp.hidePasswordLabel : t.auth.signUp.showPasswordLabel}");
+    expect(signUp).toMatch(/eye: \{ minHeight: 44, minWidth: 44,/);
+    setActiveLocale("fr");
+    expect([t.auth.signUp.showPassword, t.auth.signUp.hidePassword]).toEqual(["Afficher", "Masquer"]);
+    setActiveLocale("en");
+    expect([t.auth.signUp.showPassword, t.auth.signUp.hidePassword]).toEqual(["Show", "Hide"]);
+  });
+
+  it("« Dernière étape » : le nom affiché suit le nom d'utilisateur ; refusé : écraser un nom que le membre a touché (même vidé)", () => {
+    expect(displayNameAfterUsername("camille_b", "", false)).toBe("camille_b");
+    expect(displayNameAfterUsername(" camille ", "camill", false)).toBe("camille");
+    expect(displayNameAfterUsername("camille_b", "Camille B.", true)).toBe("Camille B.");
+    expect(displayNameAfterUsername("camille_b", "", true)).toBe("");
+    expect(completeProfile).toContain("setDisplayName((current) => displayNameAfterUsername(value, current, displayNameTouched));");
+    expect(completeProfile).toContain("useState(() => Boolean(profile?.displayName))");
+    // Toujours obligatoire s'il est vidé.
+    expect(completeProfile).toContain("if (!displayName.trim()) {");
   });
 });

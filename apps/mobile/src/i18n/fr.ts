@@ -154,6 +154,8 @@ export const fr = {
     tileVideo: "Vidéo",
     tilePhoto: "Photo",
     tileCamera: "Appareil photo",
+    // Lot « simplicité » : « Coller » a rendu un texte vide sur iPhone (« Autoriser » n'a pas été touché).
+    pasteRefused: "Touchez Coller puis Autoriser, ou collez le lien dans le champ.",
   },
   // Lot 4 : choix d'une image dans une vidéo importée (la vidéo reste sur l'appareil).
   video: {
@@ -546,8 +548,8 @@ export const fr = {
     next: "Suivant",
     skip: "Passer",
     skipLabel: "Passer le guide",
-    start: "Lancer ma première recherche",
-    startHint: "Choisissez une capture d'écran ou une photo de la pièce.",
+    start: "C'est parti",
+    startHint: "Ferme le guide. Le champ du lien et les boutons Vidéo et Photo sont juste dessous.",
   },
   // Étapes de la capture d'écran (aide d'un lien collé ou partagé, lecteur) et
   // messages d'un parcours qui n'existe plus (page rechargée).
@@ -1926,6 +1928,11 @@ export const fr = {
       confirmBody: (email: string) =>
         `Nous avons envoyé un lien de confirmation à ${email}. Cliquez dessus pour activer votre compte, puis revenez vous connecter.`,
       backToSignIn: "Retour à la connexion",
+      // Lot « simplicité » : un seul champ de mot de passe, et un bouton pour le relire.
+      showPassword: "Afficher",
+      hidePassword: "Masquer",
+      showPasswordLabel: "Afficher le mot de passe",
+      hidePasswordLabel: "Masquer le mot de passe",
     },
   },
   // Lot « app iPhone prête » (chantier 4) : mise à jour obligatoire (point 11)

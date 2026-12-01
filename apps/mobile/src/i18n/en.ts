@@ -150,6 +150,8 @@ export const en: Catalog = {
     tileVideo: "Video",
     tilePhoto: "Photo",
     tileCamera: "Camera",
+    // “Simplicity” batch: “Paste” returned empty text on iPhone (“Allow” was not tapped).
+    pasteRefused: "Tap Paste, then Allow — or paste the link into the field.",
   },
   video: {
     title: "Choose the frame",
@@ -514,8 +516,8 @@ export const en: Catalog = {
     next: "Next",
     skip: "Skip",
     skipLabel: "Skip the guide",
-    start: "Start my first search",
-    startHint: "Choose a screenshot or a photo of the piece.",
+    start: "Let's go",
+    startHint: "Closes the guide. The link field and the Video and Photo buttons are just below.",
   },
   preview: {
     captureSteps: (platform: string, shortcut: string) => [
@@ -1768,6 +1770,11 @@ export const en: Catalog = {
       confirmBody: (email: string) =>
         `We've sent a confirmation link to ${email}. Click it to activate your account, then come back to sign in.`,
       backToSignIn: "Back to sign in",
+      // “Simplicity” batch: a single password field, and a button to read it back.
+      showPassword: "Show",
+      hidePassword: "Hide",
+      showPasswordLabel: "Show the password",
+      hidePasswordLabel: "Hide the password",
     },
   },
   // “iPhone app ready” batch (chantier 4): required update (point 11) and the

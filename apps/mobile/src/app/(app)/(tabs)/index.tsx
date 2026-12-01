@@ -39,6 +39,7 @@ import { WHOLE_IMAGE } from "@/lib/crop-geometry";
 import { updateDraft } from "@/lib/spot-draft";
 import { CAPACITY_WAIT_MS, settleWithin, visualCaptureOpening, visualCaptureStart } from "@/lib/visual-search-link";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
+import { firstRunHelps } from "@/lib/first-run-guide";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
@@ -379,6 +380,8 @@ export default function SpotterScreen() {
   useSharedItemOpener(entries.openShared, entries.busy === null);
   // Lot « recherche confiance » : le guide de la première recherche, une seule fois par appareil, pour un historique vide.
   const guide = useFirstRunGuide(recentLoaded ? history.empty : null);
+  // Lot « simplicité » : une seule aide à la fois au premier lancement (lib/first-run-guide.ts).
+  const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit);
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière rangée remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
   // Taper dans le champ accroché (ou toucher sa croix) : il reste en haut pendant
@@ -443,19 +446,10 @@ export default function SpotterScreen() {
         {t.spotter.title}
       </Text>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
-      {guide.state === "shown" ? (
-        <FirstRunGuide
-          onClose={guide.close}
-          onStart={() => {
-            // La dernière étape lance une vraie recherche : le choix d'une capture ou d'une photo.
-            guide.close();
-            entries.addPhoto();
-          }}
-        />
-      ) : null}
+      {helps.includes("guide") ? <FirstRunGuide onClose={guide.close} /> : null}
       <SearchLimitsNotice notice={limits.notice} />
-      {/* L'astuce (iPhone, iOS 26) attend la décision du guide : jamais les deux cartes à la fois. */}
-      {guide.state === "hidden" ? <VisualSearchTip /> : null}
+      {/* L'astuce (iPhone, iOS 26) : seulement après une première recherche (lot « simplicité »). */}
+      {helps.includes("tip") ? <VisualSearchTip /> : null}
       {entries.linkHelp ? (
         <View style={styles.sharedHelp}>
           <ScreenshotHelp onAddScreenshot={entries.addPhoto} onAddVideo={entries.addVideo} busy={entries.importing} />
@@ -487,9 +481,9 @@ export default function SpotterScreen() {
           onReveal={latestVideo.reveal}
         />
       ) : null}
-      {latestVideo.state.kind === "ask" ? <LatestVideoQuestion onAnswer={latestVideo.choose} saving={latestVideo.saving} failed={latestVideo.failed} /> : null}
+      {helps.includes("latestVideoQuestion") && latestVideo.state.kind === "ask" ? <LatestVideoQuestion onAnswer={latestVideo.choose} saving={latestVideo.saving} failed={latestVideo.failed} /> : null}
       {latestVideo.note ? <LatestVideoNote message={latestVideo.note} /> : null}
-      {recentLoaded && history.empty && guide.state !== "shown" ? <HowItWorksCard /> : null}
+      {helps.includes("howItWorks") ? <HowItWorksCard /> : null}
       <HistoryHeader history={history} />
     </View>
   );

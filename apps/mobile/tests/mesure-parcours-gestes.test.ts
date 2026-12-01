@@ -100,7 +100,7 @@ describe("guide de la première recherche : montré, passé, terminé", () => {
     expect(claimed.indexOf("if (!mounted.current) return;")).toBeLessThan(claimed.indexOf('if (claimed) trackFirstRunGuide("shown");'));
     expect(hook.match(/trackFirstRunGuide\(/g)).toHaveLength(1);
     const guide = code("components/first-run-guide.tsx");
-    expect(guide).toContain('if (following === null) {\n      trackFirstRunGuide("finished", step);\n      return onStart();\n    }');
+    expect(guide).toContain('if (following === null) {\n      trackFirstRunGuide("finished", step);\n      return onClose();\n    }');
     expect(guide).toContain('function skip() {\n    trackFirstRunGuide("skipped", step);\n    onClose();\n  }');
     expect(guide).toContain("<Pressable onPress={skip} hitSlop={8} style={styles.skip}");
   });
