@@ -59,8 +59,10 @@ constantes dans `src/contract.js`.
     vidéo de plus de 40 s. Une vidéo de quelques secondes peut en donner
     moins.
 - **Demander l'image d'un moment** (retours du build 3, route
-  `POST /api/video-links/frame` du serveur principal, TikTok seulement,
-  interrupteur `VIDEO_LINK_FRAME_ENABLED`) :
+  `POST /api/video-links/frame` du serveur principal, interrupteur
+  `VIDEO_LINK_FRAME_ENABLED` ; TikTok, et Instagram seulement si
+  l'interrupteur `VIDEO_LINK_FRAME_INSTAGRAM_ENABLED` du serveur est allumé ;
+  le service vidéo, lui, traite les deux de la même façon) :
   - même route `POST /frames`, avec en plus le champ facultatif
     `"atSeconds"` : un nombre de 0 à 90 (secondes, décimales permises) ;
     autre chose (texte, négatif, plus de 90) : 400 `bad_request` (détail
@@ -77,6 +79,62 @@ constantes dans `src/contract.js`.
   - aucune IA ; mêmes limites (25 s, 2 demandes à la fois, file de 2) ;
   - le journal note seulement `moment: true` (jamais l'instant demandé) et
     `mode: "moment"`.
+- **Image du moment, règle « v2 »** (lot 4a des retours du build 4, réglage
+  `MOMENT_SHARP_SELECTION` du service vidéo, **éteint par défaut** : seule la
+  valeur exacte `true` l'allume ; `1` ou `TRUE` le laissent éteint) :
+  - même demande, même forme de réponse (une image, `timeSeconds` = son
+    instant réel), mêmes limites, rien sur le disque, aucune IA ;
+  - l'image rendue est **l'image nette la plus proche de celle qui était à
+    l'écran, dans le même plan** : on part de la dernière image dont
+    l'instant est ≤ au moment demandé ; on ne franchit jamais une coupure de
+    montage (empreinte différente de plus de 20 bits, ou une zone qui change
+    de couleur de plus de 40) ; une image est nette si elle atteint 60 % de
+    la netteté du plan (80e centile) ; un « plan » de moins de 4 images
+    n'est jamais jugé sur lui-même : une image **seule** entre deux
+    coupures, au milieu d'autres images seules (panoramique filé : chaque
+    image coupée de la suivante) ou seule entre deux morceaux du même plan
+    (flash), est jugée avec les vrais plans qui bordent ces images seules
+    (jamais avec un plan uni, noir ou fondu, qui n'est pas une référence) ;
+    sinon (morceau de 2 ou 3 images : vrai plan court, même dans un montage
+    rapide ; début ou fin de la vidéo), rien n'y est déclaré net et l'on
+    rend la plus nette de ce morceau (`best_available`), jamais une image
+    d'un autre plan. **Priorité** : quand on ne peut pas distinguer un
+    mouvement rapide d'un vrai plan court, une image légèrement floue du bon
+    moment vaut mieux qu'une image nette d'un autre plan ; on cherche à ±0,25 s, puis ±0,5 s,
+    puis ±1,0 s ; si rien n'est net, la plus nette du plan à ±1,0 s ; si
+    le plan est tout uni (court passage au noir entre deux plans), l'image
+    texturée la plus proche à ±1,0 s, même d'un plan voisin ; seulement si
+    toute la fenêtre de ±1,0 s est unie (noir, fondu) : 422 `unsupported`
+    (`blank_moment`) ;
+  - deux passes ffmpeg sur le fichier déjà en mémoire (aucun second
+    téléchargement) : toutes les images de 1,5 s avant à 1,0 s après, en
+    96 px seulement (images espacées d'au moins 32 ms d'après leurs
+    instants réels, jamais d'après la cadence annoncée : toutes à 30
+    images/s, une sur deux à 40-60 ; mais toutes de 34 ms avant à 1 ms
+    après le moment, pour que l'image à l'écran soit toujours jugée, même
+    la première d'un nouveau plan à 60 images/s ; 83 au plus pour un
+    plafond de 84), puis UNE image exacte en 1 280 px ;
+  - l'image rendue reste à 1,0 s au plus de l'image affichée : sous la
+    tolérance de 1,5 s du serveur principal, qui l'accepte telle quelle
+    (rien à déployer côté serveur pour cela) ;
+  - le journal note en plus `selection` (`"v1"` ou `"v2"`) et, en v2,
+    `quality` (`"sharp"` ou `"best_available"`) et `momentGapMs` (l'écart
+    à l'instant demandé, arrondi à 10 ms ; jamais l'instant lui-même) ; la
+    ligne `listening` du démarrage dit `momentSelection`.
+  - Les seuils (20 bits, 40, 60 %) ne sont calibrés que sur une vidéo de
+    synthèse : **à vérifier sur une dizaine de vraies vidéos avant
+    d'allumer le réglage**, avec l'outil ci-dessous.
+- **Outil de calibration** (`scripts/comparer-moments.js`, sur une machine
+  de travail seulement ; il n'est pas dans l'image déployée, le `Dockerfile`
+  ne copie que `package.json` et `src`) :
+  - `node scripts/comparer-moments.js <video.mp4> <instant> [<instant>…] <dossier-de-sortie>`
+    (instants en secondes, par exemple `6 11.99`) ;
+  - pour chaque instant, il écrit `<instant>-v1.jpg` (règle d'aujourd'hui)
+    et `<instant>-v2.jpg` (règle v2) dans le dossier de sortie, et affiche
+    une ligne : instant rendu, netteté, qualité et temps de chacune ;
+  - aucun réseau (ni yt-dlp, ni Internet) : il lit un fichier déjà sur le
+    disque ; il n'écrit que dans le dossier de sortie et n'efface jamais la
+    vidéo. Après la calibration, effacer les vidéos ET les images.
 - **Vérifier l'état du service :**
   - `GET /health`, sans secret ;
   - réponse : `{"status": "ok", "ytDlp": "2026.10.26", "ffmpeg": "7.1.x"}` ;

@@ -112,7 +112,8 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
 describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () => {
   it("« Spotter ce moment » désactivé tant que la vidéo n'est pas lancée ; « Trouver la pièce automatiquement » sans lien avec `ready`", () => {
     const branch = playerBranch();
-    expect(branch).toContain("const spotDisabled = !ready || busy !== null;");
+    // Lot 4b : aussi inactif sous le voile de l'amorçage et pendant un moment en cours.
+    expect(branch).toContain("const spotDisabled = !ready || busy !== null || veiled || moment !== null;");
     expect(branch).toContain("disabled={spotDisabled}");
     const find = branch.slice(branch.indexOf("onPress={playerToAuto}") - 120, branch.indexOf("onPress={playerToAuto}") + 40);
     expect(find).not.toMatch(/disabled|ready/);
@@ -125,18 +126,19 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     expect(screen).toMatch(/playerLayout\(\s*screen\.width,\s*screen\.height - insets\.top - insets\.bottom,\s*actionsHeight/);
   });
 
-  it("refusé : rien de posé sur le lecteur (ni dégradé, ni vue par-dessus) ; notre barre vient APRÈS lui, hors de son cadre", () => {
+  it("refusé : aucun dégradé ; notre barre vient APRÈS le lecteur, hors de son cadre (les vues posées dessus : tests/lecteur-build5.test.ts)", () => {
     const branch = playerBranch();
     expect(branch).not.toContain("LinearGradient");
     expect(code(CONTROLS)).not.toContain("LinearGradient");
-    expect(branch).toMatch(/onCrash=\{onCrash\}\s*\/>/);
+    // Lot 4c : le dernier réglage de la vue web est le script d'Instagram (rien d'autre entre onCrash et la fin).
+    expect(branch).toMatch(/onCrash=\{onCrash\}\s*frameScript=\{[^}]*\}\s*\/>/);
     expect(branch.indexOf("<PlayerControls")).toBeGreaterThan(branch.indexOf("<EmbeddedPlayer"));
-    expect(branch).not.toMatch(/position: "absolute"/);
     expect(code("src/components/embedded-player.tsx")).not.toContain("PlayerControls");
   });
 
-  it("notre barre seulement pour TikTok, tant qu'elle n'est pas remplacée par le repli", () => {
-    expect(playerBranch()).toContain('{isTikTokPlayer && controlsMode === "ours" ? (');
+  it("notre barre : TikTok tant qu'elle n'est pas remplacée par le repli ; lot 4c : Instagram adopté (ou sa place gardée sous le voile)", () => {
+    expect(playerBranch()).toContain("{hasOurControls || igPending ? (");
+    expect(code(SCREEN)).toContain('const hasOurControls = stage.kind === "player" && ((platform === "tiktok" && controlsMode === "ours") || (platform === "instagram" && igMode === "adopted"));');
   });
 
   it("repli honnête : sans temps 5 s après la première lecture, le lecteur est rechargé UNE fois avec les commandes de TikTok", () => {
@@ -149,8 +151,9 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
 
   it("phrase de confidentialité : celle du serveur seulement quand il sera vraiment demandé (TikTok, temps du lecteur arrivé) ; sinon celle d'avant", () => {
     const branch = playerBranch();
-    // Permis : interrupteur allumé, lecteur TikTok, une durée arrivée (comme la demande au serveur).
-    expect(branch).toContain("{frameEnabled && isTikTokPlayer && progress !== null ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+    // Permis : interrupteur allumé, lecteur TikTok (ou Instagram adopté, lot 4c), une durée arrivée (comme la demande au serveur).
+    expect(branch).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+    expect(branch).toContain("const privacyAsksServer = progress !== null && (isTikTokPlayer || hasOurControls) && platform !== null && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: 0 });");
     // Refusé : la phrase du serveur pour toute vidéo TikTok, temps arrivé ou non (repli sans temps, « Spotter » trop tôt).
     expect(branch).not.toContain('{frameEnabled && platform === "tiktok" ? t.player.privacyFrame(name)');
   });
@@ -171,14 +174,16 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     // Permis : la demande exige la durée affichée AU TOUCHER (progress, celle de la phrase), lue avant l'attente de la pause,
     // et le temps est remis à zéro à chaque lecteur.
     const start = screen.indexOf("async function spotMoment() {");
-    const body = screen.slice(start, screen.indexOf("const askServer", start));
-    expect(body).toMatch(/if \(!platform \|\| busy\) return;\s*(\/\/[^\n]*\n\s*)*const hadDuration = progress !== null;/);
-    expect(body.indexOf("const hadDuration = progress !== null;")).toBeLessThan(body.indexOf("await waitForPause();"));
-    expect(screen).toContain("const askServer = video !== null && time !== null && hadDuration && shouldAskServer(");
+    const fn = screen.slice(start, screen.indexOf("function cancelMoment()", start));
+    // Lot 4b : lue au toucher, AVANT la première attente (il n'y a plus d'attente de la pause).
+    expect(fn).toContain("const hadDuration = progress !== null;");
+    expect(fn.indexOf("const hadDuration = progress !== null;")).toBeGreaterThan(0);
+    expect(fn.indexOf("const hadDuration = progress !== null;")).toBeLessThan(fn.indexOf("await "));
+    expect(screen).toContain("const askServer = video !== null && at !== null && hadDuration && shouldAskServer(");
     expect(screen).toMatch(/gotDuration\.current = false;\s*lastTime\.current = null;/);
     expect(screen).toMatch(/gotDuration\.current = true;\s*setProgress\(\{ currentTime: hostMessage\.currentTime, duration: hostMessage\.duration \}\);/);
     // Refusé : une demande sur le seul temps (un temps de durée 0, ou resté d'un lecteur précédent), phrase d'avant à l'écran.
-    expect(screen).not.toContain("const askServer = video !== null && time !== null && shouldAskServer(");
+    expect(screen).not.toContain("const askServer = video !== null && at !== null && shouldAskServer(");
     // Refusé : la durée relue APRÈS l'attente de la pause (une durée arrivée pendant l'attente ferait demander le serveur
     // alors que la phrase lue disait « sans téléchargement »).
     expect(screen).not.toContain("&& gotDuration.current && shouldAskServer(");
@@ -194,8 +199,11 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     expect(screen).toMatch(/function playerToAuto\(\) \{[\s\S]*?backToAuto\(\);/);
     // Refusé : un résultat arrivé après l'abandon ne mène ni à « Entourez la pièce » ni au secours.
     const spot = screen.slice(screen.indexOf("async function spotMoment()"), screen.indexOf("async function firstPlay()"));
-    expect(spot.indexOf("if (!alive.current || controller.signal.aborted) return;")).toBeLessThan(spot.indexOf("return fallback(choice.reason)"));
-    expect(spot.indexOf("if (!alive.current || controller.signal.aborted) return;")).toBeLessThan(spot.indexOf('router.push({ pathname: "/spot/lancer"'));
+    // Lot 4b : seule la sortie « Continuer avec l'image de l'écran » (raison « use_screen ») passe après une annulation.
+    const guard = "if (!alive.current || (controller.signal.aborted && !usingScreen)) return;";
+    expect(spot.indexOf(guard)).toBeGreaterThan(0);
+    expect(spot.indexOf(guard)).toBeLessThan(spot.indexOf('return fallback("snapshot_failed")'));
+    expect(spot.indexOf(guard)).toBeLessThan(spot.indexOf('router.push({ pathname: "/spot/lancer"'));
   });
 
   it("vidéo et fond de la première fois arrondis au jeton radius.piece (14), courbe continue", () => {
@@ -218,12 +226,12 @@ describe("components/player-controls.tsx", () => {
     expect(controls).not.toMatch(/react-native-gesture-handler|react-native-reanimated/);
   });
 
-  it("le trait est réglable pour VoiceOver (± 2 s), avec sa position en toutes lettres", () => {
+  it("le trait est réglable pour VoiceOver (± 1 s, lot 4b : les pas font le dixième), avec sa position en toutes lettres au dixième", () => {
     expect(controls).toContain('accessibilityRole="adjustable"');
     expect(controls).toContain("accessibilityLabel={t.player.controls.position}");
     expect(controls).toContain('accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}');
-    expect(controls).toContain("const ACCESSIBILITY_STEP_S = 2;");
-    expect(controls).toContain("t.player.controls.positionValue(");
+    expect(controls).toContain("const ACCESSIBILITY_STEP_S = 1;");
+    expect(controls).toContain("t.player.scrub.value(formatPreciseTime(shown.current, locale), formatPlayerTime(p.duration))");
   });
 
   it("aucune couleur en dur : jetons seulement (piste filet, partie lue et rond encre, temps et son acier)", () => {
@@ -234,7 +242,7 @@ describe("components/player-controls.tsx", () => {
   });
 
   it("éteinte tant qu'aucune durée n'est arrivée : le trait ne prend pas le doigt, ni rond ni temps", () => {
-    expect(controls).toContain("const enabled = fraction !== null && !p.idle;");
+    expect(controls).toContain("const enabled = fraction !== null && !p.idle && !p.locked;");
     expect(controls).toContain("const canDrag = () => live.current.enabled && live.current.trackWidth > 0;");
     expect(controls).toContain("onStartShouldSetPanResponder: canDrag,");
     expect(controls).toContain("onMoveShouldSetPanResponder: canDrag,");
@@ -243,30 +251,37 @@ describe("components/player-controls.tsx", () => {
 
   it("un seekTo au plus toutes les 250 ms pendant le glissé, un dernier au lâcher ; les temps plus anciens ignorés 400 ms", () => {
     expect(controls).toContain("const SEEK_THROTTLE_MS = 250;");
-    expect(controls).toContain("const SEEK_SETTLE_MS = 400;");
+    expect(code("src/lib/player-state.ts")).toContain("export const SEEK_SETTLE_MS = 400;");
+    expect(controls).toContain("if (now - lastSeekAt.current < SEEK_SETTLE_MS && Math.abs(current - lastTarget.current) > 0.25) return;");
     expect(controls).toContain("seekTo(target, false);");
     expect(controls).toContain("seekTo(target, true);");
   });
 
-  it("largeur : celle de la vidéo, jamais moins de 300 pt, bornée à la colonne ; le temps plafonné en grand texte", () => {
-    // Permis : controlsRowWidth et maxWidth 100 %.
-    expect(controls).toContain("<View style={[styles.row, { width: controlsRowWidth(p.width) }]}>");
-    expect(controls).toContain('row: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: space.xs, maxWidth: "100%" },');
+  it("largeur (lot 4b) : toute la largeur de la colonne, jamais celle de la vidéo ; le temps plafonné en grand texte", () => {
+    // Permis : la barre s'étire sur la colonne (358 pt sur 390).
+    expect(controls).toContain('root: { alignSelf: "stretch", height: CONTROLS_HEIGHT, zIndex: 1 },');
     expect(controls).toContain("maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}");
     expect(controls).toContain("const TIME_MAX_FONT_SCALE = 1.3;");
-    // Refusé : la rangée à la seule largeur de la vidéo.
+    // Refusé : la rangée à la largeur de la vidéo (ni p.width, ni controlsRowWidth).
     expect(controls).not.toContain("{ width: p.width }");
+    expect(controls).not.toContain("controlsRowWidth");
+    expect(code("src/lib/player-state.ts")).not.toContain("controlsRowWidth");
   });
 
   it("glissé : le défilement de l'écran est bloqué pendant le geste ; geste repris, le dernier seekTo part quand même", () => {
     expect(controls).toContain("reportDragging(true);");
-    expect(controls.match(/reportDragging\(false\);/g)).toHaveLength(2);
+    // Lot 4b : lâcher et geste repris passent par endDrag, qui envoie la dernière position et rend le défilement.
+    expect(controls.match(/reportDragging\(false\);/g)).toHaveLength(1);
+    const endDrag = controls.slice(controls.indexOf("function endDrag("), controls.indexOf("const pan = useRef("));
+    expect(endDrag).toContain("seekTo(target, true);");
+    expect(endDrag).toContain("reportDragging(false);");
     const terminate = controls.slice(controls.indexOf("onPanResponderTerminate:"), controls.indexOf("})", controls.indexOf("onPanResponderTerminate:")));
-    expect(terminate).toContain("seekTo(lastTarget.current, true);");
+    expect(terminate).toContain("endDrag(lastTarget.current);");
     // Rangée retirée en plein glissé : le défilement revient.
     expect(controls).toContain("if (draggingNow.current) live.current.onDraggingChange?.(false);");
     const screen = code(SCREEN);
-    expect(screen).toContain("onDraggingChange={setDragging}");
+    expect(screen).toContain("onDraggingChange={onScrubbingChange}");
+    expect(screen).toMatch(/function onScrubbingChange\(value: boolean\) \{[\s\S]*?setDragging\(value\);/);
     expect(screen).toContain("scrollEnabled={!dragging}");
   });
 
@@ -282,9 +297,9 @@ describe("« Spotter ce moment » : l'image du serveur, puis l'instantané contr
   const screen = code(SCREEN);
 
   it("l'image du serveur et l'instantané demandés en même temps, seulement si shouldAskServer", () => {
-    expect(screen).toContain("shouldAskServer({ platform, frame: frameEnabled, lastTime: time })");
-    expect(screen).toContain("await Promise.allSettled([");
-    expect(screen).toContain("fetchVideoLinkFrame({ url: video.canonicalUrl, atSeconds: frameSeconds(time) }, controller.signal)");
+    expect(screen).toContain("shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: at })");
+    expect(screen).toContain("await Promise.allSettled([snapshotTask, serverTask]);");
+    expect(screen).toContain("fetchVideoLinkFrame({ url: video.canonicalUrl, atSeconds: frameSeconds(at) }, controller.signal)");
   });
 
   it("l'instantané qui n'a pas servi est toujours effacé ; écran quitté : la demande est abandonnée", () => {
@@ -292,9 +307,10 @@ describe("« Spotter ce moment » : l'image du serveur, puis l'instantané contr
     expect(screen).toContain("spotAbort.current?.abort();");
   });
 
-  it("après « pause » : l'état « en pause » du lecteur ou 400 ms au plus", () => {
-    expect(screen).toContain("const PAUSE_WAIT_MS = 400;");
-    expect(screen).toContain('if (hostMessage.state === "paused") pauseWaiter.current?.();');
+  it("lot 4b : plus aucune attente de la pause avant l'instantané (l'instant est celui du doigt) ; PAUSE_WAIT_MS et waitForPause retirés", () => {
+    expect(screen).not.toContain("PAUSE_WAIT_MS");
+    expect(screen).not.toContain("waitForPause");
+    expect(screen).not.toContain("pauseWaiter");
   });
 });
 

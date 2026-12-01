@@ -8,8 +8,20 @@ import { PLAYER_PLATFORM_LIST, type PlayerPlatform } from "./player-link";
 export const PLAYER_TIMINGS = {
   /** Sans nouvelles du lecteur : écran de secours. */
   noAnswerMs: 12_000,
-  /** Après la commande « pause » : le temps que l'image s'arrête avant l'instantané. */
-  pauseSettleMs: 250,
+  /** Amorçage (vidéo en pause à l'ouverture, lot 4b) : au plus 4 s après le chargement de la page (son premier message), le voile se lève quoi qu'il arrive. */
+  primeMs: 4_000,
+  /** Amorçage : page qui ne dit jamais rien — le voile se lève quand même, avant l'écran de secours des 12 s. */
+  primeBackstopMs: 10_000,
+  /** Amorçage : après « pause », l'état « en pause » du lecteur ou ce délai, puis « seekTo 0 ». */
+  primePauseMs: 400,
+  /** Amorçage : après « seekTo 0 », un temps proche de 0 ou ce délai, puis le voile se lève. */
+  primeSeekMs: 600,
+  /** « Spotter ce moment » : sans image après ce délai, « Encore un instant… » (et la sortie par l'image de l'écran). */
+  momentSlowMs: 10_000,
+  /** Instagram (lot 4c) : pas de vidéo trouvée (« found ») 6 s après le chargement de son cadre → carte figée. */
+  igFoundMs: 6_000,
+  /** Instagram : pas de réponse « adopted » 1,5 s après « adopt » → carte figée (rechargée sans script). */
+  igAdoptMs: 1_500,
 } as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -32,8 +44,60 @@ export type HostMessage =
   | { kind: "embedReady" }
   /** Hauteur du code d'intégration, en points. */
   | { kind: "size"; height: number }
+  /** Instagram (lot 4c) : le script a trouvé la vidéo (durée, taille en pixels). */
+  | { kind: "igFound"; duration: number; width: number; height: number }
+  /** Instagram : la vidéo est seule à l'écran, en pause, pilotée par nos commandes. */
+  | { kind: "igAdopted"; currentTime: number }
+  /** Instagram : toucher sur la vidéo (bouclier du script) = lecture/pause. */
+  | { kind: "igTap" }
+  /** Instagram : le nom du compte lu dans l'en-tête de la page (reste sur le téléphone). */
+  | { kind: "author"; handle: string }
+  /** Instagram : lecture refusée deux fois (avec puis sans le son), ou vidéo retirée de la page. */
+  | { kind: "igError"; code: "play_rejected" | "video_lost" }
   /** Événement non prévu (onVolumeChange…) : journalisé en développement. */
   | { kind: "other"; type: string; origin: string };
+
+/** Instagram : durée admise (secondes, 0 exclu) ; au-delà, la carte figée. */
+export const IG_MAX_DURATION = 600;
+/** Instagram : largeur et hauteur de la vidéo (pixels entiers). */
+const IG_MAX_SIDE = 8_000;
+/** Nom d'un compte Instagram (même forme que handleInEmbed, serveur). */
+const IG_HANDLE = /^[A-Za-z0-9._]{1,30}$/;
+const IG_STATES: Record<string, PlayerState> = { playing: "playing", paused: "paused", buffering: "buffering", ended: "ended" };
+const isIgSide = (value: unknown): value is number => isFiniteNumber(value) && Number.isInteger(value) && value >= 1 && value <= IG_MAX_SIDE;
+const isIgDuration = (value: unknown): value is number => isFiniteNumber(value) && value > 0 && value <= IG_MAX_DURATION;
+const isIgTime = (value: unknown): value is number => isFiniteNumber(value) && value >= 0;
+
+/** Messages du script injecté dans le cadre d'Instagram, relayés par la page hôte (`kind: "ig"`) : liste
+ * fermée, nombres finis seulement ; tout autre message → null. « hello » : seulement journalisé. */
+function parseInstagramMessage(type: unknown, value: unknown): HostMessage | null {
+  switch (type) {
+    case "hello":
+      return { kind: "other", type: "ig:hello", origin: "" };
+    case "found":
+      return isRecord(value) && isIgDuration(value.duration) && isIgSide(value.width) && isIgSide(value.height)
+        ? { kind: "igFound", duration: value.duration, width: value.width, height: value.height }
+        : null;
+    case "adopted":
+      return isRecord(value) && isIgTime(value.currentTime) ? { kind: "igAdopted", currentTime: value.currentTime } : null;
+    case "state": {
+      const state = typeof value === "string" ? IG_STATES[value] : undefined;
+      return state ? { kind: "state", state } : null;
+    }
+    case "time":
+      return isRecord(value) && isIgTime(value.currentTime) && isIgDuration(value.duration) ? { kind: "time", currentTime: value.currentTime, duration: value.duration } : null;
+    case "muted":
+      return typeof value === "boolean" ? { kind: "muted", muted: value } : null;
+    case "tap":
+      return { kind: "igTap" };
+    case "author":
+      return typeof value === "string" && IG_HANDLE.test(value) ? { kind: "author", handle: value } : null;
+    case "error":
+      return value === "play_rejected" || value === "video_lost" ? { kind: "igError", code: value } : null;
+    default:
+      return null;
+  }
+}
 
 export function parseHostMessage(raw: string): HostMessage | null {
   let data: unknown;
@@ -47,6 +111,7 @@ export function parseHostMessage(raw: string): HostMessage | null {
     if (data.type === "embedReady") return { kind: "embedReady" };
     return data.type === "size" && isFiniteNumber(data.value) && data.value > 0 ? { kind: "size", height: Math.min(data.value, 5_000) } : null;
   }
+  if (data.kind === "ig") return parseInstagramMessage(data.type, data.value);
   if (data.kind !== "tiktok" || typeof data.type !== "string") return null;
   const value = data.value;
   switch (data.type) {
@@ -306,7 +371,8 @@ export function blurCheckApplies(platform: PlayerPlatform): boolean {
 
 // ---- Commandes au lecteur TikTok (relayées par la page hôte) ----
 
-export type PlayerCommand = "play" | "pause" | "mute" | "unMute";
+/** « adopt » : Instagram seulement (lot 4c), la page hôte d'Instagram la traduit pour le script ; celle de TikTok l'ignore. */
+export type PlayerCommand = "play" | "pause" | "mute" | "unMute" | "adopt";
 
 export function playerCommand(type: PlayerCommand): string {
   return JSON.stringify({ type });
@@ -354,10 +420,12 @@ const SIDE_GUTTER = 16;
 const NAV_HEIGHT = 47;
 const GAP = 8;
 
-/** Avant la première mesure de la zone d'actions : barre 44 + ligne @pseudo 44 + Spotter 52 + 3 × 8 (+ Trouver 48 + 8 si l'analyse est allumée ; + phrase d'accord 44 + 8 la première fois). */
+/** Avant la première mesure de la zone d'actions (lot 4b) : ligne @pseudo 36 + Spotter 56 + 2 × 8 ; notre
+ * barre et sa rangée 56 + 52 + 4 (4 pt seulement jusqu'à la ligne @pseudo, maquettes) ; (+ Trouver 48 + 8 si l'analyse est allumée ; + phrase d'accord 44 + 8 la
+ * première fois). La hauteur MESURÉE fait foi : ceci n'est que l'estimation d'avant la mesure. */
 export function estimatedActionsHeight(input: { analysis: boolean; firstPlay: boolean; controls: boolean }): number {
-  let height = 44 + 52 + 2 * GAP;
-  if (input.controls) height += 44 + GAP;
+  let height = 36 + 56 + 2 * GAP;
+  if (input.controls) height += CONTROLS_HEIGHT + GAP / 2;
   if (input.analysis) height += 48 + GAP;
   if (input.firstPlay) height += 44 + GAP;
   return height;
@@ -366,14 +434,27 @@ export function estimatedActionsHeight(input: { analysis: boolean; firstPlay: bo
 /** Lecteur 9:16 le plus grand possible au-dessus de la zone d'actions
  * (`actionsHeight`, mesurée) ; jamais sous 240 de haut quand la largeur le
  * permet (l'écran défile alors). Arrondis vers le bas. */
-export function playerLayout(safeWidth: number, safeHeight: number, actionsHeight: number): { width: number; height: number } {
-  const maxByWidth = Math.max(0, ((safeWidth - 2 * SIDE_GUTTER) * 16) / 9);
+export function playerLayout(safeWidth: number, safeHeight: number, actionsHeight: number, aspect: number = PORTRAIT_ASPECT): { width: number; height: number } {
+  const ratio = videoAspect(aspect);
+  const maxByWidth = Math.max(0, (safeWidth - 2 * SIDE_GUTTER) / ratio);
   const wanted = Math.min(Math.max(0, safeHeight - NAV_HEIGHT - Math.max(0, actionsHeight) - 2 * GAP), maxByWidth);
   const height = Math.floor(Math.max(Math.min(PLAYER_MIN_HEIGHT, maxByWidth), wanted, 0));
-  return { width: Math.floor((height * 9) / 16), height };
+  return { width: Math.floor(height * ratio), height };
 }
 
-// ---- Barre de lecture (retours du build 3, TikTok seulement) ----
+/** Format (largeur ÷ hauteur) du lecteur : 9:16 par défaut (TikTok) ; Instagram (lot 4c) : celui de la vidéo,
+ * borné entre 9:16 et 1:1 (une vidéo plus large garde des bandes en haut et en bas, rien n'est coupé). */
+export const PORTRAIT_ASPECT = 9 / 16;
+export function videoAspect(aspect: number): number {
+  return Number.isFinite(aspect) && aspect > 0 ? Math.min(1, Math.max(PORTRAIT_ASPECT, aspect)) : PORTRAIT_ASPECT;
+}
+
+// ---- Barre de lecture (retours du build 3 ; grande barre précise, lot 4b) ----
+
+/** Zone tactile de la barre (56) + rangée des commandes (52) : la carte du moment prend exactement cette place. */
+export const SCRUB_ZONE_HEIGHT = 56;
+export const CONTROLS_ROW_HEIGHT = 52;
+export const CONTROLS_HEIGHT = SCRUB_ZONE_HEIGHT + CONTROLS_ROW_HEIGHT;
 
 /** Part lue, de 0 à 1 ; null tant que la durée est inconnue ou nulle (la barre reste éteinte). */
 export function progressFraction(currentTime: number | null, duration: number | null): number | null {
@@ -382,22 +463,43 @@ export function progressFraction(currentTime: number | null, duration: number | 
   return Math.min(1, Math.max(0, currentTime / duration));
 }
 
+/** Arrondi à la milliseconde : jamais de « 0,19999… » qui s'afficherait 0,1 au lieu de 0,2. */
+const toMs = (seconds: number) => Math.round(seconds * 1000) / 1000;
+
+/** Bornes de toute position demandée : [0, durée − 0,1] (jamais la toute fin, où le lecteur s'arrête). */
+function clampSeconds(seconds: number, duration: number): number {
+  return toMs(Math.min(Math.max(0, duration - 0.1), Math.max(0, seconds)));
+}
+
 /** Position demandée (fraction de la barre) → secondes, bornées à [0, durée − 0,1]. */
 export function seekSeconds(fraction: number, duration: number): number {
   if (!Number.isFinite(duration) || duration <= 0) return 0;
   const safe = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
-  return Math.min(Math.max(0, duration - 0.1), Math.max(0, safe * duration));
+  return clampSeconds(safe * duration, duration);
 }
 
-/** Largeur minimale de notre barre : lecture 44 + son 44 + le temps (≈ 80) + 3 écarts de 4 ≈ 180 pt
- * fixes, et au moins ≈ 120 pt de trait pour le prendre au doigt. */
-export const CONTROLS_MIN_WIDTH = 300;
+/** Glissé RELATIF (lot 4b) : le rond suit le déplacement du doigt depuis où il a été pris, il ne saute pas
+ * sous le doigt. `dx` en points, `trackWidth` = course du centre du rond. Borné à [0, durée − 0,1]. */
+export function dragSeconds(startSeconds: number, dx: number, trackWidth: number, duration: number): number {
+  if (!Number.isFinite(duration) || duration <= 0) return 0;
+  const start = Number.isFinite(startSeconds) ? startSeconds : 0;
+  const moved = Number.isFinite(dx) && trackWidth > 0 ? (dx / trackWidth) * duration : 0;
+  return clampSeconds(start + moved, duration);
+}
 
-/** Largeur de notre barre : celle de la vidéo, jamais moins de CONTROLS_MIN_WIDTH (la rangée est en
- * plus bornée à la largeur de la colonne : maxWidth 100 %). Petit iPhone ou grand texte : la vidéo
- * rétrécit, pas le trait. */
-export function controlsRowWidth(videoWidth: number): number {
-  return Math.max(Number.isFinite(videoWidth) ? Math.floor(videoWidth) : 0, CONTROLS_MIN_WIDTH);
+/** Pas « ‹ » « › » (lot 4b) : `delta` secondes (± 0,1), borné à [0, durée − 0,1] ; durée inconnue : aucun pas (null). */
+export function stepSeconds(current: number | null, delta: number, duration: number | null): number | null {
+  if (duration === null || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(delta)) return null;
+  const from = current !== null && Number.isFinite(current) ? current : 0;
+  return clampSeconds(from + delta, duration);
+}
+
+/** Après un saut demandé, un temps du lecteur est-il à prendre ? Oui, sauf pendant SEEK_SETTLE_MS s'il est
+ * loin de la position demandée (un temps d'avant le saut, qui ferait revenir le rond en arrière). */
+export const SEEK_SETTLE_MS = 400;
+export function acceptPlayerTime(input: { now: number; lastSeekAt: number | null; target: number | null; currentTime: number }): boolean {
+  if (input.lastSeekAt === null || input.target === null || input.now - input.lastSeekAt >= SEEK_SETTLE_MS) return true;
+  return Math.abs(input.currentTime - input.target) <= 0.25;
 }
 
 /** « 0:05 », « 1:02 » : minutes et secondes entières, jamais négatif. */
@@ -405,6 +507,70 @@ export function formatPlayerTime(seconds: number): string {
   const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   const minutes = Math.floor(whole / 60);
   return `${minutes}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/** Temps au dixième dans le lecteur (lot 4b) : « 0:07,4 » en français, « 0:07.4 » en anglais. Arrondi vers
+ * le BAS (le temps montré n'est jamais après le temps réel), jamais négatif. */
+export function formatPreciseTime(seconds: number, locale: "fr" | "en"): string {
+  const tenths = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds * 10 + 1e-6)) : 0;
+  const whole = Math.floor(tenths / 10);
+  const minutes = Math.floor(whole / 60);
+  return `${minutes}:${String(whole % 60).padStart(2, "0")}${locale === "fr" ? "," : "."}${tenths % 10}`;
+}
+
+// ---- Amorçage : la vidéo TikTok s'ouvre en pause sur sa première image (lot 4b) ----
+// Le lecteur ne construit sa vidéo qu'au premier lancement (avant, durée 0 et
+// seekTo ignoré) : on garde la lecture automatique, on coupe le son dès qu'il
+// est prêt, on met en pause dès qu'une durée arrive, on revient à 0, puis le
+// voile de l'app se lève. Jamais de « play ». Chaque attente a sa minuterie ;
+// au pire (gaveUp) le voile se lève sur le lecteur tel qu'il est (build 4).
+// « primed » et non « ready » : `ready`, dans l'écran, veut dire « le lecteur
+// a répondu ».
+
+export type PrimeState = "waitingReady" | "waitingBuilt" | "pausing" | "seeking" | "primed" | "gaveUp";
+export type PrimeEvent =
+  | { kind: "ready" }
+  | { kind: "time"; currentTime: number; duration: number }
+  | { kind: "state"; state: PlayerState }
+  | { kind: "error"; code: number }
+  | { kind: "pauseTimeout" }
+  | { kind: "seekTimeout" }
+  | { kind: "primeTimeout" };
+export type PrimeCommand = "mute" | "pause" | "seekStart";
+
+/** Fin de l'amorçage (voile levé) ? */
+export function primeOver(state: PrimeState | null): boolean {
+  return state === null || state === "primed" || state === "gaveUp";
+}
+
+/** Un pas de l'amorçage : nouvel état et commandes à envoyer (dans l'ordre). Un état final ne bouge plus. */
+export function primeStep(state: PrimeState, event: PrimeEvent): { state: PrimeState; commands: PrimeCommand[] } {
+  const stay = { state, commands: [] as PrimeCommand[] };
+  if (primeOver(state)) return stay;
+  // Lecture automatique refusée (3002) : le membre touchera la vidéo ; minuterie générale : on n'attend plus.
+  if (event.kind === "error") return event.code === 3002 ? { state: "gaveUp", commands: [] } : stay;
+  if (event.kind === "primeTimeout") return { state: "gaveUp", commands: [] };
+  switch (state) {
+    case "waitingReady":
+      if (event.kind === "ready") return { state: "waitingBuilt", commands: ["mute"] };
+      // Prêt jamais annoncé mais vidéo déjà construite : le son d'abord, puis la pause.
+      if (event.kind === "time" && event.duration > 0) return { state: "pausing", commands: ["mute", "pause"] };
+      return stay;
+    case "waitingBuilt":
+      return event.kind === "time" && event.duration > 0 ? { state: "pausing", commands: ["pause"] } : stay;
+    case "pausing":
+      return (event.kind === "state" && event.state === "paused") || event.kind === "pauseTimeout" ? { state: "seeking", commands: ["seekStart"] } : stay;
+    case "seeking":
+      return (event.kind === "time" && event.currentTime <= 0.3) || event.kind === "seekTimeout" ? { state: "primed", commands: [] } : stay;
+    default:
+      return stay;
+  }
+}
+
+/** Après un amorçage abandonné (minuterie, 3002), un « prêt » tardif du lecteur : le son est coupé quand même
+ * (au pire le build 4, son coupé). Rien dans les autres cas (amorçage en cours, réussi, ou absent). */
+export function primeLateCommands(state: PrimeState | null, event: PrimeEvent): "mute"[] {
+  return state === "gaveUp" && event.kind === "ready" ? ["mute"] : [];
 }
 
 /** Hauteur d'un code d'intégration : celle qu'il annonce, dans la place disponible. */

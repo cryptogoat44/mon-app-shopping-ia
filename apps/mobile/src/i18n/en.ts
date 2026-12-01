@@ -390,6 +390,27 @@ export const en: Catalog = {
     privacyFrame: (platform: string) => `Video played by ${platform}. For the image of this moment, our server requests the public video from ${platform}, without your identity, and does not keep it. Failing that, only the frame taken on your phone is sent, then deleted from your phone.`,
     // "Finishing touches" batch: short placeholder when the field is narrow or the text is enlarged (never cut mid-letter).
     linkPlaceholderShort: "Video link",
+    // Batch 4b (build 4 feedback): the video opens paused, the large bar to the tenth, the moment frozen on tap.
+    preparingVideo: "Preparing the video…",
+    scrub: {
+      hint: "Slide to the right moment",
+      back: "Back a tenth of a second",
+      forward: "Forward a tenth of a second",
+      value: (current: string, total: string) => `${current} of ${total}`,
+    },
+    moment: {
+      title: (time: string) => `Moment ${time}`,
+      titleNoTime: "Moment taken",
+      preparing: "Preparing the image of this moment…",
+      slow: "Almost there…",
+      useScreen: "Continue with the on-screen image",
+      cancel: "Cancel",
+      button: "Preparing the image…",
+      announce: (time: string) => `Moment ${time} chosen.`,
+      announceNoTime: "Moment chosen.",
+      blurry: "This moment is blurry. Try a little earlier or later.",
+    },
+    instagramHelp: "Pause the video at the right moment, then tap “Spot this moment”.",
   },
   videoLink: {
     fallbackTitle: "Spot this video",

@@ -52,12 +52,12 @@ describe("appels au serveur (contrat partagé)", () => {
   it("état : GET /api/video-links/analyze/status avec la session ; seule la valeur exacte `true` allume", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { enabled: true }));
     // Lot « propositions » : l'état dit aussi `pieces` (coupé ici : le serveur ne l'a pas dit).
-    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: true, pieces: false, frame: false });
+    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: true, pieces: false, frame: false, frameInstagram: false });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://api.exemple.test/api/video-links/analyze/status");
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer jeton-factice");
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { enabled: "yes" }));
-    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: false, pieces: false, frame: false });
+    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: false, pieces: false, frame: false, frameInstagram: false });
     // Serveur plus ancien (route absente) : une erreur, que l'écran traduit par « coupée ».
     fetchMock.mockResolvedValueOnce(jsonResponse(404, { error: "not_found", message: "Not Found" }));
     await expect(fetchVideoLinkAnalysisStatus()).rejects.toBeInstanceOf(ApiError);
@@ -80,9 +80,9 @@ describe("appels au serveur (contrat partagé)", () => {
 
   it("lot « propositions » : `pieces` allumé seulement par la valeur exacte `true` ; la demande sans mots part en { url, mode }, la réponse est relue avec ses noms", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { enabled: true, pieces: true }));
-    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: true, pieces: true, frame: false });
+    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: true, pieces: true, frame: false, frameInstagram: false });
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { enabled: true, pieces: "true" }));
-    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: true, pieces: false, frame: false });
+    expect(await fetchVideoLinkAnalysisStatus()).toEqual({ enabled: true, pieces: false, frame: false, frameInstagram: false });
     const video = { platform: "tiktok", videoKey: "7312345678901234567", canonicalUrl: TIKTOK, creatorHandle: "lea.style" };
     const moments = [{ timeSeconds: 3, image: jpegDataUri(720, 1280), box: { x: 0, y: 0, width: 1, height: 1 } }];
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { video, moments, labels: ["Le manteau camel"] }));
@@ -300,7 +300,8 @@ describe("écran « vidéo partagée » : les propositions de l'IA", () => {
   const between = (text: string, start: string, end: string) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
 
   it("le bouton n'apparaît que si l'état du serveur contient `pieces` (valeur exacte `true`, lue par linkAnalysisStatus) ; sinon l'écran d'avant", () => {
-    expect(screen).toContain("setPiecesEnabled(status.pieces);");
+    // Lot 4b (une seule voie) : derrière la même porte que l'analyse (LINK_AI_OFFERED, lib/player-flags.ts).
+    expect(screen).toContain("setPiecesEnabled(LINK_AI_OFFERED && status.pieces);");
     expect(screen).toContain("const [piecesEnabled, setPiecesEnabled] = useState(false);");
     expect(screen).toContain("onPieces={auto.piecesAvailable ? auto.findPieces : undefined}");
     expect(screen).toContain("pieces: piecesEnabled,");

@@ -7,9 +7,16 @@ import { decodePngSample } from "../src/lib/png-pixels";
 import {
   BLUR_LIMITS,
   blurCheckApplies,
-  CONTROLS_MIN_WIDTH,
-  controlsRowWidth,
+  CONTROLS_HEIGHT,
   PLAYER_MIN_HEIGHT,
+  PLAYER_TIMINGS,
+  acceptPlayerTime,
+  dragSeconds,
+  formatPreciseTime,
+  primeLateCommands,
+  primeOver,
+  primeStep,
+  stepSeconds,
   embedHeight,
   estimatedActionsHeight,
   formatPlayerTime,
@@ -27,6 +34,8 @@ import {
   playerLayout,
   seekCommand,
   tiktokErrorAction,
+  videoAspect,
+  IG_MAX_DURATION,
 } from "../src/lib/player-state";
 
 // Mission « liens vidéo » : messages de la page hôte (catalogue fermé),
@@ -92,6 +101,62 @@ describe("messages de la page hôte (catalogue fermé)", () => {
   });
 });
 
+describe("Instagram (lot 4c) : messages du script injecté, relayés par la page hôte (kind « ig »)", () => {
+  const ig = (type: string, value?: unknown) => JSON.stringify({ source: HOST_MESSAGE_SOURCE, kind: "ig", type, value: value === undefined ? null : value });
+
+  it("permis : found, adopted, time, state, muted, tap, author, error ; time et state rejoignent ceux de TikTok", () => {
+    expect(parseHostMessage(ig("found", { duration: 14, width: 720, height: 1280 }))).toEqual({ kind: "igFound", duration: 14, width: 720, height: 1280 });
+    expect(parseHostMessage(ig("adopted", { paused: true, currentTime: 0 }))).toEqual({ kind: "igAdopted", currentTime: 0 });
+    expect(parseHostMessage(ig("time", { currentTime: 3.2, duration: 14 }))).toEqual({ kind: "time", currentTime: 3.2, duration: 14 });
+    expect(["playing", "paused", "buffering", "ended"].map((state) => parseHostMessage(ig("state", state)))).toEqual([
+      { kind: "state", state: "playing" },
+      { kind: "state", state: "paused" },
+      { kind: "state", state: "buffering" },
+      { kind: "state", state: "ended" },
+    ]);
+    expect(parseHostMessage(ig("muted", false))).toEqual({ kind: "muted", muted: false });
+    expect(parseHostMessage(ig("tap"))).toEqual({ kind: "igTap" });
+    expect(parseHostMessage(ig("author", "exemple.compte"))).toEqual({ kind: "author", handle: "exemple.compte" });
+    expect(parseHostMessage(ig("author", "a".repeat(30)))).toEqual({ kind: "author", handle: "a".repeat(30) });
+    expect(parseHostMessage(ig("error", "play_rejected"))).toEqual({ kind: "igError", code: "play_rejected" });
+    expect(parseHostMessage(ig("error", "video_lost"))).toEqual({ kind: "igError", code: "video_lost" });
+    expect(parseHostMessage(ig("found", { duration: IG_MAX_DURATION, width: 1, height: 8000 }))).not.toBeNull();
+    // « hello » : seulement journalisé (jamais une réponse du lecteur).
+    const hello = parseHostMessage(ig("hello", { v: 1 }));
+    expect(hello?.kind).toBe("other");
+    expect(isPlayerAnswer(hello!)).toBe(false);
+  });
+
+  it("refusé : NaN, temps négatif, durée 0 ou trop longue, largeur 0 ou non entière, pseudo « a b », « <x> », 31 caractères, type ou valeur hors liste", () => {
+    for (const value of [{ currentTime: Number.NaN, duration: 14 }, { currentTime: -1, duration: 14 }, { currentTime: 1, duration: 0 }, { currentTime: "1", duration: 14 }, { currentTime: 1, duration: IG_MAX_DURATION + 1 }, null]) {
+      expect(parseHostMessage(ig("time", value)), JSON.stringify(value)).toBeNull();
+    }
+    for (const value of [{ duration: 0, width: 720, height: 1280 }, { duration: 14, width: 0, height: 1280 }, { duration: 14, width: 720.5, height: 1280 }, { duration: 14, width: 720, height: 9000 }, { duration: 14, width: 720 }, "14"]) {
+      expect(parseHostMessage(ig("found", value)), JSON.stringify(value)).toBeNull();
+    }
+    expect(parseHostMessage(ig("adopted", { paused: true, currentTime: -0.5 }))).toBeNull();
+    expect(parseHostMessage(ig("adopted", null))).toBeNull();
+    for (const handle of ["a b", "<x>", "a".repeat(31), "", "@exemple", 42]) expect(parseHostMessage(ig("author", handle)), String(handle)).toBeNull();
+    expect(parseHostMessage(ig("state", "init"))).toBeNull();
+    expect(parseHostMessage(ig("state", 1))).toBeNull();
+    expect(parseHostMessage(ig("muted", "true"))).toBeNull();
+    expect(parseHostMessage(ig("error", "autre"))).toBeNull();
+    expect(parseHostMessage(ig("eval", "x"))).toBeNull();
+    expect(parseHostMessage(ig("adopt"))).toBeNull();
+    // Sans la marque de la page hôte : rien.
+    expect(parseHostMessage(JSON.stringify({ kind: "ig", type: "tap", value: null }))).toBeNull();
+  });
+
+  it("minuteries de la poignée de main : 6 s pour trouver la vidéo, 1,5 s pour l'adopter", () => {
+    expect(PLAYER_TIMINGS.igFoundMs).toBe(6000);
+    expect(PLAYER_TIMINGS.igAdoptMs).toBe(1500);
+  });
+
+  it("« adopt » : une commande de l'app comme les autres (la page hôte d'Instagram la traduit)", () => {
+    expect(playerCommand("adopt")).toBe('{"type":"adopt"}');
+  });
+});
+
 describe("commandes et erreurs du lecteur TikTok", () => {
   it("commandes : aucune valeur, sauf seekTo (secondes, jamais négatives)", () => {
     expect(playerCommand("pause")).toBe('{"type":"pause"}');
@@ -148,11 +213,33 @@ describe("taille du lecteur (retours du build 3 : 9:16, la place qui reste aprè
     }
   });
 
+  it("lot 4c, format de la vidéo — permis : 4:5 donne un cadre 4:5, 1:1 un carré ; défaut : 9:16 (TikTok inchangé)", () => {
+    const portrait = playerLayout(390, 763, 220);
+    expect(playerLayout(390, 763, 220, 9 / 16)).toEqual(portrait);
+    expect(portrait.width).toBe(Math.floor((portrait.height * 9) / 16));
+    const fourFive = playerLayout(390, 763, 220, 4 / 5);
+    expect(fourFive.width).toBe(Math.floor(fourFive.height * 0.8));
+    expect(fourFive.width).toBeLessThanOrEqual(390 - 32);
+    const square = playerLayout(390, 763, 220, 1);
+    expect(square.width).toBe(square.height);
+    expect(square.width).toBeLessThanOrEqual(390 - 32);
+  });
+
+  it("lot 4c, format — refusé : 3:1 borné à 1:1, 1:3 borné à 9:16, valeur absurde → 9:16", () => {
+    expect(videoAspect(3)).toBe(1);
+    expect(videoAspect(1 / 3)).toBe(9 / 16);
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(videoAspect(bad)).toBe(9 / 16);
+    expect(playerLayout(390, 763, 220, 3)).toEqual(playerLayout(390, 763, 220, 1));
+    expect(playerLayout(390, 763, 220, Number.NaN)).toEqual(playerLayout(390, 763, 220));
+  });
+
   it("avant la première mesure : une estimation de la zone d'actions", () => {
-    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: false })).toBe(44 + 52 + 16);
-    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: true })).toBe(44 + 44 + 52 + 3 * 8);
-    expect(estimatedActionsHeight({ analysis: true, firstPlay: false, controls: true })).toBe(220);
-    expect(estimatedActionsHeight({ analysis: true, firstPlay: true, controls: true })).toBe(220 + 44 + 8);
+    // Lot 4b : ligne @pseudo 36, Spotter 56, barre et rangée 56 + 52 (la mesure fait foi ensuite).
+    expect(CONTROLS_HEIGHT).toBe(108);
+    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: false })).toBe(36 + 56 + 16);
+    expect(estimatedActionsHeight({ analysis: false, firstPlay: false, controls: true })).toBe(108 + 4 + 36 + 56 + 2 * 8);
+    expect(estimatedActionsHeight({ analysis: true, firstPlay: false, controls: true })).toBe(220 + 48 + 8);
+    expect(estimatedActionsHeight({ analysis: true, firstPlay: true, controls: true })).toBe(220 + 48 + 8 + 44 + 8);
   });
 
   it("code d'intégration : sa hauteur, dans la place disponible ; plus haut : défilement", () => {
@@ -236,17 +323,132 @@ describe("barre de lecture (retours du build 3)", () => {
   });
 });
 
-describe("largeur de notre barre de lecture (petit iPhone, grand texte)", () => {
-  it("refusé : la seule largeur de la vidéo quand elle est étroite (iPhone SE : vidéo de 209 pt, trait de ≈ 30 pt)", () => {
-    expect(CONTROLS_MIN_WIDTH).toBe(300);
-    expect(controlsRowWidth(209)).toBe(300);
-    expect(controlsRowWidth(135)).toBe(300);
-    expect(controlsRowWidth(Number.NaN)).toBe(300);
+// Lot 4b : la barre prend la largeur de la colonne (controlsRowWidth et CONTROLS_MIN_WIDTH retirés,
+// vérifié dans tests/lecteur-build5.test.ts) ; logique pure de la grande barre et de l'amorçage.
+describe("grande barre précise (lot 4b) : glissé relatif, pas d'un dixième, temps au dixième", () => {
+  it("dragSeconds — permis : début 7,0 s, + 11,2 pt sur une course de 336 pt, vidéo de 30 s → 8,0 s", () => {
+    expect(dragSeconds(7, 11.2, 336, 30)).toBe(8);
+    expect(dragSeconds(7, 0, 336, 30)).toBe(7);
   });
 
-  it("permis : la largeur de la vidéo quand elle laisse assez de trait (iPhone du fondateur : 300 pt et plus)", () => {
-    expect(controlsRowWidth(300)).toBe(300);
-    expect(controlsRowWidth(342.6)).toBe(342);
+  it("dragSeconds — refusé : jamais la durée (+ 500 pt → 29,9) ni sous 0 (− 500 pt → 0) ; course nulle : pas de mouvement", () => {
+    expect(dragSeconds(7, 500, 336, 30)).toBe(29.9);
+    expect(dragSeconds(7, -500, 336, 30)).toBe(0);
+    expect(dragSeconds(7, 40, 0, 30)).toBe(7);
+    expect(dragSeconds(7, 40, 336, 0)).toBe(0);
+  });
+
+  it("stepSeconds — permis : 7,4 + 0,1 → 7,5 ; 0,3 − 0,1 → 0,2 exactement (jamais 0,1999…)", () => {
+    expect(stepSeconds(7.4, 0.1, 30)).toBe(7.5);
+    expect(stepSeconds(0.3, -0.1, 30)).toBe(0.2);
+    expect(formatPreciseTime(stepSeconds(0.3, -0.1, 30)!, "fr")).toBe("0:00,2");
+  });
+
+  it("stepSeconds — refusé : 29,9 + 0,1 → 29,9 ; 0 − 0,1 → 0 ; durée inconnue → aucun pas", () => {
+    expect(stepSeconds(29.9, 0.1, 30)).toBe(29.9);
+    expect(stepSeconds(0, -0.1, 30)).toBe(0);
+    expect(stepSeconds(7.4, 0.1, null)).toBeNull();
+    expect(stepSeconds(7.4, 0.1, 0)).toBeNull();
+  });
+
+  it("formatPreciseTime — permis : 7,46 → « 0:07,4 » (fr), « 0:07.4 » (en) ; 62,5 → « 1:02,5 »", () => {
+    expect(formatPreciseTime(7.46, "fr")).toBe("0:07,4");
+    expect(formatPreciseTime(7.46, "en")).toBe("0:07.4");
+    expect(formatPreciseTime(62.5, "fr")).toBe("1:02,5");
+    expect(formatPreciseTime(0, "fr")).toBe("0:00,0");
+  });
+
+  it("formatPreciseTime — refusé : 7,99 n'affiche jamais « 0:08,0 » (arrondi vers le bas) ; −1 ou NaN → « 0:00,0 »", () => {
+    expect(formatPreciseTime(7.99, "fr")).toBe("0:07,9");
+    expect(formatPreciseTime(-1, "fr")).toBe("0:00,0");
+    expect(formatPreciseTime(Number.NaN, "en")).toBe("0:00.0");
+  });
+
+  it("acceptPlayerTime — refusé : un temps d'avant le saut, dans les 400 ms ; permis : proche de la cible, ou après 400 ms", () => {
+    expect(acceptPlayerTime({ now: 1_200, lastSeekAt: 1_000, target: 7.4, currentTime: 3 })).toBe(false);
+    expect(acceptPlayerTime({ now: 1_200, lastSeekAt: 1_000, target: 7.4, currentTime: 7.5 })).toBe(true);
+    expect(acceptPlayerTime({ now: 1_400, lastSeekAt: 1_000, target: 7.4, currentTime: 3 })).toBe(true);
+    expect(acceptPlayerTime({ now: 1_200, lastSeekAt: null, target: 7.4, currentTime: 3 })).toBe(true);
+  });
+});
+
+describe("amorçage : la vidéo s'ouvre en pause sur sa première image (lot 4b)", () => {
+  it("les minuteries : 4 s en tout, 400 ms pour la pause, 600 ms pour le retour à 0 ; 10 s avant « Encore un instant… »", () => {
+    expect(PLAYER_TIMINGS.primeMs).toBe(4_000);
+    // Page muette : le voile se lève avant l'écran de secours des 12 s, jamais avant les 4 s.
+    expect(PLAYER_TIMINGS.primeBackstopMs).toBe(10_000);
+    expect(PLAYER_TIMINGS.primeBackstopMs).toBeLessThan(PLAYER_TIMINGS.noAnswerMs);
+    expect(PLAYER_TIMINGS.primeBackstopMs).toBeGreaterThan(PLAYER_TIMINGS.primeMs);
+    expect(PLAYER_TIMINGS.primePauseMs).toBe(400);
+    expect(PLAYER_TIMINGS.primeSeekMs).toBe(600);
+    expect(PLAYER_TIMINGS.momentSlowMs).toBe(10_000);
+    // Retirée (jamais lue).
+    expect("pauseSettleMs" in PLAYER_TIMINGS).toBe(false);
+  });
+
+  it("permis : prêt → mute ; temps avec durée → pause ; état 2 → seekTo 0 ; temps 0,1 → primed", () => {
+    let step = primeStep("waitingReady", { kind: "ready" });
+    expect(step).toEqual({ state: "waitingBuilt", commands: ["mute"] });
+    step = primeStep(step.state, { kind: "time", currentTime: 0.2, duration: 30 });
+    expect(step).toEqual({ state: "pausing", commands: ["pause"] });
+    step = primeStep(step.state, { kind: "state", state: "paused" });
+    expect(step).toEqual({ state: "seeking", commands: ["seekStart"] });
+    step = primeStep(step.state, { kind: "time", currentTime: 0.1, duration: 30 });
+    expect(step).toEqual({ state: "primed", commands: [] });
+    expect(primeOver(step.state)).toBe(true);
+  });
+
+  it("permis : sans réponse, les minuteries font avancer (400 ms → seekTo 0 ; 600 ms → primed)", () => {
+    expect(primeStep("pausing", { kind: "pauseTimeout" })).toEqual({ state: "seeking", commands: ["seekStart"] });
+    expect(primeStep("seeking", { kind: "seekTimeout" })).toEqual({ state: "primed", commands: [] });
+    // Prêt jamais annoncé, vidéo déjà construite : le son coupé d'abord, puis la pause.
+    expect(primeStep("waitingReady", { kind: "time", currentTime: 0.3, duration: 12 })).toEqual({ state: "pausing", commands: ["mute", "pause"] });
+  });
+
+  it("refusé : un temps SANS durée ne déclenche pas la pause ; un temps loin de 0 ne lève pas le voile", () => {
+    expect(primeStep("waitingBuilt", { kind: "time", currentTime: 0, duration: 0 })).toEqual({ state: "waitingBuilt", commands: [] });
+    expect(primeStep("waitingReady", { kind: "time", currentTime: 0, duration: 0 })).toEqual({ state: "waitingReady", commands: [] });
+    expect(primeStep("seeking", { kind: "time", currentTime: 1.2, duration: 30 })).toEqual({ state: "seeking", commands: [] });
+  });
+
+  it("refusé : aucune commande « play », jamais, quel que soit l'enchaînement", () => {
+    const states = ["waitingReady", "waitingBuilt", "pausing", "seeking", "primed", "gaveUp"] as const;
+    const events = [
+      { kind: "ready" },
+      { kind: "time", currentTime: 0.1, duration: 30 },
+      { kind: "time", currentTime: 0, duration: 0 },
+      { kind: "state", state: "paused" },
+      { kind: "state", state: "playing" },
+      { kind: "error", code: 3002 },
+      { kind: "error", code: 2001 },
+      { kind: "pauseTimeout" },
+      { kind: "seekTimeout" },
+      { kind: "primeTimeout" },
+    ] as const;
+    for (const state of states) for (const event of events) expect(primeStep(state, event).commands as string[]).not.toContain("play");
+  });
+
+  it("3002 → gaveUp sans commande ; 4 s → gaveUp ; après primed (ou gaveUp), plus rien ne bouge", () => {
+    expect(primeStep("pausing", { kind: "error", code: 3002 })).toEqual({ state: "gaveUp", commands: [] });
+    expect(primeStep("waitingReady", { kind: "primeTimeout" })).toEqual({ state: "gaveUp", commands: [] });
+    expect(primeStep("primed", { kind: "primeTimeout" })).toEqual({ state: "primed", commands: [] });
+    expect(primeStep("gaveUp", { kind: "ready" })).toEqual({ state: "gaveUp", commands: [] });
+    // Une autre erreur : l'écran de secours s'en charge, l'amorçage ne bouge pas.
+    expect(primeStep("waitingBuilt", { kind: "error", code: 2001 })).toEqual({ state: "waitingBuilt", commands: [] });
+    expect(primeOver(null)).toBe(true);
+    expect(primeOver("seeking")).toBe(false);
+  });
+});
+
+describe("amorçage abandonné puis « prêt » tardif (primeLateCommands)", () => {
+  it("permis : gaveUp + prêt → mute (au pire le build 4, son coupé)", () => {
+    expect(primeLateCommands("gaveUp", { kind: "ready" })).toEqual(["mute"]);
+  });
+  it("refusé : amorçage réussi, en cours ou absent ; un autre message après gaveUp", () => {
+    expect(primeLateCommands("primed", { kind: "ready" })).toEqual([]);
+    expect(primeLateCommands("waitingReady", { kind: "ready" })).toEqual([]);
+    expect(primeLateCommands(null, { kind: "ready" })).toEqual([]);
+    expect(primeLateCommands("gaveUp", { kind: "time", currentTime: 1, duration: 30 })).toEqual([]);
   });
 });
 

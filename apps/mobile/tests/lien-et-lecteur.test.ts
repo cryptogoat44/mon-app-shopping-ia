@@ -28,8 +28,8 @@ describe("écran « vidéo partagée » : la vidéo d'abord sur iPhone", () => {
     expect(screen).toContain('if (alive.current && !answered.current) fallback("no_answer");');
     expect(screen).not.toContain('if (alive.current && !readyRef.current) fallback("no_answer");');
     expect(screen).toContain("if (isPlayerAnswer(hostMessage)) answered.current = true;");
-    // Retours du build 3 : la même règle, nommée (spotDisabled).
-    expect(screen).toContain("const spotDisabled = !ready || busy !== null;");
+    // Retours du build 3 : la même règle, nommée (spotDisabled) ; lot 4b : aussi sous le voile de l'amorçage et pendant un moment.
+    expect(screen).toContain("const spotDisabled = !ready || busy !== null || veiled || moment !== null;");
     expect(screen).toContain("disabled={spotDisabled}");
     // Remis à zéro avec un nouveau lecteur et au redémarrage de la vue web.
     expect(screen.match(/answered\.current = false;/g)).toHaveLength(2);

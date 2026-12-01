@@ -361,21 +361,30 @@ describe("propositions de l'IA (mode « pièces »)", () => {
   const withLabels = (labels: unknown, count = 2) => ({ ...body(Array.from({ length: count }, (_, index) => moment({ timeSeconds: index }))), labels });
 
   it("état : `pieces` compte seulement s'il vaut exactement `true`, et seulement avec l'analyse allumée", () => {
-    expect(linkAnalysisStatus({ enabled: true, pieces: true })).toEqual({ enabled: true, pieces: true, frame: false });
-    expect(linkAnalysisStatus({ enabled: true })).toEqual({ enabled: true, pieces: false, frame: false });
-    for (const value of ["true", 1, false, null, [true], {}]) expect(linkAnalysisStatus({ enabled: true, pieces: value }), JSON.stringify(value)).toEqual({ enabled: true, pieces: false, frame: false });
-    expect(linkAnalysisStatus({ enabled: false, pieces: true })).toEqual({ enabled: false, pieces: false, frame: false });
-    expect(linkAnalysisStatus({ enabled: "true", pieces: true })).toEqual({ enabled: false, pieces: false, frame: false });
+    expect(linkAnalysisStatus({ enabled: true, pieces: true })).toEqual({ enabled: true, pieces: true, frame: false, frameInstagram: false });
+    expect(linkAnalysisStatus({ enabled: true })).toEqual({ enabled: true, pieces: false, frame: false, frameInstagram: false });
+    for (const value of ["true", 1, false, null, [true], {}]) expect(linkAnalysisStatus({ enabled: true, pieces: value }), JSON.stringify(value)).toEqual({ enabled: true, pieces: false, frame: false, frameInstagram: false });
+    expect(linkAnalysisStatus({ enabled: false, pieces: true })).toEqual({ enabled: false, pieces: false, frame: false, frameInstagram: false });
+    expect(linkAnalysisStatus({ enabled: "true", pieces: true })).toEqual({ enabled: false, pieces: false, frame: false, frameInstagram: false });
     for (const value of [null, undefined, "true", [true]]) expect(linkAnalysisStatus(value)).toEqual(LINK_ANALYSIS_OFF);
-    expect(LINK_ANALYSIS_OFF).toEqual({ enabled: false, pieces: false, frame: false });
+    expect(LINK_ANALYSIS_OFF).toEqual({ enabled: false, pieces: false, frame: false, frameInstagram: false });
   });
 
   it("retours du build 3 : `frame` (image du moment, lot 1) seulement pour la valeur exacte `true`, indépendant de l'analyse", () => {
-    expect(linkAnalysisStatus({ enabled: false, frame: true })).toEqual({ enabled: false, pieces: false, frame: true });
+    expect(linkAnalysisStatus({ enabled: false, frame: true })).toEqual({ enabled: false, pieces: false, frame: true, frameInstagram: false });
     expect(linkAnalysisStatus({ enabled: true, frame: true }).frame).toBe(true);
     // Refusé : tout autre valeur, ou absent (serveur sans le lot 1).
     for (const value of ["true", 1, false, null, [true], {}]) expect(linkAnalysisStatus({ enabled: true, frame: value }).frame, JSON.stringify(value)).toBe(false);
     expect(linkAnalysisStatus({ enabled: true }).frame).toBe(false);
+  });
+
+  it("lot 4a/4b : `frameInstagram` seulement pour la valeur exacte `true` ET avec `frame` ; absent (serveur d'aujourd'hui) : faux", () => {
+    // Permis.
+    expect(linkAnalysisStatus({ enabled: false, frame: true, frameInstagram: true }).frameInstagram).toBe(true);
+    // Refusé : sans `frame`, autre valeur, ou absent.
+    expect(linkAnalysisStatus({ enabled: true, frameInstagram: true }).frameInstagram).toBe(false);
+    for (const value of ["true", 1, false, null, [true], {}]) expect(linkAnalysisStatus({ frame: true, frameInstagram: value }).frameInstagram, JSON.stringify(value)).toBe(false);
+    expect(linkAnalysisStatus({ enabled: true, frame: true }).frameInstagram).toBe(false);
   });
 
   it("demande : le lien seul, aucun texte ; le mode se lit dans la demande", () => {

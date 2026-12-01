@@ -1,0 +1,30 @@
+// Réglages du lecteur « vidéo partagée » (retours du build 4, lot 4b). Une
+// constante changée = un nouveau build d'essai ; chacune a son repli écrit.
+// Imports relatifs : fichier testé par vitest.
+
+/** Décision du fondateur du 29 novembre 2026 (« une seule voie : entourer ») :
+ * « Trouver la pièce automatiquement » n'est plus proposé. `true` rend
+ * exactement le build 4 (le code de l'analyse est gardé, intact). */
+export const LINK_AI_OFFERED = false;
+
+/** La vidéo s'ouvre arrêtée sur sa première image, son coupé (« amorçage »).
+ * `false` rend l'ouverture du build 4 (la vidéo démarre seule). */
+export const PLAYER_OPEN_PAUSED = true;
+
+/** Pas des boutons « ‹ » et « › », en secondes (un dixième de seconde). */
+export const PLAYER_STEP_SECONDS = 0.1;
+
+/** Toucher la vidéo la met en pause ou la relance (couche transparente de
+ * l'app). `false` la retire : le toucher retombe sur le lecteur de TikTok. */
+export const VIDEO_TAP_TOGGLES = true;
+
+/** Si l'image de TikTok ne change pas en pause après un saut (non vérifié) :
+ * `true` relance la vidéo un court instant puis la remet en pause au bon
+ * endroit, après chaque glissé ou série de pas. L'essai iPhone n° 2 décide. */
+export const PAUSED_SEEK_NUDGE = false;
+
+/** Instagram comme TikTok (lot 4c) : un script de l'app, donné à la seule
+ * vue web du lecteur, montre la vidéo seule et la fait piloter par nos
+ * commandes (rien de tout cela n'a pu être essayé sur un vrai iPhone).
+ * `false` rend directement la carte d'Instagram figée du lot 4b, sans script. */
+export const INSTAGRAM_OUR_CONTROLS = true;

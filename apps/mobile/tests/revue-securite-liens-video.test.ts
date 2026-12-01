@@ -117,10 +117,11 @@ describe("lecteur-01 / reception-03 : instantanés du lecteur", () => {
     // Permis : une vraie image passe.
     await expect(snapshotPlayer(7, "tiktok")).resolves.toMatchObject({ uri: snapshot });
     // Retours du build 3 : toute erreur de l'instantané passe par chooseSpotImage (lib/spot-moment.ts) ; sans
-    // image du serveur, le même chemin de secours (snapshot_failed, ou snapshot_blurry pour une image floue).
+    // image du serveur : image noire, blanche ou illisible → le secours (snapshot_failed) ; lot 4b : image
+    // floue → on reste sur le lecteur (jamais l'image envoyée, dans aucun des deux cas).
     const screen = code("src/app/(app)/spot/lecteur.tsx");
     expect(screen).toContain('snapshotResult.status === "rejected" ? snapshotErrorCode(snapshotResult.reason) : null');
-    expect(screen).toContain('if (choice.source === "none") return fallback(choice.reason);');
+    expect(screen).toMatch(/if \(choice\.source === "none"\) \{[\s\S]*?if \(choice\.reason === "snapshot_blurry"\) \{[\s\S]*?return;\s*\}\s*return fallback\("snapshot_failed"\);\s*\}/);
   });
 
   it("retours du build 3 : image floue refusée (« blurry_frame ») et effacée ; une image nette passe", async () => {
