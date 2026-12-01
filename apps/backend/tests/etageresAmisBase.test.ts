@@ -154,14 +154,33 @@ describe("étagères des amis, sur la base de développement (0058)", () => {
     expect((await request(bruno, "GET", `/api/users/${alice.id}/vault`)).json()).toEqual({ items: [], nextCursor: null });
     expect((await service.from("posts").update({ hidden_at: null }).eq("id", post.data!.id)).error).toBeNull();
     expect(((await request(bruno, "GET", `/api/users/${alice.id}/vault`)).json() as FriendVaultPage).items.map((item) => item.id)).toEqual([piece.data!.id]);
+    // Remise en état : l'envie quitte « Hiver », qui est supprimée (comme le
+    // cas précédent le fait pour « Secret »). Sans cela, l'envie resterait
+    // rangée dans une collection « Mes amis », et sa copie, qui sert cette
+    // collection, resterait à bon droit après l'extinction du cas suivant.
+    expect((await request(alice, "PUT", `/api/wishlist/${wish.id}/collections`, { collectionIds: [] })).statusCode).toBe(200);
+    expect((await request(alice, "DELETE", `/api/collections/${collection.id}`)).statusCode).toBeLessThan(300);
   });
 
   it("éteint : l'étagère se ferme et la copie de l'image est effacée du stockage", async (context) => {
     if (!migrated || !collectionsMigrated) return context.skip();
+    // La copie est là avant (Bruno a ouvert l'étagère) : sinon le cas ne prouverait rien.
+    expect(((await request(bruno, "GET", `/api/users/${alice.id}/wishlist`)).json() as FriendWishPage).items.map((item) => item.id)).toEqual([wish.id]);
+    const before = await vi.waitFor(async () => {
+      const read = await app.supabaseAdmin.from("collection_image_copies").select("image_url, image_thumb_url").eq("user_id", alice.id);
+      expect(read.error).toBeNull();
+      expect(read.data).toHaveLength(1);
+      return read;
+    });
+    const copyFiles = [before.data![0]!.image_url, before.data![0]!.image_thumb_url].map((url) => String(url).split("/").pop());
+    expect(await ownFiles(alice)).toEqual(expect.arrayContaining(copyFiles));
     expect((await request(alice, "PUT", "/api/me/friend-shelves", { wishes: false, vault: false })).statusCode).toBe(204);
     expect("friendShelves" in ((await request(bruno, "GET", `/api/users/${alice.id}`)).json() as object)).toBe(false);
     const copies = await app.supabaseAdmin.from("collection_image_copies").select("wishlist_item_id").eq("user_id", alice.id);
     expect(copies.error).toBeNull();
     expect(copies.data).toEqual([]);
+    // Et les fichiers eux-mêmes ont quitté le stockage.
+    const after = await ownFiles(alice);
+    for (const file of copyFiles) expect(after).not.toContain(file);
   });
 });

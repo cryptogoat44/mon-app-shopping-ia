@@ -452,6 +452,35 @@ describe("les Envies d'un ami : lecture seule, jamais ce qui est privé", () => 
     expect((await as(target, BOB).get(`/api/users/${ALICE}/wishlist`)).json()).toEqual({ items: [], nextCursor: null });
   });
 
+  it("le parcours de la vraie base (etageresAmisBase, « éteint ») rejoué : la copie qui sert une collection « Mes amis » reste ; l'envie sortie de la collection, éteindre efface lignes ET fichiers", async () => {
+    await withImages();
+    const fake = seeded();
+    const target = await shelvesApp(fake.db);
+    const alice = as(target, ALICE);
+    // Cas « modération » de la vraie base : l'envie dans « Hiver » (« Mes amis »), masquée puis rendue.
+    const hiver = (await alice.post("/api/collections", { name: "Hiver" })).json() as { id: string };
+    expect((await alice.put(`/api/wishlist/${WISH}/collections`, { collectionIds: [hiver.id] })).statusCode).toBe(200);
+    expect((await alice.patch(`/api/collections/${hiver.id}`, { visibility: "friends" })).statusCode).toBe(200);
+    await as(target, BOB).get(`/api/users/${ALICE}/wishlist`);
+    expect(new Set(fake.table("collection_image_copies").map((row) => row.wishlist_item_id))).toEqual(new Set([WISH, WISH_2]));
+    // Permis (et cause de l'échec sur la vraie base) : « Hiver » montre encore
+    // l'envie, sa copie reste après l'extinction ; seule celle de la montre part.
+    expect((await alice.put("/api/me/friend-shelves", { wishes: false })).statusCode).toBe(204);
+    expect(fake.table("collection_image_copies").map((row) => row.wishlist_item_id)).toEqual([WISH]);
+    // Remise en état du cas « modération », rallumage, l'étagère de nouveau ouverte par Bob.
+    expect((await alice.put(`/api/wishlist/${WISH}/collections`, { collectionIds: [] })).statusCode).toBe(200);
+    expect((await alice.del(`/api/collections/${hiver.id}`)).statusCode).toBeLessThan(300);
+    expect((await alice.put("/api/me/friend-shelves", { wishes: true })).statusCode).toBe(204);
+    await as(target, BOB).get(`/api/users/${ALICE}/wishlist`);
+    const copies = fake.table("collection_image_copies");
+    expect(copies.length).toBeGreaterThan(0);
+    const files = copies.flatMap((row) => [row.image_url, row.image_thumb_url]).map((url) => String(url).slice(`${STORAGE_ORIGIN}/storage/v1/object/public/`.length));
+    // Refusé : une copie (ligne ou fichier) qui survit à « Montrer mes Envies » éteint.
+    expect((await alice.put("/api/me/friend-shelves", { wishes: false, vault: false })).statusCode).toBe(204);
+    expect(fake.table("collection_image_copies")).toEqual([]);
+    for (const file of files) expect(fake.removed).toContain(file);
+  });
+
   it("réglage éteint pendant que les copies se font : aucune copie ne reste (vérifiée après coup)", async () => {
     await withImages();
     const fake = seeded();
