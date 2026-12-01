@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { AccessibilityInfo, ActivityIndicator, findNodeHandle, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, findNodeHandle, Keyboard, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
 import { Image } from "expo-image";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -252,7 +252,9 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
       <QueryInput
         value={ask.query}
         onChangeText={ask.onQuery}
-        onSubmit={() => ask.canLaunch && ask.onLaunch()}
+        // Lot 7B : la demande d'accord affichée, la touche « Rechercher » du clavier ferme seulement le clavier — le membre
+        // voit alors « Accepter / Non merci » (jamais une recherche sans IA partie sans qu'il ait vu la question).
+        onSubmit={() => (prompt.consent ? Keyboard.dismiss() : ask.canLaunch && ask.onLaunch())}
         testID="spot-photo-words"
         placeholder={question ? t.launch.photoWordsExample : `${t.launch.photoLabel} · ${t.launch.photoWordsExample}`}
         shortPlaceholder={question ? undefined : t.launch.photoWordsExample}
@@ -262,13 +264,40 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
         boxed
       />
       <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>
+      {prompt.consent ? <NamedPieceConsent consent={prompt.consent} /> : null}
     </>
   );
 }
 
+/** Lot 7B : l'accord, une phrase et deux boutons, sous le champ ; jamais bloquant (« Chercher cette pièce » reste là,
+ * et part alors sans IA). « Accepter » et « Non merci » lancent aussitôt la recherche, avec ou sans l'IA. */
+function NamedPieceConsent({ consent }: { consent: NonNullable<PhotoWordsPrompt["consent"]> }) {
+  // VoiceOver ne lit pas les zones annoncées (accessibilityLiveRegion : Android seulement) : annoncée une fois sur iPhone.
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.namedPieceConsent);
+  }, []);
+  return (
+    <View style={styles.consentBox} accessibilityLiveRegion="polite" testID="spot-named-piece-consent">
+      <Text style={styles.consentText}>{t.launch.namedPieceConsent}</Text>
+      <View style={styles.consentActions}>
+        <Pressable onPress={consent.onAccept} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving, busy: consent.saving }} testID="spot-named-piece-accept">
+          <Text style={styles.consentAccept}>{t.launch.namedPieceAccept}</Text>
+        </Pressable>
+        <Pressable onPress={consent.onDecline} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving }} testID="spot-named-piece-decline">
+          <Text style={styles.consentDecline}>{t.launch.namedPieceDecline}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 /** La note sous le champ des mots (lot 7A) : celle d'un lien analysé, celle de la recherche avec les mots, ou celle de l'avocat. */
-function photoWordsNoteText(ask: Pick<AskProps, "linkWords">, prompt: Pick<PhotoWordsPrompt, "shopsNote">): string {
-  return ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : t.launch.photoWordsNote;
+function photoWordsNoteText(ask: Pick<AskProps, "linkWords">, prompt: Pick<PhotoWordsPrompt, "shopsNote" | "aiNote">): string {
+  // Lot 7B : la note de l'IA seulement quand le serveur l'annonce (sinon, la note de l'avocat reste mot pour mot) ;
+  // les deux annoncés : une note qui dit les deux (jamais « ils ne partent pas avec l'image »).
+  if (ask.linkWords) return t.launch.linkWordsNote;
+  if (prompt.shopsNote && prompt.aiNote) return t.launch.photoWordsAiShopNote;
+  return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;
 }
 
 /** Lot 7A : la question et la note, mesurées hors de la vue (invisibles, sans place ni lecture par VoiceOver), à la
@@ -338,6 +367,10 @@ export interface PhotoWordsPrompt {
   focusOnShow: boolean;
   /** Le serveur annonce la recherche des boutiques avec les mots : la note qui le dit, à la place de celle de l'avocat. */
   shopsNote: boolean;
+  /** Lot 7B : le serveur annonce la précision par écrit avec l'IA : sa note, à la place de celle de l'avocat. */
+  aiNote?: boolean;
+  /** Lot 7B : la demande d'accord, sous le champ (mots écrits, fonction allumée, accord à demander). */
+  consent?: { onAccept: () => void; onDecline: () => void; saving: boolean } | null;
 }
 
 /** La question (vidéo analysée par l'IA ; plus de clavier ouvert d'office,
@@ -525,6 +558,13 @@ const styles = themedStyles(() => ({
   },
   inputBoxedFocused: { borderWidth: 1, borderColor: color.vert },
   photoNote: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
+  // Lot 7B : la demande d'accord sous le champ (texte, puis deux boutons texte de 44 pt).
+  consentBox: { marginTop: space.sm },
+  consentText: { fontSize: font.caption, lineHeight: 18, color: color.encre },
+  consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.lg },
+  consentButton: { minHeight: size.touchTarget, justifyContent: "center" },
+  consentAccept: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  consentDecline: { ...lienSouligne, fontSize: font.secondary, color: color.acier },
   frameHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: 12 },
   // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
   wideHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, textAlign: "center" },

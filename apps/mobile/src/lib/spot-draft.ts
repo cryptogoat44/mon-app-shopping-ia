@@ -58,6 +58,11 @@ export interface SpotDraft {
    * runSearch). Faux ou absent (note de l'avocat, compteur inconnu ou
    * ancien, « Entourer une autre pièce », lien analysé, vidéo) : jamais. */
   wordsShopAnnounced?: boolean;
+  /** Précision par écrit avec l'IA (lot 7B) : au lancement, le membre avait
+   * écrit la pièce dans le champ, la fonction était allumée et son accord
+   * donné. Seulement alors l'IA est demandée au serveur. Faux ou absent
+   * (« Entourer une autre pièce », lien analysé, vidéo, refus) : jamais. */
+  pieceAiAsked?: boolean;
   /** Dernier lancement dont l'issue n'a pas encore été montrée (annulé,
    * écran quitté, réponse perdue) : relancé à l'identique, il est relu au
    * lieu d'être repayé (lib/spot-recovery.ts). */
@@ -109,6 +114,12 @@ export function updateDraft(patch: Partial<SpotDraft>): SpotDraft | null {
  * (textSearchIfNoPrice : son chemin reste celui du build 4). */
 export function shopWordsAllowed(draft: Pick<SpotDraft, "words" | "wordsShopAnnounced" | "textSearchIfNoPrice">): boolean {
   return draft.wordsShopAnnounced === true && draft.textSearchIfNoPrice !== true && (draft.words?.trim() ?? "") !== "";
+}
+
+/** Précision par écrit avec l'IA (lot 7B) : demander au serveur de repérer
+ * la pièce écrite — jamais pour la description d'un lien analysé, ni sans mots. */
+export function pieceAiAllowed(draft: Pick<SpotDraft, "words" | "pieceAiAsked" | "textSearchIfNoPrice">): boolean {
+  return draft.pieceAiAsked === true && draft.textSearchIfNoPrice !== true && (draft.words?.trim() ?? "") !== "";
 }
 
 /** L'image à analyser : celle que la personne a importée. */

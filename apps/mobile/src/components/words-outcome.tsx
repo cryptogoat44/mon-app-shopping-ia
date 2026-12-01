@@ -57,6 +57,7 @@ export function WordsOutcome({
   placements,
   cheapestIndex = null,
   onReframe,
+  foundByAi = false,
 }: {
   outcome: Outcome | null;
   /** Les mots tels que tapés (jamais enregistrés : rien pour un résultat rouvert). */
@@ -68,6 +69,8 @@ export function WordsOutcome({
   cheapestIndex?: number | null;
   /** « Entourer une autre pièce » : seulement quand l'image est encore sur l'appareil. */
   onReframe?: () => void;
+  /** Lot 7B : l'IA a resserré la recherche sur la pièce écrite (lib/words-outcome.ts, pieceFoundByAiShown). */
+  foundByAi?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
   const shown = outcome !== null && outcome !== "matched";
@@ -104,7 +107,14 @@ export function WordsOutcome({
       outcome === "unmatched-found" ? t.result.wordsFoundTitle(quoted) : outcome === "unmatched-empty" ? t.result.wordsShopsEmpty(quoted) : first ? t.result.wordsUnmatched(quoted) : null;
     if (sentence) AccessibilityInfo.announceForAccessibilityWithOptions(sentence, { queue: true });
   }, [shown, outcome, quoted]);
-  if (!shown) return null;
+  // Lot 7B : une ligne simple, lue dans l'ordre, au-dessus de tout le reste.
+  const aiLine =
+    foundByAi && quoted !== "" ? (
+      <Text style={styles.foundByAi} testID="words-found-by-ai">
+        {t.result.pieceFoundByAi(quoted)}
+      </Text>
+    ) : null;
+  if (!shown) return aiLine ? <View style={styles.block}>{aiLine}</View> : null;
   const { visible, hiddenCount } = firstShown(pieces, showAll, WORDS_SHOP_SHOWN_FIRST);
   const pending = outcome === "unmatched-pending";
 
@@ -123,6 +133,7 @@ export function WordsOutcome({
           : undefined
       }
     >
+      {aiLine}
       <Text style={styles.unmatched}>{t.result.wordsUnmatched(quoted)}</Text>
       {pending ? (
         <View testID="words-outcome-pending">
@@ -197,6 +208,7 @@ export function WordsOutcome({
 const styles = themedStyles(() => ({
   block: { marginBottom: space.md },
   unmatched: { fontSize: font.secondary, color: color.encre, lineHeight: 21 },
+  foundByAi: { fontSize: font.secondary, color: color.encre, lineHeight: 21, marginBottom: space.xs },
   caption: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.xs },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.lg, marginBottom: space.md },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg, marginTop: space.sm },

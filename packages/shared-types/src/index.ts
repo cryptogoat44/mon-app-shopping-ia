@@ -396,6 +396,12 @@ export interface ProductSearch {
   /** Même lot : les mots nomment une pièce et AUCUNE proposition ne la
    * nomme (l'app le dit honnêtement). Absent sinon. */
   wordsUnmatched?: boolean;
+  /** Précision par écrit avec l'IA (lot 7B) — réponse du lancement
+   * seulement, jamais enregistrée : l'IA a repéré la pièce écrite et la
+   * recherche visuelle a porté sur cette zone resserrée (proportions de
+   * l'image entière, dans la zone du membre). Absent : pas d'IA (éteinte,
+   * sans accord, en échec, peu sûre, trop lente…), ou ancien serveur. */
+  cropByAi?: CropRect;
 }
 
 /** Seconde main de luxe : la maison retenue et les liens vers la recherche
@@ -604,6 +610,10 @@ export interface SearchCapacityStatus {
    * (WORDS_SHOP_SEARCH_ENABLED) ; l'app affiche alors la note qui le dit.
    * Absent : éteint, ou ancien serveur. */
   wordsShop?: boolean;
+  /** Précision par écrit avec l'IA (lot 7B) : présent (true) quand les deux
+   * interrupteurs sont allumés ; l'app montre alors la note et, si l'accord
+   * manque, la demande d'accord. Absent : éteint, ou ancien serveur. */
+  namedPieceAi?: boolean;
 }
 
 function fieldOf(value: unknown, key: string): unknown {
@@ -1157,8 +1167,32 @@ export const VIDEO_LINK_CONSENT_VERSIONS: readonly string[] = [CONSENT_VERSIONS.
  * ce texte couvre (une vidéo du téléphone, pas un lien). Toute autre version
  * que celle en vigueur reste refusée. */
 export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsentType, readonly string[]>> = {
-  analyse_video_ia: ["analyse-video-ia-2026-10-06"],
+  // Précision par écrit avec l'IA (lot 7B) : son propre texte d'accord, enregistré lui aussi sous la version envoyée.
+  analyse_video_ia: ["analyse-video-ia-2026-10-06", "piece-nommee-ia-2026-12-01"],
 };
+
+/** Précision par écrit avec l'IA (retours du build 4, lot 7B) : version du
+ * texte d'accord montré sous le champ « Quelle pièce ? » (TEXTE PROVISOIRE,
+ * à faire valider par la juriste : le lot « textes juridiques » l'écrit dans
+ * la politique ; s'il change, cette version change). Enregistrée sous le
+ * type « analyse_video_ia » (même nature : une image envoyée à l'IA
+ * d'Anthropic ; aucune migration), mais elle ne vaut QUE pour la précision
+ * par écrit : elle n'est ni dans ACCEPTED_CONSENT_VERSIONS ni dans
+ * VIDEO_LINK_CONSENT_VERSIONS, et les accords donnés pour l'analyse des
+ * vidéos ne valent pas pour elle. Les deux choix restent SÉPARÉS, sans
+ * migration : chaque lecture filtre la version avant de prendre la ligne la
+ * plus récente (le serveur, lib/consents.ts ; GET /api/consents rend le
+ * statut des vidéos sans ces lignes, et celui-ci dans `namedPiece`). Accepter
+ * ou refuser l'un ne change jamais l'autre. */
+export const NAMED_PIECE_CONSENT_VERSION = "piece-nommee-ia-2026-12-01";
+export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONSENT_VERSION];
+
+/** Précision par écrit avec l'IA (lot 7B) : champ facultatif du formulaire de
+ * POST /api/searches/:id/run, envoyé par la nouvelle app SEULEMENT quand le
+ * membre a écrit la pièce dans le champ, au lancement, avec l'accord donné
+ * (jamais « Entourer une autre pièce », jamais un lien analysé, jamais un
+ * ancien build). Délai : au-delà, la recherche part sur la zone du membre. */
+export const NAMED_PIECE_AI = { field: "pieceAi", value: "1", timeoutMs: 8_000, imageEdge: 512 } as const;
 
 /** Information à montrer une fois aux personnes connectées après une mise à
  * jour qui ne demande pas de nouvelle acceptation (un identifiant par
@@ -1187,6 +1221,11 @@ export interface ConsentStatus {
   version: string | null;
   /** Vrai si la version acceptée est celle en vigueur. */
   isCurrent: boolean;
+  /** Précision par écrit avec l'IA (lot 7B), champ facultatif sur le seul
+   * « analyse_video_ia » : le dernier choix donné sur SON texte
+   * (NAMED_PIECE_CONSENT_VERSIONS), à part du statut des vidéos ci-dessus.
+   * Absent : serveur plus ancien (rien n'est alors demandé). */
+  namedPiece?: { grantedAt: string | null; decidedAt: string | null; version: string | null };
 }
 
 export interface ConsentInput {
@@ -2816,7 +2855,9 @@ export function parseSearchCapacity(value: unknown): SearchCapacityStatus | null
   const monthlyQuota = parseSearchMonthlyQuota(fieldOf(value, "monthlyQuota"));
   const withQuota = monthlyQuota === undefined ? status : { ...status, monthlyQuota };
   // Précision par écrit (lot 7A) : seulement un vrai true du serveur.
-  return fieldOf(value, "wordsShop") === true ? { ...withQuota, wordsShop: true } : withQuota;
+  const withWords = fieldOf(value, "wordsShop") === true ? { ...withQuota, wordsShop: true } : withQuota;
+  // Précision par écrit avec l'IA (lot 7B) : seulement un vrai true du serveur.
+  return fieldOf(value, "namedPieceAi") === true ? { ...withWords, namedPieceAi: true } : withWords;
 }
 
 /** Le corps d'un refus « part du mois atteinte » ; null pour tout autre corps.

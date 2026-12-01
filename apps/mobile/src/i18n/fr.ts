@@ -257,6 +257,17 @@ export const fr = {
     nameThePiece: "Préciser la pièce",
     photoWordsShopNote:
       "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
+    // Retours du build 4, lot 7B (précision par écrit avec l'IA, deux interrupteurs du serveur) : la note sous le champ,
+    // et l'accord demandé une fois sous le champ quand des mots sont écrits. TEXTES PROVISOIRES, à faire valider par la juriste.
+    photoWordsAiNote:
+      "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté ; sinon, ils servent seulement à trier les propositions.",
+    namedPieceConsent:
+      `Pour isoler la pièce que vous nommez, l'image entourée et vos mots sont analysés par une IA (Anthropic, États-Unis). Rien n'est conservé par ${BRAND}.`,
+    namedPieceAccept: "Accepter",
+    namedPieceDecline: "Non merci",
+    // Lot 7B, corrections : la note quand le serveur annonce les deux (IA et boutiques). TEXTE PROVISOIRE, à faire valider.
+    photoWordsAiShopNote:
+      "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté. Si aucune proposition ne nomme la pièce, vos mots peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -885,6 +896,8 @@ export const fr = {
     wordsFoundTitle: (words: string) => `Trouvé avec vos mots : « ${words} »`,
     wordsShopsEmpty: (words: string) => `Rien trouvé non plus dans les boutiques pour « ${words} ».`,
     matchesYourWords: "Correspond à vos mots",
+    // Retours du build 4, lot 7B : l'IA a resserré la recherche sur la pièce écrite.
+    pieceFoundByAi: (words: string) => `L'IA a repéré « ${words} » dans votre zone.`,
   },
   wishlistItem: {
     back: "Envies",
@@ -1555,6 +1568,12 @@ export const fr = {
     deleteWordLabel: (word: string) => `Mot de confirmation : ${word}`,
     // Lot « fidélité aux maquettes » : la ligne du nom d'utilisateur, en tête de la carte « Compte ».
     usernameLabel: "Nom d'utilisateur",
+    // Lot 7B, corrections : l'accord « préciser la pièce avec l'IA », retirable ici comme les autres. TEXTES PROVISOIRES, à faire valider.
+    namedPieceTitle: "Préciser la pièce avec l'IA",
+    namedPieceSwitchLabel: "Préciser la pièce avec une IA",
+    namedPieceOn:
+      `Activée : quand vous écrivez quelle pièce vous cherchez, la zone entourée (réduite) et vos mots sont envoyés à Anthropic (États-Unis) pour isoler la pièce, sans être conservés par ${BRAND}.`,
+    namedPieceOff: "Désactivée : quand vous précisez la pièce, ni l'image ni vos mots ne sont envoyés à l'IA.",
   },
   // « Nous contacter » (Réglages, écran d'accueil) : adresse de l'éditeur,
   // lue à la construction (lib/contact.ts). Sans adresse réelle, rien ne

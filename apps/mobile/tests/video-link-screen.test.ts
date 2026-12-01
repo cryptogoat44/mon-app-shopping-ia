@@ -228,7 +228,7 @@ describe("écran « vidéo partagée » : l'analyse d'abord, quand le serveur l'
     expect(launch).toContain('return media.source === "photo" ? (media.draft?.words ?? "") : "";');
     // Les mots du champ sont ceux du lancement automatique (useSpotLaunch → launchPhoto).
     expect(launch).toContain("const flow = useSpotLaunch({ ...media, preview: preview.source, query,");
-    expect(code("src/lib/use-spot-launch.ts")).toContain("await launchPhoto(draft, signal, zone, query, shopsNoteShown)");
+    expect(code("src/lib/use-spot-launch.ts")).toContain("await launchPhoto(draft, signal, zone, query, shopsNoteShown, withPieceAi)");
     // Jamais de mots dans l'adresse de l'écran ouvert par « Lancer la recherche ».
     const hook = code("src/lib/use-video-link-analysis.ts");
     const push = hook.slice(hook.indexOf('router.push({ pathname: "/spot/lancer"'), hook.indexOf("});", hook.indexOf('router.push({ pathname: "/spot/lancer"')));

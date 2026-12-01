@@ -72,6 +72,18 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - NAMED_PIECE_AI_ENABLED (retours du build 4, lot 7B) : quand le membre
+  //   a écrit quelle pièce il veut, l'IA d'Anthropic repère cette pièce dans
+  //   la zone entourée (image recadrée et réduite + ses mots) et la recherche
+  //   visuelle porte sur elle seule. ÉTEINT par défaut (seul "true" exact
+  //   l'allume) ; ne sert qu'avec ANTHROPIC_PHOTO_ENABLED allumé aussi et
+  //   l'accord du membre sur le nouveau texte. Hors de la liste des réglages
+  //   modifiables par les scripts (render-guard). Lu seulement par
+  //   lib/aiSwitches.ts (namedPieceAiEnabled).
+  NAMED_PIECE_AI_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur

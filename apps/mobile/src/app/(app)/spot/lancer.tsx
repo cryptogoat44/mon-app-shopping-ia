@@ -15,6 +15,8 @@ import { blocksLaunch } from "@/lib/search-limits";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "@/lib/spot-flags";
 import { photoFrameHeight, photoLevel, photoWordsMode, type PhotoWordsMode } from "@/lib/words-outcome";
 import { useSearchLimits } from "@/lib/use-search-limits";
+import { useNamedPieceAi } from "@/lib/use-named-piece-ai";
+import { namedPieceAiAsked, namedPieceConsentShown } from "@/lib/named-piece-ai";
 import { useSpotLaunch, type LaunchPhase } from "@/lib/use-spot-launch";
 import { clampTime, formatClock, type FramePreview, type OpenedVideo } from "@/lib/video-timeline";
 import { AskView, ConsentView, FallbackView, LaunchPreview, PhotoFrame, type Action, type AskProps } from "@/components/spot-launch-views";
@@ -297,14 +299,51 @@ export default function LaunchScreen() {
     setWordsOpened(true);
     setFocusWords(true);
   };
+  // Lot 7B, précision par écrit avec l'IA (deux interrupteurs du serveur) : l'accord lu seulement fonction allumée ; la
+  // demande d'accord sous le champ quand des mots sont écrits ; l'IA demandée au lancement seulement avec l'accord.
+  const namedPiece = useNamedPieceAi(wordsWhenWide && limits.namedPieceAi);
+  const namedPieceState = {
+    on: wordsWhenWide && limits.namedPieceAi,
+    field: wordsMode === "field" && media.draft?.textSearchIfNoPrice !== true,
+    typed: query.trim() !== "",
+    choice: namedPiece.choice,
+  };
   // Mode « none » compris : rien d'affiché, mais la question et la note sont mesurées d'avance (taille de la photo).
   const wordsPrompt: AskProps["wordsPrompt"] = wordsWhenWide
-    ? { mode: wordsMode, wide: zoneWide, onOpen: openWords, focusOnShow: focusWords, shopsNote: limits.wordsShop }
+    ? {
+        ...{ mode: wordsMode, wide: zoneWide, onOpen: openWords, focusOnShow: focusWords, shopsNote: limits.wordsShop },
+        aiNote: limits.namedPieceAi,
+        consent: namedPieceConsentShown(namedPieceState)
+          ? {
+              saving: namedPiece.saving,
+              // « Accepter » : l'accord enregistré, la recherche part avec l'IA (sans, si l'enregistrement échoue).
+              // Seulement si l'écran est encore là, au premier plan, et la question encore posée quand l'enregistrement répond
+              // (« ‹ Retour » touché entre-temps : aucune recherche, aucun crédit, aucun saut vers le résultat).
+              onAccept: () => void namedPiece.accept().then((granted) => stillAsking.current() && flow.launchPhotoWith(granted)),
+              // « Non merci » : jamais redemandé ; la recherche part aussitôt, sans IA.
+              onDecline: () => void namedPiece.decline().then(() => stillAsking.current() && flow.launchPhotoWith(false)),
+            }
+          : null,
+      }
     : undefined;
   // Lot 7A : les mots ne pourront partir vers les boutiques que si la note qui le dit est sous le champ au moment du lancement
   // (jamais avec la note de l'avocat, un compteur inconnu ou ancien, ni pour la description d'un lien analysé).
   const shopsNoteShown = wordsMode === "field" && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;
-  const flow = useSpotLaunch({ ...media, preview: preview.source, query, crop: media.source === "photo" ? (zone?.crop ?? null) : null, auto: params.auto === "1" && !blocked, shopsNoteShown });
+  const flow = useSpotLaunch({ ...media, preview: preview.source, query, crop: media.source === "photo" ? (zone?.crop ?? null) : null, auto: params.auto === "1" && !blocked, shopsNoteShown, pieceAi: namedPieceAiAsked(namedPieceState) });
+  // Lot 7B : les boutons de l'accord ne lancent que ce que « Chercher cette pièce » lancerait (zone prête, rien de bloqué).
+  const canLaunchPhoto = media.source === "photo" && !blocked && zoneReady(zone) && flow.phase.kind === "ask";
+  // Lot 7B : lu au retour de l'enregistrement de l'accord (pas au toucher) — écran monté, au premier plan, lançable.
+  const focused = useRef(true);
+  const stillAsking = useRef<() => boolean>(() => false);
+  stillAsking.current = () => focused.current && canLaunchPhoto;
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      return () => {
+        focused.current = false;
+      };
+    }, [])
+  );
   // Lancement automatique : une seule fois (il est déjà parti, effet de
   // useSpotLaunch). « auto » est aussitôt retiré de l'adresse : sur le site,
   // revenir sur cet écran par « Précédent » puis « Suivant » du navigateur
@@ -341,6 +380,14 @@ export default function LaunchScreen() {
     const subscription = Keyboard.addListener("keyboardDidShow", () => scrollRef.current?.scrollToEnd({ animated: true }));
     return () => subscription.remove();
   }, [media.source]);
+  // Lot 7B : la demande d'accord apparaît sous le champ (souvent clavier ouvert) — l'écran descend une fois jusqu'à elle
+  // et « Chercher cette pièce », comme à l'ouverture du clavier ; la photo garde sa taille.
+  const consentShown = namedPieceConsentShown(namedPieceState);
+  useEffect(() => {
+    if (!consentShown) return;
+    const frame = requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [consentShown]);
   // Lot 7A : le champ apparaît et, malgré la photo réduite (très petit écran, grand texte), « Chercher cette pièce »
   // dépasserait le bas de l'écran : l'écran descend une fois jusqu'à lui, après le changement de taille.
   const viewportHeight = useRef(0);

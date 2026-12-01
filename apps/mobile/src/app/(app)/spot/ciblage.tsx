@@ -46,7 +46,7 @@ export default function TargetingScreen() {
     if (!zoneReady(zone)) return;
     // La zone entourée ici est celle de la personne, plus celle de l'IA.
     // Précision par écrit (lot 7A) : aucun champ ni note ici — les mots du brouillon ne partent jamais vers les boutiques.
-    updateDraft({ crop: zone.crop, zoneByAi: false, wordsShopAnnounced: false });
+    updateDraft({ crop: zone.crop, zoneByAi: false, wordsShopAnnounced: false, pieceAiAsked: false });
     router.push({ pathname: "/spot/analysis", params: { searchId: searchId ?? "" } });
   }
 

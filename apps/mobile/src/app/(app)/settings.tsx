@@ -20,6 +20,7 @@ import { LatestVideoSetting } from "@/components/latest-video-setting";
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings } from "@/components/extra-data-settings";
 import { VideoAiSetting } from "@/components/video-ai-setting";
+import { NamedPieceSetting } from "@/components/named-piece-setting";
 import { PieceSendsSetting } from "@/components/piece-sends-setting";
 import { PrivateAccountSetting } from "@/components/private-account-setting";
 import { MentionsFromSetting } from "@/components/mentions-from-setting";
@@ -255,6 +256,8 @@ export default function SettingsScreen() {
             </Text>
             {analyticsError ? <ErrorMessage style={styles.sectionBody}>{t.settings.analyticsFailed}</ErrorMessage> : null}
             <VideoAiSetting consents={consents} failed={consentsFailed} onChange={setConsents} />
+            {/* Lot 7B : l'accord « préciser la pièce avec l'IA », à part de celui des vidéos (rien sans fonction ni accord). */}
+            <NamedPieceSetting consents={consents} onChange={setConsents} />
             <LatestVideoSetting />
             <PlayerConsentSetting />
             {/* Lignes propres au site, rien sur iPhone (components/extra-data-settings). */}

@@ -26,7 +26,7 @@ import {
   type RecoveryPorts,
   type UnsettledState,
 } from "./spot-recovery";
-import { getDraft, shopWordsAllowed, type SpotDraft } from "./spot-draft";
+import { getDraft, pieceAiAllowed, shopWordsAllowed, type SpotDraft } from "./spot-draft";
 
 /** Issue d'une recherche montrée, avec le brouillon dont elle vient : la
  * mission « liens vidéo » y note le spot et efface l'image à ne pas garder
@@ -149,7 +149,7 @@ async function runWatched(searchId: string, draft: SpotDraft, signal: AbortSigna
   });
   try {
     return await Promise.race([
-      runSearch(searchId, { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft) }, request.signal),
+      runSearch(searchId, { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft), ...(pieceAiAllowed(draft) ? { pieceAi: true } : {}) }, request.signal),
       recovered,
     ]);
   } finally {

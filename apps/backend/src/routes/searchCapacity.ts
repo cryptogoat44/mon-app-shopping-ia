@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { voieCEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
+import { namedPieceAiEnabled, voieCEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { logQuotaSettings } from "../lib/memberQuotas.js";
 import { logSearchWarnSettings, readSearchCounts } from "../lib/searchCapacity.js";
@@ -42,7 +42,9 @@ export default async function searchCapacityRoutes(fastify: FastifyInstance) {
       // Une app d'avant le lot quotas (sans `v=2`) ne lit pas monthlyQuota : sa part du mois épuisée lui est dite autrement.
       const answer = speaksV2(request) ? status : capacityForOlderApp(status);
       // Précision par écrit (lot 7A) : la note sous le champ dit que les mots peuvent partir vers les boutiques. Absent : éteint.
-      return reply.send(wordsShopSearchEnabled() ? { ...answer, wordsShop: true } : answer);
+      const withWords = wordsShopSearchEnabled() ? { ...answer, wordsShop: true } : answer;
+      // Précision par écrit avec l'IA (lot 7B) : l'app montre la note et, si l'accord manque, la demande d'accord. Absent : éteint.
+      return reply.send(namedPieceAiEnabled() ? { ...withWords, namedPieceAi: true } : withWords);
     }
   );
 }

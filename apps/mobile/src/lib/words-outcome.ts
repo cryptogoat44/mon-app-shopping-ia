@@ -140,5 +140,12 @@ export function bottomWordsSectionHidden(result: Pick<SpotResult, "complement"> 
   return result?.complement?.fromWords === true;
 }
 
+/** Lot 7B : « L'IA a repéré « … » dans votre zone » — seulement au lancement
+ * (jamais pour un résultat rouvert), avec les mots du lancement, quand le
+ * serveur a resserré la recherche sur la pièce écrite. */
+export function pieceFoundByAiShown(result: Pick<SpotResult, "status" | "pieceFoundByAi"> | null, words: string | null | undefined, fromLaunch: boolean): boolean {
+  return fromLaunch && result?.status === "success" && result.pieceFoundByAi === true && (words?.trim() ?? "") !== "";
+}
+
 /** Propositions trouvées avec les mots montrées d'emblée en haut (deux rangées), le reste derrière « Voir plus ». */
 export const WORDS_SHOP_SHOWN_FIRST = 4;
