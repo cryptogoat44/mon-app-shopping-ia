@@ -150,18 +150,30 @@ describe("image gardée jusqu'à la fermeture des résultats (« Entourer une au
     discard.mockReset();
   });
 
-  it("interrupteur éteint par défaut tant que la politique de confidentialité dit « effacée dès que la recherche est partie »", () => {
-    expect(KEEP_SEARCHED_IMAGE_UNTIL_CLOSE).toBe(false);
+  it("interrupteur allumé (lot « textes juridiques » du build 5) : la politique dit que l'image reste jusqu'à la fermeture des résultats, plus « effacée dès que la recherche est partie »", () => {
+    expect(KEEP_SEARCHED_IMAGE_UNTIL_CLOSE).toBe(true);
     expect(code("src/lib/spot-draft.ts")).toContain("keepUntilClose: boolean = KEEP_SEARCHED_IMAGE_UNTIL_CLOSE");
-    expect(code("src/legal/confidentialite.ts")).toContain("elle est effacée de votre téléphone dès que la recherche est partie");
-    expect(code("src/legal/confidentialite.en.ts")).toContain("it is deleted from your phone as soon as the search has started");
+    const fr = code("src/legal/confidentialite.ts");
+    const en = code("src/legal/confidentialite.en.ts");
+    // Refusé : l'ancienne promesse, devenue fausse.
+    expect(fr).not.toContain("elle est effacée de votre téléphone dès que la recherche est partie");
+    expect(fr).not.toContain("la copie est supprimée une fois la recherche lancée");
+    expect(en).not.toContain("it is deleted from your phone as soon as the search has started");
+    expect(en).not.toContain("the copy is deleted once the search has started");
+    // Permis : la nouvelle vérité, en français et en anglais.
+    expect(fr).toContain("pour que vous puissiez entourer une autre pièce sur la même image");
+    expect(fr).toContain("quand vous fermez les résultats, quand vous commencez une autre recherche ou quittez l'écran où vous entourez la pièce, ou, si l'app est fermée entre-temps, à son lancement suivant");
+    expect(en).toContain("so that you can circle another piece on the same image");
+    expect(en).toContain("when you close the results, when you start another search or leave the screen where you circle the piece, or, if the app is closed in the meantime, when it is next opened");
   });
 
-  it("par défaut (éteint) : refusé, l'image gardée après l'envoi ; permis, effacée dès l'envoi comme au build 4", () => {
+  it("par défaut (allumé) : refusé, l'image effacée dès l'envoi ; permis, gardée tant que le brouillon la montre, puis effacée à « Fermer »", () => {
     const draft = startDraft({ searchId: null, localImageUri: SNAPSHOT, imageSize: null, discardImageAfterSearch: true });
     discardSearchedImage(draft);
+    expect(discard).not.toHaveBeenCalled();
+    expect(getDraft()?.localImageUri).toBe(SNAPSHOT);
+    clearDraft();
     expect(discard).toHaveBeenCalledWith(SNAPSHOT);
-    expect(getDraft()?.localImageUri).toBeNull();
   });
 
   it("allumé : l'image survit à l'envoi de la recherche, puis « Fermer » l'efface", () => {

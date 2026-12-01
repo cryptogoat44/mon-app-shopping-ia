@@ -201,7 +201,7 @@ describe("textes juridiques (sans nouvelle version)", () => {
     for (const policy of [text(privacyPolicy), text(privacyPolicyEn)]) {
       expect(policy).not.toMatch(/revenuecat|revenue cat/i);
     }
-    expect(text(privacyPolicy)).toContain("compte vos recherches du jour et du mois civil à partir de l'historique de vos recherches ; aucun compteur de plus n'est enregistré");
+    expect(text(privacyPolicy)).toContain("compte vos recherches du jour et du mois civil à partir de l'historique de vos recherches, y compris les recherches que vous avez effacées pendant le mois en cours ; aucun compteur de plus n'est enregistré");
     expect(text(privacyPolicy)).toContain("Si vous avez un abonnement, Spotto conserve son type, sa date de fin, d'où vient l'information et la date de sa dernière mise à jour");
     expect(text(privacyPolicy)).toContain("Votre statut d'abonnement : gardé tant que votre compte existe, mis à jour à chaque changement, et effacé avec votre compte.");
     expect(text(privacyPolicyEn)).toContain("If you have a subscription, Spotto keeps its type, its end date, where the information came from and the date it was last updated");

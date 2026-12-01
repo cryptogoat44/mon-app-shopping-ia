@@ -86,13 +86,16 @@ describe("information de mise à jour (sans nouvelle acceptation)", () => {
   it("petit lot 2 (mots qui trient) : simple information, sans nouvelle acceptation", () => {
     const fr = JSON.stringify(privacyPolicy);
     const en = JSON.stringify(privacyPolicyEn);
-    // Phrase réécrite le 2026-11-05 (voie C) : sous une photo, les mots ne font toujours que trier.
+    // Phrase réécrite le 2026-11-05 (voie C), puis au build 5 (lot 7A, WORDS_SHOP_SEARCH_ENABLED) :
+    // sous une photo, les mots trient et ne partent jamais avec l'image ; vers les boutiques, seulement annoncés.
     expect(fr).toContain(
-      "Sous une photo, les mots que vous tapez servent seulement à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas."
+      "Sous une photo, les mots que vous tapez pour préciser la pièce servent à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas."
     );
     expect(en).toContain(
-      "Under a photo, the words you type are only used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them."
+      "Under a photo, the words you type to name the piece are used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them."
     );
+    expect(fr).not.toContain("Sous une photo, les mots que vous tapez servent seulement à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas.");
+    expect(en).not.toContain("Under a photo, the words you type are only used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them.");
     // Les anciennes recherches et leur texte : la durée renvoie à « Combien de temps ».
     expect(fr).toContain("Les recherches faites jusqu'au 27 octobre 2026 gardent le texte que vous aviez éventuellement ajouté, jusqu'à leur suppression (voir « Combien de temps »).");
     expect(en).toContain("Searches made up to 27 October 2026 keep any text you had added, until they are deleted (see “How long”).");

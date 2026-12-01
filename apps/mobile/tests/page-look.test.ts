@@ -372,14 +372,14 @@ describe("textes juridiques (FR et EN, mot pour mot, sans changer de version)", 
     expect(text(privacyPolicy, /^Qui peut voir quoi/)).toContain(
       "Une page look est visible par toute personne qui a son lien, même sans compte. Elle ne montre jamais votre photo, votre nom, vos mots ni le lien d'une vidéo. Son adresse est longue et aléatoire, impossible à deviner, et elle n'est pas proposée aux moteurs de recherche ; mais une personne qui a le lien peut le transmettre. Vous pouvez arrêter le partage à tout moment (Réglages → Vos données) ; la page disparaît alors pour tout le monde."
     );
-    expect(text(privacyPolicy, /^Combien de temps/)).toContain("Une page look disparaît 30 jours après sa création, dès que vous arrêtez le partage, avec la recherche dont elle vient, ou avec votre compte.");
+    expect(text(privacyPolicy, /^Combien de temps/)).toContain("Une page look disparaît 30 jours après sa création, dès que vous arrêtez le partage, quand vous effacez la recherche dont elle vient ou avec elle, ou avec votre compte.");
     expect(text(privacyPolicyEn, /^The data we use/)).toContain(
       "Your look pages: if you share the look of a piece, the page that anyone with the link sees (the piece's name, shops, prices and stock seen on the day of the search, a copy of the image made by Spotto), its creation and expiry dates."
     );
     expect(text(privacyPolicyEn, /^Who can see what/)).toContain(
       "A look page can be seen by anyone who has its link, even without an account. It never shows your photo, your name, your words or a video link. Its address is long and random, impossible to guess, and it is not offered to search engines; but someone who has the link can pass it on. You can stop sharing at any time (Settings → Your data); the page then disappears for everyone."
     );
-    expect(text(privacyPolicyEn, /^How long/)).toContain("A look page disappears 30 days after it is created, as soon as you stop sharing it, with the search it comes from, or with your account.");
+    expect(text(privacyPolicyEn, /^How long/)).toContain("A look page disappears 30 days after it is created, as soon as you stop sharing it, when you erase the search it comes from or with that search, or with your account.");
   });
 
   it("les conditions : prix datés, pages signalées et arrêtées par la modération", () => {
