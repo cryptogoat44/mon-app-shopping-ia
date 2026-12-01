@@ -181,6 +181,17 @@ describe("grand texte et colonne étroite : l'instant ne se perd jamais", () => 
     expect(card).not.toContain("<Text style={styles.momentTitle} numberOfLines={1} maxFontSizeMultiplier");
   });
 
+  it("carte du moment, grand texte et « Continuer… » — permis : la ligne d'attente s'efface, le lien garde deux lignes ; refusé : les trois ensemble au-delà de 108 pt", () => {
+    const card = between(controls, "export function MomentCard(", "const styles = ");
+    expect(card).toContain("const { fontScale } = useWindowDimensions();");
+    expect(card).toContain("const showLine = !p.onUseScreen || fontScale <= 1;");
+    expect(card).toMatch(/\{showLine \? \(\s*<Text style=\{styles\.momentLine\}/);
+    expect(card).not.toMatch(/<\/Text>\s*<Text style=\{styles\.momentLine\}/);
+    // Sans le lien (« Image du moment en préparation… ») la ligne reste, quelle que soit la taille du texte.
+    expect(card).toContain("{p.onUseScreen ? (");
+    expect(controls).toContain("height: CONTROLS_HEIGHT,");
+  });
+
   it("bulle du glissé — permis : son temps plafonné comme les autres (1,3×) ; refusé : un texte sans plafond", () => {
     expect(controls).toContain("<LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} />");
     const live = between(controls, "const LiveTime = forwardRef", "function bubbleRange(");

@@ -41,7 +41,7 @@
 // rangées après « Spotter ce moment » (lot 4b, maquette 3).
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -561,6 +561,10 @@ export interface MomentCardProps {
  * sa rangée (même hauteur, 108 pt : la vidéo ne change pas de taille) ; vignette, « Moment 0:07,4 » en Bodoni,
  * l'attente, « Annuler », une fine barre d'attente. */
 export function MomentCard(p: MomentCardProps) {
+  // Grand texte et « Continuer… » affiché : titre + attente + lien sur deux lignes dépasseraient les 108 pt
+  // (coupés en haut et en bas). La ligne d'attente s'efface alors : le lien reste entier, la barre d'attente aussi.
+  const { fontScale } = useWindowDimensions();
+  const showLine = !p.onUseScreen || fontScale <= 1;
   return (
     <View style={styles.momentCard}>
       {p.thumb ? <Image source={{ uri: p.thumb }} style={styles.momentThumb} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
@@ -570,9 +574,11 @@ export function MomentCard(p: MomentCardProps) {
         <Text style={styles.momentTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
           {p.title}
         </Text>
-        <Text style={styles.momentLine} numberOfLines={2} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
-          {p.line}
-        </Text>
+        {showLine ? (
+          <Text style={styles.momentLine} numberOfLines={2} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+            {p.line}
+          </Text>
+        ) : null}
         {p.onUseScreen ? (
           <Pressable onPress={p.onUseScreen} hitSlop={{ top: 12, bottom: 12 }} style={styles.momentLinkBox} accessibilityRole="button">
             <Text style={styles.momentLink} numberOfLines={2} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
