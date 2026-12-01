@@ -38,6 +38,17 @@ export function userPhotoToAnthropicAllowed(): boolean {
   return env.ANTHROPIC_PHOTO_ENABLED;
 }
 
+/** Précision par écrit (retours du build 4, lot 7A) : la recherche « autres
+ * boutiques » part avec les mots du membre quand aucune proposition de la
+ * recherche visuelle ne nomme la pièce demandée — à la place de la requête de
+ * l'IA (quand celle-ci allait être payée), jamais en plus. Éteint par défaut (seul "true" exact l'allume), hors
+ * de la liste des variables modifiables par les outils (render-guard) : à
+ * n'allumer qu'après la réécriture de la note sous le champ et de la
+ * politique de confidentialité (FR et EN). Aucune IA de plus, aucune image. */
+export function wordsShopSearchEnabled(): boolean {
+  return env.WORDS_SHOP_SEARCH_ENABLED;
+}
+
 /** « Voir les propositions de l'IA » (mode « pièces » de l'analyse d'un lien) :
  * coupé par défaut. Ne sert qu'avec l'analyse des liens prête
  * (routes/videoLinkAnalysis.ts vérifie les deux). */

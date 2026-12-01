@@ -45,7 +45,8 @@ export default function TargetingScreen() {
   function handleLaunch() {
     if (!zoneReady(zone)) return;
     // La zone entourée ici est celle de la personne, plus celle de l'IA.
-    updateDraft({ crop: zone.crop, zoneByAi: false });
+    // Précision par écrit (lot 7A) : aucun champ ni note ici — les mots du brouillon ne partent jamais vers les boutiques.
+    updateDraft({ crop: zone.crop, zoneByAi: false, wordsShopAnnounced: false });
     router.push({ pathname: "/spot/analysis", params: { searchId: searchId ?? "" } });
   }
 
@@ -70,6 +71,7 @@ export default function TargetingScreen() {
             onChange={setZone}
             onDragChange={setDragging}
             onImageSize={(size) => updateDraft({ imageSize: size })}
+            wideHint
             height={cropHeight}
           />
 

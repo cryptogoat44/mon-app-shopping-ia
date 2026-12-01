@@ -246,6 +246,15 @@ export const fr = {
     usualVideo: "Cela prend en général 15 à 30 secondes.",
     // Lot « fidélité aux maquettes » : le bouton de l'écran « Entourez la pièce », pour une photo (la vidéo garde « Lancer »).
     searchPiece: "Chercher cette pièce",
+    // Retours du build 4 (29 novembre 2026) : zone manifestement large (deux pièces peut-être) — un conseil sous l'image, jamais un blocage.
+    wideZoneHint: "Zone large : entourez seulement la pièce, le résultat sera plus juste.",
+    // Retours du build 4, lot 7A (préciser la pièce par écrit) : zone large, la question au-dessus du champ ;
+    // sinon un petit lien qui ouvre le champ. La note quand les mots peuvent partir vers les boutiques (interrupteur du serveur).
+    wordsWideQuestion: "Plusieurs pièces dans la zone ? Précisez laquelle.",
+    photoWordsExample: "ex. le pantalon rose",
+    nameThePiece: "Préciser la pièce",
+    photoWordsShopNote:
+      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -599,7 +608,7 @@ export const fr = {
   },
   result: {
     title: "Résultats",
-    reframe: "Recadrer",
+    reframe: "Entourer une autre pièce",
     count: (n: number, query: string | null | undefined) =>
       `${n} proposition${n > 1 ? "s" : ""}${query ? ` pour « ${query} »` : ""}`,
     sortedByWords: "Triées selon vos mots",
@@ -847,6 +856,12 @@ export const fr = {
     moreShort: "Plus",
     // Retours du build 4 (lot « résultats ») : indication VoiceOver de la loupe de la barre du bas sur les résultats, page descendue (elle ramène en haut).
     backToTop: "Revenir en haut",
+    // Retours du build 4, lot 7A (préciser la pièce par écrit) : ce que les mots ont donné, au-dessus de la grande carte.
+    wordsUnmatched: (words: string) => `Aucune proposition ne correspond à « ${words} » dans ce que l'image a donné.`,
+    wordsShopsPending: (words: string) => `Recherche de « ${words} » dans les boutiques…`,
+    wordsFoundTitle: (words: string) => `Trouvé avec vos mots : « ${words} »`,
+    wordsShopsEmpty: (words: string) => `Rien trouvé non plus dans les boutiques pour « ${words} ».`,
+    matchesYourWords: "Correspond à vos mots",
   },
   wishlistItem: {
     back: "Envies",

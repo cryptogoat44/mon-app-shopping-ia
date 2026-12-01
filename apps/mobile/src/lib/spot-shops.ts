@@ -65,6 +65,8 @@ export function withShops(previous: SpotResult, search: ProductSearch): SpotResu
       suggestText: shops.suggestText,
       textStatus: shops.textStatus,
       late: true,
+      // Précision par écrit (lot 7A) : trouvées avec les mots du membre.
+      ...(shops.fromWords ? { fromWords: true as const } : {}),
     },
   };
 }

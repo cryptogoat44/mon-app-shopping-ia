@@ -13,6 +13,7 @@ import {
   runTextComplement,
   sanitizeShoppingQuery,
   type AiLensItem,
+  type CacheReader,
   type CacheStep,
   type ComplementInput,
   type ComplementPorts,
@@ -1316,5 +1317,108 @@ describe("voieCSchemaReady — la migration 0028 est-elle là ?", () => {
     const { fastify, probes } = fakeFastify(() => false);
     expect(await voieCActive(fastify)).toBe(false);
     expect(probes).toEqual([]);
+  });
+});
+
+// Retours du build 4, lot 7A (29 novembre 2026) : la recherche « autres
+// boutiques » avec les mots du membre (la route ne les donne qu'interrupteur
+// WORDS_SHOP_SEARCH_ENABLED allumé et quand aucune proposition Lens ne nomme
+// la pièce). Elle REMPLACE l'appel de l'IA : jamais un crédit de plus.
+describe("runComplement — avec les mots du membre (précision par écrit, lot 7A)", () => {
+  const WORDS_SHOPPING: TextSearchResponse = {
+    items: [shoppingItem(1, "Veste bleue sans marque", "https://boutique-b.fr/2"), shoppingItem(2, "Pink wide leg jeans", "https://boutique-jean.fr/1")],
+    received: 2,
+    statusCode: 200,
+  };
+
+  it("cas du fondateur : l'IA écrit sa requête comme avant (l'appel qui partait déjà), puis UNE recherche Google Shopping avec « pantalon rose » à sa place, une place réservée, shopping_calls 1", async () => {
+    const cache = fakeCache();
+    const writeCache = vi.fn(cache.writeCache);
+    const { ports, input } = setup({ cache, ports: { writeCache, searchText: vi.fn(async () => WORDS_SHOPPING) } });
+    const result = await runComplement(ports, input({ words: "pantalon rose" }));
+    expect(ports.askQuery).toHaveBeenCalledOnce();
+    expect(ports.searchText).toHaveBeenCalledOnce();
+    expect(ports.searchText).toHaveBeenCalledWith("pantalon rose", FR, expect.any(AbortSignal));
+    expect(ports.reserve).toHaveBeenCalledOnce();
+    expect(result.columns).toEqual({ complement_status: "shown", shopping_calls: 1, text_suggested: false });
+    // Tri par pièce : le jean rose en tête.
+    expect(result.matches.map((match) => match.productName)).toEqual(["Pink wide leg jeans", "Veste bleue sans marque"]);
+    // Les mots ne reviennent pas dans la réponse ; « Que cherchez-vous ? » n'est pas reproposé.
+    expect(result.reply).toEqual({ status: "shown", suggestText: false, textStatus: null, fromWords: true });
+    // Le cache des boutiques ne reçoit jamais les mots (seule la requête de l'IA, comme avant, y est écrite).
+    expect(writeCache.mock.calls.map(([, step]) => step)).toEqual(["query"]);
+    expect(JSON.stringify([...cache.entries.values()])).not.toMatch(/pantalon/i);
+    // Journal : des nombres, jamais les mots.
+    expect(JSON.stringify(complementLogLine(result.measure, { lensFromCache: false, totalMs: 5_000 }))).not.toMatch(/pantalon|rose/i);
+  });
+
+  it("refusé, avec les mots : l'IA n'écrit pas de requête, échoue, sa limite est atteinte, le plafond est atteint ou le temps manque — AUCUNE recherche, aucune réservation (exactement comme sans les mots)", async () => {
+    const stops: { name: string; ports: Partial<ComplementPorts>; clock?: number }[] = [
+      { name: "no_query", ports: { askQuery: vi.fn(async (): Promise<ShoppingQueryAnswer> => ({ kind: "no_query", reason: "empty", usage: { inputTokens: 800, outputTokens: 10 } })) } },
+      { name: "ai_failed", ports: { askQuery: vi.fn(async (): Promise<ShoppingQueryAnswer> => { throw new FakeShoppingQueryError("unavailable", 503); }) } },
+      { name: "limite de l'IA", ports: { consumeAiLimit: vi.fn(() => false) } },
+      { name: "plafond", ports: { capacityLeft: vi.fn(async () => false) } },
+      { name: "plus le temps", ports: {}, clock: 13_000 },
+    ];
+    for (const stop of stops) {
+      for (const words of [undefined, "pantalon rose"]) {
+        const { ports, input } = setup({ ports: stop.ports, ...(stop.clock ? { clock: fakeClock(stop.clock) } : {}) });
+        const result = await runComplement(ports, input(words ? { words } : {}));
+        expect(ports.searchText, `${stop.name} ${words ?? "sans mots"}`).not.toHaveBeenCalled();
+        expect(ports.reserve, `${stop.name} ${words ?? "sans mots"}`).not.toHaveBeenCalled();
+        expect(result.columns.shopping_calls).toBe(0);
+        expect(result.reply.fromWords).toBeUndefined();
+      }
+    }
+  });
+
+  it("la recherche de l'IA est déjà dans le cache (gratuite) : elle est servie comme avant, les mots ne font rien payer", async () => {
+    const cache = fakeCache();
+    const first = setup({ cache });
+    await runComplement(first.ports, first.input());
+    expect(first.ports.searchText).toHaveBeenCalledOnce();
+    const again = setup({ cache });
+    const result = await runComplement(again.ports, again.input({ words: "pantalon rose" }));
+    expect(again.ports.searchText).not.toHaveBeenCalled();
+    expect(again.ports.reserve).not.toHaveBeenCalled();
+    expect(result.columns.shopping_calls).toBe(0);
+    expect(result.reply.fromWords).toBeUndefined();
+    expect(result.reply.status).toBe("shown");
+  });
+
+  it("le même lancement sans les mots (interrupteur éteint) : l'IA écrit la requête, une seule recherche — le nombre d'appels payés est le même", async () => {
+    const withWords = setup({ ports: { searchText: vi.fn(async () => WORDS_SHOPPING) } });
+    await runComplement(withWords.ports, withWords.input({ words: "pantalon rose" }));
+    const without = setup();
+    const result = await runComplement(without.ports, without.input());
+    expect(without.ports.askQuery).toHaveBeenCalledOnce();
+    expect(without.ports.searchText).toHaveBeenCalledWith(QUERY, FR, expect.any(AbortSignal));
+    expect(result.reply.fromWords).toBeUndefined();
+    expect(vi.mocked(withWords.ports.searchText).mock.calls.length).toBe(vi.mocked(without.ports.searchText).mock.calls.length);
+    expect(vi.mocked(withWords.ports.reserve).mock.calls.length).toBe(vi.mocked(without.ports.reserve).mock.calls.length);
+  });
+
+  it("refusé : Lens vide, Lens en panne ou IA des boutiques coupée — aucune recherche ne partait, aucune ne part avec les mots", async () => {
+    for (const extra of [{ lens: [] }, { lensFailed: true }, { aiEnabled: false }] satisfies Partial<ComplementInput>[]) {
+      const { ports, input } = setup();
+      await runComplement(ports, input({ ...extra, words: "pantalon rose" }));
+      expect(ports.searchText).not.toHaveBeenCalled();
+      expect(ports.reserve).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refusé : budget de la photo épuisé (3 recherches déjà faites) — aucun appel, « no_capacity »", async () => {
+    const { ports, input } = setup();
+    const result = await runComplement(ports, input({ words: "pantalon rose", shoppingCalls: 2 }));
+    expect(ports.searchText).not.toHaveBeenCalled();
+    expect(result.columns.complement_status).toBe("no_capacity");
+    expect(result.reply.fromWords).toBeUndefined();
+  });
+
+  it("rien trouvé avec les mots : « empty », fromWords (l'app le dit), « Que cherchez-vous ? » pas reproposé", async () => {
+    const { ports, input } = setup({ ports: { searchText: vi.fn(async (): Promise<TextSearchResponse> => ({ items: [], received: 0, statusCode: 200 })) } });
+    const result = await runComplement(ports, input({ words: "pantalon rose" }));
+    expect(result.reply).toEqual({ status: "empty", suggestText: false, textStatus: null, fromWords: true });
+    expect(result.columns.shopping_calls).toBe(1);
   });
 });

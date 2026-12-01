@@ -86,3 +86,40 @@ export function croppedView(image: Size, crop: CropRect, frameWidth: number, max
     },
   };
 }
+
+// Retours du build 4 (29 novembre 2026) : deux pièces dans la zone entourée.
+// Avant la recherche, un conseil discret, jamais un blocage, quand la zone
+// tracée est manifestement large. Règle purement géométrique : aucune IA,
+// aucun appel.
+
+/** Part de la surface de l'image au-delà de laquelle la zone est « large ». */
+export const WIDE_ZONE_AREA = 0.55;
+/** Silhouette entière : au moins cette part de la hauteur de l'image… */
+export const WIDE_ZONE_HEIGHT = 0.65;
+/** … avec au moins cette part de sa largeur. */
+export const WIDE_ZONE_MIN_WIDTH = 0.3;
+
+/** Précision par écrit (lot 7A) : une SILHOUETTE debout, même petite dans
+ * une capture plein écran (le cas du fondateur, capture 16 : 25 % × 32 %),
+ * mesure en pixels plus de 2,4 fois sa largeur ; une pièce seule entourée au
+ * doigt reste en dessous (pantalon seul de la capture 16 : 1,85). Seuils
+ * estimés sur quelques cas, à regarder sur de vraies captures. */
+export const WIDE_ZONE_SILHOUETTE_RATIO = 2.4;
+/** … et au moins cette part de la hauteur de l'image (jamais un petit détail). */
+export const WIDE_ZONE_SILHOUETTE_MIN_HEIGHT = 0.25;
+
+/** La zone tracée couvre au moins 55 % de l'image, ou au moins 65 % de sa
+ * hauteur sur au moins 30 % de sa largeur (une personne entière). Jamais
+ * avant qu'une zone soit tracée, ni pour « Utiliser toute l'image » (zone
+ * sans tracé : un choix volontaire, la photo d'une pièce seule).
+ * Lot 7A : avec la taille de l'image, aussi une silhouette (hauteur ÷
+ * largeur en pixels d'au moins 2,4, sur au moins 25 % de la hauteur de
+ * l'image). Sans taille connue, seules les deux premières règles jouent. */
+export function zoneLooksWide(zone: { crop: CropRect; trace: readonly unknown[] | null } | null, imageSize?: Size | null): boolean {
+  if (!zone || zone.trace === null) return false;
+  const { width, height } = zone.crop;
+  if (width * height >= WIDE_ZONE_AREA || (height >= WIDE_ZONE_HEIGHT && width >= WIDE_ZONE_MIN_WIDTH)) return true;
+  if (!imageSize || imageSize.width <= 0 || imageSize.height <= 0 || width <= 0) return false;
+  const pixelRatio = (height * imageSize.height) / (width * imageSize.width);
+  return height >= WIDE_ZONE_SILHOUETTE_MIN_HEIGHT && pixelRatio >= WIDE_ZONE_SILHOUETTE_RATIO;
+}

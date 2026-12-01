@@ -103,7 +103,7 @@ import type {
   SuggestionsResponse,
   UpdateDiscoverableRequest,
 } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -265,7 +265,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -295,7 +295,11 @@ export async function runSearch(
   const waitMs = waitSince(startedAt);
   if (search.complement?.pending) {
     // spot_completed attend l'issue des boutiques, pour la compter une fois.
-    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal)).then((outcome) => {
+    // Précision par écrit (lot 7A) : les mots tapés sous la photo accompagnent la demande des boutiques SEULEMENT
+    // si le membre a vu la note qui l'annonce (shopWords, lib/spot-draft.ts : wordsShopAnnounced) ; le serveur ne
+    // s'en sert que si son interrupteur est allumé et qu'aucune proposition ne nomme la pièce.
+    const shopWords = params.shopWords === true ? params.words : null;
+    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal, shopWords)).then((outcome) => {
       if (sameAccount()) trackSpotCompleted(search, outcome.kind === "added" ? outcome.search : null, { waitMs, shopsWaitMs: waitSince(startedAt) });
     });
   } else if (sameAccount()) {
@@ -329,8 +333,11 @@ function trackSpotCompleted(launched: ProductSearch, final: ProductSearch | null
  * résultats sont déjà affichés. Le serveur ne fait l'étape payante qu'une
  * fois par recherche et renvoie la recherche entière, avec son complément
  * (et la requête de l'IA, seulement dans cette réponse). */
-export async function fetchShops(searchId: string, signal?: AbortSignal): Promise<ProductSearch> {
-  const response = await authorizedFetch(`/api/searches/${searchId}/complement`, { method: "POST", signal });
+export async function fetchShops(searchId: string, signal?: AbortSignal, words?: string | null): Promise<ProductSearch> {
+  // Précision par écrit (lot 7A) : un corps seulement si des mots ont été tapés (sinon, la demande d'avant, sans corps).
+  const trimmed = words?.trim();
+  const body: SearchComplementRequest | null = trimmed ? { words: trimmed } : null;
+  const response = await authorizedFetch(`/api/searches/${searchId}/complement`, { method: "POST", signal, ...(body ? { body: JSON.stringify(body) } : {}) });
   return response.json();
 }
 

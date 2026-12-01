@@ -45,6 +45,12 @@ export function singleFlight<T>(key: string, fn: () => Promise<T>, holdUntil?: (
   return promise;
 }
 
+/** Un appel est-il en cours (ou encore maintenu) pour `key` ? Lecture seule
+ * (précision par écrit, lot 7A : voieC.ts, aiShoppingIsFree). */
+export function singleFlightBusy(key: string): boolean {
+  return pending.has(key);
+}
+
 /** Appels en cours (tests seulement). */
 export function singleFlightPending(): number {
   return pending.size;

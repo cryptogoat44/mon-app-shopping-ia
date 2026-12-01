@@ -235,6 +235,15 @@ export const en: Catalog = {
     usualVideo: "This usually takes 15 to 30 seconds.",
     // "Matching the mockups" batch: the "Circle the piece" button, for a photo (a video keeps "Search").
     searchPiece: "Search for this piece",
+    // Build 4 feedback (29 November 2026): a clearly wide area (maybe two pieces) — a tip under the image, never a block.
+    wideZoneHint: "Wide area: circle only the piece for a more accurate result.",
+    // Build 4 feedback, lot 7A (naming the piece in words): a wide area shows the question above the field;
+    // otherwise a small link opens the field. The note for when words may go to shops (server switch).
+    wordsWideQuestion: "Several pieces in the area? Say which one.",
+    photoWordsExample: "e.g. the pink trousers",
+    nameThePiece: "Name the piece",
+    photoWordsShopNote:
+      "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {
@@ -558,7 +567,7 @@ export const en: Catalog = {
   },
   result: {
     title: "Results",
-    reframe: "Reframe",
+    reframe: "Circle another piece",
     count: (n: number, query: string | null | undefined) =>
       `${n} suggestion${n === 1 ? "" : "s"}${query ? ` for “${query}”` : ""}`,
     sortedByWords: "Sorted by your words",
@@ -756,6 +765,12 @@ export const en: Catalog = {
     moreShort: "More",
     // Build 4 feedback ("results" batch): VoiceOver hint of the bottom bar magnifier on the results, page scrolled down (it brings the page back to the top).
     backToTop: "Back to top",
+    // Build 4 feedback, lot 7A (naming the piece in words): what the words gave, above the big card.
+    wordsUnmatched: (words: string) => `No suggestion matches “${words}” in what the image found.`,
+    wordsShopsPending: (words: string) => `Looking for “${words}” in shops…`,
+    wordsFoundTitle: (words: string) => `Found with your words: “${words}”`,
+    wordsShopsEmpty: (words: string) => `Nothing found in shops for “${words}” either.`,
+    matchesYourWords: "Matches your words",
   },
   wishlistItem: {
     back: "Wishlist",

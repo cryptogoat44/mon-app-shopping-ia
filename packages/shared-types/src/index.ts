@@ -386,6 +386,16 @@ export interface ProductSearch {
    * recevoir les couleurs. Absent : rien en file, fonction coupée, ancien
    * serveur. Une app plus ancienne l'ignore. */
   edgeColorsPending?: boolean;
+  /** Précision par écrit (retours du build 4, lot 7A) — réponse du lancement
+   * seulement, comme sortedByWords : les mots nomment une pièce et ces
+   * propositions de la recherche visuelle (identifiants de `matches`, tels
+   * qu'envoyés) la nomment (famille de la pièce, couleurs et matières
+   * demandées). Absent sans mot de pièce, sans proposition qui la nomme, sur
+   * une recherche relue, ou d'un ancien serveur. */
+  wordsMatchedIds?: string[];
+  /** Même lot : les mots nomment une pièce et AUCUNE proposition ne la
+   * nomme (l'app le dit honnêtement). Absent sinon. */
+  wordsUnmatched?: boolean;
 }
 
 /** Seconde main de luxe : la maison retenue et les liens vers la recherche
@@ -441,6 +451,20 @@ export interface SearchComplement {
    * renvoie la recherche avec son complément. Absent sinon (un ancien serveur
    * ne l'envoie jamais) ; `status` est alors null. */
   pending?: boolean;
+  /** Précision par écrit (lot 7A, interrupteur WORDS_SHOP_SEARCH_ENABLED) :
+   * la recherche « autres boutiques » est partie avec les mots du membre (à
+   * la place de la requête de l'IA) ; ses propositions ont l'origine
+   * « words ». Réponse de POST /api/searches/:id/complement seulement. */
+  fromWords?: boolean;
+}
+
+/** Corps facultatif de POST /api/searches/:id/complement (lot 7A) : les mots
+ * tapés sous la photo, renvoyés par la nouvelle app seulement. Le serveur ne
+ * s'en sert que si WORDS_SHOP_SEARCH_ENABLED est allumé et qu'aucune
+ * proposition de la recherche visuelle ne nomme la pièce ; jamais
+ * enregistrés, jamais journalisés, jamais mis en cache. */
+export interface SearchComplementRequest {
+  words?: string;
 }
 
 /** Boutiques ensuite : valeur du champ « complement » du lancement
@@ -575,6 +599,11 @@ export interface SearchCapacityStatus {
   remainingToday: number;
   /** Part du mois (lot quotas, 0053) : absente d'un serveur sans elle ; null : aucune part du mois pour vous. */
   monthlyQuota?: SearchMonthlyQuota | null;
+  /** Précision par écrit (lot 7A) : présent (true) quand la recherche
+   * « autres boutiques » peut partir avec les mots du membre
+   * (WORDS_SHOP_SEARCH_ENABLED) ; l'app affiche alors la note qui le dit.
+   * Absent : éteint, ou ancien serveur. */
+  wordsShop?: boolean;
 }
 
 function fieldOf(value: unknown, key: string): unknown {
@@ -2778,7 +2807,9 @@ export function parseSearchCapacity(value: unknown): SearchCapacityStatus | null
   const status = parseSearchCapacityStatus(value);
   if (!status) return null;
   const monthlyQuota = parseSearchMonthlyQuota(fieldOf(value, "monthlyQuota"));
-  return monthlyQuota === undefined ? status : { ...status, monthlyQuota };
+  const withQuota = monthlyQuota === undefined ? status : { ...status, monthlyQuota };
+  // Précision par écrit (lot 7A) : seulement un vrai true du serveur.
+  return fieldOf(value, "wordsShop") === true ? { ...withQuota, wordsShop: true } : withQuota;
 }
 
 /** Le corps d'un refus « part du mois atteinte » ; null pour tout autre corps.

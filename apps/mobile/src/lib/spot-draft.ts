@@ -5,6 +5,7 @@
 // quand c'est possible, ou renvoie proprement vers Spotter.
 import type { CropRect, VideoPlatform, VideoSpotSource } from "@monapp/shared-types";
 import type { UnsettledLaunch } from "./spot-recovery";
+import { KEEP_SEARCHED_IMAGE_UNTIL_CLOSE } from "./spot-flags";
 
 /** Vidéo TikTok ou Instagram à laquelle la recherche est associée (mission
  * « liens vidéo ») : après une recherche réussie, le spot est noté pour elle
@@ -50,15 +51,24 @@ export interface SpotDraft {
    * vidéo du téléphone : un nouveau brouillon (beginFromPhoto, startDraft)
    * ou clearDraft l'efface. */
   textSearchIfNoPrice?: boolean;
+  /** Précision par écrit (lot 7A) : au moment du lancement, l'écran
+   * « Entourez la pièce » montrait sous le champ la note qui annonce que les
+   * mots peuvent partir vers les boutiques (photoWordsShopNote). Seulement
+   * alors les mots accompagnent la demande des boutiques (lib/api.ts,
+   * runSearch). Faux ou absent (note de l'avocat, compteur inconnu ou
+   * ancien, « Entourer une autre pièce », lien analysé, vidéo) : jamais. */
+  wordsShopAnnounced?: boolean;
   /** Dernier lancement dont l'issue n'a pas encore été montrée (annulé,
    * écran quitté, réponse perdue) : relancé à l'identique, il est relu au
    * lieu d'être repayé (lib/spot-recovery.ts). */
   unsettled?: UnsettledLaunch | null;
   /** Vidéo associée (lecteur, ou lien en attente) ; null : aucune. */
   video?: DraftVideoContext | null;
-  /** Image à effacer de l'appareil dès que la recherche est partie
-   * (instantané du lecteur, capture reçue de la recherche d'image d'iOS),
-   * ou dès que le parcours est abandonné. */
+  /** Image à ne pas garder sur l'appareil (instantané du lecteur, capture
+   * reçue de la recherche d'image d'iOS) : effacée à la fermeture des
+   * résultats (« Fermer »), à tout nouveau brouillon, ou dès que le parcours
+   * est abandonné — et, si KEEP_SEARCHED_IMAGE_UNTIL_CLOSE est faux, dès que
+   * la recherche est partie (build 4). */
   discardImageAfterSearch?: boolean;
 }
 
@@ -93,6 +103,14 @@ export function updateDraft(patch: Partial<SpotDraft>): SpotDraft | null {
   return current;
 }
 
+/** Précision par écrit (lot 7A) : les mots du brouillon peuvent accompagner
+ * la demande des boutiques seulement si la note qui l'annonce était affichée
+ * au lancement — jamais pour la description d'un lien analysé par l'IA
+ * (textSearchIfNoPrice : son chemin reste celui du build 4). */
+export function shopWordsAllowed(draft: Pick<SpotDraft, "words" | "wordsShopAnnounced" | "textSearchIfNoPrice">): boolean {
+  return draft.wordsShopAnnounced === true && draft.textSearchIfNoPrice !== true && (draft.words?.trim() ?? "") !== "";
+}
+
 /** L'image à analyser : celle que la personne a importée. */
 export function draftImageUri(draft: SpotDraft): string | null {
   return draft.localImageUri;
@@ -112,12 +130,19 @@ export function leaveLaunchScreen(): void {
   if (current?.discardImageAfterSearch) clearDraft();
 }
 
-/** La recherche de `searched` est partie : son image à ne pas garder est
- * effacée, et le brouillon n'y renvoie plus (« Recadrer » n'est alors plus
- * proposé). */
-export function discardSearchedImage(searched: SpotDraft): void {
+/** La recherche de `searched` est partie. Retours du build 4
+ * (KEEP_SEARCHED_IMAGE_UNTIL_CLOSE) : son image à ne pas garder reste sur
+ * l'appareil tant que le brouillon en cours y renvoie, pour « Entourer une
+ * autre pièce » sur la même image ; elle est effacée avec le brouillon
+ * (clearDraft à « Fermer », startDraft, leaveLaunchScreen) et, app fermée
+ * entre-temps, par le ménage du lancement suivant. Sinon (constante fausse,
+ * ou image que le brouillon en cours ne montre plus) : effacée tout de
+ * suite, et le brouillon n'y renvoie plus (« Recadrer » n'est alors plus
+ * proposé), comme au build 4. */
+export function discardSearchedImage(searched: SpotDraft, keepUntilClose: boolean = KEEP_SEARCHED_IMAGE_UNTIL_CLOSE): void {
   const uri = searched.localImageUri;
   if (!searched.discardImageAfterSearch || !uri) return;
+  if (keepUntilClose && current?.discardImageAfterSearch && current.localImageUri === uri) return;
   discardImage(uri);
   if (current?.localImageUri === uri) current = { ...current, localImageUri: null };
 }

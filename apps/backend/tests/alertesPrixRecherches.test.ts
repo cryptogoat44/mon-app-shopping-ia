@@ -453,6 +453,7 @@ describe("« Que cherchez-vous ? »", () => {
     db.rows("product_matches").push({ id: randomUUID(), search_id: id, rank: 1, origin: "lens", product_name: "Déjà là", image_url: "https://images.example/1.jpg", image_hd_url: null, price_min: 10, price_max: 10, currency: "EUR", merchant_name: "Marchand", merchant_url: "https://deja-la.fr/p", brand: null, lens_rank: null, created_at: new Date().toISOString() });
     const res = await target.inject({ method: "POST", url: `/api/searches/${id}/text`, payload: { words: "veste bleue" }, headers: { "accept-language": "fr-FR" } });
     expect(res.statusCode).toBe(200);
-    expect(observed()).toEqual([{ source: "words", urls: SHOP_URLS, country: "fr" }]);
+    // Lot 7A (tri par pièce) : « Veste bleue » nomme la pièce ET la couleur, elle passe devant ; les mêmes deux propositions.
+    expect(observed()).toEqual([{ source: "words", urls: [SHOP_URLS[1], SHOP_URLS[0]], country: "fr" }]);
   });
 });

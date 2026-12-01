@@ -214,7 +214,7 @@ describe("« Choisir ce moment » : comme un moment d'une vidéo du téléphone"
     runSearch.mockResolvedValueOnce(search("s-43"));
     const draft = getDraft()!;
     expect(await launchPhoto(draft, new AbortController().signal, photoCrop(draft), draft.words ?? "")).toEqual({ kind: "result", searchId: "s-43" });
-    expect(runSearch).toHaveBeenCalledWith("s-43", { crop: BEST, imageUri: IMAGE_BEST, words: QUERY, zoneByAi: true }, expect.any(AbortSignal));
+    expect(runSearch).toHaveBeenCalledWith("s-43", { crop: BEST, imageUri: IMAGE_BEST, words: QUERY, zoneByAi: true, shopWords: false }, expect.any(AbortSignal));
     // Toujours dans le brouillon après le lancement, marque comprise (écran Résultat).
     expect(getDraft()).toMatchObject({ words: QUERY, textSearchIfNoPrice: true });
   });
@@ -231,7 +231,7 @@ describe("« Choisir ce moment » : comme un moment d'une vidéo du téléphone"
     runSearch.mockResolvedValueOnce(search("s-42"));
     const draft = getDraft()!;
     expect(await launchPhoto(draft, new AbortController().signal, photoCrop(draft))).toEqual({ kind: "result", searchId: "s-42" });
-    expect(runSearch).toHaveBeenCalledWith("s-42", { crop: BEST, imageUri: IMAGE_BEST, words: null, zoneByAi: true }, expect.any(AbortSignal));
+    expect(runSearch).toHaveBeenCalledWith("s-42", { crop: BEST, imageUri: IMAGE_BEST, words: null, zoneByAi: true, shopWords: false }, expect.any(AbortSignal));
     expect(recordVideoSpot).toHaveBeenCalledWith({ url: TIKTOK, searchId: "s-42", source: "app", momentSeconds: 4 });
     expect(discardLocalFile).not.toHaveBeenCalled();
     // Image toujours en mémoire pour « Recadrer » ; oubliée avec le parcours.
@@ -303,7 +303,7 @@ describe("propositions de l'IA : la demande sans mots et le brouillon d'une piè
     const draft = getDraft()!;
     expect(await launchPhoto(draft, new AbortController().signal, photoCrop(draft), draft.words ?? "")).toEqual({ kind: "result", searchId: "s-44" });
     expect(runSearch).toHaveBeenCalledTimes(1);
-    expect(runSearch).toHaveBeenCalledWith("s-44", { crop: BEST, imageUri: IMAGE_BEST, words: "Le manteau camel", zoneByAi: true }, expect.any(AbortSignal));
+    expect(runSearch).toHaveBeenCalledWith("s-44", { crop: BEST, imageUri: IMAGE_BEST, words: "Le manteau camel", zoneByAi: true, shopWords: false }, expect.any(AbortSignal));
     // La mémoire collective note le spot sans les mots.
     expect(recordVideoSpot).toHaveBeenCalledWith({ url: TIKTOK, searchId: "s-44", source: "app", momentSeconds: 4 });
     expect(JSON.stringify(recordVideoSpot.mock.calls)).not.toContain("manteau");
