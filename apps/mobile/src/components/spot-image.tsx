@@ -46,8 +46,8 @@ export function SpotImage({
    * la réduction (mémoire). */
   fullResolution?: boolean;
   /** Taille naturelle (pixels) de l'image réellement affichée : la vignette,
-   * puis l'originale si elle la remplace (tuile de pièce, piece-tile.tsx), avec son adresse
-   * (copiée dans les bords prolongés de la tuile). */
+   * puis l'originale si elle la remplace (tuile de pièce, piece-tile.tsx : son cadrage), avec son adresse
+   * (la tuile n'en garde que la taille depuis le retrait des bords prolongés, lot « photos sans bandes »). */
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
   /** Une image s'est chargée sans donner sa taille (onLoad sans largeur ni hauteur), avec son adresse : la tuile de
    * pièce ne peut plus attendre sa taille pour la montrer (filet de secours, piece-tile.tsx). */
