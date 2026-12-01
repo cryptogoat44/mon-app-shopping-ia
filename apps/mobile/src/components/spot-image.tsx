@@ -27,6 +27,7 @@ export function SpotImage({
   size = "large",
   fullResolution = false,
   onImageSize,
+  onImageLoadedWithoutSize,
 }: {
   hdUri?: string | null;
   /** Vignette légère (Google, ou image déjà réduite) : en premier dans une
@@ -48,10 +49,13 @@ export function SpotImage({
    * puis l'originale si elle la remplace (tuile de pièce, piece-tile.tsx), avec son adresse
    * (copiée dans les bords prolongés de la tuile). */
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
+  /** Une image s'est chargée sans donner sa taille (onLoad sans largeur ni hauteur), avec son adresse : la tuile de
+   * pièce ne peut plus attendre sa taille pour la montrer (filet de secours, piece-tile.tsx). */
+  onImageLoadedWithoutSize?: (uri: string) => void;
 }) {
   const twoStep = twoStepSources(size, hdUri, fallbackUri);
-  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} onImageSize={onImageSize} />;
-  return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} onImageSize={onImageSize} />;
+  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
+  return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
 }
 
 export type ImageNaturalSize = { width: number; height: number };
@@ -88,6 +92,7 @@ function TwoStepImage({
   recyclingKey,
   fullResolution,
   onImageSize,
+  onImageLoadedWithoutSize,
 }: {
   thumb: string;
   hd: string;
@@ -97,6 +102,7 @@ function TwoStepImage({
   recyclingKey?: string;
   fullResolution: boolean;
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
+  onImageLoadedWithoutSize?: (uri: string) => void;
 }) {
   const key = `${thumb}\n${hd}`;
   type Local = TwoStepState & { key: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null };
@@ -128,7 +134,10 @@ function TwoStepImage({
           cachePolicy="memory-disk"
           recyclingKey={recyclingKey}
           allowDownscaling={!fullResolution}
-          onLoad={(event) => update({ thumbLoaded: true, thumbWidth: event.source?.width ?? null, thumbSize: naturalSize(event.source) })}
+          onLoad={(event) => {
+            update({ thumbLoaded: true, thumbWidth: event.source?.width ?? null, thumbSize: naturalSize(event.source) });
+            if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(thumb);
+          }}
           onError={() => update({ thumbFailed: true })}
         />
       ) : null}
@@ -141,7 +150,10 @@ function TwoStepImage({
           recyclingKey={recyclingKey}
           transition={HD_FADE_MS}
           allowDownscaling={!fullResolution}
-          onLoad={(event) => update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) })}
+          onLoad={(event) => {
+            update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) });
+            if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(hd);
+          }}
           onError={() => update({ hd: "failed" })}
         />
       ) : null}
@@ -160,6 +172,7 @@ function OneImage({
   size,
   fullResolution,
   onImageSize,
+  onImageLoadedWithoutSize,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -170,6 +183,7 @@ function OneImage({
   size: PieceImageSize;
   fullResolution: boolean;
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
+  onImageLoadedWithoutSize?: (uri: string) => void;
 }) {
   const sources = imageSources(size, hdUri, fallbackUri);
   const key = sources.join("\n");
@@ -191,7 +205,14 @@ function OneImage({
       recyclingKey={recyclingKey}
       allowDownscaling={!fullResolution}
       // Seulement quand on demande la taille : les autres cases ne se redessinent pas.
-      onLoad={onImageSize ? (event) => setLoaded({ uri, size: naturalSize(event.source) }) : undefined}
+      onLoad={
+        onImageSize || onImageLoadedWithoutSize
+          ? (event) => {
+              setLoaded({ uri, size: naturalSize(event.source) });
+              if (uri && !naturalSize(event.source)) onImageLoadedWithoutSize?.(uri);
+            }
+          : undefined
+      }
       onError={() => setErrors((previous) => ({ key, count: (previous.key === key ? previous.count : 0) + 1 }))}
       accessibilityLabel={accessibilityLabel}
     />

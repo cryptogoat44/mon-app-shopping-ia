@@ -212,8 +212,11 @@ export function gridFraming(): PieceFraming {
 }
 
 /** Ce que la grande image montre : un cadrage de heroFraming, ou « contain »
- * (filet de secours : la photo paraît contenue quand sa taille n'est pas
- * connue au bout de HERO_REVEAL_FALLBACK_MS, components/piece-tile.tsx). */
+ * (filet de secours sans couleur connue : la photo paraît contenue quand
+ * elle s'est chargée sans donner sa taille, ou au bout de
+ * HERO_REVEAL_FALLBACK_MS, components/piece-tile.tsx). Filet avec la couleur
+ * des bords connue : « whole-on-color » sans taille (`natural` null), la
+ * photo contenue en plein cadre sur cette couleur. */
 export type HeroShown = PieceFraming | { kind: "contain" };
 
 /** La décision UNIQUE d'une grande image (une par image affichée, `key`) :
@@ -228,7 +231,9 @@ export type HeroFirstSight = { key: string; natural: Dimensions | null; color: s
  * ouvrait un nouvel ordre d'événements où la photo sautait) : la photo reste
  * cachée tant que rien n'est décidé ; la décision est prise au PREMIER des
  * deux moments, taille ET cadre connus (cadrage de heroFraming) ou filet de
- * secours écoulé (`timedOut` : « contain ») ; elle est ensuite rendue telle
+ * secours (`timedOut` : image chargée sans taille, ou dernier recours du
+ * minuteur ; « contain », ou entière sur la couleur des bords si elle est
+ * déjà connue) ; elle est ensuite rendue telle
  * quelle tant que la même image reste (même `key`) : ni l'originale qui
  * remplace la vignette, ni une originale ou une couleur apportées plus tard
  * par la relecture, ni une taille arrivée après le filet ne la changent.
@@ -247,7 +252,11 @@ export function heroFirstSight(
   const color = edgeBackground(edgeColor);
   const framing = heroFraming(natural, frame, color, unfilled, sharperComing);
   if (framing && known(natural)) return { key, natural: { width: natural.width, height: natural.height }, color, sharperComing, shown: framing };
-  return timedOut ? { key, natural: null, color, sharperComing, shown: { kind: "contain" } } : null;
+  // Filet : la photo paraît en plein cadre, contenue ; sur la couleur unie de ses bords si le serveur l'a déjà donnée
+  // (contenue en plein cadre, elle touche toujours le cadre sur un axe : la condition d'edgeColorApplies), jamais
+  // en bandes du fond neutre quand cette couleur est connue.
+  if (!timedOut) return null;
+  return { key, natural: null, color, sharperComing, shown: color ? { kind: "whole-on-color", color } : { kind: "contain" } };
 }
 
 /** Limite d'agrandissement de la grande image : un point par pixel, sauf
