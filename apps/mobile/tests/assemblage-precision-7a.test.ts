@@ -16,7 +16,8 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
       /\n  pieceMatchesWords,\n[\s\S]*?\} from "@\/lib\/price-first";/.test(s) &&
       s.includes('import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";') &&
       s.includes('import { WordsOutcome } from "@/components/words-outcome";') &&
-      s.includes('import { bottomWordsSectionHidden, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";'),
+      // Lot 7B (ligne de l'IA) : le même import porte aussi pieceFoundByAiShown.
+      /import \{ bottomWordsSectionHidden, (pieceFoundByAiShown, )?wordsOutcome, wordsShopPieces \} from "@\/lib\/words-outcome";/.test(s),
     remove: (s) => s.replace('import { WordsOutcome } from "@/components/words-outcome";\n', ""),
   },
   {
