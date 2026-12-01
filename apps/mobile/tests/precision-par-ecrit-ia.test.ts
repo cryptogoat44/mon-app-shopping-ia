@@ -192,10 +192,15 @@ describe("après la recherche : « L'IA a repéré « … » dans votre zone »"
     expect(pieceFoundByAiShown(result, "", true)).toBe(false);
   });
 
-  it("la ligne vit dans le composant des résultats du lot 7A (result.tsx n'est pas touché par ce lot)", () => {
+  it("la ligne vit dans le composant des résultats du lot 7A ; l'écran du résultat lui passe seulement « foundByAi » (posé par l'assemblage)", () => {
     const component = code("src/components/words-outcome.tsx");
     expect(component).toContain("t.result.pieceFoundByAi(quoted)");
-    expect(code("src/app/(app)/spot/result.tsx")).not.toContain("pieceFoundByAi");
+    const screen = code("src/app/(app)/spot/result.tsx");
+    // Permis : la seule mention dans l'écran est la fonction du lot, à l'import et dans la prop du bloc des mots.
+    expect(screen).toContain("foundByAi={pieceFoundByAiShown(result, launchWords, fromLaunch.current)}");
+    expect(screen.replaceAll("pieceFoundByAiShown", "")).not.toContain("pieceFoundByAi");
+    // Refusé : le texte de la ligne écrit dans l'écran lui-même (il doit rester dans le composant).
+    expect(screen).not.toContain("t.result.pieceFoundByAi");
   });
 });
 
