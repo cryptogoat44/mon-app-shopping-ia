@@ -73,6 +73,7 @@ import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from 
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
+import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
 import { yourPieceImage } from "@/lib/your-piece";
@@ -1253,6 +1254,8 @@ export default function ResultScreen() {
           </>
         )}
         {textSearch(true)}
+        {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
+        {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
 
       {/* Retours du build 4 (proposition du fondateur) : la barre d'icônes du bas, la même que sur les onglets ; la loupe
