@@ -150,6 +150,8 @@ export const en: Catalog = {
     tileVideo: "Video",
     tilePhoto: "Photo",
     tileCamera: "Camera",
+    // “Simplicity” batch: “Paste” returned empty text on iPhone (“Allow” was not tapped).
+    pasteRefused: "Tap Paste, then Allow — or paste the link into the field.",
   },
   video: {
     title: "Choose the frame",

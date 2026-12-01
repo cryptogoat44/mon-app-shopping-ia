@@ -154,6 +154,8 @@ export const fr = {
     tileVideo: "Vidéo",
     tilePhoto: "Photo",
     tileCamera: "Appareil photo",
+    // Lot « simplicité » : « Coller » a rendu un texte vide sur iPhone (« Autoriser » n'a pas été touché).
+    pasteRefused: "Touchez Coller puis Autoriser, ou collez le lien dans le champ.",
   },
   // Lot 4 : choix d'une image dans une vidéo importée (la vidéo reste sur l'appareil).
   video: {
