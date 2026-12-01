@@ -1307,8 +1307,8 @@ export async function recordVideoAiChoice(granted: boolean): Promise<void> {
 
 /** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)
  * donné sur SON texte (NAMED_PIECE_CONSENT_VERSION), sous le type
- * « analyse_video_ia ». Le dernier choix l'emporte : un refus ici vaut aussi
- * pour l'analyse des vidéos, et cet accord ne vaut pas pour elle. */
+ * « analyse_video_ia ». Choix séparé de celui des vidéos (le serveur filtre la
+ * version) : il ne change jamais l'analyse des vidéos, et l'inverse. */
 export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
   const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });

@@ -252,6 +252,9 @@ export const en: Catalog = {
       `To isolate the piece you name, the circled image and your words are analyzed by an AI (Anthropic, United States). ${BRAND} keeps nothing.`,
     namedPieceAccept: "Accept",
     namedPieceDecline: "No thanks",
+    // Lot 7B, fixes: the note when the server announces both (AI and shops). PROVISIONAL TEXT, to be approved.
+    photoWordsAiShopNote:
+      "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it. If no suggestion names the piece, your words may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {
@@ -1389,6 +1392,12 @@ export const en: Catalog = {
     deleteWordLabel: (word: string) => `Confirmation word: ${word}`,
     // "Matching the mockups" batch: the username row, at the top of the "Account" card.
     usernameLabel: "Username",
+    // Lot 7B, fixes: the "name the piece with the AI" agreement, withdrawable here like the others. PROVISIONAL TEXTS, to be approved.
+    namedPieceTitle: "Name the piece with the AI",
+    namedPieceSwitchLabel: "Name the piece with an AI",
+    namedPieceOn:
+      `On: when you write which piece you're looking for, the circled area (reduced) and your words are sent to Anthropic (United States) to isolate the piece, without being kept by ${BRAND}.`,
+    namedPieceOff: "Off: when you name the piece, neither the image nor your words are sent to the AI.",
   },
   contact: {
     settingsSection: "Help",

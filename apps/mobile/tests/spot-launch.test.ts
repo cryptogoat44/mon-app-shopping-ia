@@ -93,6 +93,15 @@ describe("accord pour l'analyse par IA : demandé une fois, puis plus jamais", (
     expect(videoAiChoice([consent({ decidedAt: "2026-10-07T00:00:00Z" })])).toBe("declined");
   });
 
+  it("lot 7B : le choix de la précision par écrit (namedPiece, à part) ne change jamais celui des vidéos", () => {
+    const granted = { grantedAt: "2026-11-15T00:00:00Z", decidedAt: "2026-11-15T00:00:00Z", isCurrent: true, version: CONSENT_VERSIONS.analyse_video_ia };
+    const namedPiece = (ok: boolean) => ({ grantedAt: ok ? "2026-12-01T00:00:00Z" : null, decidedAt: "2026-12-01T00:00:00Z", version: "piece-nommee-ia-2026-12-01" });
+    expect(videoAiChoice([consent({ ...granted, namedPiece: namedPiece(true) })])).toBe("granted");
+    expect(videoLinkAiChoice([consent({ ...granted, namedPiece: namedPiece(true) })])).toBe("granted");
+    expect(videoAiChoice([consent({ ...granted, namedPiece: namedPiece(false) })])).toBe("granted");
+    expect(videoAiChoice([consent({ namedPiece: namedPiece(true) })])).toBe("ask");
+  });
+
   it("les autres accords ne comptent pas", () => {
     expect(videoAiChoice([consent({ type: "analytics", grantedAt: "x", decidedAt: "x", isCurrent: true })])).toBe("ask");
   });
