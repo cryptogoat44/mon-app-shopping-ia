@@ -35,6 +35,7 @@ import { z } from "zod";
 import { chunks, readAll } from "./pagedReads.js";
 import { lookPagesReady, removeLookImages } from "./lookPages.js";
 import { parisMidnight } from "./searchCapacityStatus.js";
+import { COMPLEMENT_RUNNING_MAX_MS } from "./deferredComplement.js";
 
 /** Sonde refaite au plus toutes les 5 minutes tant que 0059 manque. */
 const SCHEMA_RETRY_MS = 5 * 60_000;
@@ -100,7 +101,35 @@ export function parisMonthStart(now: Date): Date {
   return parisMidnight(`${month}-01`);
 }
 
-const CANDIDATES = z.array(z.object({ id: z.string(), status: z.string(), created_at: z.string() }));
+/** Une recherche par mots (« Que cherchez-vous ? », un appel payant) partie
+ * depuis moins de 2 minutes et sans issue encore : en cours. */
+export const ERASE_TEXT_RUNNING_MS = 2 * 60_000;
+
+// Lue avec toutes ses colonnes (`*`) : celles de la recherche par mots (0028)
+// et des boutiques ensuite (0031) peuvent manquer sur une vieille base.
+const CANDIDATE = z.object({
+  id: z.string(),
+  status: z.string(),
+  created_at: z.string(),
+  text_requested_at: z.string().nullable().optional(),
+  text_status: z.string().nullable().optional(),
+  complement_deferred: z.string().nullable().optional(),
+  complement_deferred_at: z.string().nullable().optional(),
+});
+const CANDIDATES = z.array(CANDIDATE);
+
+/** Recherche à laisser telle quelle (409 pour une seule) : lancée (« en
+ * cours »), préparée il y a moins d'une heure, ou dont une étape payante est
+ * en vol — recherche par mots verrouillée sans issue, boutiques ensuite
+ * « running » — : ses propositions arriveraient sinon dans une recherche
+ * effacée. Une étape restée bloquée (serveur redémarré) ne bloque pas
+ * l'effacement au-delà de 2 minutes (1 minute pour les boutiques ensuite). */
+export function searchStillRunning(row: z.infer<typeof CANDIDATE>, now: number): boolean {
+  if (row.status === "processing") return true;
+  if (row.status === "pending") return Date.parse(row.created_at) > now - ERASE_PENDING_GRACE_MS;
+  if (row.text_requested_at && !row.text_status && Date.parse(row.text_requested_at) > now - ERASE_TEXT_RUNNING_MS) return true;
+  return row.complement_deferred === "running" && !!row.complement_deferred_at && Date.parse(row.complement_deferred_at) > now - COMPLEMENT_RUNNING_MAX_MS;
+}
 const MATCH_REFS = z.array(z.object({ id: z.string(), search_id: z.string() }));
 const LOOK_ROWS = z.array(z.object({ image_path: z.string().nullable() }));
 
@@ -218,6 +247,21 @@ export async function purgeErasedSearches(fastify: FastifyInstance, userId: stri
   return gone.length;
 }
 
+/** « Résultat incohérent » (routes/matchFeedback.ts) : la proposition
+ * vient-elle d'une recherche effacée ? Sans 0059 : jamais (aucune lecture de
+ * plus). null : lecture impossible. Seulement pour les routes qui partent
+ * d'une recherche : une pièce gardée reste à soi partout ailleurs. */
+export async function matchOfErasedSearch(fastify: FastifyInstance, matchId: string): Promise<boolean | null> {
+  if (!(await searchEraseReady(fastify))) return false;
+  const { data: match, error } = await fastify.supabaseAdmin.from("product_matches").select("search_id").eq("id", matchId).maybeSingle();
+  const searchId = (match as { search_id?: unknown } | null)?.search_id;
+  if (error) return null;
+  if (typeof searchId !== "string") return false;
+  const { data: search, error: searchError } = await fastify.supabaseAdmin.from("product_searches").select("erased_at").eq("id", searchId).maybeSingle();
+  if (searchError) return null;
+  return isErasedRow(search);
+}
+
 export type EraseTarget = { ids: readonly string[] } | { all: true };
 
 export interface EraseOutcome {
@@ -240,24 +284,23 @@ export async function eraseSearches(fastify: FastifyInstance, userId: string, ta
 
   const candidates: z.infer<typeof CANDIDATES> = [];
   if ("all" in target) {
-    const rows = await readAll("Effacement : recherches", () => db.from("product_searches").select("id, status, created_at", { count: "exact" }).eq("user_id", userId), ["id"]);
+    const rows = await readAll("Effacement : recherches", () => db.from("product_searches").select("*", { count: "exact" }).eq("user_id", userId), ["id"]);
     const parsed = CANDIDATES.safeParse(rows);
     if (!parsed.success) throw new Error("Effacement : recherches illisibles");
     candidates.push(...parsed.data);
   } else {
     for (const part of chunks([...new Set(target.ids)])) {
-      const { data, error } = await db.from("product_searches").select("id, status, created_at").eq("user_id", userId).in("id", part);
+      const { data, error } = await db.from("product_searches").select("*").eq("user_id", userId).in("id", part);
       const parsed = CANDIDATES.safeParse(data ?? []);
       if (error || !parsed.success) throw new Error("Effacement : recherches illisibles");
       candidates.push(...parsed.data);
     }
   }
 
-  const graceStart = now.getTime() - ERASE_PENDING_GRACE_MS;
-  const isRunning = (row: { status: string; created_at: string }) => row.status === "processing" || (row.status === "pending" && Date.parse(row.created_at) > graceStart);
+  const isRunning = (row: z.infer<typeof CANDIDATE>) => searchStillRunning(row, now.getTime());
   const running = candidates.filter(isRunning).length;
   const neverRun = candidates.filter((row) => row.status === "pending" && !isRunning(row)).map((row) => row.id);
-  const finished = candidates.filter((row) => row.status !== "pending" && row.status !== "processing");
+  const finished = candidates.filter((row) => row.status !== "pending" && row.status !== "processing" && !isRunning(row));
   const finishedIds = finished.map((row) => row.id);
   if (finishedIds.length === 0 && neverRun.length === 0) return { erased: 0, running };
 

@@ -6,7 +6,9 @@
 //    400 à cette adresse, lue par lui comme un identifiant : l'app cache tout).
 //  - DELETE /api/searches/:id : une recherche. 204 quand elle est effacée,
 //    déjà effacée, inexistante OU d'un autre membre (même réponse : rien n'est
-//    dit d'une recherche qui n'est pas la vôtre) ; 409 si elle est en cours.
+//    dit d'une recherche qui n'est pas la vôtre) ; 409 si elle est en cours
+//    (lancée, préparée il y a moins d'une heure, ou recherche par mots /
+//    boutiques ensuite en vol : lib/searchErase.ts, searchStillRunning).
 //  - DELETE /api/searches avec le corps { "scope": "all" } (obligatoire : un
 //    appel vide n'efface rien) : tout l'historique du membre, sauf une
 //    recherche en cours. 204.

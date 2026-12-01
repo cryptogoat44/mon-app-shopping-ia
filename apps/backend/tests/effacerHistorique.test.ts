@@ -29,7 +29,7 @@ import { reserveSearch } from "../src/lib/searchCapacity.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import { resetLookPagesProbe } from "../src/lib/lookPages.js";
 import { recordVideoSpot } from "../src/lib/videoMemory.js";
-import { ERASE_PENDING_GRACE_MS, eraseSearches, isErasedRow, parisMonthStart, purgeErasedSearches, resetSearchEraseProbe } from "../src/lib/searchErase.js";
+import { ERASE_PENDING_GRACE_MS, ERASE_TEXT_RUNNING_MS, eraseSearches, isErasedRow, matchOfErasedSearch, parisMonthStart, purgeErasedSearches, resetSearchEraseProbe } from "../src/lib/searchErase.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 
 const ALICE = "a0000000-0000-4000-8000-000000000001";
@@ -347,6 +347,64 @@ describe("recherche en cours : jamais effacée", () => {
     expect(rowOf(fake, failed.id)?.erased_at).toEqual(expect.any(String));
     expect(rowOf(fake, failed.id)?.error_message).toBeNull();
     expect(rowOf(fake, stale.id)).toBeUndefined();
+  });
+});
+
+describe("étape payante en vol (recherche par mots, boutiques ensuite) : jamais effacée pendant l'appel", () => {
+  const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+  it("refusé : mots verrouillés sans issue depuis moins de 2 minutes, boutiques ensuite « running » depuis moins d'une minute → 409, rien n'est changé (même dans « tout effacer »)", async () => {
+    const fake = fakeSupabase();
+    const words = seed(fake, ALICE, { text_requested_at: ago(30_000), text_status: null });
+    const shops = seed(fake, ALICE, { complement_deferred: "running", complement_deferred_at: ago(10_000) });
+    const target = await buildApp(fake.db);
+    for (const id of [words.id, shops.id]) {
+      const res = await eraseOne(target, id);
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error).toBe("search_running");
+    }
+    expect((await eraseAll(target, { scope: "all" })).statusCode).toBe(204);
+    for (const id of [words.id, shops.id]) expect(rowOf(fake, id)?.erased_at).toBeUndefined();
+    expect(fake.table("product_matches")).toHaveLength(6);
+  });
+
+  it("permis : mots terminés, mots bloqués depuis plus de 2 minutes, boutiques ensuite closes ou bloquées depuis plus d'une minute → effacées", async () => {
+    const fake = fakeSupabase();
+    const searches = [
+      seed(fake, ALICE, { text_requested_at: ago(30_000), text_status: "shown" }),
+      seed(fake, ALICE, { text_requested_at: ago(ERASE_TEXT_RUNNING_MS + 1_000), text_status: null }),
+      seed(fake, ALICE, { complement_deferred: "done", complement_deferred_at: ago(10_000) }),
+      seed(fake, ALICE, { complement_deferred: "running", complement_deferred_at: ago(61_000) }),
+    ];
+    const target = await buildApp(fake.db);
+    for (const { id } of searches) expect((await eraseOne(target, id)).statusCode).toBe(204);
+    for (const { id } of searches) expect(rowOf(fake, id)?.erased_at).toEqual(expect.any(String));
+  });
+
+  it("refusé : le verrou de la recherche par mots et celui des boutiques ensuite ne se posent jamais sur une recherche effacée (aucun appel payant) ; permis : sans 0059, verrous d'avant", () => {
+    const searches = readFileSync(join(__dirname, "../src/routes/searches.ts"), "utf8");
+    expect(searches).toMatch(/async function lockTextSearch[\s\S]*?if \(await searchEraseReady\(fastify\)\) lock = lock\.is\("erased_at", null\);/);
+    expect(searches).toMatch(/async function claimDeferred[\s\S]*?if \(await searchEraseReady\(fastify\)\) claim = claim\.is\("erased_at", null\);/);
+  });
+});
+
+describe("« Résultat incohérent » : jamais sur une recherche effacée", () => {
+  it("refusé : la proposition (gardée) d'une recherche effacée → effacée ; permis : celle d'une recherche non effacée, et sans 0059 aucune lecture de plus", async () => {
+    const fake = fakeSupabase();
+    const erased = seed(fake, ALICE);
+    const live = seed(fake, ALICE);
+    fake.table("wishlist_items").push({ id: uuid("dddddddd"), user_id: ALICE, product_match_id: erased.matchIds[0] });
+    const target = await buildApp(fake.db);
+    await eraseOne(target, erased.id);
+    expect(await matchOfErasedSearch(target, erased.matchIds[0]!)).toBe(true);
+    expect(await matchOfErasedSearch(target, live.matchIds[0]!)).toBe(false);
+
+    resetSearchEraseProbe();
+    const without = fakeSupabase({ missingColumns: { product_searches: ["erased_at"] } });
+    const other = seed(without, ALICE);
+    expect(await matchOfErasedSearch(await buildApp(without.db), other.matchIds[0]!)).toBe(false);
+    const route = readFileSync(join(__dirname, "../src/routes/matchFeedback.ts"), "utf8");
+    expect(route).toMatch(/const erased = await matchOfErasedSearch\(fastify, params\.id\);\n\s+if \(erased === null\) return reply\.code\(500\)[^\n]*\n\s+if \(erased\) return reply\.code\(404\)\.send\(MATCH_NOT_FOUND\);/);
   });
 });
 

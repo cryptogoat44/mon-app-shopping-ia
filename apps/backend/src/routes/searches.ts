@@ -948,12 +948,14 @@ function textSearchAllowed(row: SearchRow, matches: readonly MatchRow[], now: Da
  * elle va faire un appel réel, et compte dès maintenant dans la part de 8 par
  * personne (serpapi_quota), y compris pour un autre lancement simultané. */
 async function lockTextSearch(fastify: FastifyInstance, id: string): Promise<boolean> {
-  const { data } = await fastify.supabaseAdmin
+  let lock = fastify.supabaseAdmin
     .from("product_searches")
     .update({ text_requested_at: new Date().toISOString(), served_from_cache: false })
     .eq("id", id)
-    .is("text_requested_at", null)
-    .select("id");
+    .is("text_requested_at", null);
+  // Effacer l'historique (0059) : effacée entre la lecture et le verrou, aucun appel payant.
+  if (await searchEraseReady(fastify)) lock = lock.is("erased_at", null);
+  const { data } = await lock.select("id");
   return Boolean(data && data.length > 0);
 }
 
@@ -1028,14 +1030,16 @@ async function readOwnSearch(fastify: FastifyInstance, request: FastifyRequest, 
  * par personne (comme au lancement, et comme lockTextSearch). */
 async function claimDeferred(fastify: FastifyInstance, row: SearchRow): Promise<boolean> {
   const now = Date.now();
-  const { data, error } = await fastify.supabaseAdmin
+  let claim = fastify.supabaseAdmin
     .from("product_searches")
     .update({ complement_deferred: "running", complement_deferred_at: new Date(now).toISOString(), served_from_cache: false })
     .eq("id", row.id)
     .eq("user_id", row.user_id)
     .eq("complement_deferred", "pending")
-    .gte("complement_deferred_at", new Date(now - COMPLEMENT_PENDING_MAX_MS).toISOString())
-    .select("id");
+    .gte("complement_deferred_at", new Date(now - COMPLEMENT_PENDING_MAX_MS).toISOString());
+  // Effacer l'historique (0059) : effacée entre la lecture et le verrou, aucun appel payant.
+  if (await searchEraseReady(fastify)) claim = claim.is("erased_at", null);
+  const { data, error } = await claim.select("id");
   if (error) fastify.log.error({ code: error.code ?? null }, "Verrou des boutiques ensuite non posé");
   return !error && Array.isArray(data) && data.length > 0;
 }
