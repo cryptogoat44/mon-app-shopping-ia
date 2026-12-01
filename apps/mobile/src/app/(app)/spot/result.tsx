@@ -75,7 +75,7 @@ import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
-import { bottomWordsSectionHidden, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
+import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
 import { yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
@@ -1026,6 +1026,8 @@ export default function ResultScreen() {
           placements={placements}
           cheapestIndex={cheapest}
           onReframe={successList.includes("reframe") ? corrections.actions.reframe.onPress : undefined}
+          // Lot 7B : « L'IA a repéré « … » dans votre zone », seulement quand le cadre de l'IA a vraiment servi à cette recherche.
+          foundByAi={pieceFoundByAiShown(result, launchWords, fromLaunch.current)}
         />
         {/* Tri par prix : pas de grande carte, sauf une carte touchée dans la liste ; « Avec prix seulement » : pas sans prix. */}
         {showBigCard ? (

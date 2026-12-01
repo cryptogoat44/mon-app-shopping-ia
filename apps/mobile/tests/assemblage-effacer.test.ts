@@ -33,3 +33,19 @@ describe("assemblage : « Supprimer cette recherche » sur l'écran du résultat
     expect(sheet).toMatch(/export function EraseThisSearchLink[^]*?const available = useHistoryEraseAvailable\(\);[^]*?if \(!available\) return null;/);
   });
 });
+
+describe("assemblage : la ligne de l'IA du lot 7B sur l'écran du résultat", () => {
+  /** Vrai si le bloc des mots reçoit « foundByAi » calculé par la fonction du lot (jamais une valeur en dur). */
+  const poseLaLigne = (source: string) =>
+    /import \{[^}]*\bpieceFoundByAiShown\b[^}]*\} from "@\/lib\/words-outcome";/.test(source) &&
+    /<WordsOutcome[^]*?foundByAi=\{pieceFoundByAiShown\(result, launchWords, fromLaunch\.current\)\}[^]*?\/>/.test(source);
+
+  it("permis : le bloc des mots reçoit la ligne de l'IA, calculée sur le résultat et les mots du lancement", () => {
+    expect(poseLaLigne(screen)).toBe(true);
+  });
+
+  it("refusé : sans la prop, ou avec une valeur en dur (la ligne ne doit paraître que si le cadre de l'IA a servi)", () => {
+    expect(poseLaLigne(screen.replace(/\n\s*foundByAi=\{[^\n]*\}/, ""))).toBe(false);
+    expect(poseLaLigne(screen.replace("foundByAi={pieceFoundByAiShown(result, launchWords, fromLaunch.current)}", "foundByAi={true}"))).toBe(false);
+  });
+});
