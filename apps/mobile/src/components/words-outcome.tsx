@@ -32,7 +32,8 @@ const CLOSE_GAP_MS = 260;
  * carte (nom sur deux lignes, boutique et prix, « Voir chez … »). Aucune image, aucun lien ouvert. */
 const GHOST_PIECE: Piece = {
   id: "words-outcome-ghost",
-  name: "Proposition en attente — nom sur deux lignes",
+  // Le nom d'une carte réserve toujours deux lignes (minHeight 40) : un signe suffit.
+  name: "·",
   reference: null,
   material: null,
   // Vide : aucune image n'est chargée (lib/piece-image.ts écarte les adresses vides).
