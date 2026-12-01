@@ -257,6 +257,13 @@ export const RATE_LIMITS = {
   // en mémoire sans la migration 0029). Atteint : l'IA est sautée, les
   // résultats Lens sont montrés seuls — jamais de 429.
   shoppingQueryAiGlobal: { max: 300, windowMs: DAY, scope: "global" },
+  // Précision par écrit avec l'IA (retours du build 4, lot 7B,
+  // lib/namedPieceAi.ts) : un appel à l'IA par recherche où le membre a
+  // écrit la pièce. 10 par membre et 300 en tout, par jour, comptés à part
+  // (jamais dans ceux de l'analyse des vidéos). Au-delà : la recherche part
+  // sur la zone du membre, en silence (jamais de 429, aucun message).
+  namedPieceAiUser: { max: 10, windowMs: DAY },
+  namedPieceAiGlobal: { max: 300, windowMs: DAY, scope: "global" },
 
   // Essayage virtuel photo (lot « essayage virtuel ») : chaque route a sa
   // limite par membre, au code commun « tryon_rate_limited » (contrat

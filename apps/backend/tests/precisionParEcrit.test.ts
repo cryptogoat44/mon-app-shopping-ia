@@ -119,7 +119,8 @@ describe("les mots vers la recherche « autres boutiques » (interrupteur WORDS_
 
   it("le compteur des recherches l'annonce à l'app (wordsShop) seulement allumé : l'app choisit la note sous le champ", () => {
     const route = readFileSync(join(__dirname, "../src/routes/searchCapacity.ts"), "utf8");
-    expect(route).toContain("return reply.send(wordsShopSearchEnabled() ? { ...answer, wordsShop: true } : answer);");
+    // Lot 7B : la même règle, suivie de namedPieceAi (tests/precisionParEcritIa.test.ts).
+    expect(route).toContain("const withWords = wordsShopSearchEnabled() ? { ...answer, wordsShop: true } : answer;");
   });
 });
 

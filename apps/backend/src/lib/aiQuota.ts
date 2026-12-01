@@ -21,7 +21,13 @@ import { limitReached, registerHit } from "../plugins/rateLimit.js";
 import { raiseAlert } from "./alerts.js";
 import { parisDayStart } from "./matchFeedback.js";
 
-export type AiKind = "video" | "shopping_query";
+// - named_piece (retours du build 4, lot 7B) : la précision par écrit avec
+//   l'IA, 10 par personne et 300 en tout par jour. Compteurs EN MÉMOIRE
+//   seulement (memoryOnly) : la fonction ai_quota de la base (0029) refuse
+//   toute autre sorte que les deux d'avant, et ce lot n'ajoute aucune
+//   migration. Ils repartent donc de zéro à chaque redémarrage du serveur
+//   (le coût d'un appel est d'environ 0,2 centime).
+export type AiKind = "video" | "shopping_query" | "named_piece";
 
 /** refusedBy : la part de la personne (« user ») ou tout le service (« global »). */
 export type AiQuotaDecision = { allowed: true } | { allowed: false; refusedBy: "user" | "global" };
@@ -35,11 +41,14 @@ interface AiRule {
   globalLimit: RateLimitName;
   /** Nom lisible, pour l'alerte du plafond. */
   label: string;
+  /** Compteurs en mémoire seulement (sorte inconnue de la base). */
+  memoryOnly?: true;
 }
 
 export const AI_RULES: Record<AiKind, AiRule> = {
   video: { userLimit: "videoAiUser", globalLimit: "videoAiGlobal", label: "analyse automatique des vidéos" },
   shopping_query: { userLimit: null, globalLimit: "shoppingQueryAiGlobal", label: "requête des boutiques par l'IA (voie C)" },
+  named_piece: { userLimit: "namedPieceAiUser", globalLimit: "namedPieceAiGlobal", label: "précision par écrit avec l'IA", memoryOnly: true },
 };
 
 const QUOTA_ROWS = z
@@ -106,7 +115,9 @@ export async function aiQuota(db: AiQuotaRpc, log: AiQuotaLog, request: AiQuotaR
   if (process.env.NODE_ENV === "test") return { allowed: true };
   const rule = AI_RULES[request.kind];
   let decision: AiQuotaDecision;
-  if (missingSince !== null && now() - missingSince < MISSING_RETRY_MS) {
+  if (rule.memoryOnly) {
+    decision = memoryDecision(rule, request);
+  } else if (missingSince !== null && now() - missingSince < MISSING_RETRY_MS) {
     decision = memoryDecision(rule, request);
   } else {
     const userCap = rule.userLimit ? RATE_LIMITS[rule.userLimit].max : null;
