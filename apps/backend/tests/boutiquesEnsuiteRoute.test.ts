@@ -1332,7 +1332,7 @@ describe("précision par écrit (lot 7A) : le cas du fondateur, par les routes",
     const body = res.json();
     expect(body.sortedByWords).toBe(false);
     expect(body.wordsUnmatched).toBe(true);
-    expect("wordsMatched" in body).toBe(false);
+    expect("wordsMatchedIds" in body).toBe(false);
     expect(body.matches.map((match: { productName: string }) => match.productName)).toEqual(FOUNDER_LENS.map((match) => match.productName));
     // Les mots ne sont pas enregistrés.
     expect(JSON.stringify(db.rows("product_searches"))).not.toContain("pantalon rose");
@@ -1374,11 +1374,45 @@ describe("précision par écrit (lot 7A) : le cas du fondateur, par les routes",
     const target = await buildApp();
     const id = preparedSearch();
     const res = await launch(target, id, { complement: "deferred", query: "pantalon rose" });
-    expect(res.json()).toMatchObject({ sortedByWords: true, wordsMatched: 1 });
+    expect(res.json()).toMatchObject({ sortedByWords: true });
     expect(res.json().matches[0].productName).toBe("Pink trousers");
+    expect(res.json().wordsMatchedIds).toEqual([res.json().matches[0].id]);
     const shops = await complementWith(target, id, { words: "pantalon rose" });
     expect(shops.json().complement.fromWords).toBeUndefined();
     expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+  });
+
+  it("correction du tour 1 : la seule proposition « pantalon rose » vient d'une boutique masquée, retirée à la relecture — rien n'est marqué « Correspond à vos mots », la ligne honnête à la place", async () => {
+    lensMock.mockResolvedValue({
+      matches: structuredClone([lensMatch(1, "Pink trousers", "https://replica-mode.example/p"), ...FOUNDER_LENS.map((match) => ({ ...match, rank: match.rank + 1 }))]),
+      measure: LENS_MEASURE,
+      addedRanks: [],
+      statusCode: 200,
+    });
+    const target = await buildApp();
+    const id = preparedSearch();
+    const body = (await launch(target, id, { complement: "deferred", query: "pantalon rose" })).json();
+    // Enregistrée au lancement (l'ancien compte, 1, aurait marqué la veste qui la suit)…
+    expect(matchRows(id).map((row) => row.product_name)).toContain("Pink trousers");
+    // … mais pas envoyée : la veste qui la suit ne prend pas sa place.
+    expect(body.matches.map((match: { productName: string }) => match.productName)).not.toContain("Pink trousers");
+    expect("wordsMatchedIds" in body).toBe(false);
+    expect(body).toMatchObject({ sortedByWords: false, wordsUnmatched: true });
+  });
+
+  it("permis : une proposition gardée qui nomme la pièce, après une retirée — seul son identifiant est marqué", async () => {
+    lensMock.mockResolvedValue({
+      matches: structuredClone([lensMatch(1, "Pink trousers", "https://replica-mode.example/p"), lensMatch(2, "Pantalon large rose", "https://rose.example/q"), ...FOUNDER_LENS.map((match) => ({ ...match, rank: match.rank + 2 }))]),
+      measure: LENS_MEASURE,
+      addedRanks: [],
+      statusCode: 200,
+    });
+    const target = await buildApp();
+    const id = preparedSearch();
+    const body = (await launch(target, id, { complement: "deferred", query: "pantalon rose" })).json();
+    const kept = body.matches.find((match: { productName: string }) => match.productName === "Pantalon large rose");
+    expect(body.wordsMatchedIds).toEqual([kept.id]);
+    expect(body.sortedByWords).toBe(true);
   });
 
   it("app déjà installée (tout au lancement, aucun corps aux boutiques), interrupteur allumé : jamais la recherche avec les mots ; le tri par pièce s'applique", async () => {

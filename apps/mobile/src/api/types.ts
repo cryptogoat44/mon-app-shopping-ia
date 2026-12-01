@@ -112,9 +112,10 @@ export interface SpotResult {
    * recherche (lib/spot-result.ts, hdRereadDue). Absent : rien à attendre. */
   edgeColorsPending?: true;
   /** Précision par écrit (lot 7A) — réponse du lancement seulement : les
-   * `wordsMatched` premières propositions nomment la pièce écrite sous la
-   * photo (lib/price-first.ts : jamais repliées dans « Sans prix »). */
-  wordsMatched?: number;
+   * identifiants des propositions de la recherche visuelle qui nomment la
+   * pièce écrite sous la photo (lib/price-first.ts, pieceMatchesWords :
+   * jamais repliées dans « Sans prix »). */
+  wordsMatchedIds?: string[];
   /** Même lot : les mots nomment une pièce, et aucune proposition ne la
    * nomme (lib/words-outcome.ts : la ligne honnête). */
   wordsUnmatched?: true;

@@ -387,11 +387,12 @@ export interface ProductSearch {
    * serveur. Une app plus ancienne l'ignore. */
   edgeColorsPending?: boolean;
   /** Précision par écrit (retours du build 4, lot 7A) — réponse du lancement
-   * seulement, comme sortedByWords : les mots nomment une pièce et les
-   * `wordsMatched` premières propositions la nomment (famille de la pièce et
-   * couleurs demandées), remontées en tête. Absent sans mot de pièce, sur
+   * seulement, comme sortedByWords : les mots nomment une pièce et ces
+   * propositions de la recherche visuelle (identifiants de `matches`, tels
+   * qu'envoyés) la nomment (famille de la pièce, couleurs et matières
+   * demandées). Absent sans mot de pièce, sans proposition qui la nomme, sur
    * une recherche relue, ou d'un ancien serveur. */
-  wordsMatched?: number;
+  wordsMatchedIds?: string[];
   /** Même lot : les mots nomment une pièce et AUCUNE proposition ne la
    * nomme (l'app le dit honnêtement). Absent sinon. */
   wordsUnmatched?: boolean;

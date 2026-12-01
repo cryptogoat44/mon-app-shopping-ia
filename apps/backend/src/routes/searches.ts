@@ -68,7 +68,7 @@ import {
   type SearchReservation,
 } from "../lib/searchCapacity.js";
 import { breakerPause, observeBreakerAfter, SEARCH_PAUSED } from "../lib/searchBreaker.js";
-import { sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
+import { nameIsFullMatch, requestedPiece, sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
 import { assertNoUserImage, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
 import { photoCallsLeft, startDeadline, VOIE_C_BUDGET } from "../lib/deadline.js";
 import { lightSort } from "../lib/lightSort.js";
@@ -162,12 +162,27 @@ const complementBodySchema = z
   .nullish();
 
 /** Précision par écrit (lot 7A) : champs facultatifs de la réponse du
- * lancement, comme sortedByWords. wordsMatched : propositions « pleines » en
- * tête (elles nomment la pièce et ses couleurs) ; wordsUnmatched : les mots
- * nomment une pièce, et aucune proposition ne la nomme. Rien sans mot de pièce. */
-function wordsFields(byWords: Pick<PieceSortResult<unknown>, "fullCount" | "unmatched">): { wordsMatched?: number; wordsUnmatched?: true } {
-  if (byWords.fullCount > 0) return { wordsMatched: byWords.fullCount };
-  return byWords.unmatched ? { wordsUnmatched: true } : {};
+ * lancement. Comptés sur les propositions de la recherche visuelle TELLES
+ * QU'ENVOYÉES à l'app (après le retrait des offres douteuses ou des
+ * boutiques masquées à la relecture), jamais sur la liste d'avant
+ * l'enregistrement : une proposition retirée ne décale rien.
+ * - wordsMatchedIds : les identifiants des propositions « pleines » (elles
+ *   nomment la pièce principale, ses couleurs et ses matières) ; l'app teste
+ *   chaque pièce, jamais un nombre de pièces en tête ;
+ * - wordsUnmatched : les mots nomment une pièce, et aucune proposition
+ *   envoyée ne la nomme ;
+ * - sortedByWords : sans mot de pièce, le tri d'avant (au moins une
+ *   proposition remontée) ; avec un mot de pièce, au moins une pleine envoyée.
+ * Rien d'autre sans mot de pièce. */
+function wordsReply(
+  byWords: Pick<PieceSortResult<unknown>, "sorted">,
+  words: string | null | undefined,
+  shown: readonly { id: string; productName: string; origin?: string | undefined }[]
+): { sortedByWords: boolean; wordsMatchedIds?: string[]; wordsUnmatched?: true } {
+  const request = requestedPiece(words);
+  if (!request) return { sortedByWords: byWords.sorted };
+  const ids = shown.filter((match) => (match.origin ?? "lens") === "lens" && nameIsFullMatch(match.productName, request)).map((match) => match.id);
+  return ids.length > 0 ? { sortedByWords: true, wordsMatchedIds: ids } : { sortedByWords: false, wordsUnmatched: true };
 }
 
 /** Les mots à donner à la recherche « autres boutiques » (lot 7A) : seulement
@@ -899,7 +914,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
     });
     if (!lens.lensFromCache) await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id);
     if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-    const sent = reply.send({ ...saved.search, sortedByWords: byWords.sorted, ...wordsFields(byWords), complement: saved.complement.reply });
+    const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), complement: saved.complement.reply });
     observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
     return sent;
   }
@@ -922,7 +937,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   if (!lens.lensFromCache) await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id);
   // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
   if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-  const sent = reply.send({ ...saved.search, sortedByWords: byWords.sorted, ...wordsFields(byWords), complement: saved.complement.reply });
+  const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), complement: saved.complement.reply });
   observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
   // Les boutiques : seulement celles enregistrées, et jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", saved.complement.matches, saved.lensSaved && !saved.complement.measure.shoppingFromCache);
@@ -1553,7 +1568,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id);
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);
-      const sent = reply.send({ ...result, sortedByWords: byWords.sorted, ...wordsFields(byWords) });
+      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches) });
       // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
       observeFresh(fastify, request, "lens", call.outcome.matches, saved);
       return sent;
