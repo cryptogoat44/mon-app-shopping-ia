@@ -31,6 +31,7 @@ import {
   NO_CHOICE,
   noPriceAnywhere,
   noPriceNoticeShown,
+  pieceMatchesWords,
   startIndexOf,
   wordsArrivalReveal,
   wordsSortNote,
@@ -42,7 +43,7 @@ import {
 import { isPriceSort, resultLayout, shownProposalCount, stockFilterShown, type ResultView } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
-import { getDraft } from "@/lib/spot-draft";
+import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
 import { autoTextSearchDue, autoTextSearchWords, claimAutoTextSearch } from "@/lib/auto-text-search";
 import { failureCorrections, successCorrections, successSheetActions, type Correction } from "@/lib/spot-corrections";
 import { withIds } from "@/lib/owned-marks";
@@ -72,6 +73,8 @@ import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from 
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
+import { WordsOutcome } from "@/components/words-outcome";
+import { bottomWordsSectionHidden, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
 import { yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
@@ -114,6 +117,7 @@ function displayPrice(piece: Piece): string {
 
 /** Libellé de la grande carte (lib/price-first.ts, bigCardLabel). */
 function bigCardLabelText(label: BigCardLabel): string {
+  if (label === "words") return t.result.matchesYourWords;
   if (label === "best") return t.result.bestProposal;
   return label === "bestWithPrice" ? t.result.bestWithPrice : t.result.otherProposal;
 }
@@ -199,6 +203,12 @@ export default function ResultScreen() {
   // son attente ; « done » : terminée, refusée ou déjà lancée — plus rien ne
   // part de soi-même pour ce résultat.
   const [autoWords] = useState(() => autoTextSearchWords(fromLaunch.current, getDraft()));
+  // Précision par écrit (lot 7A) : les mots du lancement (jamais enregistrés : rien pour un résultat rouvert), et s'ils sont partis vers les boutiques.
+  const [launchWords] = useState(() => (fromLaunch.current ? (getDraft()?.words ?? null) : null));
+  const [wordsSentToShops] = useState(() => {
+    const draft = getDraft();
+    return fromLaunch.current && draft !== null && shopWordsAllowed(draft);
+  });
   const [autoText, setAutoText] = useState<"idle" | "running" | "done">("idle");
   // Tri et filtre (lib/result-sort.ts) : gardés sur l'appareil, les mêmes à
   // chaque nouvelle recherche. Tri par prix : pas de grande carte, sauf une
@@ -1005,6 +1015,16 @@ export default function ResultScreen() {
         {noPriceNotice ? <NoPriceNotice /> : null}
 
         {yourPiece ? <YourPiece image={yourPiece} /> : null}
+        {/* Précision par écrit (lot 7A) : ce que les mots ont donné, au-dessus de la grande carte. */}
+        <WordsOutcome
+          outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}
+          words={launchWords ?? ""}
+          pieces={wordsShopPieces(result)}
+          onSelect={selectPiece}
+          placements={placements}
+          cheapestIndex={cheapest}
+          onReframe={successList.includes("reframe") ? corrections.actions.reframe.onPress : undefined}
+        />
         {/* Tri par prix : pas de grande carte, sauf une carte touchée dans la liste ; « Avec prix seulement » : pas sans prix. */}
         {showBigCard ? (
           <>
@@ -1037,7 +1057,7 @@ export default function ResultScreen() {
               />
             )}
 
-            <Text style={styles.rankLabel}>{bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex]))}</Text>
+            <Text style={styles.rankLabel}>{bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)))}</Text>
             <Text style={styles.name} accessibilityRole="header">
               {piece.name}
             </Text>
@@ -1201,14 +1221,17 @@ export default function ResultScreen() {
             {result.complement?.pending ? <ShopsPending /> : null}
             <ResultComplement source="ai" others={sections.shopping} query={result.complement?.query} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
             <View onLayout={onWordsLayout}>
-              <ResultComplement
-                source="words"
-                others={sections.words}
-                textStatus={result.complement?.textStatus}
-                onSelect={selectPiece}
-                placements={placements}
-                cheapestIndex={cheapest}
-              />
+              {/* Précision par écrit (lot 7A) : boutiques trouvées avec les mots, déjà montrées en haut (WordsOutcome) : pas deux fois. */}
+              {bottomWordsSectionHidden(result) ? null : (
+                <ResultComplement
+                  source="words"
+                  others={sections.words}
+                  textStatus={result.complement?.textStatus}
+                  onSelect={selectPiece}
+                  placements={placements}
+                  cheapestIndex={cheapest}
+                />
+              )}
             </View>
             {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
             <View

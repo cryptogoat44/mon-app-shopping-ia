@@ -98,7 +98,9 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
     // Grande carte : sur la rangée des mentions (correctif du lot « finitions de l'œil »).
     expect(screen).toContain("{selectedIndex === cheapest ? <CheapestBadge inline /> : null}");
     expect(screen).toContain("cheapest={index === cheapest}");
-    expect(screen.match(/cheapestIndex=\{cheapest\}/g)?.length).toBe(3);
+    // Assemblage 5 : le bloc des mots du lot 7A (WordsOutcome) montre aussi « Le moins cher » sur ses cartes.
+    expect(screen.match(/cheapestIndex=\{cheapest\}/g)?.length).toBe(4);
+    expect(screen).toMatch(/<WordsOutcome[^>]*cheapestIndex=\{cheapest\}/);
     expect(complement).toContain("cheapest={index === cheapestIndex}");
   });
 });

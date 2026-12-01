@@ -1,0 +1,85 @@
+// Assemblage du build 5 (1er décembre 2026) : les lignes que le lot 7A « précision par écrit » a laissées à insérer
+// dans l'écran Résultat (rapport precision-7a-corrections.md, six étapes), placées dans le fichier tel que les lots
+// « résultats » et « galerie app » l'ont laissé. Test qui lit le source : chaque insertion est là (cas permis), et le
+// même contrôle refuse l'écran où elle manque (cas refusé), sans déranger la rangée de tri collée, la barre du bas ni la galerie.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const screen = readFileSync(join(__dirname, "..", "src/app/(app)/spot/result.tsx"), "utf8");
+
+/** Les six insertions, chacune avec ce qui la rend juste à sa place. */
+const INSERTIONS: { name: string; present: (source: string) => boolean; remove: (source: string) => string }[] = [
+  {
+    name: "imports",
+    present: (s) =>
+      /\n  pieceMatchesWords,\n[\s\S]*?\} from "@\/lib\/price-first";/.test(s) &&
+      s.includes('import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";') &&
+      s.includes('import { WordsOutcome } from "@/components/words-outcome";') &&
+      s.includes('import { bottomWordsSectionHidden, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";'),
+    remove: (s) => s.replace('import { WordsOutcome } from "@/components/words-outcome";\n', ""),
+  },
+  {
+    name: "états launchWords et wordsSentToShops (rien pour un résultat rouvert)",
+    present: (s) =>
+      s.includes("const [launchWords] = useState(() => (fromLaunch.current ? (getDraft()?.words ?? null) : null));") &&
+      /const \[wordsSentToShops\] = useState\(\(\) => \{\s*const draft = getDraft\(\);\s*return fromLaunch\.current && draft !== null && shopWordsAllowed\(draft\);/.test(s),
+    remove: (s) => s.replace("return fromLaunch.current && draft !== null && shopWordsAllowed(draft);", "return draft !== null;"),
+  },
+  {
+    name: "libellé « Correspond à vos mots » en premier",
+    present: (s) => /function bigCardLabelText\(label: BigCardLabel\): string \{\n  if \(label === "words"\) return t\.result\.matchesYourWords;/.test(s),
+    remove: (s) => s.replace('  if (label === "words") return t.result.matchesYourWords;\n', ""),
+  },
+  {
+    name: "grande carte : pieceMatchesWords pièce par pièce",
+    present: (s) => s.includes("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))"),
+    remove: (s) => s.replace(", pieceMatchesWords(result, selectedIndex))", ")"),
+  },
+  {
+    name: "WordsOutcome juste après « Votre pièce », au-dessus de la grande carte",
+    present: (s) => {
+      const at = s.indexOf("{yourPiece ? <YourPiece image={yourPiece} /> : null}");
+      const block = s.indexOf("<WordsOutcome", at);
+      const bigCard = s.indexOf("{showBigCard ? (", at);
+      return (
+        at > 0 &&
+        block > at &&
+        block < bigCard &&
+        s.includes("outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}") &&
+        s.includes('words={launchWords ?? ""}') &&
+        s.includes("pieces={wordsShopPieces(result)}") &&
+        s.includes('onReframe={successList.includes("reframe") ? corrections.actions.reframe.onPress : undefined}')
+      );
+    },
+    remove: (s) => s.replace("outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}", "outcome={wordsOutcome(result, launchWords, true, wordsSentToShops)}"),
+  },
+  {
+    name: "section « vos mots » du bas cachée quand les boutiques viennent des mots",
+    present: (s) => /\{bottomWordsSectionHidden\(result\) \? null : \(\s*<ResultComplement\s+source="words"/.test(s),
+    remove: (s) => s.replace("{bottomWordsSectionHidden(result) ? null : (", "{false ? null : ("),
+  },
+];
+
+describe("Assemblage 5 : l'écran Résultat montre ce que les mots ont donné (lot 7A)", () => {
+  it("permis : les six insertions sont dans l'écran", () => {
+    expect(INSERTIONS.filter((insertion) => !insertion.present(screen)).map((insertion) => insertion.name)).toEqual([]);
+  });
+
+  it.each(INSERTIONS.map((insertion) => [insertion.name, insertion] as const))("refusé : l'écran sans « %s »", (_name, insertion) => {
+    const without = insertion.remove(screen);
+    expect(without).not.toBe(screen);
+    expect(insertion.present(without)).toBe(false);
+  });
+
+  it("la rangée de tri collée, la barre du bas et la galerie restent en place, avant le bloc des mots pour la rangée", () => {
+    const sortBar = screen.indexOf("<ResultSortBar");
+    const words = screen.indexOf("<WordsOutcome");
+    expect(sortBar).toBeGreaterThan(0);
+    expect(sortBar).toBeLessThan(words);
+    expect(screen.indexOf("<PieceGallery")).toBeGreaterThan(words);
+    expect(screen).toContain("<ResultTabBar");
+    // Un seul bloc des mots : pas dans la barre du bas ni dans la galerie.
+    expect(screen.split("<WordsOutcome").length).toBe(2);
+  });
+});
