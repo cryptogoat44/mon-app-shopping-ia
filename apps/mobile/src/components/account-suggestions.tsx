@@ -104,6 +104,8 @@ export function AccountSuggestions({ hiddenIds = [] }: { hiddenIds?: readonly st
       ) : (
         <FlatList
           horizontal
+          // Retours du build 4 : le toucher de l'heure remonte le fil, jamais cette rangée.
+          scrollsToTop={false}
           data={shown}
           keyExtractor={(member) => member.id}
           accessibilityRole="list"

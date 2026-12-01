@@ -69,3 +69,70 @@ export function supportsVisualSearch(os: string, version: string | number): bool
 
 /** Carte « Astuce » de la recherche d'image : montrée une seule fois (clé de rangement sur l'appareil). */
 export const VISUAL_SEARCH_TIP_KEY = "spotto.astuce-recherche-image";
+
+// ---- Retours du build 4, point 8 (captures 10 et 11) : « qu'il n'entoure qu'une seule fois la pièce » ----
+// iOS remet à l'app les pixels de la zone entourée dans sa feuille (vu sur la
+// capture 10 : une image haute et étroite, sans barre d'état). L'app lance donc
+// la recherche sur toute l'image reçue, sans repasser par « Entourez la pièce ».
+
+/** À `true`, toucher « Trouver cette pièce avec Spotto » lance la recherche
+ * (un crédit) sans second bouton. À `false` (variante A') : l'écran
+ * « Entourez la pièce » s'ouvre avec toute l'image déjà choisie, il reste à
+ * toucher « Chercher cette pièce ». Le fondateur a répondu oui le 29 novembre
+ * (la capture entourée dans iOS lance la recherche dès le toucher) ; la
+ * variante à faux reste en état de marche et testée. */
+export const VISUAL_CAPTURE_AUTO_SEARCH = true;
+
+/** Écart toléré entre les proportions de l'image reçue et celles de l'écran. */
+export const SCREEN_RATIO_TOLERANCE = 0.02;
+
+/** Attente maximale de la lecture du compteur de recherches avant de décider (au-delà : on lance, le serveur reste le garde-fou). */
+export const CAPACITY_WAIT_MS = 5_000;
+
+type Size = { width?: number | null; height?: number | null };
+
+const ratioOf = (size: Size): number | null => {
+  const { width, height } = size;
+  if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  // Petit côté sur grand côté : un écran tenu en large compte comme en haut.
+  return Math.min(width, height) / Math.max(width, height);
+};
+
+/** « search » : une zone entourée (proportions différentes de l'écran) — on
+ * cherche tout de suite ; « circle » : l'image a les proportions de l'écran (à
+ * 2 % près, dans un sens ou dans l'autre), c'est probablement une capture
+ * entière NON entourée, ou sa taille est inconnue — l'écran d'aujourd'hui, où
+ * l'on entoure. Une erreur de ce test ne fait que revenir à l'existant. */
+export function visualCaptureStart(image: Size, screen: Size): "search" | "circle" {
+  const picture = ratioOf(image);
+  const display = ratioOf(screen);
+  if (picture === null || display === null) return "circle";
+  return Math.abs(picture - display) <= display * SCREEN_RATIO_TOLERANCE ? "circle" : "search";
+}
+
+/** Comment ouvrir une capture de la recherche d'image d'iOS :
+ * - `zone: "none"` : l'écran d'aujourd'hui (rien de choisi : on entoure) ;
+ * - `zone: "whole"` : toute l'image est la zone ; `auto` lance la recherche aussitôt.
+ * Compteur épuisé ou Spotter en pause (`blocked`) : jamais de lancement, l'écran
+ * d'aujourd'hui avec son avis. Constante à faux : jamais de lancement automatique. */
+export function visualCaptureOpening(input: { image: Size; screen: Size; blocked: boolean; autoSearch?: boolean }): { zone: "none" | "whole"; auto: boolean } {
+  if (input.blocked || visualCaptureStart(input.image, input.screen) === "circle") return { zone: "none", auto: false };
+  return { zone: "whole", auto: input.autoSearch ?? VISUAL_CAPTURE_AUTO_SEARCH };
+}
+
+/** La valeur de `promise`, ou `fallback` si elle échoue ou tarde plus de `ms`. */
+export function settleWithin<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      }
+    );
+  });
+}
