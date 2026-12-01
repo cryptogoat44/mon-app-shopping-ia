@@ -184,6 +184,11 @@ export function isCut(/** @type {FrameScore} */ a, /** @type {FrameScore} */ b) 
   return hammingDistance(a.hash, b.hash) > CUT_HASH_BITS || colorDifference(a.colors, b.colors) > CUT_COLOR;
 }
 
+/** Plan trop court pour juger la netteté : moins de 4 images entre deux
+ * coupures (avec 1 à 3 images, l'image affichée ne serait comparée qu'à
+ * elle-même ou presque, et passerait toujours pour nette). */
+export const MIN_SHOT_FRAMES = 4;
+
 /**
  * Règle v2 de l'image du moment. Logique pure.
  * 1. Ancre : l'image qui était à l'écran, la dernière dont l'horodatage est
@@ -192,11 +197,28 @@ export function isCut(/** @type {FrameScore} */ a, /** @type {FrameScore} */ b) 
  *    coupure (isCut).
  * 3. Référence : 80e centile des nettetés du plan dans la fenêtre ; nette =
  *    au moins 60 % de la référence et au moins MIN_SHARPNESS.
+ *    Plan de moins de MIN_SHOT_FRAMES images (rien à quoi comparer l'ancre) :
+ *    - l'ancre est une image SEULE entre deux coupures, au milieu d'autres
+ *      images seules (deux ou plus d'affilée : un panoramique filé coupe
+ *      chaque image de la suivante), ou seule entre deux morceaux du MÊME
+ *      plan (flash, image parasite) : c'est un passage du plan voisin, pas
+ *      un plan ; on y joint les plans d'au moins MIN_SHOT_FRAMES images, et
+ *      texturés (un plan uni, noir ou fondu, n'est pas une référence), qui
+ *      bordent cette suite d'images seules ; chacun de ces plans est jugé
+ *      par sa propre référence, les images du passage par la plus haute des
+ *      deux ;
+ *    - sinon (morceau de 2 ou 3 images : un vrai plan court, même au milieu
+ *      d'un montage rapide ; ou début ou fin de la fenêtre) : aucune image
+ *      n'est déclarée nette ; on passe directement au point 5, dans ce
+ *      morceau seulement.
  * 4. Paliers, distances mesurées depuis l'ANCRE : la plus proche des nettes
  *    à ±0,25 s, sinon ±0,5 s, sinon ±1,0 s ; égalité : la plus nette. Si
  *    l'ancre est nette, c'est donc elle, exactement l'image vue.
  * 5. Rien de net à ±1,0 s : la plus nette du plan à ±1,0 s
- *    (« best_available ») ; si même celle-là est unie : « blank_moment »
+ *    (« best_available ») ; si même celle-là est unie (l'ancre tombe dans
+ *    un court passage au noir entre deux plans) : l'image texturée la plus
+ *    proche de l'ancre à ±1,0 s, tous plans confondus (« best_available ») ;
+ *    « blank_moment » seulement si toute la fenêtre de ±1,0 s est unie
  *    (jamais une image noire rendue).
  * @template {FrameScore & { timeSeconds: number }} T
  * @param {readonly T[]} candidates
@@ -211,15 +233,66 @@ export function pickSharpMoment(candidates, atSeconds) {
 
   let anchor = 0;
   for (let index = 0; index < frames.length; index += 1) if (frames[index].timeSeconds <= atSeconds + ANCHOR_TOLERANCE_SECONDS) anchor = index;
-  let from = anchor;
-  while (from > 0 && !isCut(frames[from - 1], frames[from])) from -= 1;
-  let to = anchor;
-  while (to < frames.length - 1 && !isCut(frames[to], frames[to + 1])) to += 1;
+  // Morceaux sans coupure : [première, dernière] (indices dans `frames`).
+  /** @type {Array<{ from: number, to: number }>} */
+  const pieces = [{ from: 0, to: 0 }];
+  for (let index = 1; index < frames.length; index += 1) {
+    if (isCut(frames[index - 1], frames[index])) pieces.push({ from: index, to: index });
+    else pieces[pieces.length - 1].to = index;
+  }
+  const home = pieces.findIndex((piece) => piece.from <= anchor && anchor <= piece.to);
+  const isShort = (/** @type {{ from: number, to: number }} */ piece) => piece.to - piece.from + 1 < MIN_SHOT_FRAMES;
+  const referenceOf = (/** @type {{ from: number, to: number }} */ piece) => percentile(frames.slice(piece.from, piece.to + 1).map((candidate) => candidate.sharpness), 0.8);
+
+  // Plan de l'ancre et seuil de netteté de chacune de ses images ; `null` :
+  // rien à quoi comparer, aucune image ne sera déclarée nette.
+  let from = pieces[home].from;
+  let to = pieces[home].to;
+  /** @type {((index: number) => number) | null} */
+  let thresholdAt = null;
+  if (!isShort(pieces[home])) {
+    const threshold = Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * referenceOf(pieces[home]));
+    thresholdAt = () => threshold;
+  } else {
+    // PRIORITÉ : une image légèrement floue du bon moment vaut mieux qu'une
+    // image nette d'un autre plan. Une image d'un autre morceau n'est donc
+    // jamais rendue, sauf si l'ancre et tout ce qui la sépare de ce morceau
+    // sont des images SEULES (chacune coupée de ses deux voisines : la
+    // signature du panoramique filé, qu'un vrai plan de 2 ou 3 images n'a
+    // pas). Dès qu'un morceau de 2 ou 3 images est en jeu (montage rapide de
+    // vrais plans courts, fin de vidéo), on ne peut pas distinguer un
+    // mouvement d'un vrai plan : on reste dans le morceau de l'ancre
+    // (« best_available »).
+    const isSingle = (/** @type {{ from: number, to: number }} */ piece) => piece.from === piece.to;
+    if (isSingle(pieces[home])) {
+      let first = home;
+      let last = home;
+      while (first > 0 && isSingle(pieces[first - 1])) first -= 1;
+      while (last < pieces.length - 1 && isSingle(pieces[last + 1])) last += 1;
+      // Seuls les vrais plans (au moins MIN_SHOT_FRAMES images) qui bordent la suite d'images seules ; un morceau de 2 ou 3 images n'est jamais joint.
+      // Un plan uni (noir, fondu : référence sous MIN_SHARPNESS) n'est pas joint non plus : comparée à lui, une image ne serait comparée à rien.
+      const isJoinable = (/** @type {{ from: number, to: number }} */ piece) => !isShort(piece) && referenceOf(piece) >= MIN_SHARPNESS;
+      const before = first > 0 && isJoinable(pieces[first - 1]) ? pieces[first - 1] : null;
+      const after = last < pieces.length - 1 && isJoinable(pieces[last + 1]) ? pieces[last + 1] : null;
+      const movement = last > first && (before !== null || after !== null);
+      const interruption = last === first && before !== null && after !== null && !isCut(frames[before.to], frames[after.from]);
+      if (movement || interruption) {
+        const referenceBefore = before ? referenceOf(before) : 0;
+        const referenceAfter = after ? referenceOf(after) : 0;
+        const referencePassage = Math.max(referenceBefore, referenceAfter);
+        from = (before ?? pieces[first]).from;
+        to = (after ?? pieces[last]).to;
+        thresholdAt = (index) => {
+          const reference = before && index <= before.to ? referenceBefore : after && index >= after.from ? referenceAfter : referencePassage;
+          return Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * reference);
+        };
+      }
+    }
+  }
   const shot = frames.slice(from, to + 1);
 
   const anchorTime = frames[anchor].timeSeconds;
   const distance = (/** @type {T} */ candidate) => Math.abs(candidate.timeSeconds - anchorTime);
-  const threshold = Math.max(MIN_SHARPNESS, MOMENT_SHARP_RATIO * percentile(shot.map((candidate) => candidate.sharpness), 0.8));
   // La plus proche de l'ancre ; à égalité de distance, la plus nette.
   const closer = (/** @type {T} */ chosen, /** @type {T} */ candidate) => {
     const gap = distance(candidate) - distance(chosen);
@@ -227,9 +300,12 @@ export function pickSharpMoment(candidates, atSeconds) {
     if (Math.abs(gap) <= DISTANCE_EPSILON && candidate.sharpness > chosen.sharpness) return candidate;
     return chosen;
   };
-  for (const tier of MOMENT_TIERS) {
-    const sharp = shot.filter((candidate) => distance(candidate) <= tier + DISTANCE_EPSILON && candidate.sharpness >= threshold);
-    if (sharp.length > 0) return { frame: sharp.reduce(closer), quality: "sharp" };
+  if (thresholdAt) {
+    const isSharp = shot.map((candidate, offset) => candidate.sharpness >= thresholdAt(from + offset));
+    for (const tier of MOMENT_TIERS) {
+      const sharp = shot.filter((candidate, offset) => isSharp[offset] && distance(candidate) <= tier + DISTANCE_EPSILON);
+      if (sharp.length > 0) return { frame: sharp.reduce(closer), quality: "sharp" };
+    }
   }
   // Rien de net : la plus nette du plan à ±1,0 s (à égalité, la plus proche).
   const near = shot.filter((candidate) => distance(candidate) <= MOMENT_TIERS[MOMENT_TIERS.length - 1] + DISTANCE_EPSILON);
@@ -237,8 +313,15 @@ export function pickSharpMoment(candidates, atSeconds) {
     if (candidate.sharpness > chosen.sharpness) return candidate;
     return candidate.sharpness === chosen.sharpness ? closer(chosen, candidate) : chosen;
   });
-  if (!(sharpest.sharpness >= MIN_SHARPNESS)) throw new WorkerError("unsupported", "blank_moment");
-  return { frame: sharpest, quality: "best_available" };
+  if (sharpest.sharpness >= MIN_SHARPNESS) return { frame: sharpest, quality: "best_available" };
+  // Le plan de l'ancre est tout uni (court passage au noir ou flash entre deux
+  // plans, ou noir du tout début) : l'image texturée la plus proche de l'ancre
+  // parmi TOUTES les images à ±1,0 s, même d'un plan voisin (à égalité, la
+  // plus nette), plutôt qu'une erreur. « blank_moment » seulement si toute la
+  // fenêtre de ±1,0 s est unie.
+  const textured = frames.filter((candidate) => distance(candidate) <= MOMENT_TIERS[MOMENT_TIERS.length - 1] + DISTANCE_EPSILON && candidate.sharpness >= MIN_SHARPNESS);
+  if (textured.length === 0) throw new WorkerError("unsupported", "blank_moment");
+  return { frame: textured.reduce(closer), quality: "best_available" };
 }
 
 /**

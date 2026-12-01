@@ -79,12 +79,12 @@ async function main() {
         v1Line = `échec (${describe(error)})`;
       }
 
-      // Règle v2 : passe 1 (96 px), choix, passe 2 (image exacte). Cadence
-      // inconnue ici (yt-dlp la donne en production) : images espacées d'au
-      // moins 24 ms, le même résultat jusqu'à 40 images/s.
+      // Règle v2 : passe 1 (96 px), choix, passe 2 (image exacte), exactement
+      // comme en production (images espacées d'au moins 32 ms d'après leurs
+      // instants réels, quelle que soit la cadence).
       let v2Line;
       try {
-        const chosen = await sharpMomentFrame({ input, atSeconds: at, fps: null }, { env, signal, timeoutMs: () => 30_000 });
+        const chosen = await sharpMomentFrame({ input, atSeconds: at }, { env, signal, timeoutMs: () => 30_000 });
         try {
           writeFileSync(join(outputDir, `${name}-v2.jpg`), chosen.jpeg);
           v2Line = `${chosen.timeSeconds.toFixed(3)} s, ${Math.round(chosen.sharpness)}, ${chosen.quality}, ${chosen.scanned} images, ${chosen.scanMs} + ${chosen.exactMs} ms`;

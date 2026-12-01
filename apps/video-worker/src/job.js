@@ -148,7 +148,7 @@ export async function extractFrames({ url, atSeconds }, { env, signal, deadlineA
       // Règle v2 : les deux passes ici, sur le même fichier servi, AVANT sa
       // fermeture et son effacement (aucun second téléchargement).
       if (at !== undefined && sharpMoment) {
-        sharp = await sharpMomentFrame({ input, atSeconds: at, fps: format.fps }, { env, signal, timeoutMs: () => Math.max(1, remaining() - RESPONSE_MARGIN_MS), command: tools.ffmpeg });
+        sharp = await sharpMomentFrame({ input, atSeconds: at }, { env, signal, timeoutMs: () => Math.max(1, remaining() - RESPONSE_MARGIN_MS), command: tools.ffmpeg });
       } else {
         extracted = await extractCandidates(
           plan ? { input, mode: plan.mode, stepSeconds: plan.stepSeconds } : { input, mode: "moment", atSeconds: /** @type {number} */ (at) },
@@ -186,13 +186,13 @@ export async function extractFrames({ url, atSeconds }, { env, signal, deadlineA
  * (la fenêtre en 96 px), choix (pickSharpMoment), passe 2 (l'image exacte en
  * 1 280 px). Utilisée par extractFrames et par l'outil de calibration
  * (scripts/comparer-moments.js), pour qu'il essaie le vrai chemin.
- * @param {{ input: import("./ffmpeg.js").FfmpegInput, atSeconds: number, fps?: number | null }} plan
+ * @param {{ input: import("./ffmpeg.js").FfmpegInput, atSeconds: number }} plan
  * @param {{ env: Record<string, string>, signal: AbortSignal, timeoutMs: () => number, command?: string }} options
  *   `timeoutMs` : temps restant, relu avant chaque passe.
  */
-export async function sharpMomentFrame({ input, atSeconds, fps = null }, { env, signal, timeoutMs, command = "ffmpeg" }) {
+export async function sharpMomentFrame({ input, atSeconds }, { env, signal, timeoutMs, command = "ffmpeg" }) {
   const scanStartedAt = Date.now();
-  const scan = await scanMoment({ input, atSeconds, fps }, { env, signal, timeoutMs: timeoutMs(), command });
+  const scan = await scanMoment({ input, atSeconds }, { env, signal, timeoutMs: timeoutMs(), command });
   const scanMs = Date.now() - scanStartedAt;
   const { frame, quality } = pickSharpMoment(scan.candidates, atSeconds);
   const exactStartedAt = Date.now();

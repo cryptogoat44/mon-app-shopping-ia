@@ -89,13 +89,31 @@ constantes dans `src/contract.js`.
     l'instant est ≤ au moment demandé ; on ne franchit jamais une coupure de
     montage (empreinte différente de plus de 20 bits, ou une zone qui change
     de couleur de plus de 40) ; une image est nette si elle atteint 60 % de
-    la netteté du plan (80e centile) ; on cherche à ±0,25 s, puis ±0,5 s,
+    la netteté du plan (80e centile) ; un « plan » de moins de 4 images
+    n'est jamais jugé sur lui-même : une image **seule** entre deux
+    coupures, au milieu d'autres images seules (panoramique filé : chaque
+    image coupée de la suivante) ou seule entre deux morceaux du même plan
+    (flash), est jugée avec les vrais plans qui bordent ces images seules
+    (jamais avec un plan uni, noir ou fondu, qui n'est pas une référence) ;
+    sinon (morceau de 2 ou 3 images : vrai plan court, même dans un montage
+    rapide ; début ou fin de la vidéo), rien n'y est déclaré net et l'on
+    rend la plus nette de ce morceau (`best_available`), jamais une image
+    d'un autre plan. **Priorité** : quand on ne peut pas distinguer un
+    mouvement rapide d'un vrai plan court, une image légèrement floue du bon
+    moment vaut mieux qu'une image nette d'un autre plan ; on cherche à ±0,25 s, puis ±0,5 s,
     puis ±1,0 s ; si rien n'est net, la plus nette du plan à ±1,0 s ; si
-    tout est uni (noir, fondu) : 422 `unsupported` (`blank_moment`) ;
+    le plan est tout uni (court passage au noir entre deux plans), l'image
+    texturée la plus proche à ±1,0 s, même d'un plan voisin ; seulement si
+    toute la fenêtre de ±1,0 s est unie (noir, fondu) : 422 `unsupported`
+    (`blank_moment`) ;
   - deux passes ffmpeg sur le fichier déjà en mémoire (aucun second
     téléchargement) : toutes les images de 1,5 s avant à 1,0 s après, en
-    96 px seulement (80 au plus, une sur deux au-delà de 40 images/s), puis
-    UNE image exacte en 1 280 px ;
+    96 px seulement (images espacées d'au moins 32 ms d'après leurs
+    instants réels, jamais d'après la cadence annoncée : toutes à 30
+    images/s, une sur deux à 40-60 ; mais toutes de 34 ms avant à 1 ms
+    après le moment, pour que l'image à l'écran soit toujours jugée, même
+    la première d'un nouveau plan à 60 images/s ; 83 au plus pour un
+    plafond de 84), puis UNE image exacte en 1 280 px ;
   - l'image rendue reste à 1,0 s au plus de l'image affichée : sous la
     tolérance de 1,5 s du serveur principal, qui l'accepte telle quelle
     (rien à déployer côté serveur pour cela) ;
