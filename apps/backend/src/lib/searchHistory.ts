@@ -111,7 +111,9 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
   for (let round = 0; round < PAGE_SCAN_ROUNDS && entries.length < limit; round += 1) {
     const { data, error } = await completedSearches(fastify, userId, "*", cursor, limit, hideErased);
     if (error) throw new DatabaseReadError("Historique : recherches illisibles");
-    const rows = parseSearchRows(data);
+    // Lues avec toutes leurs colonnes : une recherche effacée est écartée même
+    // si la sonde de 0059 a échoué (panne passagère), comme dans historySearch.
+    const rows = parseSearchRows(Array.isArray(data) ? data.filter((row) => !isErasedRow(row)) : data);
     if (!rows) throw new DatabaseReadError("Historique : recherches illisibles");
     const matches = await allMatches(
       fastify,
@@ -122,8 +124,8 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
       if (top && entries.length < limit) entries.push({ row, match: top });
     }
     // Une lecture plus courte que demandé n'est pas la fin (« Max rows ») : seule une lecture vide l'est.
-    if (rows.length === 0) break;
-    cursor = rows[rows.length - 1]!.created_at;
+    if (!Array.isArray(data) || data.length === 0) break;
+    cursor = (data[data.length - 1] as { created_at: string }).created_at;
   }
   return entries;
 }

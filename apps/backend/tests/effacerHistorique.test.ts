@@ -518,8 +518,9 @@ describe("une recherche effacée ne peut plus rien déclencher", () => {
 
   it("relance et page look : la même garde est posée dans le source (lancement, page look, lectures « recherche à soi »)", () => {
     const searches = readFileSync(join(__dirname, "../src/routes/searches.ts"), "utf8");
-    // readSearchForReply, readOwnSearch, readPendingSearch (relance), « Que cherchez-vous ? », GET /api/searches/:id.
-    expect(searches.match(/isErasedRow\(/g)?.length).toBe(5);
+    // readSearchForReply, readOwnSearch, readPendingSearch (relance), « Que cherchez-vous ? », GET /api/searches/:id,
+    // et l'historique (ancien chemin, ligne par ligne même si la sonde de 0059 a échoué).
+    expect(searches.match(/isErasedRow\(/g)?.length).toBe(6);
     expect(searches).toMatch(/if \(!search \|\| isErasedRow\(search\)\) \{\n\s+void reply\.code\(404\)/);
     const looks = readFileSync(join(__dirname, "../src/routes/looks.ts"), "utf8");
     expect(looks).toContain("const row = searchError || isErasedRow(searchData) ? null : parseSearchRow(searchData);");
@@ -531,5 +532,36 @@ describe("une recherche effacée ne peut plus rien déclencher", () => {
     const target = await buildApp(fake.db);
     await expect(eraseSearches(target, ALICE, { ids: [search.id] })).rejects.toThrow();
     expect(fake.table("product_matches")).toHaveLength(3);
+  });
+});
+
+describe("sonde de 0059 en panne passagère : une recherche effacée ne revient jamais dans l'historique", () => {
+  /** La fausse base, dont la sonde de la colonne erased_at échoue (délai dépassé) : la sonde mémorise « absente » 5 minutes. */
+  function probeFails(db: ReturnType<typeof fakeSupabase>["db"]) {
+    const real = db as unknown as { from: (table: string) => { select: (columns: string, ...rest: unknown[]) => unknown } };
+    return {
+      ...real,
+      from(table: string) {
+        const builder = real.from(table);
+        if (table !== "product_searches") return builder;
+        return new Proxy(builder, {
+          get(target, key, receiver) {
+            if (key !== "select") return Reflect.get(target, key, receiver);
+            return (columns: string, ...rest: unknown[]) =>
+              columns === "erased_at" ? { limit: async () => ({ data: null, error: { code: "57014", message: "timeout" } }) } : target.select(columns, ...rest);
+          },
+        });
+      },
+    };
+  }
+
+  it("refusé : effacée (une pièce gardée), elle reste absente des deux chemins de l'historique ; permis : la recherche non effacée est montrée", async () => {
+    const fake = fakeSupabase();
+    const erased = seed(fake, ALICE);
+    const shown = seed(fake, ALICE);
+    rowOf(fake, erased.id)!.erased_at = thisMonth();
+    const target = await buildApp(probeFails(fake.db));
+    expect(await history(target)).toEqual([shown.id]);
+    expect(await history(target, "/api/searches?limit=20&before=2999-01-01T00:00:00Z")).toEqual([shown.id]);
   });
 });

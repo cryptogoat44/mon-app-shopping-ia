@@ -1444,7 +1444,9 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
 
-    const rows = parseSearchRows(searches);
+    // Lues avec toutes leurs colonnes : une recherche effacée est écartée même
+    // si la sonde de 0059 a échoué (panne passagère).
+    const rows = parseSearchRows(Array.isArray(searches) ? searches.filter((row) => !isErasedRow(row)) : searches);
     if (!rows) {
       request.log.error("Historique des recherches illisible");
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
