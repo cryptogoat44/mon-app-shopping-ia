@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import { getHistoryPage, HistorySearchUnavailableError } from "@/api/client";
 import type { Piece } from "@/api/types";
 import { HISTORY_SEARCH_DELAY_MS, historyCursor, mergeHistoryPage, normalizeHistoryQuery } from "@/lib/recent-searches";
+import { deleteAllSearches, deleteSearch, erasedLocally, visibleHistory, type EraseResult } from "@/lib/history-erase";
 
 /** Une ligne de l'historique : la recherche, sa date et la pièce montrée. */
 export interface HistoryEntry {
@@ -167,12 +168,63 @@ export function useSearchHistory() {
   const reload = useCallback(() => load(), [load]);
   const more = useCallback(() => void loadMore(), [loadMore]);
 
+  // Effacer l'historique (lot « effacer l'historique ») : la case disparaît
+  // tout de suite (`hidden`, ou tout pendant `clearing`) et revient à sa place
+  // si le serveur échoue ; rien n'est retiré pour de bon avant sa réponse.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [clearing, setClearing] = useState(false);
+
+  /** Une recherche (après la feuille de confirmation). */
+  const remove = useCallback(
+    async (searchId: string): Promise<EraseResult> => {
+      setHidden((previous) => new Set(previous).add(searchId));
+      const result = await deleteSearch(searchId);
+      setHidden((previous) => {
+        const next = new Set(previous);
+        next.delete(searchId);
+        return next;
+      });
+      if (result !== "done") return result;
+      const remaining = stateRef.current.entries.filter((entry) => entry.searchId !== searchId && !erasedLocally(entry.searchId));
+      setEntries(remaining);
+      stateRef.current = { ...stateRef.current, entries: remaining };
+      // Plus aucune case affichée : relue (gratuit), pour l'accueil vide ou la suite de l'historique.
+      if (remaining.length === 0) void load();
+      return result;
+    },
+    [load]
+  );
+
+  /** Tout l'historique, même pendant une recherche dans l'historique (après la feuille de confirmation). */
+  const clearAll = useCallback(async (): Promise<EraseResult> => {
+    // Une relecture partie avant l'effacement ne remettra pas les cases.
+    requestRef.current += 1;
+    busyRef.current = false;
+    setClearing(true);
+    const result = await deleteAllSearches();
+    if (result !== "done") {
+      setClearing(false);
+      void load();
+      return result;
+    }
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setText("");
+    setQuery(null);
+    // La fin vue est oubliée par la relecture ci-dessous (liste vide : nouveau départ).
+    setEntries([]);
+    setEmpty(true);
+    stateRef.current = { ...stateRef.current, query: null, entries: [] };
+    setClearing(false);
+    void load(null);
+    return result;
+  }, [load]);
+
   return {
     text,
     onChangeText,
     clear,
     query,
-    entries,
+    entries: visibleHistory(entries, hidden, clearing),
     status,
     ended,
     endConfirmed,
@@ -181,5 +233,7 @@ export function useSearchHistory() {
     reload,
     loadMore: more,
     retry,
+    remove,
+    clearAll,
   };
 }

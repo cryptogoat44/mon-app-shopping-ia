@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -11,6 +11,7 @@ import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
@@ -298,13 +299,21 @@ function useSpotterEntries(reveal: () => void) {
  * champ de recherche et la phrase du quota sont désormais les deux premières
  * lignes de la liste (le champ y reste accroché en haut en descendant). */
 function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistory> }) {
+  // Lot « effacer l'historique » : lien « Effacer », seulement quand le serveur le propose (contexte posé autour de la liste).
+  const onEraseAll = useContext(HistoryEraseContext).askAll;
   const failedFirst = history.status === "failed" && !history.loaded;
   if (!failedFirst && (!history.loaded || history.empty)) return null;
   return (
-    <View style={styles.recentSection}>
+    <View style={[styles.recentSection, styles.recentTitleRow]}>
       <Text style={styles.recentTitle} accessibilityRole="header">
         {t.spotter.recentlySpotted}
       </Text>
+      {/* Lot « effacer l'historique » : à droite du titre, seulement quand le serveur le propose et qu'il y a un historique. */}
+      {onEraseAll && history.loaded && !history.empty ? (
+        <Pressable onPress={onEraseAll} style={styles.eraseAll} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.eraseAllLinkLabel} testID="effacer-historique">
+          <Text style={styles.eraseAllLabel}>{t.retrouverPieces.eraseAllLink}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -353,6 +362,8 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
 export default function SpotterScreen() {
   const router = useRouter();
   const history = useSearchHistory();
+  // Lot « effacer l'historique » : appui long sur une case, lien « Effacer », feuille de confirmation (rien sans 0059).
+  const historyErase = useHistoryErase(history);
   // Historique relu au moins une fois : « Comment ça marche » ne s'affiche pas avant.
   const recentLoaded = history.loaded;
   const [refreshing, setRefreshing] = useState(false);
@@ -485,6 +496,8 @@ export default function SpotterScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      {/* Lot « effacer l'historique » : appui long des cases et lien « Effacer » (rien sans le feu vert du serveur). */}
+      <HistoryEraseContext.Provider value={historyErase.context}>
       <FlatList
         ref={list}
         style={holdingField ? WEB_NO_SCROLL_ANCHOR : null}
@@ -530,6 +543,8 @@ export default function SpotterScreen() {
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
       />
+      </HistoryEraseContext.Provider>
+      {historyErase.sheet}
     </SafeAreaView>
   );
 }
@@ -557,4 +572,8 @@ const styles = themedStyles(() => ({
   retry: { marginTop: space.sm, minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "center" },
   retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.lg, textAlign: "center" },
+  // Lot « effacer l'historique » : le titre et « Effacer » sur une ligne ; à 320 pt en grand texte, « Effacer » passe dessous.
+  recentTitleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
+  eraseAll: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
+  eraseAllLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert },
 }));

@@ -817,6 +817,25 @@ export const en: Catalog = {
     historyResultsShown: "Your search results are shown.",
     // "Finishing touches" batch: short placeholder (narrow field, enlarged text).
     historySearchPlaceholderShort: "Search",
+    // Erasing your search history.
+    eraseAllLink: "Erase",
+    eraseAllLinkLabel: "Erase all search history",
+    eraseTileAction: "Remove from history",
+    eraseOneTitle: "Remove this search?",
+    eraseOneBody:
+      "It disappears from your history along with its results (and its shared look page, if it has one): this can't be undone. What you kept from it stays: your Wishlist, your Vault, your price alerts, your posts and what you sent to a friend.",
+    eraseAllTitle: "Erase all history?",
+    eraseAllBody:
+      "All your searches disappear from your history along with their results (and their shared look pages): this can't be undone. What you kept stays: your Wishlist, your Vault, your price alerts, your posts and what you sent to a friend.",
+    eraseAllWhileSearching: "Your whole history is erased, not just the searches shown.",
+    eraseConfirm: "Erase",
+    eraseCancel: "Cancel",
+    eraseDoneOne: "Search removed.",
+    eraseDoneAll: "History erased.",
+    eraseFailed: "Erasing didn't go through. Check your connection and try again.",
+    eraseRunning: "This search is in progress: try again in a moment.",
+    eraseSettingsEntry: "Erase search history",
+    eraseResultEntry: "Remove this search",
   },
   sendPiece: {
     title: "Send to…",

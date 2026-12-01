@@ -59,6 +59,9 @@ import { searchLocaleFor } from "../lib/locale.js";
 import { DatabaseReadError, INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
 import { IncompleteReadError } from "../lib/pagedReads.js";
 import { readHistory, recentSearchesQuerySchema, type HistoryEntry } from "../lib/searchHistory.js";
+// Effacer l'historique (migration facultative 0059) : une recherche effacée est traitée partout comme inexistante.
+import { isErasedRow, purgeErasedSearches, searchEraseReady } from "../lib/searchErase.js";
+import searchEraseRoutes from "./searchErase.js";
 import { ImageSourceError, prepareImageForAnalysis } from "../lib/imageProcessing.js";
 import {
   releaseReservation,
@@ -990,12 +993,14 @@ function textSearchAllowed(row: SearchRow, matches: readonly MatchRow[], now: Da
  * elle va faire un appel réel, et compte dès maintenant dans la part de 8 par
  * personne (serpapi_quota), y compris pour un autre lancement simultané. */
 async function lockTextSearch(fastify: FastifyInstance, id: string): Promise<boolean> {
-  const { data } = await fastify.supabaseAdmin
+  let lock = fastify.supabaseAdmin
     .from("product_searches")
     .update({ text_requested_at: new Date().toISOString(), served_from_cache: false })
     .eq("id", id)
-    .is("text_requested_at", null)
-    .select("id");
+    .is("text_requested_at", null);
+  // Effacer l'historique (0059) : effacée entre la lecture et le verrou, aucun appel payant.
+  if (await searchEraseReady(fastify)) lock = lock.is("erased_at", null);
+  const { data } = await lock.select("id");
   return Boolean(data && data.length > 0);
 }
 
@@ -1016,7 +1021,7 @@ async function unlockTextSearch(fastify: FastifyInstance, row: SearchRow): Promi
 async function readSearchForReply(fastify: FastifyInstance, request: FastifyRequest, id: string, userId: string): Promise<ProductSearch | null> {
   const { data: search } = await fastify.supabaseAdmin.from("product_searches").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
   const { data: matchRows, error: matchesError } = await fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", id);
-  const row = parseSearchRow(search);
+  const row = isErasedRow(search) ? null : parseSearchRow(search);
   const matches = parseMatchRows(matchRows);
   if (matchesError || !row || !matches) {
     request.log.error({ code: matchesError?.code ?? null }, "Recherche ou propositions illisibles après un complément");
@@ -1055,7 +1060,7 @@ const COMPLEMENT_WAIT_MAX_MS = 20_000;
  * réponse qu'une recherche inexistante), null : illisible. */
 async function readOwnSearch(fastify: FastifyInstance, request: FastifyRequest, id: string, userId: string): Promise<SearchRow | "not_found" | null> {
   const { data, error } = await fastify.supabaseAdmin.from("product_searches").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
-  if (!error && !data) return "not_found";
+  if (!error && (!data || isErasedRow(data))) return "not_found";
   const row = parseSearchRow(data);
   if (error || !row) request.log.error({ code: error?.code ?? null }, "Recherche illisible avant les boutiques ensuite");
   return error ? null : row;
@@ -1070,14 +1075,16 @@ async function readOwnSearch(fastify: FastifyInstance, request: FastifyRequest, 
  * par personne (comme au lancement, et comme lockTextSearch). */
 async function claimDeferred(fastify: FastifyInstance, row: SearchRow): Promise<boolean> {
   const now = Date.now();
-  const { data, error } = await fastify.supabaseAdmin
+  let claim = fastify.supabaseAdmin
     .from("product_searches")
     .update({ complement_deferred: "running", complement_deferred_at: new Date(now).toISOString(), served_from_cache: false })
     .eq("id", row.id)
     .eq("user_id", row.user_id)
     .eq("complement_deferred", "pending")
-    .gte("complement_deferred_at", new Date(now - COMPLEMENT_PENDING_MAX_MS).toISOString())
-    .select("id");
+    .gte("complement_deferred_at", new Date(now - COMPLEMENT_PENDING_MAX_MS).toISOString());
+  // Effacer l'historique (0059) : effacée entre la lecture et le verrou, aucun appel payant.
+  if (await searchEraseReady(fastify)) claim = claim.is("erased_at", null);
+  const { data, error } = await claim.select("id");
   if (error) fastify.log.error({ code: error.code ?? null }, "Verrou des boutiques ensuite non posé");
   return !error && Array.isArray(data) && data.length > 0;
 }
@@ -1252,7 +1259,7 @@ async function serveDeferredComplement(
  * l'erreur est déjà envoyée (introuvable, illisible ou déjà lancée). */
 async function readPendingSearch(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, id: string, userId: string): Promise<SearchRow | null> {
   const { data: search } = await fastify.supabaseAdmin.from("product_searches").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
-  if (!search) {
+  if (!search || isErasedRow(search)) {
     void reply.code(404).send({ error: "search_not_found", message: "Recherche introuvable." });
     return null;
   }
@@ -1353,13 +1360,10 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       return reply.send(entries.map((entry) => toProductSearch(entry.row, [entry.match], affiliateUrls, feedback, textOn)));
     }
 
-    const { data: searches, error } = await fastify.supabaseAdmin
-      .from("product_searches")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("status", "completed")
-      .order("created_at", { ascending: false })
-      .limit(limit);
+    let recent = fastify.supabaseAdmin.from("product_searches").select("*").eq("user_id", userId).eq("status", "completed");
+    // Effacer l'historique (0059) : jamais une recherche effacée (filtre posé seulement sur une base qui a la colonne).
+    if (await searchEraseReady(fastify)) recent = recent.is("erased_at", null);
+    const { data: searches, error } = await recent.order("created_at", { ascending: false }).limit(limit);
 
     if (error) {
       request.log.error({ error }, "Échec de lecture de l'historique des recherches");
@@ -1492,6 +1496,13 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     } catch (purgeError) {
       request.log.error({ purgeError }, "Échec de la suppression des recherches de plus de 12 mois");
     }
+    // Effacer l'historique (0059) : les recherches effacées d'un mois précédent,
+    // sans pièce gardée, partent pour de bon ; sans 0059, rien. Même principe.
+    try {
+      await purgeErasedSearches(fastify, userId);
+    } catch {
+      request.log.error("Échec de la suppression des recherches effacées des mois précédents");
+    }
 
     const row = parseSearchRow(inserted);
     if (!row) {
@@ -1607,7 +1618,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       const userId = request.user!.id;
 
       const { data: search } = await fastify.supabaseAdmin.from("product_searches").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
-      if (!search) return reply.code(404).send({ error: "search_not_found", message: "Recherche introuvable." });
+      if (!search || isErasedRow(search)) return reply.code(404).send({ error: "search_not_found", message: "Recherche introuvable." });
       const row = parseSearchRow(search);
       const { data: matchRows, error: matchesError } = await fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", id);
       const existing = parseMatchRows(matchRows);
@@ -1734,7 +1745,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       .eq("user_id", userId)
       .single();
 
-    if (error || !search) {
+    if (error || !search || isErasedRow(search)) {
       return reply.code(404).send({ error: "search_not_found", message: "Recherche introuvable." });
     }
 
@@ -1766,4 +1777,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
     return reply.send(queueSearchEdgeColors(request.log, reread) ? { ...reread, edgeColorsPending: true } : reread);
   });
+
+  // Effacer l'historique (lot « effacer l'historique », migration 0059) : routes additives, routes/searchErase.ts.
+  await searchEraseRoutes(fastify);
 }

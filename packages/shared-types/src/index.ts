@@ -3302,3 +3302,22 @@ export const LOOK_NOT_READY_ERROR = "look_not_ready";
 export const LOOK_LIMIT_ERROR = "look_limit";
 /** 503 (création) ou 404 (liste, arrêt) : pages look indisponibles (0057 absente ou interrupteur coupé). */
 export const LOOK_PAGES_UNAVAILABLE_ERROR = "look_pages_unavailable";
+
+// ---- Effacer l'historique de ses recherches (lot « effacer l'historique », migration facultative 0059) ----
+
+/** GET /api/searches/erase-status : `available` faux (base sans 0059, ou
+ * serveur plus ancien : toute erreur 4xx) → l'app ne montre aucun bouton d'effacement. */
+export interface HistoryEraseStatus {
+  available: boolean;
+}
+
+/** Corps obligatoire de DELETE /api/searches (tout l'historique) : un appel
+ * sans lui n'efface rien (400). */
+export interface EraseAllSearchesRequest {
+  scope: "all";
+}
+
+/** 503 : effacement indisponible (base sans 0059). */
+export const HISTORY_ERASE_UNAVAILABLE_ERROR = "history_erase_unavailable";
+/** 409 : la recherche est en cours (ou vient d'être préparée) : rien n'est effacé. */
+export const SEARCH_RUNNING_ERROR = "search_running";

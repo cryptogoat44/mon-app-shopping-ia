@@ -190,6 +190,10 @@ export const EXPORT_COLUMNS = {
     // l'état de la recherche dans d'autres boutiques faite après l'affichage.
     complement_deferred: technical("Recherche dans d'autres boutiques après l'affichage : état", "Search at other retailers after display: state"),
     complement_deferred_at: technical("Recherche dans d'autres boutiques après l'affichage : heure de l'état", "Search at other retailers after display: time of the state"),
+    // Colonne de la migration 0059 (effacer l'historique), décrite d'avance :
+    // une recherche effacée, gardée sans contenu pour le compte des limites du
+    // mois (ou pour une pièce gardée), n'est plus montrée dans l'app.
+    erased_at: shown("Effacée de votre historique le", "Erased from your history on"),
   },
   productMatches: {
     id: ID,
