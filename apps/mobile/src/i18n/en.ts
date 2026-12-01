@@ -1734,6 +1734,11 @@ export const en: Catalog = {
       confirmBody: (email: string) =>
         `We've sent a confirmation link to ${email}. Click it to activate your account, then come back to sign in.`,
       backToSignIn: "Back to sign in",
+      // “Simplicity” batch: a single password field, and a button to read it back.
+      showPassword: "Show",
+      hidePassword: "Hide",
+      showPasswordLabel: "Show the password",
+      hidePasswordLabel: "Hide the password",
     },
   },
   // “iPhone app ready” batch (chantier 4): required update (point 11) and the

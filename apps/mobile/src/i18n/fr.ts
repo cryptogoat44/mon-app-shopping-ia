@@ -1886,6 +1886,11 @@ export const fr = {
       confirmBody: (email: string) =>
         `Nous avons envoyé un lien de confirmation à ${email}. Cliquez dessus pour activer votre compte, puis revenez vous connecter.`,
       backToSignIn: "Retour à la connexion",
+      // Lot « simplicité » : un seul champ de mot de passe, et un bouton pour le relire.
+      showPassword: "Afficher",
+      hidePassword: "Masquer",
+      showPasswordLabel: "Afficher le mot de passe",
+      hidePasswordLabel: "Masquer le mot de passe",
     },
   },
   // Lot « app iPhone prête » (chantier 4) : mise à jour obligatoire (point 11)

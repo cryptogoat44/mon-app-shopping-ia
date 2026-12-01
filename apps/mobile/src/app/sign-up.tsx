@@ -21,7 +21,8 @@ export default function SignUpScreen() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire.
+  const [passwordShown, setPasswordShown] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
   const [ageChecked, setAgeChecked] = useState(false);
   // Facultatif, décoché par défaut (lot 2).
@@ -36,7 +37,7 @@ export default function SignUpScreen() {
   const robot = useRobotCheck();
 
   // Ce qui manque encore, dit sous le bouton tant qu'il est grisé (lot « premier essai »).
-  const missingText = missingFieldsText(missingSignUpFields({ email, password, confirmPassword, ageChecked, consentChecked }));
+  const missingText = missingFieldsText(missingSignUpFields({ email, password, ageChecked, consentChecked }));
   const ctaDisabled = submitting || missingText !== null || !robot.ready;
 
   function handleEmail(value: string) {
@@ -52,10 +53,6 @@ export default function SignUpScreen() {
 
     if (password.length < 8) {
       setError(t.auth.reset.tooShort);
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError(t.auth.reset.mismatch);
       return;
     }
     if (!ageChecked) {
@@ -169,38 +166,33 @@ export default function SignUpScreen() {
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>{t.auth.password}</Text>
-              <TextInput
-                style={styles.input}
-                placeholderTextColor={color.acier}
-                secureTextEntry
-                textContentType="newPassword"
-                autoComplete="new-password"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={password}
-                onChangeText={setPassword}
-                accessibilityLabel={t.auth.password}
-                accessibilityHint={t.firstTry.signUp.passwordHint}
-              />
+              <View style={styles.passwordRow}>
+                <TextInput
+                  style={[styles.input, styles.passwordInput]}
+                  placeholderTextColor={color.acier}
+                  secureTextEntry={!passwordShown}
+                  textContentType="newPassword"
+                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={password}
+                  onChangeText={setPassword}
+                  accessibilityLabel={t.auth.password}
+                  accessibilityHint={t.firstTry.signUp.passwordHint}
+                />
+                <Pressable
+                  onPress={() => setPasswordShown((shown) => !shown)}
+                  style={styles.eye}
+                  accessibilityRole="button"
+                  accessibilityLabel={passwordShown ? t.auth.signUp.hidePasswordLabel : t.auth.signUp.showPasswordLabel}
+                  testID="oeil-mot-de-passe"
+                >
+                  <Text style={styles.eyeLabel}>{passwordShown ? t.auth.signUp.hidePassword : t.auth.signUp.showPassword}</Text>
+                </Pressable>
+              </View>
               {/* La règle dès le départ, plutôt qu'après un échec (lot « premier essai »). */}
               <Text style={styles.fieldHint}>{t.firstTry.signUp.passwordHint}</Text>
             </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>{t.auth.signUp.confirmPassword}</Text>
-              <TextInput
-                style={styles.input}
-                placeholderTextColor={color.acier}
-                secureTextEntry
-                textContentType="newPassword"
-                autoComplete="new-password"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                accessibilityLabel={t.auth.signUp.confirmPassword}
-              />
-            </View>
-
             <CheckboxRow
               style={styles.consentRow}
               label={t.auth.signUp.ageDeclaration}
@@ -280,6 +272,11 @@ const styles = themedStyles(() => ({
   field: { marginBottom: space.md },
   label: { fontSize: font.caption, color: color.acier, marginBottom: space.xs },
   input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre },
+  // Le filet du champ passe sous la ligne entière : le champ et l'œil (cible de 44 pt).
+  passwordRow: { flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: color.filet },
+  passwordInput: { flex: 1, minWidth: 0, borderBottomWidth: 0 },
+  eye: { minHeight: 44, minWidth: 44, paddingHorizontal: space.xs, alignItems: "center", justifyContent: "center" },
+  eyeLabel: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
   fieldHint: { fontSize: font.caption, color: color.acier, marginTop: space.xs },
   consentRow: { marginTop: space.sm },
   legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, marginTop: space.xs, gap: space.sm },

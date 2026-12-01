@@ -13,6 +13,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { themedStyles } from "@/theme/themed-styles";
 import { takeSignupFromLook } from "@/lib/look-page";
+import { displayNameAfterUsername } from "@/lib/signup-help";
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 
@@ -29,6 +30,8 @@ export default function CompleteProfileScreen() {
   const consentsMissing = needsConsents && (!ageChecked || !documentsChecked);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
+  // Lot « simplicité » : le nom affiché suit le nom d'utilisateur, tant que le membre n'y a pas touché.
+  const [displayNameTouched, setDisplayNameTouched] = useState(() => Boolean(profile?.displayName));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -103,7 +106,10 @@ export default function CompleteProfileScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               value={username}
-              onChangeText={setUsername}
+              onChangeText={(value) => {
+                setUsername(value);
+                setDisplayName((current) => displayNameAfterUsername(value, current, displayNameTouched));
+              }}
               maxLength={20}
               accessibilityLabel={t.editProfile.username}
             />
@@ -114,7 +120,10 @@ export default function CompleteProfileScreen() {
               style={styles.input}
               autoCapitalize="words"
               value={displayName}
-              onChangeText={setDisplayName}
+              onChangeText={(value) => {
+                setDisplayNameTouched(true);
+                setDisplayName(value);
+              }}
               maxLength={60}
               accessibilityLabel={t.editProfile.displayName}
             />
