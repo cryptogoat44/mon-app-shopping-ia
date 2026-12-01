@@ -277,7 +277,7 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "Aucune image de la vidéo n'est gardée",
       "« C'est bien cette pièce »",
       "l'équipe de modération peut retirer une pièce de la liste d'une vidéo",
-      "supprimé avec cette recherche (au bout de 12 mois) ou avec votre compte",
+      "supprimé avec cette recherche (quand vous l'effacez, ou au bout de 12 mois) ou avec votre compte",
       "ne contient rien sur vous et n'a pas de durée limitée",
     ]) {
       expect(fr).toContain(sentence);
@@ -870,5 +870,55 @@ describe("politique : galerie de photos d'une pièce (build 5)", () => {
     expect(enProviders).not.toContain("our server also visits, at that moment");
     expect(frProviders).not.toContain("ne garde que celles du site de la boutique");
     expect(enProviders).not.toContain("only keeps those on the shop's site");
+  });
+});
+
+// Build 5, « effacer l'historique » (migration facultative 0059) et lecteur Instagram (lot 4c,
+// INSTAGRAM_OUR_CONTROLS) : textes vrais avant comme après (« quand l'app le propose », « peut »).
+describe("politique : effacer l'historique et lecteur Instagram (build 5)", () => {
+  const all = (doc: LegalDocument) => doc.sections.map((s) => s.blocks.flat().join("\n")).join("\n");
+  const frText = all(privacyPolicy);
+  const enText = all(privacyPolicyEn);
+
+  it("effacer — permis : à la demande, ce qui part, ce qui reste, la ligne sans contenu jusqu'au mois suivant", () => {
+    expect(frText).toContain("Effacer vos recherches : quand l'app le propose, vous pouvez effacer une recherche");
+    expect(frText).toContain("Restent intactes les pièces que vous en avez gardées : vos Envies et votre Vault (avec leurs alertes de prix)");
+    expect(frText).toContain("une ligne sans contenu est gardée");
+    expect(frText).toContain("Cette ligne est supprimée à votre première recherche, ou à votre premier effacement, fait un mois civil plus tard (heure de Paris)");
+    expect(frText).toContain("y compris les recherches que vous avez effacées pendant le mois en cours");
+    expect(frText).toContain("quand vous effacez la recherche dont elle vient");
+    expect(enText).toContain("Erasing your searches: when the app offers it, you can erase a search");
+    expect(enText).toContain("The pieces you kept from it stay intact: your Wishlist and your Vault (with their price alerts)");
+    expect(enText).toContain("a line with no content is kept");
+    expect(enText).toContain("This line is deleted at your first search, or your first erasure, made a calendar month later (Paris time)");
+    expect(enText).toContain("including the searches you erased during the current month");
+    expect(enText).toContain("when you erase the search it comes from");
+  });
+
+  it("effacer — refusé : une promesse sans condition (la fonction n'existe qu'avec 0059), ou « effacer rend des recherches »", () => {
+    expect(frText).not.toContain("Vous pouvez effacer une recherche");
+    expect(enText).not.toContain("You can erase a search");
+    expect(frText).toContain("effacer ne rend pas de recherches");
+    expect(enText).toContain("erasing does not give searches back");
+    expect(frText).not.toContain("il est conservé 12 mois (");
+    expect(enText).not.toContain("it is kept for 12 months (");
+  });
+
+  it("Instagram — permis : nos commandes par un script de l'app, rien de plus à Meta, le nom du compte reste sur l'appareil, repli sur la publication", () => {
+    expect(frText).toContain("ce ne sont pas des commandes officielles d'Instagram, elles agissent sur la vidéo par un script de l'app placé dans la page d'Instagram");
+    expect(frText).toContain("Ce script ne parle qu'à l'app et ne transmet rien de plus à Meta");
+    expect(frText).toContain("le nom du compte affiché dans la page, qui reste sur votre appareil");
+    expect(frText).toContain("l'app montre à la place la publication telle qu'Instagram l'affiche");
+    expect(enText).toContain("these are not official Instagram controls; they act on the video through a script of the app placed in Instagram's page");
+    expect(enText).toContain("This script only talks to the app and sends nothing more to Meta");
+    expect(enText).toContain("the account name shown in the page, which stays on your device");
+    expect(enText).toContain("the app shows the post as Instagram displays it instead");
+  });
+
+  it("Instagram — refusé : les dire « officielles », ou toujours actives", () => {
+    expect(frText).not.toContain("Pour Instagram, l'app affiche ses propres commandes");
+    expect(enText).not.toContain("For Instagram, the app shows its own controls");
+    expect(frText).not.toContain("passent par les commandes officielles d'Instagram");
+    expect(enText).not.toContain("go through Instagram's official commands");
   });
 });

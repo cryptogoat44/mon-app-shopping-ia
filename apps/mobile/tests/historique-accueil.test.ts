@@ -266,7 +266,7 @@ describe("textes : français (« vous ») et anglais, à égalité ; politique d
   it("la recherche dans l'historique est dite : mots envoyés à notre serveur, jamais enregistrés ; la section garde son nom", () => {
     const frText = JSON.stringify(privacyPolicy);
     const enText = JSON.stringify(privacyPolicyEn);
-    expect(frText).toContain("L'historique de vos recherches vous est remontré (« Récemment spottées ») ; il est conservé 12 mois (voir « Combien de temps »).");
+    expect(frText).toContain("L'historique de vos recherches vous est remontré (« Récemment spottées ») ; il est conservé 12 mois au plus (voir « Combien de temps »).");
     expect(frText).toContain(
       "Vous pouvez y rechercher une pièce, une marque ou une boutique : les mots tapés sont envoyés à notre serveur, qui s'en sert seulement pour filtrer votre historique, et ne les enregistre pas."
     );
