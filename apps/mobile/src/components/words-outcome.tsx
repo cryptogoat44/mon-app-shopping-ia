@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import type { Piece } from "@/api/types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -12,13 +13,40 @@ import { themedStyles } from "@/theme/themed-styles";
 // Retours du build 4, lot 7A (29 novembre 2026) : ce que les mots écrits sous
 // la photo ont donné, posé au-dessus de la grande carte de l'écran Résultat
 // (lib/words-outcome.ts décide). Aucune proposition ne nomme la pièce : une
-// ligne honnête au lieu d'un faux « Triées selon vos mots » ; quand le serveur
-// cherche dans les boutiques avec les mots (WORDS_SHOP_SEARCH_ENABLED), une
-// place réservée de hauteur fixe (rien ne saute), puis « Trouvé avec vos
-// mots » et ses cartes, ou « Rien trouvé non plus ». « Entourer une autre
-// pièce » à un toucher, quand l'image est encore là (onReframe). Rien quand
-// des propositions nomment la pièce (« Triées selon vos mots » le dit déjà).
-// La grande carte reste celle de l'image, dessous.
+// ligne honnête au lieu d'un faux « Triées selon vos mots » ; quand les mots
+// sont partis vers les boutiques (WORDS_SHOP_SEARCH_ENABLED), la place
+// réservée, puis « Trouvé avec vos mots » et ses cartes, ou « Rien trouvé non
+// plus ». « Entourer une autre pièce » à un toucher, quand l'image est encore
+// là (onReframe). Rien quand des propositions nomment la pièce (« Triées
+// selon vos mots » le dit déjà). La grande carte reste celle de l'image, dessous.
+// Rien ne saute (correction du tour 1) : pendant l'attente, la place réservée
+// a la hauteur de l'issue « trouvé » (titre, deux rangées de vraies cartes
+// rendues invisibles, « Voir plus ») ; à l'arrivée, si l'issue est plus courte
+// (rien trouvé, moins de cartes, recherche de l'IA à la place), l'écart se
+// referme d'UN seul mouvement doux (Animated), jamais d'un saut.
+
+/** Durée du mouvement qui referme la place réservée. */
+const CLOSE_GAP_MS = 260;
+
+/** Une proposition fictive, jamais montrée : elle donne aux cartes invisibles de l'attente la hauteur d'une vraie
+ * carte (nom sur deux lignes, boutique et prix, « Voir chez … »). Aucune image, aucun lien ouvert. */
+const GHOST_PIECE: Piece = {
+  id: "words-outcome-ghost",
+  name: "Proposition en attente — nom sur deux lignes",
+  reference: null,
+  material: null,
+  // Vide : aucune image n'est chargée (lib/piece-image.ts écarte les adresses vides).
+  imageUrl: "",
+  imageHdUrl: null,
+  edgeColor: null,
+  priceFrom: 100,
+  currency: "EUR",
+  merchantName: "Boutique",
+  merchantUrl: "https://boutique.invalid/attente",
+  affiliateUrl: "https://boutique.invalid/attente",
+  real: true,
+  feedbackReason: null,
+};
 
 export function WordsOutcome({
   outcome,
@@ -44,6 +72,28 @@ export function WordsOutcome({
   const shown = outcome !== null && outcome !== "matched";
   const quoted = words.trim();
   const announced = useRef<Outcome | null>(null);
+  // La place réservée : la hauteur mesurée pendant l'attente, tenue à l'arrivée, puis refermée d'un seul mouvement.
+  const held = useRef(new Animated.Value(0)).current;
+  const pendingHeight = useRef(0);
+  const wasPending = useRef(false);
+  const reduceMotion = useRef(false);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => (reduceMotion.current = enabled))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (outcome === "unmatched-pending") {
+      wasPending.current = true;
+      return;
+    }
+    if (!wasPending.current) return;
+    wasPending.current = false;
+    held.stopAnimation();
+    held.setValue(pendingHeight.current);
+    // Un seul mouvement : de la place tenue jusqu'à la hauteur de l'issue (minHeight 0 : l'issue elle-même).
+    Animated.timing(held, { toValue: 0, duration: reduceMotion.current ? 0 : CLOSE_GAP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [outcome, held]);
   // VoiceOver ne lit pas les zones annoncées : la ligne honnête, puis l'issue des boutiques, dites une fois chacune.
   useEffect(() => {
     if (!shown || announced.current === outcome || Platform.OS !== "ios") return;
@@ -55,23 +105,57 @@ export function WordsOutcome({
   }, [shown, outcome, quoted]);
   if (!shown) return null;
   const { visible, hiddenCount } = firstShown(pieces, showAll, WORDS_SHOP_SHOWN_FIRST);
+  const pending = outcome === "unmatched-pending";
 
   return (
-    <View style={styles.block} accessibilityLiveRegion="polite" testID="words-outcome">
+    <Animated.View
+      style={[styles.block, { minHeight: pending ? undefined : held }]}
+      accessibilityLiveRegion="polite"
+      testID="words-outcome"
+      onLayout={
+        pending
+          ? (event) => {
+              // Tenue d'avance : au rendu de l'issue, la place est déjà là (aucune image où l'écart se ferme d'un coup).
+              pendingHeight.current = event.nativeEvent.layout.height;
+              held.setValue(pendingHeight.current);
+            }
+          : undefined
+      }
+    >
       <Text style={styles.unmatched}>{t.result.wordsUnmatched(quoted)}</Text>
-      {outcome === "unmatched-pending" ? (
-        <>
-          <Text style={styles.caption}>{t.result.wordsShopsPending(quoted)}</Text>
-          {/* Place réservée : deux tuiles fantômes de hauteur fixe, pour que la grande carte ne saute pas à l'arrivée. */}
-          <View style={styles.grid} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <View style={[styles.ghostCell, styles.ghostLeft]}>
-              <View style={styles.ghost} />
-            </View>
-            <View style={[styles.ghostCell, styles.ghostRight]}>
-              <View style={styles.ghost} />
-            </View>
+      {pending ? (
+        <View testID="words-outcome-pending">
+          {/* La place de l'issue « trouvé », à l'identique : le titre (invisible, la phrase d'attente posée dessus), deux
+              rangées de vraies cartes invisibles avec des tuiles vides par-dessus, et la place de « Voir plus ». */}
+          <View>
+            <Text style={[styles.title, styles.invisible]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {t.result.wordsFoundTitle(quoted)}
+            </Text>
+            <Text style={[styles.caption, styles.pendingCaption]}>{t.result.wordsShopsPending(quoted)}</Text>
           </View>
-        </>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+            <View>
+              <View style={[styles.grid, styles.invisible]}>
+                {[0, 1, 2, 3].map((position) => (
+                  <ProposalCard key={position} piece={GHOST_PIECE} onSelect={() => undefined} column={position % 2 === 0 ? "left" : "right"} rowHasMarks={false} />
+                ))}
+              </View>
+              <View style={[StyleSheet.absoluteFill, styles.grid, styles.ghostRows]}>
+                {[0, 1].map((row) => (
+                  <View key={row} style={styles.ghostRow}>
+                    <View style={[styles.ghostCell, styles.ghostLeft]}>
+                      <View style={styles.ghost} />
+                    </View>
+                    <View style={[styles.ghostCell, styles.ghostRight]}>
+                      <View style={styles.ghost} />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+            <View style={[styles.secondary, styles.invisible]} />
+          </View>
+        </View>
       ) : null}
       {outcome === "unmatched-found" && visible.length > 0 ? (
         <>
@@ -104,7 +188,7 @@ export function WordsOutcome({
           <Text style={styles.reframeLabel}>{t.result.reframe}</Text>
         </Pressable>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -115,6 +199,12 @@ const styles = themedStyles(() => ({
   caption: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.xs },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.lg, marginBottom: space.md },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg, marginTop: space.sm },
+  invisible: { opacity: 0 },
+  // La phrase d'attente, posée sur la place du titre (même hauteur que « Trouvé avec vos mots : … »).
+  pendingCaption: { position: "absolute", left: 0, right: 0, top: space.lg },
+  // Les tuiles vides, sur les deux rangées de cartes invisibles (même écart entre les rangées).
+  ghostRows: { flexDirection: "column", flexWrap: "nowrap" },
+  ghostRow: { flex: 1, flexDirection: "row" },
   // Deux colonnes à 8 pt, comme les cartes ; la tuile au format 4:5 de toutes les tuiles.
   ghostCell: { width: "50%" },
   ghostLeft: { paddingRight: 4 },

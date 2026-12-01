@@ -89,10 +89,11 @@ describe("conseil « Zone large » : à l'écran", () => {
   });
 
   it("sa hauteur est comptée : la photo rétrécit d'autant, le bouton reste visible sans défiler", () => {
-    // Lot 7A : la note et la question ne comptent que si elles sont affichées.
-    expect(launch).toContain(
-      "contextHeights.context + contextHeights.hint + (wordsFieldShown ? contextHeights.note : 0) + (wordsMode === \"field\" && zoneWide ? contextHeights.question : 0);"
-    );
+    // Lot 7A (correction du tour 1) : le conseil et la pastille comptent toujours ; la note et la question au niveau
+    // « champ » seulement, mesurées d'avance (lib/words-outcome.ts, photoFrameHeight).
+    expect(launch).toContain("context: contextHeights.context,");
+    expect(launch).toContain("hint: contextHeights.hint,");
+    expect(launch).toContain('note: level === "field" ? contextHeights.note : 0,');
     expect(launch).toContain("onHintMeasure={measureHint}");
   });
 

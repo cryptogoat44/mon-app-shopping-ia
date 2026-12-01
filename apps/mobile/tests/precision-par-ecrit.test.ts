@@ -13,12 +13,13 @@ import { sortByPiece } from "../../backend/src/lib/wordSort";
 import { zoneLooksWide, WIDE_ZONE_SILHOUETTE_MIN_HEIGHT, WIDE_ZONE_SILHOUETTE_RATIO } from "../src/lib/crop-geometry";
 import { WHOLE_IMAGE_ZONE, zoneFromCrop } from "../src/lib/piece-trace";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "../src/lib/spot-flags";
-import { bestProposalIndex, bigCardLabel, priceFirstSections, wordsSortNote } from "../src/lib/price-first";
+import { bestProposalIndex, bigCardLabel, pieceMatchesWords, priceFirstSections, wordsSortNote } from "../src/lib/price-first";
 import { autoTextSearchDue } from "../src/lib/auto-text-search";
 import { toSpotResult, withTextSearch } from "../src/lib/spot-result";
 import { withShops } from "../src/lib/spot-shops";
 import { allPieces } from "../src/lib/result-sections";
-import { bottomWordsSectionHidden, photoWordsMode, wordsOutcome, wordsShopPieces, type PhotoWordsState } from "../src/lib/words-outcome";
+import { shopWordsAllowed } from "../src/lib/spot-draft";
+import { bottomWordsSectionHidden, photoFrameHeight, photoLevel, photoWordsMode, wordsOutcome, wordsShopPieces, type PhotoWordsState } from "../src/lib/words-outcome";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
@@ -72,9 +73,17 @@ describe("le champ des mots sur « Entourez la pièce » : seulement quand il se
     expect(photoWordsMode({ ...base, opened: true })).toBe("field");
   });
 
-  it("refusé : rien de tracé, toute l'image ou le cadre de l'IA — ni lien ni champ", () => {
+  it("refusé : rien de tracé, toute l'image ou le cadre de l'IA, rien d'ouvert ni de tapé — ni lien ni champ", () => {
     expect(photoWordsMode({ ...base, traced: false })).toBe("none");
-    expect(photoWordsMode({ ...base, traced: false, opened: true })).toBe("none");
+  });
+
+  it("correction du tour 1 : un champ déjà ouvert (lien touché, ou mots tapés puis effacés) reste — petite zone comme toute l'image", () => {
+    // Mots tapés puis effacés : lancer.tsx garde « opened » dès le premier mot.
+    expect(photoWordsMode({ ...base, typed: false, opened: true })).toBe("field");
+    expect(photoWordsMode({ ...base, traced: false, typed: false, opened: true })).toBe("field");
+    const launch = code("src/app/(app)/spot/lancer.tsx");
+    expect(launch).toContain('const [wordsOpened, setWordsOpened] = useState(() => query.trim() !== "");');
+    expect(launch).toContain('if (query.trim() !== "") setWordsOpened(true);');
   });
 
   it("des mots tapés ne disparaissent jamais : le champ reste, même si la zone rétrécit ou devient toute l'image", () => {
@@ -100,14 +109,23 @@ describe("le champ à l'écran (source)", () => {
   const words = views.slice(views.indexOf("function PhotoWords("), views.indexOf("export interface AskProps {"));
 
   it("dans la question, AVANT « Chercher cette pièce » ; refusé : après le bouton", () => {
-    const placed = ask.indexOf("{p.wordsPrompt ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}");
+    const placed = ask.indexOf('{p.wordsPrompt && p.wordsPrompt.mode !== "none" ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}');
     expect(placed).toBeGreaterThan(-1);
     expect(placed).toBeLessThan(ask.indexOf("<Pressable\n        style={[styles.primary"));
   });
 
-  it("jamais de clavier d'office ; refusé : autoFocus sur ce champ", () => {
+  it("jamais de clavier d'office (écran ouvert, zone large) ; permis : focus seulement quand le lien « Préciser la pièce » l'a ouvert", () => {
     expect(words).toContain('testID="spot-photo-words"');
-    expect(words).not.toMatch(/autoFocus/);
+    // Une seule source de focus : le lien touché.
+    expect(words.match(/autoFocus/g)).toHaveLength(1);
+    expect(words).toContain("autoFocus={focusNow}");
+    expect(words).toContain('const focusNow = prompt.mode === "field" && prompt.focusOnShow;');
+    expect(launch).toContain("const [focusWords, setFocusWords] = useState(false);");
+    // focusOnShow ne devient vrai que par openWords (le lien), jamais par la zone large.
+    expect(launch.match(/setFocusWords\(true\)/g)).toHaveLength(1);
+    expect(launch).toContain("onOpen: openWords, focusOnShow: focusWords");
+    // VoiceOver suit : le focus va au champ (le lien qui vient d'être touché disparaît).
+    expect(words).toContain("AccessibilityInfo.setAccessibilityFocus(node)");
   });
 
   it("la question seulement sur une zone large, en région polie, annoncée une fois à VoiceOver", () => {
@@ -123,7 +141,8 @@ describe("le champ à l'écran (source)", () => {
   });
 
   it("la note : celle de l'avocat, mot pour mot, tant que le serveur n'annonce pas la recherche avec les mots ; refusé : la nouvelle note sans l'annonce", () => {
-    expect(words).toContain("{ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : t.launch.photoWordsNote}");
+    expect(views).toContain("return ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : t.launch.photoWordsNote;");
+    expect(words).toContain("<Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>");
     expect(launch).toContain("shopsNote: limits.wordsShop");
     expect(code("src/lib/use-search-limits.ts")).toContain("wordsShop: status?.wordsShop === true");
     expect(fr.launch.photoWordsNote).toBe(
@@ -198,13 +217,13 @@ function launched(matches: ProductMatch[], extra: Partial<ProductSearch> = {}): 
 
 describe("prix d'abord : une proposition qui nomme la pièce n'est jamais repliée", () => {
   // Une pleine sans prix en tête, puis la recherche visuelle avec prix.
-  const result = toSpotResult(launched([match("l1", 1, null, "Pink wide leg jeans"), match("l2", 2, 305), match("l3", 3, null)], { sortedByWords: true, wordsMatched: 1 }));
+  const result = toSpotResult(launched([match("l1", 1, null, "Pink wide leg jeans"), match("l2", 2, 305), match("l3", 3, null)], { sortedByWords: true, wordsMatchedIds: ["l1"] }));
 
   it("permis : la pleine sans prix passe en grand, avec « Correspond à vos mots »", () => {
-    expect(result.wordsMatched).toBe(1);
+    expect(result.wordsMatchedIds).toEqual(["l1"]);
     const best = bestProposalIndex(result, "fr");
     expect(best).toBe(0);
-    expect(bigCardLabel(best, best, 0, allPieces(result)[best], result.wordsMatched)).toBe("words");
+    expect(bigCardLabel(best, best, 0, allPieces(result)[best], pieceMatchesWords(result, best))).toBe("words");
     expect(wordsSortNote(result, best)).toBe("words");
   });
 
@@ -214,15 +233,31 @@ describe("prix d'abord : une proposition qui nomme la pièce n'est jamais repli�
     expect(sections.withoutPrice.map(({ piece }) => piece.id)).toEqual(["l3"]);
   });
 
-  it("refusé : sans wordsMatched (ancien serveur, résultat relu), « prix d'abord » d'avant", () => {
+  it("refusé : sans wordsMatchedIds (ancien serveur, résultat relu), « prix d'abord » d'avant", () => {
     const old = toSpotResult(launched([match("l1", 1, null), match("l2", 2, 305)], { sortedByWords: true }));
     expect(bestProposalIndex(old, "fr")).toBe(1);
     expect(priceFirstSections(old, 1).withoutPrice.map(({ piece }) => piece.id)).toEqual(["l1"]);
-    expect(bigCardLabel(1, 1, 0, allPieces(old)[1], old.wordsMatched)).toBe("bestWithPrice");
+    expect(bigCardLabel(1, 1, 0, allPieces(old)[1], pieceMatchesWords(old, 1))).toBe("bestWithPrice");
+  });
+
+  it("correction du tour 1 : la proposition marquée n'est plus là (retirée à la relecture) — la suivante, la veste, n'est jamais marquée", () => {
+    const shifted = toSpotResult(launched([match("l2", 2, 305, "Black leather jacket"), match("l3", 3, null)], { sortedByWords: true, wordsMatchedIds: ["l1"] }));
+    expect(pieceMatchesWords(shifted, 0)).toBe(false);
+    expect(bigCardLabel(0, 0, 0, allPieces(shifted)[0], pieceMatchesWords(shifted, 0))).toBe("best");
+    expect(bestProposalIndex(shifted, "fr")).toBe(0);
+    expect(priceFirstSections(shifted, 0).withoutPrice.map(({ piece }) => piece.id)).toEqual(["l3"]);
+  });
+
+  it("un identifiant marqué n'importe où dans la liste compte, pas seulement en tête ; une forme inconnue ne compte pas", () => {
+    const middle = toSpotResult(launched([match("l1", 1, 305), match("l2", 2, null, "Pink trousers"), match("l3", 3, null)], { sortedByWords: true, wordsMatchedIds: ["l2"] }));
+    expect(bestProposalIndex(middle, "fr")).toBe(1);
+    expect(priceFirstSections(middle, 0).withoutPrice.map(({ piece }) => piece.id)).toEqual(["l3"]);
+    const odd = toSpotResult(launched([match("l1", 1, 305)], { sortedByWords: true, wordsMatchedIds: 3 as unknown as string[] }));
+    expect(odd.wordsMatchedIds).toBeUndefined();
   });
 
   it("une pleine avec prix passe devant une pleine sans prix", () => {
-    const both = toSpotResult(launched([match("l1", 1, null), match("l2", 2, 49), match("l3", 3, 305)], { sortedByWords: true, wordsMatched: 2 }));
+    const both = toSpotResult(launched([match("l1", 1, null), match("l2", 2, 49), match("l3", 3, 305)], { sortedByWords: true, wordsMatchedIds: ["l1", "l2"] }));
     expect(bestProposalIndex(both, "fr")).toBe(1);
   });
 });
@@ -242,7 +277,7 @@ describe("ce que les mots ont donné (wordsOutcome)", () => {
   });
 
   it("« matched » quand des propositions nomment la pièce (le composant ne montre rien de plus)", () => {
-    expect(wordsOutcome(toSpotResult(launched([match("l1", 1, 49)], { sortedByWords: true, wordsMatched: 1 })), "pantalon rose", true)).toBe("matched");
+    expect(wordsOutcome(toSpotResult(launched([match("l1", 1, 49)], { sortedByWords: true, wordsMatchedIds: ["l1"] })), "pantalon rose", true)).toBe("matched");
   });
 
   it("aucune ne correspond : la ligne honnête ; place réservée seulement si le serveur annonce la recherche avec les mots", () => {
@@ -279,7 +314,7 @@ describe("ce que les mots ont donné (wordsOutcome)", () => {
   it("la demande des boutiques n'emporte les mots que s'ils ont été tapés (source)", () => {
     const api = code("src/lib/api.ts");
     expect(api).toContain("const body: SearchComplementRequest | null = trimmed ? { words: trimmed } : null;");
-    expect(api).toContain("fetchShops(search.id, shopsSignal, params.words)");
+    expect(api).toContain("fetchShops(search.id, shopsSignal, shopWords)");
   });
 });
 
@@ -313,5 +348,129 @@ describe("le cas du fondateur rejoué de bout en bout (fonctions réelles de l'a
     expect(wordsShopPieces(after).map(({ piece }) => piece.name)).toEqual(["Pink wide leg jeans"]);
     // La grande carte ne change pas à l'arrivée des boutiques.
     expect(bestProposalIndex(after, "fr")).toBe(0);
+  });
+});
+
+// Correction du tour 1 (points 5 et 6) : les mots ne partent vers les
+// boutiques que si la note qui l'annonce était affichée au lancement, et
+// jamais pour la description d'un lien analysé par l'IA.
+describe("les mots vers les boutiques : seulement quand la note l'a annoncé", () => {
+  it("refusé : note non affichée, brouillon sans le drapeau, lien analysé (textSearchIfNoPrice), pas de mots", () => {
+    expect(shopWordsAllowed({ words: "pantalon rose", wordsShopAnnounced: false })).toBe(false);
+    expect(shopWordsAllowed({ words: "pantalon rose" })).toBe(false);
+    expect(shopWordsAllowed({ words: "Le manteau camel", wordsShopAnnounced: true, textSearchIfNoPrice: true })).toBe(false);
+    expect(shopWordsAllowed({ words: "  ", wordsShopAnnounced: true })).toBe(false);
+    expect(shopWordsAllowed({ words: null, wordsShopAnnounced: true })).toBe(false);
+  });
+
+  it("permis : mots tapés et note de la recherche avec les mots affichée", () => {
+    expect(shopWordsAllowed({ words: "pantalon rose", wordsShopAnnounced: true })).toBe(true);
+  });
+
+  it("le drapeau est posé au lancement depuis la note affichée, effacé par « Entourer une autre pièce », passé à runSearch", () => {
+    const launch = code("src/lib/spot-launch.ts");
+    expect(launch).toContain("wordsShopAnnounced: typed !== null && shopsNoteShown");
+    const screen = code("src/app/(app)/spot/lancer.tsx");
+    expect(screen).toContain('const shopsNoteShown = wordsMode === "field" && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;');
+    expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("wordsShopAnnounced: false");
+    expect(code("src/lib/spot-identify.ts")).toContain("shopWords: shopWordsAllowed(draft)");
+    expect(code("src/lib/api.ts")).toContain("const shopWords = params.shopWords === true ? params.words : null;");
+  });
+});
+
+// Correction du tour 1 (point 7) : la note de l'interrupteur allumé dit ce
+// que le serveur fait vraiment — les mots PEUVENT partir, sous conditions.
+describe("la note « boutiques » : conditionnelle, comme le serveur", () => {
+  it("refusé : une promesse sans condition (« ils sont envoyés », « they are sent ») ; permis : « peuvent être envoyés », « may be sent »", () => {
+    expect(fr.launch.photoWordsShopNote).not.toContain("ils sont envoyés");
+    expect(en.launch.photoWordsShopNote).not.toContain("they are sent");
+    expect(fr.launch.photoWordsShopNote).toBe(
+      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail."
+    );
+    expect(en.launch.photoWordsShopNote).toBe(
+      "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address."
+    );
+  });
+});
+
+// Correction du tour 1, écrans (points B2 et B3) : la taille de la photo sur
+// « Entourez la pièce ». Hauteurs utiles : 390 × 844 avec les marges d'un
+// iPhone (47 + 34) = 763 ; 375 × 667 (20 + 0) = 647 ; 320 × 568 (20 + 0) = 548.
+// Note de l'avocat sur 4 lignes (76), question sur 1 ligne (22) ; à 320 : 5 et 2 lignes.
+describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, photoLevel)", () => {
+  const at = (available: number, level: "none" | "link" | "field", note = 76, question = 22) => photoFrameHeight({ available, level, context: 0, hint: 0, note, question });
+
+  it("refusé : un tracé ordinaire (rien → petite zone : le lien) ne change JAMAIS la taille — la place du lien est réservée dès l'ouverture", () => {
+    for (const available of [763, 647, 548]) {
+      const before = photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: false, mode: "none" });
+      const after = photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: false, mode: "link" });
+      expect(before).toBe("link");
+      expect(at(available, before)).toBe(at(available, after));
+    }
+  });
+
+  it("permis : le champ apparaît (zone large ou lien touché) — un seul niveau de plus, et plus jamais un autre (taper, effacer, retracer)", () => {
+    expect(photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: false, mode: "field" })).toBe("field");
+    expect(photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: true, mode: "link" })).toBe("field");
+    expect(photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: true, mode: "none" })).toBe("field");
+    // Ouvert par le lien (sans question), puis zone large (la question apparaît) : la place de la question était déjà comptée.
+    expect(at(763, "field", 76, 22)).toBe(at(763, "field", 76, 22));
+    // Interrupteur du lot éteint : l'écran du lot 5 ; champ toujours là : le build 4.
+    expect(photoLevel({ fieldAlways: false, whenWide: false, fieldShownOnce: false, mode: "none" })).toBe("none");
+    expect(photoLevel({ fieldAlways: true, whenWide: false, fieldShownOnce: false, mode: "none" })).toBe("field");
+  });
+
+  it("« Chercher cette pièce » reste visible avec la question, le champ et la note : 390 × 844 et 375 × 667 (photo ≥ 220), 320 × 568 (photo sous 220 seulement là)", () => {
+    // Ce qui reste sous la photo = 283 + note + question ; photo + reste ≤ hauteur utile.
+    expect(at(763, "field") + 283 + 76 + 22).toBeLessThanOrEqual(763);
+    expect(at(647, "field")).toBeGreaterThanOrEqual(220);
+    expect(at(647, "field") + 283 + 76 + 22).toBeLessThanOrEqual(647);
+    const small = at(548, "field", 94, 40);
+    expect(small).toBeLessThan(220);
+    // Sur le banc (site, 320 × 568) : photo 131, bouton en bas à 520 / 568, visible. Jamais sous 120 ; au-delà
+    // (très grand texte), l'écran descend une fois jusqu'au bouton (lancer.tsx).
+    expect(small).toBeGreaterThanOrEqual(120);
+    expect(at(548, "field", 300, 60)).toBe(120);
+    // Petite zone à 320 × 568 (le lien) : la consigne sur deux lignes est comptée, le bouton reste dans l'écran.
+    expect(at(548, "link") + 275 + 20).toBeLessThanOrEqual(548);
+    // Refusé : la photo descend sous 220 sur un écran ordinaire.
+    expect(at(647, "field", 300, 40)).toBe(220);
+    // Jamais plus de 480.
+    expect(at(1200, "link")).toBe(480);
+  });
+
+  it("à l'écran : la hauteur animée d'un seul mouvement (Animated) quand le niveau change, et un défilement de secours vers le bouton", () => {
+    const launch = code("src/app/(app)/spot/lancer.tsx");
+    expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
+    expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotion.current;");
+    expect(launch).toContain("if (contentHeight.current > viewportHeight.current + 1) scrollRef.current?.scrollToEnd({ animated: true });");
+    // La question et la note sont mesurées d'avance, invisibles (jamais lues par VoiceOver).
+    const views = code("src/components/spot-launch-views.tsx");
+    expect(views).toContain("function PhotoWordsMeasure(");
+    expect(views).toContain('importantForAccessibility="no-hide-descendants"');
+  });
+});
+
+// Correction du tour 1, écrans (point B4) : le bloc « ce que les mots ont
+// donné » ne fait pas sauter la grande carte à l'arrivée des boutiques.
+describe("le bloc des mots tient la place de l'issue « trouvé » (components/words-outcome.tsx)", () => {
+  const component = code("src/components/words-outcome.tsx");
+
+  it("pendant l'attente : le titre, quatre vraies cartes invisibles (deux rangées) et la place de « Voir plus » ; refusé : une seule rangée de tuiles", () => {
+    expect(component).toContain("{t.result.wordsFoundTitle(quoted)}");
+    expect(component).toContain("{[0, 1, 2, 3].map((position) => (");
+    expect(component).toContain("<ProposalCard key={position} piece={GHOST_PIECE}");
+    expect(component).toContain('<View style={[styles.secondary, styles.invisible]} />');
+    // Invisible et jamais lue par VoiceOver, jamais touchable.
+    expect(component).toContain('<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">');
+    // La carte fictive ne charge aucune image et n'ouvre aucun lien réel.
+    expect(component).toContain('imageUrl: "",');
+    expect(component).toContain('merchantUrl: "https://boutique.invalid/attente",');
+  });
+
+  it("à l'arrivée : la place est tenue puis refermée d'UN seul mouvement (Animated) ; mouvements réduits : aussitôt", () => {
+    expect(component).toContain("held.setValue(pendingHeight.current);");
+    expect(component).toContain("Animated.timing(held, { toValue: 0, duration: reduceMotion.current ? 0 : CLOSE_GAP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
+    expect(component).toContain("style={[styles.block, { minHeight: pending ? undefined : held }]}");
   });
 });

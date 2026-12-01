@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { AccessibilityInfo, ActivityIndicator, findNodeHandle, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
 import { Image } from "expo-image";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -160,6 +160,7 @@ export function QueryInput({
   shortPlaceholder,
   label = t.launch.title,
   boxed = false,
+  inputRef,
 }: {
   value: string;
   onChangeText: (value: string) => void;
@@ -173,6 +174,8 @@ export function QueryInput({
   label?: string;
   /** Un bloc plein (photo, maquette « Écrin » 3) au lieu du champ souligné (question des vidéos). */
   boxed?: boolean;
+  /** Lot 7A : pour donner le focus de VoiceOver au champ ouvert par « Préciser la pièce ». */
+  inputRef?: Ref<TextInput>;
 }) {
   const [focused, setFocused] = useState(false);
   const { fontScale } = useWindowDimensions();
@@ -182,6 +185,7 @@ export function QueryInput({
     placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 28 : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
   return (
     <TextInput
+      ref={inputRef}
       style={boxed ? [styles.inputBoxed, focused ? styles.inputBoxedFocused : null, style] : [styles.input, focused ? styles.inputFocused : null, style]}
       value={value}
       onChangeText={onChangeText}
@@ -203,19 +207,32 @@ export function QueryInput({
 /** Lot 7A (retours du build 4, « préciser la pièce par écrit quand plusieurs
  * pièces sont entourées ») : zone large, « Plusieurs pièces dans la zone ?
  * Précisez laquelle. », le champ court et sa note ; sinon un seul lien
- * « Préciser la pièce » qui ouvre le champ. Jamais de clavier d'office (le
- * membre touche le champ s'il veut écrire), jamais un blocage du bouton. La
- * note de l'avocat reste mot pour mot tant que le serveur n'annonce pas la
- * recherche des boutiques avec les mots. */
+ * « Préciser la pièce » qui ouvre le champ. Jamais de clavier qui s'ouvre de
+ * lui-même (à l'ouverture de l'écran, ou quand le champ apparaît parce que la
+ * zone est large) ; toucher le lien, c'est demander à écrire : le champ prend
+ * aussitôt le focus (clavier ouvert, VoiceOver sur le champ). Jamais un
+ * blocage du bouton. La note de l'avocat reste mot pour mot tant que le
+ * serveur n'annonce pas la recherche des boutiques avec les mots. */
 function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }) {
   const announced = useRef(false);
+  const input = useRef<TextInput>(null);
   const question = prompt.mode === "field" && prompt.wide;
+  const focusNow = prompt.mode === "field" && prompt.focusOnShow;
   // Annoncée une fois à VoiceOver sur iPhone, sans prendre le focus (comme le conseil « Zone large »).
   useEffect(() => {
-    if (!question || announced.current) return;
+    if (!question || announced.current || focusNow) return;
     announced.current = true;
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.wordsWideQuestion);
-  }, [question]);
+  }, [question, focusNow]);
+  // Ouvert par le lien : le lien disparaît, le focus de VoiceOver va au champ (jamais perdu en haut de l'écran).
+  useEffect(() => {
+    if (!focusNow || Platform.OS === "web") return;
+    const timer = setTimeout(() => {
+      const node = input.current ? findNodeHandle(input.current) : null;
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [focusNow]);
   if (prompt.mode === "link") {
     return (
       <Pressable onPress={prompt.onOpen} style={styles.nameLink} accessibilityRole="button" testID="spot-name-piece">
@@ -225,7 +242,7 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
   }
   return (
     <>
-      <View accessibilityLiveRegion="polite" onLayout={(event) => ask.onMeasure?.("question", event.nativeEvent.layout.height)}>
+      <View accessibilityLiveRegion="polite">
         {question ? (
           <Text style={styles.wordsQuestion} testID="spot-words-question">
             {t.launch.wordsWideQuestion}
@@ -240,12 +257,35 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
         placeholder={question ? t.launch.photoWordsExample : `${t.launch.photoLabel} · ${t.launch.photoWordsExample}`}
         shortPlaceholder={question ? undefined : t.launch.photoWordsExample}
         label={t.launch.photoLabel}
+        autoFocus={focusNow}
+        inputRef={input}
         boxed
       />
-      <Text style={styles.photoNote} onLayout={(event) => ask.onMeasure?.("note", event.nativeEvent.layout.height)}>
-        {ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : t.launch.photoWordsNote}
-      </Text>
+      <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>
     </>
+  );
+}
+
+/** La note sous le champ des mots (lot 7A) : celle d'un lien analysé, celle de la recherche avec les mots, ou celle de l'avocat. */
+function photoWordsNoteText(ask: Pick<AskProps, "linkWords">, prompt: Pick<PhotoWordsPrompt, "shopsNote">): string {
+  return ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : t.launch.photoWordsNote;
+}
+
+/** Lot 7A : la question et la note, mesurées hors de la vue (invisibles, sans place ni lecture par VoiceOver), à la
+ * largeur du champ, AVANT d'être affichées : l'écran sait d'avance la place qu'elles prendront et ne règle la taille de
+ * la photo qu'une fois, d'un seul mouvement, quand le champ apparaît. */
+function PhotoWordsMeasure({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }) {
+  return (
+    <View style={styles.measureBox} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <View style={styles.measureLayer}>
+        <View onLayout={(event) => ask.onMeasure?.("question", event.nativeEvent.layout.height)}>
+          <Text style={styles.wordsQuestion}>{t.launch.wordsWideQuestion}</Text>
+        </View>
+        <View onLayout={(event) => ask.onMeasure?.("note", event.nativeEvent.layout.height)}>
+          <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -287,11 +327,15 @@ export interface AskProps {
 
 /** Lot 7A, préciser la pièce par écrit (lib/words-outcome.ts, photoWordsMode). */
 export interface PhotoWordsPrompt {
-  mode: Exclude<PhotoWordsMode, "none">;
+  /** « none » : rien d'affiché, mais la question et la note sont mesurées d'avance (PhotoWordsMeasure). */
+  mode: PhotoWordsMode;
   /** Zone large (silhouette comprise) : la question au-dessus du champ. */
   wide: boolean;
-  /** « Préciser la pièce » touché : le champ s'ouvre, sans clavier. */
+  /** « Préciser la pièce » touché : le champ s'ouvre, avec le focus (le membre a demandé à écrire). */
   onOpen: () => void;
+  /** Le champ a été ouvert par le lien : il prend le focus en apparaissant (clavier, VoiceOver). Jamais à l'ouverture
+   * de l'écran ni quand le champ apparaît parce que la zone est large. */
+  focusOnShow: boolean;
   /** Le serveur annonce la recherche des boutiques avec les mots : la note qui le dit, à la place de celle de l'avocat. */
   shopsNote: boolean;
 }
@@ -326,7 +370,8 @@ export function AskView(p: AskProps) {
               </Text>
             </>
           ) : null}
-          {p.wordsPrompt ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}
+          {p.wordsPrompt ? <PhotoWordsMeasure prompt={p.wordsPrompt} ask={p} /> : null}
+          {p.wordsPrompt && p.wordsPrompt.mode !== "none" ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}
         </>
       ) : p.withQuery ? (
         <>
@@ -487,6 +532,9 @@ const styles = themedStyles(() => ({
   // Lot 7A : la question au-dessus du champ (discrète, comme le conseil « Zone large ») ; le lien qui ouvre le champ (44 pt).
   wordsQuestion: { fontSize: font.caption, lineHeight: 18, color: color.encre, marginTop: space.xs },
   nameLink: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center" },
+  // Lot 7A : mesure invisible de la question et de la note (aucune place dans la page, à la largeur du contenu).
+  measureBox: { height: 0, overflow: "hidden", opacity: 0 },
+  measureLayer: { position: "absolute", left: 0, right: 0, top: 0 },
   nameLinkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   notice: { marginTop: space.md },
   link: { minHeight: 44, justifyContent: "center", marginTop: space.sm },
