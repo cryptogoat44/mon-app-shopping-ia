@@ -597,9 +597,23 @@ describe("lot 4c — nos commandes pour Instagram adopté, jamais sur la carte f
 
   it("le nom du compte relayé : seulement s'il est inconnu ; refusé : envoyé au serveur ou appris dans pendingVideoLinks", () => {
     const line = screen.split("\n").find((l) => l.includes('hostMessage.kind === "author"')) ?? "";
-    expect(line).toContain("setHandle((current) => current ?? hostMessage.handle)");
+    expect(line).toContain("setPageHandle((current) => current ?? hostMessage.handle)");
+    expect(line).not.toContain("setHandle(");
     expect(line).not.toContain("pendingVideoLinks");
     expect(screen.match(/pendingVideoLinks\.learn\(/g)).toHaveLength(2);
+  });
+
+  it("le nom lu dans la page : permis sur la ligne sous la vidéo ; refusé dans pendingVideoLinks.hold et le contexte du spot", () => {
+    expect(screen).toContain("const shownHandle = handle ?? pageHandle;");
+    expect(screen).toContain("const videoLabel = shownHandle ? t.player.videoBy(name, shownHandle) : t.player.frameTitle(name);");
+    // pageHandle n'est lu QUE pour la ligne sous la vidéo : sa déclaration et shownHandle, rien d'autre.
+    expect(screen.match(/\bpageHandle\b/g)).toHaveLength(2);
+    expect(screen.match(/\bshownHandle\b/g)).toHaveLength(3);
+    const hold = screen.split("\n").find((l) => l.includes("pendingVideoLinks.hold(")) ?? "";
+    expect(hold).toContain("creatorHandle: handle });");
+    expect(hold).not.toMatch(/pageHandle|shownHandle/);
+    expect(spotFn()).toContain("creatorHandle: handle,");
+    expect(spotFn()).not.toMatch(/pageHandle|shownHandle/);
   });
 
   it("phrase de confidentialité et image du serveur pour Instagram : permis avec frameInstagram ; refusé sans", async () => {

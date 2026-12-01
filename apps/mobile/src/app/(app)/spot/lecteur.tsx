@@ -229,6 +229,9 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const [frameInstagramEnabled, setFrameInstagramEnabled] = useState(false);
   const [lookup, setLookup] = useState<VideoLookupResponse | null>(null);
   const [handle, setHandle] = useState<string | null>(null);
+  // Lot 4c : le nom du compte lu dans la page d'Instagram, pour la ligne sous la vidéo SEULEMENT
+  // (jamais dans pendingVideoLinks, jamais dans le contexte du spot ; `handle` reste celui du serveur ou du lien).
+  const [pageHandle, setPageHandle] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
   // Pièce entourée sur l'écran des moments : le défilement s'arrête pendant le tracé.
   const [dragging, setDragging] = useState(false);
@@ -683,9 +686,9 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (hostMessage.kind === "igFound") return igFound(hostMessage.duration, hostMessage.width, hostMessage.height);
     if (hostMessage.kind === "igAdopted") return igAdopted(hostMessage.currentTime);
     if (hostMessage.kind === "igTap") return igTap();
-    // Le nom du compte lu dans la page : seulement s'il est encore inconnu (celui du serveur d'abord) ; il reste
-    // sur le téléphone (ni envoyé au serveur, ni appris dans pendingVideoLinks).
-    if (hostMessage.kind === "author") return setHandle((current) => current ?? hostMessage.handle);
+    // Le nom du compte lu dans la page : gardé à part (celui du serveur d'abord, voir videoLabel) ; il reste
+    // à l'écran (ni envoyé au serveur, ni gardé dans pendingVideoLinks, ni dans le contexte du spot).
+    if (hostMessage.kind === "author") return setPageHandle((current) => current ?? hostMessage.handle);
     if (hostMessage.kind === "igError") return igError(hostMessage.code);
     // Instagram : l'état, le temps et le son ne comptent qu'une fois la vidéo adoptée (jamais sur la carte figée).
     if (platform === "instagram" && igModeRef.current !== "adopted" && (hostMessage.kind === "state" || hostMessage.kind === "time" || hostMessage.kind === "muted")) return;
@@ -1179,7 +1182,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const close = () => closeSpotter(router);
   const products = lookup?.products ?? [];
   const memory = <VideoProducts products={products} videoUrl={link?.canonicalUrl ?? url} showEmpty={Boolean(lookup?.memoryAvailable && link)} />;
-  const videoLabel = handle ? t.player.videoBy(name, handle) : t.player.frameTitle(name);
+  const shownHandle = handle ?? pageHandle;
+  const videoLabel = shownHandle ? t.player.videoBy(name, shownHandle) : t.player.frameTitle(name);
 
   const errorLine = message ? <ErrorMessage style={styles.message}>{message}</ErrorMessage> : null;
   // Lot « vidéo auto » : depuis le lecteur ou la capture, retour à l'analyse du lien (seulement si elle est allumée).
