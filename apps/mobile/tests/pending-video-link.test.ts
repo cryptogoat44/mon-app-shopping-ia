@@ -198,7 +198,7 @@ describe("recherche associée au lien en attente, puis spot noté", () => {
     expect(spotWorthRecording(search({ matches: [] }))).toBe(false);
   });
 
-  it("instantané du lecteur : spot avec la source du lecteur et le moment ; image effacée dès que la recherche est partie", async () => {
+  it("instantané du lecteur : spot avec la source du lecteur et le moment ; image gardée pour « Entourer une autre pièce », effacée à « Fermer »", async () => {
     startDraft({
       searchId: null,
       localImageUri: "file:///cache/lecteur-instantane-1.jpg",
@@ -208,13 +208,17 @@ describe("recherche associée au lien en attente, puis spot noté", () => {
     });
     await launch(search({ id: "s-7" }));
     expect(recordVideoSpot).toHaveBeenCalledWith({ url: URL_TIKTOK, searchId: "s-7", source: "tiktok_player", momentSeconds: 12 });
+    expect(discardLocalFile).not.toHaveBeenCalled();
+    expect(getDraft()?.localImageUri).toBe("file:///cache/lecteur-instantane-1.jpg");
+    clearDraft();
     expect(discardLocalFile).toHaveBeenCalledWith("file:///cache/lecteur-instantane-1.jpg");
-    expect(getDraft()?.localImageUri).toBeNull();
   });
 
-  it("instantané effacé même quand la recherche ne trouve rien", async () => {
+  it("instantané effacé aussi quand la recherche ne trouve rien, dès que l'écran « Entourez la pièce » est quitté", async () => {
     startDraft({ searchId: null, localImageUri: "file:///cache/lecteur-instantane-3.jpg", imageSize: null, discardImageAfterSearch: true });
     await launch(search({ id: "s-8", matches: [] }));
+    expect(discardLocalFile).not.toHaveBeenCalled();
+    leaveLaunchScreen();
     expect(discardLocalFile).toHaveBeenCalledWith("file:///cache/lecteur-instantane-3.jpg");
   });
 

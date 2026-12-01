@@ -27,10 +27,11 @@ export const SPOT_WORDS_FIELD = false;
 // effacée à « Fermer », à tout nouveau brouillon, quand « Entourez la pièce »
 // est quitté, et au lancement suivant de l'app. false : le comportement du
 // build 4, à l'identique (effacée dès que la recherche est partie).
-// ÉTEINT par défaut : la politique de confidentialité dit encore « effacée
-// dès que la recherche est partie » (legal/confidentialite.ts et .en.ts) ;
-// le lot « textes juridiques » l'allume en réécrivant ces phrases.
-export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = false;
+// ALLUMÉ par le lot « textes juridiques » du build 5 (accord du fondateur du
+// 29 novembre 2026) : la politique de confidentialité (legal/confidentialite.ts
+// et .en.ts, « Vidéos… » et « Sur votre téléphone… ») dit ce fait. Remettre à
+// false exige de revenir aux phrases « effacée dès que la recherche est partie ».
+export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = true;
 // Retours du build 4, lot 7A (29 novembre 2026, « préciser la pièce par
 // écrit quand plusieurs pièces sont entourées ») : sur « Entourez la pièce »,
 // quand la zone tracée est large (règle « zone large », silhouette comprise),
