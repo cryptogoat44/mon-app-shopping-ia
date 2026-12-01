@@ -25,6 +25,7 @@ import {
   galleryShown,
   pageDrawn,
   pageId,
+  photoKey,
   photoVerdict,
   photosToCheck,
   readPhotosResponse,
@@ -71,6 +72,29 @@ describe("les pages : l'image déjà affichée d'abord, sans doublon", () => {
     expect(galleryPages(SHOWN, many, verdicts())).toHaveLength(PRODUCT_MATCH_PHOTOS_MAX);
     // Sans grande image : la vignette seule est l'image affichée.
     expect(ids(galleryPages({ hdUri: null, fallbackUri: shop("vignette") }, [shop("vignette"), shop("b")], verdicts()))).toEqual(["shown", shop("b")]);
+  });
+});
+
+describe("la même photo en une autre taille est un doublon (assemblage 5, relecture galerie-app tour 1)", () => {
+  const veste = "https://shop.test/cdn/shop/files/veste.jpg?v=1700";
+  it("refusé : même chemin, autre largeur (Shopify) → une seule page, aucune galerie", () => {
+    const shown = { hdUri: `${veste}&width=1200`, fallbackUri: "https://encrypted-tbn0.gstatic.com/x" };
+    const received = [`${veste}&width=1920`];
+    const seen = verdicts([[received[0]!, "ok"]]);
+    const pages = galleryPages(shown, received, seen);
+    expect(ids(pages)).toEqual(["shown"]);
+    expect(galleryShown(pages, seen)).toBe(false);
+    // Dans la réponse de la route aussi : og:image et l'image du JSON-LD en 1920, une seule gardée (la première, telle quelle).
+    expect(readPhotosResponse({ photos: [veste, `${veste}&width=1920`, `${veste}&w=800&h=800&crop=center&q=80&format=webp#zoom`] })).toEqual([veste]);
+  });
+  it("permis : deux chemins différents → deux pages ; l'adresse d'origine reste celle chargée", () => {
+    const dos = "https://shop.test/cdn/shop/files/veste-dos.jpg?v=1700&width=1920";
+    const shown = { hdUri: `${veste}&width=1200`, fallbackUri: "https://encrypted-tbn0.gstatic.com/x" };
+    expect(ids(galleryPages(shown, [`${veste}&width=1920`, dos], verdicts()))).toEqual(["shown", dos]);
+    // Un autre paramètre que la taille (une autre variante) n'est pas un doublon.
+    expect(photoKey(`${veste}&variant=2`)).not.toBe(photoKey(veste));
+    expect(photoKey(`${veste}&WIDTH=10#a`)).toBe(veste);
+    expect(photoKey("https://shop.test/a.jpg?width=10")).toBe("https://shop.test/a.jpg");
   });
 });
 

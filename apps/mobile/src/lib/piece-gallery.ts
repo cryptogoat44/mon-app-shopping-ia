@@ -47,14 +47,36 @@ export function galleryRequestKey(matchId: string | null | undefined, imageHdUrl
   return `${matchId}\n${imageHdUrl ?? ""}`;
 }
 
-/** Adresse sans son fragment (#…), comme le serveur compare. */
-function withoutFragment(url: string): string {
-  const cut = url.indexOf("#");
-  return cut === -1 ? url : url.slice(0, cut);
+/** Paramètres de taille d'une adresse d'image (Shopify, CDN d'images) : la même photo en une autre taille. */
+const SIZE_PARAMS = new Set(["width", "height", "w", "h", "crop", "quality", "q", "format"]);
+
+/** Clé de comparaison d'une photo (assemblage 5, relecture galerie-app tour 1) : origine + chemin + requête sans les
+ * paramètres de taille, fragment retiré — la même photo en plusieurs tailles (…/veste.jpg?v=1700 et
+ * …/veste.jpg?v=1700&width=1920) est un doublon. Sert seulement à comparer : l'adresse d'origine reste celle chargée. */
+export function photoKey(url: string): string {
+  const fragment = url.indexOf("#");
+  const whole = fragment === -1 ? url : url.slice(0, fragment);
+  const mark = whole.indexOf("?");
+  if (mark === -1) return whole;
+  const kept = whole
+    .slice(mark + 1)
+    .split("&")
+    .filter((part) => {
+      if (part === "") return false;
+      const name = part.split("=")[0]!;
+      let decoded = name;
+      try {
+        decoded = decodeURIComponent(name);
+      } catch {
+        // Nom mal encodé : comparé tel quel.
+      }
+      return !SIZE_PARAMS.has(decoded.toLowerCase());
+    });
+  return kept.length === 0 ? whole.slice(0, mark) : `${whole.slice(0, mark)}?${kept.join("&")}`;
 }
 
 /** La réponse de la route, revérifiée (jamais de confiance aveugle dans le réseau) : des adresses https, sans
- * doublon, PRODUCT_MATCH_PHOTOS_MAX au plus. Toute autre forme : aucune photo. */
+ * doublon (même photo en une autre taille comprise : photoKey), PRODUCT_MATCH_PHOTOS_MAX au plus. Toute autre forme : aucune photo. */
 export function readPhotosResponse(body: unknown): string[] {
   if (!body || typeof body !== "object") return [];
   const photos = (body as { photos?: unknown }).photos;
@@ -63,7 +85,7 @@ export function readPhotosResponse(body: unknown): string[] {
   const seen = new Set<string>();
   for (const value of photos) {
     if (typeof value !== "string" || value.length > URL_MAX || !value.startsWith("https://")) continue;
-    const key = withoutFragment(value);
+    const key = photoKey(value);
     if (seen.has(key)) continue;
     seen.add(key);
     kept.push(value);
@@ -72,15 +94,16 @@ export function readPhotosResponse(body: unknown): string[] {
   return kept;
 }
 
-/** Les pages : l'image déjà affichée d'abord, puis les photos reçues sans elle (ni sa vignette), sans doublon, sans
+/** Les pages : l'image déjà affichée d'abord, puis les photos reçues sans elle (ni sa vignette, ni la même en une
+ * autre taille : photoKey), sans doublon, sans
  * les photos retirées ; PRODUCT_MATCH_PHOTOS_MAX pages au plus. */
 export function galleryPages(shown: { hdUri?: string | null; fallbackUri: string }, received: readonly string[], verdicts: PhotoVerdicts): GalleryPage[] {
   const pages: GalleryPage[] = [{ kind: "shown" }];
-  const seen = new Set<string>([withoutFragment(shown.fallbackUri)]);
-  if (shown.hdUri) seen.add(withoutFragment(shown.hdUri));
+  const seen = new Set<string>([photoKey(shown.fallbackUri)]);
+  if (shown.hdUri) seen.add(photoKey(shown.hdUri));
   for (const url of received) {
     if (pages.length >= PRODUCT_MATCH_PHOTOS_MAX) break;
-    const key = withoutFragment(url);
+    const key = photoKey(url);
     if (seen.has(key) || verdicts.get(url) === "refused") continue;
     seen.add(key);
     pages.push({ kind: "photo", url });
