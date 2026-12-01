@@ -134,8 +134,8 @@ describe("politique de confidentialité exacte pour la voie C", () => {
 
   it("SerpApi : textes de recherche, pays et langue, cache ; aucun identifiant du compte (variante B)", () => {
     for (const [text, expected] of [
-      [frText, ["la courte recherche écrite par l'IA (voir Anthropic ci-dessous)", "vos mots ; il les transmet à Google Shopping", "la région de votre appareil (à défaut, les États-Unis)", "a déjà été analysée dans les 24 heures", "Aucun identifiant de votre compte ne leur est transmis."]],
-      [enText, ["the short search written by the AI (see Anthropic below)", "your words; it passes them to Google Shopping", "your device's region (or, failing that, the United States)", "already been analyzed within the last 24 hours", "No identifier of your account is passed to them."]],
+      [frText, ["la courte recherche écrite par l'IA (voir Anthropic ci-dessous)", "la précision écrite sous une photo, à la place de la courte recherche de l'IA ; il les transmet à Google Shopping", "la région de votre appareil (à défaut, les États-Unis)", "a déjà été analysée dans les 24 heures", "Aucun identifiant de votre compte ne leur est transmis."]],
+      [enText, ["the short search written by the AI (see Anthropic below)", "the words naming the piece under a photo, instead of the AI's short search; it passes them to Google Shopping", "your device's region (or, failing that, the United States)", "already been analyzed within the last 24 hours", "No identifier of your account is passed to them."]],
     ] as const) {
       for (const sentence of expected) expect(text).toContain(sentence);
     }
@@ -498,20 +498,20 @@ describe("politique de confidentialité : description d'un lien vidéo envoyée 
       [
         "Nos prestataires et les services tiers",
         "Our providers and third-party services",
-        "(pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, avec la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA), vos mots ; il les transmet à Google Shopping",
-        "(for a search started from a video link where no result shows a price, automatically, with the description you wrote or the name of the piece you chose among the AI's suggestions), your words; it passes them to Google Shopping",
+        "(pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, avec la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA), vos mots, ou, quand la note sous le champ l'annonce et qu'aucune proposition ne nomme la pièce, la précision écrite sous une photo, à la place de la courte recherche de l'IA ; il les transmet à Google Shopping",
+        "(for a search started from a video link where no result shows a price, automatically, with the description you wrote or the name of the piece you chose among the AI's suggestions), your words, or, when the note under the field says so and no suggestion names the piece, the words naming the piece under a photo, instead of the AI's short search; it passes them to Google Shopping",
       ],
       [
         "Transferts hors de l'Union européenne",
         "Transfers outside the European Union",
-        "vos mots (ou, pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA), avec le pays et la langue de la recherche : envoyés à SerpApi puis à Google (Google Shopping)",
-        "your words (or, for a search started from a video link where no result shows a price, automatically, the description you wrote or the name of the piece you chose among the AI's suggestions), with the country and language of the search: sent to SerpApi and then to Google (Google Shopping)",
+        "vos mots (ou, pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA ; ou, quand la note sous le champ l'annonce et qu'aucune proposition ne nomme la pièce, la précision écrite sous une photo), avec le pays et la langue de la recherche : envoyés à SerpApi puis à Google (Google Shopping)",
+        "your words (or, for a search started from a video link where no result shows a price, automatically, the description you wrote or the name of the piece you chose among the AI's suggestions; or, when the note under the field says so and no suggestion names the piece, the words naming the piece under a photo), with the country and language of the search: sent to SerpApi and then to Google (Google Shopping)",
       ],
       [
         "Combien de temps",
         "How long",
-        "Les mots de « Que cherchez-vous ? », y compris la description d'un lien vidéo ou le nom de la pièce choisie parmi les propositions de l'IA, envoyés automatiquement quand aucun résultat n'affiche de prix : jamais enregistrés par ${BRAND}",
-        "The words of “What are you looking for?”, including the description of a video link or the name of the piece chosen among the AI's suggestions, sent automatically when no result shows a price: never saved by ${BRAND}",
+        "Les mots de « Que cherchez-vous ? », y compris la description d'un lien vidéo ou le nom de la pièce choisie parmi les propositions de l'IA, envoyés automatiquement quand aucun résultat n'affiche de prix, et la précision écrite sous une photo : jamais enregistrés par ${BRAND}",
+        "The words of “What are you looking for?”, including the description of a video link or the name of the piece chosen among the AI's suggestions, sent automatically when no result shows a price, and the words naming the piece under a photo: never saved by ${BRAND}",
       ],
     ];
     for (const [titleFr, titleEn, sentenceFr, sentenceEn] of expected) {
@@ -530,11 +530,36 @@ describe("politique de confidentialité : description d'un lien vidéo envoyée 
     expect(fr).toContain("Là non plus, Spotto ne l'enregistre pas.");
     expect(en).toContain("There too, Spotto does not save it.");
     expect(section(privacyPolicy, "Les données que nous utilisons")).toContain(
-      "Sous une photo, les mots que vous tapez servent seulement à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas."
+      "Sous une photo, les mots que vous tapez pour préciser la pièce servent à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas."
     );
     expect(section(privacyPolicyEn, "The data we use")).toContain(
-      "Under a photo, the words you type are only used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them."
+      "Under a photo, the words you type to name the piece are used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them."
     );
+  });
+
+  it("précision écrite sous une photo (lot 7A, WORDS_SHOP_SEARCH_ENABLED) : vers les boutiques seulement annoncée et sans proposition qui nomme la pièce, vraie interrupteur éteint comme allumé", () => {
+    const fr = section(privacyPolicy, "Les données que nous utilisons");
+    const en = section(privacyPolicyEn, "The data we use");
+    // Refusé : « seulement à trier » (faux interrupteur allumé), et un envoi sans condition.
+    expect(fr).not.toContain("Sous une photo, les mots que vous tapez servent seulement à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas.");
+    expect(en).not.toContain("Under a photo, the words you type are only used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them.");
+    expect(fr).not.toContain("notre serveur les envoie à SerpApi");
+    expect(en).not.toContain("our server sends them to SerpApi");
+    // Permis : les deux états, conditions exactes.
+    expect(fr).toContain("Si la note sous le champ annonce qu'ils peuvent être envoyés aux boutiques, et qu'aucune proposition de la recherche visuelle ne nomme la pièce, notre serveur peut aussi les envoyer, une seule fois, à SerpApi puis à Google Shopping, à la place de la courte recherche écrite par l'IA");
+    expect(fr).toContain("Sinon, ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots.");
+    expect(en).toContain("If the note under the field says they may be sent to shops, and no suggestion from the visual search names the piece, our server may also send them, once, to SerpApi and then to Google Shopping, instead of the short search written by the AI");
+    expect(en).toContain("Otherwise, they only go to a search engine if you start a search with your words yourself.");
+    for (const [doc, title, words] of [
+      [privacyPolicy, "Nos prestataires et les services tiers", "la précision écrite sous une photo, à la place de la courte recherche de l'IA"],
+      [privacyPolicy, "Transferts hors de l'Union européenne", "la précision écrite sous une photo)"],
+      [privacyPolicy, "Combien de temps", "et la précision écrite sous une photo : jamais enregistrés"],
+      [privacyPolicyEn, "Our providers and third-party services", "the words naming the piece under a photo, instead of the AI's short search"],
+      [privacyPolicyEn, "Transfers outside the European Union", "the words naming the piece under a photo)"],
+      [privacyPolicyEn, "How long", "and the words naming the piece under a photo: never saved"],
+    ] as const) {
+      expect(section(doc, title)).toContain(words);
+    }
   });
 });
 
