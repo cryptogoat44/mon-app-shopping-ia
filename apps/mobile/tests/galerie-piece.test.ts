@@ -295,7 +295,7 @@ describe("l'écran (lecture du code)", () => {
     expect(gallery).toMatch(/const handleZoom = [\s\S]*align\(current, false\);/);
   });
 
-  it("la hauteur de la carte est la même avec et sans galerie : un cadre carré, des points posés sur l'image", () => {
+  it("la hauteur de la carte est la même avec et sans galerie : un cadre carré, des points hors du flux", () => {
     expect(gallery).toContain('frame: { width: "100%", aspectRatio: 1, overflow: "hidden" }');
     expect(gallery).toMatch(/dots: \{ position: "absolute"/);
     expect(gallery).toMatch(/arrow: \{\s*position: "absolute"/);
@@ -308,9 +308,38 @@ describe("l'écran (lecture du code)", () => {
     expect(gallery).not.toContain("counterText");
   });
 
+  it("points SOUS l'image, sans voile (relecture galerie-app tour 1, fiche décisions 2 et 5)", () => {
+    // Permis : dans les 8 points libres entre la tuile et « Meilleure proposition », hors du flux.
+    expect(gallery).toContain('dots: { position: "absolute", left: 0, right: 0, top: "100%", height: space.sm,');
+    expect(screen).toContain("rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm }");
+    expect(gallery).toContain("dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier }");
+    expect(gallery).toContain("dotActive: { backgroundColor: color.encre }");
+    // Refusé : posés sur l'image (le bas de la tuile, les chaussures d'une photo en pied), sur un voile.
+    const dots = gallery.slice(gallery.indexOf("  dots: {"), gallery.indexOf("  arrow: {"));
+    expect(dots).not.toMatch(/bottom: 0|justifyContent: "flex-end"|voileImage|surImage/);
+    expect(gallery).not.toContain("dotsPill");
+  });
+
+  it("une page retirée → recalage sans condition ; site : encore une fois le glissement de la flèche fini", () => {
+    // Permis : snap recale toujours sur current × largeur (pas de raccourci « moins d'un point »).
+    const snap = gallery.slice(gallery.indexOf("const snap = () => {"), gallery.indexOf("// Site : un glissement lancé"));
+    expect(snap).toContain("const target = currentRef.current * widthRef.current;");
+    expect(snap).toContain("listRef.current?.scrollToOffset({ offset: target, animated: false });");
+    expect(snap).not.toContain("< 1");
+    expect(gallery).toMatch(/useEffect\(\(\) => \{\s*snap\(\);\s*if \(web && sliding\.current\) settleAfterSlide\(\);[\s\S]*?\}, \[signature, width\]\);/);
+    // La flèche du site : le glissement est suivi, et recalé une fois fini (plus aucun défilement).
+    expect(gallery).toMatch(/function goTo[\s\S]*?if \(web && !reduceMotion\) \{\s*sliding\.current = true;\s*settleAfterSlide\(\);/);
+    expect(gallery).toContain("if (web && sliding.current) settleAfterSlide();");
+    // Refusé : l'ancien recalage conditionnel après un retrait.
+    expect(gallery).not.toContain("if (!dragging.current) align(current, false);");
+    // Jamais pendant un balayage du membre.
+    expect(snap).toContain("if (dragging.current) return;");
+  });
+
   it("refusé : une couleur écrite en dur ; permis : les jetons du thème", () => {
     expect(gallery).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expect(gallery).toContain("backgroundColor: color.voileImage");
+    expect(gallery).toContain("backgroundColor: color.acier");
   });
 
   it("nouvelle pièce → la liste revient au début ; même pièce → la photo en cours reste", () => {

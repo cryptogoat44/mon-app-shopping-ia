@@ -41,8 +41,9 @@ import { themedStyles } from "@/theme/themed-styles";
 //   liste ne défile plus, et elle se recale sur la photo en cours.
 // - La première page EST la tuile d'avant (PieceTile « hero », carrée), à la
 //   même place dans l'arbre dès le premier rendu : quand la réponse arrive,
-//   elle n'est ni rechargée ni recadrée ; seuls les points apparaissent, posés
-//   sur l'image (la hauteur de la carte ne change pas).
+//   elle n'est ni rechargée ni recadrée ; seuls les points apparaissent, SOUS
+//   l'image, dans les 8 points déjà libres avant « Meilleure proposition »
+//   (la hauteur de la carte ne change pas ; rien de la pièce n'est caché).
 // - Moins de deux photos, ou la suivante qui ne se charge pas : la grande
 //   image d'avant, sans point, sans message. Une photo trop petite, en
 //   bannière ou qui ne se charge pas est retirée avec son point.
@@ -55,6 +56,9 @@ import { themedStyles } from "@/theme/themed-styles";
 //   toucher ouvre la photo en cours en plein écran. Site : flèches « Photo
 //   précédente » et « Photo suivante » (clavier compris), le clic ouvre la
 //   photo en cours en grand.
+
+/** Site : temps sans défilement après lequel le glissement d'une flèche est fini (le navigateur ne le dit pas). */
+const WEB_SLIDE_SETTLE_MS = 120;
 
 // Réponses gardées en mémoire de l'app (jamais sur l'appareil) : une seule demande par pièce, même rechoisie.
 const askPhotos = createPhotoAsker(fetchProductMatchPhotos);
@@ -134,11 +138,43 @@ export function PieceGallery({
     offset.current = 0;
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [pieceKey]);
-  // Une photo retirée, la largeur mesurée : la liste se recale sur la photo en cours (jamais pendant un balayage ; la
-  // photo en cours qui change par le défilement lui-même ne recale rien).
+  // La photo en cours et la largeur, lues par les recalages différés (fin du glissement de la flèche, site).
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const widthRef = useRef(width);
+  widthRef.current = width;
+  /** Recale la liste exactement sur la photo en cours, sans condition (relecture galerie-app tour 1 : une photo
+   * retirée pendant le glissement de la flèche laissait le site arrêté entre deux photos). */
+  const snap = () => {
+    if (dragging.current) return;
+    const target = currentRef.current * widthRef.current;
+    offset.current = target;
+    listRef.current?.scrollToOffset({ offset: target, animated: false });
+  };
+  // Site : un glissement lancé par une flèche ; le recalage attend qu'il soit fini (plus aucun défilement depuis WEB_SLIDE_SETTLE_MS).
+  const sliding = useRef(false);
+  const slideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleAfterSlide = () => {
+    if (slideTimer.current) clearTimeout(slideTimer.current);
+    slideTimer.current = setTimeout(() => {
+      slideTimer.current = null;
+      sliding.current = false;
+      snap();
+    }, WEB_SLIDE_SETTLE_MS);
+  };
+  useEffect(
+    () => () => {
+      if (slideTimer.current) clearTimeout(slideTimer.current);
+    },
+    [],
+  );
+  // Une photo retirée, la largeur mesurée : la liste se recale sur la photo en cours, toujours (jamais pendant un
+  // balayage ; la photo en cours qui change par le défilement lui-même ne recale rien). Site : encore une fois quand le
+  // glissement de la flèche est fini (le navigateur, interrompu par le retrait d'une page, ne finit pas sur une page).
   const signature = data.map(pageId).join("\n");
   useEffect(() => {
-    if (!dragging.current) align(current, false);
+    snap();
+    if (web && sliding.current) settleAfterSlide();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, width]);
 
@@ -159,10 +195,17 @@ export function PieceGallery({
   function goTo(index: number) {
     const target = Math.min(Math.max(index, 0), count - 1);
     choose(target);
+    currentRef.current = target;
     align(target, !reduceMotion);
+    if (web && !reduceMotion) {
+      sliding.current = true;
+      settleAfterSlide();
+    }
   }
   function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
     offset.current = event.nativeEvent.contentOffset.x;
+    // Site : le glissement de la flèche continue ; son recalage attend la fin.
+    if (web && sliding.current) settleAfterSlide();
     choose(indexFromOffset(offset.current, width, count));
   }
   function onScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -253,11 +296,9 @@ export function PieceGallery({
       </EnlargeableImage>
       {shown && zoom === "idle" ? (
         <View style={styles.dots} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <View style={styles.dotsPill}>
-            {data.map((page, index) => (
-              <View key={pageId(page)} style={[styles.dot, index === current ? styles.dotActive : null]} />
-            ))}
-          </View>
+          {data.map((page, index) => (
+            <View key={pageId(page)} style={[styles.dot, index === current ? styles.dotActive : null]} />
+          ))}
         </View>
       ) : null}
       {/* Site : des boutons (la souris ne fait pas glisser une liste), atteints au clavier. */}
@@ -301,11 +342,13 @@ const styles = themedStyles(() => ({
   frame: { width: "100%", aspectRatio: 1, overflow: "hidden" },
   // Page pas encore dessinée : la forme et le fond de la tuile.
   waiting: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous" },
-  // Points posés sur l'image (aucune place prise sous elle) : un voile, pour se voir sur une photo comme sur le fond uni.
-  dots: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, justifyContent: "flex-end", alignItems: "center", paddingBottom: space.sm },
-  dotsPill: { flexDirection: "row", gap: 5, paddingHorizontal: 7, paddingVertical: 5, borderRadius: radius.full, backgroundColor: color.voileImage },
-  dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.surImage, opacity: 0.5 },
-  dotActive: { opacity: 1 },
+  // Points SOUS l'image (fiche du lot 9b, décisions 2 et 5 ; relecture galerie-app tour 1) : dans les 8 points libres
+  // entre la tuile et « Meilleure proposition » (marginTop space.sm de l'écran), sans voile, sur le fond de la page ;
+  // posés hors du flux : la hauteur de la carte et « Voir chez … » ne bougent pas. Acier (texte secondaire, 4,9:1 clair,
+  // 7,6:1 sombre) et encre pour la photo en cours.
+  dots: { position: "absolute", left: 0, right: 0, top: "100%", height: space.sm, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier },
+  dotActive: { backgroundColor: color.encre },
   arrow: {
     position: "absolute",
     top: "50%",
