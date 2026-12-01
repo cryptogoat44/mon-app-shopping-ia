@@ -564,7 +564,7 @@ const styles = themedStyles(() => ({
   consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.lg },
   consentButton: { minHeight: size.touchTarget, justifyContent: "center" },
   consentAccept: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  consentDecline: { ...lienSouligne, fontSize: font.secondary, color: color.acier },
+  consentDecline: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
   frameHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: 12 },
   // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
   wideHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, textAlign: "center" },
