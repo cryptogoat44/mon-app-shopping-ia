@@ -52,13 +52,14 @@ describe("page hôte TikTok : le lecteur officiel, depuis l'identifiant seul", (
   it("retours du build 3 : coins arrondis à 14 px en CSS ; repli sur les commandes de TikTok par le 3e paramètre", () => {
     expect(tiktokPage()).toContain("html,body{margin:0;height:100%;background:#000;overflow:hidden;border-radius:14px}");
     expect(tiktokPage()).toMatch(/#player\{[^}]*border-radius:14px\}/);
-    expect(instagramPage()).toContain("html,body{margin:0;background:#fff;border-radius:14px}");
+    expect(instagramPage()).toContain("html,body{margin:0;background:#fff;border-radius:14px;overflow:hidden}");
     // Assemblage : le CSS garde son 14px écrit en clair, mais il doit valoir le jeton radius.piece (tokens.ts).
     const cssRadii = [...`${tiktokPage()}${instagramPage()}`.matchAll(/border-radius:(\d+)px/g)].map((m) => Number(m[1]));
     expect(cssRadii.length).toBe(3);
     for (const px of cssRadii) expect(px).toBe(radius.piece);
-    // Instagram : jamais overflow:hidden (un code plus haut que la place doit pouvoir défiler).
-    expect(instagramPage()).not.toMatch(/html,body\{[^}]*overflow:hidden/);
+    // Lot 4c : la carte d'Instagram ne défile plus (la vue web non plus, lot 4b) ; refusé : une page Instagram qui défile.
+    expect(instagramPage()).toMatch(/html,body\{[^}]*overflow:hidden/);
+    expect(instagramPage()).not.toMatch(/overflow:(?:auto|scroll)/);
     expect(tiktokHostPage(ID, "t", TIKTOK_PLAYER_PARAMS_NATIVE)).toContain(`src="https://www.tiktok.com/player/v1/${ID}?autoplay=1"`);
     // Le CSS ne change ni le relais, ni ses empreintes, ni la règle de sécurité.
     expect(sha256(TIKTOK_RELAY)).toBe(TIKTOK_RELAY_SHA256);
@@ -153,8 +154,8 @@ describe("page hôte Instagram : le code officiel du serveur, vérifié, puis em
     expect(INSTAGRAM_RELAY).toContain("window.instgrm.Embeds.process()");
     expect(inlineScripts(page)).toEqual([INSTAGRAM_RELAY]);
     expect(page.match(/<script/g)).toHaveLength(1);
-    // Aucune autre adresse de script dans le relais.
-    expect([...INSTAGRAM_RELAY.matchAll(/https:\/\/[^"\s]+/g)].map((match) => match[0])).toEqual(["https://www.instagram.com/embed.js"]);
+    // Aucune autre adresse dans le relais : l'origine d'Instagram (lot 4c : seul cadre qui parle, seule cible des commandes) et embed.js.
+    expect([...INSTAGRAM_RELAY.matchAll(/https:\/\/[^"\s]+/g)].map((match) => match[0])).toEqual(["https://www.instagram.com", "https://www.instagram.com/embed.js"]);
   });
 
   it("code d'intégration refusé (null : écran de secours) sans le blockquote « instagram-media » ni l'adresse d'une publication Instagram", () => {
@@ -218,6 +219,115 @@ describe("page hôte Instagram : le code officiel du serveur, vérifié, puis em
     expect(INSTAGRAM_RELAY).toContain(HOST_MESSAGE_SOURCE);
     expect(INSTAGRAM_RELAY).toContain('type: "size"');
     expect(INSTAGRAM_RELAY).toContain('type: "embedReady"');
+  });
+});
+
+describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« x-spotto-ig »)", () => {
+  // Le relais exécuté avec une fausse page : #post et le cadre créé par embed.js, le pont vers l'app.
+  function runRelay() {
+    const toApp: string[] = [];
+    const toFrame: unknown[][] = [];
+    const contentWindow = { postMessage: (...args: unknown[]) => toFrame.push(args) };
+    const frame = { contentWindow, attributes: {} as Record<string, string>, getAttribute: (name: string) => frame.attributes[name] ?? null, setAttribute: (name: string, value: string) => (frame.attributes[name] = value), addEventListener: () => {} };
+    let listener: ((event: { source: unknown; origin: string; data: unknown }) => void) | null = null;
+    const root = { className: "" };
+    const fakeWindow = {
+      ReactNativeWebView: { postMessage: (message: string) => toApp.push(message) },
+      addEventListener: (_type: string, fn: typeof listener) => {
+        listener = fn;
+      },
+    };
+    const post = { getBoundingClientRect: () => ({ height: 600 }), getElementsByTagName: () => [frame] };
+    const fakeDocument = {
+      documentElement: root,
+      getElementById: () => post,
+      createElement: () => ({}),
+      body: { appendChild: () => {} },
+    };
+    class FakeObserver {
+      observe() {}
+    }
+    new Function("window", "document", "MutationObserver", INSTAGRAM_RELAY)(fakeWindow, fakeDocument, FakeObserver);
+    toApp.length = 0;
+    const dispatch = (event: { source: unknown; origin: string; data: unknown }) => listener?.(event);
+    const fromFrame = (type: string, value?: unknown, origin = "https://www.instagram.com", source: unknown = contentWindow) => dispatch({ source, origin, data: { "x-spotto-ig": 1, type, ...(value === undefined ? {} : { value }) } });
+    const fromApp = (command: unknown) => dispatch({ source: null, origin: "", data: JSON.stringify(command) });
+    return { toApp: () => toApp.map((message) => JSON.parse(message)), toFrame, contentWindow, root, dispatch, fromFrame, fromApp };
+  }
+
+  it("permis : message de https://www.instagram.com, venu du cadre d'embed.js, marqué, d'un type connu → relayé à l'app ; « adopted » pose la classe", () => {
+    const relay = runRelay();
+    relay.fromFrame("hello", { v: 1 });
+    relay.fromFrame("found", { duration: 14, width: 720, height: 1280 });
+    relay.fromFrame("adopted", { paused: true, currentTime: 0 });
+    relay.fromFrame("tap");
+    expect(relay.toApp()).toEqual([
+      { kind: "ig", type: "hello", value: { v: 1 }, source: HOST_MESSAGE_SOURCE },
+      { kind: "ig", type: "found", value: { duration: 14, width: 720, height: 1280 }, source: HOST_MESSAGE_SOURCE },
+      { kind: "ig", type: "adopted", value: { paused: true, currentTime: 0 }, source: HOST_MESSAGE_SOURCE },
+      { kind: "ig", type: "tap", value: null, source: HOST_MESSAGE_SOURCE },
+    ]);
+    expect(relay.root.className).toBe("adopted");
+  });
+
+  it("refusé : autre origine, autre fenêtre, sans la marque, type inconnu → ni relayé, ni classe", () => {
+    const relay = runRelay();
+    for (const origin of ["https://evil.example", "https://instagram.com", "https://www.instagram.com.evil.example", "null"]) relay.fromFrame("adopted", { paused: true, currentTime: 0 }, origin);
+    relay.fromFrame("adopted", { paused: true, currentTime: 0 }, "https://www.instagram.com", { postMessage: () => {} });
+    relay.dispatch({ source: relay.contentWindow, origin: "https://www.instagram.com", data: { type: "adopted", value: null } });
+    relay.dispatch({ source: relay.contentWindow, origin: "https://www.instagram.com", data: { "x-spotto-ig": true, type: "tap" } });
+    relay.fromFrame("eval", "x");
+    relay.fromFrame("MEASURE", { height: 900 });
+    expect(relay.toApp()).toEqual([]);
+    expect(relay.root.className).toBe("");
+  });
+
+  it("commandes — permis : après « found », liste fermée traduite, à la seule origine d'Instagram ; seek avec un nombre (jamais négatif)", () => {
+    const relay = runRelay();
+    relay.fromFrame("found", { duration: 14, width: 720, height: 1280 });
+    for (const type of ["adopt", "play", "pause", "mute", "unMute"]) relay.fromApp({ type });
+    relay.fromApp({ type: "seekTo", value: 7.4 });
+    relay.fromApp({ type: "seekTo", value: -2 });
+    expect(relay.toFrame).toEqual([
+      [{ "x-spotto-ig": 1, type: "adopt" }, "https://www.instagram.com"],
+      [{ "x-spotto-ig": 1, type: "play" }, "https://www.instagram.com"],
+      [{ "x-spotto-ig": 1, type: "pause" }, "https://www.instagram.com"],
+      [{ "x-spotto-ig": 1, type: "mute" }, "https://www.instagram.com"],
+      [{ "x-spotto-ig": 1, type: "unmute" }, "https://www.instagram.com"],
+      [{ "x-spotto-ig": 1, type: "seek", value: 7.4 }, "https://www.instagram.com"],
+      [{ "x-spotto-ig": 1, type: "seek", value: 0 }, "https://www.instagram.com"],
+    ]);
+    expect(INSTAGRAM_RELAY).not.toContain('"*"');
+  });
+
+  it("commandes — refusé : avant « found », seek avec une chaîne, type hors liste (remove, eval, __proto__, seek), pas du JSON, venue d'un cadre", () => {
+    const relay = runRelay();
+    relay.fromApp({ type: "adopt" });
+    expect(relay.toFrame).toEqual([]);
+    relay.fromFrame("found", { duration: 14, width: 720, height: 1280 });
+    relay.fromApp({ type: "seekTo", value: "3" });
+    relay.fromApp({ type: "seekTo" });
+    for (const type of ["remove", "eval", "__proto__", "toString", "seek", "unmute"]) relay.fromApp({ type });
+    relay.dispatch({ source: null, origin: "", data: "pas du JSON" });
+    relay.dispatch({ source: relay.contentWindow, origin: "https://www.instagram.com", data: JSON.stringify({ type: "play" }) });
+    expect(relay.toFrame).toEqual([]);
+  });
+});
+
+describe("page Instagram, lot 4c : la vidéo adoptée remplit la page", () => {
+  it("permis : classe « adopted » → page noire, cadre fixe à 100 % × 100 %, en « !important » (devant les tailles d'embed.js) ; refusé : sans la classe, la carte reste", () => {
+    const page = instagramPage();
+    expect(page).toContain("html.adopted,html.adopted body{background:#000;height:100%}");
+    expect(page).toMatch(/html\.adopted #post iframe\{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;/);
+    // Sans la classe : aucune règle sur le cadre (la carte d'embed.js telle quelle).
+    expect(page.replace(/html\.adopted[^{]*\{[^}]*\}/g, "")).not.toMatch(/iframe\{/);
+  });
+
+  it("le script du cadre n'est jamais écrit dans la page (la vue web l'injecte) ; la règle de sécurité ne change pas de forme", () => {
+    const page = instagramPage();
+    expect(page).not.toContain("x-spotto-ig\";");
+    expect(page).not.toContain("__spottoIg");
+    expect(page.match(/<script/g)).toHaveLength(1);
   });
 });
 

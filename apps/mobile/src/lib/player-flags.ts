@@ -22,3 +22,9 @@ export const VIDEO_TAP_TOGGLES = true;
  * `true` relance la vidéo un court instant puis la remet en pause au bon
  * endroit, après chaque glissé ou série de pas. L'essai iPhone n° 2 décide. */
 export const PAUSED_SEEK_NUDGE = false;
+
+/** Instagram comme TikTok (lot 4c) : un script de l'app, donné à la seule
+ * vue web du lecteur, montre la vidéo seule et la fait piloter par nos
+ * commandes (rien de tout cela n'a pu être essayé sur un vrai iPhone).
+ * `false` rend directement la carte d'Instagram figée du lot 4b, sans script. */
+export const INSTAGRAM_OUR_CONTROLS = true;

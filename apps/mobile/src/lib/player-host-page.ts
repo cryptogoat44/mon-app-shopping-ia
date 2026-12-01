@@ -2,10 +2,13 @@
 // l'app, chargées dans la vue web par source={{ html, baseUrl }}
 // (react-native-webview 13.16.1). Elles ne contiennent AUCUN texte visible :
 // tout texte d'interface reste dans l'app (tests/no-hardcoded-text.test.ts).
-// Elles ne touchent jamais au lecteur officiel : elles ne posent rien dessus,
-// ne masquent ni ne modifient rien ; elles relaient ses messages, et rien
-// d'autre. (Par-dessus la vue web, l'écran de l'app peut poser trois vues,
-// chacune sous sa condition : lot 4b, décision 12, spot/lecteur.tsx.)
+// TikTok : la page ne touche jamais au lecteur officiel ; elle relaie ses
+// messages et nos commandes (protocole documenté), et rien d'autre.
+// Instagram (lot 4c) : la page relaie le protocole fermé du script que l'app
+// injecte dans le cadre d'Instagram (instagramFrameScript) ; une fois la vidéo
+// adoptée, elle étire ce cadre sur toute la page. (Par-dessus la vue web,
+// l'écran de l'app peut poser trois vues, chacune sous sa condition : lot 4b,
+// décision 12, spot/lecteur.tsx.)
 // - TikTok : le cadre https://www.tiktok.com/player/v1/{id}, construit à
 //   partir du seul identifiant de la vidéo (aucun appel à TikTok par l'app).
 // - Instagram : le code d'intégration officiel rendu par le serveur
@@ -59,15 +62,39 @@ export const TIKTOK_RELAY = `(function () {
   });
 })();`;
 
+// Instagram (lot 4c, « Instagram comme TikTok ») : Instagram n'offre AUCUNE
+// commande de lecteur documentée. Un script de l'app (instagramFrameScript,
+// ci-dessous), donné à la seule vue web du lecteur, est injecté par la vue web
+// dans le cadre d'Instagram : il montre la vidéo seule et la pilote, par un
+// protocole fermé avec cette page hôte (marque « x-spotto-ig »), qui relaie à
+// l'app. Rien de la page d'Instagram n'a pu être vérifié (réseau fermé) : à
+// chaque étape, l'app a une minuterie et revient à la carte d'Instagram figée
+// (lot 4b) ; INSTAGRAM_OUR_CONTROLS (lib/player-flags.ts) la rend directement.
+/** Seule origine admise du cadre d'Instagram, dans les deux sens. */
+export const INSTAGRAM_ORIGIN = "https://www.instagram.com";
+/** Messages du script vers la page hôte (liste fermée). */
+export const INSTAGRAM_FRAME_MESSAGES = ["hello", "found", "adopted", "state", "time", "muted", "tap", "author", "error"] as const;
+
 // Relais Instagram : embed.js remplace le blockquote par un cadre ; quand ce
 // cadre a fini de charger, la page le dit à l'app (« embedReady ») ; elle
 // donne aussi la hauteur du contenu (« size ») pour que l'app dimensionne la
-// vue web. Aucune commande : Instagram n'en offre pas. Ce script ajoute
-// lui-même le embed.js officiel (adresse fixe), puis appelle
-// instgrm.Embeds.process().
+// carte (repli). Lot 4c : un message de CE cadre, venu de l'origine
+// d'Instagram, marqué « x-spotto-ig » et d'un type de la liste → relayé à
+// l'app ({ kind: "ig", type, value }) ; « adopted » → classe « adopted » (la
+// page passe au noir, le cadre est étiré sur toute la page, règles CSS de
+// instagramHostPage). Commande de l'app (MessageEvent sans source, comme
+// TikTok), seulement après « found » : liste fermée (adopt, play, pause, seekTo
+// → seek, nombre fini seulement, mute, unMute → unmute), transmise au cadre, à
+// la seule origine d'Instagram. Ce script ajoute lui-même le embed.js officiel
+// (adresse fixe), puis appelle instgrm.Embeds.process().
 export const INSTAGRAM_RELAY = `(function () {
   var post = document.getElementById("post");
   var lastHeight = 0;
+  var IG = "${INSTAGRAM_ORIGIN}";
+  var TYPES = ${JSON.stringify(INSTAGRAM_FRAME_MESSAGES)};
+  var COMMANDS = { adopt: "adopt", play: "play", pause: "pause", seekTo: "seek", mute: "mute", unMute: "unmute" };
+  var frame = null;
+  var found = false;
   function toApp(message) {
     message.source = "${HOST_MESSAGE_SOURCE}";
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
@@ -79,16 +106,40 @@ export const INSTAGRAM_RELAY = `(function () {
       toApp({ kind: "embed", type: "size", value: height });
     }
   }
-  function watch(frame) {
-    if (frame.getAttribute("data-spotto") === "1") return;
-    frame.setAttribute("data-spotto", "1");
-    frame.addEventListener("load", function () { toApp({ kind: "embed", type: "embedReady", value: null }); size(); });
+  function watch(candidate) {
+    if (candidate.getAttribute("data-spotto") === "1") return;
+    candidate.setAttribute("data-spotto", "1");
+    frame = candidate;
+    candidate.addEventListener("load", function () { toApp({ kind: "embed", type: "embedReady", value: null }); size(); });
   }
   function scan() {
     var frames = post.getElementsByTagName("iframe");
     for (var i = 0; i < frames.length; i += 1) watch(frames[i]);
     size();
   }
+  window.addEventListener("message", function (event) {
+    try {
+      if (frame && event.source === frame.contentWindow) {
+        if (event.origin !== IG) return;
+        var data = event.data;
+        if (!data || typeof data !== "object" || data["x-spotto-ig"] !== 1 || TYPES.indexOf(data.type) < 0) return;
+        if (data.type === "found") found = true;
+        if (data.type === "adopted") document.documentElement.className = "adopted";
+        toApp({ kind: "ig", type: data.type, value: data.value === undefined ? null : data.value });
+        return;
+      }
+      if (event.source !== null || typeof event.data !== "string") return;
+      var command = JSON.parse(event.data);
+      if (!command || typeof command.type !== "string" || !Object.prototype.hasOwnProperty.call(COMMANDS, command.type)) return;
+      if (!found || !frame || !frame.contentWindow) return;
+      var out = { "x-spotto-ig": 1, type: COMMANDS[command.type] };
+      if (out.type === "seek") {
+        if (typeof command.value !== "number" || !isFinite(command.value)) return;
+        out.value = Math.max(0, command.value);
+      }
+      frame.contentWindow.postMessage(out, IG);
+    } catch (error) {}
+  });
   new MutationObserver(scan).observe(post, { childList: true, subtree: true, attributes: true });
   if (window.ResizeObserver) new ResizeObserver(size).observe(post);
   scan();
@@ -99,11 +150,270 @@ export const INSTAGRAM_RELAY = `(function () {
   document.body.appendChild(script);
 })();`;
 
-// Empreintes SHA-256 des deux scripts ci-dessus. À recalculer à chaque
+// Le script injecté dans le cadre d'Instagram (lot 4c). Il tourne dans TOUS
+// les cadres de la vue web d'Instagram (react-native-webview,
+// injectedJavaScriptForMainFrameOnly à faux), notre page hôte comprise : il
+// ne fait RIEN et n'envoie RIEN hors d'une page d'intégration
+// https://www.instagram.com/…/embed…, placée dans un cadre dont le parent a
+// l'origine de notre page hôte (location.ancestorOrigins ; sans elle : rien),
+// et une seule fois. Il ne lit que la vidéo (temps, durée, état, son, taille)
+// et le nom du compte affiché dans l'en-tête ; il n'écrit qu'à notre page hôte
+// (postMessage, origine exacte). Il ne lance jamais la lecture de lui-même :
+// seulement sur la commande « play », ou sur un toucher du membre quand la
+// lecture a été refusée (sans ce toucher, « Touchez la vidéo pour la lancer »
+// serait une impasse : le bouclier recouvre les commandes d'Instagram). Il ne
+// simule aucun toucher. Tout est sous try/catch ; aucun élément n'est supposé
+// exister. « adopt » : styles posés un par un (setProperty, « important »,
+// jamais de balise <style>) ; toute la page cachée (visibility), sauf la vidéo
+// en plein cadre (object-fit: contain : l'image entière, sans coupe) et un
+// bouclier transparent qui prend les touchers (→ « tap ») ; la vidéo en pause,
+// là où elle est ; si la vidéo ne couvre pas le cadre, pas d'« adopted » (l'app
+// revient à la carte). Écrit en String.raw : les barres obliques inversées des
+// expressions régulières restent telles quelles.
+const INSTAGRAM_FRAME_SCRIPT = String.raw`(function () {
+  try {
+    var HOST = __SPOTTO_HOST_ORIGIN__;
+    var IG = "https://www.instagram.com";
+    var MARK = "x-spotto-ig";
+    var PATH = /^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]{5,64}\/embed(?:\/captioned)?\/?$/;
+    if (window.top === window || window.__spottoIg) return;
+    if (location.origin !== IG || !PATH.test(location.pathname)) return;
+    var ancestors = location.ancestorOrigins;
+    if (!ancestors || ancestors.length < 1 || ancestors[0] !== HOST) return;
+    window.__spottoIg = true;
+    var host = window.parent;
+    var video = null;
+    var found = false;
+    var adopted = false;
+    var wantPlay = false;
+    var rejected = false;
+    var lastSent = 0;
+    var tries = 0;
+    var observer = null;
+    var watcher = null;
+    var lostTimer = null;
+    var send = function (type, value) {
+      try {
+        var message = {};
+        message[MARK] = 1;
+        message.type = type;
+        message.value = value === undefined ? null : value;
+        host.postMessage(message, HOST);
+      } catch (error) {}
+    };
+    var finite = function (value) { return typeof value === "number" && isFinite(value); };
+    var css = function (element, styles) {
+      for (var name in styles) if (Object.prototype.hasOwnProperty.call(styles, name)) element.style.setProperty(name, styles[name], "important");
+    };
+    var largest = function () {
+      var list = document.getElementsByTagName("video");
+      var best = null;
+      var bestArea = -1;
+      for (var i = 0; i < list.length; i += 1) {
+        var rect = list[i].getBoundingClientRect();
+        var area = rect.width * rect.height;
+        if (area > bestArea) { best = list[i]; bestArea = area; }
+      }
+      return best;
+    };
+    var readAuthor = function () {
+      var links = document.getElementsByTagName("a");
+      for (var i = 0; i < links.length && i < 60; i += 1) {
+        try {
+          var url = new URL(links[i].href);
+          var match = /^\/([A-Za-z0-9._]{1,30})\/?$/.exec(url.pathname);
+          var text = String(links[i].textContent || "").trim();
+          if (url.origin === IG && match && text === match[1]) return text;
+        } catch (error) {}
+      }
+      return null;
+    };
+    var stopLooking = function () {
+      try { if (observer) observer.disconnect(); } catch (error) {}
+      if (watcher !== null) clearInterval(watcher);
+      observer = null;
+      watcher = null;
+    };
+    var look = function () {
+      try {
+        if (found) return;
+        var candidate = largest();
+        if (!candidate) return;
+        if (candidate.readyState < 1 && candidate.preload === "none") candidate.preload = "metadata";
+        if (!(finite(candidate.duration) && candidate.duration > 0 && candidate.videoWidth > 0 && candidate.videoHeight > 0)) {
+          candidate.addEventListener("loadedmetadata", look);
+          return;
+        }
+        found = true;
+        video = candidate;
+        stopLooking();
+        send("found", { duration: candidate.duration, width: candidate.videoWidth, height: candidate.videoHeight });
+        var author = readAuthor();
+        if (author) send("author", author);
+      } catch (error) {}
+    };
+    var sendTime = function (force) {
+      var now = Date.now();
+      if (!force && now - lastSent < 100) return;
+      if (!(finite(video.currentTime) && finite(video.duration) && video.duration > 0)) return;
+      lastSent = now;
+      send("time", { currentTime: video.currentTime, duration: video.duration });
+    };
+    var onEvent = function (event) {
+      try {
+        var type = event.type;
+        if (type === "play" || type === "playing") {
+          // Instagram qui relance la vidéo de lui-même : elle ne joue que sur notre commande.
+          if (!wantPlay) return video.pause();
+          send("state", "playing");
+        } else if (type === "pause") send("state", "paused");
+        else if (type === "waiting") send("state", "buffering");
+        else if (type === "ended") {
+          wantPlay = false;
+          send("state", "ended");
+          sendTime(true);
+        } else if (type === "volumechange") send("muted", Boolean(video.muted));
+        else if (type === "seeked" || type === "durationchange") sendTime(true);
+        else if (type === "timeupdate") sendTime(false);
+      } catch (error) {}
+    };
+    var refused = function (error, retried) {
+      if (error && error.name === "AbortError") return;
+      if (!wantPlay) return;
+      // Lecture refusée : le son coupé, puis un second essai ; refusée encore : la vidéo reste en pause.
+      if (!retried && !video.muted) {
+        video.muted = true;
+        return attempt(true);
+      }
+      wantPlay = false;
+      rejected = true;
+      send("error", "play_rejected");
+    };
+    var attempt = function (retried) {
+      var result;
+      try {
+        result = video.play();
+      } catch (error) {
+        return refused(error, retried);
+      }
+      if (result && typeof result.then === "function") result.then(null, function (error) { refused(error, retried); });
+    };
+    var onTap = function (event) {
+      try {
+        event.preventDefault();
+        event.stopPropagation();
+      } catch (error) {}
+      // Après un refus : le toucher du membre lance la vidéo (son coupé) ; sinon l'app décide (lecture/pause).
+      if (rejected) {
+        rejected = false;
+        wantPlay = true;
+        return attempt(true);
+      }
+      send("tap", null);
+    };
+    var covers = function () {
+      var rect = video.getBoundingClientRect();
+      return window.innerWidth > 0 && window.innerHeight > 0 && rect.width >= window.innerWidth * 0.9 && rect.height >= window.innerHeight * 0.9;
+    };
+    var checkLost = function () {
+      try {
+        if (video.isConnected === false || !document.documentElement.contains(video)) {
+          clearInterval(lostTimer);
+          send("error", "video_lost");
+        }
+      } catch (error) {}
+    };
+    var adopt = function () {
+      if (adopted || !video) return;
+      var root = document.documentElement;
+      var body = document.body || root;
+      css(root, { visibility: "hidden", background: "#000", overflow: "hidden", margin: "0", padding: "0" });
+      if (body !== root) css(body, { background: "#000", overflow: "hidden", margin: "0", padding: "0" });
+      css(video, { visibility: "visible", position: "fixed", top: "0", left: "0", right: "0", bottom: "0", width: "100%", height: "100%", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0", margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": "contain", background: "#000", "z-index": "2147483646" });
+      if (!covers()) {
+        for (var node = video.parentElement; node && node !== root; node = node.parentElement) css(node, { transform: "none", filter: "none", perspective: "none", contain: "none", "will-change": "auto" });
+        if (!covers()) return;
+      }
+      var shield = document.createElement("div");
+      css(shield, { visibility: "visible", position: "fixed", top: "0", left: "0", right: "0", bottom: "0", background: "transparent", cursor: "pointer", "z-index": "2147483647" });
+      shield.addEventListener("click", onTap, true);
+      body.appendChild(shield);
+      try { video.playsInline = true; } catch (error) {}
+      video.setAttribute("playsinline", "");
+      video.setAttribute("webkit-playsinline", "");
+      video.controls = false;
+      video.removeAttribute("controls");
+      video.loop = false;
+      video.removeAttribute("loop");
+      video.preload = "auto";
+      wantPlay = false;
+      video.pause();
+      var events = ["play", "playing", "pause", "waiting", "ended", "timeupdate", "seeked", "volumechange", "durationchange"];
+      for (var i = 0; i < events.length; i += 1) video.addEventListener(events[i], onEvent);
+      adopted = true;
+      send("adopted", { paused: true, currentTime: finite(video.currentTime) && video.currentTime >= 0 ? video.currentTime : 0 });
+      send("muted", Boolean(video.muted));
+      lostTimer = setInterval(checkLost, 500);
+    };
+    window.addEventListener("message", function (event) {
+      try {
+        if (event.source !== host || event.origin !== HOST) return;
+        var data = event.data;
+        if (!data || typeof data !== "object" || data[MARK] !== 1) return;
+        if (data.type === "adopt") return adopt();
+        if (!adopted) return;
+        if (data.type === "play") {
+          wantPlay = true;
+          rejected = false;
+          attempt(false);
+        } else if (data.type === "pause") {
+          wantPlay = false;
+          video.pause();
+        } else if (data.type === "seek") {
+          if (finite(data.value)) video.currentTime = Math.max(0, finite(video.duration) ? Math.min(data.value, video.duration) : data.value);
+        } else if (data.type === "mute") video.muted = true;
+        else if (data.type === "unmute") video.muted = false;
+      } catch (error) {}
+    });
+    send("hello", { v: 1 });
+    look();
+    if (window.MutationObserver) {
+      observer = new window.MutationObserver(look);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+    watcher = setInterval(function () {
+      tries += 1;
+      look();
+      if (tries >= 60) stopLooking();
+    }, 300);
+  } catch (error) {}
+})();`;
+
+/** Origine admise pour la page hôte écrite dans le script : « https://hôte » (ou http, en développement). */
+const HOST_ORIGIN_SHAPE = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/;
+
+/** Origine de la page hôte (playerBaseUrl, lib/player-link.ts) ; null si l'adresse est illisible. */
+export function hostOrigin(baseUrl: string): string | null {
+  try {
+    return new URL(baseUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Le script injecté dans le cadre d'Instagram, avec l'origine de notre page hôte (seul destinataire de ses
+ * messages et seul expéditeur admis de ses commandes). null : origine illisible → pas de script, la carte figée. */
+export function instagramFrameScript(origin: string | null): string | null {
+  if (!origin || !HOST_ORIGIN_SHAPE.test(origin)) return null;
+  return INSTAGRAM_FRAME_SCRIPT.replace("__SPOTTO_HOST_ORIGIN__", JSON.stringify(origin));
+}
+
+// Empreintes SHA-256 des deux relais ci-dessus (le script injecté dans le cadre
+// d'Instagram n'est pas dans la page : la vue web le donne elle-même). À recalculer à chaque
 // modification d'un script : tests/player-host-page.test.ts compare et donne
 // la bonne valeur.
 export const TIKTOK_RELAY_SHA256 = "lSyRWY0mEaOyRvs3p4mTbjTubE4aVijcssn11WVfetQ=";
-export const INSTAGRAM_RELAY_SHA256 = "DFlg4CL6MK6FlSQI9yt8LiOEhmTqS7Dh33hD+7u8W9s=";
+export const INSTAGRAM_RELAY_SHA256 = "b5SnAI8hgDOFK0i6F/U2ql2cdPrT0OJW00HxTkSG4y4=";
 
 // Règles communes : aucun attribut onerror/onload, aucun lien javascript:,
 // aucun plugin, aucun <base>, aucun formulaire.
@@ -185,11 +495,18 @@ export function sanitizeInstagramEmbed(html: unknown): string | null {
 }
 
 /** Instagram : le code officiel vérifié, puis embed.js et instgrm.Embeds.process(). Coins arrondis
- * (retours du build 3) par le cadre natif ; ici `border-radius` seulement, sans `overflow:hidden` qui
- * empêcherait un code d'intégration plus haut que la place de défiler dans sa vue.
- * null : code refusé (écran de secours). */
+ * (retours du build 3) par le cadre natif ; ici `border-radius`. Lot 4c : `overflow:hidden` (la carte ne
+ * défile plus, la vue web non plus) ; classe « adopted » posée par le relais quand le script a adopté la
+ * vidéo : page noire, le cadre d'Instagram étiré sur toute la page (règles « !important » : elles passent
+ * devant les tailles qu'embed.js écrit sur le cadre). null : code refusé (écran de secours). */
 export function instagramHostPage(embedHtml: unknown, title: string): string | null {
   const markup = sanitizeInstagramEmbed(embedHtml);
   if (!markup) return null;
-  return `${head(INSTAGRAM_PAGE_CSP)}<style>html,body{margin:0;background:#fff;border-radius:14px}#post{display:flex;justify-content:center}</style></head><body><div id="post" role="region" aria-label="${escapeHtmlAttribute(title)}">${markup}</div><script>${INSTAGRAM_RELAY}</script></body></html>`;
+  return `${head(INSTAGRAM_PAGE_CSP)}<style>${INSTAGRAM_PAGE_STYLE}</style></head><body><div id="post" role="region" aria-label="${escapeHtmlAttribute(title)}">${markup}</div><script>${INSTAGRAM_RELAY}</script></body></html>`;
 }
+
+/** CSS de la page Instagram (carte, puis vidéo adoptée). */
+export const INSTAGRAM_PAGE_STYLE =
+  "html,body{margin:0;background:#fff;border-radius:14px;overflow:hidden}#post{display:flex;justify-content:center}" +
+  "html.adopted,html.adopted body{background:#000;height:100%}" +
+  "html.adopted #post iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}";

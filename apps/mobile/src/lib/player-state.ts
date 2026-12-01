@@ -18,6 +18,10 @@ export const PLAYER_TIMINGS = {
   primeSeekMs: 600,
   /** « Spotter ce moment » : sans image après ce délai, « Encore un instant… » (et la sortie par l'image de l'écran). */
   momentSlowMs: 10_000,
+  /** Instagram (lot 4c) : pas de vidéo trouvée (« found ») 6 s après le chargement de son cadre → carte figée. */
+  igFoundMs: 6_000,
+  /** Instagram : pas de réponse « adopted » 1,5 s après « adopt » → carte figée (rechargée sans script). */
+  igAdoptMs: 1_500,
 } as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -40,8 +44,60 @@ export type HostMessage =
   | { kind: "embedReady" }
   /** Hauteur du code d'intégration, en points. */
   | { kind: "size"; height: number }
+  /** Instagram (lot 4c) : le script a trouvé la vidéo (durée, taille en pixels). */
+  | { kind: "igFound"; duration: number; width: number; height: number }
+  /** Instagram : la vidéo est seule à l'écran, en pause, pilotée par nos commandes. */
+  | { kind: "igAdopted"; currentTime: number }
+  /** Instagram : toucher sur la vidéo (bouclier du script) = lecture/pause. */
+  | { kind: "igTap" }
+  /** Instagram : le nom du compte lu dans l'en-tête de la page (reste sur le téléphone). */
+  | { kind: "author"; handle: string }
+  /** Instagram : lecture refusée deux fois (avec puis sans le son), ou vidéo retirée de la page. */
+  | { kind: "igError"; code: "play_rejected" | "video_lost" }
   /** Événement non prévu (onVolumeChange…) : journalisé en développement. */
   | { kind: "other"; type: string; origin: string };
+
+/** Instagram : durée admise (secondes, 0 exclu) ; au-delà, la carte figée. */
+export const IG_MAX_DURATION = 600;
+/** Instagram : largeur et hauteur de la vidéo (pixels entiers). */
+const IG_MAX_SIDE = 8_000;
+/** Nom d'un compte Instagram (même forme que handleInEmbed, serveur). */
+const IG_HANDLE = /^[A-Za-z0-9._]{1,30}$/;
+const IG_STATES: Record<string, PlayerState> = { playing: "playing", paused: "paused", buffering: "buffering", ended: "ended" };
+const isIgSide = (value: unknown): value is number => isFiniteNumber(value) && Number.isInteger(value) && value >= 1 && value <= IG_MAX_SIDE;
+const isIgDuration = (value: unknown): value is number => isFiniteNumber(value) && value > 0 && value <= IG_MAX_DURATION;
+const isIgTime = (value: unknown): value is number => isFiniteNumber(value) && value >= 0;
+
+/** Messages du script injecté dans le cadre d'Instagram, relayés par la page hôte (`kind: "ig"`) : liste
+ * fermée, nombres finis seulement ; tout autre message → null. « hello » : seulement journalisé. */
+function parseInstagramMessage(type: unknown, value: unknown): HostMessage | null {
+  switch (type) {
+    case "hello":
+      return { kind: "other", type: "ig:hello", origin: "" };
+    case "found":
+      return isRecord(value) && isIgDuration(value.duration) && isIgSide(value.width) && isIgSide(value.height)
+        ? { kind: "igFound", duration: value.duration, width: value.width, height: value.height }
+        : null;
+    case "adopted":
+      return isRecord(value) && isIgTime(value.currentTime) ? { kind: "igAdopted", currentTime: value.currentTime } : null;
+    case "state": {
+      const state = typeof value === "string" ? IG_STATES[value] : undefined;
+      return state ? { kind: "state", state } : null;
+    }
+    case "time":
+      return isRecord(value) && isIgTime(value.currentTime) && isIgDuration(value.duration) ? { kind: "time", currentTime: value.currentTime, duration: value.duration } : null;
+    case "muted":
+      return typeof value === "boolean" ? { kind: "muted", muted: value } : null;
+    case "tap":
+      return { kind: "igTap" };
+    case "author":
+      return typeof value === "string" && IG_HANDLE.test(value) ? { kind: "author", handle: value } : null;
+    case "error":
+      return value === "play_rejected" || value === "video_lost" ? { kind: "igError", code: value } : null;
+    default:
+      return null;
+  }
+}
 
 export function parseHostMessage(raw: string): HostMessage | null {
   let data: unknown;
@@ -55,6 +111,7 @@ export function parseHostMessage(raw: string): HostMessage | null {
     if (data.type === "embedReady") return { kind: "embedReady" };
     return data.type === "size" && isFiniteNumber(data.value) && data.value > 0 ? { kind: "size", height: Math.min(data.value, 5_000) } : null;
   }
+  if (data.kind === "ig") return parseInstagramMessage(data.type, data.value);
   if (data.kind !== "tiktok" || typeof data.type !== "string") return null;
   const value = data.value;
   switch (data.type) {
@@ -314,7 +371,8 @@ export function blurCheckApplies(platform: PlayerPlatform): boolean {
 
 // ---- Commandes au lecteur TikTok (relayées par la page hôte) ----
 
-export type PlayerCommand = "play" | "pause" | "mute" | "unMute";
+/** « adopt » : Instagram seulement (lot 4c), la page hôte d'Instagram la traduit pour le script ; celle de TikTok l'ignore. */
+export type PlayerCommand = "play" | "pause" | "mute" | "unMute" | "adopt";
 
 export function playerCommand(type: PlayerCommand): string {
   return JSON.stringify({ type });
@@ -376,11 +434,19 @@ export function estimatedActionsHeight(input: { analysis: boolean; firstPlay: bo
 /** Lecteur 9:16 le plus grand possible au-dessus de la zone d'actions
  * (`actionsHeight`, mesurée) ; jamais sous 240 de haut quand la largeur le
  * permet (l'écran défile alors). Arrondis vers le bas. */
-export function playerLayout(safeWidth: number, safeHeight: number, actionsHeight: number): { width: number; height: number } {
-  const maxByWidth = Math.max(0, ((safeWidth - 2 * SIDE_GUTTER) * 16) / 9);
+export function playerLayout(safeWidth: number, safeHeight: number, actionsHeight: number, aspect: number = PORTRAIT_ASPECT): { width: number; height: number } {
+  const ratio = videoAspect(aspect);
+  const maxByWidth = Math.max(0, (safeWidth - 2 * SIDE_GUTTER) / ratio);
   const wanted = Math.min(Math.max(0, safeHeight - NAV_HEIGHT - Math.max(0, actionsHeight) - 2 * GAP), maxByWidth);
   const height = Math.floor(Math.max(Math.min(PLAYER_MIN_HEIGHT, maxByWidth), wanted, 0));
-  return { width: Math.floor((height * 9) / 16), height };
+  return { width: Math.floor(height * ratio), height };
+}
+
+/** Format (largeur ÷ hauteur) du lecteur : 9:16 par défaut (TikTok) ; Instagram (lot 4c) : celui de la vidéo,
+ * borné entre 9:16 et 1:1 (une vidéo plus large garde des bandes en haut et en bas, rien n'est coupé). */
+export const PORTRAIT_ASPECT = 9 / 16;
+export function videoAspect(aspect: number): number {
+  return Number.isFinite(aspect) && aspect > 0 ? Math.min(1, Math.max(PORTRAIT_ASPECT, aspect)) : PORTRAIT_ASPECT;
 }
 
 // ---- Barre de lecture (retours du build 3 ; grande barre précise, lot 4b) ----

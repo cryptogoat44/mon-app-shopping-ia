@@ -34,6 +34,8 @@ import {
   playerLayout,
   seekCommand,
   tiktokErrorAction,
+  videoAspect,
+  IG_MAX_DURATION,
 } from "../src/lib/player-state";
 
 // Mission « liens vidéo » : messages de la page hôte (catalogue fermé),
@@ -99,6 +101,62 @@ describe("messages de la page hôte (catalogue fermé)", () => {
   });
 });
 
+describe("Instagram (lot 4c) : messages du script injecté, relayés par la page hôte (kind « ig »)", () => {
+  const ig = (type: string, value?: unknown) => JSON.stringify({ source: HOST_MESSAGE_SOURCE, kind: "ig", type, value: value === undefined ? null : value });
+
+  it("permis : found, adopted, time, state, muted, tap, author, error ; time et state rejoignent ceux de TikTok", () => {
+    expect(parseHostMessage(ig("found", { duration: 14, width: 720, height: 1280 }))).toEqual({ kind: "igFound", duration: 14, width: 720, height: 1280 });
+    expect(parseHostMessage(ig("adopted", { paused: true, currentTime: 0 }))).toEqual({ kind: "igAdopted", currentTime: 0 });
+    expect(parseHostMessage(ig("time", { currentTime: 3.2, duration: 14 }))).toEqual({ kind: "time", currentTime: 3.2, duration: 14 });
+    expect(["playing", "paused", "buffering", "ended"].map((state) => parseHostMessage(ig("state", state)))).toEqual([
+      { kind: "state", state: "playing" },
+      { kind: "state", state: "paused" },
+      { kind: "state", state: "buffering" },
+      { kind: "state", state: "ended" },
+    ]);
+    expect(parseHostMessage(ig("muted", false))).toEqual({ kind: "muted", muted: false });
+    expect(parseHostMessage(ig("tap"))).toEqual({ kind: "igTap" });
+    expect(parseHostMessage(ig("author", "exemple.compte"))).toEqual({ kind: "author", handle: "exemple.compte" });
+    expect(parseHostMessage(ig("author", "a".repeat(30)))).toEqual({ kind: "author", handle: "a".repeat(30) });
+    expect(parseHostMessage(ig("error", "play_rejected"))).toEqual({ kind: "igError", code: "play_rejected" });
+    expect(parseHostMessage(ig("error", "video_lost"))).toEqual({ kind: "igError", code: "video_lost" });
+    expect(parseHostMessage(ig("found", { duration: IG_MAX_DURATION, width: 1, height: 8000 }))).not.toBeNull();
+    // « hello » : seulement journalisé (jamais une réponse du lecteur).
+    const hello = parseHostMessage(ig("hello", { v: 1 }));
+    expect(hello?.kind).toBe("other");
+    expect(isPlayerAnswer(hello!)).toBe(false);
+  });
+
+  it("refusé : NaN, temps négatif, durée 0 ou trop longue, largeur 0 ou non entière, pseudo « a b », « <x> », 31 caractères, type ou valeur hors liste", () => {
+    for (const value of [{ currentTime: Number.NaN, duration: 14 }, { currentTime: -1, duration: 14 }, { currentTime: 1, duration: 0 }, { currentTime: "1", duration: 14 }, { currentTime: 1, duration: IG_MAX_DURATION + 1 }, null]) {
+      expect(parseHostMessage(ig("time", value)), JSON.stringify(value)).toBeNull();
+    }
+    for (const value of [{ duration: 0, width: 720, height: 1280 }, { duration: 14, width: 0, height: 1280 }, { duration: 14, width: 720.5, height: 1280 }, { duration: 14, width: 720, height: 9000 }, { duration: 14, width: 720 }, "14"]) {
+      expect(parseHostMessage(ig("found", value)), JSON.stringify(value)).toBeNull();
+    }
+    expect(parseHostMessage(ig("adopted", { paused: true, currentTime: -0.5 }))).toBeNull();
+    expect(parseHostMessage(ig("adopted", null))).toBeNull();
+    for (const handle of ["a b", "<x>", "a".repeat(31), "", "@exemple", 42]) expect(parseHostMessage(ig("author", handle)), String(handle)).toBeNull();
+    expect(parseHostMessage(ig("state", "init"))).toBeNull();
+    expect(parseHostMessage(ig("state", 1))).toBeNull();
+    expect(parseHostMessage(ig("muted", "true"))).toBeNull();
+    expect(parseHostMessage(ig("error", "autre"))).toBeNull();
+    expect(parseHostMessage(ig("eval", "x"))).toBeNull();
+    expect(parseHostMessage(ig("adopt"))).toBeNull();
+    // Sans la marque de la page hôte : rien.
+    expect(parseHostMessage(JSON.stringify({ kind: "ig", type: "tap", value: null }))).toBeNull();
+  });
+
+  it("minuteries de la poignée de main : 6 s pour trouver la vidéo, 1,5 s pour l'adopter", () => {
+    expect(PLAYER_TIMINGS.igFoundMs).toBe(6000);
+    expect(PLAYER_TIMINGS.igAdoptMs).toBe(1500);
+  });
+
+  it("« adopt » : une commande de l'app comme les autres (la page hôte d'Instagram la traduit)", () => {
+    expect(playerCommand("adopt")).toBe('{"type":"adopt"}');
+  });
+});
+
 describe("commandes et erreurs du lecteur TikTok", () => {
   it("commandes : aucune valeur, sauf seekTo (secondes, jamais négatives)", () => {
     expect(playerCommand("pause")).toBe('{"type":"pause"}');
@@ -153,6 +211,26 @@ describe("taille du lecteur (retours du build 3 : 9:16, la place qui reste aprè
       const layout = playerLayout(w, h, a);
       expect(layout.width).toBe(Math.floor((layout.height * 9) / 16));
     }
+  });
+
+  it("lot 4c, format de la vidéo — permis : 4:5 donne un cadre 4:5, 1:1 un carré ; défaut : 9:16 (TikTok inchangé)", () => {
+    const portrait = playerLayout(390, 763, 220);
+    expect(playerLayout(390, 763, 220, 9 / 16)).toEqual(portrait);
+    expect(portrait.width).toBe(Math.floor((portrait.height * 9) / 16));
+    const fourFive = playerLayout(390, 763, 220, 4 / 5);
+    expect(fourFive.width).toBe(Math.floor(fourFive.height * 0.8));
+    expect(fourFive.width).toBeLessThanOrEqual(390 - 32);
+    const square = playerLayout(390, 763, 220, 1);
+    expect(square.width).toBe(square.height);
+    expect(square.width).toBeLessThanOrEqual(390 - 32);
+  });
+
+  it("lot 4c, format — refusé : 3:1 borné à 1:1, 1:3 borné à 9:16, valeur absurde → 9:16", () => {
+    expect(videoAspect(3)).toBe(1);
+    expect(videoAspect(1 / 3)).toBe(9 / 16);
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(videoAspect(bad)).toBe(9 / 16);
+    expect(playerLayout(390, 763, 220, 3)).toEqual(playerLayout(390, 763, 220, 1));
+    expect(playerLayout(390, 763, 220, Number.NaN)).toEqual(playerLayout(390, 763, 220));
   });
 
   it("avant la première mesure : une estimation de la zone d'actions", () => {

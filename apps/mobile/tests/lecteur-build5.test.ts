@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
+import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
 import { formatPlayerTime } from "../src/lib/player-state";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
@@ -41,8 +41,10 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     expect(PLAYER_STEP_SECONDS).toBe(0.1);
     expect(VIDEO_TAP_TOGGLES).toBe(true);
     expect(PAUSED_SEEK_NUDGE).toBe(false);
+    // Lot 4c : Instagram comme TikTok (false = la carte figée du lot 4b, sans script).
+    expect(INSTAGRAM_OUR_CONTROLS).toBe(true);
     // Chacune a sa ligne d'explication en français.
-    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(5);
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(6);
   });
 });
 
