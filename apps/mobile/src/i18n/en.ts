@@ -249,7 +249,7 @@ export const en: Catalog = {
     photoWordsAiNote:
       "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it; otherwise they are only used to sort the suggestions.",
     namedPieceConsent:
-      "To isolate the piece you name, the circled image and your words are analyzed by an AI (Anthropic, United States). Spotto keeps nothing.",
+      `To isolate the piece you name, the circled image and your words are analyzed by an AI (Anthropic, United States). ${BRAND} keeps nothing.`,
     namedPieceAccept: "Accept",
     namedPieceDecline: "No thanks",
   },

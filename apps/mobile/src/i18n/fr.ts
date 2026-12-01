@@ -260,7 +260,7 @@ export const fr = {
     photoWordsAiNote:
       "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté ; sinon, ils servent seulement à trier les propositions.",
     namedPieceConsent:
-      "Pour isoler la pièce que vous nommez, l'image entourée et vos mots sont analysés par une IA (Anthropic, États-Unis). Rien n'est conservé par Spotto.",
+      `Pour isoler la pièce que vous nommez, l'image entourée et vos mots sont analysés par une IA (Anthropic, États-Unis). Rien n'est conservé par ${BRAND}.`,
     namedPieceAccept: "Accepter",
     namedPieceDecline: "Non merci",
   },

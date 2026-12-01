@@ -327,15 +327,7 @@ export default function LaunchScreen() {
   // Lot 7A : les mots ne pourront partir vers les boutiques que si la note qui le dit est sous le champ au moment du lancement
   // (jamais avec la note de l'avocat, un compteur inconnu ou ancien, ni pour la description d'un lien analysé).
   const shopsNoteShown = wordsMode === "field" && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;
-  const flow = useSpotLaunch({
-    ...media,
-    preview: preview.source,
-    query,
-    crop: media.source === "photo" ? (zone?.crop ?? null) : null,
-    auto: params.auto === "1" && !blocked,
-    shopsNoteShown,
-    pieceAi: namedPieceAiAsked(namedPieceState),
-  });
+  const flow = useSpotLaunch({ ...media, preview: preview.source, query, crop: media.source === "photo" ? (zone?.crop ?? null) : null, auto: params.auto === "1" && !blocked, shopsNoteShown, pieceAi: namedPieceAiAsked(namedPieceState) });
   // Lot 7B : les boutons de l'accord ne lancent que ce que « Chercher cette pièce » lancerait (zone prête, rien de bloqué).
   const canLaunchPhoto = media.source === "photo" && !blocked && zoneReady(zone) && flow.phase.kind === "ask";
   // Lancement automatique : une seule fois (il est déjà parti, effet de

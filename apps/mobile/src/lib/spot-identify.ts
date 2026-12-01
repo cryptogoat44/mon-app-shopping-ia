@@ -149,7 +149,7 @@ async function runWatched(searchId: string, draft: SpotDraft, signal: AbortSigna
   });
   try {
     return await Promise.race([
-      runSearch(searchId, { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft), pieceAi: pieceAiAllowed(draft) }, request.signal),
+      runSearch(searchId, { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft), ...(pieceAiAllowed(draft) ? { pieceAi: true } : {}) }, request.signal),
       recovered,
     ]);
   } finally {

@@ -16,6 +16,7 @@ import { withShops } from "../src/lib/spot-shops";
 import { pieceFoundByAiShown } from "../src/lib/words-outcome";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
+import { APP_NAME_DISPLAY } from "../src/constants/brand";
 
 const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -68,7 +69,7 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
   it("l'envoi : le champ « pieceAi » seulement demandé ET avec des mots ; le serveur revérifie tout", () => {
     const api = code("src/lib/api.ts");
     expect(api).toContain("if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);");
-    expect(code("src/lib/spot-identify.ts")).toContain("pieceAi: pieceAiAllowed(draft)");
+    expect(code("src/lib/spot-identify.ts")).toContain("...(pieceAiAllowed(draft) ? { pieceAi: true } : {})");
     expect(api).toContain('consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }]');
   });
 
@@ -151,8 +152,8 @@ describe("après la recherche : « L'IA a repéré « … » dans votre zone »"
 
 describe("textes FR et EN (provisoires, à faire valider)", () => {
   it("l'accord, ses deux boutons, la note et la ligne du résultat existent dans les deux langues", () => {
-    expect(fr.launch.namedPieceConsent).toBe("Pour isoler la pièce que vous nommez, l'image entourée et vos mots sont analysés par une IA (Anthropic, États-Unis). Rien n'est conservé par Spotto.");
-    expect(en.launch.namedPieceConsent).toBe("To isolate the piece you name, the circled image and your words are analyzed by an AI (Anthropic, United States). Spotto keeps nothing.");
+    expect(fr.launch.namedPieceConsent).toBe(`Pour isoler la pièce que vous nommez, l'image entourée et vos mots sont analysés par une IA (Anthropic, États-Unis). Rien n'est conservé par ${APP_NAME_DISPLAY}.`);
+    expect(en.launch.namedPieceConsent).toBe(`To isolate the piece you name, the circled image and your words are analyzed by an AI (Anthropic, United States). ${APP_NAME_DISPLAY} keeps nothing.`);
     expect([fr.launch.namedPieceAccept, fr.launch.namedPieceDecline, en.launch.namedPieceAccept, en.launch.namedPieceDecline]).toEqual(["Accepter", "Non merci", "Accept", "No thanks"]);
     expect(fr.launch.photoWordsAiNote).toContain("Anthropic");
     expect(en.launch.photoWordsAiNote).toContain("Anthropic");
