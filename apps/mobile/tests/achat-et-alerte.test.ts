@@ -410,7 +410,7 @@ describe("7. Le retour sur le site", () => {
     expect(returns).toEqual([]);
     // Le lien de secours « Votre navigateur a bloqué l'ouverture… » n'est jamais guetté.
     for (const path of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/merchant-link-button.tsx"]) {
-      expect(code(path), path).toMatch(/WebBrowser\.openBrowserAsync\((blockedMerchantUrl|blockedUrl)\)\.catch\(\(\) => \{\}\);/);
+      expect(code(path), path).toMatch(/afterForeignScreen\(WebBrowser\.openBrowserAsync\((blockedMerchantUrl|blockedUrl)\)\)\.catch\(\(\) => \{\}\);/); // Assemblage 5 : barre d'état réaffirmée au retour (tests/barre-d-etat.test.ts).
     }
   });
 });

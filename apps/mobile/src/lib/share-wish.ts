@@ -4,6 +4,7 @@ import type { WishlistItem } from "@monapp/shared-types";
 import { track } from "./analytics";
 import { t } from "../i18n";
 import { isAffiliateLink } from "./affiliate-link";
+import { afterForeignScreen } from "./foreign-screen";
 
 // Partager une envie hors de Spotto (lot 5, 5.C) : un geste volontaire, par
 // la feuille de partage du téléphone. Les envies sont privées : aucune page
@@ -57,7 +58,7 @@ export async function shareWishOutside(item: ShareableWish): Promise<"shared" | 
       return "copied";
     }
     // Fermer la feuille de partage sans choisir d'app n'est pas un partage.
-    const { action } = await Share.share({ message });
+    const { action } = await afterForeignScreen(Share.share({ message }));
     if (action !== Share.sharedAction) return "cancelled";
     track("wish_shared_external", { method: "native", affiliate });
     return "shared";

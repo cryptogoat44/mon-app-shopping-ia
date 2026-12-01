@@ -13,6 +13,7 @@ import { beginFromPhoto } from "./spot-flow";
 import type { SpotDraft } from "./spot-draft";
 import { discardLocalFile, openVideo } from "./video-frames";
 import { durationSeconds, formatClock, megabytes, VIDEO_MAX_BYTES, videoRejection, type OpenedVideo, type VideoRejection } from "./video-timeline";
+import { afterForeignScreen } from "./foreign-screen";
 
 /** D'où vient la vidéo : sélecteur de la photothèque (app iPhone), fichier
  * choisi dans le navigateur (site), dernière vidéo de la galerie proposée
@@ -57,13 +58,15 @@ export type VideoImport =
   | { kind: "rejected"; reason: VideoRejection; durationMs: number | null; sizeBytes: number | null };
 
 async function pickVideo(): Promise<ImagePicker.ImagePickerAsset | null> {
-  const picked = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["videos"],
-    // iPhone : la vidéo d'origine, sans recompression (HEVC compris) ; c'est
-    // plus rapide, et l'extraction des images sait la lire.
-    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-    videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
-  });
+  const picked = await afterForeignScreen(
+    ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["videos"],
+      // iPhone : la vidéo d'origine, sans recompression (HEVC compris) ; c'est
+      // plus rapide, et l'extraction des images sait la lire.
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
+    })
+  );
   return picked.canceled ? null : (picked.assets[0] ?? null);
 }
 

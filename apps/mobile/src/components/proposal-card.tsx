@@ -18,6 +18,7 @@ import { StockNote } from "@/components/stock-note";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
+import { afterForeignScreen } from "@/lib/foreign-screen";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
 // propositions » et sections du complément de la voie C). Lot résultats
@@ -231,7 +232,7 @@ function ShopLink({ piece, placement, tight = false }: { piece: Piece; placement
       {blockedUrl ? (
         <Pressable
           onPress={() => {
-            WebBrowser.openBrowserAsync(blockedUrl).catch(() => {});
+            afterForeignScreen(WebBrowser.openBrowserAsync(blockedUrl)).catch(() => {});
             setBlockedUrl(null);
           }}
           accessibilityRole="link"

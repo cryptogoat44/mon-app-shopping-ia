@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveScheme } from "../src/lib/preferences";
 
@@ -130,5 +130,84 @@ describe("branchements (lecture du code)", () => {
     expect(waiting).toContain('{focused ? <StatusBar style="light" /> : null}');
     // Refusé : une barre claire posée sans condition de focus.
     expect(waiting).not.toMatch(/^\s*<StatusBar style="light" \/>/m);
+  });
+});
+
+// Assemblage 5 (reste du lot « zoom », étude defauts-d-affichage.md section 7) : un écran qui n'est pas à nous
+// (navigateur d'une boutique, feuille de partage, sélecteur de photos, appareil photo) ne fait pas toujours passer
+// l'app en arrière-plan ; à sa fermeture, la barre d'état est réaffirmée.
+const FOREIGN_CALL = /(WebBrowser\.openBrowserAsync|WebBrowser\.openAuthSessionAsync|Share\.share|Sharing\.shareAsync|ImagePicker\.launch\w+Async|DocumentPicker\.getDocumentAsync)\(/g;
+
+/** Les appels d'écran étranger d'un source qui ne sont PAS enveloppés par afterForeignScreen(…). */
+function unwrappedForeignCalls(source: string): string[] {
+  const missing: string[] = [];
+  for (const match of source.matchAll(FOREIGN_CALL)) {
+    const before = source.slice(0, match.index).replace(/\s+$/, "");
+    if (!before.endsWith("afterForeignScreen(")) missing.push(match[1]!);
+  }
+  return missing;
+}
+
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(join(__dirname, "..", dir), { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...sourceFiles(path));
+    else if (/\.tsx?$/.test(entry.name)) out.push(path);
+  }
+  return out;
+}
+
+describe("retour d'un écran étranger : la barre d'état est réaffirmée", () => {
+  it("refusé : un appel au navigateur, au partage ou au sélecteur sans la réaffirmation", () => {
+    expect(unwrappedForeignCalls("await WebBrowser.openBrowserAsync(url);")).toEqual(["WebBrowser.openBrowserAsync"]);
+    expect(unwrappedForeignCalls("const { action } = await Share.share({ message });")).toEqual(["Share.share"]);
+    expect(unwrappedForeignCalls("const p = await ImagePicker.launchImageLibraryAsync({ quality: 1 });")).toEqual(["ImagePicker.launchImageLibraryAsync"]);
+    // Réaffirmée avant l'ouverture seulement : refusé aussi.
+    expect(unwrappedForeignCalls("afterForeignScreen(Promise.resolve()); await Sharing.shareAsync(uri);")).toEqual(["Sharing.shareAsync"]);
+  });
+
+  it("permis : tous les appels de l'app sont suivis de la réaffirmation (navigateur, partage, sélecteur, appareil photo)", () => {
+    const files = sourceFiles("src");
+    const found: string[] = [];
+    for (const path of files) {
+      const source = read(path);
+      if ([...source.matchAll(FOREIGN_CALL)].length > 0) found.push(path);
+      expect(unwrappedForeignCalls(source), path).toEqual([]);
+    }
+    // Les endroits listés par le rapport du lot « zoom » et l'étude (section 7) : tous là.
+    for (const path of [
+      "src/lib/merchant-links.ts",
+      "src/components/merchant-link-button.tsx",
+      "src/components/proposal-card.tsx",
+      "src/app/(app)/spot/result.tsx",
+      "src/lib/share-wish.ts",
+      "src/lib/look-pages.ts",
+      "src/lib/share-post.ts",
+      "src/app/(app)/settings.tsx",
+      "src/lib/image-import.ts",
+      "src/lib/avatar-source.ts",
+      "src/lib/spot-video.ts",
+      "src/app/(app)/post-item/new.tsx",
+    ]) {
+      expect(found, path).toContain(path);
+    }
+  });
+
+  it("afterForeignScreen rend la même valeur ou la même erreur, et réaffirme une fois l'écran refermé", async () => {
+    const { afterForeignScreen, setForeignScreenReturn } = await import("../src/lib/foreign-screen");
+    // preferences-context.tsx (importé plus haut) l'a branché sur reaffirmStatusBar.
+    setBarStyle.mockClear();
+    await expect(afterForeignScreen(Promise.resolve({ action: "dismissedAction" }))).resolves.toEqual({ action: "dismissedAction" });
+    expect(setBarStyle).toHaveBeenCalledTimes(1);
+    await expect(afterForeignScreen(Promise.reject(new Error("annulé")))).rejects.toThrow("annulé");
+    expect(setBarStyle).toHaveBeenCalledTimes(2);
+    // Une réaffirmation qui échoue ne casse jamais le parcours.
+    setForeignScreenReturn(() => {
+      throw new Error("barre");
+    });
+    await expect(afterForeignScreen(Promise.resolve(1))).resolves.toBe(1);
+    setForeignScreenReturn(reaffirmStatusBar);
+    expect(read("src/lib/preferences-context.tsx")).toContain("setForeignScreenReturn(reaffirmStatusBar);");
   });
 });

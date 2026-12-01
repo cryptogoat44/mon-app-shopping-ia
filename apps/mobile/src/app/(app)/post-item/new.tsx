@@ -35,6 +35,7 @@ import { CameraIcon } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
+import { afterForeignScreen } from "@/lib/foreign-screen";
 
 // iPhone : pendant l'envoi (la publication, puis les photos 2 à 5), la
 // feuille ne se ferme pas non plus en la glissant vers le bas, comme
@@ -105,18 +106,20 @@ export default function NewPostScreen() {
     if (extras.carousel) {
       const slots = remainingSlots(photos);
       if (slots === 0) return;
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.8,
-        allowsMultipleSelection: true,
-        selectionLimit: slots,
-        orderedSelection: true,
-      });
+      const result = await afterForeignScreen(
+        ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"],
+          quality: 0.8,
+          allowsMultipleSelection: true,
+          selectionLimit: slots,
+          orderedSelection: true,
+        })
+      );
       if (result.canceled) return;
       setPhotos((current) => mergePicked(current, result.assets.map((asset) => asset.uri)));
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    const result = await afterForeignScreen(ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 }));
     if (result.canceled || !result.assets[0]) return;
     setPhotos([result.assets[0].uri]);
   }

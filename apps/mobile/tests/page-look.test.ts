@@ -306,7 +306,7 @@ describe("le bouton « Partager le look »", () => {
     const handler = result.slice(result.indexOf("async function handleShare()"), result.indexOf("async function confirmLook()"));
     expect(handler).toContain("if (lookAllowed) {");
     expect(handler).toContain("const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));");
-    expect(handler).toContain("await Share.share({ message });");
+    expect(handler).toContain("await afterForeignScreen(Share.share({ message }));"); // Assemblage 5 : barre d'état réaffirmée au retour.
     expect(result).toContain("{lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}");
     expect(fr.look.share).toBe("Partager le look");
     expect(en.look.share).toBe("Share the look");

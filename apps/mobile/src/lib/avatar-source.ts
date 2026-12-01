@@ -1,5 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { checkSourceFile, undecodableRefusal, type AvatarPick } from "./avatar-photo";
+import { afterForeignScreen } from "./foreign-screen";
 
 // Choix de la photo de profil — iPhone (version site : avatar-source.web.ts).
 // Galerie : le sélecteur du système ne remet que la photo choisie, sans
@@ -24,13 +25,15 @@ function fromAsset(result: ImagePicker.ImagePickerResult): AvatarPick {
 export async function pickAvatarFromLibrary(): Promise<AvatarPick> {
   try {
     return fromAsset(
-      await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 1,
-        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-        // Photo restée sur iCloud : téléchargée plutôt que refusée.
-        shouldDownloadFromNetwork: true,
-      })
+      await afterForeignScreen(
+        ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"],
+          quality: 1,
+          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+          // Photo restée sur iCloud : téléchargée plutôt que refusée.
+          shouldDownloadFromNetwork: true,
+        })
+      )
     );
   } catch {
     return { kind: "refused", reason: "unreadable" };
@@ -41,7 +44,7 @@ export async function takeAvatarPhoto(): Promise<AvatarPick> {
   try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { kind: "refused", reason: "camera_denied" };
-    return fromAsset(await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1, cameraType: ImagePicker.CameraType.front }));
+    return fromAsset(await afterForeignScreen(ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1, cameraType: ImagePicker.CameraType.front })));
   } catch {
     // Appareil photo absent (simulateur) ou indisponible.
     return { kind: "refused", reason: "unreadable" };

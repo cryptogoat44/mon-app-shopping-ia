@@ -37,6 +37,7 @@ import { formatLongDate } from "@/lib/format";
 import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 import { useLookPagesStatus } from "@/lib/look-pages";
+import { afterForeignScreen } from "@/lib/foreign-screen";
 
 // Le site ne garde le lien du fichier que le temps que le navigateur lance le
 // téléchargement.
@@ -61,7 +62,7 @@ async function saveExportFile(file: ExportFile) {
     // Un fichier du même nom, resté d'un export interrompu, est remplacé.
     if (cached.exists) cached.delete();
     cached.write(file.content);
-    await Sharing.shareAsync(cached.uri, { mimeType: file.mimeType, UTI: file.uti, dialogTitle: t.settings.exportData });
+    await afterForeignScreen(Sharing.shareAsync(cached.uri, { mimeType: file.mimeType, UTI: file.uti, dialogTitle: t.settings.exportData }));
   } finally {
     // Le fichier contient toutes les données du compte : il ne reste pas dans le cache.
     try {

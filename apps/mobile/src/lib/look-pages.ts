@@ -11,6 +11,7 @@ import { track } from "./analytics";
 import { useAuth } from "./auth-context";
 import { lookShareMessage, readLookPagesStatus } from "./look-page";
 import { t } from "../i18n";
+import { afterForeignScreen } from "./foreign-screen";
 
 const HIDDEN: LookPagesStatus = { enabled: false, manage: false };
 
@@ -140,7 +141,7 @@ async function shareLookOnce(pieceName: string, url: string, reused: boolean): P
       track("look_shared", { method: "copy", reused });
       return "copied";
     }
-    const { action } = await Share.share({ message });
+    const { action } = await afterForeignScreen(Share.share({ message }));
     if (action !== Share.sharedAction) return "cancelled";
     track("look_shared", { method: "native", reused });
     return "shared";

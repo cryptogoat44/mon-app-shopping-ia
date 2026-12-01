@@ -109,6 +109,7 @@ import { createLook, rememberedLookReused, rememberedLookUrl, rememberLookUrl, s
 import { dayOf, lookShareAllowed } from "@/lib/look-page";
 import { ApiError } from "@/lib/api-error";
 import { themedStyles } from "@/theme/themed-styles";
+import { afterForeignScreen } from "@/lib/foreign-screen";
 
 function displayPrice(piece: Piece): string {
   if (piece.priceFrom === null) return t.result.priceOnSite;
@@ -601,7 +602,7 @@ export default function ResultScreen() {
         showToast(t.result.linkCopied);
         return;
       }
-      await Share.share({ message });
+      await afterForeignScreen(Share.share({ message }));
     } catch {
       // Partage annulé par l'utilisateur : rien à signaler.
     }
@@ -1102,7 +1103,7 @@ export default function ResultScreen() {
             {blockedMerchantUrl ? (
               <Pressable
                 onPress={() => {
-                  WebBrowser.openBrowserAsync(blockedMerchantUrl).catch(() => {});
+                  afterForeignScreen(WebBrowser.openBrowserAsync(blockedMerchantUrl)).catch(() => {});
                   setBlockedMerchantUrl(null);
                 }}
                 accessibilityRole="link"

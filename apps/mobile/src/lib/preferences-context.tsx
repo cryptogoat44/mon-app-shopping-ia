@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { updateMyLocale } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
+import { setForeignScreenReturn } from "./foreign-screen";
 import { track } from "@/lib/analytics";
 import { DEFAULT_RESULT_VIEW, parseResultView, RESULT_VIEW_STORAGE_KEY, resultViewChangeProps, serializeResultView, type ResultView } from "@/lib/result-sort";
 import { readWishlistSort, saveWishlistSort, wishlistSortChangeProps, type WishlistSort } from "@/lib/wishlist-view";
@@ -81,6 +82,9 @@ export function reaffirmStatusBar(): void {
   if (Platform.OS === "web") return;
   NativeStatusBar.setBarStyle(expectedBarStyle(barScheme, darkScreensOpen), false);
 }
+
+// Navigateur d'une boutique, partage, sélecteur de photos : la barre est réaffirmée à leur fermeture (lib/foreign-screen.ts).
+setForeignScreenReturn(reaffirmStatusBar);
 
 /** Un écran sombre s'ouvre (heure claire) ; la fonction rendue le ferme et rend le style du thème. */
 export function holdLightStatusBar(): () => void {

@@ -288,7 +288,8 @@ describe("l'écran « Nouvelle publication »", () => {
     expect(screen).toContain("allowsMultipleSelection: true,");
     expect(screen).toContain("selectionLimit: slots,");
     expect(screen).toContain("orderedSelection: true,");
-    expect(screen).toContain('const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });');
+    // Assemblage 5 : le sélecteur enveloppé par afterForeignScreen (barre d'état réaffirmée au retour), réglages inchangés.
+    expect(screen).toContain('const result = await afterForeignScreen(ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 }));');
     expect(screen).toContain("sending.current = extras.carousel ? photos.slice(0, POST_PHOTOS_MAX) : [imageUri];");
   });
 
