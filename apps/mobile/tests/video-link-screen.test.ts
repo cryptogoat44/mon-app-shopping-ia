@@ -324,11 +324,12 @@ describe("écran « vidéo partagée » : les propositions de l'IA", () => {
     expect(withPieces).toContain("const findDisabled = cleanQuery(query).length < VIDEO_AI.queryMinLength || checking;");
   });
 
-  it("refusé : le champ prend le focus d'office avec les propositions (le clavier cacherait le bouton) ; permis : il le garde sans elles", () => {
+  it("refusé : le champ prend le focus d'office, avec ou sans les propositions (lot « simplicité ») ; permis : au retour par « Décrire la pièce autrement »", () => {
     const plain = between(view, "export function LinkAskView(", "function LinkAskWithPieces(");
     const withPieces = between(view, "function LinkAskWithPieces(", "function useElapsed(");
     const input = (part: string) => part.slice(part.indexOf("<QueryInput"), part.indexOf("/>", part.indexOf("<QueryInput")));
-    expect(input(plain)).toMatch(/^\s*autoFocus$/m);
+    // Retours du build 4 : plus de clavier qui s'ouvre tout seul (captures 06 et 07).
+    expect(input(plain)).not.toMatch(/autoFocus/);
     expect(input(withPieces)).not.toMatch(/^\s*autoFocus$/m);
     // Seulement au retour par « Décrire la pièce autrement ».
     expect(input(withPieces)).toContain("autoFocus={focusQuery}");
