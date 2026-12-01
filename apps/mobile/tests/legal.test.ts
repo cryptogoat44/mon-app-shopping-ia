@@ -144,13 +144,16 @@ describe("politique de confidentialité exacte pour la voie C", () => {
     expect(enText).not.toContain("The image's temporary link contains");
   });
 
-  it("Anthropic : deux usages, les titres sans consentement, jamais d'image, de prix ni de mots", () => {
-    expect(frText).toContain("Anthropic (Anthropic, PBC, États-Unis) : son IA (Claude) sert à deux choses.");
-    expect(enText).toContain("Anthropic (Anthropic, PBC, United States): its AI (Claude) is used for two things.");
+  it("Anthropic : trois usages depuis le lot 7B ; pour les boutiques, les titres sans consentement, jamais d'image, de prix ni de mots", () => {
+    expect(frText).toContain("Anthropic (Anthropic, PBC, États-Unis) : son IA (Claude) sert à trois choses.");
+    expect(enText).toContain("Anthropic (Anthropic, PBC, United States): its AI (Claude) is used for three things.");
     expect(frText).toContain("les titres et les noms de sites des 15 premiers résultats");
     expect(enText).toContain("the titles and site names of the first 15 results");
-    expect(frText).toContain("elle ne reçoit ni image, ni prix, ni vos mots, et cet envoi ne dépend pas de votre choix sur l'analyse des vidéos");
-    expect(enText).toContain("it receives no image, no price and none of your words, and this sending does not depend on your choice about video analysis");
+    expect(frText).toContain("Pour cette recherche dans d'autres boutiques, elle ne reçoit ni image, ni prix, ni vos mots, et cet envoi ne dépend ni de votre choix sur l'analyse des vidéos, ni de celui sur la précision de la pièce");
+    expect(enText).toContain("For this search at other retailers, it receives no image, no price and none of your words, and this sending depends neither on your choice about video analysis nor on your choice about naming the piece");
+    // Refusé : « ni image… ni vos mots » sans limite, faux depuis la précision de la pièce avec l'IA.
+    expect(frText).not.toContain("Pour cela, elle ne reçoit ni image");
+    expect(enText).not.toContain("For this, it receives no image");
   });
 
   it("bases, transferts, durées : la voie C figure dans chaque section concernée", () => {
@@ -236,8 +239,8 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé à la première utilisation et de nouveau quand son texte change, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked the first time you use it and again when its text changes, which you can withdraw at any time (Settings → Your data)");
     // Chaque choix est enregistré avec la version du texte présenté (POST /api/consents).
-    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage et l'analyse automatique des vidéos, chacun avec sa date et la version du texte qui vous a été présenté.");
-    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics and automatic video analysis, each with its date and the version of the text shown to you.");
+    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, l'analyse automatique des vidéos et la précision de la pièce avec l'IA, chacun avec sa date et la version du texte qui vous a été présenté.");
+    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, automatic video analysis and naming the piece with the AI, each with its date and the version of the text shown to you.");
   });
 
   it("les phrases devenues fausses ont disparu : aperçu demandé à TikTok ou Meta, Pinterest, vidéo « qui reste sur l'appareil » sans nuance", () => {
@@ -923,5 +926,45 @@ describe("politique : effacer l'historique et lecteur Instagram (build 5)", () =
     expect(enText).not.toContain("For Instagram, the app shows its own controls");
     expect(frText).not.toContain("passent par les commandes officielles d'Instagram");
     expect(enText).not.toContain("go through Instagram's official commands");
+  });
+});
+
+// Lot 7B (précision écrite avec l'IA ; NAMED_PIECE_AI_ENABLED et ANTHROPIC_PHOTO_ENABLED, éteints par défaut ;
+// accord à part, version provisoire NAMED_PIECE_CONSENT_VERSION) : vrai éteint comme allumé.
+describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
+  const section = (doc: LegalDocument, title: string) => {
+    const found = doc.sections.find((s) => s.title === title);
+    expect(found, title).toBeDefined();
+    return found!.blocks.flat().join("\n");
+  };
+
+  it("permis : avec l'accord seulement, la zone réduite et les mots à Anthropic, rien de gardé, un retrait dans les Réglages", () => {
+    const fr = section(privacyPolicy, "Les données que nous utilisons");
+    const en = section(privacyPolicyEn, "The data we use");
+    expect(fr).toContain("notre serveur peut aussi envoyer à Anthropic, avant la recherche visuelle, la zone que vous avez entourée, recadrée et réduite (512 pixels de côté au plus, jamais l'image entière)");
+    expect(fr).toContain("Jamais sans cet accord, jamais quand vos mots ne nomment aucune pièce, jamais pour un résultat rouvert depuis votre historique, et seulement un nombre limité de fois par jour ; si l'IA échoue ou tarde, la recherche part sur votre zone, sans elle.");
+    expect(fr).toContain("Si vous avez entouré une personne entière, cette zone peut contenir son visage.");
+    expect(en).toContain("our server may also send Anthropic, before the visual search, the area you circled, cropped and reduced (512 pixels on a side at most, never the whole image)");
+    expect(en).toContain("Never without this agreement, never when your words name no piece, never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).toContain("If you circled a whole person, this area may contain their face.");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé dans l'app avant le premier envoi, distinct de celui de l'analyse des vidéos, que vous pouvez retirer à tout moment (Réglages → Vos données)");
+    expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked in the app before the first sending, separate from the one for video analysis, which you can withdraw at any time (Settings → Your data)");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("si vous acceptez de préciser la pièce avec l'IA : la zone entourée, réduite, et vos mots, envoyés à Anthropic");
+    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("if you accept naming the piece with the AI: the circled area, reduced, and your words, sent to Anthropic");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("La zone entourée et vos mots envoyés à Anthropic pour préciser la pièce, et l'emplacement rendu par l'IA : jamais enregistrés par Spotto");
+    expect(section(privacyPolicyEn, "How long")).toContain("The circled area and your words sent to Anthropic to name the piece, and the location returned by the AI: never saved by Spotto");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer votre accord pour préciser la pièce avec l'IA : Réglages → Vos données");
+    expect(section(privacyPolicyEn, "Your rights")).toContain("Withdraw your agreement to name the piece with the AI: Settings → Your data");
+  });
+
+  it("refusé : un envoi sans condition, un nombre de fois promis (plafond tenu en mémoire), ou l'accord couplé aux vidéos", () => {
+    const fr = JSON.stringify(privacyPolicy);
+    const en = JSON.stringify(privacyPolicyEn);
+    expect(fr).not.toContain("notre serveur envoie à Anthropic la zone");
+    expect(en).not.toContain("our server sends Anthropic the area");
+    expect(fr).not.toMatch(/10 fois par jour|au plus 10 /);
+    expect(en).not.toMatch(/10 times a day|at most 10 /);
+    expect(fr).not.toContain("vaut aussi pour l'analyse des vidéos");
+    expect(en).not.toContain("also applies to video analysis");
   });
 });
