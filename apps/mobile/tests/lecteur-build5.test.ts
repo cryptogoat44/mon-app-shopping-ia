@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
-import { formatPlayerTime } from "../src/lib/player-state";
+import { PLAYER_TIMINGS, formatPlayerTime } from "../src/lib/player-state";
+const PLAYER_TIMINGS_BACKSTOP = PLAYER_TIMINGS.primeBackstopMs;
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
@@ -519,6 +520,10 @@ describe("lot 4c — la poignée de main et le chien de garde (jamais un cadre v
     expect(found).toContain('sendCommand(playerCommand("adopt"));');
     expect(found).toContain('igTimers.current.push(setTimeout(() => igToCard("not_adopted"), PLAYER_TIMINGS.igAdoptMs));');
     expect(found.indexOf("setIgAspect(width / height);")).toBeLessThan(found.indexOf('sendCommand(playerCommand("adopt"));'));
+    // Cadre d'Instagram jamais chargé : la carte au bout de 10 s (avant l'écran de secours des 12 s) ; ces 10 s cèdent la place aux 6 s.
+    expect(between(screen, "async function startPlayer(", "async function decide(")).toContain('if (scripted) igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.primeBackstopMs));');
+    expect(PLAYER_TIMINGS_BACKSTOP).toBeLessThan(12_000);
+    expect(fn("igEmbedReady", "igFound").indexOf("clearIgTimers();")).toBeLessThan(fn("igEmbedReady", "igFound").indexOf("PLAYER_TIMINGS.igFoundMs"));
     // Refusé : un « found » ou un « adopted » hors de son étape (en retard, ou après le repli).
     expect(found).toContain('if (igModeRef.current !== "looking") return;');
     expect(fn("igAdopted", "igTap")).toContain('if (igModeRef.current !== "adopting") return;');

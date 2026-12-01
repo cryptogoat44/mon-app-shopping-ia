@@ -431,7 +431,11 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         void pendingVideoLinks.learn(url, { creatorHandle: embed.creatorHandle });
       }
       const html = instagramHostPage(embed.html, title);
-      return html ? setStage({ kind: "player", html }) : fallback("embed_unavailable");
+      if (!html) return fallback("embed_unavailable");
+      // Lot 4c : si le cadre d'Instagram ne se charge jamais (ni « embedReady » ni « found »), la carte quand même
+      // au bout de 10 s (avant l'écran de secours des 12 s) : le voile ne reste jamais.
+      if (scripted) igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.primeBackstopMs));
+      return setStage({ kind: "player", html });
     } catch {
       // 404 « player_off » ou « embed_unavailable », 503 « embed_busy », réseau.
       fallback("embed_unavailable");
@@ -548,9 +552,13 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
 
   /** Pause par la commande du lecteur : TikTok (commande officielle), Instagram adopté (lot 4c, notre script) ;
    * la carte d'Instagram figée n'en a aucune. */
+  // Lue par une ref : la fonction ne change pas quand Instagram est adopté ou revient à la carte (sinon le
+  // retour d'« Entourez la pièce », ci-dessous, se rejouerait et effacerait un moment en cours).
+  const playerTalksRef = useRef(false);
+  playerTalksRef.current = playerTalks;
   const pausePlayer = useCallback(() => {
-    if (playerTalks && readyRef.current) webRef.current?.postMessage(playerCommand("pause"));
-  }, [playerTalks]);
+    if (playerTalksRef.current && readyRef.current) webRef.current?.postMessage(playerCommand("pause"));
+  }, []);
 
   // Arrière-plan, ou écran recouvert (« Entourez la pièce ») : la vidéo s'arrête où elle est.
   useEffect(() => {
@@ -747,6 +755,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (igModeRef.current === "card") return setVeiled(false);
     if (igModeRef.current !== "looking" || igFoundArmed.current) return;
     igFoundArmed.current = true;
+    // La minuterie de secours (cadre jamais chargé) laisse la place aux 6 s comptées d'ici.
+    clearIgTimers();
     igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.igFoundMs));
   }
 
