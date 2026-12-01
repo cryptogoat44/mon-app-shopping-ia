@@ -17,6 +17,7 @@ import { DatabaseReadError } from "../src/lib/validation.js";
 import { isBlockedEitherWay, isFollowing } from "../src/lib/visibility.js";
 import { resetWishAlertsProbe } from "../src/lib/wishAlertsSchema.js";
 import { STORAGE_ORIGIN, fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
+import { vaultLeaks } from "./vaultCounter.js";
 
 // Étagères des amis (lot « étagères des amis », migration 0058, refondue
 // selon le fondateur : allumées par défaut, ouvertes seulement après
@@ -578,6 +579,12 @@ describe("le réglage : PUT /api/me/friend-shelves", () => {
     // Jamais la date elle-même, ni le nom de la colonne.
     expect(JSON.stringify(alice)).not.toContain(INFORMED_AT);
     expect(JSON.stringify(alice)).not.toContain("informed_at");
+    // Rejeu de userProfileAndPosts (vraie base) : le réglage booléen du Vault
+    // est permis, jamais un compteur ni un autre champ qui nomme le Vault.
+    expect(vaultLeaks(alice as unknown as Record<string, unknown>)).toEqual([]);
+    expect(vaultLeaks({ ...alice, vaultCount: 2 })).toEqual(["vaultCount"]);
+    expect(vaultLeaks({ ...alice, showVaultToFriends: 2 })).toEqual(["showVaultToFriends=2"]);
+    expect(vaultLeaks({ ...alice, stats: { vault: 3 } })).toEqual(["stats"]);
   });
 
   it("l'information vue (« Compris ») : la date est notée par ce seul geste, et les étagères s'ouvrent", async () => {

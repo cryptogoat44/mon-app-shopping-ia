@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { createClient } from "@supabase/supabase-js";
 import { env } from "../src/env.js";
 import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { vaultLeaks } from "./vaultCounter.js";
 
 // Épingles et lien en bio (lot « vie sociale ») : `linkUrl` s'ajoute au
 // profil vu par un abonné une fois la migration 0049 appliquée sur la base
@@ -79,7 +80,9 @@ describe("profil d'un autre utilisateur", () => {
     expect(await count(author)).toBe(3); // tout
     const me = (await app.inject({ method: "GET", url: "/api/me", headers: authHeaders(author.token) })).json();
     expect(me.postsCount).toBe(3);
-    expect(JSON.stringify(me)).not.toMatch(/vault/i);
+    // Aucun compteur du Vault (ni rien d'autre qui le nomme) ; seul le réglage
+    // booléen « Montrer mon Vault à mes amis » (migration 0058) est permis.
+    expect(vaultLeaks(me)).toEqual([]);
   });
 
   const cases: [string, () => TestUser, ("public" | "followers" | "private")[]][] = [
