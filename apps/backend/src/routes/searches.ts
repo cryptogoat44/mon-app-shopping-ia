@@ -67,6 +67,7 @@ import {
   releaseReservation,
   reserveSearch,
   searchCapacityBeforeComplementAi,
+  searchCapacityForVideoAi,
   sendCapacityReached,
   type SearchReservation,
 } from "../lib/searchCapacity.js";
@@ -483,7 +484,9 @@ function namedPieceDeps(fastify: FastifyInstance, request: FastifyRequest, userI
   return {
     enabled: namedPieceAiEnabled,
     hasConsent: () => hasCurrentConsent(fastify, userId, "analyse_video_ia", NAMED_PIECE_CONSENT_VERSIONS),
-    reserve: async () => (await aiQuotaFor(fastify, request.log, { kind: "named_piece", userId, reserve: true })).allowed,
+    // Plus aucune recherche possible (plafond du membre ou du service) : pas d'IA payée pour rien (lecture seule).
+    reserve: async () =>
+      (await searchCapacityForVideoAi(fastify, request.log, userId)).allowed && (await aiQuotaFor(fastify, request.log, { kind: "named_piece", userId, reserve: true })).allowed,
     zoneImage: async (zone) => {
       if (!file) throw new ImageSourceError("Image absente");
       const cropped = await prepareImageForAnalysis(file, zone);
@@ -501,8 +504,10 @@ function namedPieceDeps(fastify: FastifyInstance, request: FastifyRequest, userI
  * pièce écrite (lot 7B), sinon celle du membre, aussitôt. Journal : l'issue
  * seulement (ni mots, ni image, ni cadre). */
 async function zoneForRun(fastify: FastifyInstance, request: FastifyRequest, userId: string, form: RunForm): Promise<{ form: RunForm; cropByAi: CropRect | null }> {
+  // « Annuler » déjà touché (connexion coupée) : pas d'IA ; callLens remet ensuite la recherche en attente.
+  const requested = form.pieceAi && !request.raw.socket?.destroyed;
   const named = await zoneForNamedPiece(
-    { zone: form.input.crop ?? null, words: form.input.query, requested: form.pieceAi },
+    { zone: form.input.crop ?? null, words: form.input.query, requested },
     namedPieceDeps(fastify, request, userId, form.fileBuffer)
   );
   if (named.byAi) {
@@ -511,6 +516,21 @@ async function zoneForRun(fastify: FastifyInstance, request: FastifyRequest, use
   }
   if (named.skip !== "off" && named.skip !== "not_requested" && named.skip !== "no_piece_word") request.log.info({ namedPiece: named.skip }, "Précision par écrit : zone du membre");
   return { form, cropByAi: null };
+}
+
+/** L'image que la recherche visuelle recevra : la zone resserrée par l'IA,
+ * ou, sans elle ou si ce cadre est trop petit en pixels pour la recherche
+ * (petite image), celle du membre déjà préparée — jamais un refus ici. */
+async function imageForRun(
+  zoned: { form: RunForm; cropByAi: CropRect | null },
+  memberImage: Buffer,
+  form: RunForm
+): Promise<{ image: Buffer; form: RunForm; cropByAi: CropRect | null }> {
+  if (!zoned.cropByAi) return { image: memberImage, form, cropByAi: null };
+  const tightened = await prepareRunImage(zoned.form);
+  if ("refusal" in tightened) return { image: memberImage, form, cropByAi: null };
+  memberImage.fill(0);
+  return { image: tightened.image, form: zoned.form, cropByAi: zoned.cropByAi };
 }
 
 /** Champ facultatif de la réponse du lancement (lot 7B) : jamais enregistré. */
@@ -1592,12 +1612,11 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       // En pause : refusé AVANT tout appel ; la recherche reste en attente,
       // rien n'est réservé ni compté dans la part de la personne.
       if (await breakerPause(fastify, "image", IMAGE_SEARCH_PROVIDER.name)) return reply.code(503).send(SEARCH_PAUSED);
-      // Précision par écrit avec l'IA (lot 7B) : la zone resserrée sur la pièce écrite, ou celle du membre (8 s au plus).
-      const zoned = await zoneForRun(fastify, request, userId, form);
-      const prepared = await prepareRunImage(zoned.form);
-      if ("refusal" in prepared) {
-        if (prepared.refusal !== "image_required") await countRefusalBeforeCall(fastify, row);
-        const refusal = RUN_REFUSALS[prepared.refusal];
+      // La zone du membre d'abord : une image illisible ou une zone trop petite est refusée avant tout appel.
+      const memberImage = await prepareRunImage(form);
+      if ("refusal" in memberImage) {
+        if (memberImage.refusal !== "image_required") await countRefusalBeforeCall(fastify, row);
+        const refusal = RUN_REFUSALS[memberImage.refusal];
         return reply.code(refusal.status).send(refusal.body);
       }
 
@@ -1608,11 +1627,18 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
         return reply.code(409).send({ error: "search_already_run", message: "Cette recherche a déjà été lancée." });
       }
 
+      // Précision par écrit avec l'IA (lot 7B), APRÈS le verrou : un seul appel
+      // par lancement (jamais pour un doublon refusé), aucun après « Annuler »
+      // ni quand plus aucune recherche ne peut partir (namedPieceDeps). La zone
+      // resserrée sur la pièce écrite, ou celle du membre (8 s au plus).
+      const zoned = await zoneForRun(fastify, request, userId, form);
+      const prepared = await imageForRun(zoned, memberImage.image, form);
+
       // Voie C (lot c) : interrupteur allumé ET migration 0028 vue. Sinon,
       // exactement le chemin d'avant : Lens seul, 15 s, aucune colonne nouvelle.
       if (await voieCActive(fastify)) {
         const deferred = form.input.complement === COMPLEMENT_DEFERRED;
-        return launchWithVoieC(fastify, request, reply, { id, userId, t0, image: prepared.image, input: zoned.form.input, createdAt, cropByAi: zoned.cropByAi }, deferred);
+        return launchWithVoieC(fastify, request, reply, { id, userId, t0, image: prepared.image, input: prepared.form.input, createdAt, cropByAi: prepared.cropByAi }, deferred);
       }
 
       const call = await callLens(fastify, request, { id, userId, image: prepared.image });
@@ -1620,11 +1646,11 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
       const byWords = sortByPiece(call.outcome.matches, form.input.query);
       const outcome = { ...call.outcome, matches: byWords.matches };
-      const { search: result, saved } = await saveOutcome(fastify, request, id, outcome, cropAreaPct(zoned.form.input.crop));
+      const { search: result, saved } = await saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop));
       await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id);
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);
-      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches), ...aiCropReply(zoned.cropByAi) });
+      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches), ...aiCropReply(prepared.cropByAi) });
       // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
       observeFresh(fastify, request, "lens", call.outcome.matches, saved);
       return sent;
