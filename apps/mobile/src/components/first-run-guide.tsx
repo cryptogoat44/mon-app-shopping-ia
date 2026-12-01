@@ -83,7 +83,7 @@ function CompareArt() {
 
 const ARTS: ComponentType[] = [ShareArt, CircleArt, CompareArt];
 
-export function FirstRunGuide({ onClose, onStart }: { onClose: () => void; onStart: () => void }) {
+export function FirstRunGuide({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const reduceMotion = useReduceMotion();
   const opacity = useRef(new Animated.Value(1)).current;
@@ -113,9 +113,10 @@ export function FirstRunGuide({ onClose, onStart }: { onClose: () => void; onSta
   // Mesure du parcours : l'étape où la personne termine ou passe (lib/first-run-guide.ts).
   function next() {
     const following = nextGuideStep(step);
+    // Lot « simplicité » : « C'est parti » ferme le guide ; le champ du lien et les tuiles sont juste dessous.
     if (following === null) {
       trackFirstRunGuide("finished", step);
-      return onStart();
+      return onClose();
     }
     setStep(following);
   }

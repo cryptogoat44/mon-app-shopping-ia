@@ -244,7 +244,8 @@ ajouté.
 
 - **`first_search_guide`** (nouveau) : `action` = `shown` (le guide s'affiche,
   une seule fois par appareil), `skipped` (« Passer ») ou `finished` (la
-  dernière étape, qui lance une vraie recherche). `step` = l'étape (1, 2 ou
+  dernière étape, « C'est parti », qui ferme le guide — lot « simplicité » ;
+  avant le build 5, elle ouvrait le choix d'une photo). `step` = l'étape (1, 2 ou
   3) où le membre passe ou termine.
 
 ## Créer les deux entonnoirs dans PostHog

@@ -537,8 +537,8 @@ export const fr = {
     next: "Suivant",
     skip: "Passer",
     skipLabel: "Passer le guide",
-    start: "Lancer ma première recherche",
-    startHint: "Choisissez une capture d'écran ou une photo de la pièce.",
+    start: "C'est parti",
+    startHint: "Ferme le guide. Le champ du lien et les boutons Vidéo et Photo sont juste dessous.",
   },
   // Étapes de la capture d'écran (aide d'un lien collé ou partagé, lecteur) et
   // messages d'un parcours qui n'existe plus (page rechargée).

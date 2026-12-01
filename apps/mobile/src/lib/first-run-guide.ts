@@ -41,16 +41,35 @@ export async function skipFirstRunGuide(store: GuideStore): Promise<void> {
   }
 }
 
-/** L'étape suivante ; null après la dernière (le bouton lance alors une vraie recherche). */
+/** L'étape suivante ; null après la dernière (son bouton « C'est parti » ferme le guide). */
 export function nextGuideStep(step: number): number | null {
   return step + 1 < FIRST_RUN_GUIDE_STEPS ? step + 1 : null;
 }
 
 /** Mesure du parcours (« first_search_guide ») : le guide montré, passé
- * (« Passer ») ou terminé (la dernière étape lance la recherche). `step` :
+ * (« Passer ») ou terminé (« C'est parti », qui ferme le guide). `step` :
  * l'étape où la personne passe ou termine (0 = la première, envoyée 1). */
 export function trackFirstRunGuide(action: "shown"): void;
 export function trackFirstRunGuide(action: "skipped" | "finished", step: number): void;
 export function trackFirstRunGuide(action: "shown" | "skipped" | "finished", step?: number): void {
   track("first_search_guide", step === undefined ? { action } : { action, step: step + 1 });
+}
+
+/** Les aides de l'accueil au premier lancement (lot « simplicité ») : une seule à la fois. */
+export type FirstRunHelp = "guide" | "howItWorks" | "tip" | "latestVideoQuestion";
+
+/** Quelles aides afficher sur Spotter.
+ * - `historyEmpty` : historique vide (true), non vide (false), pas encore lu (null : rien) ;
+ * - `guide` : l'état du guide (« unknown » tant qu'il n'est pas décidé) ;
+ * - `guideClosedThisVisit` : le guide a été fermé pendant cette visite.
+ * Historique vide : le guide seul ; fermé dans la visite : rien d'autre ; une
+ * visite suivante : « Comment ça marche » seul. L'astuce et la question sur la
+ * dernière vidéo attendent la première recherche (historique non vide) ;
+ * chacune garde ensuite sa propre condition (iOS 26, réponse déjà donnée). */
+export function firstRunHelps(historyEmpty: boolean | null, guide: "unknown" | "shown" | "hidden", guideClosedThisVisit: boolean): FirstRunHelp[] {
+  if (historyEmpty === null) return [];
+  if (!historyEmpty) return ["tip", "latestVideoQuestion"];
+  if (guide === "shown") return ["guide"];
+  if (guide === "unknown" || guideClosedThisVisit) return [];
+  return ["howItWorks"];
 }

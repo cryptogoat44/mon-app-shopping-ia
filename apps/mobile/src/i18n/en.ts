@@ -505,8 +505,8 @@ export const en: Catalog = {
     next: "Next",
     skip: "Skip",
     skipLabel: "Skip the guide",
-    start: "Start my first search",
-    startHint: "Choose a screenshot or a photo of the piece.",
+    start: "Let's go",
+    startHint: "Closes the guide. The link field and the Video and Photo buttons are just below.",
   },
   preview: {
     captureSteps: (platform: string, shortcut: string) => [
