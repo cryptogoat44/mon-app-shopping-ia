@@ -133,7 +133,9 @@ export function photoCrop(draft: SpotDraft): CropRect {
 /** Photo : la zone entourée sur l'écran (« Entourez la pièce », option B du
  * fondateur), puis l'identification. Les mots facultatifs partent à part,
  * pour trier les propositions ; gardés pour « Recadrer » (petit lot 2). */
-export async function launchPhoto(draft: SpotDraft, signal: AbortSignal, crop: CropRect = photoCrop(draft), words = ""): Promise<LaunchOutcome> {
-  const ready = updateDraft({ crop, words: words.trim() || null }) ?? draft;
+export async function launchPhoto(draft: SpotDraft, signal: AbortSignal, crop: CropRect = photoCrop(draft), words = "", shopsNoteShown = false): Promise<LaunchOutcome> {
+  const typed = words.trim() || null;
+  // Précision par écrit (lot 7A) : les mots ne pourront partir vers les boutiques que si la note qui le dit était affichée.
+  const ready = updateDraft({ crop, words: typed, wordsShopAnnounced: typed !== null && shopsNoteShown }) ?? draft;
   return identify(ready, signal);
 }

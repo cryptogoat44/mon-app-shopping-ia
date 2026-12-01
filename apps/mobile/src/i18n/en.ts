@@ -243,7 +243,7 @@ export const en: Catalog = {
     photoWordsExample: "e.g. the pink trousers",
     nameThePiece: "Name the piece",
     photoWordsShopNote:
-      "Your words sort the suggestions: they aren't sent with the image to the search. If none matches, they are sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
+      "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {

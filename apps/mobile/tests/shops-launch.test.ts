@@ -101,3 +101,32 @@ describe("boutiques ensuite : le lancement, puis la demande des boutiques", () =
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// Précision par écrit (lot 7A), correction du tour 1 : les mots ne partent
+// avec la demande des boutiques que si le membre a vu la note qui l'annonce.
+describe("précision par écrit : les mots avec la demande des boutiques, seulement annoncés", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  beforeEach(() => vi.stubGlobal("fetch", fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    track.mockReset();
+    forgetShopsRequests();
+    vi.unstubAllGlobals();
+  });
+
+  it("refusé : mots tapés mais note non affichée (compteur inconnu, ancien, note de l'avocat, « Entourer une autre pièce ») — la demande des boutiques part SANS corps", async () => {
+    fetchMock.mockResolvedValueOnce(json(LAUNCHED)).mockResolvedValueOnce(json(SHOPS));
+    await runSearch("s1", { crop: null, imageUri: null, words: "pantalon rose" });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1]![1]?.body).toBeUndefined();
+    // Les mots partent bien au lancement, pour le tri (comme au build 4).
+    expect((fetchMock.mock.calls[0]![1]?.body as FormData).get("query")).toBe("pantalon rose");
+  });
+
+  it("permis : la note qui l'annonce était affichée — la demande des boutiques porte { words }", async () => {
+    fetchMock.mockResolvedValueOnce(json(LAUNCHED)).mockResolvedValueOnce(json(SHOPS));
+    await runSearch("s1", { crop: null, imageUri: null, words: "pantalon rose", shopWords: true });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1]![1]!.body as string)).toEqual({ words: "pantalon rose" });
+  });
+});

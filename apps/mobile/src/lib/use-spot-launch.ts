@@ -156,9 +156,11 @@ export interface LaunchInput {
   crop: CropRect | null;
   /** Lancer dès l'ouverture (dernière vidéo de la galerie, mots tapés sur l'accueil). */
   auto: boolean;
+  /** Précision par écrit (lot 7A) : la note qui annonce que les mots peuvent partir vers les boutiques est affichée sous le champ. */
+  shopsNoteShown?: boolean;
 }
 
-export function useSpotLaunch({ source, video, draft, preview, query, crop, auto }: LaunchInput) {
+export function useSpotLaunch({ source, video, draft, preview, query, crop, auto, shopsNoteShown = false }: LaunchInput) {
   const flow = useLaunchRun(auto);
   const { router, setPhase } = flow;
   const ai = useVideoAiReadiness(source === "video");
@@ -192,7 +194,7 @@ export function useSpotLaunch({ source, video, draft, preview, query, crop, auto
     if (!draft) return closeSpotter(router);
     const zone = crop ?? photoCrop(draft);
     const { id, signal } = flow.begin(draftImage(draft, zone));
-    flow.settle(id, await launchPhoto(draft, signal, zone, query), consentRequired);
+    flow.settle(id, await launchPhoto(draft, signal, zone, query, shopsNoteShown), consentRequired);
   }
   // Recherche coupée (lib/spot-recovery.ts) : « Relancer » reprend le même
   // brouillon (photo, ou image du moment de la vidéo), sans refaire l'analyse ;

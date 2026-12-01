@@ -264,7 +264,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -294,9 +294,11 @@ export async function runSearch(
   const waitMs = waitSince(startedAt);
   if (search.complement?.pending) {
     // spot_completed attend l'issue des boutiques, pour la compter une fois.
-    // Précision par écrit (lot 7A) : les mots tapés sous la photo accompagnent la demande des boutiques ;
-    // le serveur ne s'en sert que si son interrupteur est allumé et qu'aucune proposition ne nomme la pièce.
-    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal, params.words)).then((outcome) => {
+    // Précision par écrit (lot 7A) : les mots tapés sous la photo accompagnent la demande des boutiques SEULEMENT
+    // si le membre a vu la note qui l'annonce (shopWords, lib/spot-draft.ts : wordsShopAnnounced) ; le serveur ne
+    // s'en sert que si son interrupteur est allumé et qu'aucune proposition ne nomme la pièce.
+    const shopWords = params.shopWords === true ? params.words : null;
+    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal, shopWords)).then((outcome) => {
       if (sameAccount()) trackSpotCompleted(search, outcome.kind === "added" ? outcome.search : null, { waitMs, shopsWaitMs: waitSince(startedAt) });
     });
   } else if (sameAccount()) {

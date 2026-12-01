@@ -44,13 +44,6 @@ export function useSearchLimits() {
   return { notice: limitsNotice(status, now), refresh: () => store.refresh(owner, true), wordsShop: status?.wordsShop === true };
 }
 
-/** Précision par écrit (lot 7A), hors d'un écran qui lit le compteur (écran
- * Résultat) : le dernier compteur lu annonçait-il la recherche avec les mots ?
- * Inconnu : non (aucune place réservée pour des boutiques qui ne viendront pas). */
-export function wordsShopAnnounced(): boolean {
-  return store.latest()?.wordsShop === true;
-}
-
 /** Messages de limite (écran Résultat, « Que cherchez-vous ? »), avec le
  * dernier compteur lu : celui de ce compte, lu à l'accueil ou au cadrage. */
 export function capacityMessages(reason: CapacityFailReason, resumesOn?: string | null): [string, string] {

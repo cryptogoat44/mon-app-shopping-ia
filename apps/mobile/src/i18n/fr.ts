@@ -254,7 +254,7 @@ export const fr = {
     photoWordsExample: "ex. le pantalon rose",
     nameThePiece: "Préciser la pièce",
     photoWordsShopNote:
-      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune ne correspond, ils sont envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
+      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {

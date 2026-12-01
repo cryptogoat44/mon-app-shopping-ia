@@ -51,6 +51,13 @@ export interface SpotDraft {
    * vidéo du téléphone : un nouveau brouillon (beginFromPhoto, startDraft)
    * ou clearDraft l'efface. */
   textSearchIfNoPrice?: boolean;
+  /** Précision par écrit (lot 7A) : au moment du lancement, l'écran
+   * « Entourez la pièce » montrait sous le champ la note qui annonce que les
+   * mots peuvent partir vers les boutiques (photoWordsShopNote). Seulement
+   * alors les mots accompagnent la demande des boutiques (lib/api.ts,
+   * runSearch). Faux ou absent (note de l'avocat, compteur inconnu ou
+   * ancien, « Entourer une autre pièce », lien analysé, vidéo) : jamais. */
+  wordsShopAnnounced?: boolean;
   /** Dernier lancement dont l'issue n'a pas encore été montrée (annulé,
    * écran quitté, réponse perdue) : relancé à l'identique, il est relu au
    * lieu d'être repayé (lib/spot-recovery.ts). */
@@ -94,6 +101,14 @@ export function updateDraft(patch: Partial<SpotDraft>): SpotDraft | null {
   if (!current) return null;
   current = { ...current, ...patch };
   return current;
+}
+
+/** Précision par écrit (lot 7A) : les mots du brouillon peuvent accompagner
+ * la demande des boutiques seulement si la note qui l'annonce était affichée
+ * au lancement — jamais pour la description d'un lien analysé par l'IA
+ * (textSearchIfNoPrice : son chemin reste celui du build 4). */
+export function shopWordsAllowed(draft: Pick<SpotDraft, "words" | "wordsShopAnnounced" | "textSearchIfNoPrice">): boolean {
+  return draft.wordsShopAnnounced === true && draft.textSearchIfNoPrice !== true && (draft.words?.trim() ?? "") !== "";
 }
 
 /** L'image à analyser : celle que la personne a importée. */
