@@ -1162,8 +1162,11 @@ export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsent
  * d'Anthropic ; aucune migration), mais elle ne vaut QUE pour la précision
  * par écrit : elle n'est ni dans ACCEPTED_CONSENT_VERSIONS ni dans
  * VIDEO_LINK_CONSENT_VERSIONS, et les accords donnés pour l'analyse des
- * vidéos ne valent pas pour elle. Le dernier choix l'emporte : accepter l'un
- * fait redemander l'autre (jamais l'inverse d'un refus). */
+ * vidéos ne valent pas pour elle. Les deux choix restent SÉPARÉS, sans
+ * migration : chaque lecture filtre la version avant de prendre la ligne la
+ * plus récente (le serveur, lib/consents.ts ; GET /api/consents rend le
+ * statut des vidéos sans ces lignes, et celui-ci dans `namedPiece`). Accepter
+ * ou refuser l'un ne change jamais l'autre. */
 export const NAMED_PIECE_CONSENT_VERSION = "piece-nommee-ia-2026-12-01";
 export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONSENT_VERSION];
 
@@ -1201,6 +1204,11 @@ export interface ConsentStatus {
   version: string | null;
   /** Vrai si la version acceptée est celle en vigueur. */
   isCurrent: boolean;
+  /** Précision par écrit avec l'IA (lot 7B), champ facultatif sur le seul
+   * « analyse_video_ia » : le dernier choix donné sur SON texte
+   * (NAMED_PIECE_CONSENT_VERSIONS), à part du statut des vidéos ci-dessus.
+   * Absent : serveur plus ancien (rien n'est alors demandé). */
+  namedPiece?: { grantedAt: string | null; decidedAt: string | null; version: string | null };
 }
 
 export interface ConsentInput {

@@ -6,6 +6,7 @@ import {
   CONSENT_TYPES,
   CONSENT_VERSIONS,
   LEGACY_RECORDABLE_CONSENT_VERSIONS,
+  NAMED_PIECE_CONSENT_VERSIONS,
   OPTIONAL_CONSENTS,
   isAccountDeletionWord,
   type ConsentStatus,
@@ -104,7 +105,15 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // created_at décroissant ci-dessus).
     type Row = { type: ConsentType; granted_at: string | null; revoked_at: string | null; document_version: string | null };
     const latestByType = new Map<ConsentType, Row>();
+    // Précision par écrit avec l'IA (lot 7B) : ses lignes (même type
+    // « analyse_video_ia », son propre texte) sont lues à part, dans
+    // `namedPiece` ; le statut des vidéos ne les voit jamais (deux choix séparés).
+    let latestNamedPiece: Row | undefined;
     for (const row of (data as Row[]) ?? []) {
+      if (row.type === "analyse_video_ia" && row.document_version !== null && NAMED_PIECE_CONSENT_VERSIONS.includes(row.document_version)) {
+        latestNamedPiece ??= row;
+        continue;
+      }
       if (!latestByType.has(row.type)) latestByType.set(row.type, row);
     }
 
@@ -116,7 +125,10 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       const decidedAt = grantedAt ?? latest?.revoked_at ?? null;
       const version = latest?.document_version ?? null;
       const isCurrent = grantedAt !== null && (!isVersioned(type) || (version !== null && ACCEPTED_CONSENT_VERSIONS[type].includes(version)));
-      return { type, grantedAt, decidedAt, version, isCurrent };
+      if (type !== "analyse_video_ia" || !latestNamedPiece) return { type, grantedAt, decidedAt, version, isCurrent };
+      const namedGrantedAt = latestNamedPiece.granted_at ?? null;
+      const namedPiece = { grantedAt: namedGrantedAt, decidedAt: namedGrantedAt ?? latestNamedPiece.revoked_at ?? null, version: latestNamedPiece.document_version };
+      return { type, grantedAt, decidedAt, version, isCurrent, namedPiece };
     });
 
     return reply.send(statuses);

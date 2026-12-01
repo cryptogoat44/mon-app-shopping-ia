@@ -203,7 +203,7 @@ describe("le cas du fondateur rejoué : capture 1260 × 2736, toute la personne 
 describe("l'accord : seulement le NOUVEAU texte", () => {
   function fakeFastify(version: string | null, granted = true): FastifyInstance {
     const row = version === null ? null : { granted_at: granted ? "2026-12-01T10:00:00Z" : null, document_version: version };
-    const chain = { select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, maybeSingle: async () => ({ data: row, error: null }) };
+    const chain = { select: () => chain, eq: () => chain, in: () => chain, not: () => chain, order: () => chain, limit: () => chain, maybeSingle: async () => ({ data: row, error: null }) };
     return { supabaseAdmin: { from: () => chain } } as unknown as FastifyInstance;
   }
 
@@ -244,11 +244,14 @@ describe("plafonds à part : 10 par membre, 300 en tout, par jour", () => {
 describe("le serveur, lu dans le source", () => {
   const searches = src("src/routes/searches.ts");
 
-  it("la zone resserrée est décidée AVANT le recadrage du lancement, et c'est elle que reçoit la recherche visuelle", () => {
+  it("la zone resserrée est décidée APRÈS le verrou (un seul appel par lancement), et c'est elle que reçoit la recherche visuelle", () => {
     const run = searches.slice(searches.indexOf('"/api/searches/:id/run"'));
-    expect(run.indexOf("zoneForRun(")).toBeGreaterThan(0);
-    expect(run.indexOf("zoneForRun(")).toBeLessThan(run.indexOf("prepareRunImage(zoned.form)"));
-    expect(run).toContain("input: zoned.form.input");
+    expect(run.indexOf("prepareRunImage(form)")).toBeGreaterThan(0);
+    expect(run.indexOf("prepareRunImage(form)")).toBeLessThan(run.indexOf("lockForRun("));
+    expect(run.indexOf("lockForRun(")).toBeLessThan(run.indexOf("zoneForRun("));
+    expect(run.indexOf("zoneForRun(")).toBeLessThan(run.indexOf("imageForRun(zoned"));
+    expect(run).toContain("input: prepared.form.input");
+    // Le même chemin rejoué sur la vraie route : precisionParEcritIaRoute.test.ts.
   });
 
   it("résultat rouvert depuis l'historique : aucune autre route ne rappelle l'IA (un seul appel, dans le lancement)", () => {
