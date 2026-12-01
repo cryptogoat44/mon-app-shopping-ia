@@ -77,6 +77,15 @@ const SYSTEM_PROMPT = [
   "If no image clearly shows the described item, return an empty list: this is a normal, expected answer.",
 ].join("\n");
 
+/** Précision par écrit avec l'IA (retours du build 4, lot 7B,
+ * lib/namedPieceAi.ts) : la même consigne, pour UNE image (la zone entourée
+ * par le membre) au lieu d'images tirées d'une vidéo — seule la première
+ * ligne change. */
+const SINGLE_IMAGE_SYSTEM_PROMPT = [
+  "You help a fashion app find one clothing item or accessory in an image: the area a user circled in a photo, a screenshot or a video frame.",
+  ...SYSTEM_PROMPT.split("\n").slice(1),
+].join("\n");
+
 /** Consigne du mode « pièces » (lot « propositions ») : aucune description,
  * les pièces visibles nommées dans la langue de l'app (une phrase par ligne). */
 export function piecesSystemPrompt(locale: Locale): string {
@@ -165,6 +174,8 @@ export interface MomentsRequestOptions {
   /** Modèles récents (ex. Sonnet 5.5) : effort réduit et pas de réflexion
    * préalable — tâche simple. Haiku 4.5 (comparaison) n'accepte pas ces réglages. */
   lowEffort?: boolean;
+  /** Lot 7B : la consigne pour une seule image entourée (absent : images d'une vidéo, comme avant). */
+  singleImage?: boolean;
 }
 
 /** Moment proposé par le modèle, validé, avec la confiance qu'il déclare (0 à 1)
@@ -278,7 +289,7 @@ function messagesRequest<Schema>(system: string, content: ContentBlock[], schema
 export function buildMomentsRequest(frames: readonly FrameForAi[], query: string, options: MomentsRequestOptions): MomentsRequestBody {
   const content = numberedImages(frames);
   content.push({ type: "text", text: `<description>${sanitizeQuery(query)}</description>` });
-  return messagesRequest(SYSTEM_PROMPT, content, OUTPUT_SCHEMA, options);
+  return messagesRequest(options.singleImage ? SINGLE_IMAGE_SYSTEM_PROMPT : SYSTEM_PROMPT, content, OUTPUT_SCHEMA, options);
 }
 
 /** Corps de la requête du mode « pièces » (fonction pure, testée) : les
@@ -478,7 +489,7 @@ export function parsePiecesResponse(json: unknown, frames: readonly FrameForAi[]
  * d'hôtes, délai de 30 s). Toute réponse non réussie — limite de dépense
  * atteinte (400), trop de requêtes (429), panne (5xx), délai dépassé — donne
  * VideoAiError("unavailable") ; un corps illisible, « invalid_output ». */
-async function postToAnthropic(body: MomentsRequestBody | PiecesRequestBody, apiKey: string): Promise<unknown> {
+async function postToAnthropic(body: MomentsRequestBody | PiecesRequestBody, apiKey: string, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<unknown> {
   let response: Response;
   try {
     response = await safeFetch(ANTHROPIC_MESSAGES_URL, {
@@ -486,7 +497,7 @@ async function postToAnthropic(body: MomentsRequestBody | PiecesRequestBody, api
       method: "POST",
       headers: { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new VideoAiError("unavailable");
@@ -507,9 +518,10 @@ async function postToAnthropic(body: MomentsRequestBody | PiecesRequestBody, api
 export async function askVideoMoments(
   frames: readonly FrameForAi[],
   query: string,
-  options: MomentsRequestOptions & { apiKey: string }
+  options: MomentsRequestOptions & { apiKey: string; timeoutMs?: number }
 ): Promise<VideoMomentsResult> {
-  return parseMomentsResponse(await postToAnthropic(buildMomentsRequest(frames, query, options), options.apiKey), frames);
+  // Délai : 30 s par défaut (analyse des vidéos, inchangée) ; la précision par écrit (lot 7B) passe 8 s.
+  return parseMomentsResponse(await postToAnthropic(buildMomentsRequest(frames, query, options), options.apiKey, options.timeoutMs), frames);
 }
 
 /** Mode « pièces » (lot « propositions ») : un seul appel, mêmes réglages,

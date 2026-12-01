@@ -8,6 +8,7 @@ import { PRIVACY_LEVELS, type PrivacyLevel, type WishAlertState, type WishlistIt
 import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fetchWishAlertsStatus, fetchWishlistItem, republishWish } from "@/lib/api";
 import { useToast } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
+import { wishShareHint } from "@/lib/friend-shelves";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
@@ -334,7 +335,7 @@ export default function WishlistItemScreen() {
 
           <View style={styles.shareSection}>
             <Text style={styles.sectionTitle} accessibilityRole="header">{t.wishlistItem.shareTitle}</Text>
-            <Text style={styles.hint}>{t.wishlistItem.shareHint}</Text>
+            <Text style={styles.hint}>{wishShareHint(profile)}</Text>
 
             {item.sharedPost ? (
               // Déjà sur le profil : l'état réel, jamais un choix reproposé.
@@ -464,7 +465,7 @@ const styles = themedStyles(() => ({
   centered: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
   message: { fontSize: font.secondary, textAlign: "center", marginBottom: space.sm },
   retry: { marginTop: space.md, minHeight: 44, justifyContent: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
+  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   content: { paddingHorizontal: space.md, paddingTop: 4, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
   priceRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, marginTop: 4 },
@@ -499,7 +500,7 @@ const styles = themedStyles(() => ({
   secondaryLabel: { color: color.vert, fontSize: font.secondary, fontWeight: "600" },
   sharedBox: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: 6 },
   sharedTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  sharedLink: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  sharedLink: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   removeRow: { alignItems: "center", minHeight: 44, justifyContent: "center" },
   removeLabel: { color: color.danger, fontSize: font.secondary, fontWeight: "600" },
   confirm: { backgroundColor: color.plinthe, borderRadius: radius.md, padding: space.md },

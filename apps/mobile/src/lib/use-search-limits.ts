@@ -40,7 +40,9 @@ export function useSearchLimits() {
     return () => clearTimeout(timer);
   }, [status, now]);
 
-  return { notice: limitsNotice(status, now), refresh: () => store.refresh(owner, true) };
+  // Précision par écrit (lot 7A) : le serveur dit que les mots peuvent partir vers les boutiques (la note sous le champ le dit alors).
+  // Lot 7B : la précision par écrit avec l'IA est allumée sur le serveur (note sous le champ, demande d'accord).
+  return { notice: limitsNotice(status, now), refresh: () => store.refresh(owner, true), wordsShop: status?.wordsShop === true, namedPieceAi: status?.namedPieceAi === true };
 }
 
 /** Messages de limite (écran Résultat, « Que cherchez-vous ? »), avec le

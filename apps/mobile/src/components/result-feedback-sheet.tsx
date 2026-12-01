@@ -3,6 +3,7 @@ import { Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from "re
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MatchFeedbackReason } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { reportInconsistentResult, withdrawInconsistentReport } from "@/lib/api";
 import { feedbackErrorMessage, feedbackReasonChoices, feedbackReasonLabel } from "@/lib/result-feedback";
@@ -150,7 +151,7 @@ const styles = themedStyles(() => ({
   // Même libellé que les autres cases de la rangée (app/(app)/spot/result.tsx, actionLabel) ; jamais coupé.
   actionLabel: { fontSize: 12, lineHeight: 14, fontWeight: "500", color: color.encre, textAlign: "center" },
   reported: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
-  reportedLabel: { fontSize: font.caption, color: color.acier, textDecorationLine: "underline" },
+  reportedLabel: { ...lienSouligne, fontSize: font.caption, color: color.acier, borderBottomColor: color.acier },
   backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
     backgroundColor: color.porcelaine,
@@ -202,5 +203,5 @@ const styles = themedStyles(() => ({
   primaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.blanc },
   primaryLabelOff: { color: color.surInactif },
   withdraw: { minHeight: size.touchTarget, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  withdrawLabel: { fontSize: font.secondary, fontWeight: "600", color: color.acier, textDecorationLine: "underline" },
+  withdrawLabel: { ...lienSouligne, fontSize: font.secondary, fontWeight: "600", color: color.acier, borderBottomColor: color.acier },
 }));

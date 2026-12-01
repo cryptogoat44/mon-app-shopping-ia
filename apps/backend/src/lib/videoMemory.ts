@@ -31,6 +31,7 @@ import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
 import { pageKey } from "../services/matchFilters.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
 import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
+import { searchEraseReady } from "./searchErase.js";
 
 /** Pièces rattachées à un spot, au plus (les premières de la recherche). */
 export const SPOT_ITEMS_MAX = 10;
@@ -188,11 +189,10 @@ export async function recordVideoSpot(
   fastify: FastifyInstance,
   spot: { userId: string; link: VideoLink; searchId: string; source: VideoSpotSource; momentSeconds: number | null }
 ): Promise<SpotOutcome> {
-  const searches = parseDbRows(
-    SEARCH_ROWS,
-    await fastify.supabaseAdmin.from("product_searches").select("id, status").eq("id", spot.searchId).eq("user_id", spot.userId).limit(1),
-    "Recherche d'un spot"
-  );
+  let searchQuery = fastify.supabaseAdmin.from("product_searches").select("id, status").eq("id", spot.searchId).eq("user_id", spot.userId);
+  // Effacer l'historique (0059) : une recherche effacée ne donne jamais de spot (comme une inexistante).
+  if (await searchEraseReady(fastify)) searchQuery = searchQuery.is("erased_at", null);
+  const searches = parseDbRows(SEARCH_ROWS, await searchQuery.limit(1), "Recherche d'un spot");
   const search = searches[0];
   if (!search) return "search_not_found";
   if (search.status !== "completed") return "search_not_finished";

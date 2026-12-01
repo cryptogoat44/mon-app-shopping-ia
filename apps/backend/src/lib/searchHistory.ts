@@ -29,6 +29,7 @@ import { z } from "zod";
 import { chunks, readAll } from "./pagedReads.js";
 import { keptMatchRows, parseMatchRows, parseSearchRows, type MatchRow, type SearchRow } from "./searchRows.js";
 import { DatabaseReadError } from "./validation.js";
+import { isErasedRow, searchEraseReady } from "./searchErase.js";
 
 export const HISTORY_QUERY_MIN = 2;
 export const HISTORY_QUERY_MAX = 60;
@@ -92,9 +93,11 @@ async function allMatches(fastify: FastifyInstance, searchIds: readonly string[]
 }
 
 /** Recherches réussies de la personne, des plus récentes aux plus anciennes,
- * plus anciennes que `before` s'il est donné. */
-function completedSearches(fastify: FastifyInstance, userId: string, columns: string, before: string | undefined, limit: number) {
+ * plus anciennes que `before` s'il est donné. Jamais une recherche effacée
+ * (`hideErased` : la base a la colonne de 0059, lib/searchErase.ts). */
+function completedSearches(fastify: FastifyInstance, userId: string, columns: string, before: string | undefined, limit: number, hideErased: boolean) {
   let query = fastify.supabaseAdmin.from("product_searches").select(columns).eq("user_id", userId).eq("status", "completed");
+  if (hideErased) query = query.is("erased_at", null);
   if (before) query = query.lt("created_at", before);
   return query.order("created_at", { ascending: false }).limit(limit);
 }
@@ -104,10 +107,13 @@ function completedSearches(fastify: FastifyInstance, userId: string, columns: st
 async function historyPage(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined): Promise<HistoryEntry[]> {
   const entries: HistoryEntry[] = [];
   let cursor = before;
+  const hideErased = await searchEraseReady(fastify);
   for (let round = 0; round < PAGE_SCAN_ROUNDS && entries.length < limit; round += 1) {
-    const { data, error } = await completedSearches(fastify, userId, "*", cursor, limit);
+    const { data, error } = await completedSearches(fastify, userId, "*", cursor, limit, hideErased);
     if (error) throw new DatabaseReadError("Historique : recherches illisibles");
-    const rows = parseSearchRows(data);
+    // Lues avec toutes leurs colonnes : une recherche effacée est écartée même
+    // si la sonde de 0059 a échoué (panne passagère), comme dans historySearch.
+    const rows = parseSearchRows(Array.isArray(data) ? data.filter((row) => !isErasedRow(row)) : data);
     if (!rows) throw new DatabaseReadError("Historique : recherches illisibles");
     const matches = await allMatches(
       fastify,
@@ -118,8 +124,11 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
       if (top && entries.length < limit) entries.push({ row, match: top });
     }
     // Une lecture plus courte que demandé n'est pas la fin (« Max rows ») : seule une lecture vide l'est.
-    if (rows.length === 0) break;
-    cursor = rows[rows.length - 1]!.created_at;
+    // Une page faite seulement de recherches effacées n'est pas la fin non plus.
+    const last: unknown = Array.isArray(data) ? data[data.length - 1] : undefined;
+    const lastCreatedAt = typeof last === "object" && last !== null ? (last as { created_at?: unknown }).created_at : undefined;
+    if (typeof lastCreatedAt !== "string") break;
+    cursor = lastCreatedAt;
   }
   return entries;
 }
@@ -128,8 +137,9 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
 async function historySearch(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined, q: string): Promise<HistoryEntry[]> {
   const entries: HistoryEntry[] = [];
   let cursor = before;
+  const hideErased = await searchEraseReady(fastify);
   for (let scanned = 0; scanned < HISTORY_SCAN_MAX && entries.length < limit; ) {
-    const { data, error } = await completedSearches(fastify, userId, "id, created_at", cursor, HISTORY_SCAN_BATCH);
+    const { data, error } = await completedSearches(fastify, userId, "id, created_at", cursor, HISTORY_SCAN_BATCH, hideErased);
     if (error) throw new DatabaseReadError("Historique : recherches illisibles");
     const parsed = SEARCH_REFS.safeParse(data ?? []);
     if (!parsed.success) throw new DatabaseReadError("Historique : recherches illisibles");
@@ -153,7 +163,8 @@ async function historySearch(fastify: FastifyInstance, userId: string, limit: nu
       if (entries.length >= limit) break;
       const { data: searchData, error: searchError } = await fastify.supabaseAdmin.from("product_searches").select("*").in("id", part).eq("user_id", userId);
       if (searchError) throw new DatabaseReadError("Historique : recherches illisibles");
-      const rows = parseSearchRows(searchData);
+      // Effacée entre les deux lectures : ignorée.
+      const rows = parseSearchRows(Array.isArray(searchData) ? searchData.filter((row) => !isErasedRow(row)) : searchData);
       if (!rows) throw new DatabaseReadError("Historique : recherches illisibles");
       const rowById = new Map(rows.map((row) => [row.id, row]));
       for (const id of part) {

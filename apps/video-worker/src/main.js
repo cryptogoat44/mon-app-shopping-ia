@@ -18,7 +18,7 @@ async function main() {
   if (!versions.ytDlp) logger.error("tool_missing", { tool: "yt-dlp" });
   if (!versions.ffmpeg) logger.error("tool_missing", { tool: "ffmpeg" });
 
-  const worker = createWorker({ secret: config.secret, versions, logger, childEnv });
+  const worker = createWorker({ secret: config.secret, versions, logger, childEnv, momentSharpSelection: config.momentSharpSelection });
   const port = await worker.listen(config.port);
   logger.info("listening", {
     port,
@@ -27,6 +27,8 @@ async function main() {
     secretConfigured: config.secret !== null,
     maxConcurrentJobs: LIMITS.maxConcurrentJobs,
     maxVideoSeconds: LIMITS.maxVideoSeconds,
+    // Règle de l'image du moment : « v2 » seulement si MOMENT_SHARP_SELECTION vaut exactement « true ».
+    momentSelection: config.momentSharpSelection ? "v2" : "v1",
   });
 
   let stopping = false;

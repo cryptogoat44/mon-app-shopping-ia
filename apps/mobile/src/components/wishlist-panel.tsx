@@ -13,6 +13,8 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { bellVisible, priceDropPrices, trackPriceDropsShown } from "@/lib/wish-alerts";
 import { collectionChips, selectedCollection } from "@/lib/collections";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
+import { useAuth } from "@/lib/auth-context";
+import { wishlistPrivacyNote } from "@/lib/friend-shelves";
 import { useToast } from "@/lib/toast-context";
 import { BookmarkIcon, ClockIcon, LockIcon, MoreIcon, PlusIcon } from "@/components/icons";
 import { CollectionOptionsSheet } from "@/components/collection-options-sheet";
@@ -34,6 +36,7 @@ import { WishAlertBell, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { WishAlertNewsBanner } from "@/components/wish-alert-news-banner";
 import { bannerItems, trackNewsOpened, trackNewsShown, unseenItems } from "@/lib/wish-alert-news";
 import type { WishAlertNewsState } from "@/lib/use-wish-alert-news";
+import { useScrollTargetRef, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { themedStyles } from "@/theme/themed-styles";
 
 function displayPrice(item: Piece): string | null {
@@ -73,8 +76,21 @@ function chunk<T>(items: T[], size: number): T[][] {
 // onglets), posé tout en haut de la liste : il défile lui aussi.
 // Retours du build 3 (point 5) : `bottomSpace`, la place laissée en bas sous la barre
 // flottante (donnée par le Profil, lib/use-tab-bar-space.ts) ; sans elle, l'écart d'avant.
-export function WishlistPanel({ news, header, bottomSpace }: { news: WishAlertNewsState; header?: ReactNode; bottomSpace?: number }) {
+// Retours du build 4 (point 2) : `scrollRef` reçoit la liste affichée (« Mes envies » ou
+// « Reçues ») pour que toucher l'onglet Profil déjà ouvert la remonte.
+export function WishlistPanel({
+  news,
+  header,
+  bottomSpace,
+  scrollRef,
+}: {
+  news: WishAlertNewsState;
+  header?: ReactNode;
+  bottomSpace?: number;
+  scrollRef?: { current: ScrollTopTarget | null };
+}) {
   const [view, setView] = useState<"mine" | "received">("mine");
+  const attachScroll = useScrollTargetRef(scrollRef);
   const switcher = (
     <SegmentedChoice
       label={t.wishlist.tabsLabel}
@@ -87,9 +103,10 @@ export function WishlistPanel({ news, header, bottomSpace }: { news: WishAlertNe
     />
   );
   return view === "mine" ? (
-    <MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} />
+    <MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} />
   ) : (
     <ScrollView
+      ref={attachScroll}
       contentContainerStyle={bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null}
       scrollIndicatorInsets={bottomSpace !== undefined ? { bottom: bottomSpace } : undefined}
     >
@@ -100,7 +117,19 @@ export function WishlistPanel({ news, header, bottomSpace }: { news: WishAlertNe
   );
 }
 
-function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: WishAlertNewsState; switcher: ReactNode; profileHeader?: ReactNode; bottomSpace?: number }) {
+function MyWishlist({
+  news,
+  switcher,
+  profileHeader,
+  bottomSpace,
+  attachScroll,
+}: {
+  news: WishAlertNewsState;
+  switcher: ReactNode;
+  profileHeader?: ReactNode;
+  bottomSpace?: number;
+  attachScroll?: (node: ScrollTopTarget | null) => void;
+}) {
   const router = useRouter();
   const { showToast } = useToast();
   // Envies lues pour la puce choisie, dans l'ordre récent, et le curseur de
@@ -116,6 +145,8 @@ function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: Wish
   const [query, setQuery] = useState("");
   const { wishlistSort: sort, chooseWishlistSort } = usePreferences();
   const collectionsAvailable = useCollectionsStatus();
+  // Étagères des amis : la phrase « Qui voit vos Envies » suit le réglage.
+  const { profile } = useAuth();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -324,6 +355,8 @@ function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: Wish
         <View style={styles.chipsWrap}>
           <ScrollView
             horizontal
+            // Retours du build 4 : le toucher de l'heure remonte les Envies, jamais les puces.
+            scrollsToTop={false}
             showsHorizontalScrollIndicator={false}
             style={styles.chipsScroll}
             contentContainerStyle={styles.chips}
@@ -387,7 +420,8 @@ function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: Wish
 
   return (
     <>
-      {/* « Qui voit vos Envies » : la phrase de confidentialité, mot pour mot, derrière le cadenas. */}
+      {/* « Qui voit vos Envies » : la phrase de confidentialité, mot pour mot, derrière le cadenas ;
+          celle des amis quand « Montrer mes Envies à mes amis » est allumé (migration 0058). */}
       <Modal visible={privacyOpen} animationType="slide" transparent onRequestClose={() => setPrivacyOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setPrivacyOpen(false)} accessibilityRole="button" accessibilityLabel={t.common.close} />
         <View style={styles.sheet}>
@@ -395,7 +429,9 @@ function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: Wish
           <Text style={styles.sheetTitle} accessibilityRole="header">
             {t.wishlist.privacyTitle}
           </Text>
-          <Text style={styles.sheetBody}>{collectionsAvailable.enabled ? t.wishlist.privateNoteCollections : t.wishlist.privateNote}</Text>
+          <Text style={styles.sheetBody}>
+            {wishlistPrivacyNote(profile, collectionsAvailable.enabled)}
+          </Text>
           <Pressable style={[styles.sheetButton, styles.sheetPrimary]} onPress={() => setPrivacyOpen(false)} accessibilityRole="button" testID="compris-confidentialite">
             <Text style={[styles.sheetButtonLabel, styles.sheetPrimaryLabel]}>{t.wishlist.privacyOk}</Text>
           </Pressable>
@@ -444,6 +480,7 @@ function MyWishlist({ news, switcher, profileHeader, bottomSpace }: { news: Wish
       ) : null}
       {/* Une seule liste, chargement compris : le haut (puces, recherche) n'est jamais recréé quand une puce est choisie. */}
       <FlatList
+          ref={attachScroll}
           data={loading ? [] : chunk(view.visible, 3)}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[styles.gridContent, isEmpty || error ? styles.emptyContent : null, bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}

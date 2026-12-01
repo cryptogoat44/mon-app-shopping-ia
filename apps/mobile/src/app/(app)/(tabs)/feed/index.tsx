@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth-context";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
+import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 
 function FeedSkeletonRow() {
   return (
@@ -57,6 +58,11 @@ export default function FeedScreen() {
   const [forYouLoadingMore, setForYouLoadingMore] = useState(false);
   // Comptes bloqués depuis cet écran : retirés aussi des suggestions.
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  // Retours du build 4 (point 2) : toucher « Fil » quand on y est déjà remonte la liste AFFICHÉE
+  // (les deux restent montées : l'aiguillage choisit au moment du toucher).
+  const forYouList = useRef<FlatList<Post>>(null);
+  const followingList = useRef<FlatList<Post>>(null);
+  useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));
 
   function handleBlocked(userId: string) {
     setPosts((prev) => (prev ? prev.filter((p) => p.author.id !== userId) : prev));
@@ -234,6 +240,7 @@ export default function FeedScreen() {
             </View>
           ) : (
             <FlatList
+              ref={forYouList}
               data={forYouPosts}
               keyExtractor={(post) => post.id}
               initialNumToRender={3}
@@ -285,6 +292,7 @@ export default function FeedScreen() {
           </View>
         ) : (
           <FlatList
+            ref={followingList}
             data={posts ?? []}
             keyExtractor={(post) => post.id}
             // Fluidité (lot « images et fluidité ») : peu de publications

@@ -319,7 +319,7 @@ describe("les textes et l'accessibilité", () => {
     expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} \/>`, "g"))).toHaveLength(2);
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen.indexOf("<StockNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<OfferMarkNote piece={piece} />"));
-    expect(screen).toContain("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex])");
+    expect(screen).toContain("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))");
   });
 
   it("le filtre : un interrupteur, avec son libellé et ce qu'il fait, juste sous la barre de tri", () => {
@@ -333,7 +333,7 @@ describe("les textes et l'accessibilité", () => {
     expect(filters.indexOf('testID="with-price-only"')).toBeGreaterThan(-1);
     expect(filters.indexOf("{stockShown ? <InStockOnlyToggle view={view} onChange={onChange} /> : null}")).toBeGreaterThan(filters.indexOf('testID="with-price-only"'));
     const screen = read("src/app/(app)/spot/result.tsx");
-    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null}\n        />");
+    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />");
     expect(sortBar).toBeGreaterThan(-1);
     expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} />"));
     // Refusé : plus de rendu séparé sous la barre.

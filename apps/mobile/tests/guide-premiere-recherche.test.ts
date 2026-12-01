@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { FIRST_RUN_GUIDE_KEY, FIRST_RUN_GUIDE_STEPS, claimFirstRunGuide, nextGuideStep, skipFirstRunGuide, type GuideStore } from "../src/lib/first-run-guide";
+import { FIRST_RUN_GUIDE_KEY, FIRST_RUN_GUIDE_STEPS, claimFirstRunGuide, firstRunHelps, nextGuideStep, skipFirstRunGuide, type GuideStore } from "../src/lib/first-run-guide";
 
 // Lot « recherche confiance » : le guide de la première recherche (trois
 // étapes, une seule fois par appareil). Logique pure et lecture du code des
@@ -52,21 +52,62 @@ describe("guide de la première recherche", () => {
     await expect(skipFirstRunGuide(fakeStore({ failWrite: true }))).resolves.toBeUndefined();
   });
 
-  it("trois étapes, dans l'ordre demandé, en français et en anglais ; la dernière lance une vraie recherche", () => {
+  it("trois étapes, dans l'ordre demandé, en français et en anglais ; la dernière, « C'est parti », ferme simplement le guide", () => {
     expect(FIRST_RUN_GUIDE_STEPS).toBe(3);
     expect(fr.firstRunGuide.steps).toEqual(["Partagez la vidéo depuis TikTok ou Instagram, ou collez son lien", "Entourez la pièce", "Comparez les boutiques et les prix, créez une alerte"]);
     expect(en.firstRunGuide.steps).toHaveLength(3);
     expect([nextGuideStep(0), nextGuideStep(1), nextGuideStep(2)]).toEqual([1, 2, null]);
-    expect(fr.firstRunGuide.start).toBe("Lancer ma première recherche");
+    // Lot « simplicité » (décision 3) : le guide fait ce qu'il annonce.
+    expect(fr.firstRunGuide.start).toBe("C'est parti");
+    expect(en.firstRunGuide.start).toBe("Let's go");
+    expect(fr.firstRunGuide.startHint).toContain("Ferme le guide");
+    expect(en.firstRunGuide.startHint).toContain("Closes the guide");
     const screen = code("app/(app)/(tabs)/index.tsx");
     // Lot « historique » : l'historique entier vient de useSearchHistory (`empty` : vide une fois lu).
     expect(screen).toContain("const guide = useFirstRunGuide(recentLoaded ? history.empty : null);");
-    const shown = screen.slice(screen.indexOf('guide.state === "shown" ? ('), screen.indexOf("<SearchLimitsNotice"));
-    expect(shown).toContain("onClose={guide.close}");
-    expect(shown).toContain("entries.addPhoto();");
-    // Jamais deux cartes de bienvenue : « Comment ça marche » et l'astuce attendent le guide.
-    expect(screen).toContain('recentLoaded && history.empty && guide.state !== "shown" ? <HowItWorksCard /> : null');
-    expect(screen).toContain('guide.state === "hidden" ? <VisualSearchTip /> : null');
+    expect(screen).toContain('{helps.includes("guide") ? <FirstRunGuide onClose={guide.close} /> : null}');
+    // Refusé : le dernier bouton n'ouvre plus le sélecteur de photos.
+    const guideCard = code("components/first-run-guide.tsx");
+    expect(guideCard).not.toContain("onStart");
+    expect(screen).not.toMatch(/guide\.close\(\);\s*entries\.addPhoto\(\)/);
+  });
+
+  it("une seule aide à la fois : la règle (historique vide ou non, guide vu ou non, fermé pendant la visite ou non)", () => {
+    // Historique pas encore lu : rien.
+    expect(firstRunHelps(null, "unknown", false)).toEqual([]);
+    // Refusé : historique vide et guide affiché → ni « Comment ça marche », ni astuce, ni question.
+    expect(firstRunHelps(true, "shown", false)).toEqual(["guide"]);
+    // Refusé : guide fermé pendant cette visite → rien d'autre ne prend sa place.
+    expect(firstRunHelps(true, "hidden", true)).toEqual([]);
+    // Guide pas encore décidé : rien (jamais deux cartes l'une après l'autre).
+    expect(firstRunHelps(true, "unknown", false)).toEqual([]);
+    // Permis : visite suivante, historique toujours vide → « Comment ça marche » seul.
+    expect(firstRunHelps(true, "hidden", false)).toEqual(["howItWorks"]);
+    // Permis : après une première recherche → l'astuce et la question peuvent s'afficher.
+    expect(firstRunHelps(false, "hidden", false)).toEqual(["tip", "latestVideoQuestion"]);
+    expect(firstRunHelps(false, "hidden", true)).toEqual(["tip", "latestVideoQuestion"]);
+    // Refusé : l'astuce et la question jamais avant la première recherche.
+    for (const guide of ["unknown", "shown", "hidden"] as const) {
+      for (const closed of [false, true]) {
+        expect(firstRunHelps(true, guide, closed)).not.toContain("tip");
+        expect(firstRunHelps(true, guide, closed)).not.toContain("latestVideoQuestion");
+      }
+    }
+  });
+
+  it("l'écran suit la règle : chaque aide n'est rendue que si elle est dans la liste", () => {
+    const screen = code("app/(app)/(tabs)/index.tsx");
+    expect(screen).toContain("const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit);");
+    expect(screen).toContain('{helps.includes("tip") ? <VisualSearchTip /> : null}');
+    expect(screen).toContain('{helps.includes("howItWorks") ? <HowItWorksCard /> : null}');
+    expect(screen).toContain('{helps.includes("latestVideoQuestion") && latestVideo.state.kind === "ask" ? <LatestVideoQuestion');
+    // Refusé : les anciennes conditions qui laissaient les cartes s'empiler.
+    expect(screen).not.toContain('guide.state === "hidden" ? <VisualSearchTip />');
+    expect(screen).not.toContain('guide.state !== "shown" ? <HowItWorksCard />');
+    expect(screen).not.toMatch(/\{latestVideo\.state\.kind === "ask" \? <LatestVideoQuestion/);
+    // La fermeture est retenue pour la visite (le hook la garde tant que Spotter est monté).
+    const hook = code("lib/use-first-run-guide.ts");
+    expect(hook).toContain("setClosedThisVisit(true);");
   });
 
   it("accessible et à nous : dessins décoratifs masqués, étape lue et annoncée, aucun fondu avec « Réduire les animations », aucune image ni vidéo d'un tiers", () => {

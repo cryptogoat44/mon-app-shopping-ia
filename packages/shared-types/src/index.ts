@@ -45,6 +45,15 @@ export interface Profile {
   linkUrl?: string | null;
   /** « Proposer mon compte aux autres membres » (migration 0050) ; absent tant que la migration manque : l'app cache alors le réglage. */
   discoverable?: boolean;
+  /** « Montrer mes Envies à mes amis » (migration 0058), allumé au départ ; absent tant que la migration manque : l'app cache alors le réglage. */
+  showWishesToFriends?: boolean;
+  /** « Montrer mon Vault à mes amis » (migration 0058), allumé au départ ; absent tant que la migration manque : l'app cache alors le réglage. */
+  showVaultToFriends?: boolean;
+  /** Le membre a-t-il vu l'information sur les étagères des amis (migration
+   * 0058) ? Faux : ses étagères restent fermées à ses amis, même réglages
+   * allumés, et l'app lui montre l'information. Absent avec la migration
+   * absente (ou d'un serveur plus ancien) : l'app ne montre rien. */
+  friendShelvesInformed?: boolean;
 }
 
 /** Réglage « Qui peut m'envoyer des pièces » : les comptes que je suis (par
@@ -386,6 +395,22 @@ export interface ProductSearch {
    * recevoir les couleurs. Absent : rien en file, fonction coupée, ancien
    * serveur. Une app plus ancienne l'ignore. */
   edgeColorsPending?: boolean;
+  /** Précision par écrit (retours du build 4, lot 7A) — réponse du lancement
+   * seulement, comme sortedByWords : les mots nomment une pièce et ces
+   * propositions de la recherche visuelle (identifiants de `matches`, tels
+   * qu'envoyés) la nomment (famille de la pièce, couleurs et matières
+   * demandées). Absent sans mot de pièce, sans proposition qui la nomme, sur
+   * une recherche relue, ou d'un ancien serveur. */
+  wordsMatchedIds?: string[];
+  /** Même lot : les mots nomment une pièce et AUCUNE proposition ne la
+   * nomme (l'app le dit honnêtement). Absent sinon. */
+  wordsUnmatched?: boolean;
+  /** Précision par écrit avec l'IA (lot 7B) — réponse du lancement
+   * seulement, jamais enregistrée : l'IA a repéré la pièce écrite et la
+   * recherche visuelle a porté sur cette zone resserrée (proportions de
+   * l'image entière, dans la zone du membre). Absent : pas d'IA (éteinte,
+   * sans accord, en échec, peu sûre, trop lente…), ou ancien serveur. */
+  cropByAi?: CropRect;
 }
 
 /** Seconde main de luxe : la maison retenue et les liens vers la recherche
@@ -441,6 +466,20 @@ export interface SearchComplement {
    * renvoie la recherche avec son complément. Absent sinon (un ancien serveur
    * ne l'envoie jamais) ; `status` est alors null. */
   pending?: boolean;
+  /** Précision par écrit (lot 7A, interrupteur WORDS_SHOP_SEARCH_ENABLED) :
+   * la recherche « autres boutiques » est partie avec les mots du membre (à
+   * la place de la requête de l'IA) ; ses propositions ont l'origine
+   * « words ». Réponse de POST /api/searches/:id/complement seulement. */
+  fromWords?: boolean;
+}
+
+/** Corps facultatif de POST /api/searches/:id/complement (lot 7A) : les mots
+ * tapés sous la photo, renvoyés par la nouvelle app seulement. Le serveur ne
+ * s'en sert que si WORDS_SHOP_SEARCH_ENABLED est allumé et qu'aucune
+ * proposition de la recherche visuelle ne nomme la pièce ; jamais
+ * enregistrés, jamais journalisés, jamais mis en cache. */
+export interface SearchComplementRequest {
+  words?: string;
 }
 
 /** Boutiques ensuite : valeur du champ « complement » du lancement
@@ -575,6 +614,15 @@ export interface SearchCapacityStatus {
   remainingToday: number;
   /** Part du mois (lot quotas, 0053) : absente d'un serveur sans elle ; null : aucune part du mois pour vous. */
   monthlyQuota?: SearchMonthlyQuota | null;
+  /** Précision par écrit (lot 7A) : présent (true) quand la recherche
+   * « autres boutiques » peut partir avec les mots du membre
+   * (WORDS_SHOP_SEARCH_ENABLED) ; l'app affiche alors la note qui le dit.
+   * Absent : éteint, ou ancien serveur. */
+  wordsShop?: boolean;
+  /** Précision par écrit avec l'IA (lot 7B) : présent (true) quand les deux
+   * interrupteurs sont allumés ; l'app montre alors la note et, si l'accord
+   * manque, la demande d'accord. Absent : éteint, ou ancien serveur. */
+  namedPieceAi?: boolean;
 }
 
 function fieldOf(value: unknown, key: string): unknown {
@@ -679,6 +727,23 @@ export type MerchantLinkContext = (typeof MERCHANT_LINK_CONTEXTS)[number];
 
 export interface TrackProductMatchClickRequest {
   context?: MerchantLinkContext;
+}
+
+/** Galerie d'une pièce (retours du build 4) : photos rendues au plus. */
+export const PRODUCT_MATCH_PHOTOS_MAX = 6;
+
+/** GET /api/product-matches/:id/photos (retours du build 4, galerie d'une
+ * pièce ; interrupteur serveur MERCHANT_GALLERY_ENABLED, éteint par défaut) :
+ * les autres photos d'un résultat d'une recherche de la personne, lues sur la
+ * page publique de la boutique. Adresses https, PRODUCT_MATCH_PHOTOS_MAX au
+ * plus, sans doublon, toutes sur le site de la boutique ou sur l'hôte de la
+ * grande image déjà affichée ; la première est l'image déjà affichée
+ * (imageHdUrl, sinon imageUrl) quand elle figure dans la liste. Liste vide :
+ * aucune galerie (interrupteur éteint, pas de page de boutique, page
+ * illisible, plafond atteint) — jamais une erreur. 404 « product_match_not_found »
+ * : résultat inexistant ou d'une autre personne (même réponse). */
+export interface ProductMatchPhotosResponse {
+  photos: string[];
 }
 
 export type VaultCategory = "clothing" | "watches" | "accessories" | "shoes" | "bags" | "home" | "other";
@@ -841,8 +906,10 @@ export interface PublicProfile {
   followState?: FollowState;
 }
 
-/** Profil d'un autre utilisateur (Lot Q, décision 6). Jamais son Vault,
- * ni même le nombre de pièces qu'il contient. */
+/** Profil d'un autre utilisateur (Lot Q, décision 6). Jamais le nombre de
+ * pièces de son Vault. Son Vault et ses Envies seulement s'il a choisi de les
+ * montrer à ses amis et que le visiteur en est un (`friendShelves`, migration
+ * 0058), par leurs propres routes. */
 export interface UserProfile {
   id: string;
   username: string;
@@ -865,6 +932,11 @@ export interface UserProfile {
    * suspendu ; absent sans 0049, et pour qui n'est pas un abonné accepté de
    * son compte privé (qui ne reçoit que nom, photo, bio et compteurs). */
   linkUrl?: string | null;
+  /** Étagères des amis (migration 0058) : présent seulement quand au moins
+   * une étagère est ouverte à CE visiteur (amis, sans blocage, compte non
+   * suspendu, réglage allumé) ; absent dans tous les autres cas, sans dire
+   * pourquoi. */
+  friendShelves?: FriendShelvesOpen;
 }
 
 /** « wish » (lot 5) : une envie republiée sur son profil — jamais un achat,
@@ -1111,8 +1183,32 @@ export const VIDEO_LINK_CONSENT_VERSIONS: readonly string[] = [CONSENT_VERSIONS.
  * ce texte couvre (une vidéo du téléphone, pas un lien). Toute autre version
  * que celle en vigueur reste refusée. */
 export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsentType, readonly string[]>> = {
-  analyse_video_ia: ["analyse-video-ia-2026-10-06"],
+  // Précision par écrit avec l'IA (lot 7B) : son propre texte d'accord, enregistré lui aussi sous la version envoyée.
+  analyse_video_ia: ["analyse-video-ia-2026-10-06", "piece-nommee-ia-2026-12-01"],
 };
+
+/** Précision par écrit avec l'IA (retours du build 4, lot 7B) : version du
+ * texte d'accord montré sous le champ « Quelle pièce ? » (TEXTE PROVISOIRE,
+ * à faire valider par la juriste : le lot « textes juridiques » l'écrit dans
+ * la politique ; s'il change, cette version change). Enregistrée sous le
+ * type « analyse_video_ia » (même nature : une image envoyée à l'IA
+ * d'Anthropic ; aucune migration), mais elle ne vaut QUE pour la précision
+ * par écrit : elle n'est ni dans ACCEPTED_CONSENT_VERSIONS ni dans
+ * VIDEO_LINK_CONSENT_VERSIONS, et les accords donnés pour l'analyse des
+ * vidéos ne valent pas pour elle. Les deux choix restent SÉPARÉS, sans
+ * migration : chaque lecture filtre la version avant de prendre la ligne la
+ * plus récente (le serveur, lib/consents.ts ; GET /api/consents rend le
+ * statut des vidéos sans ces lignes, et celui-ci dans `namedPiece`). Accepter
+ * ou refuser l'un ne change jamais l'autre. */
+export const NAMED_PIECE_CONSENT_VERSION = "piece-nommee-ia-2026-12-01";
+export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONSENT_VERSION];
+
+/** Précision par écrit avec l'IA (lot 7B) : champ facultatif du formulaire de
+ * POST /api/searches/:id/run, envoyé par la nouvelle app SEULEMENT quand le
+ * membre a écrit la pièce dans le champ, au lancement, avec l'accord donné
+ * (jamais « Entourer une autre pièce », jamais un lien analysé, jamais un
+ * ancien build). Délai : au-delà, la recherche part sur la zone du membre. */
+export const NAMED_PIECE_AI = { field: "pieceAi", value: "1", timeoutMs: 8_000, imageEdge: 512 } as const;
 
 /** Information à montrer une fois aux personnes connectées après une mise à
  * jour qui ne demande pas de nouvelle acceptation (un identifiant par
@@ -1141,6 +1237,11 @@ export interface ConsentStatus {
   version: string | null;
   /** Vrai si la version acceptée est celle en vigueur. */
   isCurrent: boolean;
+  /** Précision par écrit avec l'IA (lot 7B), champ facultatif sur le seul
+   * « analyse_video_ia » : le dernier choix donné sur SON texte
+   * (NAMED_PIECE_CONSENT_VERSIONS), à part du statut des vidéos ci-dessus.
+   * Absent : serveur plus ancien (rien n'est alors demandé). */
+  namedPiece?: { grantedAt: string | null; decidedAt: string | null; version: string | null };
 }
 
 export interface ConsentInput {
@@ -2512,14 +2613,19 @@ export interface VideoLinkAnalysisStatus {
    * allumé et le service vidéo bien réglé (POST /api/video-links/frame
    * possible, TikTok seulement). Indépendant de `enabled` (l'analyse par l'IA). */
   frame?: true;
+  /** Image du moment pour Instagram, interrupteur VIDEO_LINK_FRAME_INSTAGRAM_ENABLED
+   * (lot 4a des retours du build 4, champ additif) : présent, et seulement à
+   * `true`, quand `frame` l'est aussi et que cet interrupteur est allumé. */
+  frameInstagram?: true;
 }
 
 /** POST /api/video-links/frame (retours du build 3) : l'image nette d'un
  * moment exact d'une vidéo TikTok publique, tirée de la vidéo elle-même par
- * le service vidéo, sans IA. Instagram est refusé (le lecteur ne donne pas
- * son temps). Rien n'est gardé. */
+ * le service vidéo, sans IA. Instagram est refusé, sauf quand l'interrupteur
+ * VIDEO_LINK_FRAME_INSTAGRAM_ENABLED est allumé. Rien n'est gardé. */
 export interface VideoLinkFrameRequest {
-  /** Lien de la vidéo TikTok (ou lien court TikTok), comme pour l'analyse. */
+  /** Lien de la vidéo TikTok (ou lien court TikTok), ou Instagram quand
+   * l'interrupteur VIDEO_LINK_FRAME_INSTAGRAM_ENABLED est allumé ; comme pour l'analyse. */
   url: string;
   /** Instant affiché par le lecteur, en secondes (0 à 90, décimales permises). */
   atSeconds: number;
@@ -2530,7 +2636,9 @@ export interface VideoLinkFrameResponse {
   image: string;
   width: number;
   height: number;
-  /** Instant de l'image rendue dans la vidéo, en secondes (à une image près du moment demandé). */
+  /** Instant de l'image rendue dans la vidéo, en secondes (à 1 s au plus du
+   * moment demandé, l'image nette la plus proche quand MOMENT_SHARP_SELECTION
+   * est allumé sur le service vidéo). */
   timeSeconds: number;
 }
 
@@ -2761,7 +2869,11 @@ export function parseSearchCapacity(value: unknown): SearchCapacityStatus | null
   const status = parseSearchCapacityStatus(value);
   if (!status) return null;
   const monthlyQuota = parseSearchMonthlyQuota(fieldOf(value, "monthlyQuota"));
-  return monthlyQuota === undefined ? status : { ...status, monthlyQuota };
+  const withQuota = monthlyQuota === undefined ? status : { ...status, monthlyQuota };
+  // Précision par écrit (lot 7A) : seulement un vrai true du serveur.
+  const withWords = fieldOf(value, "wordsShop") === true ? { ...withQuota, wordsShop: true } : withQuota;
+  // Précision par écrit avec l'IA (lot 7B) : seulement un vrai true du serveur.
+  return fieldOf(value, "namedPieceAi") === true ? { ...withWords, namedPieceAi: true } : withWords;
 }
 
 /** Le corps d'un refus « part du mois atteinte » ; null pour tout autre corps.
@@ -3254,3 +3366,96 @@ export const LOOK_NOT_READY_ERROR = "look_not_ready";
 export const LOOK_LIMIT_ERROR = "look_limit";
 /** 503 (création) ou 404 (liste, arrêt) : pages look indisponibles (0057 absente ou interrupteur coupé). */
 export const LOOK_PAGES_UNAVAILABLE_ERROR = "look_pages_unavailable";
+
+// ---- Effacer l'historique de ses recherches (lot « effacer l'historique », migration facultative 0059) ----
+
+/** GET /api/searches/erase-status : `available` faux (base sans 0059, ou
+ * serveur plus ancien : toute erreur 4xx) → l'app ne montre aucun bouton d'effacement. */
+export interface HistoryEraseStatus {
+  available: boolean;
+}
+
+/** Corps obligatoire de DELETE /api/searches (tout l'historique) : un appel
+ * sans lui n'efface rien (400). */
+export interface EraseAllSearchesRequest {
+  scope: "all";
+}
+
+/** 503 : effacement indisponible (base sans 0059). */
+export const HISTORY_ERASE_UNAVAILABLE_ERROR = "history_erase_unavailable";
+/** 409 : la recherche est en cours (ou vient d'être préparée) : rien n'est effacé. */
+export const SEARCH_RUNNING_ERROR = "search_running";
+
+// ---- Étagères des amis (migration 0058) ----
+
+/** Les étagères d'un membre ouvertes au visiteur (GET /api/users/:userId). */
+export interface FriendShelvesOpen {
+  wishes: boolean;
+  vault: boolean;
+}
+
+/** Une envie d'un ami, en lecture seule : ce que le membre voit lui-même de
+ * son envie (refonte), jamais l'image du marchand, la recherche d'origine, le
+ * nom d'une collection privée ni les nouvelles d'alerte. Une envie rangée
+ * dans une collection « Privée » n'est jamais sur l'étagère. L'image est la
+ * copie faite par Spotto (les deux tailles ou aucune). */
+export interface FriendWish {
+  id: string;
+  title: string;
+  imageUrl: string | null;
+  imageThumbUrl: string | null;
+  merchantName: string | null;
+  /** Lien à ouvrir : affilié s'il existe, sinon le lien marchand ; null sans lien web. */
+  merchantUrl: string | null;
+  /** Lien affilié (mention obligatoire). */
+  isAffiliate: boolean;
+  priceMin: number | null;
+  currency: string | null;
+  /** Le nom des collections « Mes amis » (non masquées) où l'envie est
+   * rangée, dans leur ordre de création. Absent d'un serveur plus ancien. */
+  collections?: string[];
+  /** Son alerte de prix, quand elle est allumée (absente : éteinte, alertes
+   * indisponibles, ou serveur plus ancien), avec son seuil s'il y en a un. */
+  priceAlert?: { targetPrice: number | null; targetCurrency: string | null };
+}
+
+/** GET /api/users/:userId/wishlist : les plus récentes d'abord. `nextCursor`
+ * est un simple rang (aucune date). Page vide pour tout visiteur à qui
+ * l'étagère n'est pas ouverte. */
+export interface FriendWishPage {
+  items: FriendWish[];
+  nextCursor: string | null;
+}
+
+/** Une pièce du Vault d'un ami, en lecture seule : jamais la recherche
+ * d'origine. L'image est celle que la pièce affiche (sa propre photo, ou
+ * l'image du marchand). */
+export interface FriendVaultPiece {
+  id: string;
+  title: string;
+  category: VaultCategory;
+  imageUrl: string | null;
+  imageHdUrl: string | null;
+  /** Date d'ajout au Vault (refonte). Absente d'un serveur plus ancien. */
+  createdAt?: string;
+  /** « Achat vérifié » (refonte). Absent d'un serveur plus ancien. */
+  verified?: boolean;
+}
+
+/** GET /api/users/:userId/vault : comme FriendWishPage. */
+export interface FriendVaultPage {
+  items: FriendVaultPiece[];
+  nextCursor: string | null;
+}
+
+/** PUT /api/me/friend-shelves : un réglage absent reste inchangé.
+ * `informed: true` : seulement depuis l'information de l'app (« Compris » ou
+ * « Éteindre ») ; note la date à laquelle le membre l'a vue. */
+export interface UpdateFriendShelvesRequest {
+  wishes?: boolean;
+  vault?: boolean;
+  informed?: true;
+}
+
+/** 404 : les étagères des amis ne sont pas encore disponibles (migration 0058 absente). */
+export const FRIEND_SHELVES_UNAVAILABLE_ERROR = "friend_shelves_unavailable";

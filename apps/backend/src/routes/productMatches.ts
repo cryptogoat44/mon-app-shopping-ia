@@ -1,10 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { MERCHANT_LINK_CONTEXTS, PRIVACY_LEVELS } from "@monapp/shared-types";
+import { MERCHANT_LINK_CONTEXTS, PRIVACY_LEVELS, type ProductMatchPhotosResponse } from "@monapp/shared-types";
 import { fetchBlockedUserIds } from "../lib/blocks.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { shownPosts } from "../lib/visibility.js";
 import { postVisibleTo, readAudience } from "../lib/audience.js";
+import { PRODUCT_MATCH_NOT_FOUND, findOwnMatch } from "../lib/ownMatches.js";
+import { merchantGalleryEnabled } from "../lib/merchantImage.js";
+import { productMatchPhotos } from "../lib/merchantGallery.js";
+import { consumeRateLimit } from "../plugins/rateLimit.js";
 
 const TAGGING_POST_ROWS = z.array(z.object({ user_id: z.guid(), privacy: z.enum(PRIVACY_LEVELS) }));
 
@@ -86,7 +90,46 @@ async function isTaggedInVisiblePost(fastify: FastifyInstance, matchId: string, 
   });
 }
 
+const HD_IMAGE_ROW = z.object({ image_hd_url: z.string().nullable() });
+
+/** Aucune galerie : la réponse de toutes les difficultés (jamais une erreur visible). */
+const NO_PHOTOS: ProductMatchPhotosResponse = { photos: [] };
+
 export default async function productMatchesRoutes(fastify: FastifyInstance) {
+  // Galerie d'une pièce (retours du build 4, lib/merchantGallery.ts) : les
+  // autres photos d'un résultat d'une recherche de la personne, lues sur la
+  // page publique de la boutique. Interrupteur éteint : « aucune photo », sans
+  // lire ni la base ni aucune page. Allumé : 404 identique pour un résultat
+  // inexistant ou d'une autre personne ; toute autre difficulté (limite du
+  // membre, page de Google, page illisible, délai, plafond, base indisponible) :
+  // 200 « aucune photo ».
+  fastify.get(
+    "/api/product-matches/:id/photos",
+    { preHandler: fastify.requireAuth, config: { rateLimitName: "productMatchPhotos" as const } },
+    async (request, reply) => {
+      const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
+      if (!params) return;
+      if (!merchantGalleryEnabled()) return reply.send(NO_PHOTOS);
+      if (!consumeRateLimit(request, "productMatchPhotos")) return reply.send(NO_PHOTOS);
+      let match: Awaited<ReturnType<typeof findOwnMatch>>;
+      let imageHdUrl: string | null = null;
+      try {
+        match = await findOwnMatch(fastify, request.user!.id, params.id);
+        if (match) {
+          const row = HD_IMAGE_ROW.safeParse(
+            (await fastify.supabaseAdmin.from("product_matches").select("image_hd_url").eq("id", params.id).maybeSingle()).data
+          );
+          imageHdUrl = row.success ? row.data.image_hd_url : null;
+        }
+      } catch {
+        return reply.send(NO_PHOTOS);
+      }
+      if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
+      const photos = await productMatchPhotos({ merchantUrl: match.merchantUrl, imageUrl: match.imageUrl, imageHdUrl }, request.log).catch(() => []);
+      return reply.send({ photos } satisfies ProductMatchPhotosResponse);
+    }
+  );
+
   // Enregistre le clic sortant vers le marchand (pour le calcul futur des
   // commissions) puis renvoie l'URL à ouvrir. Le mobile appelle cette route
   // avant d'ouvrir le lien, plutôt que d'ouvrir merchant_url directement.

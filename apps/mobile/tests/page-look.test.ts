@@ -306,7 +306,7 @@ describe("le bouton « Partager le look »", () => {
     const handler = result.slice(result.indexOf("async function handleShare()"), result.indexOf("async function confirmLook()"));
     expect(handler).toContain("if (lookAllowed) {");
     expect(handler).toContain("const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));");
-    expect(handler).toContain("await Share.share({ message });");
+    expect(handler).toContain("await afterForeignScreen(Share.share({ message }));"); // Assemblage 5 : barre d'état réaffirmée au retour.
     expect(result).toContain("{lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}");
     expect(fr.look.share).toBe("Partager le look");
     expect(en.look.share).toBe("Share the look");
@@ -351,8 +351,9 @@ describe("statistiques : rien chez le visiteur, catalogue fermé chez le membre"
 
 describe("textes FR et EN", () => {
   it("le bloc « look » est le dernier des deux catalogues, avec les mêmes clés et les textes de la fiche", () => {
-    expect(Object.keys(fr).at(-1)).toBe("look");
-    expect(Object.keys(en).at(-1)).toBe("look");
+    // Seule la section du lot « étagères des amis » (migration 0058) vient après elle.
+    expect(Object.keys(fr).slice(-2)).toEqual(["look", "friendShelves"]);
+    expect(Object.keys(en).slice(-2)).toEqual(["look", "friendShelves"]);
     expect(Object.keys(en.look)).toEqual(Object.keys(fr.look));
     expect(fr.look.sheetTitle).toBe("Créer un lien vers cette pièce ?");
     expect(en.look.goneTitle).toBe("This page is no longer available");
@@ -372,14 +373,14 @@ describe("textes juridiques (FR et EN, mot pour mot, sans changer de version)", 
     expect(text(privacyPolicy, /^Qui peut voir quoi/)).toContain(
       "Une page look est visible par toute personne qui a son lien, même sans compte. Elle ne montre jamais votre photo, votre nom, vos mots ni le lien d'une vidéo. Son adresse est longue et aléatoire, impossible à deviner, et elle n'est pas proposée aux moteurs de recherche ; mais une personne qui a le lien peut le transmettre. Vous pouvez arrêter le partage à tout moment (Réglages → Vos données) ; la page disparaît alors pour tout le monde."
     );
-    expect(text(privacyPolicy, /^Combien de temps/)).toContain("Une page look disparaît 30 jours après sa création, dès que vous arrêtez le partage, avec la recherche dont elle vient, ou avec votre compte.");
+    expect(text(privacyPolicy, /^Combien de temps/)).toContain("Une page look disparaît 30 jours après sa création, dès que vous arrêtez le partage, quand vous effacez la recherche dont elle vient ou avec elle, ou avec votre compte.");
     expect(text(privacyPolicyEn, /^The data we use/)).toContain(
       "Your look pages: if you share the look of a piece, the page that anyone with the link sees (the piece's name, shops, prices and stock seen on the day of the search, a copy of the image made by Spotto), its creation and expiry dates."
     );
     expect(text(privacyPolicyEn, /^Who can see what/)).toContain(
       "A look page can be seen by anyone who has its link, even without an account. It never shows your photo, your name, your words or a video link. Its address is long and random, impossible to guess, and it is not offered to search engines; but someone who has the link can pass it on. You can stop sharing at any time (Settings → Your data); the page then disappears for everyone."
     );
-    expect(text(privacyPolicyEn, /^How long/)).toContain("A look page disappears 30 days after it is created, as soon as you stop sharing it, with the search it comes from, or with your account.");
+    expect(text(privacyPolicyEn, /^How long/)).toContain("A look page disappears 30 days after it is created, as soon as you stop sharing it, when you erase the search it comes from or with that search, or with your account.");
   });
 
   it("les conditions : prix datés, pages signalées et arrêtées par la modération", () => {

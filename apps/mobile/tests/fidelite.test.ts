@@ -154,9 +154,11 @@ describe("Spotter (maquettes 1-accueil)", () => {
   it("phrase du quota : gardée, raccourcie, sous le champ de recherche ; refusé : retirée ou au-dessus du champ", () => {
     expect(fr.retrouverPieces.recentLead).toContain("Rouvrir");
     expect(en.retrouverPieces.recentLead).toContain("Reopening");
-    const header = home.slice(home.indexOf("function HistoryHeader("), home.indexOf("function HistoryFooter("));
-    expect(header.indexOf("<HistorySearchField")).toBeGreaterThan(-1);
-    expect(header.indexOf("{t.retrouverPieces.recentLead}")).toBeGreaterThan(header.indexOf("<HistorySearchField"));
+    // Retours du build 4 (point 3) : le champ et la phrase sont les deux premières lignes de la liste, dans cet ordre.
+    const rows = home.slice(home.indexOf("renderItem={({ item: row })"), home.indexOf("stickyHeaderIndices="));
+    expect(rows.indexOf("<HistorySearchField")).toBeGreaterThan(-1);
+    expect(rows.indexOf("{t.retrouverPieces.recentLead}")).toBeGreaterThan(rows.indexOf("<HistorySearchField"));
+    expect(code("lib/history-rows.ts")).toContain('fieldShown ? [{ kind: "field" }, { kind: "lead" }] : []');
   });
 
   it("« Récemment spottées » en Bodoni 23/34 ; refusé : le titre en police système 17", () => {
@@ -274,7 +276,9 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
   it("« Ce n'est pas la bonne pièce ? » sur la ligne du prix ; toutes les mentions gardées", () => {
     const row = screen.slice(screen.indexOf("<View style={styles.metaRow}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
     expect(row).toContain("<CorrectionsLink");
-    expect(styleOf(screen, "metaRow")).toContain('flexWrap: "wrap", justifyContent: "space-between"');
+    // Retours du build 4 (capture 02) : la ligne du prix ne passe plus à la ligne ; le lien passe sur deux lignes dans sa colonne.
+    expect(styleOf(screen, "metaRow")).toContain('flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start"');
+    expect(styleOf(screen, "metaRow")).not.toContain("flexWrap");
     for (const mention of ["<CheapestBadge inline />", "<ForeignShopNote piece={piece} />", "<OfferMarkNote piece={piece} />", "<StockNote piece={piece} />", "<AffiliateMention"]) {
       expect(screen, mention).toContain(mention);
     }
@@ -586,8 +590,18 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
 
   it("la photo grandit avec l'écran (zones sûres comprises), entre 220 et 480 ; ce qui part au serveur ne change pas", () => {
     expect(launch).toContain("const insets = useSafeAreaInsets();");
-    expect(launch).toContain("clamp(windowHeight - insets.top - insets.bottom - PHOTO_FIXED_HEIGHT - contextHeight, 220, 480)");
-    expect(launch).toContain("const PHOTO_FIXED_HEIGHT = 283;");
+    // Retours du build 4 : sans le champ des mots, l'écart 8 et le champ 44 sont rendus à la photo. Lot 7A : le champ
+    // quand il sert (283, comme le build 4 avec SPOT_WORDS_FIELD, plus sa note et la question), sinon la place du lien
+    // « Préciser la pièce » (44), toujours réservée. Le calcul est dans lib/words-outcome.ts (photoFrameHeight, testé).
+    expect(launch).toContain("available: windowHeight - insets.top - insets.bottom,");
+    expect(launch).toContain("const photoHeight = useSmoothHeight(photoTarget, level);");
+    expect(launch).toContain("height={photoHeight}");
+    const outcome = readFileSync(join(__dirname, "../src/lib/words-outcome.ts"), "utf8");
+    expect(outcome).toContain("export const PHOTO_FIXED_HEIGHT = 283;");
+    expect(outcome).toContain("export const WORDS_FIELD_HEIGHT = 52;");
+    expect(outcome).toContain("export const NAME_LINK_HEIGHT = 44;");
+    expect(outcome).toContain("export const PHOTO_MIN_HEIGHT = 220;");
+    expect(outcome).toContain("export const PHOTO_MAX_HEIGHT = 480;");
     // Aucune occurrence nouvelle du calcul de la zone (piece-tracer.tsx, lot E, n'est pas touché).
     expect(launch.match(/zoneFromCrop/g)).toHaveLength(2);
     expect(launch).not.toContain("zoneFromTrace");

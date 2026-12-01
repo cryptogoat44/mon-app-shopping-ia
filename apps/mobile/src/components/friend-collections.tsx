@@ -55,7 +55,8 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
         {t.collections.friendSection}
       </Text>
       <Text style={styles.hint}>{t.collections.friendSectionHint(displayName)}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      {/* Retours du build 4 : le toucher de l'heure remonte le profil, jamais cette rangée. */}
+      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {collections.map((collection) => (
           <View key={collection.id} style={styles.card}>
             <Pressable

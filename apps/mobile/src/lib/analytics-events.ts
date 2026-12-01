@@ -194,13 +194,29 @@ export const ANALYTICS_EVENTS = {
   // Retours du build 3 : image_source, « server » (l'image du moment rendue par
   // notre serveur, TikTok) ou « snapshot » (l'instantané contrôlé de l'écran) ;
   // absent : version d'avant (toujours l'instantané).
-  player_spot: { platform: PLAYER_PLATFORM, link_platform: PLAYER_PLATFORM, image_source: oneOf(["server", "snapshot"]) },
+  // Lot 4b : adjusted, comment le membre a visé avant de spotter — « drag »
+  // (la barre), « step » (« ‹ » « › »), « both » ou « none ». Jamais le temps.
+  player_spot: { platform: PLAYER_PLATFORM, link_platform: PLAYER_PLATFORM, image_source: oneOf(["server", "snapshot"]), adjusted: oneOf(["drag", "step", "both", "none"]) },
   // Retours du build 3 : l'image du moment n'est pas venue du serveur (l'instantané
   // prend le relais). La raison seulement : jamais l'adresse ni le temps. Pas de
   // « platform » (règle de l'en-tête) : link_platform seul.
   player_frame_failed: { reason: oneOf(FRAME_FAILURES), link_platform: PLAYER_PLATFORM },
   // Retours du build 2 : « Trouver la pièce automatiquement », touché sous le lecteur.
   player_to_ai: { platform: PLAYER_PLATFORM, from: oneOf(["player"]), link_platform: PLAYER_PLATFORM },
+  // Lot 4b : la vidéo ouverte en pause (« amorçage ») — « ready » (arrêtée sur
+  // sa première image), « timeout » (4 s sans y arriver : le voile se lève tel
+  // quel) ou « autoplay_refused » (le membre doit toucher la vidéo).
+  player_prime: { result: oneOf(["ready", "timeout", "autoplay_refused"]), link_platform: PLAYER_PLATFORM },
+  // Lot 4b : après « Spotter ce moment » — « cancel » (Annuler), « use_screen »
+  // (« Continuer avec l'image de l'écran ») ou « blurry » (image floue, le
+  // membre reste sur le lecteur). Jamais le temps de la vidéo.
+  player_moment: { action: oneOf(["cancel", "use_screen", "blurry"]), link_platform: PLAYER_PLATFORM },
+  // Lot 4c : Instagram comme TikTok — « adopted » (la vidéo seule, nos
+  // commandes), « not_found » (pas de vidéo trouvée en 6 s), « not_adopted »
+  // (pas d'adoption en 1,5 s), « lost » (vidéo perdue, ou vue web arrêtée) :
+  // les trois derniers rendent la carte d'Instagram figée. Jamais l'adresse,
+  // le temps ni le nom du compte.
+  player_ig_video: { result: oneOf(["adopted", "not_found", "not_adopted", "lost"]), link_platform: PLAYER_PLATFORM },
   // Lot « vidéo auto » : analyse d'une vidéo à partir de son lien — la
   // plateforme, l'issue, la cause d'un échec et des nombres ; jamais le lien,
   // les mots, la vidéo ni ses images.
@@ -295,6 +311,12 @@ export const ANALYTICS_EVENTS = {
   look_shared: { method: oneOf(["native", "copy"]), reused: bool },
   look_stopped: { from: oneOf(["settings"]) },
   look_signup: {},
+  // Retours du build 4 (galerie d'une pièce, lot 9b) : sur la grande carte
+  // d'un résultat, le membre est passé à une autre photo de la pièce (balayage,
+  // flèche du site ou VoiceOver), une fois au plus par pièce montrée. Aucune
+  // propriété : jamais la pièce, la boutique, le prix, l'adresse d'une photo
+  // ni leur nombre.
+  piece_gallery_swiped: {},
 } as const satisfies Record<string, Record<string, Rule>>;
 
 export type AnalyticsEvent = keyof typeof ANALYTICS_EVENTS;

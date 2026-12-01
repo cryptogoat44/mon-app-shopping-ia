@@ -1,7 +1,15 @@
 // Lecteur officiel TikTok ou Instagram dans une vue web (mission « liens
 // vidéo », app iPhone). La page hôte est écrite par l'app
-// (lib/player-host-page.ts) ; rien n'est posé sur le lecteur, masqué ni
-// modifié. Réglages vérifiés dans react-native-webview 13.16.1. Seul fichier
+// (lib/player-host-page.ts) ; ce composant ne pose rien sur le lecteur
+// (l'écran peut poser par-dessus trois vues de l'app, sous condition : lot 4b,
+// décision 12, spot/lecteur.tsx). Instagram (lot 4b) : l'écran passe
+// `scrollable` à faux, sa carte ne défile plus. Lot 4c : `frameScript`
+// (Instagram seulement) est injecté par la vue web dans tous ses cadres, dont
+// celui d'Instagram, où il montre la vidéo seule et la pilote ; il ne fait
+// rien ailleurs (instagramFrameScript). Sans lui (TikTok, repli Instagram),
+// aucun script n'est injecté. Le pont vers l'app reste réservé au cadre
+// principal (react-native-webview) et filtré ici (sameDocument).
+// Réglages vérifiés dans react-native-webview 13.16.1. Seul fichier
 // de l'app qui importe la vue web ; version site : embedded-player.web.tsx
 // (rien : jamais de lecteur sur le site).
 import type { RefObject } from "react";
@@ -34,6 +42,8 @@ export interface EmbeddedPlayerProps {
   /** La page hôte n'a pas pu se charger (la page d'erreur anglaise de la vue web n'est jamais montrée). */
   onLoadFailure: () => void;
   onCrash: () => void;
+  /** Lot 4c, Instagram seulement : script injecté dans tous les cadres (lib/player-host-page.ts, instagramFrameScript). */
+  frameScript?: string;
 }
 
 export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
@@ -85,6 +95,7 @@ export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
         dataDetectorTypes="none"
         textInteractionEnabled={false}
         webviewDebuggingEnabled={__DEV__}
+        {...(p.frameScript ? { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false } : null)}
       />
     </View>
   );

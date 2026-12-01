@@ -257,6 +257,13 @@ export const RATE_LIMITS = {
   // en mémoire sans la migration 0029). Atteint : l'IA est sautée, les
   // résultats Lens sont montrés seuls — jamais de 429.
   shoppingQueryAiGlobal: { max: 300, windowMs: DAY, scope: "global" },
+  // Précision par écrit avec l'IA (retours du build 4, lot 7B,
+  // lib/namedPieceAi.ts) : un appel à l'IA par recherche où le membre a
+  // écrit la pièce. 10 par membre et 300 en tout, par jour, comptés à part
+  // (jamais dans ceux de l'analyse des vidéos). Au-delà : la recherche part
+  // sur la zone du membre, en silence (jamais de 429, aucun message).
+  namedPieceAiUser: { max: 10, windowMs: DAY },
+  namedPieceAiGlobal: { max: 300, windowMs: DAY, scope: "global" },
 
   // Essayage virtuel photo (lot « essayage virtuel ») : chaque route a sa
   // limite par membre, au code commun « tryon_rate_limited » (contrat
@@ -448,6 +455,43 @@ export const RATE_LIMITS = {
     scope: "global",
     error: "look_read_limit",
     message: "Trop de demandes en ce moment. Réessayez dans un instant.",
+  },
+
+  // Galerie d'une pièce (retours du build 4, GET /api/product-matches/:id/photos,
+  // interrupteur MERCHANT_GALLERY_ENABLED) : une demande par pièce regardée en
+  // grand. Chaque demande compte, mémoire comprise (consumeRateLimit). Au-delà :
+  // JAMAIS de 429, la route répond « aucune photo » (la grande image reste
+  // celle d'aujourd'hui). Le plafond des pages lues pour tout le serveur (30
+  // par minute) est tenu à part, dans lib/merchantGallery.ts.
+  productMatchPhotos: { max: 60, windowMs: HOUR },
+
+  // Effacer l'historique de ses recherches (lot « effacer l'historique »,
+  // migration 0059) : une recherche ou tout l'historique, 30 demandes par
+  // heure et par membre (large pour un membre, bloque un script).
+  historyErase: {
+    max: 30,
+    windowMs: HOUR,
+    error: "history_erase_limit",
+    message: "Vous avez effacé beaucoup de recherches en peu de temps. Réessayez dans une heure.",
+  },
+
+  // Étagères des amis (migration 0058) : ouvrir les Envies ou le Vault d'un
+  // ami. Une page de Envies peut faire copier jusqu'à 24 images (une seule
+  // fois chacune) : large pour qui fait défiler, juste assez pour arrêter un
+  // script qui ferait travailler le serveur en boucle.
+  friendShelfRead: {
+    max: 300,
+    windowMs: HOUR,
+    error: "friend_shelf_read_limit",
+    message: "Trop de pages ouvertes. Réessayez dans un moment.",
+  },
+  // Allumer ou éteindre « Montrer mes Envies / mon Vault à mes amis » :
+  // éteindre remet en ordre les copies des images.
+  friendShelvesSetting: {
+    max: 20,
+    windowMs: HOUR,
+    error: "friend_shelves_setting_limit",
+    message: "Vous avez changé souvent ce réglage. Réessayez dans une heure.",
   },
 } as const satisfies Record<string, RateLimitRule>;
 

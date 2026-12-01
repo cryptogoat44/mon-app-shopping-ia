@@ -9,8 +9,10 @@ import { claimFirstRunGuide, skipFirstRunGuide, trackFirstRunGuide } from "./fir
 export type FirstRunGuideState = "unknown" | "shown" | "hidden";
 
 /** `eligible` : historique vide (true), non vide (false), pas encore lu (null). */
-export function useFirstRunGuide(eligible: boolean | null): { state: FirstRunGuideState; close: () => void } {
+export function useFirstRunGuide(eligible: boolean | null): { state: FirstRunGuideState; closedThisVisit: boolean; close: () => void } {
   const [state, setState] = useState<FirstRunGuideState>("unknown");
+  // Lot « simplicité » : fermé pendant cette visite, aucune autre aide ne prend sa place.
+  const [closedThisVisit, setClosedThisVisit] = useState(false);
   const decided = useRef(false);
   const mounted = useRef(true);
   useEffect(
@@ -34,5 +36,12 @@ export function useFirstRunGuide(eligible: boolean | null): { state: FirstRunGui
       if (claimed) trackFirstRunGuide("shown");
     });
   }, [eligible]);
-  return { state, close: () => setState("hidden") };
+  return {
+    state,
+    closedThisVisit,
+    close: () => {
+      setClosedThisVisit(true);
+      setState("hidden");
+    },
+  };
 }

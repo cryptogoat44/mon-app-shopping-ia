@@ -14,7 +14,27 @@ import type { Piece, SpotResult } from "../api/types";
 import { isForeignPrice } from "./foreign-shop";
 import { allPieces, firstShown, otherPiecesBySection, type IndexedPiece } from "./result-sections";
 
-type ResultLists = Pick<SpotResult, "pieces" | "complement">;
+// Précision par écrit (lot 7A) : `wordsMatchedIds` (réponse du lancement) —
+// les propositions de la recherche visuelle qui nomment la pièce écrite.
+type ResultLists = Pick<SpotResult, "pieces" | "complement" | "wordsMatchedIds">;
+
+/** Précision par écrit (lot 7A) : la proposition de la recherche visuelle à
+ * cet indice nomme-t-elle la pièce écrite ? Testé pièce par pièce, par son
+ * identifiant (jamais un nombre de pièces en tête : une proposition retirée
+ * ne peut pas faire marquer la suivante). Faux sans mot de pièce, pour un
+ * résultat relu, un ancien serveur, ou une proposition des boutiques. */
+export function pieceMatchesWords(result: Pick<SpotResult, "pieces" | "wordsMatchedIds">, index: number): boolean {
+  const ids = result.wordsMatchedIds;
+  if (!ids || ids.length === 0 || index < 0 || index >= result.pieces.length) return false;
+  return ids.includes(result.pieces[index]!.id);
+}
+
+/** Précision par écrit (lot 7A) : combien de propositions de la recherche
+ * visuelle nomment la pièce écrite (0 sans mot de pièce, pour un résultat
+ * relu ou un ancien serveur). */
+export function wordsMatchedCount(result: Pick<SpotResult, "pieces" | "wordsMatchedIds">): number {
+  return result.pieces.filter((_, index) => pieceMatchesWords(result, index)).length;
+}
 
 /** Une proposition a-t-elle un prix ? Même règle que les cartes (sinon « Prix à vérifier chez le marchand »). */
 export function hasPrice(piece: Pick<Piece, "priceFrom">): boolean {
@@ -111,6 +131,16 @@ export function noPriceAnywhere(result: ResultLists): boolean {
  * premier affichage (`late`) : jamais en grand d'office — sans prix dans la
  * recherche visuelle, la grande carte reste sa première proposition. */
 export function bestProposalIndex(result: ResultLists, country?: string): number {
+  // Précision par écrit (lot 7A) : une proposition qui nomme la pièce écrite
+  // passe en grand avant toute autre — la première de celles-là qui a un prix
+  // (et n'est pas épuisée), sinon la première d'entre elles, même sans prix.
+  const matched = result.pieces.map((_, index) => index).filter((index) => pieceMatchesWords(result, index));
+  if (matched.length > 0) {
+    const withPrice = matched.find((index) => promotableInStock(result.pieces[index]!));
+    if (withPrice !== undefined) return withPrice;
+    const available = matched.find((index) => !isSoldOut(result.pieces[index]!));
+    return available ?? matched[0]!;
+  }
   const local = country === undefined ? -1 : result.pieces.findIndex((piece) => promotableInStock(piece) && !isForeignPrice(piece.priceFrom, piece.currency, country));
   if (local !== -1) return local;
   const lensWithPrice = result.pieces.findIndex(promotableInStock);
@@ -149,7 +179,7 @@ export function startProposalIndex(result: ResultLists & Pick<SpotResult, "owned
   return firstOwned !== -1 ? firstOwned : base;
 }
 
-export type BigCardLabel = "best" | "bestWithPrice" | "other";
+export type BigCardLabel = "best" | "bestWithPrice" | "other" | "words";
 
 /** Libellé de la grande carte (relecture, E4) :
  * - « Meilleure proposition » : la première de l'écran, la plus proche selon
@@ -158,7 +188,9 @@ export type BigCardLabel = "best" | "bestWithPrice" | "other";
  *   grand quand ce n'est pas la première — des propositions mieux classées
  *   sont alors plus bas, souvent repliées sans prix ;
  * - « Autre proposition » sinon. */
-export function bigCardLabel(selectedIndex: number, bestIndex: number, firstAvailable = 0, selected?: Pick<Piece, "priceFrom" | "inStock">): BigCardLabel {
+export function bigCardLabel(selectedIndex: number, bestIndex: number, firstAvailable = 0, selected?: Pick<Piece, "priceFrom" | "inStock">, matchesWords = false): BigCardLabel {
+  // Précision par écrit (lot 7A) : « Correspond à vos mots » sur une proposition qui nomme la pièce écrite (pieceMatchesWords).
+  if (matchesWords) return "words";
   // Stock affiché : « Meilleure proposition » va à la première qui n'est pas
   // épuisée (firstAvailableIndex) ; une offre épuisée ne l'est jamais quand une autre existe.
   if (selectedIndex === firstAvailable) return "best";
@@ -217,11 +249,13 @@ export interface PriceFirstSections {
 export function priceFirstSections(result: ResultLists, selectedIndex: number): PriceFirstSections {
   const { lens, shopping, words } = otherPiecesBySection(result, selectedIndex);
   if (noPriceAnywhere(result)) return { others: lens, shopping, words, withoutPrice: [] };
+  // Précision par écrit (lot 7A) : une proposition qui nomme la pièce écrite n'est jamais repliée dans « Sans prix ».
+  const shownAbove = ({ piece, index }: IndexedPiece) => hasPrice(piece) || pieceMatchesWords(result, index);
   return {
-    others: lens.filter(({ piece }) => hasPrice(piece)),
+    others: lens.filter(shownAbove),
     shopping,
     words,
-    withoutPrice: lens.filter(({ piece }) => !hasPrice(piece)),
+    withoutPrice: lens.filter((entry) => !shownAbove(entry)),
   };
 }
 

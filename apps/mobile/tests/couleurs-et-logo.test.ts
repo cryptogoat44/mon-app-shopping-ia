@@ -111,7 +111,10 @@ const ACTIONS_DE_BARRE: Record<string, string> = {
   "components/tryon-sheet.web.tsx:closeLabel": "« Fermer », dans l'en-tête de la feuille d'essayage du site",
 };
 
-const souligne = (definition: string) => definition.includes("...lienSouligne");
+// Lot « soulignés nets et continus » : un lien seul sur sa ligne prend `...lienSouligne` (trait à nous sur
+// iPhone), un lien au milieu d'une phrase `...lienDansUnePhrase` (trait d'iOS) ; les deux sont soulignés.
+// La liste des liens dans une phrase est tenue par tests/soulignes.test.ts.
+const souligne = (definition: string) => definition.includes("...lienSouligne") || definition.includes("...lienDansUnePhrase");
 /** Une action de barre : jamais soulignée, toujours en demi-gras. */
 const actionDeBarreConforme = (definition: string) => !souligne(definition) && !definition.includes("textDecorationLine") && definition.includes('fontWeight: "600"');
 
@@ -159,8 +162,13 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
   it("un seul style commun : plus de soulignement écrit à la main sur un texte en accent", () => {
     expect(tous.filter(({ definition }) => definition.includes("textDecorationLine")).map(({ id }) => id)).toEqual([]);
     const accent = readFileSync(join(SRC, "theme/accent.ts"), "utf8");
-    expect(accent).toContain('textDecorationLine: "underline"');
-    expect(accent).toContain("textUnderlineOffset: 3, textDecorationThickness: 1");
+    // Lot « soulignés nets et continus » (nouvelle vérité, détaillée dans tests/soulignes.test.ts) : sur iPhone, un
+    // lien seul a une bordure basse de la couleur du thème, lue à chaque feuille ; sur le site, le trait du
+    // navigateur, continu. Refusé : le trait d'iOS sur un lien seul.
+    expect(accent).toContain("borderBottomWidth: EPAISSEUR_DU_TRAIT,");
+    expect(accent).toMatch(/get borderBottomColor\(\) \{\s*return color\.vert;/);
+    expect(accent).toContain('textDecorationLine: "underline",\n  textUnderlineOffset: 3,\n  textDecorationThickness: 1,\n  textDecorationSkipInk: "none",');
+    expect(accent).toContain('export const lienDansUnePhrase: TextStyle = Platform.OS === "web" ? traitDuSite : { textDecorationLine: "underline" };');
   });
 
   it("le garde-fou refuse un lien en accent sans soulignement, et accepte le style commun", () => {
@@ -168,13 +176,17 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     const [ok] = textesEnAccent(`  lien: { ...lienSouligne, fontSize: font.secondary, color: color.vert },`);
     expect(nu && souligne(nu.definition)).toBe(false);
     expect(ok && souligne(ok.definition)).toBe(true);
+    const [phrase] = textesEnAccent(`  mention: { ...lienDansUnePhrase, color: color.vert },`);
+    expect(phrase && souligne(phrase.definition)).toBe(true);
     expect(textesEnAccent(`  plein: { backgroundColor: color.vert },`)).toEqual([]);
   });
 });
 
 describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs du logo", () => {
   const onglets = readFileSync(join(SRC, "app/(app)/(tabs)/_layout.tsx"), "utf8");
-  const plus = onglets.slice(onglets.indexOf('name="publish"'), onglets.indexOf('name="activite"'));
+  // Assemblage 5 : un seul disque pour les onglets et la barre des résultats (components/tab-bar.tsx, PublishDisk).
+  const barreCommune = readFileSync(join(SRC, "components/tab-bar.tsx"), "utf8");
+  const plus = barreCommune.slice(barreCommune.indexOf("export function PublishDisk()"), barreCommune.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
 
   it("disque vert anglais, cercle fin (1,5 point) et signe « + » dorés", () => {
     expect(plus).toContain("backgroundColor: color.vertAnglais,");
@@ -183,14 +195,22 @@ describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs 
     expect(plus).toContain("<PlusIcon size={18} tint={color.dorure} />");
     // Refusé : l'accent, qui serait devenu un disque noir ou ivoire.
     expect(plus).not.toContain("color.vert,");
+    // Les onglets posent ce disque-là, et lui seul, sur le « + ».
+    expect(onglets.slice(onglets.indexOf('name="publish"'), onglets.indexOf('name="activite"'))).toContain("tabBarIcon: () => <PublishDisk />,");
   });
 
   it("les deux couleurs de marque ne servent nulle part ailleurs dans l'app", () => {
     const ailleurs = sources
-      .filter(({ fichier }) => fichier !== join("app", "(app)", "(tabs)", "_layout.tsx") && fichier !== join("theme", "tokens.ts"))
+      // Assemblage 5 : le disque du « + » vit dans components/tab-bar.tsx (PublishDisk), commun aux onglets et aux résultats.
+      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== join("components", "tab-bar.tsx"))
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
+    // Dans la barre commune, ces couleurs ne servent qu'au disque du « + » (PublishDisk), rien d'autre.
+    const barre = sources.find(({ fichier }) => fichier === join("components", "tab-bar.tsx"))?.code ?? "";
+    const disque = barre.slice(barre.indexOf("export function PublishDisk()"), barre.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
+    expect(disque.match(/color\.(vertAnglais|dorure)\b/g)).toHaveLength(3);
+    expect(barre.replace(disque, "")).not.toMatch(/color\.(vertAnglais|dorure)\b/);
     expect(/color\.(vertAnglais|dorure)\b/.test("<View style={{ backgroundColor: color.dorure }} />")).toBe(true);
   });
 });

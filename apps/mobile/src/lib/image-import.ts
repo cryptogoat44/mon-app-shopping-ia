@@ -1,5 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat, type ImageRef } from "expo-image-manipulator";
+import { afterForeignScreen } from "./foreign-screen";
 
 // Au-delà, l'analyse n'y gagne rien et l'envoi est plus lent (le serveur
 // ramène de toute façon l'image à 1 600 px).
@@ -13,7 +14,7 @@ export type ImportResult =
   | { kind: "unavailable" };
 
 async function pickPhoto(): Promise<ImagePicker.ImagePickerAsset | null> {
-  const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+  const picked = await afterForeignScreen(ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 }));
   return picked.canceled ? null : (picked.assets[0] ?? null);
 }
 
@@ -56,7 +57,7 @@ export async function takePhotoForSpotter(): Promise<ImportResult | { kind: "den
   try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { kind: "denied" };
-    const taken = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+    const taken = await afterForeignScreen(ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 }));
     asset = taken.canceled ? null : (taken.assets[0] ?? null);
   } catch {
     // Appareil photo absent (simulateur) ou indisponible.

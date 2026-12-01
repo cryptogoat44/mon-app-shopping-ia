@@ -10,6 +10,7 @@ import { useShopWatch } from "@/lib/use-purchase-question";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { ExternalLinkIcon } from "@/components/icons";
 import { themedStyles } from "@/theme/themed-styles";
+import { afterForeignScreen } from "@/lib/foreign-screen";
 
 // « Voir chez le marchand » pour une pièce déjà gardée (Vault, Envies).
 // Toujours via openMerchantLink (point de passage unique, contexte suivi).
@@ -81,7 +82,7 @@ export function MerchantLinkButton({
       {blockedUrl ? (
         <Pressable
           onPress={() => {
-            WebBrowser.openBrowserAsync(blockedUrl).catch(() => {});
+            afterForeignScreen(WebBrowser.openBrowserAsync(blockedUrl)).catch(() => {});
             setBlockedUrl(null);
           }}
           accessibilityRole="link"
@@ -109,6 +110,6 @@ const styles = themedStyles(() => ({
   // Lot « finitions de l'œil » : la taille du bouton « Voir chez … » de la grande carte du Résultat (17 points).
   primaryLabel: { color: color.blanc, flexShrink: 1, fontSize: font.body },
   compact: { minHeight: 32, justifyContent: "center" },
-  compactLabel: { ...lienSouligne, fontSize: 11.5, color: color.vert, fontWeight: "600" },
-  blocked: { ...lienSouligne, fontSize: font.caption, color: color.vert, marginTop: 6 },
+  compactLabel: { ...lienSouligne, fontSize: 11.5, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
+  blocked: { ...lienSouligne, fontSize: font.caption, color: color.vert, marginTop: 6, alignSelf: "flex-start" },
 }));

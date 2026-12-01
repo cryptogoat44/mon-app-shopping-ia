@@ -111,6 +111,18 @@ export interface SpotResult {
    * mettre en file la mesure d'au moins une vignette ; l'écran relit la
    * recherche (lib/spot-result.ts, hdRereadDue). Absent : rien à attendre. */
   edgeColorsPending?: true;
+  /** Précision par écrit (lot 7A) — réponse du lancement seulement : les
+   * identifiants des propositions de la recherche visuelle qui nomment la
+   * pièce écrite sous la photo (lib/price-first.ts, pieceMatchesWords :
+   * jamais repliées dans « Sans prix »). */
+  wordsMatchedIds?: string[];
+  /** Même lot : les mots nomment une pièce, et aucune proposition ne la
+   * nomme (lib/words-outcome.ts : la ligne honnête). */
+  wordsUnmatched?: true;
+  /** Lot 7B — réponse du lancement seulement : l'IA a repéré la pièce écrite,
+   * et la recherche visuelle a porté sur elle (components/words-outcome.tsx :
+   * « L'IA a repéré « … » dans votre zone »). Absent : pas d'IA. */
+  pieceFoundByAi?: true;
 }
 
 /** Complément des propositions de la recherche visuelle (voie C, lot c) :
@@ -137,6 +149,10 @@ export interface SpotComplement {
    * s'ajoutent en dessous, sans changer la grande carte ni la disposition
    * des propositions de la recherche visuelle (lib/price-first.ts). */
   late?: boolean;
+  /** Précision par écrit (lot 7A) : la recherche dans d'autres boutiques est
+   * partie avec les mots du membre ; ses propositions sont dans `words`
+   * (components/words-outcome.tsx les montre en tête). */
+  fromWords?: true;
 }
 
 export type VaultVerificationState = "pending" | "verified" | "refused";

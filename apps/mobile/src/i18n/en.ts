@@ -150,6 +150,8 @@ export const en: Catalog = {
     tileVideo: "Video",
     tilePhoto: "Photo",
     tileCamera: "Camera",
+    // “Simplicity” batch: “Paste” returned empty text on iPhone (“Allow” was not tapped).
+    pasteRefused: "Tap Paste, then Allow — or paste the link into the field.",
   },
   video: {
     title: "Choose the frame",
@@ -235,6 +237,26 @@ export const en: Catalog = {
     usualVideo: "This usually takes 15 to 30 seconds.",
     // "Matching the mockups" batch: the "Circle the piece" button, for a photo (a video keeps "Search").
     searchPiece: "Search for this piece",
+    // Build 4 feedback (29 November 2026): a clearly wide area (maybe two pieces) — a tip under the image, never a block.
+    wideZoneHint: "Wide area: circle only the piece for a more accurate result.",
+    // Build 4 feedback, lot 7A (naming the piece in words): a wide area shows the question above the field;
+    // otherwise a small link opens the field. The note for when words may go to shops (server switch).
+    wordsWideQuestion: "Several pieces in the area? Say which one.",
+    photoWordsExample: "e.g. the pink trousers",
+    nameThePiece: "Name the piece",
+    photoWordsShopNote:
+      "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
+    // Build 4 feedback, lot 7B (naming the piece with the AI, two server switches): the note under the field, and the
+    // agreement asked once under the field when words are written. PROVISIONAL TEXTS, to be approved by the lawyer.
+    photoWordsAiNote:
+      "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it; otherwise they are only used to sort the suggestions.",
+    namedPieceConsent:
+      `To isolate the piece you name, the circled image and your words are analyzed by an AI (Anthropic, United States). ${BRAND} keeps nothing.`,
+    namedPieceAccept: "Accept",
+    namedPieceDecline: "No thanks",
+    // Lot 7B, fixes: the note when the server announces both (AI and shops). PROVISIONAL TEXT, to be approved.
+    photoWordsAiShopNote:
+      "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it. If no suggestion names the piece, your words may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {
@@ -379,6 +401,27 @@ export const en: Catalog = {
     privacyFrame: (platform: string) => `Video played by ${platform}. For the image of this moment, our server requests the public video from ${platform}, without your identity, and does not keep it. Failing that, only the frame taken on your phone is sent, then deleted from your phone.`,
     // "Finishing touches" batch: short placeholder when the field is narrow or the text is enlarged (never cut mid-letter).
     linkPlaceholderShort: "Video link",
+    // Batch 4b (build 4 feedback): the video opens paused, the large bar to the tenth, the moment frozen on tap.
+    preparingVideo: "Preparing the video…",
+    scrub: {
+      hint: "Slide to the right moment",
+      back: "Back a tenth of a second",
+      forward: "Forward a tenth of a second",
+      value: (current: string, total: string) => `${current} of ${total}`,
+    },
+    moment: {
+      title: (time: string) => `Moment ${time}`,
+      titleNoTime: "Moment taken",
+      preparing: "Preparing the image of this moment…",
+      slow: "Almost there…",
+      useScreen: "Continue with the on-screen image",
+      cancel: "Cancel",
+      button: "Preparing the image…",
+      announce: (time: string) => `Moment ${time} chosen.`,
+      announceNoTime: "Moment chosen.",
+      blurry: "This moment is blurry. Try a little earlier or later.",
+    },
+    instagramHelp: "Pause the video at the right moment, then tap “Spot this moment”.",
   },
   videoLink: {
     fallbackTitle: "Spot this video",
@@ -505,8 +548,8 @@ export const en: Catalog = {
     next: "Next",
     skip: "Skip",
     skipLabel: "Skip the guide",
-    start: "Start my first search",
-    startHint: "Choose a screenshot or a photo of the piece.",
+    start: "Let's go",
+    startHint: "Closes the guide. The link field and the Video and Photo buttons are just below.",
   },
   preview: {
     captureSteps: (platform: string, shortcut: string) => [
@@ -558,7 +601,7 @@ export const en: Catalog = {
   },
   result: {
     title: "Results",
-    reframe: "Reframe",
+    reframe: "Circle another piece",
     count: (n: number, query: string | null | undefined) =>
       `${n} suggestion${n === 1 ? "" : "s"}${query ? ` for “${query}”` : ""}`,
     sortedByWords: "Sorted by your words",
@@ -754,6 +797,16 @@ export const en: Catalog = {
     withPriceShort: "With a price",
     inStockShort: "In stock",
     moreShort: "More",
+    // Build 4 feedback ("results" batch): VoiceOver hint of the bottom bar magnifier on the results, page scrolled down (it brings the page back to the top).
+    backToTop: "Back to top",
+    // Build 4 feedback, lot 7A (naming the piece in words): what the words gave, above the big card.
+    wordsUnmatched: (words: string) => `No suggestion matches “${words}” in what the image found.`,
+    wordsShopsPending: (words: string) => `Looking for “${words}” in shops…`,
+    wordsFoundTitle: (words: string) => `Found with your words: “${words}”`,
+    wordsShopsEmpty: (words: string) => `Nothing found in shops for “${words}” either.`,
+    matchesYourWords: "Matches your words",
+    // Build 4 feedback, lot 7B: the AI narrowed the search to the written piece.
+    pieceFoundByAi: (words: string) => `The AI found “${words}” in your area.`,
   },
   wishlistItem: {
     back: "Wishlist",
@@ -800,6 +853,25 @@ export const en: Catalog = {
     historyResultsShown: "Your search results are shown.",
     // "Finishing touches" batch: short placeholder (narrow field, enlarged text).
     historySearchPlaceholderShort: "Search",
+    // Erasing your search history.
+    eraseAllLink: "Erase",
+    eraseAllLinkLabel: "Erase all search history",
+    eraseTileAction: "Remove from history",
+    eraseOneTitle: "Remove this search?",
+    eraseOneBody:
+      "It disappears from your history along with its results (and its shared look page, if it has one): this can't be undone. What you kept from it stays: your Wishlist, your Vault, your price alerts, your posts and what you sent to a friend.",
+    eraseAllTitle: "Erase all history?",
+    eraseAllBody:
+      "All your searches disappear from your history along with their results (and their shared look pages): this can't be undone. What you kept stays: your Wishlist, your Vault, your price alerts, your posts and what you sent to a friend.",
+    eraseAllWhileSearching: "Your whole history is erased, not just the searches shown.",
+    eraseConfirm: "Erase",
+    eraseCancel: "Cancel",
+    eraseDoneOne: "Search removed.",
+    eraseDoneAll: "History erased.",
+    eraseFailed: "Erasing didn't go through. Check your connection and try again.",
+    eraseRunning: "This search is in progress: try again in a moment.",
+    eraseSettingsEntry: "Erase search history",
+    eraseResultEntry: "Remove this search",
   },
   sendPiece: {
     title: "Send to…",
@@ -1072,6 +1144,8 @@ export const en: Catalog = {
     // Build 2 feedback (compact Wishlist): the "…" button at the end of the chips, for the chosen collection.
     ownOptionsLabel: (name: string) => `Options for the collection ${name}`,
     ownOptionsPosts: "Posts filed here",
+    // Friends' shelves (rework): where you file a wish, while "Show my Wishlist to my friends" is on.
+    privateNotOnShelf: "A wish in a “Private” collection does not appear in the wishes your friends see, unless it is also in a “My friends” collection.",
   },
   received: {
     title: "Received pieces",
@@ -1148,6 +1222,7 @@ export const en: Catalog = {
     notFound: "This profile isn't available.",
     loadError: "Unable to load this profile.",
     more: "Report or block",
+    noPostsNamed: (name: string) => `${name} hasn't posted anything yet.`,
   },
   wishlist: {
     title: "Wishlist",
@@ -1186,6 +1261,8 @@ export const en: Catalog = {
     searchClose: "Close search",
     sortShort: { recent: "Recent", price_asc: "Price ↑", price_desc: "Price ↓" },
     sortButtonLabel: (current: string) => `Sort, currently: ${current}`,
+    privateNoteFriends: "Your friends see your wishes, except those only in “Private” collections. You can turn it off in Settings.",
+    privateNoteOff: "You turned off “Show my Wishlist to my friends”: your wishes are private, except those you put in a “My friends” collection.",
   },
   profile: {
     vault: "Vault",
@@ -1364,6 +1441,12 @@ export const en: Catalog = {
     deleteWordLabel: (word: string) => `Confirmation word: ${word}`,
     // "Matching the mockups" batch: the username row, at the top of the "Account" card.
     usernameLabel: "Username",
+    // Lot 7B, fixes: the "name the piece with the AI" agreement, withdrawable here like the others. PROVISIONAL TEXTS, to be approved.
+    namedPieceTitle: "Name the piece with the AI",
+    namedPieceSwitchLabel: "Name the piece with an AI",
+    namedPieceOn:
+      `On: when you write which piece you're looking for, the circled area (reduced) and your words are sent to Anthropic (United States) to isolate the piece, without being kept by ${BRAND}.`,
+    namedPieceOff: "Off: when you name the piece, neither the image nor your words are sent to the AI.",
   },
   contact: {
     settingsSection: "Help",
@@ -1732,6 +1815,11 @@ export const en: Catalog = {
       confirmBody: (email: string) =>
         `We've sent a confirmation link to ${email}. Click it to activate your account, then come back to sign in.`,
       backToSignIn: "Back to sign in",
+      // “Simplicity” batch: a single password field, and a button to read it back.
+      showPassword: "Show",
+      hidePassword: "Hide",
+      showPasswordLabel: "Show the password",
+      hidePasswordLabel: "Hide the password",
     },
   },
   // “iPhone app ready” batch (chantier 4): required update (point 11) and the
@@ -2030,5 +2118,42 @@ export const en: Catalog = {
     moderationField: "Stop a look page (paste the link)",
     moderationStopped: "Page stopped.",
     tapToShare: "The link is ready: tap “Share the look” to send it.",
+  },
+  friendShelves: {
+    settingWishesTitle: "Show my Wishlist to my friends",
+    settingWishesHelp: `When on, your friends (members you follow who follow you back) see your wishes, except those only in “Private” collections: title, image (a copy made by ${BRAND}), price, link to the shop, your price alert and the names of your “My friends” collections. They cannot change anything. Never the pieces you received or your saved posts.`,
+    settingVaultTitle: "Show my Vault to my friends",
+    settingVaultHelp: "When on, your friends see the pieces in your Vault: name, category, photo (including photos you took yourself), date added and the “Verified purchase” mark. They cannot change anything.",
+    wishesShown: "Your friends can now see your Wishlist.",
+    vaultShown: "Your friends can now see your Vault.",
+    wishesPrivateAgain: "Your Wishlist is private again.",
+    wishesPrivateAgainCollections: "Your friends now only see the wishes in a collection shown to your friends.",
+    vaultPrivateAgain: "Your Vault is private again.",
+    settingError: "The setting could not be saved. Please try again.",
+    tabsLabel: "What you can see",
+    shownBecauseFriends: "Visible because you are friends.",
+    emptyWishes: "No wishes yet.",
+    emptyVault: "No pieces yet.",
+    loadError: "These pieces could not be loaded.",
+    loadMoreError: "The next ones could not be loaded.",
+    close: "Close",
+    vaultItemNote: "Your friends see your Vault, with the date added and the “Verified purchase” mark (Settings); no one else can see it. To show this piece to others, share it in your feed.",
+    vaultFormNote: "Your friends will see this piece in your Vault (Settings, “Show my Vault to my friends”).",
+    wishShareHint: "Your friends see your wishes, except those only in “Private” collections. You can turn it off in Settings.",
+    noticeTitle: "What your friends can see",
+    noticeIntro: "Your friends (members you follow who follow you back) will be able to see on your profile, without being able to change anything:",
+    noticeWishes: "Your wishes, with their price, your price alert and the names of your “My friends” collections. A wish in a “Private” collection does not appear there, unless it is also in a “My friends” collection.",
+    noticeVault: "The pieces in your Vault, with their photo (including photos you took yourself), the date added and the “Verified purchase” mark.",
+    noticeOutro: "Your wishes and your Vault only open to your friends after you answer (your “My friends” collections stay shown as before). No one is told when your friends look. You can change your mind at any time in Settings.",
+    noticeOk: "Got it",
+    noticeOff: "Turn off",
+    noticeOkDone: "Noted. You can turn it off at any time in Settings.",
+    noticeOffDone: "It's off. You can turn it back on in Settings.",
+    wishesOnPending: "It's on. Your friends will see your wishes once you have read “What your friends can see”.",
+    vaultOnPending: "It's on. Your friends will see your Vault once you have read “What your friends can see”.",
+    priceAlertOn: "Price alert on",
+    priceAlertBelow: (price: string) => `Price alert: below ${price}`,
+    inCollections: (names: string) => `In their collections: ${names}`,
+    addedOn: (date: string) => `Added to the Vault on ${date}`,
   },
 };

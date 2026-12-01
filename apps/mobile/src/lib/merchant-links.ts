@@ -5,6 +5,7 @@ import { trackProductMatchClick } from "./api";
 import { track } from "./analytics";
 import type { ClickPlacement } from "./price-first";
 import { isWebUrl } from "./web-url";
+import { afterForeignScreen } from "./foreign-screen";
 
 const DEBOUNCE_MS = 2000;
 
@@ -93,7 +94,7 @@ export function openMerchantLinkWeb({ matchId, url, context }: OpenMerchantLinkO
 
 async function openMerchantLinkNative({ matchId, url, context }: OpenMerchantLinkOptions): Promise<void> {
   if (matchId) trackClickInBackground(matchId, context);
-  await WebBrowser.openBrowserAsync(url);
+  await afterForeignScreen(WebBrowser.openBrowserAsync(url));
 }
 
 /**

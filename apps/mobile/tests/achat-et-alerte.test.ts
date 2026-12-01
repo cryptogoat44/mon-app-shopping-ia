@@ -410,7 +410,7 @@ describe("7. Le retour sur le site", () => {
     expect(returns).toEqual([]);
     // Le lien de secours « Votre navigateur a bloqué l'ouverture… » n'est jamais guetté.
     for (const path of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/merchant-link-button.tsx"]) {
-      expect(code(path), path).toMatch(/WebBrowser\.openBrowserAsync\((blockedMerchantUrl|blockedUrl)\)\.catch\(\(\) => \{\}\);/);
+      expect(code(path), path).toMatch(/afterForeignScreen\(WebBrowser\.openBrowserAsync\((blockedMerchantUrl|blockedUrl)\)\)\.catch\(\(\) => \{\}\);/); // Assemblage 5 : barre d'état réaffirmée au retour (tests/barre-d-etat.test.ts).
     }
   });
 });
@@ -652,10 +652,11 @@ describe("16. Statistiques (catalogue fermé, ajout seulement)", () => {
     // Les quatre événements sont à la fin du catalogue (ajout seulement),
     // suivis seulement de ceux du lot « alertes visibles », ajoutés après.
     const keys = Object.keys(ANALYTICS_EVENTS);
-    expect(keys.slice(-9, -5)).toEqual(["shop_returned", "purchase_question", "price_watch_changed", "price_drop_shown"]);
-    expect(keys.slice(-5, -3)).toEqual(["news_banner_shown", "news_line_opened"]);
-    // Puis ceux de la page look (lot « page look »).
-    expect(keys.slice(-3)).toEqual(["look_shared", "look_stopped", "look_signup"]);
+    expect(keys.slice(-10, -6)).toEqual(["shop_returned", "purchase_question", "price_watch_changed", "price_drop_shown"]);
+    expect(keys.slice(-6, -4)).toEqual(["news_banner_shown", "news_line_opened"]);
+    // Puis ceux de la page look (lot « page look »), puis celui de la galerie d'une pièce (retours du build 4).
+    expect(keys.slice(-4, -1)).toEqual(["look_shared", "look_stopped", "look_signup"]);
+    expect(keys.slice(-1)).toEqual(["piece_gallery_swiped"]);
   });
 
   it("refusé : rien sans consentement ; jamais de propriété platform, ni pièce, ni boutique, ni prix", async () => {

@@ -112,13 +112,12 @@ describe("une seule vitrine", () => {
 describe("la tuile de pièce (components/piece-tile.tsx)", () => {
   const tile = read("src/components/piece-tile.tsx");
 
-  it("fond : les bords prolongés (lot « finitions de l'œil »), jamais lus par VoiceOver ; ou la couleur des bords donnée", () => {
-    // Refusé : la copie floue et agrandie d'avant (couture et halo). Permis : une bande par côté libre (tests/finitions-oeil.test.ts).
-    expect(tile).not.toContain("blurRadius={24}");
+  it("fond : jamais de copie de la photo (ni floue, ni étirée : retours du build 4) ; la couleur des bords donnée, jamais lue par VoiceOver", () => {
+    // Refusé : la copie floue et agrandie d'avant, puis les bords prolongés (retirés au build 4, tests/piece-image.test.ts).
+    expect(tile).not.toContain("blurRadius");
     expect(tile).not.toContain("transform: [{ scale: 1.2 }]");
-    expect(tile).toMatch(/blurRadius=\{band\.blur\}\s+cachePolicy="memory-disk"\s+recyclingKey=\{recyclingKey\}\s+accessible=\{false\}/);
-    expect(tile).toContain("const background = edgeColorApplies(naturalSize, frame, variant) ? edgeBackground(edgeColor) : null;");
-    expect(tile).toContain("{ backgroundColor: background }");
+    expect(tile).toContain('const background = shown?.kind === "whole-on-color" ? shown.color : null;');
+    expect(tile).toContain('<View style={[StyleSheet.absoluteFill, { backgroundColor: background }]} accessible={false} importantForAccessibility="no-hide-descendants" />');
   });
 
   it("forme : 4:5, coupe aux coins doux en courbe continue, plinthe pendant le chargement", () => {
@@ -138,15 +137,14 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).toContain("const styles = themedStyles(() => ({");
   });
 
-  it("premier plan : remplie quand fillsTile, sinon la taille honnête, centrée", () => {
-    // Lot « fidélité aux maquettes », corrigé à la relecture : remplir dépend du ratio seul (lib/piece-image.ts) ;
-    // refusé : un cadrage qui dépend de la couleur de fond (il changerait quand la couleur arrive à la relecture).
-    expect(tile).toContain("if (fillsTile(naturalSize, frame, variant)) foreground");
-    expect(tile).not.toMatch(/fillsTile\([^)]*background/);
+  it("premier plan : remplie quand le cadrage le dit (lib/piece-image.ts), sinon la taille honnête, centrée", () => {
+    // Retours du build 4 : grille toujours remplie ; grande image selon heroFraming, avec la taille et la couleur du PREMIER
+    // affichage (refusé : un cadrage qui changerait quand l'originale ou la couleur arrive).
+    expect(tile).toContain('const shown = variant === "grid" ? gridFraming() : (sight?.shown ?? null);');
     expect(tile).not.toMatch(/background \?[^;\n]*TOLERANCE/);
     expect(tile).not.toMatch(/!background[^;\n]*TOLERANCE/);
-    expect(tile).toContain("honestSize(naturalSize, frame, variant)");
-    expect(tile).toContain("onImageSize={(measured, shown) => setNatural({ uri: imageKey, size: measured, shown })}");
+    expect(tile).toContain("const box = heroPhotoBox(sight.natural, inner, shown, PixelRatio.get(), sight.sharperComing);");
+    expect(tile).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
     // Agrandissable : le libellé est porté une seule fois, par le bouton.
     expect(tile).toContain("accessibilityLabel={enlargeable ? undefined : accessibilityLabel}");
   });
@@ -158,20 +156,21 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).toContain("const naturalSize = natural?.uri === imageKey ? natural.size : null;");
   });
 
-  it("refusé : les bandes visibles à travers un détourage transparent ; permis : les bandes autour de la photo", () => {
-    // Taille connue : les deux boîtes du premier plan sont opaques.
-    expect(tile).toContain('foreground = { style: [StyleSheet.absoluteFill, { backgroundColor: color.plinthe }], fit: "cover" };');
-    expect(tile).toMatch(/top: \(frame\.height - shown\.height\) \/ 2, backgroundColor: color\.plinthe \}/);
-    // Taille inconnue : pas de fond (la plinthe de la tuile, aucune bande tant que la taille n'est pas connue).
-    expect(tile).toContain('let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: StyleSheet.absoluteFill, fit: "contain" };');
-    // Les bandes sont sous la photo (dessinées avant elle).
-    expect(tile.indexOf("bands.map(")).toBeLessThan(tile.indexOf("      {image}"));
+  it("refusé : une couleur différente sous la photo (fine ligne sombre, capture 14 du build 4) ; permis : rien sous la photo", () => {
+    // Plus aucune bande : sous la photo, aucun fond (transparent) ; seul le fond de la tuile ou sa couleur unie peut se voir.
+    expect(tile).not.toMatch(/foreground = \{[^\n]*color\.plinthe/);
+    expect(tile).toContain('if (shown?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };');
+    // Grande image : sans fond, cachée tant que rien n'est décidé, contenue après le filet de secours.
+    expect(tile).toContain('let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, shown === null ? styles.hidden : null], fit: "contain" };');
+    // Le fond uni est dessiné sous la photo.
+    expect(tile.indexOf("{ backgroundColor: background }")).toBeLessThan(tile.indexOf("      {image}"));
   });
 
   it("aucune couleur en dur, aucune dépendance nouvelle", () => {
     expect(tile).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
     const imports = [...tile.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-    expect(imports.filter((name) => !name.startsWith("@/"))).toEqual(["react", "react-native", "expo-image"]);
+    // Retours du build 4 : expo-image n'y sert plus (plus de copie de la photo autour d'elle).
+    expect(imports.filter((name) => !name.startsWith("@/"))).toEqual(["react", "react-native"]);
   });
 
   it("SpotImage rapporte la taille (et l'adresse) de l'image réellement affichée, sans changer le reste", () => {
@@ -181,7 +180,9 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(image).toContain('const hdOnTop = showHd && current.hd === "loaded";');
     expect(image).toContain("useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);");
     // Les cases qui ne demandent rien ne se redessinent pas au chargement.
-    expect(image).toContain("onLoad={onImageSize ? (event) => setLoaded({ uri, size: naturalSize(event.source) }) : undefined}");
+    expect(image).toContain("onImageSize || onImageLoadedWithoutSize");
+    expect(image).toContain("setLoaded({ uri, size: naturalSize(event.source) });");
+    expect(image).not.toContain("onLoad={(event) => setLoaded(");
   });
 });
 
@@ -270,13 +271,15 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
   });
 
   it("barre de tri : résumé seul, puis les deux pastilles sur une ligne ; testID conservés", () => {
-    // Lot « finitions de l'œil » : resserrée (4 au lieu de 12), sans marge au-dessus des pastilles.
-    expect(styleOf(bar, "bar")).toContain("marginBottom: space.xs");
+    // Lot « finitions de l'œil » : resserrée (4 au lieu de 12), sans marge au-dessus des pastilles. Retours du build 4 :
+    // les 4 points sont passés sous la ligne grise (la rangée de pastilles, collée en haut, n'a aucune marge).
+    expect(styleOf(bar, "infoLine")).toContain("marginBottom: space.xs");
+    expect(styleOf(bar, "bar")).not.toContain("marginBottom");
     expect(styleOf(bar, "filters")).not.toContain("marginTop");
     // Lot « finitions de l'œil » : une seule rangée qui défile sur le côté (refusé : une pastille seule sur une deuxième rangée).
     expect(styleOf(bar, "filters")).toContain('flexDirection: "row", gap: space.sm');
     expect(styleOf(bar, "filters")).not.toContain("flexWrap");
-    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips">');
+    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false}>');
     expect(bar).not.toContain("stockLine");
     for (const id of ['testID="result-sort-bar"', 'testID="with-price-only"', 'testID="in-stock-only"', 'testID="price-summary"']) expect(bar).toContain(id);
     expect(screen).toContain('testID="verdict-place"');

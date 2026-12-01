@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -23,6 +23,7 @@ import { usePushOffer } from "@/components/push-offer-sheet";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
+import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 
 const actionText = (notification: AppNotification): string => notificationActionText(notification.type);
 
@@ -215,6 +216,9 @@ export default function NotificationsScreen() {
   const isEmpty = notifications?.length === 0;
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière ligne remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
+  // Retours du build 4 (point 2) : toucher « Activité » quand on y est déjà remonte la liste.
+  const list = useRef<ScrollView>(null);
+  useTabScrollToTop(() => list.current);
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
@@ -240,6 +244,7 @@ export default function NotificationsScreen() {
         <LoadFailure message={error} onRetry={() => void load()} />
       ) : (
         <ScrollView
+          ref={list}
           contentContainerStyle={[isEmpty ? styles.emptyContent : styles.content, { paddingBottom: tabBarSpace }]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}

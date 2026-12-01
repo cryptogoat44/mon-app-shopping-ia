@@ -20,10 +20,12 @@ import { LatestVideoSetting } from "@/components/latest-video-setting";
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings } from "@/components/extra-data-settings";
 import { VideoAiSetting } from "@/components/video-ai-setting";
+import { NamedPieceSetting } from "@/components/named-piece-setting";
 import { PieceSendsSetting } from "@/components/piece-sends-setting";
 import { PrivateAccountSetting } from "@/components/private-account-setting";
 import { MentionsFromSetting } from "@/components/mentions-from-setting";
 import { DiscoverableSetting } from "@/components/discoverable-setting";
+import { FriendShelvesSetting } from "@/components/friend-shelves-setting";
 import { MessagesFromSetting } from "@/components/messages-from-setting";
 import { ReadReceiptsSetting } from "@/components/read-receipts-setting";
 import { MessagePushSetting } from "@/components/message-push-setting";
@@ -37,6 +39,8 @@ import { formatLongDate } from "@/lib/format";
 import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 import { useLookPagesStatus } from "@/lib/look-pages";
+import { HistoryEraseSetting } from "@/components/history-erase-setting";
+import { afterForeignScreen } from "@/lib/foreign-screen";
 
 // Le site ne garde le lien du fichier que le temps que le navigateur lance le
 // téléchargement.
@@ -61,7 +65,7 @@ async function saveExportFile(file: ExportFile) {
     // Un fichier du même nom, resté d'un export interrompu, est remplacé.
     if (cached.exists) cached.delete();
     cached.write(file.content);
-    await Sharing.shareAsync(cached.uri, { mimeType: file.mimeType, UTI: file.uti, dialogTitle: t.settings.exportData });
+    await afterForeignScreen(Sharing.shareAsync(cached.uri, { mimeType: file.mimeType, UTI: file.uti, dialogTitle: t.settings.exportData }));
   } finally {
     // Le fichier contient toutes les données du compte : il ne reste pas dans le cache.
     try {
@@ -190,6 +194,9 @@ export default function SettingsScreen() {
         <MentionsFromSetting />
         {/* Migration 0050 : « Proposer mon compte aux autres membres », caché tant que le serveur n'a pas le réglage. */}
         <DiscoverableSetting />
+        {/* Migration 0058 : « Montrer mes Envies / mon Vault à mes amis », allumés au départ (rien n'est montré avant
+            la carte d'information), une carte par réglage, cachés tant que le serveur ne les a pas. */}
+        <FriendShelvesSetting />
         <PieceSendsSetting />
         <MessagesFromSetting />
         {/* Lot « messages vus » : « Confirmations de lecture », caché tant que le serveur ne le propose pas. */}
@@ -253,6 +260,8 @@ export default function SettingsScreen() {
             </Text>
             {analyticsError ? <ErrorMessage style={styles.sectionBody}>{t.settings.analyticsFailed}</ErrorMessage> : null}
             <VideoAiSetting consents={consents} failed={consentsFailed} onChange={setConsents} />
+            {/* Lot 7B : l'accord « préciser la pièce avec l'IA », à part de celui des vidéos (rien sans fonction ni accord). */}
+            <NamedPieceSetting consents={consents} onChange={setConsents} />
             <LatestVideoSetting />
             <PlayerConsentSetting />
             {/* Lignes propres au site, rien sur iPhone (components/extra-data-settings). */}
@@ -266,6 +275,8 @@ export default function SettingsScreen() {
                 </Pressable>
               </>
             ) : null}
+            {/* Lot « effacer l'historique » : caché tant que le serveur n'a pas la migration 0059 (filet compris). */}
+            <HistoryEraseSetting />
             <View style={group.divider} />
             {!choosingExport ? (
               <Pressable accessibilityRole="button" onPress={() => setChoosingExport(true)} style={group.linkRow}>

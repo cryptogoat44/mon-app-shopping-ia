@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MATCH_FEEDBACK_REASONS } from "@monapp/shared-types";
 import { INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
 import { countTodaysFeedback, dailyLimitReached } from "../lib/matchFeedback.js";
+import { matchOfErasedSearch } from "../lib/searchErase.js";
 
 // Bouton « Résultat incohérent » (fiabilité des résultats, décisions du
 // fondateur du 2026-10-15) : seuls l'identifiant de la proposition et le motif
@@ -64,6 +65,10 @@ export default async function matchFeedbackRoutes(fastify: FastifyInstance) {
     const owned = await ownsMatch(fastify, userId, params.id);
     if (owned === null) return reply.code(500).send(FEEDBACK_FAILED);
     if (!owned) return reply.code(404).send(MATCH_NOT_FOUND);
+    // Effacer l'historique (0059) : une proposition d'une recherche effacée (pièce gardée) ne se signale plus, comme une inexistante.
+    const erased = await matchOfErasedSearch(fastify, params.id);
+    if (erased === null) return reply.code(500).send(FEEDBACK_FAILED);
+    if (erased) return reply.code(404).send(MATCH_NOT_FOUND);
 
     // Changer de motif ne compte jamais dans la limite du jour.
     const changed = await changeReason(fastify, userId, params.id, body.reason);

@@ -78,6 +78,8 @@ function complementOf(search: ProductSearch, pieces: readonly Piece[]): SpotComp
     suggestText: complement?.suggestText === true,
     textStatus: complement?.textStatus ?? null,
     ...(complement?.pending === true ? { pending: true } : {}),
+    // Précision par écrit (lot 7A) : seulement un vrai true du serveur.
+    ...(complement?.fromWords === true ? { fromWords: true as const } : {}),
   };
 }
 
@@ -85,6 +87,23 @@ function complementOf(search: ProductSearch, pieces: readonly Piece[]): SpotComp
  * Voie C : `pieces` ne garde que la recherche visuelle (origine absente ou
  * « lens »), dans son ordre ; le reste va dans `complement`. Une seule
  * proposition, de n'importe quelle origine, suffit pour un succès. */
+/** Précision par écrit (lot 7A) : les identifiants des propositions qui
+ * nomment la pièce écrite, seulement sous une forme connue (une liste de
+ * textes non vide). */
+function wordsMatchedIdsOf(search: ProductSearch): string[] | null {
+  const ids = (search as { wordsMatchedIds?: unknown }).wordsMatchedIds;
+  if (!Array.isArray(ids)) return null;
+  const strings = ids.filter((id): id is string => typeof id === "string" && id !== "");
+  return strings.length > 0 ? strings : null;
+}
+
+/** Lot 7B : un cadre en proportions 0–1, sinon rien (réponse jamais crue sur parole). */
+function isCropRect(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const box = value as Record<string, unknown>;
+  return ["x", "y", "width", "height"].every((key) => typeof box[key] === "number" && Number.isFinite(box[key]) && (box[key] as number) >= 0 && (box[key] as number) <= 1);
+}
+
 export function toSpotResult(search: ProductSearch): SpotResult {
   const all = search.matches.map(matchToPiece);
   const complement = complementOf(search, all);
@@ -119,6 +138,11 @@ export function toSpotResult(search: ProductSearch): SpotResult {
     ...(luxuryResale ? { luxuryResale } : {}),
     // Couleurs des bords en cours de mesure (lot « couleur des bords ») : seulement un vrai true du serveur.
     ...(search.edgeColorsPending === true ? { edgeColorsPending: true as const } : {}),
+    // Précision par écrit (lot 7A) : réponse du lancement seulement, sous une forme connue.
+    ...(wordsMatchedIdsOf(search) ? { wordsMatchedIds: wordsMatchedIdsOf(search)! } : {}),
+    ...(search.wordsUnmatched === true ? { wordsUnmatched: true as const } : {}),
+    // Lot 7B : un vrai cadre du serveur (seule sa présence compte ; il n'est jamais gardé).
+    ...(isCropRect(search.cropByAi) ? { pieceFoundByAi: true as const } : {}),
   };
 }
 
@@ -132,8 +156,18 @@ export function toSpotResult(search: ProductSearch): SpotResult {
 export function withTextSearch(previous: SpotResult, search: ProductSearch): SpotResult {
   const next = toSpotResult(search);
   if (next.status === "success" && previous.sortedByWords) next.sortedByWords = true;
+  // Précision par écrit (lot 7A) : l'ordre de la recherche visuelle n'a pas changé, ce que les mots en disaient non plus.
+  // Par identifiant : une proposition absente de la relecture n'est simplement plus marquée.
+  if (next.status === "success" && previous.wordsMatchedIds) next.wordsMatchedIds = previous.wordsMatchedIds;
+  if (next.status === "success" && previous.wordsUnmatched) next.wordsUnmatched = true;
+  if (next.status === "success" && previous.pieceFoundByAi) next.pieceFoundByAi = true;
   if (next.complement) {
-    next.complement = { ...next.complement, query: previous.complement?.query ?? null, ...(previous.complement?.late ? { late: true } : {}) };
+    next.complement = {
+      ...next.complement,
+      query: previous.complement?.query ?? null,
+      ...(previous.complement?.late ? { late: true } : {}),
+      ...(previous.complement?.fromWords ? { fromWords: true as const } : {}),
+    };
   }
   if (previous.owned) next.owned = previous.owned;
   // Couleurs des bords encore en mesure : la réponse des mots ne l'annonce que

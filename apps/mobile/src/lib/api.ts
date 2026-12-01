@@ -102,8 +102,11 @@ import type {
   ForYouPage,
   SuggestionsResponse,
   UpdateDiscoverableRequest,
+  FriendVaultPage,
+  FriendWishPage,
+  UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -129,6 +132,7 @@ import { serverRequestStarted } from "./server-first-response";
 import { abortForTimeout, wasTimedOut } from "./app-timeout";
 import { parseVideoLinkFrame } from "./spot-moment";
 import { recentSearchesPath } from "./recent-searches";
+import { readPhotosResponse } from "./piece-gallery";
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
@@ -264,7 +268,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -281,6 +285,9 @@ export async function runSearch(
   // Mots d'une photo : le serveur s'en sert seulement pour trier les
   // propositions ; jamais envoyés à Google Lens, jamais enregistrés (petit lot 2).
   if (params.words) formData.append("query", params.words);
+  // Précision par écrit avec l'IA (lot 7B) : demandée seulement quand le membre a écrit la pièce dans le champ et donné
+  // son accord (lib/spot-draft.ts, pieceAiAllowed) ; le serveur vérifie encore ses interrupteurs, les mots et l'accord.
+  if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
   // Boutiques ensuite : les résultats d'abord, les autres boutiques juste après.
   formData.append("complement", COMPLEMENT_DEFERRED);
 
@@ -294,7 +301,11 @@ export async function runSearch(
   const waitMs = waitSince(startedAt);
   if (search.complement?.pending) {
     // spot_completed attend l'issue des boutiques, pour la compter une fois.
-    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal)).then((outcome) => {
+    // Précision par écrit (lot 7A) : les mots tapés sous la photo accompagnent la demande des boutiques SEULEMENT
+    // si le membre a vu la note qui l'annonce (shopWords, lib/spot-draft.ts : wordsShopAnnounced) ; le serveur ne
+    // s'en sert que si son interrupteur est allumé et qu'aucune proposition ne nomme la pièce.
+    const shopWords = params.shopWords === true ? params.words : null;
+    void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal, shopWords)).then((outcome) => {
       if (sameAccount()) trackSpotCompleted(search, outcome.kind === "added" ? outcome.search : null, { waitMs, shopsWaitMs: waitSince(startedAt) });
     });
   } else if (sameAccount()) {
@@ -328,8 +339,11 @@ function trackSpotCompleted(launched: ProductSearch, final: ProductSearch | null
  * résultats sont déjà affichés. Le serveur ne fait l'étape payante qu'une
  * fois par recherche et renvoie la recherche entière, avec son complément
  * (et la requête de l'IA, seulement dans cette réponse). */
-export async function fetchShops(searchId: string, signal?: AbortSignal): Promise<ProductSearch> {
-  const response = await authorizedFetch(`/api/searches/${searchId}/complement`, { method: "POST", signal });
+export async function fetchShops(searchId: string, signal?: AbortSignal, words?: string | null): Promise<ProductSearch> {
+  // Précision par écrit (lot 7A) : un corps seulement si des mots ont été tapés (sinon, la demande d'avant, sans corps).
+  const trimmed = words?.trim();
+  const body: SearchComplementRequest | null = trimmed ? { words: trimmed } : null;
+  const response = await authorizedFetch(`/api/searches/${searchId}/complement`, { method: "POST", signal, ...(body ? { body: JSON.stringify(body) } : {}) });
   return response.json();
 }
 
@@ -398,6 +412,25 @@ export async function trackProductMatchClick(
     keepalive: true,
   });
   return response.json();
+}
+
+/** Galerie d'une pièce (retours du build 4, lot 9b) : les autres photos d'un
+ * résultat de SA recherche, lues par le serveur sur la page publique de la
+ * boutique (route du lot « galerie serveur », interrupteur
+ * MERCHANT_GALLERY_ENABLED : éteint, elle répond une liste vide). Gratuit :
+ * aucun crédit de recherche, aucune IA. Réponse revérifiée ici
+ * (lib/piece-gallery.ts). null : pas de réponse utilisable (404 d'un serveur
+ * plus ancien, 400, 401, panne, réponse illisible) — l'écran n'affiche alors
+ * aucune galerie, en silence, et rien n'est gardé en mémoire. */
+export async function fetchProductMatchPhotos(matchId: string): Promise<string[] | null> {
+  try {
+    const response = await authorizedFetch(`/api/product-matches/${encodeURIComponent(matchId)}/photos`);
+    const body: unknown = await response.json().catch(() => null);
+    if (!body || typeof body !== "object" || !Array.isArray((body as { photos?: unknown }).photos)) return null;
+    return readPhotosResponse(body);
+  } catch {
+    return null;
+  }
 }
 
 /** Lot limites annoncées : le compteur des recherches, lu sans rien réserver
@@ -649,6 +682,23 @@ export async function removeMyMention(commentId: string): Promise<void> {
 export async function updateDiscoverable(discoverable: boolean): Promise<void> {
   const payload: UpdateDiscoverableRequest = { discoverable };
   await authorizedFetch("/api/me/discoverable", { method: "PUT", body: JSON.stringify(payload) });
+}
+
+/** Réglages « Montrer mes Envies / mon Vault à mes amis » (migration 0058). */
+export async function updateFriendShelves(payload: UpdateFriendShelvesRequest): Promise<void> {
+  await authorizedFetch("/api/me/friend-shelves", { method: "PUT", body: JSON.stringify(payload) });
+}
+
+/** Les Envies d'un ami, s'il les montre à ses amis (page vide sinon). */
+export async function fetchUserWishlist(userId: string, cursor?: string | null): Promise<FriendWishPage> {
+  const response = await authorizedFetch(`/api/users/${encodeURIComponent(userId)}/wishlist${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+  return response.json();
+}
+
+/** Le Vault d'un ami, s'il le montre à ses amis (page vide sinon). */
+export async function fetchUserVault(userId: string, cursor?: string | null): Promise<FriendVaultPage> {
+  const response = await authorizedFetch(`/api/users/${encodeURIComponent(userId)}/vault${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+  return response.json();
 }
 
 /** Réglage « Qui peut me mentionner ». */
@@ -1292,6 +1342,15 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
  * accord (true) ou refus / retrait (false), événement daté et versionné. */
 export async function recordVideoAiChoice(granted: boolean): Promise<void> {
   const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: CONSENT_VERSIONS.analyse_video_ia, granted }] };
+  await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)
+ * donné sur SON texte (NAMED_PIECE_CONSENT_VERSION), sous le type
+ * « analyse_video_ia ». Choix séparé de celui des vidéos (le serveur filtre la
+ * version) : il ne change jamais l'analyse des vidéos, et l'inverse. */
+export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
+  const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
 

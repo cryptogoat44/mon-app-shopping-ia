@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from "react-native";
 import { t } from "../i18n";
-import { sectionArrivedAbove, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
+import { returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
+import { pageScrolled, resetPagePosition } from "./result-tab-bar";
 
 /** « Réduire les animations » (iPhone, ou réglage du navigateur) : la page
  * saute d'un coup au lieu de défiler. Lu une fois, comme l'écran d'attente.
@@ -21,14 +22,47 @@ export function useReduceMotion(): boolean {
 export function useHeroReveal(scrollRef: RefObject<ScrollView | null>) {
   const viewport = useRef<Viewport>({ scrollY: 0, height: 0 });
   const hero = useRef<Area>({ top: 0, height: 0 });
+  // Retours du build 4 (lot « résultats ») : hauteur de la rangée de pastilles collée en haut (0 tant qu'elle n'est
+  // pas mesurée), et « la page est-elle descendue ? » pour la loupe de la barre du bas (elle remonte, et VoiceOver
+  // l'annonce), dont l'état ne change qu'au passage du seuil (pas un rendu par défilement).
+  const covered = useRef(0);
+  const [scrolled, setScrolled] = useState(false);
+  const scrolledRef = useRef(false);
   const reduceMotion = useReduceMotion();
+  const updateScrolled = () => {
+    const next = pageScrolled(viewport.current);
+    if (next === scrolledRef.current) return;
+    scrolledRef.current = next;
+    setScrolled(next);
+  };
+  const scrollToTop = () => scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
 
   return {
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       viewport.current.scrollY = event.nativeEvent.contentOffset.y;
+      updateScrolled();
     },
     onViewportLayout: (event: LayoutChangeEvent) => {
       viewport.current.height = event.nativeEvent.layout.height;
+    },
+    /** La rangée de pastilles collée en haut a été mesurée (elle grandit au grand texte). */
+    onStickyLayout: (event: LayoutChangeEvent) => {
+      covered.current = event.nativeEvent.layout.height;
+    },
+    /** Une autre page s'affiche (« rien trouvé » ↔ la liste des résultats) : elle s'ouvre en haut, la position repart de 0. */
+    resetPosition: () => {
+      resetPagePosition(viewport.current);
+      updateScrolled();
+    },
+    /** La page est-elle descendue (lib/result-tab-bar.ts, pageScrolled) ? Suivi au passage du seuil seulement. */
+    scrolled,
+    /** La position de la page au moment présent (la loupe de la barre décide d'après elle, au toucher). */
+    viewport: () => viewport.current,
+    /** La loupe touchée, page descendue : tout en haut, en douceur (d'un coup avec « Réduire les animations »). */
+    scrollToTop,
+    /** Un tri ou un filtre vient de changer : retour en douceur au début de la liste si la page était descendue. */
+    afterViewChange: () => {
+      if (returnToTopOnViewChange(viewport.current)) scrollToTop();
     },
     onHeroLayout: (event: LayoutChangeEvent) => {
       hero.current = { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
@@ -38,21 +72,21 @@ export function useHeroReveal(scrollRef: RefObject<ScrollView | null>) {
      * suit pas ce changement (la carte touchée quitte la grille) : il est
      * dit, en file d'attente pour ne rien couper. */
     revealHero: (name: string | null) => {
-      if (shouldRevealHero(viewport.current, hero.current)) scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
+      if (shouldRevealHero(viewport.current, hero.current, covered.current)) scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
       if (name && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.result.shownAbove(name), { queue: true });
     },
     /** Amener une section en haut de l'écran à la demande de la personne (prix
      * d'abord : section « Sans prix » depuis « Ce n'est pas la bonne pièce ? »),
-     * d'un coup avec « Réduire les animations ». */
+     * d'un coup avec « Réduire les animations ». Posée sous la rangée collée, jamais dessous. */
     scrollToSection: (y: number) => {
-      scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: !reduceMotion });
+      scrollRef.current?.scrollTo({ y: sectionScrollTarget(y, covered.current), animated: !reduceMotion });
     },
     /** Section apparue d'elle-même (« Résultats pour vos mots ») : amenée en
      * haut de l'écran seulement si elle est arrivée au-dessus de la partie
      * visible (lib/result-scroll.ts, sectionArrivedAbove) ; sinon la page
      * reste où elle est. */
     revealArrivedSection: (y: number) => {
-      if (sectionArrivedAbove(viewport.current, y)) scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: !reduceMotion });
+      if (sectionArrivedAbove(viewport.current, y, covered.current)) scrollRef.current?.scrollTo({ y: sectionScrollTarget(y, covered.current), animated: !reduceMotion });
     },
   };
 }

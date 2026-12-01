@@ -59,6 +59,7 @@ import { PRODUCT_MATCH_NOT_FOUND, findOwnMatchRow } from "../lib/ownMatches.js";
 import { parseMatchRows, parseSearchRow, toProductSearch } from "../lib/searchRows.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { verdictColumnReady } from "../lib/verdictColumn.js";
+import { isErasedRow } from "../lib/searchErase.js";
 
 const NOT_FOUND = { error: LOOK_NOT_FOUND_ERROR, message: "Cette page n'est plus disponible." } as const;
 const READ_FAILED = { error: "look_unavailable", message: "La page n'a pas pu être chargée." } as const;
@@ -202,7 +203,8 @@ export default async function looksRoutes(fastify: FastifyInstance) {
       // /api/searches/:id : mentions, retraits, ordre et verdict sont
       // exactement ceux de l'écran.
       const { data: searchData, error: searchError } = await fastify.supabaseAdmin.from("product_searches").select("*").eq("id", own.search_id).eq("user_id", userId).maybeSingle();
-      const row = searchError ? null : parseSearchRow(searchData);
+      // Effacer l'historique (0059) : la pièce d'une recherche effacée ne crée jamais de page look.
+      const row = searchError || isErasedRow(searchData) ? null : parseSearchRow(searchData);
       if (!row) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
       const { data: matchRows, error: matchesError } = await fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", row.id);
       const matches = matchesError ? null : parseMatchRows(matchRows);

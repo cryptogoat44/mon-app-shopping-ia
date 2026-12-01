@@ -13,6 +13,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { themedStyles } from "@/theme/themed-styles";
 import { takeSignupFromLook } from "@/lib/look-page";
+import { displayNameAfterUsername } from "@/lib/signup-help";
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 
@@ -29,6 +30,8 @@ export default function CompleteProfileScreen() {
   const consentsMissing = needsConsents && (!ageChecked || !documentsChecked);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
+  // Lot « simplicité » : le nom affiché suit le nom d'utilisateur, tant que le membre n'y a pas touché.
+  const [displayNameTouched, setDisplayNameTouched] = useState(() => Boolean(profile?.displayName));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -103,7 +106,10 @@ export default function CompleteProfileScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               value={username}
-              onChangeText={setUsername}
+              onChangeText={(value) => {
+                setUsername(value);
+                setDisplayName((current) => displayNameAfterUsername(value, current, displayNameTouched));
+              }}
               maxLength={20}
               accessibilityLabel={t.editProfile.username}
             />
@@ -114,7 +120,10 @@ export default function CompleteProfileScreen() {
               style={styles.input}
               autoCapitalize="words"
               value={displayName}
-              onChangeText={setDisplayName}
+              onChangeText={(value) => {
+                setDisplayNameTouched(true);
+                setDisplayName(value);
+              }}
               maxLength={60}
               accessibilityLabel={t.editProfile.displayName}
             />
@@ -137,12 +146,12 @@ export default function CompleteProfileScreen() {
               />
               <View style={styles.legalLinks}>
                 <Link href="/conditions" asChild>
-                  <Pressable accessibilityRole="link" hitSlop={12}>
+                  <Pressable accessibilityRole="link" hitSlop={12} style={styles.legalLinkPress}>
                     <Text style={styles.legalLink}>{t.legal.readTerms}</Text>
                   </Pressable>
                 </Link>
                 <Link href="/confidentialite" asChild>
-                  <Pressable accessibilityRole="link" hitSlop={12}>
+                  <Pressable accessibilityRole="link" hitSlop={12} style={styles.legalLinkPress}>
                     <Text style={styles.legalLink}>{t.legal.readPrivacy}</Text>
                   </Pressable>
                 </Link>
@@ -175,7 +184,9 @@ const styles = themedStyles(() => ({
   consents: { marginTop: space.sm },
   consentRow: { marginTop: space.sm },
   legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, marginTop: space.xs, gap: space.sm },
-  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", minHeight: 20 },
+  // La hauteur de 20 points est portée par la zone de toucher : le trait reste sous les mots.
+  legalLinkPress: { minHeight: 20 },
+  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre },
   cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
   ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },

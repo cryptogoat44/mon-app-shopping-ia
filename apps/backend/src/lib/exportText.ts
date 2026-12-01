@@ -137,6 +137,11 @@ export const EXPORT_COLUMNS = {
     link_url: shown("Lien affiché sur votre profil", "Link shown on your profile"),
     // Fil « Pour vous » (migration 0050) : oui / non.
     discoverable: shown("Compte proposé aux autres membres", "Account suggested to other members"),
+    // Étagères des amis (migration 0058) : oui / non.
+    wishes_shown_to_friends: shown("Envies montrées à vos amis", "Wishlist shown to your friends"),
+    vault_shown_to_friends: shown("Vault montré à vos amis", "Vault shown to your friends"),
+    // Information sur les étagères des amis vue dans l'app (migration 0058) : la date, ou vide.
+    friend_shelves_informed_at: shown("Information « Ce que vos amis peuvent voir » vue le", "Notice “What your friends can see” seen on"),
     created_at: shown("Compte créé le", "Account created on"),
     updated_at: shown("Profil modifié le", "Profile updated on"),
   },
@@ -190,6 +195,10 @@ export const EXPORT_COLUMNS = {
     // l'état de la recherche dans d'autres boutiques faite après l'affichage.
     complement_deferred: technical("Recherche dans d'autres boutiques après l'affichage : état", "Search at other retailers after display: state"),
     complement_deferred_at: technical("Recherche dans d'autres boutiques après l'affichage : heure de l'état", "Search at other retailers after display: time of the state"),
+    // Colonne de la migration 0059 (effacer l'historique), décrite d'avance :
+    // une recherche effacée, gardée sans contenu pour le compte des limites du
+    // mois (ou pour une pièce gardée), n'est plus montrée dans l'app.
+    erased_at: shown("Effacée de votre historique le", "Erased from your history on"),
   },
   productMatches: {
     id: ID,

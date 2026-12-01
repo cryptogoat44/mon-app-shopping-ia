@@ -193,7 +193,7 @@ const styles = themedStyles(() => ({
   listText: { flex: 1 },
   acceptance: { marginTop: space.xl },
   ageRow: { marginBottom: space.md },
-  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   cta: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 48, alignItems: "center", justifyContent: "center" },
   ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
   ctaLabelDisabled: { color: color.surInactif },

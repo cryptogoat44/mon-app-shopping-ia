@@ -1,7 +1,7 @@
 import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
@@ -31,6 +31,7 @@ import {
   NO_CHOICE,
   noPriceAnywhere,
   noPriceNoticeShown,
+  pieceMatchesWords,
   startIndexOf,
   wordsArrivalReveal,
   wordsSortNote,
@@ -42,7 +43,7 @@ import {
 import { isPriceSort, resultLayout, shownProposalCount, stockFilterShown, type ResultView } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
-import { getDraft } from "@/lib/spot-draft";
+import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
 import { autoTextSearchDue, autoTextSearchWords, claimAutoTextSearch } from "@/lib/auto-text-search";
 import { failureCorrections, successCorrections, successSheetActions, type Correction } from "@/lib/spot-corrections";
 import { withIds } from "@/lib/owned-marks";
@@ -56,6 +57,8 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { Skeleton } from "@/components/skeleton";
 import { PieceTile } from "@/components/piece-tile";
+import { PieceGallery } from "@/components/piece-gallery";
+import { PIECE_GALLERY } from "@/lib/piece-gallery";
 import { BagCheckIcon, BookmarkIcon, ExternalLinkIcon, ShareIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
@@ -66,12 +69,20 @@ import { ReportedLine, ResultFeedbackButton, ResultFeedbackSheet } from "@/compo
 import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/components/result-complement";
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
 import { CheapestBadge, ProposalCard } from "@/components/proposal-card";
-import { FiltersEmpty, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
+import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
+import { EraseThisSearchLink } from "@/components/history-erase-sheet";
+import { WordsOutcome } from "@/components/words-outcome";
+import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
 import { yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
+import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
+import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
+import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
+import { ResultTabBar } from "@/components/result-tab-bar";
+import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
@@ -99,6 +110,7 @@ import { createLook, rememberedLookReused, rememberedLookUrl, rememberLookUrl, s
 import { dayOf, lookShareAllowed } from "@/lib/look-page";
 import { ApiError } from "@/lib/api-error";
 import { themedStyles } from "@/theme/themed-styles";
+import { afterForeignScreen } from "@/lib/foreign-screen";
 
 function displayPrice(piece: Piece): string {
   if (piece.priceFrom === null) return t.result.priceOnSite;
@@ -107,6 +119,7 @@ function displayPrice(piece: Piece): string {
 
 /** Libellé de la grande carte (lib/price-first.ts, bigCardLabel). */
 function bigCardLabelText(label: BigCardLabel): string {
+  if (label === "words") return t.result.matchesYourWords;
   if (label === "best") return t.result.bestProposal;
   return label === "bestWithPrice" ? t.result.bestWithPrice : t.result.otherProposal;
 }
@@ -168,6 +181,13 @@ export default function ResultScreen() {
   // dans sa case : selon la largeur ET la taille du texte (lot « finitions de l'œil », lib/text-fit.ts).
   const { fontScale, width: windowWidth } = useWindowDimensions();
   const heroReveal = useHeroReveal(scrollRef);
+  // Retours du build 4 (barre du bas) : la barre flottante des onglets est posée sur cet écran (components/result-tab-bar.tsx) ;
+  // la page garde en bas la place qu'elle recouvre (lib/result-tab-bar.ts), et elle se cache clavier ouvert
+  // (« Que cherchez-vous ? » est en bas de la page), comme partout ailleurs.
+  const insets = useSafeAreaInsets();
+  const keyboardOpen = useKeyboardOpen();
+  const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;
+  const tabBar = keyboardOpen ? null : <ResultTabBar viewport={heroReveal.viewport} scrolled={heroReveal.scrolled} scrollToTop={heroReveal.scrollToTop} />;
   // Pour amener l'écran sur une section (relecture E2, ORD-5).
   const noPriceSection = useRef<View>(null);
   const noPriceTop = useRef(0);
@@ -185,6 +205,12 @@ export default function ResultScreen() {
   // son attente ; « done » : terminée, refusée ou déjà lancée — plus rien ne
   // part de soi-même pour ce résultat.
   const [autoWords] = useState(() => autoTextSearchWords(fromLaunch.current, getDraft()));
+  // Précision par écrit (lot 7A) : les mots du lancement (jamais enregistrés : rien pour un résultat rouvert), et s'ils sont partis vers les boutiques.
+  const [launchWords] = useState(() => (fromLaunch.current ? (getDraft()?.words ?? null) : null));
+  const [wordsSentToShops] = useState(() => {
+    const draft = getDraft();
+    return fromLaunch.current && draft !== null && shopWordsAllowed(draft);
+  });
   const [autoText, setAutoText] = useState<"idle" | "running" | "done">("idle");
   // Tri et filtre (lib/result-sort.ts) : gardés sur l'appareil, les mêmes à
   // chaque nouvelle recherche. Tri par prix : pas de grande carte, sauf une
@@ -240,6 +266,15 @@ export default function ResultScreen() {
     setBlockedMerchantUrl(null);
     setActionError(null);
   }, [pieceId]);
+
+  // Retours du build 4 (barre du bas) : chargement, erreur, « rien trouvé » et la liste des résultats sont des pages
+  // différentes, chacune sa vue qui défile ; la nouvelle s'ouvre en haut, la position lue par la loupe repart donc de 0
+  // à chaque changement de page (lib/result-tab-bar.ts, resultPage ; sinon la loupe croirait la page encore descendue).
+  const failurePage = !result || result.status === "failed" || !piece;
+  const page = resultPage(state.kind, failurePage);
+  useEffect(() => {
+    heroReveal.resetPosition();
+  }, [page]);
 
   // Résultat absent de la mémoire (rouvert depuis « Récemment spottées »,
   // page rechargée) : relu sur le serveur, sans relancer d'identification.
@@ -568,7 +603,7 @@ export default function ResultScreen() {
         showToast(t.result.linkCopied);
         return;
       }
-      await Share.share({ message });
+      await afterForeignScreen(Share.share({ message }));
     } catch {
       // Partage annulé par l'utilisateur : rien à signaler.
     }
@@ -683,6 +718,9 @@ export default function ResultScreen() {
       revealWords.current = false;
     }
     chooseResultView(next);
+    // Retours du build 4 : la rangée de pastilles est collée en haut, la page peut être loin dessous ; elle revient en
+    // douceur au début de la liste pour que la personne voie l'effet de son geste (rien ne bouge en haut de page).
+    heroReveal.afterViewChange();
   }
 
   /** « Résultats pour vos mots » vient d'arriver et de prendre sa place : une
@@ -750,6 +788,7 @@ export default function ResultScreen() {
           <Skeleton style={{ width: "35%", height: 12, marginTop: space.md }} />
           <Skeleton style={{ width: "80%", height: 22, marginTop: space.sm }} />
         </View>
+        {tabBar}
       </SafeAreaView>
     );
   }
@@ -759,7 +798,7 @@ export default function ResultScreen() {
     return (
       <SafeAreaView style={styles.screen}>
         {nav}
-        <View style={styles.failContent}>
+        <View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
           <Text style={styles.failTitle} accessibilityRole="header">
             {isError ? t.result.loadErrorTitle : t.result.missingTitle}
           </Text>
@@ -772,6 +811,8 @@ export default function ResultScreen() {
             <Text style={styles.primaryLabel}>{isError ? t.result.retry : t.result.backToSpotter}</Text>
           </Pressable>
         </View>
+        {/* Sheet 2b : la barre reste sur l'écran des résultats, dans chaque état (rien n'y défile : la loupe ferme). */}
+        {tabBar}
       </SafeAreaView>
     );
   }
@@ -797,7 +838,7 @@ export default function ResultScreen() {
       <TextSearchAlreadyUsed />
     ) : null;
 
-  if (!result || result.status === "failed" || !piece) {
+  if (failurePage) {
     const reason = result?.failReason ?? "no_match";
     return (
       <SafeAreaView style={styles.screen}>
@@ -813,7 +854,13 @@ export default function ResultScreen() {
           importing={corrections.importing}
           onBack={() => closeSpotter(router)}
           error={actionError}
+          scrollRef={scrollRef}
+          bottomSpace={resultBottomSpace(insets.bottom, barHeight)}
+          barCover={resultBarCover(insets.bottom, barHeight)}
+          onScroll={heroReveal.onScroll}
         />
+        {/* La barre reste aussi sur « rien trouvé » et les échecs ; la loupe remonte cette page-ci (même scrollRef). */}
+        {tabBar}
       </SafeAreaView>
     );
   }
@@ -853,6 +900,8 @@ export default function ResultScreen() {
     layout.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(layout.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
   // « Aucun prix » : en « Pertinence », comme avant ; trié par prix, quand rien n'a de prix ; jamais avec « Avec prix seulement ».
   const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(result).some(hasPrice) : noticeShown);
+  // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
+  const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;
 
   function toggleWithoutPrice() {
     const open = !noPriceOpen;
@@ -911,15 +960,26 @@ export default function ResultScreen() {
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
+        scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         onScroll={heroReveal.onScroll}
+        // iPhone : le dernier onScroll peut arriver avant la fin d'un mouvement (toucher l'heure, doigt relâché, élan) ;
+        // ces trois événements de fin donnent la vraie position, pour que la loupe ferme bien une fois en haut.
+        onScrollToTop={heroReveal.onScroll}
+        onScrollEndDrag={heroReveal.onScroll}
+        onMomentumScrollEnd={heroReveal.onScroll}
         scrollEventThrottle={32}
         onLayout={heroReveal.onViewportLayout}
         // Trié par prix : la ligne regardée reste à sa place quand une boutique arrive au-dessus
         // (iPhone ; le navigateur le fait de lui-même). « Pertinence » : inchangé.
-        maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: 0 } : undefined}
+        // Le repère est cherché dès le haut (0, « verdict-place ») : la rangée collée (zIndex 10) est rangée après
+        // toutes les lignes parmi les vues natives, jamais choisie tant qu'une ligne est visible (lib/result-scroll.ts).
+        maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: PRICE_SORT_ANCHOR_FROM } : undefined}
+        // Retours du build 4 : la rangée « Pertinence / Avec prix / En stock » reste collée en haut quand on descend.
+        // Les quatre premiers enfants sont toujours rendus, dans cet ordre (lib/result-scroll.ts, RESULT_ROWS).
+        stickyHeaderIndices={[RESULT_ROWS.sortChips]}
         scrollEnabled={zoomState !== "zooming"}
       >
         {/* Le repère du haut de la liste : une boîte toujours là, vide (collapsable={false} : jamais aplatie), en premier :
@@ -932,42 +992,76 @@ export default function ResultScreen() {
             Prix d'abord : « aucun prix » quand la recherche visuelle n'en a aucun et que la grande carte
             d'office n'en a pas non plus (sinon elles sont toutes repliées en bas, avec le même texte). */}
         {/* Lot « fidélité aux maquettes » : le décompte est passé dans la barre du haut ; ici, l'ordre seul, quand il s'applique. */}
-        {wordsLine ? <Text style={styles.count}>{wordsLine}</Text> : null}
+        {/* Toujours posée (une boîte vide quand elle n'a rien à dire, jamais aplatie) : l'indice de la rangée collée ne
+            dépend d'aucune ligne facultative, sur l'iPhone comme sur le site (retours du build 4). */}
+        <View collapsable={false} testID="words-line">
+          {wordsLine ? <Text style={styles.count}>{wordsLine}</Text> : null}
+        </View>
         {/* Tri des résultats : en haut de la liste, la ligne des prix avec ; « En stock seulement » à côté
             de « Avec prix seulement », quand une offre dit son stock (ou qu'il est déjà choisi). */}
         {/* Lot « finitions de l'œil » : sous les pastilles, une seule ligne grise : le verdict (d'après les titres des boutiques ;
             rien quand le serveur ne sait pas, components/verdict-line.tsx), sinon le résumé des prix. */}
+        {/* Retours du build 4 : la rangée de pastilles (collée en haut) puis la ligne grise (qui défile), deux enfants. */}
         <ResultSortBar
           view={view}
           onChange={changeView}
           summary={summaryText}
           stockShown={stockFilterShown(result, view)}
-          verdict={verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null}
+          verdict={verdictNode}
+          onLayout={heroReveal.onStickyLayout}
         />
+        <ResultInfoLine summary={summaryText} verdict={verdictNode} />
         {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
         {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. */}
         {layout.emptyWithStockFilter ? <FiltersEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} /> : null}
         {noPriceNotice ? <NoPriceNotice /> : null}
 
         {yourPiece ? <YourPiece image={yourPiece} /> : null}
+        {/* Précision par écrit (lot 7A) : ce que les mots ont donné, au-dessus de la grande carte. */}
+        <WordsOutcome
+          outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}
+          words={launchWords ?? ""}
+          pieces={wordsShopPieces(result)}
+          onSelect={selectPiece}
+          placements={placements}
+          cheapestIndex={cheapest}
+          onReframe={successList.includes("reframe") ? corrections.actions.reframe.onPress : undefined}
+          // Lot 7B : « L'IA a repéré « … » dans votre zone », seulement quand le cadre de l'IA a vraiment servi à cette recherche.
+          foundByAi={pieceFoundByAiShown(result, launchWords, fromLaunch.current)}
+        />
         {/* Tri par prix : pas de grande carte, sauf une carte touchée dans la liste ; « Avec prix seulement » : pas sans prix. */}
         {showBigCard ? (
           <>
-            {/* La grande tuile « Écrin » (components/piece-tile.tsx) : coins doux, la photo entière, entourée de ses bords prolongés. */}
-            <PieceTile
-              variant="hero"
-              enlargeable
-              aspectRatio={1}
-              hdUri={piece.imageHdUrl}
-              fallbackUri={piece.imageUrl}
-              edgeColor={piece.edgeColor}
-              accessibilityLabel={piece.name}
-              onLayout={heroReveal.onHeroLayout}
-              fullResolution
-              onZoomStateChange={setZoomState}
-            />
+            {/* La grande tuile « Écrin » (components/piece-tile.tsx) : coins doux, la photo remplie ou entière (sur la couleur unie de ses bords, sinon dans un passe-partout), plus rien d'étiré.
+                Retours du build 4 (galerie d'une pièce) : la même tuile, en première page d'une galerie qu'on balaye quand la
+                boutique montre d'autres photos (components/piece-gallery.tsx) ; PIECE_GALLERY à faux : la tuile seule, comme avant. */}
+            {PIECE_GALLERY ? (
+              <PieceGallery
+                matchId={piece.real ? piece.id : null}
+                hdUri={piece.imageHdUrl}
+                fallbackUri={piece.imageUrl}
+                edgeColor={piece.edgeColor}
+                label={piece.name}
+                estimatedWidth={Math.min(windowWidth, 480) - 2 * space.md}
+                onLayout={heroReveal.onHeroLayout}
+                onZoomStateChange={setZoomState}
+              />
+            ) : (
+              <PieceTile
+                variant="hero"
+                enlargeable
+                aspectRatio={1}
+                hdUri={piece.imageHdUrl}
+                fallbackUri={piece.imageUrl}
+                edgeColor={piece.edgeColor}
+                accessibilityLabel={piece.name}
+                onLayout={heroReveal.onHeroLayout}
+                fullResolution
+                onZoomStateChange={setZoomState}
+              />
+            )}
 
-            <Text style={styles.rankLabel}>{bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex]))}</Text>
+            <Text style={styles.rankLabel}>{bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)))}</Text>
             <Text style={styles.name} accessibilityRole="header">
               {piece.name}
             </Text>
@@ -977,7 +1071,7 @@ export default function ResultScreen() {
             <View style={styles.metaRow} pointerEvents="box-none">
               {/* Le texte du prix ne prend aucun toucher (une vue « none » : la propriété est peu fiable sur un Text d'iPhone) :
                   sous lui aussi, la zone de 44 points des mentions reste entière ; seul le lien gagne le recouvrement. */}
-              <View pointerEvents="none">
+              <View pointerEvents="none" style={styles.metaPrice}>
                 <Text style={styles.meta}>
                   {[piece.merchantName, displayPrice(piece)].filter(Boolean).join(" · ")}
                 </Text>
@@ -992,7 +1086,7 @@ export default function ResultScreen() {
             {/* Rien à dire (ni pastille, ni mention, ni stock) : pas de rangée, sa marge négative ne tire pas le bouton sur le prix.
                 « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus). */}
             {selectedIndex === cheapest || piece.offerMark || typeof piece.inStock === "boolean" ? (
-              <View style={[styles.marks, selectedIndex === cheapest ? styles.marksWithBadge : null]}>
+              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, selectedIndex === cheapest) }]}>
                 {selectedIndex === cheapest ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
                 <OfferMarkNote piece={piece} />
@@ -1012,7 +1106,7 @@ export default function ResultScreen() {
             {blockedMerchantUrl ? (
               <Pressable
                 onPress={() => {
-                  WebBrowser.openBrowserAsync(blockedMerchantUrl).catch(() => {});
+                  afterForeignScreen(WebBrowser.openBrowserAsync(blockedMerchantUrl)).catch(() => {});
                   setBlockedMerchantUrl(null);
                 }}
                 accessibilityRole="link"
@@ -1131,14 +1225,17 @@ export default function ResultScreen() {
             {result.complement?.pending ? <ShopsPending /> : null}
             <ResultComplement source="ai" others={sections.shopping} query={result.complement?.query} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
             <View onLayout={onWordsLayout}>
-              <ResultComplement
-                source="words"
-                others={sections.words}
-                textStatus={result.complement?.textStatus}
-                onSelect={selectPiece}
-                placements={placements}
-                cheapestIndex={cheapest}
-              />
+              {/* Précision par écrit (lot 7A) : boutiques trouvées avec les mots, déjà montrées en haut (WordsOutcome) : pas deux fois. */}
+              {bottomWordsSectionHidden(result) ? null : (
+                <ResultComplement
+                  source="words"
+                  others={sections.words}
+                  textStatus={result.complement?.textStatus}
+                  onSelect={selectPiece}
+                  placements={placements}
+                  cheapestIndex={cheapest}
+                />
+              )}
             </View>
             {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
             <View
@@ -1159,7 +1256,14 @@ export default function ResultScreen() {
           </>
         )}
         {textSearch(true)}
+        {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
+        {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
+
+      {/* Retours du build 4 (proposition du fondateur) : la barre d'icônes du bas, la même que sur les onglets ; la loupe
+          remonte tout en haut, ou ferme les résultats quand la page est déjà en haut. Posée avant les feuilles : elles
+          passent par-dessus (Modal). */}
+      {tabBar}
 
       {lookTarget ? (
         <LookConfirmSheet date={formatLongDate(dayOf(result.createdAt) ?? "", getActiveLocale())} onConfirm={confirmLook} onClose={() => setLookTarget(null)} />
@@ -1227,6 +1331,20 @@ function useScrollToEndOnKeyboard(scrollRef: RefObject<ScrollView | null>, activ
   }, [scrollRef, active]);
 }
 
+/** Le clavier est-il ouvert ? (la barre du bas se cache alors). Sur le site, ces événements n'existent pas : faux. */
+function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => setOpen(true));
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setOpen(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return open;
+}
+
 function FailureView({
   reason,
   textSearch,
@@ -1238,6 +1356,10 @@ function FailureView({
   importing,
   onBack,
   error,
+  scrollRef,
+  bottomSpace,
+  barCover,
+  onScroll,
 }: {
   reason: SpotFailReason;
   /** Voie B (lot c), « rien trouvé » seulement : « Que cherchez-vous ? »,
@@ -1254,8 +1376,14 @@ function FailureView({
   importing: boolean;
   onBack: () => void;
   error: string | null;
+  /** La référence de la page de l'écran (la grande liste n'est pas affichée ici) : la loupe de la barre remonte celle-ci. */
+  scrollRef: RefObject<ScrollView | null>;
+  /** Place de la barre du bas sous le contenu (resultBottomSpace) et marge de l'indicateur (resultBarCover). */
+  bottomSpace: number;
+  barCover: number;
+  /** La position de la page, lue par la loupe (useHeroReveal.onScroll). */
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
-  const scrollRef = useRef<ScrollView>(null);
   useScrollToEndOnKeyboard(scrollRef, Boolean(textSearch));
   const copy = {
     no_match: [t.result.noMatchTitle, t.result.noMatchTip],
@@ -1276,7 +1404,18 @@ function FailureView({
   }[reason];
 
   return (
-    <ScrollView ref={scrollRef} contentContainerStyle={styles.failContent} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <ScrollView
+      ref={scrollRef}
+      contentContainerStyle={[styles.failContent, { paddingBottom: bottomSpace }]}
+      scrollIndicatorInsets={{ bottom: barCover }}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      onScroll={onScroll}
+      onScrollToTop={onScroll}
+      onScrollEndDrag={onScroll}
+      onMomentumScrollEnd={onScroll}
+      scrollEventThrottle={32}
+    >
       <Text style={styles.failTitle} accessibilityRole="header">
         {copy[0]}
       </Text>
@@ -1304,6 +1443,7 @@ const styles = themedStyles(() => ({
   navTitleZone: { position: "absolute", top: 0, bottom: 0, left: NAV_TITLE_INSET, right: NAV_TITLE_INSET, justifyContent: "center" },
   // Même taille que « Fermer » (maquette 4) : les deux lignes de base sont alignées (lot « finitions de l'œil »).
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
+  // Retours du build 4 (barre du bas) : la page des résultats prend en plus la place de la barre (resultBottomSpace, au rendu).
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
@@ -1312,7 +1452,12 @@ const styles = themedStyles(() => ({
   rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   // zIndex : la ligne du prix passe au-dessus des mentions (ordre du toucher sur l'iPhone et le site), sans changer de hauteur.
-  metaRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: space.md, marginTop: space.xs, zIndex: 1 },
+  // Retours du build 4 (capture 02) : la ligne ne passe JAMAIS à la ligne (dans une rangée qui passe à la ligne, Yoga
+  // centre la boîte de 44 points du lien sans sa marge négative et la descend de 13 points, sur les mentions :
+  // CalculateLayout.cpp:2003-2010). Calée en haut : le prix et le lien rétrécissent, le lien passe sur deux lignes dans
+  // sa colonne (components/spot-corrections.tsx). Règle : jamais de marge négative d'un seul côté dans une rangée qui passe à la ligne.
+  metaRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", columnGap: space.md, marginTop: space.xs, zIndex: 1 },
+  metaPrice: { flexShrink: 1 },
   meta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
   // Sans grande carte, le lien garde sa place (à gauche, en haut de la liste).
   notRight: { alignItems: "flex-start", marginTop: 0 },
@@ -1321,15 +1466,15 @@ const styles = themedStyles(() => ({
   // sous le lien, c'est lui qui reçoit le toucher). alignSelf : la rangée a la largeur de son contenu ; minHeight :
   // « Le moins cher » seul y reste centré.
   marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
-  // Avec « Le moins cher » (une pastille pleine de 19 points, centrée) : 2 points de moins vers le prix, pour qu'elle ne le touche pas.
-  marksWithBadge: { marginTop: -6 },
+  // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, 6 avec
+  // « Le moins cher » (pastille de 19 points), moins au grand texte (retours du build 4, lib/price-row.ts, marksPullUp).
   primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: 12 },
   primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600", flexShrink: 1 },
   secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: space.sm },
   secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
   textButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },
   textButtonLabel: { fontSize: font.secondary, color: color.acier, fontWeight: "600" },
-  blockedLink: { ...lienSouligne, textAlign: "center", fontSize: font.caption, color: color.vert, fontWeight: "600", marginTop: 10 },
+  blockedLink: { ...lienSouligne, textAlign: "center", fontSize: font.caption, color: color.vert, fontWeight: "600", marginTop: 10, alignSelf: "center" },
   // Rangée soudée : un seul cadre, des filets entre les cases ; minHeight (jamais height) : un libellé long passe à la ligne.
   actions: { flexDirection: "row", marginTop: space.sm, minHeight: 56, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, borderCurve: "continuous", overflow: "hidden" },
   actionsWrap: { flexWrap: "wrap" },

@@ -21,6 +21,15 @@
 // Render). Il ne change rien à ce qui précède : les propositions viennent du
 // même appel que l'analyse d'un lien (images d'une vidéo publique, même
 // consentement), qu'ANTHROPIC_PHOTO_ENABLED ne couvre toujours pas.
+// Retours du build 4, lot 7B (1er décembre 2026) : ANTHROPIC_PHOTO_ENABLED a
+// désormais un vrai utilisateur, la précision par écrit avec l'IA
+// (lib/namedPieceAi.ts) : la zone entourée d'une photo, d'une capture ou d'une
+// image de vidéo (le serveur ne cherche pas l'origine : toute image est une
+// photo personnelle) part à Anthropic avec les mots du membre. Il faut les
+// DEUX interrupteurs (NAMED_PIECE_AI_ENABLED et celui-ci), la clé, et, côté
+// serveur, l'accord du membre sur le nouveau texte (NAMED_PIECE_CONSENT_VERSIONS).
+// Allumer ANTHROPIC_PHOTO_ENABLED lève, pour ce cas précis, la règle du
+// fondateur « pas de photo d'un membre envoyée à l'IA ».
 import { env } from "../env.js";
 
 /** Toute la voie C : complément « boutiques » au lancement et route « Que cherchez-vous ? ». */
@@ -36,6 +45,24 @@ export function voieCAiEnabled(): boolean {
 /** Envoi d'une photo d'un utilisateur à Anthropic : coupé par défaut. */
 export function userPhotoToAnthropicAllowed(): boolean {
   return env.ANTHROPIC_PHOTO_ENABLED;
+}
+
+/** Précision par écrit (retours du build 4, lot 7A) : la recherche « autres
+ * boutiques » part avec les mots du membre quand aucune proposition de la
+ * recherche visuelle ne nomme la pièce demandée — à la place de la requête de
+ * l'IA (quand celle-ci allait être payée), jamais en plus. Éteint par défaut (seul "true" exact l'allume), hors
+ * de la liste des variables modifiables par les outils (render-guard) : à
+ * n'allumer qu'après la réécriture de la note sous le champ et de la
+ * politique de confidentialité (FR et EN). Aucune IA de plus, aucune image. */
+export function wordsShopSearchEnabled(): boolean {
+  return env.WORDS_SHOP_SEARCH_ENABLED;
+}
+
+/** Précision par écrit avec l'IA (lot 7B) : NAMED_PIECE_AI_ENABLED ET
+ * ANTHROPIC_PHOTO_ENABLED (chacun seulement "true" exact) ET la clé
+ * d'Anthropic. L'accord du membre est vérifié à part, par la route. */
+export function namedPieceAiEnabled(): boolean {
+  return env.NAMED_PIECE_AI_ENABLED && userPhotoToAnthropicAllowed() && Boolean(env.ANTHROPIC_API_KEY);
 }
 
 /** « Voir les propositions de l'IA » (mode « pièces » de l'analyse d'un lien) :

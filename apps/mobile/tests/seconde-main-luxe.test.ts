@@ -152,7 +152,9 @@ describe("l'écran : l'entrée sous la grande carte, ou sous « Ce n'est pas la 
   });
 
   it("refusé : jamais sur l'écran d'échec (l'entrée vient après le retour de l'écran d'échec), jamais sans champ (ancien serveur)", () => {
-    const failure = screen.indexOf('if (!result || result.status === "failed" || !piece)');
+    // Retours du build 4 (barre du bas) : la condition de l'écran d'échec est nommée failurePage, testée telle quelle.
+    expect(screen).toContain('const failurePage = !result || result.status === "failed" || !piece;');
+    const failure = screen.indexOf("if (failurePage) {");
     expect(failure).toBeGreaterThan(-1);
     expect(screen.indexOf("<LuxuryResaleEntry")).toBeGreaterThan(failure);
     const component = code("src/components/luxury-resale.tsx");
@@ -250,9 +252,10 @@ describe("statistiques : ajouts seulement, sans la pièce", () => {
     expect(ANALYTICS_EVENTS.luxury_resale_opened).toEqual({ sites_count: { kind: "count" } });
     expect(ANALYTICS_EVENTS.luxury_resale_site_opened).toEqual({ position: { kind: "count" }, sites_count: { kind: "count" } });
     // Les derniers événements du catalogue restent ceux que leurs tests attendent.
-    // Assemblage : la page look ajoute ensuite ses trois événements à la fin.
-    expect(keys.slice(-5, -3)).toEqual(["news_banner_shown", "news_line_opened"]);
-    expect(keys.slice(-3)).toEqual(["look_shared", "look_stopped", "look_signup"]);
+    // Assemblage : la page look ajoute ensuite ses trois événements à la fin, puis la galerie d'une pièce (retours du build 4) le sien.
+    expect(keys.slice(-6, -4)).toEqual(["news_banner_shown", "news_line_opened"]);
+    expect(keys.slice(-4, -1)).toEqual(["look_shared", "look_stopped", "look_signup"]);
+    expect(keys.slice(-1)).toEqual(["piece_gallery_swiped"]);
   });
 
   it("refusé : sanitizeProps ne garde que sites_count et position — jamais la maison, les mots, un site, une pièce, un prix ni platform", () => {

@@ -20,13 +20,14 @@ const JSON_TYPE = /^application\/json\s*(?:;.*)?$/i;
  * @property {Record<string, string>} [childEnv] Environnement des programmes.
  * @property {{ ytDlp: string, ffmpeg: string }} [tools] Noms des programmes (cherchés dans PATH).
  * @property {Partial<Pick<typeof LIMITS, "requestDeadlineMs" | "maxConcurrentJobs" | "maxQueuedJobs" | "maxQueueWaitMs">>} [limits] Tests seulement.
+ * @property {boolean} [momentSharpSelection] Réglage MOMENT_SHARP_SELECTION (config.js) : règle v2 de l'image du moment ; faux par défaut.
  */
 
 /**
  * @param {WorkerOptions} options
  */
 export function createWorker(options) {
-  const { secret, versions = { ytDlp: null, ffmpeg: null }, logger = createLogger(), childEnv = childEnvironment(process.env), tools = { ytDlp: "yt-dlp", ffmpeg: "ffmpeg" } } = options;
+  const { secret, versions = { ytDlp: null, ffmpeg: null }, logger = createLogger(), childEnv = childEnvironment(process.env), tools = { ytDlp: "yt-dlp", ffmpeg: "ffmpeg" }, momentSharpSelection = false } = options;
   const limits = { ...LIMITS, ...options.limits };
   const authorize = createAuthorizer(secret);
   const limiter = new Limiter({ maxActive: limits.maxConcurrentJobs, maxQueued: limits.maxQueuedJobs, maxWaitMs: limits.maxQueueWaitMs });
@@ -110,7 +111,7 @@ export function createWorker(options) {
       const atSeconds = momentField(body.atSeconds, limits.maxVideoSeconds);
       moment = atSeconds !== undefined;
       releaseSlot = await limiter.acquire(controller.signal);
-      const job = await extractFrames({ url, platform, atSeconds }, { env: childEnv, signal: controller.signal, deadlineAt, tools, stats });
+      const job = await extractFrames({ url, platform, atSeconds }, { env: childEnv, signal: controller.signal, deadlineAt, tools, stats, sharpMoment: momentSharpSelection });
       releaseImages = job.release;
       if (controller.signal.aborted) throw new WorkerError("timeout", "deadline");
       send(response, 200, job.body);
@@ -134,6 +135,11 @@ export function createWorker(options) {
         status,
         platform,
         moment,
+        // Mode « moment » : la règle appliquée ; en v2, la qualité de l'image et
+        // l'écart à l'instant demandé (arrondi à 10 ms), jamais l'instant lui-même.
+        selection: stats.selection,
+        quality: stats.quality,
+        momentGapMs: stats.momentGapMs,
         ms: Date.now() - startedAt,
         attempts: stats.attempts,
         ytDlpMs: stats.ytDlpMs,

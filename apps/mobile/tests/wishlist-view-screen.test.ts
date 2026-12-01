@@ -124,7 +124,7 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     // « Mes envies » : la liste seule ; « Reçues » : les sous-onglets en haut de sa propre liste.
     // Lot « navigation » : l'en-tête du profil (header) passe tout en haut de chacune des deux listes.
     // Retours du build 3 (barre flottante) : plus l'espace du bas sous la barre (bottomSpace).
-    expect(panel).toContain("<MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} />");
+    expect(panel).toContain("<MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} />");
     expect(panel).toMatch(/<ScrollView\s[^>]*bottomSpace[^>]*>\s*\{header\}\s*<View style=\{styles\.switcher\}>\{switcher\}<\/View>\s*<ReceivedPieces \/>/);
     // Chargement compris : une seule liste, l'en-tête n'est jamais recréé quand une puce est choisie.
     expect(panel.match(/<FlatList/g)).toHaveLength(1);
@@ -154,7 +154,8 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
   it("« Qui voit vos Envies » : la phrase de confidentialité, mot pour mot, dans une feuille qui se ferme", () => {
     const sheet = panel.slice(panel.indexOf("<Modal visible={privacyOpen}"), panel.indexOf("</Modal>"));
     expect(sheet).toContain("{t.wishlist.privacyTitle}");
-    expect(sheet).toContain("{collectionsAvailable.enabled ? t.wishlist.privateNoteCollections : t.wishlist.privateNote}");
+    // Étagères des amis (refonte) : trois états (montrées, éteint, absent), dans lib/friend-shelves.ts ; fonction absente : celle d'avant, mot pour mot.
+    expect(sheet).toContain("{wishlistPrivacyNote(profile, collectionsAvailable.enabled)}");
     expect(sheet).toContain("onRequestClose={() => setPrivacyOpen(false)}");
     expect(sheet).toContain("{t.wishlist.privacyOk}");
   });

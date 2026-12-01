@@ -3,7 +3,9 @@ import sharp from "sharp";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Retours du build 3 : l'image du moment, POST /api/video-links/frame, et le
-// champ `frame` du statut (routes/videoLinkAnalysis.ts). Sans base ni réseau :
+// champ `frame` du statut (routes/videoLinkAnalysis.ts). Lot 4a des retours
+// du build 4 : Instagram derrière VIDEO_LINK_FRAME_INSTAGRAM_ENABLED, et le
+// champ `frameInstagram` du statut. Sans base ni réseau :
 // faux service vidéo (fonction fetch injectée), TikTok simulé pour les liens
 // courts. L'IA, ses compteurs, le consentement et le plafond des recherches
 // sont remplacés par des faux qui ÉCHOUENT s'ils sont appelés : cette route
@@ -138,6 +140,7 @@ beforeEach(() => {
   env.ANTHROPIC_API_KEY = undefined;
   env.VIDEO_LINK_ANALYSIS_ENABLED = false;
   env.VIDEO_LINK_FRAME_ENABLED = true;
+  env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = false;
   env.VIDEO_PIECES_ENABLED = false;
   askMoments.mockClear();
   askPieces.mockClear();
@@ -491,6 +494,180 @@ describe("plafonds", () => {
       expect(busy.json().error).toBe("video_busy");
       expect(workerCalls).toEqual([]);
     } finally {
+      process.env.NODE_ENV = originalNodeEnv;
+    }
+  });
+});
+
+// ---- Lot 4a des retours du build 4 : Instagram, interrupteur VIDEO_LINK_FRAME_INSTAGRAM_ENABLED ----
+
+const INSTAGRAM_SHARED = "Regardez https://www.instagram.com/reel/C8abcDEF123/?igsh=MWQ1ZGUxMzBkMA== !";
+const INSTAGRAM_ID = "C8abcDEF123";
+const TIKTOK_INVALID = { error: "invalid_link", message: "Ce lien n'est pas celui d'une vidéo TikTok." };
+
+describe("statut : le champ frameInstagram (lot 4a)", () => {
+  it("permis : image du moment ET interrupteur d'Instagram allumés, service réglé → frameInstagram: true (frame: true reste)", async () => {
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+    const target = await buildApp();
+    expect((await status(target)).json()).toEqual({ enabled: false, frame: true, frameInstagram: true });
+  });
+
+  it("refusé : présent avec VIDEO_LINK_FRAME_ENABLED coupé, avec un service mal réglé, ou avec l'interrupteur d'Instagram coupé", async () => {
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+    env.VIDEO_LINK_FRAME_ENABLED = false;
+    const frameOff = await buildApp();
+    expect((await status(frameOff)).json()).toEqual({ enabled: false });
+    await app!.close();
+    env.VIDEO_LINK_FRAME_ENABLED = true;
+    const notReady = await buildApp({ workerConfig: { state: "off" } });
+    expect((await status(notReady)).json()).toEqual({ enabled: false });
+    await app!.close();
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = false;
+    const instagramOff = await buildApp();
+    expect((await status(instagramOff)).json()).toEqual({ enabled: false, frame: true });
+  });
+
+  it("refusé : la valeur « 1 » (ou « TRUE », « true » avec un espace) n'allume pas l'interrupteur ; seule la valeur exacte « true »", async () => {
+    const saved = process.env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED;
+    try {
+      for (const [value, expected] of [["1", false], ["TRUE", false], [" true", false], ["yes", false], ["true", true]] as const) {
+        vi.resetModules();
+        process.env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = value;
+        const fresh = await vi.importActual<typeof import("../src/env.js")>("../src/env.js");
+        expect(fresh.env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED, value).toBe(expected);
+      }
+      vi.resetModules();
+      delete process.env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED;
+      expect((await vi.importActual<typeof import("../src/env.js")>("../src/env.js")).env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED;
+      else process.env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = saved;
+    }
+    // La route ne prend pour « allumé » que le booléen true.
+    (env as Record<string, unknown>).VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = "1";
+    const target = await buildApp();
+    expect((await status(target)).json()).toEqual({ enabled: false, frame: true });
+    expect((await frameOf(target, { url: INSTAGRAM, atSeconds: AT })).statusCode).toBe(400);
+    expect(workerCalls).toEqual([]);
+  });
+});
+
+describe("POST /api/video-links/frame : Instagram (lot 4a)", () => {
+  it("refusé, interrupteur coupé : 400 avec le corps d'aujourd'hui, aucun appel au service vidéo ni sortant", async () => {
+    const target = await buildApp();
+    for (const url of [INSTAGRAM, INSTAGRAM_SHARED]) {
+      const res = await frameOf(target, { url, atSeconds: AT });
+      expect(res.statusCode, url).toBe(400);
+      expect(res.json()).toEqual(TIKTOK_INVALID);
+    }
+    expect(workerCalls).toEqual([]);
+    expect(shortLinkFetches).toEqual([]);
+    expectNoAiNorQuota();
+  });
+
+  it("permis, interrupteur allumé : 200, UNE image ; le faux service vidéo reçoit l'adresse canonique et platform « instagram » ; aucune IA ni consentement", async () => {
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+    const target = await buildApp();
+    const res = await frameOf(target, { url: INSTAGRAM_SHARED, atSeconds: AT });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(workerCalls).toEqual([{ url: `${WORKER}/frames`, body: { url: INSTAGRAM, platform: "instagram", atSeconds: AT } }]);
+    const body = res.json<VideoLinkFrameResponse>();
+    expect(Object.keys(body).sort()).toEqual(["height", "image", "timeSeconds", "width"]);
+    expect(body.image.startsWith("data:image/jpeg;base64,")).toBe(true);
+    expect(body.timeSeconds).toBe(3.2);
+    expect(shortLinkFetches).toEqual([]);
+    expectNoAiNorQuota();
+    // TikTok marche toujours, à l'identique.
+    expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT })).statusCode).toBe(200);
+    expect(workerCalls.at(-1)!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: AT });
+  });
+
+  it("refusé, interrupteur allumé : lien Instagram de partage, profil, story → 400, sans appel", async () => {
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+    const target = await buildApp();
+    for (const url of ["https://www.instagram.com/share/reel/BAabcdEFGH/", "https://www.instagram.com/scout2015/", "https://www.instagram.com/stories/scout2015/3412345678901234567/"]) {
+      const res = await frameOf(target, { url, atSeconds: AT });
+      expect(res.statusCode, url).toBe(400);
+      expect(res.json()).toEqual(TIKTOK_INVALID);
+    }
+    expect(workerCalls).toEqual([]);
+    expect(shortLinkFetches).toEqual([]);
+  });
+
+  it("même tolérance qu'avec TikTok : une image à plus de 1,5 s de l'instant demandé → 502, à 1,0 s → 200 ; même effacement", async () => {
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+    const one = (timeSeconds: number) => ({ durationSeconds: 7, frames: [{ timeSeconds, width: 720, height: 1280, jpegBase64: frame.toString("base64") }] });
+    const target = await buildApp();
+    workerReply = () => jsonResponse(200, one(AT + 1.6));
+    expect((await frameOf(target, { url: INSTAGRAM, atSeconds: AT })).statusCode).toBe(502);
+    workerReply = () => jsonResponse(200, one(AT - 1.0));
+    expect((await frameOf(target, { url: INSTAGRAM, atSeconds: AT })).statusCode).toBe(200);
+    expect(vi.mocked(wipeFrames)).toHaveBeenCalledTimes(2);
+  });
+
+  it("échec du service vidéo pour Instagram : même réponse que pour TikTok, journal avec platform « instagram »", async () => {
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+    workerReply = () => jsonResponse(451, { error: "blocked" });
+    const target = await buildApp();
+    const res = await frameOf(target, { url: INSTAGRAM, atSeconds: AT });
+    expect(res.statusCode).toBe(WORKER_FAILURE_REPLIES.blocked.status);
+    expect(res.json()).toEqual(WORKER_FAILURE_REPLIES.blocked.body);
+    const line = logs.find((entry) => entry.includes("Image du moment d'une vidéo : service vidéo en échec"));
+    expect(JSON.parse(line!).platform).toBe("instagram");
+  });
+
+  it("journal : platform « instagram » et des durées, jamais l'adresse, l'identifiant ni l'instant", async () => {
+    env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+    const target = await buildApp();
+    expect((await frameOf(target, { url: INSTAGRAM_SHARED, atSeconds: AT })).statusCode).toBe(200);
+    const line = logs.find((entry) => entry.includes("Image du moment d'une vidéo\""));
+    expect(line).toBeDefined();
+    const parsed = JSON.parse(line!) as Record<string, unknown>;
+    expect(parsed.platform).toBe("instagram");
+    expect(Object.keys(parsed)).toEqual(expect.arrayContaining(["platform", "workerMs", "totalMs"]));
+    const text = logs.join("\n");
+    for (const forbidden of [INSTAGRAM_ID, "instagram.com", "igsh", String(AT), "atSeconds", SECRET]) expect(text, forbidden).not.toContain(forbidden);
+  });
+});
+
+describe("plafonds avec Instagram (limites actives, hors tests)", () => {
+  it("une demande Instagram compte dans videoLinkFrame et videoLinkFetchGlobal ; coupé, rien n'est compté ; la 31e de l'heure → 429", async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    // Horloge avancée (Date seulement) : chaque étape part de compteurs neufs.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const hours = (count: number) => vi.setSystemTime(new Date(Date.now() + count * 60 * 60 * 1000));
+    try {
+      // 1. Allumé : la 200e vidéo de l'heure est une demande Instagram ; la suivante (TikTok) trouve le plafond commun plein.
+      hours(3);
+      env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+      const target = await buildApp();
+      for (let index = 0; index < RATE_LIMITS.videoLinkFetchGlobal.max - 1; index++) registerHit("videoLinkFetchGlobal:global", RATE_LIMITS.videoLinkFetchGlobal);
+      expect((await frameOf(target, { url: INSTAGRAM, atSeconds: AT }, "f0000000-0000-4000-8000-000000000006")).statusCode).toBe(200);
+      const full = await frameOf(target, { url: SHARED_TEXT, atSeconds: AT }, "f0000000-0000-4000-8000-000000000007");
+      expect(full.statusCode).toBe(503);
+      expect(full.json().error).toBe("video_busy");
+
+      // 2. Coupé : la demande Instagram est refusée (400) sans rien compter : la TikTok suivante passe encore.
+      hours(2);
+      env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = false;
+      for (let index = 0; index < RATE_LIMITS.videoLinkFetchGlobal.max - 1; index++) registerHit("videoLinkFetchGlobal:global", RATE_LIMITS.videoLinkFetchGlobal);
+      const calls = workerCalls.length;
+      expect((await frameOf(target, { url: INSTAGRAM, atSeconds: AT }, "f0000000-0000-4000-8000-000000000008")).statusCode).toBe(400);
+      expect(workerCalls).toHaveLength(calls);
+      expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT }, "f0000000-0000-4000-8000-000000000009")).statusCode).toBe(200);
+
+      // 3. Allumé : 30 demandes Instagram d'un membre dans l'heure, puis la 31e → 429.
+      hours(2);
+      env.VIDEO_LINK_FRAME_INSTAGRAM_ENABLED = true;
+      const member = "f0000000-0000-4000-8000-00000000000a";
+      for (let index = 0; index < RATE_LIMITS.videoLinkFrame.max; index++) expect((await frameOf(target, { url: INSTAGRAM, atSeconds: AT }, member)).statusCode).toBe(200);
+      const limited = await frameOf(target, { url: INSTAGRAM, atSeconds: AT }, member);
+      expect(limited.statusCode).toBe(429);
+      expect(limited.json().error).toBe("rate_limited");
+    } finally {
+      vi.useRealTimers();
       process.env.NODE_ENV = originalNodeEnv;
     }
   });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SpotImage } from "@/components/spot-image";
@@ -24,8 +24,10 @@ import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-lin
 import { memberListRoute } from "@/lib/member-lists";
 import { Skeleton } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
+import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
+import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -58,6 +60,15 @@ export default function ProfileScreen() {
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
+  // Retours du build 4 (point 2) : toucher « Profil » quand on y est déjà remonte la liste
+  // affichée — une référence par cas (chargement, Envies, Vault, Lifestyle), choisie au toucher.
+  const loadingList = useRef<ScrollView>(null);
+  const wishlistList = useRef<ScrollTopTarget | null>(null);
+  const vaultList = useRef<FlatList<VaultItem[]>>(null);
+  const lifestyleList = useRef<ScrollView>(null);
+  useTabScrollToTop(() =>
+    loading ? loadingList.current : segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current
+  );
 
   const load = useCallback(
     () =>
@@ -211,6 +222,10 @@ export default function ProfileScreen() {
         </Pressable>
       </View>
 
+      {/* Étagères des amis (refonte) : l'information « Ce que vos amis peuvent voir », tant que vous n'y avez pas répondu.
+          Sa marge n'existe que si elle est montrée : sinon, l'en-tête reste celui d'avant. */}
+      <FriendShelvesNotice style={styles.noticeWrap} />
+
       <View style={styles.seg}>
         <Pressable
           onPress={() => setSegment("vault")}
@@ -251,7 +266,7 @@ export default function ProfileScreen() {
       </View>
 
       {loading ? (
-        <ScrollView contentContainerStyle={bottomSpace} scrollIndicatorInsets={{ bottom: tabBarSpace }}>
+        <ScrollView ref={loadingList} contentContainerStyle={bottomSpace} scrollIndicatorInsets={{ bottom: tabBarSpace }}>
           {profileHeader(false)}
           <View style={styles.grid}>
             {[0, 1, 2].map((i) => (
@@ -263,9 +278,10 @@ export default function ProfileScreen() {
           </View>
         </ScrollView>
       ) : segment === "wishlist" ? (
-        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} />
+        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />
       ) : segment === "vault" ? (
         <FlatList
+          ref={vaultList}
           data={chunk(items, 3)}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[vaultError || isEmptyVault ? styles.emptyContent : styles.gridContent, bottomSpace]}
@@ -336,6 +352,7 @@ export default function ProfileScreen() {
         />
       ) : (
         <ScrollView
+          ref={lifestyleList}
           contentContainerStyle={[isEmptyLifestyle || lifestyleError ? styles.emptyContent : null, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
@@ -447,6 +464,7 @@ const styles = themedStyles(() => ({
     borderColor: color.filet,
   },
   editLabel: { fontSize: font.caption, fontWeight: "600", color: color.encre },
+  noticeWrap: { paddingHorizontal: space.lg, paddingTop: space.md },
   seg: { flexDirection: "row", gap: 22, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: color.filet },
   segItem: { fontSize: 14.5, color: color.acier, paddingBottom: 12 },
   segItemActive: { color: color.encre, fontWeight: "600" },

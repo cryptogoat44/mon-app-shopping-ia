@@ -6,8 +6,12 @@
 //   pictogrammes de TikTok ;
 // - sinon, ou si le serveur échoue : l'instantané de l'écran, s'il a passé le
 //   contrôle (ni noir, ni blanc, ni flou : player-snapshot.ts) ;
-// - sinon : aucune image, l'écran passe au secours (snapshot_failed ou
-//   snapshot_blurry).
+// - sinon : aucune image ; instantané flou (lot 4b) : on reste sur le lecteur
+//   (« Image floue à ce moment… ») ; noir, blanc ou impossible : l'écran de
+//   secours (snapshot_failed).
+// Lot 4b : l'instant est celui du doigt (timeAtTap), et l'instant noté avec
+// le spot est celui de l'image rendue par le serveur s'il est proche
+// (momentFromServer).
 import type { VideoLinkFrameErrorCode, VideoLinkFrameResponse } from "@monapp/shared-types";
 import type { PlayerPlatform } from "./player-link";
 
@@ -16,6 +20,8 @@ export interface ServerFrame {
   image: string;
   width: number;
   height: number;
+  /** Instant réel de l'image rendue (lot 4b) ; 0 quand le champ manquait (parseVideoLinkFrame). */
+  timeSeconds?: number;
 }
 
 /** Instantané contrôlé (player-snapshot.ts). */
@@ -28,7 +34,7 @@ export interface SnapshotFrame {
 export type SnapshotError = "blank_frame" | "blurry_frame" | "other";
 
 export type SpotImageChoice =
-  | { source: "server"; image: string; width: number; height: number }
+  | { source: "server"; image: string; width: number; height: number; timeSeconds: number | null }
   | { source: "snapshot"; uri: string; width: number; height: number }
   | { source: "none"; reason: "snapshot_failed" | "snapshot_blurry" };
 
@@ -36,15 +42,47 @@ export type SpotImageChoice =
  * instantané présent alors que le serveur a répondu est à effacer par
  * l'appelant (discardLocalFile). */
 export function chooseSpotImage(input: { server: ServerFrame | null; snapshot: SnapshotFrame | null; snapshotError: SnapshotError | null }): SpotImageChoice {
-  if (input.server) return { source: "server", image: input.server.image, width: input.server.width, height: input.server.height };
+  if (input.server) return { source: "server", image: input.server.image, width: input.server.width, height: input.server.height, timeSeconds: input.server.timeSeconds ?? null };
   if (input.snapshot) return { source: "snapshot", uri: input.snapshot.uri, width: input.snapshot.width, height: input.snapshot.height };
   return { source: "none", reason: input.snapshotError === "blurry_frame" ? "snapshot_blurry" : "snapshot_failed" };
 }
 
-/** Demander l'image au serveur ? TikTok seulement (Instagram n'a ni commande
- * ni temps), serveur qui le permet, temps du lecteur connu. */
-export function shouldAskServer(input: { platform: PlayerPlatform; frame: boolean; lastTime: number | null }): boolean {
-  return input.platform === "tiktok" && input.frame && input.lastTime !== null && Number.isFinite(input.lastTime) && input.lastTime >= 0;
+/** Demander l'image au serveur ? Serveur qui le permet (TikTok : `frame` ;
+ * Instagram : `frame` ET `frameInstagram`, lot 4a) et temps du lecteur connu.
+ * Dans le lot 4b, Instagram n'a jamais de temps : rien ne part pour lui. */
+export function shouldAskServer(input: { platform: PlayerPlatform; frame: boolean; frameInstagram?: boolean; lastTime: number | null }): boolean {
+  const allowed = input.platform === "tiktok" ? input.frame : input.frame && input.frameInstagram === true;
+  return allowed && input.lastTime !== null && Number.isFinite(input.lastTime) && input.lastTime >= 0;
+}
+
+/** Au-delà de ce délai depuis le dernier temps reçu, on ne prolonge plus (le lecteur ne parle plus). */
+export const TAP_EXTEND_MAX_MS = 1_500;
+
+/** L'instant du doigt (lot 4b, lu AVANT toute attente) : en pause, la dernière position (que les sauts et
+ * les pas écrivent) ; en lecture, le dernier temps reçu prolongé du temps écoulé depuis, s'il a moins de
+ * 1,5 s, borné à la durée ; sinon le dernier temps tel quel ; aucun temps : null. */
+export function timeAtTap(input: { lastTime: number | null; lastTimeAt: number | null; now: number; state: string | null; duration: number | null }): number | null {
+  const { lastTime, lastTimeAt, now, state, duration } = input;
+  if (lastTime === null || !Number.isFinite(lastTime) || lastTime < 0) return null;
+  if (state !== "playing" || lastTimeAt === null) return lastTime;
+  const elapsed = now - lastTimeAt;
+  if (!(elapsed >= 0 && elapsed < TAP_EXTEND_MAX_MS)) return lastTime;
+  const extended = Math.round((lastTime + elapsed / 1000) * 1000) / 1000;
+  return duration !== null && Number.isFinite(duration) && duration > 0 ? Math.min(duration, extended) : extended;
+}
+
+/** Écart admis entre l'instant demandé et l'image rendue (la même tolérance que le serveur). */
+export const SERVER_TIME_TOLERANCE_S = 1.5;
+
+/** Moment noté avec le spot (secondes entières, vers le bas) quand l'image vient du serveur : l'instant
+ * réel de l'image s'il est à 1,5 s au plus de l'instant visé, sinon l'instant visé. Un champ manquant
+ * vaut 0 (parseVideoLinkFrame) : 0 n'est donc jamais pris pour un instant réel (sinon un moment visé à
+ * 1,2 s serait noté « 0:00 ») ; viser avant 1 s donne de toute façon 0. */
+export function momentFromServer(at: number | null, timeSeconds: number | null | undefined): number | null {
+  const real = typeof timeSeconds === "number" && Number.isFinite(timeSeconds) && timeSeconds > 0 ? timeSeconds : null;
+  if (at === null || !Number.isFinite(at)) return null;
+  const chosen = real !== null && Math.abs(real - at) <= SERVER_TIME_TOLERANCE_S ? real : at;
+  return Math.max(0, Math.floor(chosen));
 }
 
 /** Moment envoyé au serveur : arrondi à la milliseconde, borné à [0, 90] (durée maximale admise par le serveur). */

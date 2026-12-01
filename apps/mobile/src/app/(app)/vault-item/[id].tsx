@@ -16,6 +16,7 @@ import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { VerifiedIcon } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
+import { vaultItemNote } from "@/lib/friend-shelves";
 import { Skeleton } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
@@ -355,10 +356,11 @@ export default function VaultItemDetailScreen() {
           </View>
         ) : null}
 
-        {/* Décision 5 du Lot Q : le Vault est toujours privé. La seule façon
-            de montrer une pièce est de la partager, avec la confidentialité
-            choisie pour cette publication. */}
-        <Text style={styles.privateNote}>{t.vaultItem.privateNote}</Text>
+        {/* Décision 5 du Lot Q : le Vault est privé. Pour montrer une pièce à
+            d'autres, on la partage, avec la confidentialité choisie pour cette
+            publication. Seule exception, choisie par le membre : « Montrer mon
+            Vault à mes amis » (migration 0058) ; la phrase le dit alors. */}
+        <Text style={styles.privateNote}>{vaultItemNote(profile)}</Text>
         {item.sharedPost ? (
           // Déjà partagée (Lot F) : l'état réel, jamais un choix reproposé
           // comme si rien ne s'était passé. Une pièce ne se partage qu'une
@@ -447,7 +449,7 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, flexShrink: 1 },
   metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, marginBottom: space.lg },
   subtitle: { fontSize: font.secondary, color: color.acier, flexShrink: 1 },
-  editLinkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  editLinkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   editBox: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, marginBottom: space.lg },
   input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre, marginBottom: space.md },
   editError: { fontSize: font.secondary, marginTop: space.md },
@@ -471,7 +473,7 @@ const styles = themedStyles(() => ({
   label: { fontSize: font.caption, color: color.acier, marginBottom: 10 },
   sharedBox: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, marginBottom: space.lg, gap: 6 },
   sharedTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  sharedLink: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  sharedLink: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   sharedHint: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
   privateNote: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginBottom: space.md },
   pillRow: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, marginBottom: space.lg },

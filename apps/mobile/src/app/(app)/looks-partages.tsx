@@ -133,5 +133,5 @@ const styles = themedStyles(() => ({
   confirm: { fontSize: font.secondary, color: color.encre, lineHeight: 21 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space.lg, marginTop: space.xs },
   link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  danger: { fontSize: font.secondary, color: color.encre, fontWeight: "600", textDecorationLine: "underline" },
+  danger: { ...lienSouligne, fontSize: font.secondary, color: color.encre, borderBottomColor: color.encre, fontWeight: "600" },
 }));

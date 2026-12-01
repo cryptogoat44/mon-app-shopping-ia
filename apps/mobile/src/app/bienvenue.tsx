@@ -9,6 +9,7 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import { usePreferences } from "@/lib/preferences-context";
 import { LOCALES } from "@/lib/preferences";
 import { color, font, radius, space } from "@/theme/tokens";
+import { lienSouligne, RETRAIT_DU_TRAIT } from "@/theme/accent";
 import { themedStyles } from "@/theme/themed-styles";
 
 export default function BienvenueScreen() {
@@ -43,11 +44,11 @@ export default function BienvenueScreen() {
           <Pressable accessibilityRole="link" onPress={() => router.push("/conditions")} hitSlop={12}>
             <Text style={styles.legal}>{t.welcome.terms}</Text>
           </Pressable>
-          <Text style={styles.legal} importantForAccessibility="no">·</Text>
+          <Text style={styles.legalDot} importantForAccessibility="no">·</Text>
           <Pressable accessibilityRole="link" onPress={() => router.push("/confidentialite")} hitSlop={12}>
             <Text style={styles.legal}>{t.welcome.privacy}</Text>
           </Pressable>
-          <Text style={styles.legal} importantForAccessibility="no">·</Text>
+          <Text style={styles.legalDot} importantForAccessibility="no">·</Text>
           {/* Chantier 3 : aide et contact, sans compte. */}
           <Pressable accessibilityRole="link" onPress={() => router.push("/aide")} hitSlop={12}>
             <Text style={styles.legal}>{t.help.entry}</Text>
@@ -73,7 +74,9 @@ const styles = themedStyles(() => ({
   ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
   loginLink: { fontSize: font.secondary, color: color.acier, fontWeight: "600", marginTop: space.lg },
   legalRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.sm, marginTop: space.xl },
-  legal: { fontSize: font.caption, color: color.acier, textDecorationLine: "underline", paddingVertical: space.xs },
+  // Le trait (iPhone) se pose sous le texte : marge haute gardée, la hauteur ajoutée rendue en bas (rien ne bouge).
+  legal: { ...lienSouligne, fontSize: font.caption, color: color.acier, borderBottomColor: color.acier, paddingTop: space.xs, marginBottom: space.xs + RETRAIT_DU_TRAIT },
+  legalDot: { fontSize: font.caption, color: color.acier, paddingVertical: space.xs },
   contact: { alignItems: "center", marginTop: space.xs },
   contactText: { fontSize: font.caption, color: color.acier, textAlign: "center", lineHeight: 19 },
 }));

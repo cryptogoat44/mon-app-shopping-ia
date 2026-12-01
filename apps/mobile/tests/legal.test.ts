@@ -134,8 +134,8 @@ describe("politique de confidentialité exacte pour la voie C", () => {
 
   it("SerpApi : textes de recherche, pays et langue, cache ; aucun identifiant du compte (variante B)", () => {
     for (const [text, expected] of [
-      [frText, ["la courte recherche écrite par l'IA (voir Anthropic ci-dessous)", "vos mots ; il les transmet à Google Shopping", "la région de votre appareil (à défaut, les États-Unis)", "a déjà été analysée dans les 24 heures", "Aucun identifiant de votre compte ne leur est transmis."]],
-      [enText, ["the short search written by the AI (see Anthropic below)", "your words; it passes them to Google Shopping", "your device's region (or, failing that, the United States)", "already been analyzed within the last 24 hours", "No identifier of your account is passed to them."]],
+      [frText, ["la courte recherche écrite par l'IA (voir Anthropic ci-dessous)", "la précision écrite sous une photo, à la place de la courte recherche de l'IA ; il les transmet à Google Shopping", "la région de votre appareil (à défaut, les États-Unis)", "a déjà été analysée dans les 24 heures", "Aucun identifiant de votre compte ne leur est transmis."]],
+      [enText, ["the short search written by the AI (see Anthropic below)", "the words naming the piece under a photo, instead of the AI's short search; it passes them to Google Shopping", "your device's region (or, failing that, the United States)", "already been analyzed within the last 24 hours", "No identifier of your account is passed to them."]],
     ] as const) {
       for (const sentence of expected) expect(text).toContain(sentence);
     }
@@ -144,13 +144,16 @@ describe("politique de confidentialité exacte pour la voie C", () => {
     expect(enText).not.toContain("The image's temporary link contains");
   });
 
-  it("Anthropic : deux usages, les titres sans consentement, jamais d'image, de prix ni de mots", () => {
-    expect(frText).toContain("Anthropic (Anthropic, PBC, États-Unis) : son IA (Claude) sert à deux choses.");
-    expect(enText).toContain("Anthropic (Anthropic, PBC, United States): its AI (Claude) is used for two things.");
+  it("Anthropic : trois usages depuis le lot 7B ; pour les boutiques, les titres sans consentement, jamais d'image, de prix ni de mots", () => {
+    expect(frText).toContain("Anthropic (Anthropic, PBC, États-Unis) : son IA (Claude) sert à trois choses.");
+    expect(enText).toContain("Anthropic (Anthropic, PBC, United States): its AI (Claude) is used for three things.");
     expect(frText).toContain("les titres et les noms de sites des 15 premiers résultats");
     expect(enText).toContain("the titles and site names of the first 15 results");
-    expect(frText).toContain("elle ne reçoit ni image, ni prix, ni vos mots, et cet envoi ne dépend pas de votre choix sur l'analyse des vidéos");
-    expect(enText).toContain("it receives no image, no price and none of your words, and this sending does not depend on your choice about video analysis");
+    expect(frText).toContain("Pour cette recherche dans d'autres boutiques, elle ne reçoit ni image, ni prix, ni vos mots, et cet envoi ne dépend ni de votre choix sur l'analyse des vidéos, ni de celui sur la précision de la pièce");
+    expect(enText).toContain("For this search at other retailers, it receives no image, no price and none of your words, and this sending depends neither on your choice about video analysis nor on your choice about naming the piece");
+    // Refusé : « ni image… ni vos mots » sans limite, faux depuis la précision de la pièce avec l'IA.
+    expect(frText).not.toContain("Pour cela, elle ne reçoit ni image");
+    expect(enText).not.toContain("For this, it receives no image");
   });
 
   it("bases, transferts, durées : la voie C figure dans chaque section concernée", () => {
@@ -236,8 +239,8 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé à la première utilisation et de nouveau quand son texte change, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked the first time you use it and again when its text changes, which you can withdraw at any time (Settings → Your data)");
     // Chaque choix est enregistré avec la version du texte présenté (POST /api/consents).
-    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage et l'analyse automatique des vidéos, chacun avec sa date et la version du texte qui vous a été présenté.");
-    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics and automatic video analysis, each with its date and the version of the text shown to you.");
+    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, l'analyse automatique des vidéos et la précision de la pièce avec l'IA, chacun avec sa date et la version du texte qui vous a été présenté.");
+    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, automatic video analysis and naming the piece with the AI, each with its date and the version of the text shown to you.");
   });
 
   it("les phrases devenues fausses ont disparu : aperçu demandé à TikTok ou Meta, Pinterest, vidéo « qui reste sur l'appareil » sans nuance", () => {
@@ -277,7 +280,7 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "Aucune image de la vidéo n'est gardée",
       "« C'est bien cette pièce »",
       "l'équipe de modération peut retirer une pièce de la liste d'une vidéo",
-      "supprimé avec cette recherche (au bout de 12 mois) ou avec votre compte",
+      "supprimé avec cette recherche (quand vous l'effacez, ou au bout de 12 mois) ou avec votre compte",
       "ne contient rien sur vous et n'a pas de durée limitée",
     ]) {
       expect(fr).toContain(sentence);
@@ -498,20 +501,20 @@ describe("politique de confidentialité : description d'un lien vidéo envoyée 
       [
         "Nos prestataires et les services tiers",
         "Our providers and third-party services",
-        "(pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, avec la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA), vos mots ; il les transmet à Google Shopping",
-        "(for a search started from a video link where no result shows a price, automatically, with the description you wrote or the name of the piece you chose among the AI's suggestions), your words; it passes them to Google Shopping",
+        "(pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, avec la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA), vos mots, ou, quand la note sous le champ l'annonce et qu'aucune proposition ne nomme la pièce, la précision écrite sous une photo, à la place de la courte recherche de l'IA ; il les transmet à Google Shopping",
+        "(for a search started from a video link where no result shows a price, automatically, with the description you wrote or the name of the piece you chose among the AI's suggestions), your words, or, when the note under the field says so and no suggestion names the piece, the words naming the piece under a photo, instead of the AI's short search; it passes them to Google Shopping",
       ],
       [
         "Transferts hors de l'Union européenne",
         "Transfers outside the European Union",
-        "vos mots (ou, pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA), avec le pays et la langue de la recherche : envoyés à SerpApi puis à Google (Google Shopping)",
-        "your words (or, for a search started from a video link where no result shows a price, automatically, the description you wrote or the name of the piece you chose among the AI's suggestions), with the country and language of the search: sent to SerpApi and then to Google (Google Shopping)",
+        "vos mots (ou, pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA ; ou, quand la note sous le champ l'annonce et qu'aucune proposition ne nomme la pièce, la précision écrite sous une photo), avec le pays et la langue de la recherche : envoyés à SerpApi puis à Google (Google Shopping)",
+        "your words (or, for a search started from a video link where no result shows a price, automatically, the description you wrote or the name of the piece you chose among the AI's suggestions; or, when the note under the field says so and no suggestion names the piece, the words naming the piece under a photo), with the country and language of the search: sent to SerpApi and then to Google (Google Shopping)",
       ],
       [
         "Combien de temps",
         "How long",
-        "Les mots de « Que cherchez-vous ? », y compris la description d'un lien vidéo ou le nom de la pièce choisie parmi les propositions de l'IA, envoyés automatiquement quand aucun résultat n'affiche de prix : jamais enregistrés par ${BRAND}",
-        "The words of “What are you looking for?”, including the description of a video link or the name of the piece chosen among the AI's suggestions, sent automatically when no result shows a price: never saved by ${BRAND}",
+        "Les mots de « Que cherchez-vous ? », y compris la description d'un lien vidéo ou le nom de la pièce choisie parmi les propositions de l'IA, envoyés automatiquement quand aucun résultat n'affiche de prix, et la précision écrite sous une photo : jamais enregistrés par ${BRAND}",
+        "The words of “What are you looking for?”, including the description of a video link or the name of the piece chosen among the AI's suggestions, sent automatically when no result shows a price, and the words naming the piece under a photo: never saved by ${BRAND}",
       ],
     ];
     for (const [titleFr, titleEn, sentenceFr, sentenceEn] of expected) {
@@ -530,11 +533,36 @@ describe("politique de confidentialité : description d'un lien vidéo envoyée 
     expect(fr).toContain("Là non plus, Spotto ne l'enregistre pas.");
     expect(en).toContain("There too, Spotto does not save it.");
     expect(section(privacyPolicy, "Les données que nous utilisons")).toContain(
-      "Sous une photo, les mots que vous tapez servent seulement à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas."
+      "Sous une photo, les mots que vous tapez pour préciser la pièce servent à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas."
     );
     expect(section(privacyPolicyEn, "The data we use")).toContain(
-      "Under a photo, the words you type are only used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them."
+      "Under a photo, the words you type to name the piece are used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them."
     );
+  });
+
+  it("précision écrite sous une photo (lot 7A, WORDS_SHOP_SEARCH_ENABLED) : vers les boutiques seulement annoncée et sans proposition qui nomme la pièce, vraie interrupteur éteint comme allumé", () => {
+    const fr = section(privacyPolicy, "Les données que nous utilisons");
+    const en = section(privacyPolicyEn, "The data we use");
+    // Refusé : « seulement à trier » (faux interrupteur allumé), et un envoi sans condition.
+    expect(fr).not.toContain("Sous une photo, les mots que vous tapez servent seulement à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas.");
+    expect(en).not.toContain("Under a photo, the words you type are only used to sort the suggestions: our server does not send them with the image to the visual search, and does not save them.");
+    expect(fr).not.toContain("notre serveur les envoie à SerpApi");
+    expect(en).not.toContain("our server sends them to SerpApi");
+    // Permis : les deux états, conditions exactes.
+    expect(fr).toContain("Si la note sous le champ annonce qu'ils peuvent être envoyés aux boutiques, et qu'aucune proposition de la recherche visuelle ne nomme la pièce, notre serveur peut aussi les envoyer, une seule fois, à SerpApi puis à Google Shopping, à la place de la courte recherche écrite par l'IA");
+    expect(fr).toContain("Sinon, ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots.");
+    expect(en).toContain("If the note under the field says they may be sent to shops, and no suggestion from the visual search names the piece, our server may also send them, once, to SerpApi and then to Google Shopping, instead of the short search written by the AI");
+    expect(en).toContain("Otherwise, they only go to a search engine if you start a search with your words yourself.");
+    for (const [doc, title, words] of [
+      [privacyPolicy, "Nos prestataires et les services tiers", "la précision écrite sous une photo, à la place de la courte recherche de l'IA"],
+      [privacyPolicy, "Transferts hors de l'Union européenne", "la précision écrite sous une photo)"],
+      [privacyPolicy, "Combien de temps", "et la précision écrite sous une photo : jamais enregistrés"],
+      [privacyPolicyEn, "Our providers and third-party services", "the words naming the piece under a photo, instead of the AI's short search"],
+      [privacyPolicyEn, "Transfers outside the European Union", "the words naming the piece under a photo)"],
+      [privacyPolicyEn, "How long", "and the words naming the piece under a photo: never saved"],
+    ] as const) {
+      expect(section(doc, title)).toContain(words);
+    }
   });
 });
 
@@ -706,9 +734,16 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(serverEnv).toMatch(/VIDEO_LINK_FRAME_ENABLED: z\s*\.string\(\)\s*\.optional\(\)\s*\.transform\(\(value\) => value === "true"\)/);
     const fr = section(privacyPolicy, VIDEOS);
     const en = section(privacyPolicyEn, VIDEOS_EN);
-    expect(fr).toContain("Pour une vidéo TikTok, notre serveur peut aussi préparer lui-même l'image de ce moment : l'app lui envoie alors l'adresse publique de la vidéo et le moment choisi (à la milliseconde près)");
-    expect(en).toContain("For a TikTok video, our server may also prepare the image of this moment itself: the app then sends it the public address of the video and the chosen moment (to the millisecond)");
-    expect(fr).toContain("TikTok reçoit l'adresse de la vidéo, jamais votre identité ni votre adresse IP), en extrait une seule image de ce moment, sans IA");
+    expect(fr).toContain("Pour une vidéo TikTok ou Instagram, notre serveur peut aussi préparer lui-même l'image de ce moment : l'app lui envoie alors l'adresse publique de la vidéo et le moment choisi (à la milliseconde près)");
+    expect(en).toContain("For a TikTok or Instagram video, our server may also prepare the image of this moment itself: the app then sends it the public address of the video and the chosen moment (to the millisecond)");
+    expect(fr).toContain("TikTok ou Meta reçoivent l'adresse de la vidéo, jamais votre identité ni votre adresse IP), en extrait une seule image, celle de ce moment ou, selon un réglage de notre service vidéo, une image choisie pour sa netteté, au plus près de ce moment et de préférence dans le même plan, au plus une seconde avant ou après, sans IA");
+    // Build 5 (lot 4a) : Instagram (VIDEO_LINK_FRAME_INSTAGRAM_ENABLED) et l'image nette (MOMENT_SHARP_SELECTION), deux possibilités.
+    expect(en).toContain("TikTok or Meta receive the address of the video, never your identity or your IP address), extracts a single image from it, the one of that moment or, depending on a setting of our video service, an image chosen for its sharpness, as close as possible to that moment and preferably within the same shot, at most one second before or after, without AI");
+    // Refusé : « dans le même plan » promis à coup sûr — le service vidéo peut prendre l'image d'un plan voisin (selection.js, passage au noir, image seule entre deux coupures).
+    expect(fr).not.toContain("la plus nette et la plus proche de ce moment dans le même plan");
+    expect(en).not.toContain("the sharpest and closest to that moment within the same shot");
+    expect(fr).not.toContain("par exemple pour une vidéo Instagram, ou si notre serveur ne peut pas préparer l'image");
+    expect(en).not.toContain("for example for an Instagram video, or if our server cannot prepare the image");
     expect(fr).toContain("Ni cette vidéo ni cette image ne sont conservées par Spotto");
     expect(fr).toContain("Chaque membre peut demander au plus 30 de ces images par heure.");
     expect(en).toContain("Each member can request at most 30 of these images per hour.");
@@ -730,12 +765,28 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(section(privacyPolicy, PROVIDERS)).toContain("le service vidéo ne reçoit, de notre serveur, que les adresses des vidéos à analyser ou dont vous demandez l'image d'un moment, et ce moment.");
     expect(section(privacyPolicyEn, PROVIDERS_EN)).toContain("the video service only receives, from our server, the addresses of the videos to analyze or whose image of a moment you request, and that moment.");
     expect(frText).not.toContain("le service vidéo ne reçoit que les adresses des vidéos à analyser, de notre serveur.");
-    expect(section(privacyPolicy, PROVIDERS)).toContain("Il peut aussi demander à TikTok la vidéo publique dont vous demandez l'image d'un moment");
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Préparer, pour une vidéo TikTok, l'image du moment que vous choisissez avec « Spotter ce moment »");
+    expect(section(privacyPolicy, PROVIDERS)).toContain("Il peut aussi leur demander la vidéo publique dont vous demandez l'image d'un moment");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Préparer, pour une vidéo TikTok ou Instagram, l'image du moment que vous choisissez avec « Spotter ce moment »");
     expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("et les vidéos analysées ou dont une image est extraite)");
     expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("and the videos analyzed or from which an image is extracted)");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("L'image d'un moment d'une vidéo TikTok préparée par notre service vidéo, et cette vidéo : jamais enregistrées par Spotto");
-    expect(section(privacyPolicyEn, "How long")).toContain("The image of a moment of a TikTok video prepared by our video service, and that video: never saved by Spotto");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("L'image d'un moment d'une vidéo TikTok ou Instagram préparée par notre service vidéo, et cette vidéo : jamais enregistrées par Spotto");
+    expect(section(privacyPolicyEn, "How long")).toContain("The image of a moment of a TikTok or Instagram video prepared by our video service, and that video: never saved by Spotto");
+  });
+
+  it("build 5 (lots 4a et 4b) : ouverture en pause, image floue, analyse d'un lien selon la version de l'app — permis et refusé", () => {
+    const fr = section(privacyPolicy, VIDEOS);
+    const en = section(privacyPolicyEn, VIDEOS_EN);
+    expect(fr).toContain("la vidéo TikTok peut s'ouvrir arrêtée sur sa première image, le son coupé : l'app la lance un court instant sans le son, puis la met en pause");
+    expect(en).toContain("the TikTok video may open stopped on its first frame, with the sound off: the app starts it for a brief moment without sound, then pauses it");
+    expect(fr).toContain("pour une image floue, elle vous laisse sur le lecteur pour choisir un autre moment ou faire une capture");
+    expect(en).toContain("for a blurred image, it keeps you on the player so you can choose another moment or take a screenshot");
+    expect(fr).toContain("L'analyse automatique d'un lien : dans les versions de l'app qui la proposent, si vous acceptez");
+    expect(en).toContain("Automatic analysis of a link: in the versions of the app that offer it, if you accept");
+    // Refusé : l'indicatif qui dirait l'analyse d'un lien offerte par toute version de l'app.
+    expect(fr).not.toContain("L'analyse automatique d'un lien : si vous acceptez");
+    expect(en).not.toContain("Automatic analysis of a link: if you accept");
+    expect(JSON.stringify(privacyPolicy)).not.toContain("\"Si vous donnez le lien d'une vidéo TikTok ou Instagram publique");
+    expect(JSON.stringify(privacyPolicyEn)).not.toContain("\"If you give the link to a public TikTok or Instagram video");
   });
 
   it("grandes images : étendues aux résultats (8 au plus par liste, jamais une page de Google), une possibilité tant que MERCHANT_IMAGE_RESULTS_ENABLED n'est allumé que par \"true\"", () => {
@@ -793,5 +844,127 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(fr.player.privacyFrame("TikTok")).toBe("Vidéo lue par TikTok. Pour l'image de ce moment, notre serveur demande la vidéo publique à TikTok, sans votre identité, et ne la garde pas. À défaut, seule l'image prise sur votre téléphone est envoyée, puis effacée de votre téléphone.");
     expect(en.player.privacyFrame("TikTok")).toBe("Video played by TikTok. For the image of this moment, our server requests the public video from TikTok, without your identity, and does not keep it. Failing that, only the frame taken on your phone is sent, then deleted from your phone.");
     expect(fr.player.firstPlay.lineLead("TikTok")).toBe("En touchant Lecture, la vidéo est chargée chez TikTok, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans ");
+  });
+});
+
+// Build 5, galerie d'une pièce (MERCHANT_GALLERY_ENABLED, serveur ; PIECE_GALLERY, app) : texte vrai
+// interrupteur éteint (« peut ») comme allumé ; la phrase des grandes images reste telle quelle.
+describe("politique : galerie de photos d'une pièce (build 5)", () => {
+  const section = (doc: LegalDocument, title: string) => {
+    const found = doc.sections.find((s) => s.title === title);
+    expect(found, title).toBeDefined();
+    return found!.blocks.flat().join("\n");
+  };
+  const frProviders = section(privacyPolicy, "Nos prestataires et les services tiers");
+  const enProviders = section(privacyPolicyEn, "Our providers and third-party services");
+
+  it("permis : lecture à la demande, mémoire de 24 heures sans lien au compte, photos chargées par le téléphone chez la boutique", () => {
+    expect(frProviders).toContain("Quand vous regardez en grand une pièce de vos résultats, quelle que soit la liste où elle est proposée, notre serveur peut aussi, à ce moment-là, consulter de la même façon la page publique de sa boutique (jamais une page de Google)");
+    expect(frProviders).toContain("Notre serveur garde les adresses relevées (12 au plus par page) en mémoire, jamais dans notre base de données, 24 heures au plus, sans lien avec votre compte ni vos recherches");
+    expect(frProviders).toContain("Il ne télécharge pas ces photos. Il renvoie à votre téléphone 6 adresses au plus");
+    expect(frProviders).toContain("seulement quand elle est affichée ou qu'elle est la suivante");
+    expect(enProviders).toContain("When you look at a piece of your results in large view, whatever the list it is suggested in, our server may also, at that moment, visit in the same way the public page of its shop (never a Google page)");
+    expect(enProviders).toContain("Our server keeps the addresses noted (12 at most per page) in memory, never in our database, for 24 hours at most, with no link to your account or your searches");
+    expect(enProviders).toContain("It does not download these photos. It returns at most 6 addresses to your phone");
+    expect(enProviders).toContain("only when it is shown or is the next one");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique : en mémoire de notre serveur, jamais dans notre base de données, 24 heures au plus");
+    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page: in our server's memory, never in our database, for 24 hours at most");
+  });
+
+  it("refusé : une promesse qui dirait la galerie toujours active, ou que le serveur ne garde que les photos du site de la boutique", () => {
+    expect(frProviders).not.toContain("notre serveur consulte aussi, à ce moment-là");
+    expect(enProviders).not.toContain("our server also visits, at that moment");
+    expect(frProviders).not.toContain("ne garde que celles du site de la boutique");
+    expect(enProviders).not.toContain("only keeps those on the shop's site");
+  });
+});
+
+// Build 5, « effacer l'historique » (migration facultative 0059) et lecteur Instagram (lot 4c,
+// INSTAGRAM_OUR_CONTROLS) : textes vrais avant comme après (« quand l'app le propose », « peut »).
+describe("politique : effacer l'historique et lecteur Instagram (build 5)", () => {
+  const all = (doc: LegalDocument) => doc.sections.map((s) => s.blocks.flat().join("\n")).join("\n");
+  const frText = all(privacyPolicy);
+  const enText = all(privacyPolicyEn);
+
+  it("effacer — permis : à la demande, ce qui part, ce qui reste, la ligne sans contenu jusqu'au mois suivant", () => {
+    expect(frText).toContain("Effacer vos recherches : quand l'app le propose, vous pouvez effacer une recherche");
+    expect(frText).toContain("Restent intactes les pièces que vous en avez gardées : vos Envies et votre Vault (avec leurs alertes de prix)");
+    expect(frText).toContain("une ligne sans contenu est gardée");
+    expect(frText).toContain("Cette ligne est supprimée à votre première recherche, ou à votre premier effacement, fait un mois civil plus tard (heure de Paris)");
+    expect(frText).toContain("y compris les recherches que vous avez effacées pendant le mois en cours");
+    expect(frText).toContain("quand vous effacez la recherche dont elle vient");
+    expect(enText).toContain("Erasing your searches: when the app offers it, you can erase a search");
+    expect(enText).toContain("The pieces you kept from it stay intact: your Wishlist and your Vault (with their price alerts)");
+    expect(enText).toContain("a line with no content is kept");
+    expect(enText).toContain("This line is deleted at your first search, or your first erasure, made a calendar month later (Paris time)");
+    expect(enText).toContain("including the searches you erased during the current month");
+    expect(enText).toContain("when you erase the search it comes from");
+  });
+
+  it("effacer — refusé : une promesse sans condition (la fonction n'existe qu'avec 0059), ou « effacer rend des recherches »", () => {
+    expect(frText).not.toContain("Vous pouvez effacer une recherche");
+    expect(enText).not.toContain("You can erase a search");
+    expect(frText).toContain("effacer ne rend pas de recherches");
+    expect(enText).toContain("erasing does not give searches back");
+    expect(frText).not.toContain("il est conservé 12 mois (");
+    expect(enText).not.toContain("it is kept for 12 months (");
+  });
+
+  it("Instagram — permis : nos commandes par un script de l'app, rien de plus à Meta, le nom du compte reste sur l'appareil, repli sur la publication", () => {
+    expect(frText).toContain("ce ne sont pas des commandes officielles d'Instagram, elles agissent sur la vidéo par un script de l'app placé dans la page d'Instagram");
+    expect(frText).toContain("Ce script ne parle qu'à l'app et ne transmet rien de plus à Meta");
+    expect(frText).toContain("le nom du compte affiché dans la page, qui reste sur votre appareil");
+    expect(frText).toContain("l'app montre à la place la publication telle qu'Instagram l'affiche");
+    expect(enText).toContain("these are not official Instagram controls; they act on the video through a script of the app placed in Instagram's page");
+    expect(enText).toContain("This script only talks to the app and sends nothing more to Meta");
+    expect(enText).toContain("the account name shown in the page, which stays on your device");
+    expect(enText).toContain("the app shows the post as Instagram displays it instead");
+  });
+
+  it("Instagram — refusé : les dire « officielles », ou toujours actives", () => {
+    expect(frText).not.toContain("Pour Instagram, l'app affiche ses propres commandes");
+    expect(enText).not.toContain("For Instagram, the app shows its own controls");
+    expect(frText).not.toContain("passent par les commandes officielles d'Instagram");
+    expect(enText).not.toContain("go through Instagram's official commands");
+  });
+});
+
+// Lot 7B (précision écrite avec l'IA ; NAMED_PIECE_AI_ENABLED et ANTHROPIC_PHOTO_ENABLED, éteints par défaut ;
+// accord à part, version provisoire NAMED_PIECE_CONSENT_VERSION) : vrai éteint comme allumé.
+describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
+  const section = (doc: LegalDocument, title: string) => {
+    const found = doc.sections.find((s) => s.title === title);
+    expect(found, title).toBeDefined();
+    return found!.blocks.flat().join("\n");
+  };
+
+  it("permis : avec l'accord seulement, la zone réduite et les mots à Anthropic, rien de gardé, un retrait dans les Réglages", () => {
+    const fr = section(privacyPolicy, "Les données que nous utilisons");
+    const en = section(privacyPolicyEn, "The data we use");
+    expect(fr).toContain("notre serveur peut aussi envoyer à Anthropic, avant la recherche visuelle, la zone que vous avez entourée, recadrée et réduite (512 pixels de côté au plus, jamais l'image entière)");
+    expect(fr).toContain("Jamais sans cet accord, jamais quand vos mots ne nomment aucune pièce, jamais pour un résultat rouvert depuis votre historique, et seulement un nombre limité de fois par jour ; si l'IA échoue ou tarde, la recherche part sur votre zone, sans elle.");
+    expect(fr).toContain("Si vous avez entouré une personne entière, cette zone peut contenir son visage.");
+    expect(en).toContain("our server may also send Anthropic, before the visual search, the area you circled, cropped and reduced (512 pixels on a side at most, never the whole image)");
+    expect(en).toContain("Never without this agreement, never when your words name no piece, never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).toContain("If you circled a whole person, this area may contain their face.");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé dans l'app avant le premier envoi, distinct de celui de l'analyse des vidéos, que vous pouvez retirer à tout moment (Réglages → Vos données)");
+    expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked in the app before the first sending, separate from the one for video analysis, which you can withdraw at any time (Settings → Your data)");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("si vous acceptez de préciser la pièce avec l'IA : la zone entourée, réduite, et vos mots, envoyés à Anthropic");
+    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("if you accept naming the piece with the AI: the circled area, reduced, and your words, sent to Anthropic");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("La zone entourée et vos mots envoyés à Anthropic pour préciser la pièce, et l'emplacement rendu par l'IA : jamais enregistrés par Spotto");
+    expect(section(privacyPolicyEn, "How long")).toContain("The circled area and your words sent to Anthropic to name the piece, and the location returned by the AI: never saved by Spotto");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer votre accord pour préciser la pièce avec l'IA : Réglages → Vos données");
+    expect(section(privacyPolicyEn, "Your rights")).toContain("Withdraw your agreement to name the piece with the AI: Settings → Your data");
+  });
+
+  it("refusé : un envoi sans condition, un nombre de fois promis (plafond tenu en mémoire), ou l'accord couplé aux vidéos", () => {
+    const fr = JSON.stringify(privacyPolicy);
+    const en = JSON.stringify(privacyPolicyEn);
+    expect(fr).not.toContain("notre serveur envoie à Anthropic la zone");
+    expect(en).not.toContain("our server sends Anthropic the area");
+    expect(fr).not.toMatch(/10 fois par jour|au plus 10 /);
+    expect(en).not.toMatch(/10 times a day|at most 10 /);
+    expect(fr).not.toContain("vaut aussi pour l'analyse des vidéos");
+    expect(en).not.toContain("also applies to video analysis");
   });
 });

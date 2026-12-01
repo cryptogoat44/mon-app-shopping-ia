@@ -147,7 +147,35 @@ vous verrez dans PostHog.
     30 s), `network` (réseau), `disabled` (interrupteur coupé) ou `invalid`
     (réponse refusée par l'app) ; `link_platform` = `tiktok`. Pas de
     `platform`. Jamais le lien ni le moment.
-  - Rien n'est mesuré sur la barre de lecture (ni glissé, ni son).
+  - Rien n'est mesuré sur la barre de lecture elle-même (ni glissé, ni son),
+    sauf `adjusted` ci-dessous.
+- **Le lecteur « une seule voie »** (retours du build 4, lot 4b, app iPhone) :
+  la vidéo TikTok s'ouvre en pause, la grande barre et les pas « ‹ » « › »
+  servent à viser, « Spotter ce moment » fige l'instant.
+  - **`player_spot`** : `adjusted` (nouveau) = comment le membre a visé avant
+    de spotter : `drag` (la barre), `step` (les pas « ‹ » « › »), `both` (les
+    deux) ou `none` (ni l'un ni l'autre). Absent : une version d'avant. Jamais
+    le temps de la vidéo.
+  - **`player_prime`** (nouveau) : la vidéo ouverte en pause. `result` =
+    `ready` (arrêtée sur sa première image), `timeout` (pas prête en 4 s : le
+    voile se lève sur le lecteur tel quel) ou `autoplay_refused` (TikTok
+    refuse la lecture automatique : le membre doit toucher la vidéo) ;
+    `link_platform` = `tiktok`. Pas de `platform`.
+  - **`player_moment`** (nouveau) : après « Spotter ce moment ». `action` =
+    `cancel` (« Annuler »), `use_screen` (« Continuer avec l'image de
+    l'écran », après 10 s d'attente) ou `blurry` (image floue : le membre
+    reste sur le lecteur) ; `link_platform`. Pas de `platform`, jamais le
+    temps de la vidéo.
+  - `player_to_ai` n'est plus envoyé (« Trouver la pièce automatiquement »
+    n'est plus proposé) ; il reste au catalogue pour les builds d'avant.
+  - **`player_ig_video`** (nouveau, lot 4c « Instagram comme TikTok ») :
+    `result` = `adopted` (la vidéo Instagram seule, avec nos commandes),
+    `not_found` (pas de vidéo trouvée dans la page d'Instagram en 6 s),
+    `not_adopted` (vidéo trouvée mais pas prise en main en 1,5 s) ou `lost`
+    (vidéo disparue de la page, ou vue web arrêtée) — ces trois-là rendent la
+    carte d'Instagram figée ; `link_platform` = `instagram`. Pas de
+    `platform`, jamais l'adresse, le temps ni le nom du compte. À regarder
+    après les essais : la part de `adopted` dit si le lecteur Instagram marche.
 
 ### 3b. Depuis une vidéo du téléphone
 
@@ -244,7 +272,8 @@ ajouté.
 
 - **`first_search_guide`** (nouveau) : `action` = `shown` (le guide s'affiche,
   une seule fois par appareil), `skipped` (« Passer ») ou `finished` (la
-  dernière étape, qui lance une vraie recherche). `step` = l'étape (1, 2 ou
+  dernière étape, « C'est parti », qui ferme le guide — lot « simplicité » ;
+  avant le build 5, elle ouvrait le choix d'une photo). `step` = l'étape (1, 2 ou
   3) où le membre passe ou termine.
 
 ## Créer les deux entonnoirs dans PostHog
@@ -594,6 +623,16 @@ builds déjà installés, jusqu'à leur mise à jour : ne comparez pas ces
 origines d'une semaine à l'autre. Jamais la pièce, le texte ni la personne.
 
 « Plus disponible ? » n'envoie aucune statistique, avant comme après.
+
+## La galerie de photos d'une pièce (retours du build 4)
+
+**`piece_gallery_swiped`** est envoyé quand, sur la grande carte d'un
+résultat, le membre passe à une autre photo de la pièce (balayage, flèche du
+site ou VoiceOver) : une fois au plus par pièce montrée en grand. Aucune
+propriété : ni la pièce, ni la boutique, ni le prix, ni l'adresse d'une
+photo, ni leur nombre. La galerie n'existe que si le serveur a allumé
+`MERCHANT_GALLERY_ENABLED` et que la boutique montre au moins une autre
+photo utilisable : aucun chiffre avant cela.
 
 ## Les limites
 

@@ -4,24 +4,24 @@
 // Imports relatifs : fichier testé par vitest.
 import { t } from "../i18n";
 
-export type SignUpField = "email" | "password" | "confirmPassword" | "age" | "consent";
+// Lot « simplicité » (n° 9, oui du fondateur le 30 novembre) : plus de
+// « Confirmez le mot de passe » (un bouton œil permet de relire).
+export type SignUpField = "email" | "password" | "age" | "consent";
 
 export interface SignUpForm {
   email: string;
   password: string;
-  confirmPassword: string;
   ageChecked: boolean;
   consentChecked: boolean;
 }
 
 /** Ce qui manque encore, dans l'ordre de l'écran : « Créer mon compte » reste
- * grisé tant que la liste n'est pas vide. La longueur du mot de passe et la
- * confirmation identique sont vérifiées à l'appui, avec leur propre message. */
+ * grisé tant que la liste n'est pas vide. La longueur du mot de passe est
+ * vérifiée à l'appui, avec son propre message. */
 export function missingSignUpFields(form: SignUpForm): SignUpField[] {
   const missing: SignUpField[] = [];
   if (!form.email.trim()) missing.push("email");
   if (!form.password) missing.push("password");
-  if (!form.confirmPassword) missing.push("confirmPassword");
   if (!form.ageChecked) missing.push("age");
   if (!form.consentChecked) missing.push("consent");
   return missing;
@@ -33,6 +33,14 @@ export function missingFieldsText(missing: readonly SignUpField[]): string | nul
   const items = missing.map((field) => t.firstTry.signUp.missingItem[field]);
   const last = items.pop()!;
   return t.firstTry.signUp.missing(items.length > 0 ? t.firstTry.signUp.lastItem(items.join(", "), last) : last);
+}
+
+/** « Dernière étape » (lot « simplicité ») : le nom affiché suit le nom
+ * d'utilisateur tant que le membre n'a pas touché lui-même au nom affiché
+ * (ou qu'un nom existait déjà) ; ensuite il reste le sien, même vide (le champ
+ * reste alors obligatoire). */
+export function displayNameAfterUsername(username: string, displayName: string, displayNameTouched: boolean): string {
+  return displayNameTouched ? displayName : username.trim();
 }
 
 /** Une minute entre deux envois de l'e-mail de confirmation, comme le délai

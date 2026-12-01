@@ -449,7 +449,10 @@ describe("Spotter en deux temps : préparer puis lancer", () => {
   });
 
   // Petit lot 2 (décision du fondateur du 2026-10-27) : les mots tapés sous la photo trient les propositions.
-  it("les mots remontent en tête les propositions dont le nom les contient ; ni transmis à la recherche visuelle, ni enregistrés", async () => {
+  // Depuis le lot 7A (retours du build 4, « pantalon rose » → blouson) : les mots trient par PIÈCE. « la veste en cuir
+  // noir » remonte la veste ; le sac en cuir noir, qui partage la matière et la couleur mais pas la pièce, ne passe plus
+  // devant elle et garde sa place de la recherche visuelle.
+  it("les mots remontent en tête la pièce nommée (jamais une autre pièce de la même couleur) ; ni transmis à la recherche visuelle, ni enregistrés", async () => {
     const search = await prepare();
     searchMock.mockResolvedValueOnce(
       found([
@@ -463,16 +466,16 @@ describe("Spotter en deux temps : préparer puis lancer", () => {
     const body = res.json();
     expect(body.sortedByWords).toBe(true);
     expect(body.matches.map((m: { rank: number; productName: string }) => [m.rank, m.productName])).toEqual([
-      [1, "Sac en cuir noir"],
-      [2, "Veste en cuir noire"],
-      [3, "Chelsea boots"],
+      [1, "Veste en cuir noire"],
+      [2, "Chelsea boots"],
+      [3, "Sac en cuir noir"],
     ]);
     expect(searchMock.mock.calls[0]![2]).toEqual({ locale: { hl: "fr", country: "fr" } });
     const { data } = await app.supabaseAdmin.from("product_searches").select("query").eq("id", search.id).single();
     expect(data).toEqual({ query: null });
     // Relue plus tard : même ordre, mais rien ne dit plus le tri (les mots ne sont pas gardés).
     const relue = (await app.inject({ method: "GET", url: `/api/searches/${search.id}`, headers: authHeaders(user.token) })).json();
-    expect(relue.matches.map((m: { productName: string }) => m.productName)).toEqual(["Sac en cuir noir", "Veste en cuir noire", "Chelsea boots"]);
+    expect(relue.matches.map((m: { productName: string }) => m.productName)).toEqual(["Veste en cuir noire", "Chelsea boots", "Sac en cuir noir"]);
     expect(relue.sortedByWords).toBeUndefined();
   });
 

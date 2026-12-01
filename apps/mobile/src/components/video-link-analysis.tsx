@@ -12,6 +12,7 @@ import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View, 
 import { Image } from "expo-image";
 import { VIDEO_AI, type VideoPlatform } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
 import { SegmentedChoice } from "@/components/segmented-choice";
@@ -77,7 +78,7 @@ export function LinkAskView({
         value={query}
         onChangeText={onQuery}
         onSubmit={() => !disabled && onFind()}
-        autoFocus
+        // Lot « simplicité » : plus de clavier d'office ; il s'ouvre quand le membre touche le champ.
         testID="video-link-query"
         placeholder={t.videoLinkAuto.placeholder}
         shortPlaceholder={t.videoLinkAuto.placeholderShort}
@@ -455,7 +456,7 @@ const styles = themedStyles(() => ({
   thumbTime: { fontSize: font.caption, color: color.acier, fontVariant: ["tabular-nums"] },
   thumbTimeActive: { color: color.encre, fontWeight: "600" },
   discreet: { minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "stretch", marginTop: space.xs },
-  discreetLabel: { fontSize: font.secondary, color: color.acier, textDecorationLine: "underline", textAlign: "center" },
+  discreetLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier, textAlign: "center" },
   // Lot « propositions » : « ou décrivez la pièce : », « Trouver la pièce » en
   // bouton secondaire (couleurs existantes), les pastilles des pièces.
   or: { fontSize: font.secondary, color: color.acier, marginTop: space.lg, lineHeight: 21 },

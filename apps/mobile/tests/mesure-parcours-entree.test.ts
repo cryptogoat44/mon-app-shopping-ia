@@ -137,7 +137,7 @@ describe("photo ou capture", () => {
     // Une image illisible ou un choix annulé s'arrête avant beginPhotoSearch.
     const open = spotter.slice(spotter.indexOf("async function openPhoto("), spotter.indexOf("const photoOrigin"));
     expect(open.indexOf('if (picked.kind !== "picked") return;')).toBeLessThan(open.indexOf("await beginPhotoSearch(picked, origin, options);"));
-    expect(open).toContain("options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean }");
+    expect(open).toContain("options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean } }");
     expect(spotter).toContain("photoOrigin, { entry: photoPickerEntry(Platform.OS) });");
     expect(spotter).toContain('void openPhoto(picked, t.common.photoUnavailable, "web", { entry: "photo_drop" });');
     expect(spotter).toContain('"app", { entry: "photo_camera" });');

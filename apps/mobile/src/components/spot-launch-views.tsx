@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { AccessibilityInfo, ActivityIndicator, findNodeHandle, Keyboard, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
 import { Image } from "expo-image";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -9,9 +9,11 @@ import { ErrorMessage } from "@/components/error-message";
 import { VideoIcon } from "@/components/icons";
 import { LinkNotice } from "@/components/link-notice";
 import { PieceTracer } from "@/components/piece-tracer";
-import type { Size } from "@/lib/crop-geometry";
+import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
 import { placeholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
+import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
+import type { PhotoWordsMode } from "@/lib/words-outcome";
 import type { FramePreview } from "@/lib/video-timeline";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -69,13 +71,19 @@ export function LaunchPreview({ source, failed, duration, height }: { source: Fr
  * entière, 30 sur le vêtement seul — mesuré pendant une panne de SerpApi :
  * plausible, non confirmé. La pièce s'entoure au doigt (lot entourer la
  * pièce) ; « Utiliser toute l'image » sert à qui ne peut pas tracer
- * (VoiceOver, motricité) ou le préfère. */
+ * (VoiceOver, motricité) ou le préfère. Retours du build 4 : sous l'image,
+ * le conseil « Zone large » quand la zone tracée est manifestement large
+ * (zoneLooksWide) — jamais un blocage, annoncé une fois à VoiceOver.
+ * Seulement sur une zone tracée par le membre (wideHint) : jamais sur le
+ * cadre posé par l'IA, que personne n'a encore tracé. */
 export function PhotoFrame({
   uri,
   zone,
   onChange,
   onDragChange,
   onImageSize,
+  onHintMeasure,
+  wideHint = false,
   height,
   caption = t.targeting.caption,
 }: {
@@ -84,10 +92,20 @@ export function PhotoFrame({
   onChange: (zone: PieceZone) => void;
   onDragChange: (dragging: boolean) => void;
   onImageSize?: (size: Size) => void;
+  /** Hauteur mesurée du conseil « Zone large » (0 sans conseil) : l'écran règle la taille de la photo. */
+  onHintMeasure?: (height: number) => void;
+  /** La zone est celle du membre (pas le cadre de l'IA) : le conseil « Zone large » peut s'afficher. */
+  wideHint?: boolean;
   height: number;
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
 }) {
+  // Lot 7A : la taille de l'image, pour la règle « silhouette » du conseil (zoneLooksWide).
+  const [imageSize, setImageSize] = useState<Size | null>(null);
+  const handleImageSize = (next: Size) => {
+    setImageSize(next);
+    onImageSize?.(next);
+  };
   return (
     <>
       <Text style={styles.frameTitle} accessibilityRole="header">
@@ -95,13 +113,36 @@ export function PhotoFrame({
       </Text>
       <Text style={styles.caption}>{caption}</Text>
       <View style={styles.cropArea}>
-        <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={onImageSize} height={height} />
+        <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />
       </View>
+      <WideZoneHint wide={wideHint && zoneLooksWide(zone, imageSize)} onMeasure={onHintMeasure} />
       {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
       <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
         <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>
       </Pressable>
     </>
+  );
+}
+
+/** « Zone large : entourez seulement la pièce… » : toujours en place (vide
+ * sans conseil, 0 de haut) pour que la région polie existe avant le texte
+ * (site, Android) ; sur iPhone, annoncé une seule fois, sans prendre le
+ * focus. */
+function WideZoneHint({ wide, onMeasure }: { wide: boolean; onMeasure?: (height: number) => void }) {
+  const announced = useRef(false);
+  useEffect(() => {
+    if (!wide || announced.current) return;
+    announced.current = true;
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.wideZoneHint);
+  }, [wide]);
+  return (
+    <View accessibilityLiveRegion="polite" onLayout={(event) => onMeasure?.(event.nativeEvent.layout.height)}>
+      {wide ? (
+        <Text style={styles.wideHint} testID="spot-wide-zone-hint">
+          {t.launch.wideZoneHint}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -119,6 +160,7 @@ export function QueryInput({
   shortPlaceholder,
   label = t.launch.title,
   boxed = false,
+  inputRef,
 }: {
   value: string;
   onChangeText: (value: string) => void;
@@ -132,6 +174,8 @@ export function QueryInput({
   label?: string;
   /** Un bloc plein (photo, maquette « Écrin » 3) au lieu du champ souligné (question des vidéos). */
   boxed?: boolean;
+  /** Lot 7A : pour donner le focus de VoiceOver au champ ouvert par « Préciser la pièce ». */
+  inputRef?: Ref<TextInput>;
 }) {
   const [focused, setFocused] = useState(false);
   const { fontScale } = useWindowDimensions();
@@ -141,6 +185,7 @@ export function QueryInput({
     placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 28 : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
   return (
     <TextInput
+      ref={inputRef}
       style={boxed ? [styles.inputBoxed, focused ? styles.inputBoxedFocused : null, style] : [styles.input, focused ? styles.inputFocused : null, style]}
       value={value}
       onChangeText={onChangeText}
@@ -159,6 +204,120 @@ export function QueryInput({
   );
 }
 
+/** Lot 7A (retours du build 4, « préciser la pièce par écrit quand plusieurs
+ * pièces sont entourées ») : zone large, « Plusieurs pièces dans la zone ?
+ * Précisez laquelle. », le champ court et sa note ; sinon un seul lien
+ * « Préciser la pièce » qui ouvre le champ. Jamais de clavier qui s'ouvre de
+ * lui-même (à l'ouverture de l'écran, ou quand le champ apparaît parce que la
+ * zone est large) ; toucher le lien, c'est demander à écrire : le champ prend
+ * aussitôt le focus (clavier ouvert, VoiceOver sur le champ). Jamais un
+ * blocage du bouton. La note de l'avocat reste mot pour mot tant que le
+ * serveur n'annonce pas la recherche des boutiques avec les mots. */
+function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }) {
+  const announced = useRef(false);
+  const input = useRef<TextInput>(null);
+  const question = prompt.mode === "field" && prompt.wide;
+  const focusNow = prompt.mode === "field" && prompt.focusOnShow;
+  // Annoncée une fois à VoiceOver sur iPhone, sans prendre le focus (comme le conseil « Zone large »).
+  useEffect(() => {
+    if (!question || announced.current || focusNow) return;
+    announced.current = true;
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.wordsWideQuestion);
+  }, [question, focusNow]);
+  // Ouvert par le lien : le lien disparaît, le focus de VoiceOver va au champ (jamais perdu en haut de l'écran).
+  useEffect(() => {
+    if (!focusNow || Platform.OS === "web") return;
+    const timer = setTimeout(() => {
+      const node = input.current ? findNodeHandle(input.current) : null;
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [focusNow]);
+  if (prompt.mode === "link") {
+    return (
+      <Pressable onPress={prompt.onOpen} style={styles.nameLink} accessibilityRole="button" testID="spot-name-piece">
+        <Text style={styles.nameLinkLabel}>{t.launch.nameThePiece}</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <>
+      <View accessibilityLiveRegion="polite">
+        {question ? (
+          <Text style={styles.wordsQuestion} testID="spot-words-question">
+            {t.launch.wordsWideQuestion}
+          </Text>
+        ) : null}
+      </View>
+      <QueryInput
+        value={ask.query}
+        onChangeText={ask.onQuery}
+        // Lot 7B : la demande d'accord affichée, la touche « Rechercher » du clavier ferme seulement le clavier — le membre
+        // voit alors « Accepter / Non merci » (jamais une recherche sans IA partie sans qu'il ait vu la question).
+        onSubmit={() => (prompt.consent ? Keyboard.dismiss() : ask.canLaunch && ask.onLaunch())}
+        testID="spot-photo-words"
+        placeholder={question ? t.launch.photoWordsExample : `${t.launch.photoLabel} · ${t.launch.photoWordsExample}`}
+        shortPlaceholder={question ? undefined : t.launch.photoWordsExample}
+        label={t.launch.photoLabel}
+        autoFocus={focusNow}
+        inputRef={input}
+        boxed
+      />
+      <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>
+      {prompt.consent ? <NamedPieceConsent consent={prompt.consent} /> : null}
+    </>
+  );
+}
+
+/** Lot 7B : l'accord, une phrase et deux boutons, sous le champ ; jamais bloquant (« Chercher cette pièce » reste là,
+ * et part alors sans IA). « Accepter » et « Non merci » lancent aussitôt la recherche, avec ou sans l'IA. */
+function NamedPieceConsent({ consent }: { consent: NonNullable<PhotoWordsPrompt["consent"]> }) {
+  // VoiceOver ne lit pas les zones annoncées (accessibilityLiveRegion : Android seulement) : annoncée une fois sur iPhone.
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.namedPieceConsent);
+  }, []);
+  return (
+    <View style={styles.consentBox} accessibilityLiveRegion="polite" testID="spot-named-piece-consent">
+      <Text style={styles.consentText}>{t.launch.namedPieceConsent}</Text>
+      <View style={styles.consentActions}>
+        <Pressable onPress={consent.onAccept} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving, busy: consent.saving }} testID="spot-named-piece-accept">
+          <Text style={styles.consentAccept}>{t.launch.namedPieceAccept}</Text>
+        </Pressable>
+        <Pressable onPress={consent.onDecline} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving }} testID="spot-named-piece-decline">
+          <Text style={styles.consentDecline}>{t.launch.namedPieceDecline}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** La note sous le champ des mots (lot 7A) : celle d'un lien analysé, celle de la recherche avec les mots, ou celle de l'avocat. */
+function photoWordsNoteText(ask: Pick<AskProps, "linkWords">, prompt: Pick<PhotoWordsPrompt, "shopsNote" | "aiNote">): string {
+  // Lot 7B : la note de l'IA seulement quand le serveur l'annonce (sinon, la note de l'avocat reste mot pour mot) ;
+  // les deux annoncés : une note qui dit les deux (jamais « ils ne partent pas avec l'image »).
+  if (ask.linkWords) return t.launch.linkWordsNote;
+  if (prompt.shopsNote && prompt.aiNote) return t.launch.photoWordsAiShopNote;
+  return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;
+}
+
+/** Lot 7A : la question et la note, mesurées hors de la vue (invisibles, sans place ni lecture par VoiceOver), à la
+ * largeur du champ, AVANT d'être affichées : l'écran sait d'avance la place qu'elles prendront et ne règle la taille de
+ * la photo qu'une fois, d'un seul mouvement, quand le champ apparaît. */
+function PhotoWordsMeasure({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }) {
+  return (
+    <View style={styles.measureBox} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <View style={styles.measureLayer}>
+        <View onLayout={(event) => ask.onMeasure?.("question", event.nativeEvent.layout.height)}>
+          <Text style={styles.wordsQuestion}>{t.launch.wordsWideQuestion}</Text>
+        </View>
+        <View onLayout={(event) => ask.onMeasure?.("note", event.nativeEvent.layout.height)}>
+          <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export interface AskProps {
   /** Le champ « Que cherchez-vous ? » : seulement pour une vidéo analysée par
    * l'IA, qui se sert des mots pour trouver la pièce. Vidéo sans l'IA : aucun
@@ -173,8 +332,6 @@ export interface AskProps {
   linkWords?: boolean;
   /** Photo : la pièce pas encore entourée (rien de tracé, ou toute l'image), avec ou sans mots : conseil de l'entourer seule. */
   frameHint: boolean;
-  /** Vidéo : champ prêt à la saisie dès l'ouverture. */
-  autoFocus: boolean;
   query: string;
   onQuery: (value: string) => void;
   onLaunch: () => void;
@@ -191,12 +348,34 @@ export interface AskProps {
   privacy: string | null;
   /** Photo : la pastille de la vidéo associée (et sa phrase), entre « Utiliser toute l'image » et le champ — donc avant le bouton. */
   context?: ReactNode;
-  /** Photo : hauteurs mesurées de la pastille et de la note des mots (l'écran règle la taille de la photo). */
-  onMeasure?: (part: "context" | "note", height: number) => void;
+  /** Photo : hauteurs mesurées de la pastille, de la note des mots et de la question « Plusieurs pièces… » (l'écran règle la taille de la photo). */
+  onMeasure?: (part: "context" | "note" | "question", height: number) => void;
+  /** Lot 7A (SPOT_WORDS_WHEN_WIDE) : le champ des mots quand il sert, ou le lien qui l'ouvre ; absent : rien. */
+  wordsPrompt?: PhotoWordsPrompt;
 }
 
-/** La question (vidéo analysée par l'IA, prête à la saisie dès l'ouverture),
- * ou les mots facultatifs d'une photo, puis « Lancer ». */
+/** Lot 7A, préciser la pièce par écrit (lib/words-outcome.ts, photoWordsMode). */
+export interface PhotoWordsPrompt {
+  /** « none » : rien d'affiché, mais la question et la note sont mesurées d'avance (PhotoWordsMeasure). */
+  mode: PhotoWordsMode;
+  /** Zone large (silhouette comprise) : la question au-dessus du champ. */
+  wide: boolean;
+  /** « Préciser la pièce » touché : le champ s'ouvre, avec le focus (le membre a demandé à écrire). */
+  onOpen: () => void;
+  /** Le champ a été ouvert par le lien : il prend le focus en apparaissant (clavier, VoiceOver). Jamais à l'ouverture
+   * de l'écran ni quand le champ apparaît parce que la zone est large. */
+  focusOnShow: boolean;
+  /** Le serveur annonce la recherche des boutiques avec les mots : la note qui le dit, à la place de celle de l'avocat. */
+  shopsNote: boolean;
+  /** Lot 7B : le serveur annonce la précision par écrit avec l'IA : sa note, à la place de celle de l'avocat. */
+  aiNote?: boolean;
+  /** Lot 7B : la demande d'accord, sous le champ (mots écrits, fonction allumée, accord à demander). */
+  consent?: { onAccept: () => void; onDecline: () => void; saving: boolean } | null;
+}
+
+/** La question (vidéo analysée par l'IA ; plus de clavier ouvert d'office,
+ * retours du build 4 : la personne touche le champ si elle veut écrire), ou
+ * — si SPOT_WORDS_FIELD — les mots facultatifs d'une photo, puis « Lancer ». */
 export function AskView(p: AskProps) {
   return (
     <>
@@ -205,26 +384,34 @@ export function AskView(p: AskProps) {
           {/* Lot « fidélité aux maquettes » (maquette « Écrin » 3) : la pastille de la vidéo, un seul champ, puis la note des mots —
               ce qu'ils deviennent est lu (et entendu avec VoiceOver) avant « Chercher cette pièce ». */}
           {p.context ? <View onLayout={(event) => p.onMeasure?.("context", event.nativeEvent.layout.height)}>{p.context}</View> : null}
-          <QueryInput
-            value={p.query}
-            onChangeText={p.onQuery}
-            onSubmit={() => p.canLaunch && p.onLaunch()}
-            testID="spot-photo-words"
-            placeholder={`${t.launch.photoLabel} · ${t.launch.photoPlaceholder}`}
-            shortPlaceholder={t.launch.photoLabel}
-            label={t.launch.photoLabel}
-            boxed
-          />
-          <Text style={styles.photoNote} onLayout={(event) => p.onMeasure?.("note", event.nativeEvent.layout.height)}>
-            {p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}
-          </Text>
+          {/* Retours du build 4 (« une seule voie ») : on entoure, puis « Chercher cette pièce » — le champ et sa note
+              ne sont affichés que si SPOT_WORDS_FIELD (l'écran du build 4, à l'identique). */}
+          {SPOT_WORDS_FIELD ? (
+            <>
+              <QueryInput
+                value={p.query}
+                onChangeText={p.onQuery}
+                onSubmit={() => p.canLaunch && p.onLaunch()}
+                testID="spot-photo-words"
+                placeholder={`${t.launch.photoLabel} · ${t.launch.photoPlaceholder}`}
+                shortPlaceholder={t.launch.photoLabel}
+                label={t.launch.photoLabel}
+                boxed
+              />
+              <Text style={styles.photoNote} onLayout={(event) => p.onMeasure?.("note", event.nativeEvent.layout.height)}>
+                {p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}
+              </Text>
+            </>
+          ) : null}
+          {p.wordsPrompt ? <PhotoWordsMeasure prompt={p.wordsPrompt} ask={p} /> : null}
+          {p.wordsPrompt && p.wordsPrompt.mode !== "none" ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}
         </>
       ) : p.withQuery ? (
         <>
           <Text style={styles.title} accessibilityRole="header">
             {t.launch.title}
           </Text>
-          <QueryInput value={p.query} onChangeText={p.onQuery} onSubmit={() => p.canLaunch && p.onLaunch()} autoFocus={p.autoFocus} testID="spot-query" />
+          <QueryInput value={p.query} onChangeText={p.onQuery} onSubmit={() => p.canLaunch && p.onLaunch()} testID="spot-query" />
           <Text style={styles.note}>{t.launch.wordsHelpAi}</Text>
           {p.linkInQuery ? <LinkNotice style={styles.notice} onAddVideo={p.onAddVideo} busy={p.addingVideo} /> : null}
         </>
@@ -371,13 +558,29 @@ const styles = themedStyles(() => ({
   },
   inputBoxedFocused: { borderWidth: 1, borderColor: color.vert },
   photoNote: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
+  // Lot 7B : la demande d'accord sous le champ (texte, puis deux boutons texte de 44 pt).
+  consentBox: { marginTop: space.sm },
+  consentText: { fontSize: font.caption, lineHeight: 18, color: color.encre },
+  consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.lg },
+  consentButton: { minHeight: size.touchTarget, justifyContent: "center" },
+  consentAccept: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  consentDecline: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
   frameHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: 12 },
+  // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
+  wideHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, textAlign: "center" },
   primaryPhoto: { marginTop: 12 },
+  // Lot 7A : la question au-dessus du champ (discrète, comme le conseil « Zone large ») ; le lien qui ouvre le champ (44 pt).
+  wordsQuestion: { fontSize: font.caption, lineHeight: 18, color: color.encre, marginTop: space.xs },
+  nameLink: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center" },
+  // Lot 7A : mesure invisible de la question et de la note (aucune place dans la page, à la largeur du contenu).
+  measureBox: { height: 0, overflow: "hidden", opacity: 0 },
+  measureLayer: { position: "absolute", left: 0, right: 0, top: 0 },
+  nameLinkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   notice: { marginTop: space.md },
   link: { minHeight: 44, justifyContent: "center", marginTop: space.sm },
-  linkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  linkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   discreet: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.xs },
-  discreetLabel: { fontSize: font.secondary, color: color.acier, textDecorationLine: "underline" },
+  discreetLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
   message: { fontSize: font.secondary, marginTop: space.md, lineHeight: 21 },
   note: { fontSize: font.caption, color: color.acier, marginTop: space.md, lineHeight: 18, textAlign: "center" },
   primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.lg },

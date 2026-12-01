@@ -59,6 +59,31 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - WORDS_SHOP_SEARCH_ENABLED (retours du build 4, lot 7A) : quand le
+  //   membre a précisé la pièce par écrit et qu'aucune proposition de la
+  //   recherche visuelle ne la nomme, la recherche « autres boutiques », qui
+  //   part de toute façon, part avec SES MOTS au lieu de la requête écrite
+  //   par l'IA (elle REMPLACE un appel, n'en ajoute jamais). ÉTEINT par
+  //   défaut : allumé, les mots partent vers Google Shopping (SerpApi) — la
+  //   note sous le champ et la politique de confidentialité doivent d'abord
+  //   être réécrites (lot « textes juridiques »). Lu seulement par
+  //   lib/aiSwitches.ts (wordsShopSearchEnabled).
+  WORDS_SHOP_SEARCH_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // - NAMED_PIECE_AI_ENABLED (retours du build 4, lot 7B) : quand le membre
+  //   a écrit quelle pièce il veut, l'IA d'Anthropic repère cette pièce dans
+  //   la zone entourée (image recadrée et réduite + ses mots) et la recherche
+  //   visuelle porte sur elle seule. ÉTEINT par défaut (seul "true" exact
+  //   l'allume) ; ne sert qu'avec ANTHROPIC_PHOTO_ENABLED allumé aussi et
+  //   l'accord du membre sur le nouveau texte. Hors de la liste des réglages
+  //   modifiables par les scripts (render-guard). Lu seulement par
+  //   lib/aiSwitches.ts (namedPieceAiEnabled).
+  NAMED_PIECE_AI_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur
@@ -115,6 +140,17 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Image du moment pour Instagram (lot 4a des retours du build 4) : avec
+  // VIDEO_LINK_FRAME_ENABLED allumée aussi, POST /api/video-links/frame
+  // accepte un lien de vidéo Instagram et le service vidéo en rend l'image du
+  // moment choisi, sans IA ni appel payant, sans rien garder. COUPÉE par
+  // défaut : seule la valeur exacte "true" l'allume. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render (après le lot des textes juridiques).
+  VIDEO_LINK_FRAME_INSTAGRAM_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Propositions de l'IA (Parcours 2, lot « propositions », décision du
   // fondateur du 21 novembre 2026) : « Voir les propositions de l'IA » sur
   // l'écran d'un lien, l'IA nommant jusqu'à 3 pièces visibles sans les mots
@@ -160,6 +196,20 @@ const envSchema = z.object({
   // MERCHANT_IMAGE_UPGRADE_ENABLED. Lu seulement par lib/merchantImage.ts ; le
   // fondateur seul la règle, à la main, dans Render.
   MERCHANT_IMAGE_RESULTS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Galerie de photos d'une pièce (retours du build 4, point 7, décision du
+  // fondateur : « fait dès maintenant ») : GET /api/product-matches/:id/photos
+  // lit, à la demande du membre qui regarde sa pièce en grand, la page
+  // publique de la boutique pour y trouver les adresses de ses autres photos
+  // (lib/merchantGallery.ts). ÉTEINTE par défaut : seule la valeur exacte
+  // "true" l'allume ; éteinte, la route répond « aucune photo » sans rien lire.
+  // À allumer seulement une fois la politique de confidentialité mise à jour.
+  // Indépendante des deux précédentes. Hors de la liste des variables
+  // modifiables par les outils (render-guard) : le fondateur seul la règle, à
+  // la main, dans Render.
+  MERCHANT_GALLERY_ENABLED: z
     .string()
     .optional()
     .transform((value) => value === "true"),

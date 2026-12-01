@@ -4,11 +4,14 @@
 // Dessous, une phrase dit ce que l'association fait (revue de sécurité) : les
 // pièces trouvées seront ajoutées, sans le nom de la personne, aux pièces
 // repérées de cette vidéo, que d'autres membres peuvent voir.
+// Lot 4b : l'instant pris dans le lecteur suit le libellé (« · 0:07 »,
+// secondes entières) ; sans instant, le libellé d'avant.
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { LinkIcon } from "@/components/icons";
+import { formatPlayerTime } from "@/lib/player-state";
 import { detachVideoFromDraft, draftVideo } from "@/lib/video-context";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -16,7 +19,8 @@ export function VideoContextLabel() {
   const [video, setVideo] = useState(draftVideo);
   if (!video) return null;
   const name = t.spotter.platformName[video.platform];
-  const label = video.creatorHandle ? t.videoLink.attached(video.creatorHandle) : t.videoLink.attachedPlatform(name);
+  const base = video.creatorHandle ? t.videoLink.attached(video.creatorHandle) : t.videoLink.attachedPlatform(name);
+  const label = video.momentSeconds !== null && video.momentSeconds !== undefined ? `${base} · ${formatPlayerTime(video.momentSeconds)}` : base;
   return (
     <View style={styles.block}>
       <View style={styles.row}>

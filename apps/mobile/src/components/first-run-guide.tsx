@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { FIRST_RUN_GUIDE_STEPS, nextGuideStep, trackFirstRunGuide } from "@/lib/first-run-guide";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
@@ -83,7 +84,7 @@ function CompareArt() {
 
 const ARTS: ComponentType[] = [ShareArt, CircleArt, CompareArt];
 
-export function FirstRunGuide({ onClose, onStart }: { onClose: () => void; onStart: () => void }) {
+export function FirstRunGuide({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const reduceMotion = useReduceMotion();
   const opacity = useRef(new Animated.Value(1)).current;
@@ -113,9 +114,10 @@ export function FirstRunGuide({ onClose, onStart }: { onClose: () => void; onSta
   // Mesure du parcours : l'étape où la personne termine ou passe (lib/first-run-guide.ts).
   function next() {
     const following = nextGuideStep(step);
+    // Lot « simplicité » : « C'est parti » ferme le guide ; le champ du lien et les tuiles sont juste dessous.
     if (following === null) {
       trackFirstRunGuide("finished", step);
-      return onStart();
+      return onClose();
     }
     setStep(following);
   }
@@ -159,7 +161,7 @@ const styles = themedStyles(() => ({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm },
   stepOf: { fontSize: font.caption, color: color.acier, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.6, flexShrink: 1 },
   skip: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.xs },
-  skipLabel: { fontSize: font.secondary, color: color.acier, textDecorationLine: "underline" },
+  skipLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
   stepBody: { alignItems: "center", gap: space.md, marginTop: space.md },
   art: { width: ART.width, height: ART.height, alignItems: "center", justifyContent: "center" },

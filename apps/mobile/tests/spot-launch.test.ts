@@ -93,6 +93,15 @@ describe("accord pour l'analyse par IA : demandé une fois, puis plus jamais", (
     expect(videoAiChoice([consent({ decidedAt: "2026-10-07T00:00:00Z" })])).toBe("declined");
   });
 
+  it("lot 7B : le choix de la précision par écrit (namedPiece, à part) ne change jamais celui des vidéos", () => {
+    const granted = { grantedAt: "2026-11-15T00:00:00Z", decidedAt: "2026-11-15T00:00:00Z", isCurrent: true, version: CONSENT_VERSIONS.analyse_video_ia };
+    const namedPiece = (ok: boolean) => ({ grantedAt: ok ? "2026-12-01T00:00:00Z" : null, decidedAt: "2026-12-01T00:00:00Z", version: "piece-nommee-ia-2026-12-01" });
+    expect(videoAiChoice([consent({ ...granted, namedPiece: namedPiece(true) })])).toBe("granted");
+    expect(videoLinkAiChoice([consent({ ...granted, namedPiece: namedPiece(true) })])).toBe("granted");
+    expect(videoAiChoice([consent({ ...granted, namedPiece: namedPiece(false) })])).toBe("granted");
+    expect(videoAiChoice([consent({ namedPiece: namedPiece(true) })])).toBe("ask");
+  });
+
   it("les autres accords ne comptent pas", () => {
     expect(videoAiChoice([consent({ type: "analytics", grantedAt: "x", decidedAt: "x", isCurrent: true })])).toBe("ask");
   });
@@ -205,13 +214,13 @@ describe("photo : même parcours, sans attendre le serveur avant « Lancer »", 
     expect(draft.searchId).toBeNull();
     expect(await launchPhoto(draft, new AbortController().signal)).toEqual({ kind: "result", searchId: "recherche-1" });
     expect(prepareSearch).toHaveBeenCalledTimes(1);
-    expect(runSearch).toHaveBeenCalledWith("recherche-1", { crop: DEFAULT_CROP, imageUri: "file:///cache/photo.jpg", words: null }, expect.anything());
+    expect(runSearch).toHaveBeenCalledWith("recherche-1", { crop: DEFAULT_CROP, imageUri: "file:///cache/photo.jpg", words: null, shopWords: false }, expect.anything());
   });
 
   it("option B : la zone entourée sur l'écran (cadre « Entourez la pièce ») est celle envoyée", async () => {
     const draft = beginFromPhoto("file:///cache/photo.jpg", { width: 1200, height: 1600 });
     await launchPhoto(draft, new AbortController().signal, BOX);
-    expect(runSearch.mock.calls[0]![1]).toEqual({ crop: BOX, imageUri: "file:///cache/photo.jpg", words: null });
+    expect(runSearch.mock.calls[0]![1]).toEqual({ crop: BOX, imageUri: "file:///cache/photo.jpg", words: null, shopWords: false });
     expect(getDraft()?.crop).toEqual(BOX);
   });
 
@@ -226,7 +235,7 @@ describe("photo : même parcours, sans attendre le serveur avant « Lancer »", 
   it("les mots tapés sous la photo partent avec la demande, pour trier ; des espaces seuls : aucun mot", async () => {
     const draft = beginFromPhoto("file:///cache/photo.jpg", { width: 1200, height: 1600 });
     await launchPhoto(draft, new AbortController().signal, BOX, "  la veste en cuir noir ");
-    expect(runSearch.mock.calls[0]![1]).toEqual({ crop: BOX, imageUri: "file:///cache/photo.jpg", words: "la veste en cuir noir" });
+    expect(runSearch.mock.calls[0]![1]).toEqual({ crop: BOX, imageUri: "file:///cache/photo.jpg", words: "la veste en cuir noir", shopWords: false });
 
     const autre = beginFromPhoto("file:///cache/photo.jpg", { width: 1200, height: 1600 });
     await launchPhoto(autre, new AbortController().signal, BOX, "   ");
@@ -238,7 +247,20 @@ describe("photo : même parcours, sans attendre le serveur avant « Lancer »", 
     await launchPhoto(draft, new AbortController().signal, BOX, "sac noir");
     const recadre = updateDraft({ crop: DEFAULT_CROP, searchId: null })!;
     await identifyDraft(recadre, new AbortController().signal);
-    expect(runSearch.mock.calls[1]![1]).toEqual({ crop: DEFAULT_CROP, imageUri: "file:///cache/photo.jpg", words: "sac noir" });
+    expect(runSearch.mock.calls[1]![1]).toEqual({ crop: DEFAULT_CROP, imageUri: "file:///cache/photo.jpg", words: "sac noir", shopWords: false });
+  });
+
+  // Précision par écrit (lot 7A), correction du tour 1 : les mots ne vont vers les boutiques que si la note l'annonçait.
+  it("refusé : note non affichée — shopWords faux ; permis : note affichée et mots tapés — shopWords vrai ; sans mots : faux", async () => {
+    const shown = beginFromPhoto("file:///cache/photo.jpg", { width: 1200, height: 1600 });
+    await launchPhoto(shown, new AbortController().signal, BOX, "pantalon rose", true);
+    expect(runSearch.mock.calls[0]![1]).toMatchObject({ words: "pantalon rose", shopWords: true });
+    const empty = beginFromPhoto("file:///cache/photo.jpg", { width: 1200, height: 1600 });
+    await launchPhoto(empty, new AbortController().signal, BOX, "  ", true);
+    expect(runSearch.mock.calls[1]![1]).toMatchObject({ words: null, shopWords: false });
+    const hidden = beginFromPhoto("file:///cache/photo.jpg", { width: 1200, height: 1600 });
+    await launchPhoto(hidden, new AbortController().signal, BOX, "pantalon rose", false);
+    expect(runSearch.mock.calls[2]![1]).toMatchObject({ words: "pantalon rose", shopWords: false });
   });
 });
 

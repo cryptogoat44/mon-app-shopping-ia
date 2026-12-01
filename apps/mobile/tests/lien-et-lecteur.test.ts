@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sanitizeProps } from "../src/lib/analytics-events";
 import { afterPlayerFailure } from "../src/lib/player-decision";
+import { APPLE_PASTE_TYPES, PASTE_BUTTON_APPLE, applePastedText, pasteProblem, showApplePasteButton } from "../src/lib/paste-entry";
 import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
 
@@ -27,8 +28,8 @@ describe("écran « vidéo partagée » : la vidéo d'abord sur iPhone", () => {
     expect(screen).toContain('if (alive.current && !answered.current) fallback("no_answer");');
     expect(screen).not.toContain('if (alive.current && !readyRef.current) fallback("no_answer");');
     expect(screen).toContain("if (isPlayerAnswer(hostMessage)) answered.current = true;");
-    // Retours du build 3 : la même règle, nommée (spotDisabled).
-    expect(screen).toContain("const spotDisabled = !ready || busy !== null;");
+    // Retours du build 3 : la même règle, nommée (spotDisabled) ; lot 4b : aussi sous le voile de l'amorçage et pendant un moment.
+    expect(screen).toContain("const spotDisabled = !ready || busy !== null || veiled || moment !== null;");
     expect(screen).toContain("disabled={spotDisabled}");
     // Remis à zéro avec un nouveau lecteur et au redémarrage de la vue web.
     expect(screen.match(/answered\.current = false;/g)).toHaveLength(2);
@@ -267,5 +268,50 @@ describe("statistiques : ajouts seulement, listes fermées", () => {
   it("player_to_ai : from « player » gardé, autre valeur ou texte libre jetés", () => {
     expect(sanitizeProps("player_to_ai", { platform: "instagram", from: "player", link_platform: "instagram" })).toMatchObject({ from: "player", link_platform: "instagram" });
     expect(sanitizeProps("player_to_ai", { from: "x", url: "https://www.tiktok.com/@a/video/1" })).toEqual({});
+  });
+});
+
+// Lot « simplicité » (retours du build 4, décision 4) : iOS demande « Autoriser
+// le collage » à chaque toucher sur « Coller » (confirmé par le fondateur le 30 novembre).
+describe("« Coller » sans la question d'iOS", () => {
+  const entry = code("components/link-entry.tsx");
+
+  it("refusé : un texte vide sur iPhone n'affiche plus « ne contient pas de lien » ; permis : sans lien, ou ailleurs, le message d'avant", () => {
+    expect(pasteProblem("", true)).toBe("refused");
+    expect(pasteProblem("", false)).toBe("empty");
+    expect(pasteProblem("bonjour", true)).toBe("empty");
+    expect(pasteProblem("https://www.tiktok.com/@a/video/123", true)).toBeNull();
+    expect(fr.spotter.pasteRefused).toBe("Touchez Coller puis Autoriser, ou collez le lien dans le champ.");
+    expect(en.spotter.pasteRefused).toBe("Tap Paste, then Allow — or paste the link into the field.");
+    expect(entry).toContain('await takePastedText(text, Platform.OS === "ios");');
+    expect(entry).toContain('setMessage(problem === "refused" ? t.spotter.pasteRefused : t.spotter.pasteEmpty);');
+  });
+
+  it("le bouton d'Apple : seulement sur l'app iPhone quand le module l'offre et que la constante l'autorise ; sinon le bouton d'aujourd'hui", () => {
+    expect(PASTE_BUTTON_APPLE).toBe(true);
+    expect(showApplePasteButton("ios", true)).toBe(true);
+    expect(showApplePasteButton("ios", false)).toBe(false);
+    expect(showApplePasteButton("web", true)).toBe(false);
+    expect(showApplePasteButton("ios", true, false)).toBe(false);
+    expect(entry).toContain("const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable);");
+    const apple = entry.slice(entry.indexOf("<Clipboard.ClipboardPasteButton"), entry.indexOf("/>", entry.indexOf("<Clipboard.ClipboardPasteButton")));
+    expect(apple).toContain("acceptedContentTypes={APPLE_PASTE_TYPES}");
+    expect(APPLE_PASTE_TYPES).toEqual(["plain-text", "url"]);
+    expect(apple).toContain("style={styles.applePasteButton}");
+    expect(entry).toContain("applePasteButton: { width: 112, height: 44 },");
+    // Le repli : le bouton d'aujourd'hui, inchangé.
+    expect(entry).toMatch(/\) : \(\s*<Pressable onPress=\{handlePaste\} style=\{styles\.pasteButton\} accessibilityRole="button">/);
+  });
+
+  it("refusé : une image collée par le bouton d'Apple n'ouvre rien ; permis : un lien (texte ou URL) ouvre la vidéo par le même chemin", () => {
+    expect(applePastedText({ type: "image", data: "data:image/png;base64,AAAA" } as { type: string })).toBe("");
+    expect(pasteProblem(applePastedText({ type: "image" }), false)).toBe("empty");
+    expect(applePastedText({ type: "text", text: "https://www.tiktok.com/@a/video/123" })).toBe("https://www.tiktok.com/@a/video/123");
+    const apple = entry.slice(entry.indexOf("async function handleApplePaste("), entry.indexOf("async function takePastedText("));
+    expect(apple).toContain("if (opening.current || busy) return;\n    opening.current = true;");
+    expect(apple).toContain("await takePastedText(applePastedText(data), false);");
+    expect(apple).not.toContain("getStringAsync");
+    const take = entry.slice(entry.indexOf("async function takePastedText("), entry.indexOf("function handleClear()"));
+    expect(take).toContain('if (linkStep(pasted).kind === "video") await openPasted(pasted);');
   });
 });

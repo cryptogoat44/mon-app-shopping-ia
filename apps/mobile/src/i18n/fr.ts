@@ -154,6 +154,8 @@ export const fr = {
     tileVideo: "Vidéo",
     tilePhoto: "Photo",
     tileCamera: "Appareil photo",
+    // Lot « simplicité » : « Coller » a rendu un texte vide sur iPhone (« Autoriser » n'a pas été touché).
+    pasteRefused: "Touchez Coller puis Autoriser, ou collez le lien dans le champ.",
   },
   // Lot 4 : choix d'une image dans une vidéo importée (la vidéo reste sur l'appareil).
   video: {
@@ -246,6 +248,26 @@ export const fr = {
     usualVideo: "Cela prend en général 15 à 30 secondes.",
     // Lot « fidélité aux maquettes » : le bouton de l'écran « Entourez la pièce », pour une photo (la vidéo garde « Lancer »).
     searchPiece: "Chercher cette pièce",
+    // Retours du build 4 (29 novembre 2026) : zone manifestement large (deux pièces peut-être) — un conseil sous l'image, jamais un blocage.
+    wideZoneHint: "Zone large : entourez seulement la pièce, le résultat sera plus juste.",
+    // Retours du build 4, lot 7A (préciser la pièce par écrit) : zone large, la question au-dessus du champ ;
+    // sinon un petit lien qui ouvre le champ. La note quand les mots peuvent partir vers les boutiques (interrupteur du serveur).
+    wordsWideQuestion: "Plusieurs pièces dans la zone ? Précisez laquelle.",
+    photoWordsExample: "ex. le pantalon rose",
+    nameThePiece: "Préciser la pièce",
+    photoWordsShopNote:
+      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
+    // Retours du build 4, lot 7B (précision par écrit avec l'IA, deux interrupteurs du serveur) : la note sous le champ,
+    // et l'accord demandé une fois sous le champ quand des mots sont écrits. TEXTES PROVISOIRES, à faire valider par la juriste.
+    photoWordsAiNote:
+      "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté ; sinon, ils servent seulement à trier les propositions.",
+    namedPieceConsent:
+      `Pour isoler la pièce que vous nommez, l'image entourée et vos mots sont analysés par une IA (Anthropic, États-Unis). Rien n'est conservé par ${BRAND}.`,
+    namedPieceAccept: "Accepter",
+    namedPieceDecline: "Non merci",
+    // Lot 7B, corrections : la note quand le serveur annonce les deux (IA et boutiques). TEXTE PROVISOIRE, à faire valider.
+    photoWordsAiShopNote:
+      "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté. Si aucune proposition ne nomme la pièce, vos mots peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -399,6 +421,27 @@ export const fr = {
     privacyFrame: (platform: string) => `Vidéo lue par ${platform}. Pour l'image de ce moment, notre serveur demande la vidéo publique à ${platform}, sans votre identité, et ne la garde pas. À défaut, seule l'image prise sur votre téléphone est envoyée, puis effacée de votre téléphone.`,
     // Lot « finitions de l'œil » : texte d'attente court quand le champ est étroit ou le texte agrandi (jamais coupé au milieu d'une lettre).
     linkPlaceholderShort: "Lien de la vidéo",
+    // Lot 4b (retours du build 4) : la vidéo s'ouvre en pause, la grande barre au dixième, le moment figé au toucher.
+    preparingVideo: "Préparation de la vidéo…",
+    scrub: {
+      hint: "Glissez jusqu'au bon moment",
+      back: "Reculer d'un dixième de seconde",
+      forward: "Avancer d'un dixième de seconde",
+      value: (current: string, total: string) => `${current} sur ${total}`,
+    },
+    moment: {
+      title: (time: string) => `Moment ${time}`,
+      titleNoTime: "Moment pris",
+      preparing: "Image du moment en préparation…",
+      slow: "Encore un instant…",
+      useScreen: "Continuer avec l'image de l'écran",
+      cancel: "Annuler",
+      button: "Préparation de l'image…",
+      announce: (time: string) => `Moment ${time} choisi.`,
+      announceNoTime: "Moment choisi.",
+      blurry: "Image floue à ce moment. Essayez un peu avant ou après.",
+    },
+    instagramHelp: "Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».",
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
@@ -537,8 +580,8 @@ export const fr = {
     next: "Suivant",
     skip: "Passer",
     skipLabel: "Passer le guide",
-    start: "Lancer ma première recherche",
-    startHint: "Choisissez une capture d'écran ou une photo de la pièce.",
+    start: "C'est parti",
+    startHint: "Ferme le guide. Le champ du lien et les boutons Vidéo et Photo sont juste dessous.",
   },
   // Étapes de la capture d'écran (aide d'un lien collé ou partagé, lecteur) et
   // messages d'un parcours qui n'existe plus (page rechargée).
@@ -599,7 +642,7 @@ export const fr = {
   },
   result: {
     title: "Résultats",
-    reframe: "Recadrer",
+    reframe: "Entourer une autre pièce",
     count: (n: number, query: string | null | undefined) =>
       `${n} proposition${n > 1 ? "s" : ""}${query ? ` pour « ${query} »` : ""}`,
     sortedByWords: "Triées selon vos mots",
@@ -845,6 +888,16 @@ export const fr = {
     withPriceShort: "Avec prix",
     inStockShort: "En stock",
     moreShort: "Plus",
+    // Retours du build 4 (lot « résultats ») : indication VoiceOver de la loupe de la barre du bas sur les résultats, page descendue (elle ramène en haut).
+    backToTop: "Revenir en haut",
+    // Retours du build 4, lot 7A (préciser la pièce par écrit) : ce que les mots ont donné, au-dessus de la grande carte.
+    wordsUnmatched: (words: string) => `Aucune proposition ne correspond à « ${words} » dans ce que l'image a donné.`,
+    wordsShopsPending: (words: string) => `Recherche de « ${words} » dans les boutiques…`,
+    wordsFoundTitle: (words: string) => `Trouvé avec vos mots : « ${words} »`,
+    wordsShopsEmpty: (words: string) => `Rien trouvé non plus dans les boutiques pour « ${words} ».`,
+    matchesYourWords: "Correspond à vos mots",
+    // Retours du build 4, lot 7B : l'IA a resserré la recherche sur la pièce écrite.
+    pieceFoundByAi: (words: string) => `L'IA a repéré « ${words} » dans votre zone.`,
   },
   wishlistItem: {
     back: "Envies",
@@ -895,6 +948,31 @@ export const fr = {
     historyResultsShown: "Résultats de votre recherche affichés.",
     // Lot « finitions de l'œil » : texte d'attente court (champ étroit, texte agrandi).
     historySearchPlaceholderShort: "Rechercher",
+    // Effacer l'historique de ses recherches (lot « effacer l'historique ») :
+    // une recherche (appui long sur sa case), tout l'historique (lien « Effacer »
+    // sur l'accueil, ligne dans Réglages), avec la même feuille de confirmation.
+    eraseAllLink: "Effacer",
+    // Lu par VoiceOver sur le lien « Effacer », à côté du titre de l'historique.
+    eraseAllLinkLabel: "Effacer tout l'historique des recherches",
+    // Action VoiceOver de chaque case (la même chose que l'appui long).
+    eraseTileAction: "Supprimer de l'historique",
+    eraseOneTitle: "Supprimer cette recherche ?",
+    eraseOneBody:
+      "Elle disparaît de votre historique avec ses propositions (et sa page look partagée, s'il y en a une) : c'est définitif. Ce que vous en avez gardé reste : vos Envies, votre Vault, vos alertes de prix, vos publications et ce que vous avez envoyé à un ami.",
+    eraseAllTitle: "Effacer tout l'historique ?",
+    eraseAllBody:
+      "Toutes vos recherches disparaissent de votre historique avec leurs propositions (et leurs pages look partagées) : c'est définitif. Ce que vous avez gardé reste : vos Envies, votre Vault, vos alertes de prix, vos publications et ce que vous avez envoyé à un ami.",
+    // Ajouté quand des mots sont tapés dans le champ de l'historique.
+    eraseAllWhileSearching: "Tout l'historique est effacé, pas seulement les recherches affichées.",
+    eraseConfirm: "Effacer",
+    eraseCancel: "Annuler",
+    eraseDoneOne: "Recherche supprimée.",
+    eraseDoneAll: "Historique effacé.",
+    eraseFailed: "L'effacement n'a pas abouti. Vérifiez votre connexion et réessayez.",
+    eraseRunning: "Cette recherche est en cours : réessayez dans un instant.",
+    eraseSettingsEntry: "Effacer l'historique des recherches",
+    // Écran du résultat (posé par l'assemblage, dans le fichier d'un autre lot).
+    eraseResultEntry: "Supprimer cette recherche",
   },
   // Lot 5 : envoyer une envie à une personne sur Spotto.
   sendPiece: {
@@ -1187,6 +1265,8 @@ export const fr = {
     // Retours du build 2 (Envies compactes) : le bouton « … » au bout des puces, pour la collection choisie.
     ownOptionsLabel: (name: string) => `Options de la collection ${name}`,
     ownOptionsPosts: "Publications rangées ici",
+    // Étagères des amis (refonte) : là où vous rangez une envie, quand « Montrer mes Envies à mes amis » est allumé.
+    privateNotOnShelf: "Une Envie rangée dans une collection « Privée » n'apparaît pas dans les Envies que voient vos amis, sauf si elle est aussi dans une collection « Mes amis ».",
   },
   // Lot 5 : pièces reçues (onglet « Reçues » des Envies).
   received: {
@@ -1264,6 +1344,8 @@ export const fr = {
     notFound: "Ce profil n'est pas disponible.",
     loadError: "Impossible de charger ce profil.",
     more: "Signaler ou bloquer",
+    // Lot « étagères des amis » : l'état vide nomme la personne (vrai aussi quand ses publications sont privées).
+    noPostsNamed: (name: string) => `${name} n'a encore rien publié.`,
   },
   wishlist: {
     title: "Envies",
@@ -1303,6 +1385,10 @@ export const fr = {
     searchClose: "Fermer la recherche",
     sortShort: { recent: "Récentes", price_asc: "Prix ↑", price_desc: "Prix ↓" },
     sortButtonLabel: (current: string) => `Trier, actuellement : ${current}`,
+    // Lot « étagères des amis » : la phrase quand « Montrer mes Envies à mes amis » est allumé.
+    privateNoteFriends: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez l'éteindre dans Réglages.",
+    // Refonte : « Montrer mes Envies à mes amis » éteint.
+    privateNoteOff: "Vous avez éteint « Montrer mes Envies à mes amis » : vos Envies sont privées, sauf celles que vous rangez dans une collection « Mes amis ».",
   },
   profile: {
     vault: "Vault",
@@ -1490,6 +1576,12 @@ export const fr = {
     deleteWordLabel: (word: string) => `Mot de confirmation : ${word}`,
     // Lot « fidélité aux maquettes » : la ligne du nom d'utilisateur, en tête de la carte « Compte ».
     usernameLabel: "Nom d'utilisateur",
+    // Lot 7B, corrections : l'accord « préciser la pièce avec l'IA », retirable ici comme les autres. TEXTES PROVISOIRES, à faire valider.
+    namedPieceTitle: "Préciser la pièce avec l'IA",
+    namedPieceSwitchLabel: "Préciser la pièce avec une IA",
+    namedPieceOn:
+      `Activée : quand vous écrivez quelle pièce vous cherchez, la zone entourée (réduite) et vos mots sont envoyés à Anthropic (États-Unis) pour isoler la pièce, sans être conservés par ${BRAND}.`,
+    namedPieceOff: "Désactivée : quand vous précisez la pièce, ni l'image ni vos mots ne sont envoyés à l'IA.",
   },
   // « Nous contacter » (Réglages, écran d'accueil) : adresse de l'éditeur,
   // lue à la construction (lib/contact.ts). Sans adresse réelle, rien ne
@@ -1884,6 +1976,11 @@ export const fr = {
       confirmBody: (email: string) =>
         `Nous avons envoyé un lien de confirmation à ${email}. Cliquez dessus pour activer votre compte, puis revenez vous connecter.`,
       backToSignIn: "Retour à la connexion",
+      // Lot « simplicité » : un seul champ de mot de passe, et un bouton pour le relire.
+      showPassword: "Afficher",
+      hidePassword: "Masquer",
+      showPasswordLabel: "Afficher le mot de passe",
+      hidePasswordLabel: "Masquer le mot de passe",
     },
   },
   // Lot « app iPhone prête » (chantier 4) : mise à jour obligatoire (point 11)
@@ -2201,5 +2298,50 @@ export const fr = {
     moderationStopped: "Page arrêtée.",
     // Site : le navigateur a refusé le partage après l'attente de la création du lien.
     tapToShare: "Le lien est créé : touchez « Partager le look » pour l'envoyer.",
+  },
+  // Lot « étagères des amis » (migration 0058) : montrer ses Envies et son
+  // Vault à ses amis, si on le décide ; onglets en lecture seule sur le profil d'un ami.
+  friendShelves: {
+    settingWishesTitle: "Montrer mes Envies à mes amis",
+    settingWishesHelp: `Allumé, vos amis (les membres que vous suivez et qui vous suivent) voient vos Envies, sauf celles rangées seulement dans des collections « Privée » : titre, image (une copie faite par ${BRAND}), prix, lien vers la boutique, votre alerte de prix et le nom de vos collections « Mes amis ». Ils ne peuvent rien modifier. Jamais les pièces reçues ni vos publications enregistrées.`,
+    settingVaultTitle: "Montrer mon Vault à mes amis",
+    settingVaultHelp: "Allumé, vos amis voient les pièces de votre Vault : nom, catégorie, photo (y compris les photos que vous avez prises vous-même), date d'ajout et mention « Achat vérifié ». Ils ne peuvent rien modifier.",
+    wishesShown: "Vos amis voient maintenant vos Envies.",
+    vaultShown: "Vos amis voient maintenant votre Vault.",
+    wishesPrivateAgain: "Vos Envies sont de nouveau privées.",
+    // Avec les collections : celles montrées aux amis le restent.
+    wishesPrivateAgainCollections: "Vos amis ne voient plus que les Envies rangées dans une collection montrée à vos amis.",
+    vaultPrivateAgain: "Votre Vault est de nouveau privé.",
+    settingError: "Le réglage n'a pas pu être enregistré. Réessayez.",
+    // Profil d'un ami : les onglets, en lecture seule.
+    tabsLabel: "Ce que vous pouvez voir",
+    shownBecauseFriends: "Visible parce que vous êtes amis.",
+    emptyWishes: "Aucune envie pour le moment.",
+    emptyVault: "Aucune pièce pour le moment.",
+    loadError: "Impossible de charger ces pièces.",
+    loadMoreError: "Impossible de charger la suite.",
+    close: "Fermer",
+    // Notes « privé » quand le réglage est allumé (fiche d'une pièce du Vault, ajout d'une pièce, fiche d'une envie).
+    vaultItemNote: "Vos amis voient votre Vault, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne le voit. Pour montrer cette pièce à d'autres, partagez-la dans votre fil.",
+    vaultFormNote: "Vos amis verront cette pièce dans votre Vault (Réglages, « Montrer mon Vault à mes amis »).",
+    wishShareHint: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez l'éteindre dans Réglages.",
+    // Refonte (réglages allumés par défaut) : l'information montrée avant que rien ne soit vu, sur votre profil et dans Réglages.
+    noticeTitle: "Ce que vos amis peuvent voir",
+    noticeIntro: "Vos amis (les membres que vous suivez et qui vous suivent) pourront voir sur votre profil, sans rien pouvoir modifier :",
+    noticeWishes: "Vos Envies, avec leur prix, votre alerte de prix et le nom de vos collections « Mes amis ». Une Envie rangée dans une collection « Privée » n'y apparaît pas, sauf si elle est aussi dans une collection « Mes amis ».",
+    noticeVault: "Les pièces de votre Vault, avec leur photo (y compris celles que vous avez prises vous-même), leur date d'ajout et la mention « Achat vérifié ».",
+    noticeOutro: "Vos Envies et votre Vault ne s'ouvrent à vos amis qu'après votre réponse (vos collections « Mes amis » restent montrées comme avant). Personne n'est prévenu quand vos amis regardent. Vous pourrez changer d'avis à tout moment dans Réglages.",
+    noticeOk: "Compris",
+    noticeOff: "Éteindre",
+    noticeOkDone: "C'est noté. Vous pouvez l'éteindre à tout moment dans Réglages.",
+    noticeOffDone: "C'est éteint. Vous pouvez le rallumer dans Réglages.",
+    // Réglage allumé avant d'avoir lu l'information : rien n'est encore montré.
+    wishesOnPending: "C'est allumé. Vos amis verront vos Envies quand vous aurez lu « Ce que vos amis peuvent voir ».",
+    vaultOnPending: "C'est allumé. Vos amis verront votre Vault quand vous aurez lu « Ce que vos amis peuvent voir ».",
+    // Profil d'un ami : ce qu'il voit en plus sur la petite feuille d'une pièce.
+    priceAlertOn: "Alerte de prix allumée",
+    priceAlertBelow: (price: string) => `Alerte de prix : sous ${price}`,
+    inCollections: (names: string) => `Dans ses collections : ${names}`,
+    addedOn: (date: string) => `Ajoutée au Vault le ${date}`,
   },
 } as const;

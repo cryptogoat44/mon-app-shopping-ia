@@ -46,7 +46,7 @@ export function settingsGroupValues(): SettingsGroupValues {
     rowTitle: { flex: 1, flexShrink: 1, fontSize: font.secondary, color: color.encre, fontWeight: "400" },
     hint: { fontSize: font.caption, lineHeight: 18, color: color.acier, paddingBottom: 12 },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
-    link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "400" },
+    link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
     linkRow: { minHeight: 44, justifyContent: "center" },
     // Pastilles (« Qui peut… », Langue, Apparence) posées dans une carte : un peu d'air autour.
     choice: { paddingVertical: 12 },
