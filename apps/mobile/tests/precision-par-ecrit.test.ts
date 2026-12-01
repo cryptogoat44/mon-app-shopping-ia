@@ -142,7 +142,10 @@ describe("le champ à l'écran (source)", () => {
 
   it("la note : celle de l'avocat, mot pour mot, tant que le serveur n'annonce pas la recherche avec les mots ; refusé : la nouvelle note sans l'annonce", () => {
     // Lot 7B : la note de l'IA s'intercale seulement quand le serveur l'annonce (aiNote) ; sinon, toujours celle de l'avocat.
-    expect(views).toContain("return ask.linkWords ? t.launch.linkWordsNote : prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;");
+    // Les deux annoncées : la note qui dit les deux (precision-par-ecrit-ia.test.ts).
+    expect(views).toContain("if (ask.linkWords) return t.launch.linkWordsNote;");
+    expect(views).toContain("if (prompt.shopsNote && prompt.aiNote) return t.launch.photoWordsAiShopNote;");
+    expect(views).toContain("return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;");
     expect(words).toContain("<Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>");
     expect(launch).toContain("shopsNote: limits.wordsShop");
     expect(code("src/lib/use-search-limits.ts")).toContain("wordsShop: status?.wordsShop === true");
