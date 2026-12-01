@@ -131,5 +131,5 @@ const styles = themedStyles(() => ({
   rowText: { flex: 1 },
   displayName: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
   username: { fontSize: font.caption, color: color.acier },
-  unblockLabel: { ...lienSouligne, fontSize: font.caption, fontWeight: "600", color: color.vert },
+  unblockLabel: { ...lienSouligne, fontSize: font.caption, fontWeight: "600", color: color.vert, alignSelf: "flex-start" },
 }));

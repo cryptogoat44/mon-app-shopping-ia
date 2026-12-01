@@ -3,7 +3,7 @@ import { Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from "re
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { SpotResult } from "@/api/types";
 import { ActionButtons, type Action } from "@/components/spot-launch-views";
@@ -76,9 +76,18 @@ export function CorrectionButtons({ list, actions, onAddVideo, importing }: { li
  * déborde vers le HAUT, sur le nom de la pièce (rien de touchable), jamais vers le bas, où sont les
  * mentions (une vraie boîte, pas une zone élargie : le site l'ignore). Correctif du lot « finitions de l'œil ». */
 export function CorrectionsLink({ onPress, style, inline = false }: { onPress: () => void; style?: StyleProp<ViewStyle>; inline?: boolean }) {
+  // Lot « soulignés » : passé sur deux lignes (colonne de 55 %, 320 points, grand texte), un trait unique sous le
+  // bloc aurait la largeur de la plus longue ligne, loin de la dernière : le trait d'iOS suit alors chaque ligne
+  // (lienDansUnePhrase, rien d'autre ne change : même hauteur de ligne). Sur une ligne : le trait continu.
+  const [twoLines, setTwoLines] = useState(false);
   return (
     <Pressable onPress={onPress} style={[styles.link, inline ? styles.linkInline : null, style]} accessibilityRole="button" testID="corrections-link">
-      <Text style={inline ? [styles.linkLabel, styles.linkLabelInline] : styles.linkLabel}>{t.result.notRight}</Text>
+      <Text
+        style={inline ? [twoLines ? styles.linkLabelWrapped : styles.linkLabel, styles.linkLabelInline] : styles.linkLabel}
+        onTextLayout={inline ? (event) => setTwoLines(event.nativeEvent.lines.length > 1) : undefined}
+      >
+        {t.result.notRight}
+      </Text>
     </Pressable>
   );
 }
@@ -136,6 +145,7 @@ const styles = themedStyles(() => ({
   // respecte la marge négative (dans une rangée qui passe à la ligne, il l'ignorait et descendait le lien de 13 points).
   linkInline: { minHeight: 44, marginTop: -CORRECTIONS_LINK_OVERFLOW_UP, paddingTop: CORRECTIONS_LINK_OVERFLOW_UP, justifyContent: "flex-start", alignItems: "flex-end", flexShrink: 1, maxWidth: "55%" },
   linkLabelInline: { lineHeight: 18, textAlign: "right" },
+  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, color: color.vert, fontWeight: "400" },
   backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingTop: 10 },
   grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.md },

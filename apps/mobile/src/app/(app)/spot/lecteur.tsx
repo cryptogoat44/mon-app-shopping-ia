@@ -73,7 +73,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { WebView } from "react-native-webview";
 import type { VideoLink, VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { EmbeddedPlayer } from "@/components/embedded-player";
@@ -1611,12 +1611,12 @@ const styles = themedStyles(() => ({
   box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: space.sm, alignSelf: "stretch", marginTop: space.md },
   boxTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
   discreet: { minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
-  discreetLabel: { fontSize: font.secondary, color: color.acier, textDecorationLine: "underline", textAlign: "center" },
+  discreetLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier, textAlign: "center" },
   // Lot 4b (maquettes du lecteur) : ligne de 36 pt ; « Ouvrir dans … » garde une cible de 52 pt (hitSlop 8).
   captionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, alignSelf: "stretch", minHeight: 36 },
   caption: { fontSize: font.caption, color: color.acier, flexShrink: 1 },
   link: { minHeight: 36, justifyContent: "center" },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
+  linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, alignSelf: "flex-start" },
   // Place gardée sans rien montrer (avis d'un moment précédent, pendant un nouveau moment).
   reserved: { opacity: 0 },
   noticeBox: { alignSelf: "stretch" },
@@ -1655,7 +1655,7 @@ const styles = themedStyles(() => ({
   },
   consentLine: { minHeight: 44, justifyContent: "center", alignSelf: "stretch" },
   consentText: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  consentLink: { ...lienSouligne, color: color.encre },
+  consentLink: { ...lienDansUnePhrase, color: color.encre },
   // Lot 4b : les vues posées sur le lecteur (voile, couche tactile, image figée, liseré) couvrent son cadre.
   overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   veilText: { fontSize: font.caption, color: color.brume, marginTop: space.sm, textAlign: "center" },

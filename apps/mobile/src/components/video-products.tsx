@@ -89,7 +89,7 @@ const styles = themedStyles(() => ({
   confirm: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   confirmDone: { opacity: 0.7 },
   confirmLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  confirmDoneLabel: { color: color.acier, textDecorationLine: "none" },
+  confirmDoneLabel: { color: color.acier, textDecorationLine: "none", borderBottomWidth: 0 },
   error: { fontSize: font.caption, lineHeight: 18 },
   empty: { fontSize: font.caption, color: color.acier, lineHeight: 18, textAlign: "center", marginTop: space.lg, alignSelf: "stretch" },
 }));

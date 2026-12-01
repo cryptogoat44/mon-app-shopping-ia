@@ -213,12 +213,12 @@ export default function SignUpScreen() {
             />
             <View style={styles.legalLinks}>
               <Link href="/conditions" asChild>
-                <Pressable accessibilityRole="link" hitSlop={12}>
+                <Pressable accessibilityRole="link" hitSlop={12} style={styles.legalLinkPress}>
                   <Text style={styles.legalLink}>{t.legal.readTerms}</Text>
                 </Pressable>
               </Link>
               <Link href="/confidentialite" asChild>
-                <Pressable accessibilityRole="link" hitSlop={12}>
+                <Pressable accessibilityRole="link" hitSlop={12} style={styles.legalLinkPress}>
                   <Text style={styles.legalLink}>{t.legal.readPrivacy}</Text>
                 </Pressable>
               </Link>
@@ -280,7 +280,9 @@ const styles = themedStyles(() => ({
   fieldHint: { fontSize: font.caption, color: color.acier, marginTop: space.xs },
   consentRow: { marginTop: space.sm },
   legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, marginTop: space.xs, gap: space.sm },
-  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", minHeight: 20 },
+  // La hauteur de 20 points est portée par la zone de toucher : le trait reste sous les mots.
+  legalLinkPress: { minHeight: 20 },
+  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
   ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
   ctaLabelDisabled: { color: color.surInactif },

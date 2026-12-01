@@ -275,5 +275,5 @@ const styles = themedStyles(() => ({
   empty: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.sm, padding: space.md, marginBottom: space.md },
   emptyText: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
   emptyButton: { minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },
-  emptyButtonLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600" },
+  emptyButtonLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
 }));

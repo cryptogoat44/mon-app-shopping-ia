@@ -83,7 +83,8 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     expect(branch).toContain('onPress={() => router.push("/settings")}');
     expect(branch).toContain('accessibilityRole="link"');
     expect(branch).toContain("<Text style={styles.consentLink}>{t.player.firstPlay.lineLink}</Text>");
-    expect(code(SCREEN)).toMatch(/consentLink: \{ \.\.\.lienSouligne,/);
+    // Lot « soulignés nets et continus » : « Réglages » est au milieu de la phrase (texte imbriqué) : trait d'iOS.
+    expect(code(SCREEN)).toMatch(/consentLink: \{ \.\.\.lienDansUnePhrase,/);
     expect(branch).toMatch(/style=\{\[styles\.primary, styles\.primaryDisabled\]\} disabled accessibilityRole="button" accessibilityState=\{\{ disabled: true \}\}/);
     expect(branch).toContain("onPress={playerToAuto}");
     // Analyse coupée : il reste un chemin sans lecteur (la capture d'écran).
