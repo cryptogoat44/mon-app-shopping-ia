@@ -366,6 +366,10 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "L'effacement de l'historique n'est pas encore disponible.": "Erasing your history isn't available yet.",
   "Cette recherche est en cours : réessayez dans un instant.": "This search is in progress: please try again in a moment.",
   "Vous avez effacé beaucoup de recherches en peu de temps. Réessayez dans une heure.": "You've erased a lot of searches in a short time. Please try again in an hour.",
+  // Étagères des amis (migration 0058).
+  "Montrer ses Envies ou son Vault à ses amis n'est pas encore disponible.": "Showing your Wishlist or your Vault to your friends isn't available yet.",
+  "Trop de pages ouvertes. Réessayez dans un moment.": "Too many pages opened. Please try again in a moment.",
+  "Vous avez changé souvent ce réglage. Réessayez dans une heure.": "You've changed this setting often. Please try again in an hour.",
 };
 
 /** Message dans la langue voulue. Un message inconnu (par exemple un texte
