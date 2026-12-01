@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { FIRST_RUN_GUIDE_STEPS, nextGuideStep, trackFirstRunGuide } from "@/lib/first-run-guide";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
@@ -160,7 +161,7 @@ const styles = themedStyles(() => ({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm },
   stepOf: { fontSize: font.caption, color: color.acier, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.6, flexShrink: 1 },
   skip: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.xs },
-  skipLabel: { fontSize: font.secondary, color: color.acier, textDecorationLine: "underline" },
+  skipLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
   stepBody: { alignItems: "center", gap: space.md, marginTop: space.md },
   art: { width: ART.width, height: ART.height, alignItems: "center", justifyContent: "center" },

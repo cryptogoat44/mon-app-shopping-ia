@@ -49,7 +49,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { WebView } from "react-native-webview";
 import type { VideoLink, VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { EmbeddedPlayer } from "@/components/embedded-player";
@@ -999,7 +999,7 @@ const styles = themedStyles(() => ({
   box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: space.sm, alignSelf: "stretch", marginTop: space.md },
   boxTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
   discreet: { minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
-  discreetLabel: { fontSize: font.secondary, color: color.acier, textDecorationLine: "underline", textAlign: "center" },
+  discreetLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier, textAlign: "center" },
   captionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, alignSelf: "stretch", minHeight: 44 },
   caption: { fontSize: font.caption, color: color.acier, flexShrink: 1 },
   link: { minHeight: 44, justifyContent: "center" },
@@ -1039,5 +1039,5 @@ const styles = themedStyles(() => ({
   },
   consentLine: { minHeight: 44, justifyContent: "center", alignSelf: "stretch" },
   consentText: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  consentLink: { ...lienSouligne, color: color.encre },
+  consentLink: { ...lienDansUnePhrase, color: color.encre },
 }));
