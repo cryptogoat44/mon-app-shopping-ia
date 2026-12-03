@@ -98,6 +98,22 @@ describe("« Page boutique lue » : le journal dit enfin pourquoi", () => {
     expect(lines[1]!.fields).toMatchObject({ outcome: "not_html", status: null });
   });
 
+  it("retours du build 5 : redirectedAway dit qu'une page redirigée vers une autre page du même site a été écartée ; jamais l'adresse", async () => {
+    const { log, lines } = logger();
+    await readShopPage(PAGE, "hero", log);
+    expect(lines[0]!.fields).toMatchObject({ outcome: "ok", redirectedAway: false, price: "ok" });
+    // Permis : la boutique renvoie vers un autre produit → page écartée, compté.
+    answer = (url) =>
+      url.endsWith("/veste-retiree") ? { status: 301, headers: { location: "https://www.boutique.example/produits/autre-veste" } } : { status: 200, headers: HTML, body: productPage };
+    await readShopPage("https://www.boutique.example/produits/veste-retiree", "card", log);
+    expect(lines[1]!.fields).toMatchObject({ outcome: "ok", redirectedAway: true, price: "none", photos: 0 });
+    expect(JSON.stringify(lines[1]!.fields)).not.toMatch(/boutique|veste|https/);
+    // Refusé : une page qui n'a pas été lue ne dit rien (null).
+    answer = () => ({ status: 403 });
+    await expect(readShopPage("https://autre.example/p", "card", log)).rejects.toThrow();
+    expect(lines[2]!.fields).toMatchObject({ outcome: "refused", redirectedAway: null });
+  });
+
   it("deux demandes pour la même page en même temps : une seule lecture, une seule ligne", async () => {
     const { log, lines } = logger();
     await Promise.all([readShopPage(PAGE, "hero", log), readShopPage(PAGE, "pool", log)]);

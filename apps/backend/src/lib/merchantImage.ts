@@ -457,7 +457,7 @@ export function failureMemoryMs(outcome: PageReadOutcome): number {
 export function logPageRead(
   log: Pick<FastifyBaseLogger, "info">,
   need: PageNeed,
-  read: { outcome: PageReadOutcome; status: number | null; ms: number; page?: MerchantPage; shop?: ShopPage }
+  read: { outcome: PageReadOutcome; status: number | null; ms: number; page?: MerchantPage; shop?: ShopPage; redirectedAway?: boolean }
 ): void {
   const { shop, page } = read;
   log.info(
@@ -474,6 +474,9 @@ export function logPageRead(
       photos: shop?.photos.length ?? null,
       price: shop?.price ?? null,
       stock: shop?.stock ?? null,
+      // Retours du build 5 (lot « résultats-données ») : page lue mais écartée parce qu'elle redirigeait vers une autre
+      // page du même site (redirectedToOtherPage) — un oui ou non, jamais l'adresse ; null quand la page n'a pas été lue.
+      redirectedAway: read.redirectedAway ?? null,
     },
     "Page boutique lue"
   );
@@ -538,10 +541,11 @@ export async function readShopPage(
   // Redirigée vers une autre page du même site (produit retiré renvoyé vers
   // un autre) : ni prix, ni stock, ni photos, ni image — jamais ceux d'un
   // autre produit.
-  const shop: ShopPage = redirectedToOtherPage(pageUrl, page.url)
+  const redirectedAway = redirectedToOtherPage(pageUrl, page.url);
+  const shop: ShopPage = redirectedAway
     ? { ...read, chosen: false, photos: [], mainCandidates: [], offer: null, price: "none", stock: "unknown", shopifyHandle: null }
     : read;
-  if (log && !shared) logPageRead(log, need, { outcome: "ok", status: null, ms: Date.now() - started, page, shop });
+  if (log && !shared) logPageRead(log, need, { outcome: "ok", status: null, ms: Date.now() - started, page, shop, redirectedAway });
   return { page, shop };
 }
 
