@@ -18,7 +18,8 @@ import { env } from "../src/env.js";
 import { brandShopFirstEnabled } from "../src/lib/aiSwitches.js";
 import { brandHasOfficialShop, isBrandPiece, isBrandShop } from "../src/lib/shopTrust.js";
 import { brandShopOf, toProductSearch, type MatchRow, type SearchRow } from "../src/lib/searchRows.js";
-import { complementLogLine, type ComplementMeasure } from "../src/lib/searchMeasure.js";
+import { COMPLEMENT_LOG_MESSAGE, complementLogLine, type ComplementMeasure } from "../src/lib/searchMeasure.js";
+import { decrireComplement, extraireComplement, resumerComplements } from "../scripts/lib/render-logs.js";
 
 const KELLY = { brand: "Hermès", model: "Kelly 18" };
 
@@ -151,6 +152,19 @@ describe("ligne « Mesure complément » : la boutique de la marque manquait-ell
     expect(complementLogLine({ ...base, brandShopListed: true, brandPieces: 0 }, { lensFromCache: false, totalMs: 1 })).toMatchObject({ brandShopListed: true, brandPieces: 0 });
     const without = complementLogLine(base, { lensFromCache: false, totalMs: 1 });
     expect("brandShopListed" in without || "brandPieces" in without).toBe(false);
+  });
+
+  it("le lecteur des journaux du fondateur fait le bilan : présente / absente, seulement sur les lignes qui ont le compteur", () => {
+    const message = (measure: ComplementMeasure) => JSON.stringify({ level: 30, ...complementLogLine(measure, { lensFromCache: false, totalMs: 2_000, deferred: true }), msg: COMPLEMENT_LOG_MESSAGE, brand: "Hermès" });
+    const lines = [
+      { ...base, brandShopListed: true, brandPieces: 0 },
+      { ...base, brandShopListed: true, brandPieces: 2 },
+      { ...base, brandShopListed: false },
+      base,
+    ].map((measure) => extraireComplement(message(measure))!);
+    expect(resumerComplements(lines)).toContain("boutique de la marque (marque de la liste, modèle connu) : présente 1, absente 1");
+    expect(resumerComplements([extraireComplement(message(base))!])).not.toContain("boutique de la marque");
+    expect(JSON.stringify(lines) + lines.map(decrireComplement).join("")).not.toMatch(/herm/i);
   });
 });
 

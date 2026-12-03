@@ -463,6 +463,10 @@ const COMPLEMENT = z.object({
   aiErrorKind: z.enum(["unavailable", "refused", "invalid_output"]).nullable(),
   noQueryReason: z.enum(["empty", "invented", "brand_not_shared", "too_long", "operators"]).nullable(),
   shoppingFailureKind: z.enum(["refused", "timeout", "error", "unreadable"]).nullable(),
+  // La boutique de la marque devant (retours du build 5, lot 7) : seulement
+  // quand la marque de la pièce est connue ; absents des lignes d'avant.
+  brandShopListed: z.boolean().optional(),
+  brandPieces: z.number().optional(),
 });
 export type LigneComplement = z.infer<typeof COMPLEMENT>;
 
@@ -495,6 +499,8 @@ export function extraireComplement(message: string): LigneComplement | null {
     aiErrorKind: d.aiErrorKind,
     noQueryReason: d.noQueryReason,
     shoppingFailureKind: d.shoppingFailureKind,
+    ...(d.brandShopListed !== undefined ? { brandShopListed: d.brandShopListed } : {}),
+    ...(d.brandPieces !== undefined ? { brandPieces: d.brandPieces } : {}),
   };
 }
 
@@ -551,7 +557,11 @@ export function resumerComplements(lignes: readonly LigneComplement[]): string {
   };
   const appels = lignes.reduce((total, ligne) => total + ligne.calls, 0);
   const longs = lignes.filter((ligne) => ligne.overBudget).length;
-  return `${bilan("ai", "boutiques")} ; ${bilan("words", "vos mots")} ; ${appels} recherche(s) dans les boutiques ; ${longs} de 15 s ou plus`;
+  // Lot 7 (build 5) : sur les recherches dont la marque a une boutique officielle dans la liste et dont le modèle est connu, la boutique de la marque était-elle dans les réponses ?
+  const marque = lignes.filter((ligne) => ligne.brandPieces !== undefined);
+  const absente = marque.filter((ligne) => ligne.brandPieces === 0).length;
+  const boutiqueMarque = marque.length > 0 ? ` ; boutique de la marque (marque de la liste, modèle connu) : présente ${marque.length - absente}, absente ${absente}` : "";
+  return `${bilan("ai", "boutiques")} ; ${bilan("words", "vos mots")} ; ${appels} recherche(s) dans les boutiques ; ${longs} de 15 s ou plus${boutiqueMarque}`;
 }
 
 export function decrireCodes(codes: Record<string, number>): string {
