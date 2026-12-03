@@ -14,6 +14,7 @@ import {
   parseShopPrice,
   photoKey,
   readShopifyProductJson,
+  redirectedToOtherPage,
   samePage,
   shopifyProductJsonUrl,
   shopifySized,
@@ -256,6 +257,15 @@ describe("adresses", () => {
     expect(samePage("https://autre.example/products/x", "https://shop.example/products/x")).toBe(false);
     expect(samePage("https://shop.example/", "https://shop.example/")).toBe(false);
     expect(samePage("https://shop.example/x", "https://shop.example/a/x")).toBe(false);
+  });
+
+  it("redirection : vers un autre produit, une catégorie ou l'accueil du même site → refusée ; même page, même fin de chemin ou autre site → permise", () => {
+    expect(redirectedToOtherPage("https://shop.example/products/veste-a", "https://shop.example/products/veste-b")).toBe(true);
+    expect(redirectedToOtherPage("https://shop.example/products/veste-a", "https://www.shop.example/collections/vestes")).toBe(true);
+    expect(redirectedToOtherPage("https://shop.example/products/veste-a", "https://shop.example/")).toBe(true);
+    expect(redirectedToOtherPage("https://shop.example/products/veste-a", "https://www.shop.example/fr/products/veste-a/?v=1")).toBe(false);
+    expect(redirectedToOtherPage("https://shop.example/veste-a.html", "https://shop.example/fr-fr/veste-a.html")).toBe(false);
+    expect(redirectedToOtherPage("https://go.redirect.example/r?u=1", "https://shop.example/products/veste-b")).toBe(false);
   });
 
   it("même photo en une autre taille : même clé ; autre photo : autre clé", () => {

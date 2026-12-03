@@ -63,7 +63,7 @@ import { env } from "../env.js";
 import { isGoogleLink } from "../services/matchFilters.js";
 import { IMAGE_REQUEST_HEADERS, MAX_PUBLIC_IMAGE_BYTES, PublicImageError, checkImageUrl, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
 import { MAX_INPUT_PIXELS, imageFormatOf } from "./imageSafety.js";
-import { extractShopPage, shopifyProductJsonUrl, type ShopPage, type ShopPageOffer } from "./shopPage.js";
+import { extractShopPage, redirectedToOtherPage, shopifyProductJsonUrl, type ShopPage, type ShopPageOffer } from "./shopPage.js";
 
 export const MERCHANT_PAGE_MAX_BYTES = 512 * 1024;
 export const MERCHANT_PAGE_TIMEOUT_MS = 6_000;
@@ -534,7 +534,13 @@ export async function readShopPage(
     if (log && !shared) logPageRead(log, need, { ...pageReadFailure(error, Date.now() - started), ms: Date.now() - started });
     throw error;
   }
-  const shop = extractShopPage(page.html, page.url);
+  const read = extractShopPage(page.html, page.url);
+  // Redirigée vers une autre page du même site (produit retiré renvoyé vers
+  // un autre) : ni prix, ni stock, ni photos, ni image — jamais ceux d'un
+  // autre produit.
+  const shop: ShopPage = redirectedToOtherPage(pageUrl, page.url)
+    ? { ...read, chosen: false, photos: [], mainCandidates: [], offer: null, price: "none", stock: "unknown", shopifyHandle: null }
+    : read;
   if (log && !shared) logPageRead(log, need, { outcome: "ok", status: null, ms: Date.now() - started, page, shop });
   return { page, shop };
 }

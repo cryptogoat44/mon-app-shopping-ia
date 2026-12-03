@@ -331,6 +331,42 @@ describe("GET /api/product-matches/:id/photos avec les faits", () => {
     await redirected.close();
   });
 
+  it("refusé : page redirigée vers un AUTRE produit du même site → ni prix, ni photos, ni image gardée ; permis : redirection vers la même page (préfixe de langue)", async () => {
+    switches.facts = true;
+    const other = "https://www.maison-exemple.fr/femme/vestes/autre-veste";
+    answer = (url) => (url === PAGE ? { status: 301, headers: { location: other } } : url === other ? shopAnswers(PAGE) : shopAnswers(url));
+    const db = seeded();
+    const server = await app(db);
+    const body = (await ask(server, "photos")).json();
+    expect(requested()).toContain(other);
+    expect(body).toEqual({ photos: [] });
+    expect(db.table("product_matches")[0]!.image_hd_url).toBeNull();
+    await server.close();
+    resetMerchantImageMemory();
+    const same = "https://www.maison-exemple.fr/fr/femme/vestes/margaux/";
+    answer = (url) => (url === PAGE ? { status: 301, headers: { location: same } } : url === same ? shopAnswers(PAGE) : shopAnswers(url));
+    const allowed = await app(seeded());
+    const kept = (await ask(allowed, "photos")).json();
+    expect(kept.photos.length).toBe(3);
+    expect(kept.offer).toMatchObject({ price: 289, currency: "EUR" });
+    await allowed.close();
+  });
+
+  it("demandes simultanées pour la même page : un seul fichier Shopify lu et une seule vérification d'image ; les suivantes ne relisent rien", async () => {
+    switches.facts = true;
+    const server = await app(seeded({ merchant_url: SHOP }));
+    const bodies = await Promise.all(Array.from({ length: 5 }, () => ask(server, "photos").then((reply) => reply.json())));
+    expect(requested().filter((url) => url.endsWith(".js"))).toHaveLength(1);
+    expect(requested().filter((url) => url.startsWith(SHOP) && !url.endsWith(".js"))).toHaveLength(1);
+    const images = requested().filter((url) => url.includes("/cdn/shop/")).length;
+    expect(images).toBeLessThanOrEqual(3);
+    for (const body of bodies) expect(body.photos).toEqual(bodies[0].photos);
+    const calls = httpsRequest.mock.calls.length;
+    await ask(server, "photos");
+    expect(httpsRequest.mock.calls.length).toBe(calls);
+    await server.close();
+  });
+
   it("le prix n'est rendu que pour un résultat SANS prix", async () => {
     switches.facts = true;
     const server = await app(seeded({ price_min: 280, currency: "EUR" }));

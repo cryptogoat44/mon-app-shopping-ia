@@ -162,6 +162,26 @@ export function samePage(candidate: string, pageUrl: string): boolean {
   return shorter.split("/").filter(Boolean).length >= 2 && longer.endsWith(shorter);
 }
 
+/** Vrai si la page demandée a été redirigée vers une AUTRE page du même site
+ * (produit retiré renvoyé vers un autre produit, une catégorie, l'accueil).
+ * Faux pour la même page (samePage : www, « / » final, préfixe de langue,
+ * requête), pour un même dernier élément de chemin (« /veste-a.html » →
+ * « /fr/veste-a.html ») et pour un autre site (service de redirection). */
+export function redirectedToOtherPage(requested: string, final: string): boolean {
+  let a: URL;
+  let b: URL;
+  try {
+    a = new URL(requested);
+    b = new URL(final);
+  } catch {
+    return false;
+  }
+  if (siteOf(a.hostname) !== siteOf(b.hostname)) return false;
+  if (samePage(final, requested)) return false;
+  const last = (url: URL) => trimmedPath(url.pathname).split("/").pop() ?? "";
+  return !(last(a).length >= 6 && last(a) === last(b));
+}
+
 /** La variante désignée par la page : même page ET même paramètre `variant`. */
 function designatesVariant(candidate: string, pageUrl: string): boolean {
   try {
