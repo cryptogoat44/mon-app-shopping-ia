@@ -124,13 +124,50 @@ constantes dans `src/contract.js`.
   - Les seuils (20 bits, 40, 60 %) ne sont calibrés que sur une vidéo de
     synthèse : **à vérifier sur une dizaine de vraies vidéos avant
     d'allumer le réglage**, avec l'outil ci-dessous.
+- **Image du moment, règle « v3 »** (lot « netteté » des retours du build
+  5) : avec `MOMENT_SHARP_SELECTION=true`, la règle est la **v3**, sauf si
+  `MOMENT_CALM_SELECTION` vaut exactement `false` (retour à la v2 sans
+  redéployer de code) :
+  - on part du choix v2 ; s'il est `best_available`, rien ne change ;
+  - sinon, dans le même plan, palier par palier (±0,25 s, ±0,5 s, ±1,0 s),
+    on prend parmi les images nettes celle **où ça bouge le moins** (écart
+    moyen de gris avec ses voisines du même plan, sur les petites images de
+    96 px, ramené à 1/30 s ; une image doublée n'est jamais prise pour une
+    image calme) ; elle remplace le choix v2 au premier palier où elle bouge
+    au plus **60 %** autant que lui (`MOMENT_CALM_RATIO` dans
+    `src/selection.js`, le chiffre à régler sur de vraies vidéos) et
+    garde au moins **95 %** de sa netteté (`MOMENT_CALM_MAX_SHARPNESS_LOSS` :
+    une image où la personne est sortie du cadre bouge peu mais perd du
+    détail, elle n'est jamais prise) ; un
+    choix v2 qui bouge moins que 1 (sur 255) est toujours gardé (vidéo
+    immobile : exactement l'image vue) ;
+  - toujours UNE image, du même plan, à 1,0 s au plus, aucune IA, aucune
+    passe ffmpeg de plus ;
+  - journal : `selection: "v3"`, `calm` (`true` : image remplacée par une
+    plus calme), `frameWidth`, `frameHeight` (image rendue) et
+    `srcShortSide` (petit côté du fichier choisi) ; démarrage :
+    `momentSelection: "v3"`.
+- **Image du moment en haute résolution** (même lot, réglage
+  `MOMENT_HIGH_RES`, **éteint par défaut** : seule la valeur exacte `true`
+  l'allume ; avec la v2 ou la v3 seulement) : quand le serveur envoie le
+  champ facultatif `"maxEdge"` (entier de 1 281 à 1 920), le service choisit
+  le fichier de plus grand petit côté jusqu'à 1 080 px (H.264 préféré à
+  taille égale, H.265 s'il est seul à donner plus de pixels, fichier annoncé
+  au-delà de 40 Mo écarté), relance une fois sur un autre fichier H.264 si
+  celui-ci est refusé (403) ou introuvable (404), et rend une image de
+  `maxEdge` px au plus (2,5 Mo au plus). Sans le champ (ancien serveur), ou
+  réglage éteint : exactement l'image d'aujourd'hui (1 280 px). Un ancien
+  service ignore le champ : les deux se déploient dans n'importe quel ordre.
+  Le journal (`srcShortSide`, `frameWidth`, `ffmpegMs`) dit ce que cela
+  coûte sur Render.
 - **Outil de calibration** (`scripts/comparer-moments.js`, sur une machine
   de travail seulement ; il n'est pas dans l'image déployée, le `Dockerfile`
   ne copie que `package.json` et `src`) :
   - `node scripts/comparer-moments.js <video.mp4> <instant> [<instant>…] <dossier-de-sortie>`
     (instants en secondes, par exemple `6 11.99`) ;
-  - pour chaque instant, il écrit `<instant>-v1.jpg` (règle d'aujourd'hui)
-    et `<instant>-v2.jpg` (règle v2) dans le dossier de sortie, et affiche
+  - pour chaque instant, il écrit `<instant>-v1.jpg` (règle d'aujourd'hui),
+    `<instant>-v2.jpg` (règle v2) et `<instant>-v3.jpg` (règle v3, « plus
+    calme » ou « comme v2 ») dans le dossier de sortie, et affiche
     une ligne : instant rendu, netteté, qualité et temps de chacune ;
   - aucun réseau (ni yt-dlp, ni Internet) : il lit un fichier déjà sur le
     disque ; il n'écrit que dans le dossier de sortie et n'efface jamais la

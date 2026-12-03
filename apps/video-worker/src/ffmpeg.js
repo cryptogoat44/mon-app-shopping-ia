@@ -16,7 +16,7 @@
 import { LIMITS, WorkerError } from "./contract.js";
 import { splitJpegStream } from "./jpeg.js";
 import { runProgram } from "./run.js";
-import { SCORING_BYTES, SCORING_EDGE, scoreFrame } from "./selection.js";
+import { grayDifference, motionPerFrame, SCORING_BYTES, SCORING_EDGE, scoreFrame } from "./selection.js";
 
 /**
  * @typedef {"full" | "keyframes"} DecodeMode
@@ -182,11 +182,13 @@ export function momentScanArgs({ input, atSeconds }) {
  * Passe 2 de la règle v2 : UNE image exacte (-ss avant -i, 5 ms avant
  * l'image choisie, jamais sous 0 ; -frames:v 1), 1 280 px au plus, même
  * qualité JPEG et mêmes protections que l'extraction de toujours.
- * @param {{ input: FfmpegInput, atSeconds: number }} plan `atSeconds` : horodatage de l'image choisie en passe 1.
+ * `maxEdge` (lot « netteté », réglage MOMENT_HIGH_RES) : grand côté maximal,
+ * 1 920 px au plus ; absent : 1 280, comme toujours.
+ * @param {{ input: FfmpegInput, atSeconds: number, maxEdge?: number }} plan `atSeconds` : horodatage de l'image choisie en passe 1.
  * @returns {string[]}
  */
-export function exactFrameArgs({ input, atSeconds }) {
-  const edge = LIMITS.maxFrameEdge;
+export function exactFrameArgs({ input, atSeconds, maxEdge }) {
+  const edge = momentEdge(maxEdge);
   const args = ["-hide_banner", "-nostdin", "-nostats", "-loglevel", "info", "-filter_complex_threads", "1"];
   args.push("-protocol_whitelist", input.protocolWhitelist);
   if (input.url.startsWith("http://")) args.push("-rw_timeout", String(LIMITS.networkTimeoutSeconds * 1_000_000));
@@ -202,7 +204,7 @@ export function exactFrameArgs({ input, atSeconds }) {
  * gardée : les octets lus sont effacés avant de rendre.
  * @param {{ input: FfmpegInput, atSeconds: number }} plan
  * @param {{ env: Record<string, string>, signal: AbortSignal, timeoutMs: number, command?: string }} options
- * @returns {Promise<{ candidates: (import("./selection.js").FrameScore & { timeSeconds: number })[], durationSeconds: number | null }>}
+ * @returns {Promise<{ candidates: (import("./selection.js").FrameScore & { timeSeconds: number, motionBefore?: number })[], durationSeconds: number | null }>}
  */
 export async function scanMoment(plan, { env, signal, timeoutMs, command = "ffmpeg" }) {
   const watch = stderrWatcher();
@@ -223,7 +225,15 @@ export async function scanMoment(plan, { env, signal, timeoutMs, command = "ffmp
     for (let index = 0; index < count; index += 1) {
       const small = result.stdout.subarray(index * SCORING_BYTES, (index + 1) * SCORING_BYTES);
       // Instant lu par showinfo (à défaut : une image tous les 1/30 s), point de départ ajouté.
-      candidates.push({ timeSeconds: start + (watch.times[index] ?? index / 30), ...scoreFrame(small) });
+      const timeSeconds = start + (watch.times[index] ?? index / 30);
+      /** @type {import("./selection.js").FrameScore & { timeSeconds: number, motionBefore?: number }} */
+      const candidate = { timeSeconds, ...scoreFrame(small) };
+      // Règle v3 : mouvement depuis l'image précédente (mêmes petites images, aucune passe de plus).
+      if (index > 0) {
+        const previous = result.stdout.subarray((index - 1) * SCORING_BYTES, index * SCORING_BYTES);
+        candidate.motionBefore = motionPerFrame(grayDifference(previous, small), timeSeconds - candidates[index - 1].timeSeconds);
+      }
+      candidates.push(candidate);
     }
     return { candidates, durationSeconds: watch.durationSeconds() };
   } finally {
@@ -231,11 +241,17 @@ export async function scanMoment(plan, { env, signal, timeoutMs, command = "ffmp
   }
 }
 
+/** Grand côté de l'image exacte : `maxEdge` s'il est un entier de 1 280 à
+ * 1 920 (LIMITS.maxMomentHighResEdge), sinon 1 280. */
+export function momentEdge(/** @type {number | undefined} */ maxEdge) {
+  return Number.isInteger(maxEdge) && /** @type {number} */ (maxEdge) > LIMITS.maxFrameEdge && /** @type {number} */ (maxEdge) <= LIMITS.maxMomentHighResEdge ? /** @type {number} */ (maxEdge) : LIMITS.maxFrameEdge;
+}
+
 /**
  * Passe 2 : l'image exacte. `release()` l'efface (à appeler dès qu'elle ne
  * sert plus). Aucune image lisible : « no_frames », comme l'extraction de
  * toujours quand elle ne rend rien.
- * @param {{ input: FfmpegInput, atSeconds: number }} plan
+ * @param {{ input: FfmpegInput, atSeconds: number, maxEdge?: number }} plan
  * @param {{ env: Record<string, string>, signal: AbortSignal, timeoutMs: number, command?: string }} options
  * @returns {Promise<{ jpeg: Buffer, width: number, height: number, durationSeconds: number | null, release: () => void }>}
  */
@@ -245,7 +261,7 @@ export async function extractExactFrame(plan, { env, signal, timeoutMs, command 
     env,
     signal,
     timeoutMs,
-    maxStdoutBytes: 2 * LIMITS.maxFrameBytes,
+    maxStdoutBytes: 2 * (momentEdge(plan.maxEdge) > LIMITS.maxFrameEdge ? LIMITS.maxMomentHighResBytes : LIMITS.maxFrameBytes),
     maxStderrBytes: 32 * 1024,
     stdin: plan.input.stdin,
     onStderrLine: watch.onLine,

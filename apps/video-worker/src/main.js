@@ -3,7 +3,7 @@
 // écoute sur PORT (10000 par défaut), arrêt propre sur SIGTERM (Render) ou
 // SIGINT.
 import { createWorker } from "./app.js";
-import { readConfig } from "./config.js";
+import { momentSelectionName, readConfig } from "./config.js";
 import { LIMITS } from "./contract.js";
 import { createLogger } from "./log.js";
 import { childEnvironment } from "./run.js";
@@ -18,7 +18,7 @@ async function main() {
   if (!versions.ytDlp) logger.error("tool_missing", { tool: "yt-dlp" });
   if (!versions.ffmpeg) logger.error("tool_missing", { tool: "ffmpeg" });
 
-  const worker = createWorker({ secret: config.secret, versions, logger, childEnv, momentSharpSelection: config.momentSharpSelection });
+  const worker = createWorker({ secret: config.secret, versions, logger, childEnv, momentSharpSelection: config.momentSharpSelection, momentCalmSelection: config.momentCalmSelection, momentHighRes: config.momentHighRes });
   const port = await worker.listen(config.port);
   logger.info("listening", {
     port,
@@ -27,8 +27,11 @@ async function main() {
     secretConfigured: config.secret !== null,
     maxConcurrentJobs: LIMITS.maxConcurrentJobs,
     maxVideoSeconds: LIMITS.maxVideoSeconds,
-    // Règle de l'image du moment : « v2 » seulement si MOMENT_SHARP_SELECTION vaut exactement « true ».
-    momentSelection: config.momentSharpSelection ? "v2" : "v1",
+    // Règle de l'image du moment : « v1 » sauf si MOMENT_SHARP_SELECTION vaut exactement « true » ;
+    // alors « v3 », ou « v2 » si MOMENT_CALM_SELECTION vaut exactement « false ».
+    momentSelection: momentSelectionName(config),
+    // Haute résolution : seulement si MOMENT_HIGH_RES vaut exactement « true » (et avec la v2 ou la v3).
+    momentHighRes: config.momentHighRes && config.momentSharpSelection,
   });
 
   let stopping = false;

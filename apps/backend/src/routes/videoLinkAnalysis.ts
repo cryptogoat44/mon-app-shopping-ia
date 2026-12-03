@@ -84,6 +84,7 @@ import {
   fetchVideoFrames,
   logVideoWorkerConfigState,
   readVideoWorkerConfig,
+  VIDEO_WORKER_MOMENT_MAX_EDGE,
   VideoWorkerError,
   wipeFrames,
   workerVideoUrl,
@@ -104,6 +105,19 @@ export const VIDEO_LINK_MOMENT_EDGE = 1280;
  * recherche par image. Retours du build 2 : 92 (85 avant), comme le service
  * vidéo, moins compressé lui aussi. Les images pour l'IA ne changent pas. */
 export const MOMENT_QUALITY = 92;
+/** Route POST /api/video-links/frame seulement (lot « netteté » des retours
+ * du build 5) : grand côté de l'image renvoyée (jamais agrandie : une image
+ * de 1 280 px reste de 1 280 px ; 1 920 px quand le service vidéo rend la
+ * haute résolution), qualité 95 et couleur à pleine résolution (4:4:4), pour
+ * perdre le moins possible avant la recherche. L'analyse ne change pas. */
+export const FRAME_ROUTE_EDGE = VIDEO_WORKER_MOMENT_MAX_EDGE;
+export const FRAME_ROUTE_QUALITY = 95;
+/** Octets au plus de l'image de la route /frame : les apps installées
+ * refusent une « data URI » de plus de 4 000 000 caractères
+ * (apps/mobile/src/lib/data-uri.ts), soit environ 3 000 000 octets de JPEG.
+ * Au-delà (image très détaillée en haute résolution), l'image est réencodée
+ * comme avant ce lot : 1 280 px, qualité 92, couleur ordinaire. */
+export const FRAME_ROUTE_MAX_BYTES = 2_900_000;
 /** Images pour l'IA : mêmes réglages que POST /api/video-moments. */
 const AI_FRAME_QUALITY = 80;
 const MIN_FRAME_EDGE = 64;
@@ -282,15 +296,21 @@ async function frameForAi(frame: WorkerFrame): Promise<FrameForAi> {
   return prepared;
 }
 
-/** Image du moment : comme momentImage (1 280 px au plus, qualité 92, sans
- * métadonnées), avec sa largeur et sa hauteur. Les octets réencodés sont
- * effacés aussitôt. */
+/** Image du moment de la route /frame : 1 920 px au plus (jamais agrandie),
+ * qualité 95, couleur 4:4:4, sans métadonnées, avec sa largeur et sa
+ * hauteur ; au-delà de FRAME_ROUTE_MAX_BYTES, réencodée comme avant ce lot
+ * (1 280 px, qualité 92), pour rester lisible par l'app. Les octets
+ * réencodés sont effacés aussitôt. */
 async function momentImageWithSize(frame: WorkerFrame): Promise<{ image: string; width: number; height: number }> {
   let encoded: Buffer;
   let width: number;
   let height: number;
   try {
-    ({ data: encoded, width, height } = await optimizePhotoWithSize(frame.data, VIDEO_LINK_MOMENT_EDGE, MOMENT_QUALITY));
+    ({ data: encoded, width, height } = await optimizePhotoWithSize(frame.data, FRAME_ROUTE_EDGE, FRAME_ROUTE_QUALITY, { fullColor: true }));
+    if (encoded.length > FRAME_ROUTE_MAX_BYTES) {
+      encoded.fill(0);
+      ({ data: encoded, width, height } = await optimizePhotoWithSize(frame.data, VIDEO_LINK_MOMENT_EDGE, MOMENT_QUALITY));
+    }
   } catch (error) {
     if (error instanceof ImageQueueFullError) throw new AnalysisStop(503, BUSY);
     throw new VideoWorkerError("invalid_response");
@@ -622,7 +642,9 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
       let workerFrames: WorkerFrame[] = [];
       const startedAt = Date.now();
       try {
-        const fetched = await fetchVideoFrames(config, { url: workerUrl, platform, atSeconds }, { fetcher: options.workerFetch, timeoutMs: options.workerTimeoutMs });
+        // maxEdge : le service vidéo rend une image plus grande seulement si son
+        // réglage MOMENT_HIGH_RES est allumé ; un ancien service l'ignore.
+        const fetched = await fetchVideoFrames(config, { url: workerUrl, platform, atSeconds, maxEdge: VIDEO_WORKER_MOMENT_MAX_EDGE }, { fetcher: options.workerFetch, timeoutMs: options.workerTimeoutMs });
         workerFrames = fetched.frames;
         const workerMs = Date.now() - startedAt;
         const frame = workerFrames[0];
@@ -630,7 +652,7 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
         if (Math.abs(frame.timeSeconds - Math.min(atSeconds, fetched.durationSeconds)) > MOMENT_TIME_TOLERANCE_SECONDS) throw new VideoWorkerError("invalid_response");
         const { image, width, height } = await momentImageWithSize(frame);
         // Des durées seulement : jamais l'adresse, l'instant ni l'image.
-        log.info({ platform, workerMs, totalMs: Date.now() - startedAt }, "Image du moment d'une vidéo");
+        log.info({ platform, workerMs, totalMs: Date.now() - startedAt, width, height }, "Image du moment d'une vidéo");
         const response: VideoLinkFrameResponse = { image, width, height, timeSeconds: frame.timeSeconds };
         return reply.send(response);
       } catch (error) {

@@ -66,8 +66,11 @@ export function cropToBox(crop: CropRect, imageBox: Box): Box {
 
 /** Pour afficher SEULEMENT la zone choisie dans un cadre de largeur donnée
  * (écran d'attente, écran d'échec) : taille du cadre, et taille/position de
- * l'image entière à placer dedans (le cadre masque le reste). */
-export function croppedView(image: Size, crop: CropRect, frameWidth: number, maxHeight: number) {
+ * l'image entière à placer dedans (le cadre masque le reste).
+ * `maxScale` (facultatif ; lot « netteté » des retours du build 5) : jamais
+ * plus de `maxScale` points d'écran par pixel d'image — une petite zone
+ * s'affiche alors plus petite, mais sans être étirée en bouillie. */
+export function croppedView(image: Size, crop: CropRect, frameWidth: number, maxHeight: number, maxScale = Number.POSITIVE_INFINITY) {
   const cropAspect = (crop.width * image.width) / (crop.height * image.height);
   let width = frameWidth;
   let height = width / cropAspect;
@@ -75,7 +78,12 @@ export function croppedView(image: Size, crop: CropRect, frameWidth: number, max
     height = maxHeight;
     width = height * cropAspect;
   }
-  const scale = width / (crop.width * image.width);
+  let scale = width / (crop.width * image.width);
+  if (scale > maxScale) {
+    width *= maxScale / scale;
+    height *= maxScale / scale;
+    scale = maxScale;
+  }
   return {
     frame: { width, height },
     image: {

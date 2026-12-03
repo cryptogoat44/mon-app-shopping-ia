@@ -27,6 +27,17 @@ describe("préparation de l'image analysée (recadrage côté serveur)", () => {
     expect([small.width, small.height]).toEqual([300, 200]);
   });
 
+  it("netteté (lot des retours du build 5) : petite zone (< 800 px) → mêmes dimensions qu'avant, jamais agrandie, couleur 4:4:4 ; grande zone → réglage d'avant (4:2:0)", async () => {
+    const source = await image(1000, 800);
+    const small = await sharp(await prepareImageForAnalysis(source, { x: 0.1, y: 0.25, width: 0.3, height: 0.15 })).metadata();
+    expect(small).toMatchObject({ width: 300, height: 120, chromaSubsampling: "4:4:4" });
+    const large = await sharp(await prepareImageForAnalysis(source, { x: 0, y: 0, width: 0.9, height: 0.5 })).metadata();
+    expect(large).toMatchObject({ width: 900, height: 400, chromaSubsampling: "4:2:0" });
+    // Image entière petite : même règle, jamais agrandie.
+    const whole = await sharp(await prepareImageForAnalysis(await image(300, 200), null)).metadata();
+    expect(whole).toMatchObject({ width: 300, height: 200, chromaSubsampling: "4:4:4" });
+  });
+
   it("refuse un fichier qui n'est pas une image, et une zone de quelques pixels", async () => {
     await expect(prepareImageForAnalysis(Buffer.from("pas une image"), null)).rejects.toBeInstanceOf(ImageSourceError);
     await expect(
@@ -69,7 +80,8 @@ describe("préparation de l'image analysée (recadrage côté serveur)", () => {
       const left = Math.round(crop.x * shown.width);
       const top = Math.round(crop.y * shown.height);
       const zone = { left, top, width: Math.min(Math.round(crop.width * shown.width), shown.width - left), height: Math.min(Math.round(crop.height * shown.height), shown.height - top) };
-      const referenceJpeg = await sharp(input, { autoOrient: true }).extract(zone).jpeg({ quality: 88 }).toBuffer();
+      // Zone de moins de 800 px : même encodage que le serveur (lot « netteté » : qualité 93, couleur 4:4:4).
+      const referenceJpeg = await sharp(input, { autoOrient: true }).extract(zone).jpeg({ quality: 93, chromaSubsampling: "4:4:4" }).toBuffer();
       const reference = await sharp(referenceJpeg).raw().toBuffer({ resolveWithObject: true });
       const out = await sharp(await prepareImageForAnalysis(input, crop)).raw().toBuffer({ resolveWithObject: true });
       expect([out.info.width, out.info.height]).toEqual([reference.info.width, reference.info.height]);

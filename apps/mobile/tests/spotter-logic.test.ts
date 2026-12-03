@@ -78,6 +78,21 @@ describe("géométrie de la zone", () => {
     expect(view.image).toMatchObject({ width: 600, height: 1200, left: -60, top: -600 });
   });
 
+  it("netteté (lot des retours du build 5) : maxScale 1 → une petite zone n'est jamais agrandie au-delà d'un point par pixel ; une grande zone, comme avant", () => {
+    // Zone de 300 × 100 px dans un cadre de 372 points : 300 × 100 points (pas 372 × 124).
+    const small = croppedView({ width: 720, height: 1280 }, { x: 0.1, y: 0.5, width: 300 / 720, height: 100 / 1280 }, 372, 440, 1);
+    expect(small.frame.width).toBeCloseTo(300);
+    expect(small.frame.height).toBeCloseTo(100);
+    expect(small.image.width).toBeCloseTo(720);
+    expect(small.image.left).toBeCloseTo(-72);
+    // Sans maxScale : étirée à toute la largeur, comme avant.
+    expect(croppedView({ width: 720, height: 1280 }, { x: 0.1, y: 0.5, width: 300 / 720, height: 100 / 1280 }, 372, 440).frame.width).toBeCloseTo(372);
+    // Zone plus grande que le cadre : réduite, maxScale ne change rien.
+    const large = { width: 1000, height: 2000 };
+    const crop = { x: 0.1, y: 0.5, width: 0.5, height: 0.25 };
+    expect(croppedView(large, crop, 300, 1000, 1)).toEqual(croppedView(large, crop, 300, 1000));
+  });
+
   it("respecte la hauteur maximale du cadre", () => {
     const view = croppedView({ width: 1000, height: 1000 }, { x: 0, y: 0, width: 0.2, height: 1 }, 300, 400);
     expect(view.frame.height).toBe(400);

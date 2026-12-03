@@ -21,13 +21,15 @@ const JSON_TYPE = /^application\/json\s*(?:;.*)?$/i;
  * @property {{ ytDlp: string, ffmpeg: string }} [tools] Noms des programmes (cherchés dans PATH).
  * @property {Partial<Pick<typeof LIMITS, "requestDeadlineMs" | "maxConcurrentJobs" | "maxQueuedJobs" | "maxQueueWaitMs">>} [limits] Tests seulement.
  * @property {boolean} [momentSharpSelection] Réglage MOMENT_SHARP_SELECTION (config.js) : règle v2 de l'image du moment ; faux par défaut.
+ * @property {boolean} [momentCalmSelection] Réglage MOMENT_CALM_SELECTION (config.js) : avec la v2, règle v3 ; faux par défaut ici (config.js l'allume par défaut).
+ * @property {boolean} [momentHighRes] Réglage MOMENT_HIGH_RES (config.js) : champ "maxEdge" lu ; faux par défaut.
  */
 
 /**
  * @param {WorkerOptions} options
  */
 export function createWorker(options) {
-  const { secret, versions = { ytDlp: null, ffmpeg: null }, logger = createLogger(), childEnv = childEnvironment(process.env), tools = { ytDlp: "yt-dlp", ffmpeg: "ffmpeg" }, momentSharpSelection = false } = options;
+  const { secret, versions = { ytDlp: null, ffmpeg: null }, logger = createLogger(), childEnv = childEnvironment(process.env), tools = { ytDlp: "yt-dlp", ffmpeg: "ffmpeg" }, momentSharpSelection = false, momentCalmSelection = false, momentHighRes = false } = options;
   const limits = { ...LIMITS, ...options.limits };
   const authorize = createAuthorizer(secret);
   const limiter = new Limiter({ maxActive: limits.maxConcurrentJobs, maxQueued: limits.maxQueuedJobs, maxWaitMs: limits.maxQueueWaitMs });
@@ -110,8 +112,11 @@ export function createWorker(options) {
       // rien ne change. Refusé AVANT toute place prise dans le limiteur.
       const atSeconds = momentField(body.atSeconds, limits.maxVideoSeconds);
       moment = atSeconds !== undefined;
+      // Haute résolution (lot « netteté ») : champ "maxEdge" facultatif, lu
+      // seulement avec le réglage MOMENT_HIGH_RES ; invalide : ignoré.
+      const maxEdge = moment && momentHighRes ? maxEdgeField(body.maxEdge) : undefined;
       releaseSlot = await limiter.acquire(controller.signal);
-      const job = await extractFrames({ url, platform, atSeconds }, { env: childEnv, signal: controller.signal, deadlineAt, tools, stats, sharpMoment: momentSharpSelection });
+      const job = await extractFrames({ url, platform, atSeconds }, { env: childEnv, signal: controller.signal, deadlineAt, tools, stats, sharpMoment: momentSharpSelection, calmMoment: momentCalmSelection, maxEdge });
       releaseImages = job.release;
       if (controller.signal.aborted) throw new WorkerError("timeout", "deadline");
       send(response, 200, job.body);
@@ -140,6 +145,12 @@ export function createWorker(options) {
         selection: stats.selection,
         quality: stats.quality,
         momentGapMs: stats.momentGapMs,
+        // Règle v3 : image remplacée par une plus calme ; tailles de l'image
+        // rendue et du fichier choisi (jamais l'adresse ni l'image).
+        calm: stats.calm,
+        frameWidth: stats.frameWidth,
+        frameHeight: stats.frameHeight,
+        srcShortSide: stats.srcShortSide,
         ms: Date.now() - startedAt,
         attempts: stats.attempts,
         ytDlpMs: stats.ytDlpMs,
@@ -295,6 +306,17 @@ export function momentField(value, maxSeconds) {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > maxSeconds) throw new WorkerError("bad_request", "at_refused");
   return value;
+}
+
+/**
+ * Champ facultatif `maxEdge` (lot « netteté ») : un entier de 1 281 à 1 920
+ * (LIMITS.maxMomentHighResEdge) ; sinon (absent, texte, trop grand ou trop
+ * petit) : undefined, l'image de 1 280 px d'aujourd'hui. Jamais d'erreur.
+ * @param {unknown} value
+ * @returns {number | undefined}
+ */
+export function maxEdgeField(value) {
+  return typeof value === "number" && Number.isInteger(value) && value > LIMITS.maxFrameEdge && value <= LIMITS.maxMomentHighResEdge ? value : undefined;
 }
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */

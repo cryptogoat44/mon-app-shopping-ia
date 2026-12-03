@@ -226,6 +226,19 @@ export const MIN_SHOT_FRAMES = 4;
  * @returns {{ frame: T, quality: "sharp" | "best_available" }}
  */
 export function pickSharpMoment(candidates, atSeconds) {
+  const { frame, quality } = sharpMomentChoice(candidates, atSeconds);
+  return { frame, quality };
+}
+
+/**
+ * Règle v2 avec ses intermédiaires (le plan, quelles images y sont nettes,
+ * la distance à l'ancre), pour la règle v3 (pickCalmMoment). Logique pure.
+ * @template {FrameScore & { timeSeconds: number }} T
+ * @param {readonly T[]} candidates
+ * @param {number} atSeconds
+ * @returns {{ frame: T, quality: "sharp" | "best_available", shot: T[], isSharp: boolean[], distance: (candidate: T) => number }}
+ */
+function sharpMomentChoice(candidates, atSeconds) {
   if (candidates.length === 0) throw new WorkerError("unavailable", "no_frames");
   const frames = [...candidates].sort((a, b) => a.timeSeconds - b.timeSeconds);
   const best = Math.max(...frames.map((candidate) => candidate.sharpness));
@@ -300,11 +313,13 @@ export function pickSharpMoment(candidates, atSeconds) {
     if (Math.abs(gap) <= DISTANCE_EPSILON && candidate.sharpness > chosen.sharpness) return candidate;
     return chosen;
   };
+  const sharpThreshold = thresholdAt;
+  const isSharp = shot.map((candidate, offset) => sharpThreshold !== null && candidate.sharpness >= sharpThreshold(from + offset));
+  const details = { shot, isSharp, distance };
   if (thresholdAt) {
-    const isSharp = shot.map((candidate, offset) => candidate.sharpness >= thresholdAt(from + offset));
     for (const tier of MOMENT_TIERS) {
       const sharp = shot.filter((candidate, offset) => isSharp[offset] && distance(candidate) <= tier + DISTANCE_EPSILON);
-      if (sharp.length > 0) return { frame: sharp.reduce(closer), quality: "sharp" };
+      if (sharp.length > 0) return { frame: sharp.reduce(closer), quality: "sharp", ...details };
     }
   }
   // Rien de net : la plus nette du plan à ±1,0 s (à égalité, la plus proche).
@@ -313,7 +328,7 @@ export function pickSharpMoment(candidates, atSeconds) {
     if (candidate.sharpness > chosen.sharpness) return candidate;
     return candidate.sharpness === chosen.sharpness ? closer(chosen, candidate) : chosen;
   });
-  if (sharpest.sharpness >= MIN_SHARPNESS) return { frame: sharpest, quality: "best_available" };
+  if (sharpest.sharpness >= MIN_SHARPNESS) return { frame: sharpest, quality: "best_available", ...details };
   // Le plan de l'ancre est tout uni (court passage au noir ou flash entre deux
   // plans, ou noir du tout début) : l'image texturée la plus proche de l'ancre
   // parmi TOUTES les images à ±1,0 s, même d'un plan voisin (à égalité, la
@@ -321,7 +336,122 @@ export function pickSharpMoment(candidates, atSeconds) {
   // fenêtre de ±1,0 s est unie.
   const textured = frames.filter((candidate) => distance(candidate) <= MOMENT_TIERS[MOMENT_TIERS.length - 1] + DISTANCE_EPSILON && candidate.sharpness >= MIN_SHARPNESS);
   if (textured.length === 0) throw new WorkerError("unsupported", "blank_moment");
-  return { frame: textured.reduce(closer), quality: "best_available" };
+  return { frame: textured.reduce(closer), quality: "best_available", ...details };
+}
+
+// ---- Image du moment, règle « v3 » (lot « netteté » des retours du build 5) ----
+//
+// La v2 juge la netteté sur l'image ENTIÈRE réduite à 96 × 96 px : quand une
+// personne bouge devant un décor fixe (ou sous un texte incrusté), le décor
+// reste net, toutes les images passent pour nettes, et la v2 garde l'image de
+// la pause, floue (étude « netteté », 6 pauses sur 6 sur une vidéo de
+// synthèse). La v3 part du choix v2 et, dans le même plan, au plus près, à
+// ±1,0 s au plus, préfère l'image où ça BOUGE LE MOINS : celle-ci a le moins
+// de flou de mouvement. Toujours une seule image, sans IA.
+//
+// Valeurs de départ, d'une vidéo de synthèse : À RÉGLER sur de vraies vidéos
+// (scripts/comparer-moments.js). Le chiffre à changer est MOMENT_CALM_RATIO.
+
+/** L'image calme doit bouger au plus 60 % autant que le choix v2. */
+export const MOMENT_CALM_RATIO = 0.6;
+/** Sous ce mouvement (écart moyen de gris, sur 255, ramené à 1/30 s), le
+ * choix v2 ne bouge pas assez pour être remplacé : bruit de compression d'une
+ * vidéo immobile, jamais une raison de changer d'image. */
+export const MOMENT_CALM_MIN_MOTION = 1;
+/** L'image calme doit garder au moins 95 % de la netteté du choix v2 : une
+ * image plus calme du MÊME sujet n'est pas moins nette. Une image où la
+ * personne (le vêtement) est en partie ou tout à fait sortie du cadre bouge
+ * peu (moins de surface en mouvement) mais perd du détail : jamais choisie.
+ * À RÉGLER sur de vraies vidéos, comme MOMENT_CALM_RATIO. */
+export const MOMENT_CALM_MAX_SHARPNESS_LOSS = 0.05;
+/** Cadence de référence du mouvement : un écart entre deux images est ramené
+ * à ce qu'il serait à 30 images par seconde. */
+const MOTION_REFERENCE_SECONDS = 1 / 30;
+
+/**
+ * Écart moyen de gris (0 à 255) entre deux petites images rouge-vert-bleu de
+ * même taille (même formule de gris que scoreFrame). Logique pure.
+ * @param {Uint8Array} a
+ * @param {Uint8Array} b
+ */
+export function grayDifference(a, b) {
+  const pixels = Math.min(a.length, b.length) / 3;
+  if (pixels < 1) return 0;
+  let total = 0;
+  for (let pixel = 0; pixel < pixels; pixel += 1) {
+    const base = pixel * 3;
+    const grayA = 0.299 * (a[base] ?? 0) + 0.587 * (a[base + 1] ?? 0) + 0.114 * (a[base + 2] ?? 0);
+    const grayB = 0.299 * (b[base] ?? 0) + 0.587 * (b[base + 1] ?? 0) + 0.114 * (b[base + 2] ?? 0);
+    total += Math.abs(grayA - grayB);
+  }
+  return total / pixels;
+}
+
+/**
+ * Mouvement depuis l'image précédente, ramené à 1/30 s (les images ne sont
+ * pas toujours espacées pareil : 60 images/s, cadence variable). Écart de
+ * temps nul ou négatif : compté comme 1/30 s.
+ * @param {number} difference grayDifference des deux images.
+ * @param {number} gapSeconds Écart de temps entre elles.
+ */
+export function motionPerFrame(difference, gapSeconds) {
+  if (!(gapSeconds > 0)) return difference;
+  return (difference * MOTION_REFERENCE_SECONDS) / gapSeconds;
+}
+
+/**
+ * Règle v3 de l'image du moment. Logique pure. Chaque image peut porter
+ * `motionBefore` : son mouvement depuis l'image précédente de la passe 1
+ * (motionPerFrame), absent pour la première.
+ * 1. Choix v2 (pickSharpMoment). « best_available » : rendu tel quel.
+ * 2. Mouvement d'une image = le plus grand des deux écarts avec ses
+ *    voisines DU MÊME PLAN (une image doublée, identique à sa voisine, n'est
+ *    donc pas prise pour une image calme) ; une seule voisine dans le plan :
+ *    cet écart ; aucune : inconnu, jamais préférée.
+ * 3. Choix v2 au mouvement inconnu, ou sous MOMENT_CALM_MIN_MOTION : gardé.
+ * 4. Paliers ±0,25 s, ±0,5 s, ±1,0 s depuis l'ancre : parmi les images
+ *    NETTES du plan, la plus calme (à égalité, la plus proche) ; acceptée au
+ *    PREMIER palier où elle bouge au plus MOMENT_CALM_RATIO fois autant que
+ *    le choix v2, sans perdre plus de MOMENT_CALM_MAX_SHARPNESS_LOSS de sa
+ *    netteté (sujet sorti du cadre). Sinon, le choix v2.
+ * @template {FrameScore & { timeSeconds: number, motionBefore?: number }} T
+ * @param {readonly T[]} candidates
+ * @param {number} atSeconds
+ * @returns {{ frame: T, quality: "sharp" | "best_available", calm: boolean }}
+ */
+export function pickCalmMoment(candidates, atSeconds) {
+  const choice = sharpMomentChoice(candidates, atSeconds);
+  const kept = { frame: choice.frame, quality: choice.quality, calm: false };
+  if (choice.quality !== "sharp") return kept;
+  const { shot, isSharp, distance } = choice;
+  const motionAt = (/** @type {number} */ offset) => {
+    const before = offset > 0 ? shot[offset].motionBefore : undefined;
+    const after = offset < shot.length - 1 ? shot[offset + 1].motionBefore : undefined;
+    const known = [before, after].filter((value) => typeof value === "number" && Number.isFinite(value));
+    return known.length === 0 ? null : Math.max(.../** @type {number[]} */ (known));
+  };
+  const motions = shot.map((_, offset) => motionAt(offset));
+  const chosenOffset = shot.indexOf(choice.frame);
+  const chosenMotion = chosenOffset >= 0 ? motions[chosenOffset] : null;
+  if (chosenMotion === null || chosenMotion < MOMENT_CALM_MIN_MOTION) return kept;
+  for (const tier of MOMENT_TIERS) {
+    let calmest = -1;
+    for (let offset = 0; offset < shot.length; offset += 1) {
+      const motion = motions[offset];
+      if (!isSharp[offset] || motion === null || distance(shot[offset]) > tier + DISTANCE_EPSILON) continue;
+      const best = calmest < 0 ? null : /** @type {number} */ (motions[calmest]);
+      if (best === null || motion < best - DISTANCE_EPSILON || (Math.abs(motion - best) <= DISTANCE_EPSILON && distance(shot[offset]) < distance(shot[calmest]))) calmest = offset;
+    }
+    if (
+      calmest >= 0 &&
+      calmest !== chosenOffset &&
+      /** @type {number} */ (motions[calmest]) <= MOMENT_CALM_RATIO * chosenMotion &&
+      shot[calmest].sharpness >= (1 - MOMENT_CALM_MAX_SHARPNESS_LOSS) * choice.frame.sharpness
+    ) {
+      return { frame: shot[calmest], quality: "sharp", calm: true };
+    }
+  }
+  return kept;
 }
 
 /**

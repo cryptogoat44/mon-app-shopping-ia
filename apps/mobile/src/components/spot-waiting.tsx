@@ -13,6 +13,11 @@ import type { ImageSize } from "@/lib/spot-draft";
 import type { FramePreview } from "@/lib/video-timeline";
 import { themedStyles } from "@/theme/themed-styles";
 
+/** Aperçu de la zone entourée : au plus un point d'écran par pixel d'image
+ * (capture 10 du 2 décembre : une ceinture agrandie 3 à 5 fois paraissait
+ * floue même quand l'image était bonne). */
+const WAITING_MAX_SCALE = 1;
+
 /** Image montrée pendant l'attente : la vidéo (son aperçu), puis la zone
  * analysée dès qu'elle est connue (taille et cadre). */
 export interface WaitingImage {
@@ -93,8 +98,11 @@ export function SpotWaitingScreen({
   const slow = useSlow(slowAfterMs);
   const frameWidth = Math.min(windowWidth - space.lg * 2, 432);
   const maxHeight = Math.min(windowHeight * 0.5, 440);
-  const view = image?.size && image.crop ? croppedView(image.size, image.crop, frameWidth, maxHeight) : null;
-  const frameHeight = view ? view.frame.height : maxHeight;
+  // Cadre : la zone à toute la largeur, comme avant ; dedans, la zone jamais
+  // agrandie au-delà d'un point par pixel d'image (lot « netteté »), centrée.
+  const full = image?.size && image.crop ? croppedView(image.size, image.crop, frameWidth, maxHeight) : null;
+  const view = image?.size && image.crop ? croppedView(image.size, image.crop, frameWidth, maxHeight, WAITING_MAX_SCALE) : null;
+  const frameHeight = full ? full.frame.height : maxHeight;
   const translateY = useScanLine(frameHeight);
   const focused = useFocused();
 
@@ -107,14 +115,21 @@ export function SpotWaitingScreen({
         </Pressable>
       </View>
       <View style={styles.content}>
-        <View style={[styles.frame, { width: view ? view.frame.width : frameWidth, height: frameHeight }]}>
+        <View style={[styles.frame, { width: full ? full.frame.width : frameWidth, height: frameHeight }]}>
           {/* En mémoire seulement (cachePolicy) : aucune copie de l'image sur le disque
               (image d'un moment reçue d'un lien, instantané du lecteur, photo). */}
-          {image && view ? (
-            // Le positionnement est porté par une View : sur le web, expo-image
-            // ignore un décalage négatif posé directement sur l'image.
-            <View style={[styles.absolute, view.image]}>
-              <Image source={image.source} style={styles.fill} contentFit="fill" cachePolicy="memory" accessibilityIgnoresInvertColors />
+          {image && view && full ? (
+            <View
+              style={[
+                styles.window,
+                { width: view.frame.width, height: view.frame.height, left: (full.frame.width - view.frame.width) / 2, top: (full.frame.height - view.frame.height) / 2 },
+              ]}
+            >
+              {/* Le positionnement est porté par une View : sur le web, expo-image
+                  ignore un décalage négatif posé directement sur l'image. */}
+              <View style={[styles.absolute, view.image]}>
+                <Image source={image.source} style={styles.fill} contentFit="fill" cachePolicy="memory" accessibilityIgnoresInvertColors />
+              </View>
             </View>
           ) : image ? (
             <Image source={image.source} style={styles.fill} contentFit="contain" cachePolicy="memory" />
@@ -146,6 +161,7 @@ const styles = themedStyles(() => ({
   content: { flex: 1, paddingHorizontal: space.lg, paddingTop: space.xs, maxWidth: 480, alignSelf: "center", width: "100%" },
   frame: { alignSelf: "center", borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.nuitCadre },
   absolute: { position: "absolute" },
+  window: { position: "absolute", overflow: "hidden", borderRadius: radius.sm },
   fill: { width: "100%", height: "100%" },
   scanLine: {
     position: "absolute",
