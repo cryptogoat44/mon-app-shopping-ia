@@ -63,7 +63,7 @@ import { env } from "../env.js";
 import { isGoogleLink } from "../services/matchFilters.js";
 import { IMAGE_REQUEST_HEADERS, MAX_PUBLIC_IMAGE_BYTES, PublicImageError, checkImageUrl, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
 import { MAX_INPUT_PIXELS, imageFormatOf } from "./imageSafety.js";
-import { extractShopPage, type ShopPage, type ShopPageOffer } from "./shopPage.js";
+import { extractShopPage, shopifyProductJsonUrl, type ShopPage, type ShopPageOffer } from "./shopPage.js";
 
 export const MERCHANT_PAGE_MAX_BYTES = 512 * 1024;
 export const MERCHANT_PAGE_TIMEOUT_MS = 6_000;
@@ -142,7 +142,9 @@ export interface PageFacts {
   readAt: number;
   mainCandidates: string[];
   platform: "shopify" | null;
-  shopifyHandle: string | null;
+  /** Boutique Shopify, adresse en /products/<nom> : le fichier public du
+   * produit sur le même hôte ; sinon null. */
+  shopifyJsUrl: string | null;
   /** Image principale vérifiée par téléchargement ; null : aucune assez
    * grande ; absente : pas encore vérifiée. */
   image?: VerifiedImage | null;
@@ -213,7 +215,7 @@ export function rememberedGallery(pageUrl: string, now = Date.now()): GalleryPag
 
 function sizeOfPage(pageUrl: string, page: GalleryPage): number {
   const chars = (list: readonly string[]) => list.reduce((sum, value) => sum + value.length, 0);
-  const facts = page.facts ? 100 + chars(page.facts.mainCandidates) + (page.facts.image?.url.length ?? 0) + (page.facts.shopifyHandle?.length ?? 0) : 0;
+  const facts = page.facts ? 100 + chars(page.facts.mainCandidates) + (page.facts.image?.url.length ?? 0) + (page.facts.shopifyJsUrl?.length ?? 0) : 0;
   return pageUrl.length + chars(page.photos) + chars(page.pageHosts) + facts;
 }
 
@@ -246,9 +248,35 @@ export function merchantPageFactsEnabled(): boolean {
   return env.MERCHANT_PAGE_FACTS_ENABLED;
 }
 
-/** Les faits d'une page lue (interrupteur des faits allumé). */
-export function factsOfShopPage(shop: ShopPage, now = Date.now()): PageFacts {
-  return { offer: shop.offer, readAt: now, mainCandidates: shop.mainCandidates, platform: shop.platform, shopifyHandle: shop.shopifyHandle };
+/** Les faits d'une page lue (interrupteur des faits allumé) ; `finalUrl` :
+ * l'adresse finale de la page (le fichier public de Shopify est sur son hôte). */
+export function factsOfShopPage(shop: ShopPage, finalUrl: string, now = Date.now()): PageFacts {
+  return {
+    offer: shop.offer,
+    readAt: now,
+    mainCandidates: shop.mainCandidates,
+    platform: shop.platform,
+    shopifyJsUrl: shop.shopifyHandle ? shopifyProductJsonUrl(finalUrl, shop.shopifyHandle) : null,
+  };
+}
+
+/** Une page qui n'a pas pu être lue : aucune photo ; interrupteur des faits
+ * allumé, des faits vides (la page n'est pas relue pour les cartes avant la
+ * fin de sa mémoire). */
+export function failedGalleryPage(now = Date.now()): GalleryPage {
+  return {
+    photos: [],
+    pageHosts: [],
+    ...(merchantPageFactsEnabled() ? { facts: { offer: null, readAt: now, mainCandidates: [], platform: null, shopifyJsUrl: null, image: null, shopifyRead: true } } : {}),
+  };
+}
+
+/** La page gardée en mémoire suffit-elle ? Interrupteur des faits allumé, une
+ * page gardée sans ses faits (lue interrupteur éteint) est relue. */
+export function usableRememberedGallery(pageUrl: string, now = Date.now()): GalleryPage | null {
+  const page = rememberedGallery(pageUrl, now);
+  if (!page) return null;
+  return !merchantPageFactsEnabled() || page.facts ? page : null;
 }
 
 /** La galerie d'une page déjà lue (`page`, rendue par fetchMerchantPage ;
@@ -265,7 +293,7 @@ export function galleryOfPage(pageUrl: string, page: { html: string; url: string
   return {
     photos: shop.photos.slice(0, MERCHANT_GALLERY_CANDIDATES_MAX),
     pageHosts: [...hosts],
-    ...(merchantPageFactsEnabled() ? { facts: factsOfShopPage(shop) } : {}),
+    ...(merchantPageFactsEnabled() ? { facts: factsOfShopPage(shop, page.url) } : {}),
   };
 }
 

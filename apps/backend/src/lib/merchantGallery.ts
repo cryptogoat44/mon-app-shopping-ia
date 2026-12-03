@@ -30,7 +30,7 @@
 // difficulté : « aucune photo », jamais une erreur visible. Journal : des
 // nombres seulement, jamais une adresse, un identifiant ni un nom de boutique.
 import type { FastifyBaseLogger } from "fastify";
-import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
+import { PRODUCT_MATCH_PHOTOS_MAX, type ProductMatchPhotosResponse } from "@monapp/shared-types";
 import { z } from "zod";
 import {
   GALLERY_MEMORY_MS,
@@ -39,13 +39,17 @@ import {
   galleryOfPage,
   isMerchantPage,
   merchantGalleryEnabled,
+  merchantPageFactsEnabled,
   merchantPageReadInProgress,
   pageReadFailure,
   readShopPage,
+  failedGalleryPage,
   rememberGallery,
-  rememberedGallery,
+  usableRememberedGallery,
 } from "./merchantImage.js";
 import type { Resolver } from "./publicImage.js";
+import { completeHeroFacts, shopImageOf, shopOfferFor } from "./shopFacts.js";
+import { shopifySized } from "./shopPage.js";
 import { singleFlight } from "./singleFlight.js";
 
 /** Pages lues au plus par minute pour la galerie, pour tout le serveur. */
@@ -53,10 +57,12 @@ export const GALLERY_READS_PER_MINUTE = 30;
 
 /** La réponse de la route, revérifiée avant l'envoi : des adresses https, 6
  * au plus, sans doublon. */
+const PHOTO_ADDRESS = z.url({ protocol: /^https$/ }).max(2048);
+
 export const PRODUCT_MATCH_PHOTOS_RESPONSE = z
   .object({
     photos: z
-      .array(z.url({ protocol: /^https$/ }).max(2048))
+      .array(PHOTO_ADDRESS)
       .max(PRODUCT_MATCH_PHOTOS_MAX)
       .refine((photos) => new Set(photos).size === photos.length, "Doublon"),
   })
@@ -138,11 +144,16 @@ export interface GalleryCounts {
  * la liste, PRODUCT_MATCH_PHOTOS_MAX au plus. Pure. */
 export function galleryPhotos(
   page: GalleryPage,
-  shown: { imageUrl: string; imageHdUrl: string | null }
+  shown: { imageUrl: string; imageHdUrl: string | null },
+  verifiedImageUrl: string | null = null
 ): { photos: string[]; counts: GalleryCounts } {
   const anchors = [...page.pageHosts];
   const hdHost = hostOf(shown.imageHdUrl);
   if (hdHost) anchors.push(hdHost);
+  // Retours du build 5 (interrupteur des faits) : aussi l'hôte de l'image
+  // principale que NOTRE serveur a téléchargée et vérifiée pour cette page.
+  const verifiedHost = hostOf(verifiedImageUrl);
+  if (verifiedHost) anchors.push(verifiedHost);
   const allowed: string[] = [];
   let refusedByHost = 0;
   for (const photo of page.photos) {
@@ -164,12 +175,12 @@ export function galleryPhotos(
  * une galerie vide, gardée 24 h comme les autres. Ne rejette jamais. */
 export async function galleryOfMerchantPage(pageUrl: string, log: FastifyBaseLogger, resolver?: Resolver): Promise<GalleryPage | null> {
   if (!isMerchantPage(pageUrl)) return null;
-  const remembered = rememberedGallery(pageUrl);
+  const remembered = usableRememberedGallery(pageUrl);
   if (remembered) return remembered;
   try {
     return await singleFlight(`galerie:${pageUrl}`, async () => {
       // Une autre demande vient peut-être de la remplir.
-      const again = rememberedGallery(pageUrl);
+      const again = usableRememberedGallery(pageUrl);
       if (again) return again;
       // La même page en cours de lecture pour sa grande image (pool des
       // résultats, file) : on attend cette lecture, sans en demander une
@@ -189,7 +200,7 @@ export async function galleryOfMerchantPage(pageUrl: string, log: FastifyBaseLog
         const { page: read, shop } = await readShopPage(pageUrl, "hero", log, resolver);
         page = galleryOfPage(pageUrl, read, shop);
       } catch (error) {
-        page = { photos: [], pageHosts: [] };
+        page = failedGalleryPage();
         ttl = failureMemoryMs(pageReadFailure(error, Date.now() - started).outcome);
       }
       rememberGallery(pageUrl, page, Date.now(), ttl);
@@ -208,12 +219,36 @@ export async function productMatchPhotos(
   log: FastifyBaseLogger,
   resolver?: Resolver
 ): Promise<string[]> {
-  if (!merchantGalleryEnabled()) return [];
-  const page = await galleryOfMerchantPage(match.merchantUrl, log, resolver);
-  if (!page) return [];
-  const { photos, counts } = galleryPhotos(page, match);
+  return (await productMatchGallery(match, log, null, resolver)).photos;
+}
+
+/** La galerie d'un résultat, et (retours du build 5, interrupteur
+ * MERCHANT_PAGE_FACTS_ENABLED allumé) le prix lu — seulement pour un
+ * résultat sans prix (`priceMin` null) et dans la devise du pays `country` —
+ * et l'image principale vérifiée. Interrupteur des faits éteint : les photos
+ * seulement, exactement comme le build 5. Ne rejette jamais. */
+export async function productMatchGallery(
+  match: { merchantUrl: string; imageUrl: string; imageHdUrl: string | null; priceMin?: number | null },
+  log: FastifyBaseLogger,
+  country: string | null,
+  resolver?: Resolver
+): Promise<ProductMatchPhotosResponse> {
+  if (!merchantGalleryEnabled()) return { photos: [] };
+  let page = await galleryOfMerchantPage(match.merchantUrl, log, resolver);
+  if (!page) return { photos: [] };
+  const facts = merchantPageFactsEnabled() && !!page.facts;
+  if (facts) page = await completeHeroFacts(match.merchantUrl, page, resolver).catch(() => page!);
+  const image = facts ? shopImageOf(page) : null;
+  const { photos: kept, counts } = galleryPhotos(page, match, image?.url ?? null);
+  // Images Shopify demandées en largeur 1 200 (interrupteur des faits).
+  const photos = facts ? [...new Set(kept.map(shopifySized))] : kept;
   // Des nombres seulement : ni adresse, ni identifiant, ni nom de boutique.
   log.info(counts, "Galerie d'une pièce : photos trouvées, gardées, refusées par le garde-fou");
   const checked = PRODUCT_MATCH_PHOTOS_RESPONSE.safeParse({ photos });
-  return checked.success ? checked.data.photos : [];
+  const offer = facts && country ? shopOfferFor(page, country, { priceMin: match.priceMin ?? null }) : null;
+  return {
+    photos: checked.success ? checked.data.photos : [],
+    ...(offer ? { offer } : {}),
+    ...(image && PHOTO_ADDRESS.safeParse(image.url).success ? { image } : {}),
+  };
 }

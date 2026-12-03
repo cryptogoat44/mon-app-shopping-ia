@@ -14,6 +14,7 @@ import {
   type OfferMark,
   type ProductSearch,
   type SearchComplement,
+  type ShopOffer,
 } from "@monapp/shared-types";
 import { deferredPending, deferredStateOf } from "./deferredComplement.js";
 import { parisDayStart } from "./matchFeedback.js";
@@ -22,6 +23,17 @@ import { reviewOffers, sectionOrder, type OfferReview, type TrustOffer } from ".
 import { luxuryResaleOf } from "./luxuryResale.js";
 import { searchVerdict } from "./verdict.js";
 import { edgeColorField } from "./edgeColor.js";
+import { merchantPageFactsEnabled } from "./merchantImage.js";
+import { rememberedShopOffer } from "./shopFacts.js";
+
+/** Prix lu sur la page de la boutique (retours du build 5) : `{ shopOffer }`
+ * seulement pour une proposition sans prix dont la page est déjà en mémoire
+ * (aucune lecture ici), dans la devise du pays `country` ; `{}` sinon. */
+function shopOfferField(m: Pick<MatchRow, "merchant_url" | "price_min">, country: string | undefined): { shopOffer?: ShopOffer } {
+  if (country === undefined) return {};
+  const shopOffer = rememberedShopOffer(m.merchant_url, country, { priceMin: priceOf(m.price_min) });
+  return shopOffer ? { shopOffer } : {};
+}
 
 export const SEARCH_ROW = z.object({
   id: z.string(),
@@ -309,7 +321,7 @@ export function toProductSearch(
   affiliateUrlByMatchId: Map<string, string>,
   feedbackByMatchId: Map<string, MatchFeedbackReason>,
   textSearchOn = false,
-  options: { verdict?: boolean; luxuryResale?: boolean } = {}
+  options: { verdict?: boolean; luxuryResale?: boolean; shopOffers?: string } = {}
 ): ProductSearch {
   const complement = complementOf(row, textSearchOn);
   const shown = trustedMatches(matches);
@@ -332,6 +344,8 @@ export function toProductSearch(
     ...(verdict ? { verdict } : {}),
     // Seconde main de luxe : seulement quand une seule maison est retenue (absent : aucune entrée).
     ...(luxuryResale ? { luxuryResale } : {}),
+    // Faits lus sur la page de la boutique (retours du build 5, lib/shopFacts.ts) : `options.shopOffers` = pays de la recherche ; interrupteur allumé seulement.
+    ...(options.shopOffers !== undefined && merchantPageFactsEnabled() ? { shopOffers: true as const } : {}),
     matches: shown.map(({ match: m, mark, demoted }) => ({
         id: m.id,
         rank: m.rank,
@@ -361,6 +375,8 @@ export function toProductSearch(
         ...(demoted ? { demoted: true as const } : {}),
         // Stock affiché (0056) : seulement quand Google l'a dit (absent : inconnu).
         ...(typeof m.in_stock === "boolean" ? { inStock: m.in_stock } : {}),
+        // Prix lu sur la page de la boutique (retours du build 5) : proposition sans prix, déjà en mémoire, devise du pays (absent sinon).
+        ...shopOfferField(m, options.shopOffers),
       })),
   };
 }
