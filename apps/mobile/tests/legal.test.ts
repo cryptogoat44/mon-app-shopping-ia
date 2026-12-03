@@ -996,7 +996,8 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
   it("pages des boutiques — permis : prix, devise, disponibilité, cartes sans prix, Shopify, image principale, mémoire de 24 h, limites", () => {
     expect(frProviders).toContain("Selon un réglage de notre serveur, chaque fois qu'il lit ainsi la page publique d'une boutique, il peut aussi y relever le prix de la pièce, sa devise et sa disponibilité");
     expect(frProviders).toContain("(24 au plus par écran de résultats, une fois chacune)");
-    expect(frProviders).toContain("pour une boutique Shopify, lire une seconde adresse publique de la même boutique, qui décrit le produit, pour ses photos seulement, et télécharger jusqu'à 3 images annoncées par la page");
+    expect(frProviders).toContain("Quand vous regardez une pièce en grand, il peut aussi télécharger jusqu'à 3 images annoncées par la page pour en mesurer la taille et retenir une image principale assez grande, et, pour une boutique Shopify, lire une seconde adresse publique de la même boutique, qui décrit le produit, pour ses photos seulement.");
+    expect(frProviders).toContain("L'adresse de l'image principale est rangée avec le résultat de la recherche, comme sa grande image, s'il n'en avait pas");
     expect(frProviders).toContain("votre téléphone peut la télécharger directement chez son hébergeur, qui reçoit alors votre adresse IP");
     expect(frProviders).toContain("24 heures au plus, en commun pour tous les membres, sans lien avec votre compte ni vos recherches");
     expect(frProviders).toContain("avec la mention « Prix lu sur le site » ; il n'est pas enregistré dans vos Envies");
@@ -1004,7 +1005,8 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
     expect(frProviders).toContain("ne demande plus rien pendant 6 heures à une boutique qui refuse ou limite ces lectures");
     expect(enProviders).toContain("Depending on a setting of our server, each time it reads a shop's public page in this way, it may also note the piece's price, its currency and its availability");
     expect(enProviders).toContain("(at most 24 per results screen, once each)");
-    expect(enProviders).toContain("for a Shopify shop, read a second public address of the same shop, which describes the product, for its photos only, and download up to 3 images announced by the page");
+    expect(enProviders).toContain("When you look at a piece in large view, it may also download up to 3 images announced by the page to measure their size and keep a large enough main image, and, for a Shopify shop, read a second public address of the same shop, which describes the product, for its photos only.");
+    expect(enProviders).toContain("The main image's address is stored with the search result, as its large image, if it had none");
     expect(enProviders).toContain("your phone may download it directly from its host, which then receives your IP address");
     expect(enProviders).toContain("for 24 hours at most, shared by all members, with no link to your account or your searches");
     expect(enProviders).toContain("with the label “Price read on the site”; it is not saved in your Wishlist");
@@ -1027,6 +1029,10 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
     expect(enProviders).not.toContain("it also notes the price");
     // Le prix lu n'est jamais dit enregistré dans notre base de données.
     expect(frProviders).not.toMatch(/prix[^.]*rangé avec le résultat/);
+    // L'image principale est choisie pour toutes les boutiques (shopFacts.ts : verifyMainImage hors de la condition Shopify) :
+    // seule la seconde adresse est dite propre à Shopify.
+    expect(frProviders).not.toContain("pour une boutique Shopify, lire une seconde adresse publique de la même boutique, qui décrit le produit, pour ses photos seulement, et télécharger");
+    expect(enProviders).not.toContain("for a Shopify shop, read a second public address of the same shop, which describes the product, for its photos only, and download");
   });
 
   it("pellicule — permis : Instagram seulement, sans autre geste, au plus 16 images, rien de gardé, 20 par heure", () => {
