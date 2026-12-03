@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Switch } from "@/components/switch";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -41,6 +41,14 @@ import { themedStyles } from "@/theme/themed-styles";
 import { useLookPagesStatus } from "@/lib/look-pages";
 import { HistoryEraseSetting } from "@/components/history-erase-setting";
 import { afterForeignScreen } from "@/lib/foreign-screen";
+import {
+  forgetSettingsPlace,
+  keepSettingsPlace,
+  keptSettingsPlace,
+  restoredScrollY,
+  SETTINGS_PLACE_TTL_MS,
+  type SettingsAnchor,
+} from "@/lib/settings-scroll";
 
 // Le site ne garde le lien du fichier que le temps que le navigateur lance le
 // téléchargement.
@@ -91,6 +99,84 @@ export default function SettingsScreen() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [analyticsSaving, setAnalyticsSaving] = useState(false);
   const [analyticsError, setAnalyticsError] = useState(false);
+
+  // Retours du build 5 : changer la langue ou l'apparence recrée l'écran (lib/settings-scroll.ts). La place notée
+  // juste avant est lue une seule fois à la naissance ; le bloc touché est reposé à la même distance du haut de
+  // l'écran, de nouveau à chaque carte arrivée au-dessus, jusqu'au premier geste du membre ou au bout de 3 s.
+  const [place] = useState(() => keptSettingsPlace());
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollY = useRef(place?.scrollY ?? 0);
+  const viewportHeight = useRef(0);
+  const contentHeight = useRef(0);
+  const anchorY = useRef<Record<SettingsAnchor, number | null>>({ language: null, appearance: null });
+  const languageBlock = useRef<View>(null);
+  const appearanceBlock = useRef<View>(null);
+  const restoring = useRef(place !== null);
+
+  function stopRestoring() {
+    if (!restoring.current) return;
+    restoring.current = false;
+    forgetSettingsPlace();
+  }
+
+  /** Place du bloc dans la page, mesurée au moment voulu (comme spot/result.tsx) : sur le site, onLayout ne suit pas
+   * un bloc qui se déplace sans changer de taille (une carte arrivée au-dessus) ; repli sur la dernière place connue. */
+  function measureAnchor(anchor: SettingsAnchor, done: (y: number) => void) {
+    const block = anchor === "language" ? languageBlock.current : appearanceBlock.current;
+    const content = (scrollRef.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
+    const fallback = () => {
+      const y = anchorY.current[anchor];
+      if (y !== null) done(y);
+    };
+    if (!block || !content) return fallback();
+    block.measureLayout(content, (_x, y) => done(y), fallback);
+  }
+
+  function restore() {
+    if (!restoring.current || !place) return;
+    measureAnchor(place.anchor, (y) => {
+      if (!restoring.current) return;
+      const target = restoredScrollY(place, y, contentHeight.current, viewportHeight.current);
+      scrollY.current = target;
+      scrollRef.current?.scrollTo({ y: target, animated: false });
+    });
+  }
+
+  useEffect(() => {
+    if (!restoring.current) return;
+    const timer = setTimeout(stopRestoring, SETTINGS_PLACE_TTL_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Écran refermé (« ‹ Retour », ou « Système » qui ne remonte rien) : la place est oubliée, la prochaine ouverture
+  // commence en haut. Sans risque au remontage : le nouvel écran a lu la place pendant son rendu, avant ce nettoyage.
+  useEffect(() => () => forgetSettingsPlace(), []);
+
+  // Site : contentOffset y est ignoré et onLayout arrive après le premier dessin ; la position notée est posée avant,
+  // pour ne pas montrer le haut de la page une image. restore() affine ensuite.
+  useLayoutEffect(() => {
+    if (place && Platform.OS === "web") scrollRef.current?.scrollTo({ y: place.scrollY, animated: false });
+  }, []);
+
+  /** Note la place du bloc PUIS applique le choix (qui recrée l'écran) : sur le site, la mesure répond un instant
+   * plus tard. Le choix s'applique quoi qu'il arrive, au plus tard après 150 ms, avec la dernière place connue. */
+  function keepPlaceThen(anchor: SettingsAnchor, apply: () => void) {
+    let applied = false;
+    const applyOnce = () => {
+      if (applied) return;
+      applied = true;
+      apply();
+    };
+    const known = anchorY.current[anchor];
+    if (known !== null) keepSettingsPlace(anchor, known, scrollY.current);
+    const timer = setTimeout(applyOnce, 150);
+    measureAnchor(anchor, (y) => {
+      if (applied) return;
+      clearTimeout(timer);
+      keepSettingsPlace(anchor, y, scrollY.current);
+      applyOnce();
+    });
+  }
 
   // Statistiques d'usage : chaque changement est un événement daté, effet immédiat.
   async function toggleAnalytics(granted: boolean) {
@@ -158,7 +244,26 @@ export default function SettingsScreen() {
           <Text style={styles.back}>‹ {t.common.back}</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        // iOS pose cette position dès la création (aucune image en haut) ; le site l'ignore et passe par restore().
+        contentOffset={place ? { x: 0, y: place.scrollY } : undefined}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          scrollY.current = e.nativeEvent.contentOffset.y;
+        }}
+        onLayout={(e) => {
+          viewportHeight.current = e.nativeEvent.layout.height;
+          restore();
+        }}
+        onContentSizeChange={(_, height) => {
+          contentHeight.current = height;
+          restore();
+        }}
+        onScrollBeginDrag={stopRestoring}
+        onTouchStart={stopRestoring}
+      >
         <Text style={styles.title} accessibilityRole="header">{t.settings.title}</Text>
 
         {/* Lot « fidélité aux maquettes » (maquette « Écrin » 7) : des blocs groupés à la façon d'iOS — un surtitre, une carte
@@ -209,7 +314,14 @@ export default function SettingsScreen() {
         {/* Migration 0051 : « Notifications d'activité », sur l'iPhone seulement, caché tant que le serveur ne les propose pas. */}
         <ActivityPushSetting />
 
-        <View style={group.section}>
+        <View
+          ref={languageBlock}
+          style={group.section}
+          onLayout={(e) => {
+            anchorY.current.language = e.nativeEvent.layout.y;
+            if (place?.anchor === "language") restore();
+          }}
+        >
           <Text style={group.label}>{t.preferences.language}</Text>
           {/* Lot « finitions de l'œil » : la même liste à cocher que les autres choix des Réglages. */}
           <View style={group.card}>
@@ -217,19 +329,26 @@ export default function SettingsScreen() {
               label={t.preferences.language}
               options={LOCALES.map((value) => ({ value, label: t.preferences.languageNames[value] }))}
               value={locale}
-              onChange={(value) => chooseLocale(value, "settings")}
+              onChange={(value) => keepPlaceThen("language", () => chooseLocale(value, "settings"))}
             />
           </View>
         </View>
 
-        <View style={group.section}>
+        <View
+          ref={appearanceBlock}
+          style={group.section}
+          onLayout={(e) => {
+            anchorY.current.appearance = e.nativeEvent.layout.y;
+            if (place?.anchor === "appearance") restore();
+          }}
+        >
           <Text style={group.label}>{t.preferences.appearance}</Text>
           <View style={group.card}>
             <SettingsChoice
               label={t.preferences.appearance}
               options={THEME_PREFERENCES.map((value) => ({ value, label: t.preferences.themeNames[value] }))}
               value={themePreference}
-              onChange={chooseTheme}
+              onChange={(value) => keepPlaceThen("appearance", () => chooseTheme(value))}
             />
             <Text style={styles.sectionBody}>{t.preferences.appearanceHint}</Text>
           </View>

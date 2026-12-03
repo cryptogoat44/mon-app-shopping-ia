@@ -6,8 +6,8 @@ import { useStatusesLoaded } from "@/lib/use-statuses-loaded";
 
 export default function AppLayout() {
   // Partage reçu pendant qu'un autre écran est affiché : retour au Spotter, qui
-  // l'ouvre, seulement si rien ne se perd ; pendant une recherche ou une saisie,
-  // il attend le retour au Spotter.
+  // l'ouvre, si rien ne se perd (le parcours du Spotter se referme comme
+  // « Fermer ») ; pendant une saisie, il attend le retour au Spotter.
   useSharedItemArrival();
   // Lot notifications (app iPhone) : une notification touchée ouvre sa
   // conversation ; jamais de demande d'autorisation ici.
