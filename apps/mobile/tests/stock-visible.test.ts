@@ -303,11 +303,13 @@ describe("les textes et l'accessibilité", () => {
 
   it("la mention : une zone à part, touchable, dont le libellé lu dit la source ; rien quand c'est inconnu", () => {
     const note = read("src/components/stock-note.tsx");
-    expect(note).toContain('if (typeof piece.inStock !== "boolean") return null;');
+    // Retours du build 5 : le stock de Google d'abord, sinon celui lu sur la page (shownStock) ; inconnu : rien.
+    expect(note).toContain("const stock = shownStock(piece);\n  if (!stock) return null;");
     expect(note).toContain('accessibilityRole="button"');
-    expect(note).toContain("accessibilityLabel={`${label}, ${t.result.stock.source}`}");
+    expect(note).toContain("const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;");
+    expect(note).toContain("accessibilityLabel={`${label}, ${source}`}");
     expect(note).toContain("accessibilityHint={t.result.stock.hint}");
-    expect(note).toContain("{t.result.stock.explanation}");
+    expect(note).toContain(": t.result.stock.explanation;");
     expect(note).toContain("accessibilityViewIsModal");
     expect(note).toContain('animationType={reduceMotion ? "none" : "slide"}');
   });

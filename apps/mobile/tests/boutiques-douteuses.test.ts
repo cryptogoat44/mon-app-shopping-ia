@@ -251,7 +251,8 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     expect(mark).toContain('accessibilityRole="button"');
     expect(mark).toContain("accessibilityLabel={label}");
     expect(mark).toContain("accessibilityHint={t.result.offerMark.hint}");
-    expect(mark).toContain("{t.result.offerMark.explanation}");
+    // Retours du build 5 : la phrase nouvelle seulement quand le résultat contient une pièce chez sa marque (contexte).
+    expect(mark).toContain("body={brandFirst ? t.result.brandFirstExplanation : t.result.offerMark.explanation}");
     expect(mark).toContain('animationType={reduceMotion ? "none" : "slide"}');
     expect(mark).toContain("accessibilityViewIsModal");
     expect(mark).toContain("if (!mark) return null;");

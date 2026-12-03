@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
@@ -14,6 +14,8 @@ import { PieceTile } from "@/components/piece-tile";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
+import { ShopPriceNote } from "@/components/shop-price-note";
+import { offerWanted, shownPrice } from "@/lib/shop-offer";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
@@ -35,6 +37,19 @@ import { afterForeignScreen } from "@/lib/foreign-screen";
  * « Envoyer à un ami » et « Plus disponible ? » ne sont pas sur les cartes
  * (elles prenaient trop de place) ; ils restent seulement sur la grande carte
  * de la pièce choisie (spot/result.tsx). */
+/** Retours du build 5 (prix lu sur le site, lib/shop-offer.ts) : l'écran Résultat guette les cartes affichées SANS
+ * prix pour demander leur prix, seulement celles qui sont à l'écran (spot/result.tsx). Une carte qui en a besoin se
+ * signale (sa vue), puis se retire (null). Sans écran qui guette (autres écrans, serveur sans `shopOffers`) : rien. */
+export const OfferWatchContext = createContext<((matchId: string, node: View | null) => void) | null>(null);
+
+/** Le prix d'une carte, tel qu'affiché : celui de Google, ou celui lu sur le site (« à partir de » s'il y en a plusieurs). */
+export function cardPriceText(piece: Pick<Piece, "priceFrom" | "currency" | "shopOffer" | "priceReadOnSite">): string | null {
+  const price = shownPrice(piece);
+  if (!price) return null;
+  const text = formatPrice(price.amount, price.currency, getActiveLocale());
+  return price.from ? t.result.shopPrice.from(text) : text;
+}
+
 export function ProposalCard({
   piece,
   onSelect,
@@ -53,12 +68,21 @@ export function ProposalCard({
    * réservée, même vide, pour que « Voir chez … » soit à la même hauteur dans les deux cartes. Absent : cette carte seule. */
   rowHasMarks?: boolean;
 }) {
-  const price = piece.priceFrom !== null ? formatPrice(piece.priceFrom, piece.currency, getActiveLocale()) : null;
+  const price = cardPriceText(piece);
   const label = [piece.name, piece.merchantName, price, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
   const marksRow = hasMarks(piece) || rowHasMarks === true;
+  // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
+  const watch = useContext(OfferWatchContext);
+  const wanted = watch !== null && offerWanted(piece, true);
+  const root = useRef<View>(null);
+  useEffect(() => {
+    if (!wanted || !watch) return;
+    watch(piece.id, root.current);
+    return () => watch(piece.id, null);
+  }, [wanted, watch, piece.id]);
 
   return (
-    <View style={column === undefined ? styles.card : [styles.cardColumn, column === "left" ? styles.cardLeft : styles.cardRight]}>
+    <View style={column === undefined ? styles.card : [styles.cardColumn, column === "left" ? styles.cardLeft : styles.cardRight]} ref={root} collapsable={false}>
       <Pressable onPress={onSelect} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
         {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) ; le libellé est celui du bouton. */}
         <View>
@@ -89,6 +113,8 @@ export function ProposalCard({
           ) : null}
           {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, touchable à part (components/stock-note.tsx). */}
           <StockNote piece={piece} />
+          {/* Retours du build 5 : « Prix lu sur le site ⓘ », touchable à part (components/shop-price-note.tsx). */}
+          <ShopPriceNote piece={piece} />
         </View>
       ) : null}
       {/* Sous une rangée de mentions, le lien ne remonte pas : sa zone de 44 points s'arrête sous leur texte

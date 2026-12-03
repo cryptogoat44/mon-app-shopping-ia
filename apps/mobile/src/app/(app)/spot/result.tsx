@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
-import type { MatchFeedbackReason, ProductSearch, VaultCategory, VerdictLevel } from "@monapp/shared-types";
+import type { MatchFeedbackReason, ProductSearch, ShopOffer, VaultCategory, VerdictLevel } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
@@ -15,7 +15,8 @@ import { closeSpotter } from "@/lib/spot-navigation";
 import { addToWishlist, loadSpotResult } from "@/api/client";
 import { clearLastSpotResult, getLastSpotResult, rememberLaunchExtras, withLaunchExtras } from "@/api/spotSession";
 import type { Piece, SpotFailReason, SpotResult } from "@/api/types";
-import { addVaultItemFromMatch, fetchMessagesStatus, fetchSearch, fetchShops, fetchWishAlertsStatus } from "@/lib/api";
+import { addVaultItemFromMatch, fetchMessagesStatus, fetchProductMatchOffer, fetchSearch, fetchShops, fetchWishAlertsStatus } from "@/lib/api";
+import { createOfferQueue, offerForCountry, offersOfSearch, shownPrice, shownStock, withOffers, withoutReadPrice } from "@/lib/shop-offer";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { chooseInitialResult, hdRereadDue, pieceTitle, withHdImages, withoutTextPrompt, withTextSearch, type InitialResultState } from "@/lib/spot-result";
 import { afterShops, requestShops, shopsPending } from "@/lib/spot-shops";
@@ -40,7 +41,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { isPriceSort, priceListHeadCount, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
+import { cheapestIndex, isPriceSort, mostExpensiveIndex, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
@@ -68,7 +69,8 @@ import { ActionButtons, type Action } from "@/components/spot-launch-views";
 import { ReportedLine, ResultFeedbackButton, ResultFeedbackSheet } from "@/components/result-feedback-sheet";
 import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/components/result-complement";
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
-import { CheapestBadge, ProposalCard } from "@/components/proposal-card";
+import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard } from "@/components/proposal-card";
+import { ShopPriceNote } from "@/components/shop-price-note";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
@@ -190,7 +192,7 @@ export default function ResultScreen() {
   const scrollRef = useRef<ScrollView>(null);
   // La rangée d'actions passe en deux rangées de deux dès que « Je l'ai achetée » ne tient plus sur une ligne
   // dans sa case : selon la largeur ET la taille du texte (lot « finitions de l'œil », lib/text-fit.ts).
-  const { fontScale, width: windowWidth } = useWindowDimensions();
+  const { fontScale, width: windowWidth, height: windowHeight } = useWindowDimensions();
   const heroReveal = useHeroReveal(scrollRef);
   // Retours du build 4 (barre du bas) : la barre flottante des onglets est posée sur cet écran (components/result-tab-bar.tsx) ;
   // la page garde en bas la place qu'elle recouvre (lib/result-tab-bar.ts), et elle se cache clavier ouvert
@@ -252,7 +254,15 @@ export default function ResultScreen() {
   // Pays de la recherche, pour l'alerte de baisse de prix de « Garder » (lib/keep-alert.ts).
   const keepAlertCountry = searchCountryFrom(acceptLanguage());
 
-  const result = state.kind === "ready" ? state.result : null;
+  // Retours du build 5 (prix lu sur le site, lib/shop-offer.ts) : les prix lus arrivés pendant la visite (`arrivedOffers`)
+  // s'écrivent sur leur carte, à sa place ; ils ne comptent dans l'ordre, les sections et les filtres qu'au geste de tri
+  // ou de filtre suivant (`appliedOffers`, changeView). « Le moins cher » et la ligne des prix comptent tous les prix
+  // affichés, lus compris (marksResult).
+  const [arrivedOffers, setArrivedOffers] = useState<ReadonlyMap<string, ShopOffer>>(() => new Map());
+  const [appliedOffers, setAppliedOffers] = useState<ReadonlyMap<string, ShopOffer>>(() => new Map());
+  const readyResult = state.kind === "ready" ? state.result : null;
+  const result = readyResult ? withOffers(withOffers(readyResult, appliedOffers, "price"), arrivedOffers, "attach") : null;
+  const marksResult = readyResult ? withOffers(readyResult, arrivedOffers, "price") : null;
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
   // recherche visuelle d'abord, puis les sections du complément. Prix
   // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte
@@ -270,11 +280,83 @@ export default function ResultScreen() {
   // portent sur toutes les propositions, boutiques arrivées ensuite
   // comprises. Tri par prix : la grande carte est celle du tri (layout.bigCard).
   const layout = resultLayout(result ?? NO_LISTS, view, { selectedIndex, pickedInPriceList, country: startOptions.country });
+  // « Le moins cher », « Le plus cher » et « N offres · à partir de » : sur tous les prix affichés, lus par nous compris.
+  const stockOnly = { inStockOnly: view.inStockOnly === true };
+  const priceMarks = {
+    summary: priceSummary(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
+    cheapest: cheapestIndex(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
+    mostExpensive: mostExpensiveIndex(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
+  };
   const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;
   const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;
   const lookAllowed = lookShareAllowed(lookStatus, piece, result);
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.
   const placements: ReadonlyMap<number, ClickPlacement> = result ? clickPlacements(result, startIndex) : new Map();
+
+  // Retours du build 5 : un prix lu arrive (grande carte, carte à l'écran, relecture) — jamais d'une autre devise.
+  function receiveOffers(offers: ReadonlyMap<string, ShopOffer>) {
+    const accepted = [...offers].flatMap(([id, offer]) => {
+      const kept = offerForCountry(offer, startOptions.country);
+      return kept ? [[id, kept] as const] : [];
+    });
+    if (accepted.length === 0) return;
+    setArrivedOffers((previous) => {
+      const fresh = accepted.filter(([id]) => !previous.has(id));
+      return fresh.length === 0 ? previous : new Map([...previous, ...fresh]);
+    });
+  }
+  const receiveOffersRef = useRef(receiveOffers);
+  receiveOffersRef.current = receiveOffers;
+  const receiveOffer = (matchId: string, offer: ShopOffer) => receiveOffersRef.current(new Map([[matchId, offer]]));
+
+  // Les cartes affichées sans prix demandent leur prix (GET …/offer) : seulement celles qui sont à l'écran, 2 à la fois,
+  // 24 par écran au plus, une seule fois chacune (lib/shop-offer.ts), et seulement si la recherche porte `shopOffers`
+  // (devant un ancien serveur ou l'interrupteur éteint, rien ne part). Les cartes se signalent (OfferWatchContext).
+  const offerWatcher = useRef<{ watch: (matchId: string, node: View | null) => void; check: () => void; stop: () => void } | null>(null);
+  const windowHeightRef = useRef(windowHeight);
+  windowHeightRef.current = windowHeight;
+  if (!offerWatcher.current) {
+    const watched = new Map<string, View>();
+    const queue = createOfferQueue(fetchProductMatchOffer, (matchId, offer) => receiveOffersRef.current(new Map([[matchId, offer]])));
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const run = () => {
+      timer = null;
+      for (const [matchId, node] of watched) {
+        if (queue.has(matchId)) {
+          watched.delete(matchId);
+          continue;
+        }
+        node.measureInWindow((_x, y, _width, height) => {
+          if (!(height > 0) || y >= windowHeightRef.current || y + height <= 0 || !watched.has(matchId)) return;
+          watched.delete(matchId);
+          queue.enqueue(matchId);
+        });
+      }
+    };
+    const check = () => {
+      if (timer === null) timer = setTimeout(run, 250);
+    };
+    offerWatcher.current = {
+      watch: (matchId, node) => {
+        if (node) {
+          watched.set(matchId, node);
+          check();
+        } else watched.delete(matchId);
+      },
+      check,
+      stop: () => {
+        if (timer !== null) clearTimeout(timer);
+        watched.clear();
+        queue.stop();
+      },
+    };
+  }
+  useEffect(() => () => offerWatcher.current?.stop(), []);
+  const offerWatch = result?.shopOffers ? offerWatcher.current.watch : null;
+  function onListScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    heroReveal.onScroll(event);
+    if (offerWatch) offerWatcher.current?.check();
+  }
 
   // La grande carte a changé (une autre touchée, ou « vos mots » sans geste) :
   // le lien de secours « navigateur a bloqué » et l'erreur d'une action
@@ -339,6 +421,8 @@ export default function ResultScreen() {
     let active = true;
     void requestShops(shopsSearchId, (signal) => fetchShops(shopsSearchId, signal)).then((outcome) => {
       if (!active) return;
+      // Retours du build 5 : un prix lu entre-temps sur une proposition déjà affichée s'écrit sur sa carte, sans rien déplacer.
+      if (outcome.kind === "added") receiveOffersRef.current(offersOfSearch(outcome.search, startOptions.country));
       setState((current) => (current.kind === "ready" ? { kind: "ready", result: afterShops(current.result, shopsSearchId, outcome) } : current));
     });
     return () => {
@@ -368,6 +452,8 @@ export default function ResultScreen() {
       fetchSearch(hdRereadSearchId, controller.signal)
         .then((search) => {
           if (controller.signal.aborted) return;
+          // Retours du build 5 : les prix lus depuis (grande carte, autres cartes, autres membres) s'écrivent sur leur carte.
+          receiveOffersRef.current(offersOfSearch(search, startOptions.country));
           setState((current) => {
             if (current.kind !== "ready") return current;
             const next = withHdImages(current.result, search);
@@ -493,7 +579,9 @@ export default function ResultScreen() {
    * Réglages) ; un refus de l'alerte ne défait jamais « Garder », et le
    * message s'affiche ensuite une seule fois (VoiceOver). null : l'Envie n'a
    * pas pu être créée. */
-  async function keepPiece(piece: Piece, origin: KeepAlertOrigin): Promise<KeptWish | null> {
+  async function keepPiece(shown: Piece, origin: KeepAlertOrigin): Promise<KeptWish | null> {
+    // Retours du build 5 : le prix lu par nous n'est pas recopié dans l'Envie (ni dans son alerte) : la pièce telle que Google l'a donnée.
+    const piece = withoutReadPrice(shown);
     setKept((prev) => new Set(prev).add(piece.id));
     try {
       const wish = await addToWishlist(piece);
@@ -722,6 +810,8 @@ export default function ResultScreen() {
    * tri rend la main au tri (la première du tri passe en grand) ; la grande
    * carte de « Pertinence », elle, reste celle d'avant (aucun geste n'est perdu). */
   function changeView(next: ResultView) {
+    // Retours du build 5 : au geste de tri ou de filtre, les prix lus arrivés comptent comme des prix (ordre, sections, filtres).
+    setAppliedOffers(arrivedOffers);
     if (next.sort !== view.sort) {
       setPickedInPriceList(false);
       priceSortRef.current = isPriceSort(next.sort) ? next.sort : null;
@@ -898,17 +988,17 @@ export default function ResultScreen() {
   // Trié par prix, pas de section « Sans prix » où descendre : les propositions sans prix sont en fin de liste.
   const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount);
   const showBigCard = layout.bigCard !== null;
-  const cheapest = layout.cheapest;
+  const cheapest = priceMarks.cheapest;
   const priceList = layout.priceList ?? [];
   // Surtitre de la grande carte : en « Pertinence », comme avant ; en tri par prix, toujours exactement vrai (jamais « Meilleure proposition »).
   const bigLabel = priceSort
-    ? sortedCardLabelText(sortedCardLabel(bigIndex, priceSort, { cheapest, mostExpensive: layout.mostExpensive, matchesWords: pieceMatchesWords(result, bigIndex) }))
+    ? sortedCardLabelText(sortedCardLabel(bigIndex, priceSort, { cheapest, mostExpensive: priceMarks.mostExpensive, matchesWords: pieceMatchesWords(result, bigIndex) }))
     : bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)));
   // « Le moins cher » sur la rangée des mentions en « Pertinence » ; en tri par prix, c'est le surtitre qui le dit (jamais deux fois).
   const cheapestBadge = !priceSort && bigIndex === cheapest;
-  const lowest = layout.summary ? layout.summary.cheapest.piece : null;
+  const lowest = priceMarks.summary ? priceMarks.summary.cheapest.piece : null;
   const summaryText =
-    layout.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(layout.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
+    priceMarks.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(priceMarks.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
   // « Aucun prix » : en « Pertinence », comme avant ; trié par prix, quand rien n'a de prix ; jamais avec « Avec prix seulement ».
   const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(result).some(hasPrice) : noticeShown);
   // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
@@ -948,6 +1038,7 @@ export default function ResultScreen() {
   }
 
   const total = shownProposalCount(layout);
+  const heroPrice = cardPriceText(piece);
   // Cases de la rangée d'actions : filet à gauche des cases 2 à 4 ; grand texte, deux rangées de deux
   // (filet en haut des cases 3 et 4, pas à gauche de la case 3) ; avec trois cases, la troisième prend toute la largeur.
   const actionCount = piece.real ? 4 : 3;
@@ -969,13 +1060,14 @@ export default function ResultScreen() {
     <SafeAreaView style={styles.screen}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query)) : nav}
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
+      <OfferWatchContext.Provider value={offerWatch}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
         scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        onScroll={heroReveal.onScroll}
+        onScroll={onListScroll}
         // iPhone : le dernier onScroll peut arriver avant la fin d'un mouvement (toucher l'heure, doigt relâché, élan) ;
         // ces trois événements de fin donnent la vraie position, pour que la loupe ferme bien une fois en haut.
         onScrollToTop={heroReveal.onScroll}
@@ -1063,6 +1155,7 @@ export default function ResultScreen() {
                 estimatedWidth={Math.min(windowWidth, 480) - 2 * space.md}
                 onLayout={heroReveal.onHeroLayout}
                 onZoomStateChange={setZoomState}
+                onOffer={receiveOffer}
               />
             ) : (
               <PieceTile
@@ -1086,9 +1179,10 @@ export default function ResultScreen() {
             {/* Retours du build 5 (capture 11, « ça fait cheap ») : le prix en grand, à l'encre, la boutique à sa suite, dans
                 un seul texte (même ligne d'écriture, passe à la ligne de lui-même, jamais coupé) ; sans prix, toute la ligne en
                 gris. Plus aucun lien sur cette ligne : « Ce n'est pas la bonne pièce ? » est en haut, à droite de « Votre pièce ». */}
-            {piece.priceFrom !== null ? (
-              <Text style={styles.price} accessibilityLabel={[piece.merchantName, displayPrice(piece)].filter(Boolean).join(", ")}>
-                {displayPrice(piece)}
+            {/* Retours du build 5 : un prix lu sur le site s'écrit à la même place, en grand ; « à partir de » s'il y en a plusieurs. */}
+            {heroPrice !== null ? (
+              <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")}>
+                {heroPrice}
                 {piece.merchantName ? <Text style={styles.priceShop}>{` · ${piece.merchantName}`}</Text> : null}
               </Text>
             ) : (
@@ -1097,13 +1191,15 @@ export default function ResultScreen() {
             <ForeignShopNote piece={piece} />
             {/* Rien à dire (ni pastille, ni mention, ni stock) : pas de rangée, sa marge négative ne tire pas le bouton sur le prix.
                 « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus). */}
-            {cheapestBadge || piece.offerMark || typeof piece.inStock === "boolean" ? (
+            {cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (
               <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge) }]}>
                 {cheapestBadge ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
                 <OfferMarkNote piece={piece} />
                 {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, au moment de la recherche (components/stock-note.tsx). */}
                 <StockNote piece={piece} />
+                {/* Retours du build 5 : « Prix lu sur le site ⓘ » (components/shop-price-note.tsx). */}
+                <ShopPriceNote piece={piece} />
               </View>
             ) : null}
 
@@ -1281,6 +1377,7 @@ export default function ResultScreen() {
         {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
         {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
+      </OfferWatchContext.Provider>
 
       {/* Retours du build 4 (proposition du fondateur) : la barre d'icônes du bas, la même que sur les onglets ; la loupe
           remonte tout en haut, ou ferme les résultats quand la page est déjà en haut. Posée avant les feuilles : elles

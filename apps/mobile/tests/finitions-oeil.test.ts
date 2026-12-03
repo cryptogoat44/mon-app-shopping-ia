@@ -62,7 +62,8 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(verdict).toContain("hitSlop={{ top: 4, bottom: 4 }}");
     expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
-    expect(screen).toContain('{cheapestBadge || piece.offerMark || typeof piece.inStock === "boolean" ? (\n              <View');
+    // Retours du build 5 : le stock lu sur la page et « Prix lu sur le site » sont aussi des mentions de la rangée.
+    expect(screen).toContain('{cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (\n              <View');
   });
 });
 
@@ -93,7 +94,9 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(style(screen, "priceShop")).toContain("color: color.acier");
     expect(style(screen, "noPrice")).toContain("fontSize: font.secondary");
     expect(style(screen, "noPrice")).toContain("color: color.acier");
-    expect(screen).toMatch(/<Text style=\{styles\.price\}[^>]*>\s*\{displayPrice\(piece\)\}\s*\{piece\.merchantName \? <Text style=\{styles\.priceShop\}>/);
+    // Retours du build 5 : le prix de Google ou celui lu sur le site (cardPriceText), à la même place, en grand.
+    expect(screen).toContain("const heroPrice = cardPriceText(piece);");
+    expect(screen).toMatch(/<Text style=\{styles\.price\}[^>]*>\s*\{heroPrice\}\s*\{piece\.merchantName \? <Text style=\{styles\.priceShop\}>/);
     // Jamais coupé : aucune limite de lignes sur le prix.
     const priceLine = screen.slice(screen.indexOf("<Text style={styles.price}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
     expect(priceLine).not.toContain("numberOfLines");
