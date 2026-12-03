@@ -135,7 +135,10 @@ constantes dans `src/contract.js`.
     96 px, ramené à 1/30 s ; une image doublée n'est jamais prise pour une
     image calme) ; elle remplace le choix v2 au premier palier où elle bouge
     au plus **60 %** autant que lui (`MOMENT_CALM_RATIO` dans
-    `src/selection.js`, le chiffre à régler sur de vraies vidéos) ; un
+    `src/selection.js`, le chiffre à régler sur de vraies vidéos) et
+    garde au moins **95 %** de sa netteté (`MOMENT_CALM_MAX_SHARPNESS_LOSS` :
+    une image où la personne est sortie du cadre bouge peu mais perd du
+    détail, elle n'est jamais prise) ; un
     choix v2 qui bouge moins que 1 (sur 255) est toujours gardé (vidéo
     immobile : exactement l'image vue) ;
   - toujours UNE image, du même plan, à 1,0 s au plus, aucune IA, aucune

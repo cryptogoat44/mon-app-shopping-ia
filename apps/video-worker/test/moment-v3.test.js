@@ -10,7 +10,7 @@ import { maxEdgeField } from "../src/app.js";
 import { momentSelectionName, readConfig } from "../src/config.js";
 import { LIMITS } from "../src/contract.js";
 import { exactFrameArgs, momentEdge } from "../src/ffmpeg.js";
-import { grayDifference, MOMENT_CALM_MIN_MOTION, MOMENT_CALM_RATIO, motionPerFrame, pickCalmMoment, pickSharpMoment } from "../src/selection.js";
+import { grayDifference, MOMENT_CALM_MAX_SHARPNESS_LOSS, MOMENT_CALM_MIN_MOTION, MOMENT_CALM_RATIO, motionPerFrame, pickCalmMoment, pickSharpMoment } from "../src/selection.js";
 import { chooseFormat } from "../src/ytdlp.js";
 import { startWorker, tiktok } from "./helpers.js";
 
@@ -51,6 +51,7 @@ describe("règle v3 : mesure du mouvement", () => {
   it("valeurs de départ (à régler sur de vraies vidéos)", () => {
     assert.equal(MOMENT_CALM_RATIO, 0.6);
     assert.equal(MOMENT_CALM_MIN_MOTION, 1);
+    assert.equal(MOMENT_CALM_MAX_SHARPNESS_LOSS, 0.05);
   });
 });
 
@@ -142,6 +143,17 @@ describe("règle v3 : choix de l'image (pickCalmMoment, logique pure)", () => {
     const v3 = pickCalmMoment(list, 10);
     assert.equal(v3.calm, true);
     assert.ok(v3.frame.timeSeconds >= 9.84 && v3.frame.timeSeconds <= 9.88, String(v3.frame.timeSeconds));
+  });
+
+  it("sujet sorti du cadre : l'image calme a perdu 10 % de netteté → la v2 ; permis : 3 % de moins → remplacée", () => {
+    const calmWith = (/** @type {number} */ sharpness) =>
+      window((t) => (t >= 10.09 && t <= 10.14 ? 0.5 : 4)).map((candidate) => (candidate.timeSeconds >= 10.09 && candidate.timeSeconds <= 10.14 ? { ...candidate, sharpness } : candidate));
+    const refused = pickCalmMoment(calmWith(900), 10);
+    assert.equal(refused.calm, false);
+    assert.equal(refused.frame.timeSeconds, 10);
+    const allowed = pickCalmMoment(calmWith(970), 10);
+    assert.equal(allowed.calm, true);
+    assert.ok(allowed.frame.timeSeconds >= 10.09 && allowed.frame.timeSeconds <= 10.14, String(allowed.frame.timeSeconds));
   });
 });
 

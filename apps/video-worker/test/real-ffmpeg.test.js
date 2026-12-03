@@ -543,6 +543,24 @@ describe("vrai ffmpeg, règle v3 de l'image du moment (le moins de mouvement)", 
     }
   });
 
+  it("sujet qui entre dans le cadre à 1,0 s puis le traverse (décor fixe à gros carreaux) : pause à 2,0 s → la v3 garde l'image de la v2 ; refusé : une image où le sujet est absent ou coupé", async () => {
+    // Avant le correctif, la v3 rendait 1,0 s (sujet pas encore entré) : peu de mouvement, mais moins de détail.
+    const crossing = lavfiMp4(
+      "testsrc2=size=96x96:rate=30:duration=4[fg];color=c=black:s=320x576:r=30:d=4,format=gray,geq=lum='60+30*mod(floor(X/16)+floor(Y/16),2)',format=yuv420p[bg];[bg][fg]overlay=x='-96+200*(t-1)':y=240,format=yuv420p"
+    );
+    for (const at of [2, 2.4]) {
+      const v2 = await calmMoment(crossing, at, false);
+      const v3 = await calmMoment(crossing, at, true);
+      try {
+        assert.equal(v3.timeSeconds, v2.timeSeconds, `pause à ${at} s : ${v3.timeSeconds}`);
+        assert.equal(v3.calm, false);
+      } finally {
+        v2.release();
+        v3.release();
+      }
+    }
+  });
+
   it("vidéo immobile (damier seul) : la v3 rend exactement l'image de la v2", async () => {
     const still = lavfiMp4("color=c=black:s=320x576:r=30:d=3,format=gray,geq=lum='40+40*mod(floor(X/8)+floor(Y/8),2)',format=yuv420p");
     const v2 = await calmMoment(still, 1.5, false);

@@ -358,6 +358,12 @@ export const MOMENT_CALM_RATIO = 0.6;
  * choix v2 ne bouge pas assez pour être remplacé : bruit de compression d'une
  * vidéo immobile, jamais une raison de changer d'image. */
 export const MOMENT_CALM_MIN_MOTION = 1;
+/** L'image calme doit garder au moins 95 % de la netteté du choix v2 : une
+ * image plus calme du MÊME sujet n'est pas moins nette. Une image où la
+ * personne (le vêtement) est en partie ou tout à fait sortie du cadre bouge
+ * peu (moins de surface en mouvement) mais perd du détail : jamais choisie.
+ * À RÉGLER sur de vraies vidéos, comme MOMENT_CALM_RATIO. */
+export const MOMENT_CALM_MAX_SHARPNESS_LOSS = 0.05;
 /** Cadence de référence du mouvement : un écart entre deux images est ramené
  * à ce qu'il serait à 30 images par seconde. */
 const MOTION_REFERENCE_SECONDS = 1 / 30;
@@ -406,7 +412,8 @@ export function motionPerFrame(difference, gapSeconds) {
  * 4. Paliers ±0,25 s, ±0,5 s, ±1,0 s depuis l'ancre : parmi les images
  *    NETTES du plan, la plus calme (à égalité, la plus proche) ; acceptée au
  *    PREMIER palier où elle bouge au plus MOMENT_CALM_RATIO fois autant que
- *    le choix v2. Sinon, le choix v2.
+ *    le choix v2, sans perdre plus de MOMENT_CALM_MAX_SHARPNESS_LOSS de sa
+ *    netteté (sujet sorti du cadre). Sinon, le choix v2.
  * @template {FrameScore & { timeSeconds: number, motionBefore?: number }} T
  * @param {readonly T[]} candidates
  * @param {number} atSeconds
@@ -435,7 +442,12 @@ export function pickCalmMoment(candidates, atSeconds) {
       const best = calmest < 0 ? null : /** @type {number} */ (motions[calmest]);
       if (best === null || motion < best - DISTANCE_EPSILON || (Math.abs(motion - best) <= DISTANCE_EPSILON && distance(shot[offset]) < distance(shot[calmest]))) calmest = offset;
     }
-    if (calmest >= 0 && calmest !== chosenOffset && /** @type {number} */ (motions[calmest]) <= MOMENT_CALM_RATIO * chosenMotion) {
+    if (
+      calmest >= 0 &&
+      calmest !== chosenOffset &&
+      /** @type {number} */ (motions[calmest]) <= MOMENT_CALM_RATIO * chosenMotion &&
+      shot[calmest].sharpness >= (1 - MOMENT_CALM_MAX_SHARPNESS_LOSS) * choice.frame.sharpness
+    ) {
       return { frame: shot[calmest], quality: "sharp", calm: true };
     }
   }
