@@ -580,6 +580,8 @@ export const en: Catalog = {
     tooSmall: "Draw a full loop, a little wider than the piece.",
     wholeImage: "Use the whole image",
     launch: "Identify the piece",
+    // Build 5 feedback: a wide capture received from iOS visual search, shown before searching.
+    captureCaption: `${BRAND} will search this whole image. For a single piece, circle it.`,
   },
   analysis: {
     title: `${BRAND} is browsing the boutiques…`,

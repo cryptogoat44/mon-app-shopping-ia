@@ -83,6 +83,7 @@ export function PhotoFrame({
   onDragChange,
   onImageSize,
   onHintMeasure,
+  onCaptionMeasure,
   wideHint = false,
   height,
   caption = t.targeting.caption,
@@ -94,6 +95,8 @@ export function PhotoFrame({
   onImageSize?: (size: Size) => void;
   /** Hauteur mesurée du conseil « Zone large » (0 sans conseil) : l'écran règle la taille de la photo. */
   onHintMeasure?: (height: number) => void;
+  /** Retours du build 5 : hauteur mesurée de la consigne sous le titre (deux lignes pour celle de l'IA ou de la capture). */
+  onCaptionMeasure?: (height: number) => void;
   /** La zone est celle du membre (pas le cadre de l'IA) : le conseil « Zone large » peut s'afficher. */
   wideHint?: boolean;
   height: number;
@@ -111,7 +114,9 @@ export function PhotoFrame({
       <Text style={styles.frameTitle} accessibilityRole="header">
         {t.targeting.title}
       </Text>
-      <Text style={styles.caption}>{caption}</Text>
+      <Text style={styles.caption} onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}>
+        {caption}
+      </Text>
       <View style={styles.cropArea}>
         <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />
       </View>

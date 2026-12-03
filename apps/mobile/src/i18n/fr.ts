@@ -619,6 +619,8 @@ export const fr = {
     tooSmall: "Faites un tour complet, un peu plus large que la pièce.",
     wholeImage: "Utiliser toute l'image",
     launch: "Lancer l'identification",
+    // Retours du build 5 : capture large reçue de la recherche d'image d'iOS, montrée avant de chercher.
+    captureCaption: `${BRAND} cherchera toute cette image. Pour une seule pièce, entourez-la.`,
   },
   analysis: {
     title: `${BRAND} parcourt les boutiques…`,

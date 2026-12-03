@@ -13,7 +13,7 @@ import { draftImageUri, getDraft, leaveLaunchScreen, updateDraft, type SpotDraft
 import { getSpotVideo, holdSpotVideo, importSpotVideo, letGoSpotVideo, videoImportMessage } from "@/lib/spot-video";
 import { blocksLaunch } from "@/lib/search-limits";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "@/lib/spot-flags";
-import { photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, type PhotoWordsMode } from "@/lib/words-outcome";
+import { photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "@/lib/words-outcome";
 import { useSearchLimits } from "@/lib/use-search-limits";
 import { useNamedPieceAi } from "@/lib/use-named-piece-ai";
 import { namedPieceAiAsked, namedPieceConsentShown } from "@/lib/named-piece-ai";
@@ -93,6 +93,13 @@ function useLaunchPreview({ video, draft }: Media) {
   }, [video, draft]);
   return state;
 }
+
+/** La consigne sous le titre : sa hauteur au-delà de ce que PHOTO_FIXED_HEIGHT compte déjà (une ligne de 18 ; deux sur
+ * petit écran, SMALL_SCREEN_EXTRA). */
+function captionExtra(measured: number, available: number): number {
+  return Math.max(0, measured - CAPTION_LINE - (available < SMALL_SCREEN_HEIGHT ? SMALL_SCREEN_EXTRA : 0));
+}
+const CAPTION_LINE = 18;
 
 /** Vue de chaque état, hors attente (plein écran). Le choix manuel n'apparaît
  * qu'en repli : pièce non repérée ou panne. */
@@ -248,11 +255,12 @@ export default function LaunchScreen() {
   const insets = useSafeAreaInsets();
   // Photo : hauteurs mesurées de la pastille de la vidéo associée, de la note des mots, du conseil « Zone large »,
   // des deux lignes « Plusieurs pièces… » (lot 7A) et de la demande d'accord de l'IA (retours du build 5).
-  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0, question: 0, consent: 0 });
-  const measureAsk = useCallback((part: "context" | "note" | "hint" | "question" | "consent", height: number) => {
+  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0, question: 0, consent: 0, caption: 0 });
+  const measureAsk = useCallback((part: "context" | "note" | "hint" | "question" | "consent" | "caption", height: number) => {
     setContextHeights((previous) => (Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }));
   }, []);
   const measureHint = useCallback((height: number) => measureAsk("hint", height), [measureAsk]);
+  const measureCaption = useCallback((height: number) => measureAsk("caption", height), [measureAsk]);
   const [media, setMedia] = useState(() => initialMedia(params.source));
   const [query, setQuery] = useState(() => initialQuery(params.query, media));
   // Photo : la zone entourée (rien tant que la pièce n'est pas entourée) ; le
@@ -260,6 +268,8 @@ export default function LaunchScreen() {
   const [zone, setZone] = useState<PieceZone | null>(() => initialZone(media));
   // Le cadre affiché est encore celui de l'IA (jamais retouché par la personne).
   const [zoneFromAi, setZoneFromAi] = useState(() => media.draft?.zoneByAi === true && initialZone(media) !== null);
+  // Retours du build 5 : capture large d'iOS ouverte avec toute l'image choisie (jamais retouchée par la personne).
+  const [zoneFromCapture, setZoneFromCapture] = useState(() => media.draft?.zoneByCapture === true && initialZone(media) !== null);
   const [dragging, setDragging] = useState(false);
   // Lot 7A : la taille de l'image (règle « silhouette »).
   const [imageSize, setImageSize] = useState<Size | null>(() => media.draft?.imageSize ?? null);
@@ -272,6 +282,10 @@ export default function LaunchScreen() {
     if (zoneFromAi) {
       setZoneFromAi(false);
       updateDraft({ zoneByAi: false });
+    }
+    if (zoneFromCapture) {
+      setZoneFromCapture(false);
+      updateDraft({ zoneByCapture: false });
     }
   };
   // Lot limites annoncées : Spotter en pause ou part du jour épuisée — le
@@ -357,7 +371,9 @@ export default function LaunchScreen() {
   const photoTarget = photoFrameHeight({
     available: windowHeight - insets.top - insets.bottom,
     level,
-    context: contextHeights.context,
+    // Retours du build 5 : la consigne sous le titre au-delà de sa ligne comptée (18 ; 38 sur petit écran) — celle de
+    // l'IA ou de la capture large passe souvent sur deux lignes.
+    context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),
     hint: contextHeights.hint,
     // Description d'un lien analysé, ou champ du build 4 : pas les deux lignes.
     lines: wordsWhenWide && media.draft?.textSearchIfNoPrice !== true ? contextHeights.question : 0,
@@ -477,10 +493,11 @@ export default function LaunchScreen() {
               // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.
               height={photoHeight}
               onHintMeasure={measureHint}
+              onCaptionMeasure={measureCaption}
               onImageSize={setImageSize}
               // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » (au-dessus du champ) remplace ce conseil.
               wideHint={!zoneFromAi && !wordsWhenWide}
-              caption={zoneFromAi ? t.targeting.aiCaption : t.targeting.caption}
+              caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? t.targeting.captureCaption : t.targeting.caption}
             />
             {/* Retours du build 5 : champ touché, un toucher sur le titre, la photo ou « Utiliser toute l'image » ferme
                 seulement le clavier — sans tracer ni changer la zone ; les mots restent. */}
