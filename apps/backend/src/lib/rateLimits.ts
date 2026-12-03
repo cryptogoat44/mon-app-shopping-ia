@@ -464,6 +464,14 @@ export const RATE_LIMITS = {
   // celle d'aujourd'hui). Le plafond des pages lues pour tout le serveur (30
   // par minute) est tenu à part, dans lib/merchantGallery.ts.
   productMatchPhotos: { max: 60, windowMs: HOUR },
+  // Prix lu sur la page de la boutique pour une carte affichée sans prix
+  // (retours du build 5, GET /api/product-matches/:id/offer, interrupteur
+  // MERCHANT_PAGE_FACTS_ENABLED) : l'app en demande 24 au plus par écran de
+  // résultats. Chaque demande compte, mémoire comprise. Au-delà : JAMAIS de
+  // 429, la route répond « aucun prix ». Les plafonds des pages lues (60 par
+  // minute pour tout le serveur, 12 par boutique, 30 par recherche) sont tenus
+  // à part, dans lib/shopFacts.ts.
+  productMatchOffer: { max: 240, windowMs: HOUR },
 
   // Effacer l'historique de ses recherches (lot « effacer l'historique »,
   // migration 0059) : une recherche ou tout l'historique, 30 demandes par

@@ -736,7 +736,7 @@ async function writeOutcome(fastify: FastifyInstance, request: FastifyRequest, i
   // Recherche toute neuve : aucune proposition n'a encore pu être signalée.
   // Toutes ses propositions sont là : le verdict est calculé (lib/verdict.ts), sur une base qui a 0055.
   // Seconde main de luxe (lib/luxuryResale.ts) : calculée aussi, sans migration.
-  const outcome = toProductSearch(search, matches, affiliateUrlByMatchId, new Map(), false, { verdict: await verdictColumnReady(fastify), luxuryResale: true });
+  const outcome = toProductSearch(search, matches, affiliateUrlByMatchId, new Map(), false, { verdict: await verdictColumnReady(fastify), luxuryResale: true, shopOffers: searchLocaleFor(request).country });
   // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
   // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
   return queueSearchEdgeColors(request.log, outcome) ? { ...outcome, edgeColorsPending: true } : outcome;
@@ -1104,7 +1104,7 @@ async function readSearchForReply(fastify: FastifyInstance, request: FastifyRequ
   const matchIds = matches.map((m) => m.id);
   const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, matchIds);
   const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, matchIds);
-  const full = toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, true, { verdict: await verdictColumnReady(fastify), luxuryResale: true });
+  const full = toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, true, { verdict: await verdictColumnReady(fastify), luxuryResale: true, shopOffers: searchLocaleFor(request).country });
   // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
   // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
   return queueSearchEdgeColors(request.log, full) ? { ...full, edgeColorsPending: true } : full;
@@ -1855,7 +1855,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     ]);
     // Le verdict (lib/verdict.ts), seulement sur une base qui a 0055 ; la seconde main de luxe (lib/luxuryResale.ts), toujours.
     const verdict = await verdictColumnReady(fastify);
-    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true }), wishlistMatchIds, vaultMatchIds };
+    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country }), wishlistMatchIds, vaultMatchIds };
 
     // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
     // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.

@@ -213,6 +213,20 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Faits lus sur la page de la boutique (retours du build 5, demandes 8, 10
+  // et 11, lib/shopFacts.ts) : le prix avec sa devise et la disponibilité lus
+  // sur la page, la lecture pour les cartes affichées sans prix (GET
+  // /api/product-matches/:id/offer), le fichier public des boutiques Shopify,
+  // l'image principale vérifiée pour la grande carte, 12 cartes lues après la
+  // recherche au lieu de 8. ÉTEINTE par défaut : seule la valeur exacte "true"
+  // l'allume ; éteinte, le serveur se comporte comme le build 5. À allumer
+  // seulement une fois les textes juridiques mis à jour. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render.
+  MERCHANT_PAGE_FACTS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses
