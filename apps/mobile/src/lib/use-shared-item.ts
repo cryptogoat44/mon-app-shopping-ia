@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useIsFocused, useNavigationContainerRef, useRouter } from "expo-router";
 import { useToast } from "./toast-context";
+import { backToSpotterForShare } from "./spot-navigation";
 import { onSharedItemArrival, onSharedItemSignedOut, peekSharedItem, sharedMessageDurationMs, subscribeSharedItem, takeSharedItem, type SharedItem } from "./shared-item";
 
 const nothingOnServer = () => null;
@@ -32,11 +33,12 @@ export function useSharedItemWaitingNotice(waiting: boolean): void {
 }
 
 /** Zone connectée : un partage arrive pendant qu'un autre écran est affiché.
- * Rien à perdre (onglets, pages de simple lecture) : retour au Spotter, qui
- * l'ouvrira — comme « Fermer » quand des écrans sont empilés, sinon simple
- * changement d'onglet. Recherche en cours, saisie, écran hors de la zone : on
- * reste, on dit que l'élément (même refusé) attend le Spotter, qui l'ouvrira à
- * la prochaine visite (shared-item.ts, onSharedItemArrival).
+ * Rien à perdre (onglets, pages de simple lecture, parcours du Spotter pour un
+ * élément ouvrable) : retour au Spotter, qui l'ouvrira — comme « Fermer » quand
+ * des écrans sont empilés, sinon simple changement d'onglet. Saisie en cours,
+ * écran hors de la zone, ou partage refusé pendant le parcours : on reste, on
+ * dit que l'élément attend le Spotter, qui l'ouvrira à la prochaine visite
+ * (shared-item.ts, onSharedItemArrival).
  * Les écrans ouverts sont lus au moment de l'arrivée (état de navigation). */
 export function useSharedItemArrival(): void {
   const router = useRouter();
@@ -46,10 +48,7 @@ export function useSharedItemArrival(): void {
     () =>
       subscribeSharedItem(() =>
         onSharedItemArrival(navigation.isReady() ? navigation.getRootState() : null, {
-          backToSpotter: () => {
-            if (router.canDismiss()) router.dismissTo("/");
-            else router.navigate("/");
-          },
+          backToSpotter: () => backToSpotterForShare(router),
           say,
         })
       ),

@@ -15,3 +15,13 @@ export function closeSpotter(router: Router, href: "/" | "/feed" | "/activite" |
   clearDraft();
   router.dismissTo(href);
 }
+
+/** Retours du build 5 (demande 9) : un nouveau partage arrive pendant un autre
+ * écran qu'il peut refermer (lib/shared-item.ts) : exactement « Fermer » quand
+ * des écrans sont empilés (même ménage du brouillon : instantané du lecteur,
+ * capture d'iOS), sinon simple changement d'onglet. L'accueil du Spotter,
+ * affiché, ouvre ensuite l'élément comme d'habitude. */
+export function backToSpotterForShare(router: Router): void {
+  if (router.canDismiss()) closeSpotter(router);
+  else router.navigate("/");
+}

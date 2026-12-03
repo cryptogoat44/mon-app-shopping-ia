@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setActiveLocale, t } from "../src/i18n";
 import { detectLink } from "../src/lib/link-detection";
@@ -13,6 +13,7 @@ import {
   peekSharedItem,
   pendingShareOpening,
   receiveSharedItem,
+  SPOT_FLOW_SCREENS,
   sharedMessageDurationMs,
   sharedRefusalMessage,
   spotterTab,
@@ -220,7 +221,8 @@ function navigation(stacked: string[], { tab = "index", above }: { tab?: string;
 describe("partage reçu pendant qu'un autre écran est affiché (personne connectée)", () => {
   // Écrans de la zone connectée, d'après les fichiers de src/app/(app).
   const APP_DIR = new URL("../src/app/(app)/", import.meta.url);
-  const SPOT_SCREENS = ["spot/lancer", "spot/analysis", "spot/result", "spot/ciblage", "spot/video"];
+  const SPOT_SCREENS = ["spot/lecteur", "spot/lancer", "spot/analysis", "spot/result", "spot/ciblage", "spot/video"];
+  const READ_ONLY_ADDED = ["collection-ami", "enregistrees", "looks-partages", "messages"];
 
   beforeEach(() => {
     takeSharedItem();
@@ -228,16 +230,33 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
 
   it("onglets et pages de simple lecture : on peut revenir au Spotter", () => {
     for (const tab of ["index", "feed/index", "activite", "profile/index"]) expect(canLeaveForSharedItem(navigation([], { tab }))).toBe(true);
-    for (const page of ["recentes", "pieces-recues", "profil", "envie", "blocked-users"]) expect(canLeaveForSharedItem(navigation([page]))).toBe(true);
+    for (const page of ["recentes", "pieces-recues", "profil", "envie", "blocked-users", ...READ_ONLY_ADDED]) expect(canLeaveForSharedItem(navigation([page])), page).toBe(true);
     expect(canLeaveForSharedItem(navigation(["envie", "profil"]))).toBe(true);
+    expect(canLeaveForSharedItem(navigation(["messages", "profil"]))).toBe(true);
   });
 
-  it("tout le parcours du Spotter retient le partage : une recherche peut-être payée ne se coupe jamais", () => {
+  it("retours du build 5 : le parcours du Spotter se referme pour un élément ouvrable (option spotFlow), jamais sans elle", () => {
+    expect([...SPOT_FLOW_SCREENS].sort()).toEqual([...SPOT_SCREENS].sort());
     for (const screen of SPOT_SCREENS) {
       expect(existsSync(new URL(`${screen}.tsx`, APP_DIR)), screen).toBe(true);
-      expect(canLeaveForSharedItem(navigation([screen])), screen).toBe(false);
+      expect(canLeaveForSharedItem(navigation([screen]), { spotFlow: true }), screen).toBe(true);
       // Ouvert depuis « Tout voir » : même chose.
+      expect(canLeaveForSharedItem(navigation(["recentes", screen]), { spotFlow: true }), screen).toBe(true);
+      expect(canLeaveForSharedItem(navigation([screen])), screen).toBe(false);
       expect(canLeaveForSharedItem(navigation(["recentes", screen])), screen).toBe(false);
+    }
+    expect(canLeaveForSharedItem(navigation(["spot/lecteur", "spot/lancer", "spot/result"]), { spotFlow: true })).toBe(true);
+  });
+
+  it("garde-fou : chaque écran du dossier spot/ est dans le parcours (un futur écran ne sera pas oublié)", () => {
+    const files = readdirSync(new URL("spot/", APP_DIR)).filter((f) => f.endsWith(".tsx")).map((f) => `spot/${f.replace(/\.tsx$/, "")}`);
+    expect(files.length).toBeGreaterThan(0);
+    for (const screen of files) expect(SPOT_FLOW_SCREENS, screen).toContain(screen);
+  });
+
+  it("formulaire ouvert par-dessus les résultats : le partage attend, même ouvrable", () => {
+    for (const above of ["post-item/new", "envoyer-envie", "vault-item/new"]) {
+      expect(canLeaveForSharedItem(navigation(["spot/result", above]), { spotFlow: true }), above).toBe(false);
     }
   });
 
@@ -259,6 +278,7 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
     for (const above of ["conditions", "confidentialite", "nouveau-mot-de-passe"]) {
       expect(canLeaveForSharedItem(navigation([], { above })), above).toBe(false);
       expect(canLeaveForSharedItem(navigation(["spot/lancer"], { above })), above).toBe(false);
+      expect(canLeaveForSharedItem(navigation(["spot/lancer"], { above }), { spotFlow: true }), above).toBe(false);
     }
   });
 
@@ -273,7 +293,18 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
 
   it("la liste blanche ne nomme que des écrans qui existent", () => {
     expect(existsSync(new URL("(tabs)/_layout.tsx", APP_DIR))).toBe(true);
-    for (const page of ["recentes", "pieces-recues", "profil", "envie", "blocked-users"]) expect(existsSync(new URL(`${page}.tsx`, APP_DIR)), page).toBe(true);
+    for (const page of ["recentes", "pieces-recues", "profil", "envie", "blocked-users", ...READ_ONLY_ADDED]) expect(existsSync(new URL(`${page}.tsx`, APP_DIR)), page).toBe(true);
+  });
+
+  it("les pages de simple lecture ajoutées n'ont aucun champ de saisie ; conversation, publication, Réglages attendent toujours", () => {
+    for (const page of READ_ONLY_ADDED) {
+      const source = readFileSync(new URL(`${page}.tsx`, APP_DIR), "utf8");
+      expect(source, page).not.toMatch(/TextInput/);
+    }
+    for (const screen of ["conversation", "publication", "settings", "membres"]) {
+      expect(existsSync(new URL(`${screen}.tsx`, APP_DIR)), screen).toBe(true);
+      expect(canLeaveForSharedItem(navigation([screen]), { spotFlow: true }), screen).toBe(false);
+    }
   });
 
   it("rien à perdre : retour au Spotter, qui ouvrira l'élément ; aucun message", () => {
@@ -286,18 +317,36 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
     expect(peekSharedItem()).toEqual(item);
   });
 
-  it("recherche en cours : on reste, l'élément attend le Spotter, on le dit", () => {
+  it("retours du build 5 : lien, image ou vidéo pendant le parcours du Spotter : retour au Spotter (comme « Fermer »), qui l'ouvrira ; aucun message", () => {
+    const items: SharedItem[] = [
+      { kind: "link", text: "https://vm.tiktok.com/ZMabc123/" },
+      { kind: "image", uri: "file:///cache/partages/A.PNG", width: 10, height: 20 },
+      { kind: "video", uri: "file:///cache/partages/B.MOV", sizeBytes: 1_000 },
+    ];
+    for (const screen of ["spot/analysis", "spot/result", "spot/lecteur", "spot/lancer"]) {
+      for (const item of items) {
+        receiveSharedItem(item);
+        const actions = { backToSpotter: vi.fn(), say: vi.fn() };
+        onSharedItemArrival(navigation([screen]), actions);
+        expect(actions.backToSpotter, `${screen} ${item.kind}`).toHaveBeenCalledTimes(1);
+        expect(actions.say, `${screen} ${item.kind}`).not.toHaveBeenCalled();
+        expect(peekSharedItem(), `${screen} ${item.kind}`).toEqual(item);
+      }
+    }
+  });
+
+  it("saisie en cours : on reste, l'élément attend le Spotter, on le dit", () => {
     const item: SharedItem = { kind: "image", uri: "file:///cache/partages/A.PNG", width: 10, height: 20 };
     receiveSharedItem(item);
     const actions = { backToSpotter: vi.fn(), say: vi.fn() };
-    onSharedItemArrival(navigation(["spot/analysis"]), actions);
+    onSharedItemArrival(navigation(["spot/result", "post-item/new"]), actions);
     expect(actions.backToSpotter).not.toHaveBeenCalled();
     expect(actions.say).toHaveBeenCalledWith(t.share.waiting);
     expect(peekSharedItem()).toEqual(item);
   });
 
   it("partage refusé pendant une recherche ou une saisie : il attend le Spotter, qui l'affiche en message fixe ; seule l'attente est dite", () => {
-    for (const screen of ["spot/lancer", "post-item/new", "settings"]) {
+    for (const screen of ["spot/lancer", "spot/result", "post-item/new", "settings"]) {
       const refused: SharedItem = { kind: "refused", reason: "several" };
       receiveSharedItem(refused);
       const actions = { backToSpotter: vi.fn(), say: vi.fn() };
@@ -311,7 +360,7 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
 
   it("un message par arrivée, jamais en boucle ; rien n'est relancé quand le Spotter prend l'élément", () => {
     const actions = { backToSpotter: vi.fn(), say: vi.fn() };
-    let shown = navigation(["spot/result"]);
+    let shown = navigation(["settings"]);
     const stop = subscribeSharedItem(() => onSharedItemArrival(shown, actions));
     receiveSharedItem({ kind: "video", uri: "file:///cache/partages/B.MOV", sizeBytes: 1_000 });
     receiveSharedItem({ kind: "refused", reason: "unsupported" });
