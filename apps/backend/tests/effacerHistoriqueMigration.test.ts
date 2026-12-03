@@ -50,8 +50,9 @@ describe("0059 : vérification et registre", () => {
     }
   });
 
-  it("le registre la porte « à appliquer », avec sa vérification, et dit ce que fait le serveur sans elle", () => {
-    expect(REGISTRY).toMatch(/^\| 0059 \| Effacer l'historique[^\n]*\| \*\*à appliquer\*\*/m);
+  it("le registre la porte « appliquée en production » le 2 déc. 2026 (lot juridique du build 6), avec sa vérification, et dit ce que fait le serveur sans elle", () => {
+    expect(REGISTRY).toMatch(/^\| 0059 \| Effacer l'historique[^\n]*\| appliquée en production \([^\n]*trois `true`\) \| 2 déc\. 2026 \|$/m);
+    expect(REGISTRY).not.toMatch(/^\| 0059 \| Effacer l'historique[^\n]*\*\*à appliquer\*\*/m);
     expect(REGISTRY).toContain("| 0059 | le fichier de la migration lui-même | `supabase/verifications/0059-verification.sql`");
     expect(REGISTRY).toContain("Sans 0059, aucune recherche ne peut être effacée");
   });
