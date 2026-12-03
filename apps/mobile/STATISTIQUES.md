@@ -176,6 +176,35 @@ vous verrez dans PostHog.
     carte d'Instagram figée ; `link_platform` = `instagram`. Pas de
     `platform`, jamais l'adresse, le temps ni le nom du compte. À regarder
     après les essais : la part de `adopted` dit si le lecteur Instagram marche.
+- **Le lecteur Instagram sans impasse** (retours du build 5, app iPhone) :
+  - **`player_ig_video`** : `result` peut valoir `no_video` (nouveau) : la
+    page d'Instagram ne contient aucune vidéo (« Regarder sur Instagram »,
+    lecture réservée à son application) ; l'écran de secours le dit tout de
+    suite, sans la carte figée.
+  - **`player_unavailable`** : `reason` peut valoir `embed_not_playable`
+    (nouveau : la même vidéo absente), `embed_refused` (Instagram refuse
+    d'afficher la publication : compte privé, vidéo retirée, partage
+    désactivé) ou `embed_busy` (Instagram ne répond pas pour le moment :
+    « Réessayer » est proposé).
+  - **`player_fallback`** : `choice` peut valoir `retry` (nouveau) : le
+    membre a touché « Réessayer ».
+  - **`player_moment`** : `action` peut valoir `frame_failed` (nouveau) :
+    aucune image n'a pu être prise au premier essai, le membre reste sur le
+    lecteur (au deuxième échec de suite : `player_unavailable` avec
+    `snapshot_failed`, comme avant).
+- **La pellicule** (retours du build 5, interrupteur du serveur
+  `VIDEO_LINK_FILMSTRIP_ENABLED`, coupé par défaut ; app iPhone, Instagram) :
+  quand le lecteur ne peut pas lire, des images fixes de la vidéo, tirées par
+  notre serveur, défilent sous la barre.
+  - **`player_unavailable`** : `next` peut valoir `filmstrip` (nouveau) : la
+    pellicule prend le relais.
+  - **`player_filmstrip`** (nouveau) : `result` = `shown` (les images sont
+    arrivées) ou `failed` (pas d'images : l'écran « Spottez cette vidéo »
+    suit) ; `link_platform` = `instagram`. Pas de `platform`, jamais
+    l'adresse, un instant ni une image. La part de `shown` dit si Instagram
+    laisse passer notre serveur.
+  - **`player_spot`** : `image_source` peut valoir `filmstrip` (nouveau) :
+    l'image choisie dans la pellicule.
 
 ### 3b. Depuis une vidéo du téléphone
 

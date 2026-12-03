@@ -33,6 +33,10 @@ interface Options {
   /** La vidéo ne couvre jamais le cadre (styles sans effet). */
   neverCovers?: boolean;
   duration?: number;
+  /** Retours du build 5 : la page d'Instagram ne contient aucune balise vidéo. */
+  noVideo?: boolean;
+  /** document.readyState (absent : la page n'a pas encore fini de charger). */
+  readyState?: string;
 }
 
 function run(options: Options = {}) {
@@ -40,6 +44,7 @@ function run(options: Options = {}) {
   const hostWindow = { postMessage: (message: Record<string, unknown>, target: string) => toHost.push({ message, target }) };
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   const intervals: (() => void)[] = [];
+  const timeouts: { fn: () => void; ms: number }[] = [];
   const videoListeners: Record<string, ((event: unknown) => void)[]> = {};
   const counts = { play: 0, pause: 0 };
   const attributes: Record<string, string> = {};
@@ -91,10 +96,12 @@ function run(options: Options = {}) {
     },
   };
   const author = { href: "https://www.instagram.com/exemple.compte/?utm_source=ig_embed", textContent: " exemple.compte " };
+  const videos: unknown[] = options.noVideo ? [] : [video];
   const document = {
+    readyState: options.readyState,
     documentElement: root,
     body,
-    getElementsByTagName: (name: string) => (name === "video" ? [video] : name === "a" ? [{ href: "https://www.instagram.com/p/AbCdE12345/", textContent: "Voir plus sur Instagram" }, author] : []),
+    getElementsByTagName: (name: string) => (name === "video" ? videos : name === "a" ? [{ href: "https://www.instagram.com/p/AbCdE12345/", textContent: "Voir plus sur Instagram" }, author] : []),
     createElement: () => {
       const element: { style: FakeStyle; click?: (event: unknown) => void; addEventListener: (type: string, fn: (event: unknown) => void) => void } = {
         style: fakeStyle(),
@@ -121,12 +128,13 @@ function run(options: Options = {}) {
   };
   const script = instagramFrameScript(HOST);
   expect(script).not.toBeNull();
-  new Function("window", "document", "location", "setInterval", "clearInterval", script!)(
+  new Function("window", "document", "location", "setInterval", "clearInterval", "setTimeout", script!)(
     fakeWindow,
     document,
     location,
     (fn: () => void) => intervals.push(fn),
-    () => {}
+    () => {},
+    (fn: () => void, ms: number) => timeouts.push({ fn, ms })
   );
   const fromHost = (data: unknown, source: unknown = hostWindow, origin = HOST) => {
     for (const fn of listeners.message ?? []) fn({ source, origin, data });
@@ -137,7 +145,13 @@ function run(options: Options = {}) {
   };
   const sent = () => toHost.map((entry) => entry.message);
   const types = () => sent().map((message) => message.type);
-  return { toHost, sent, types, video, counts, attributes, removed, shields, root, body, listeners, intervals, fromHost, command, fire, fakeWindow };
+  const runTimeouts = () => {
+    for (const entry of timeouts.splice(0)) entry.fn();
+  };
+  const load = () => {
+    for (const fn of listeners.load ?? []) fn({ type: "load" });
+  };
+  return { toHost, sent, types, video, videos, counts, attributes, removed, shields, root, body, listeners, intervals, timeouts, runTimeouts, load, fromHost, command, fire, fakeWindow };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -364,5 +378,50 @@ describe("script du cadre d'Instagram : toucher, lecture refusée, vidéo perdue
     expect(frame.types()).toEqual(["hello"]);
     // La minuterie de recherche (300 ms) s'arrête après 60 passages.
     expect(frame.intervals).toHaveLength(1);
+  });
+});
+
+describe("script du cadre d'Instagram : vidéo absente de la page (retours du build 5)", () => {
+  it("permis : page chargée, aucune balise vidéo 2 s plus tard → error / no_video, une seule fois", () => {
+    const frame = run({ noVideo: true });
+    expect(frame.timeouts).toEqual([]);
+    frame.load();
+    expect(frame.timeouts.map((entry) => entry.ms)).toEqual([2000]);
+    frame.runTimeouts();
+    expect(frame.sent().filter((message) => message.type === "error")).toEqual([{ "x-ig-frame": 1, type: "error", value: "no_video" }]);
+    // Une seule fois : un second chargement ne renvoie rien.
+    frame.load();
+    frame.runTimeouts();
+    expect(frame.types().filter((type) => type === "error")).toHaveLength(1);
+  });
+
+  it("permis aussi : page déjà chargée quand le script arrive → la minuterie part tout de suite", () => {
+    const frame = run({ noVideo: true, readyState: "complete" });
+    expect(frame.timeouts.map((entry) => entry.ms)).toEqual([2000]);
+    frame.runTimeouts();
+    expect(frame.types()).toContain("error");
+  });
+
+  it("refusé : une vidéo trouvée, ou une balise vidéo présente sans durée encore → jamais no_video", () => {
+    const found = run({ readyState: "complete" });
+    found.runTimeouts();
+    expect(found.types()).not.toContain("error");
+    const loading = run({ readyState: "complete", duration: Number.NaN });
+    expect(loading.types()).not.toContain("found");
+    loading.runTimeouts();
+    expect(loading.types()).not.toContain("error");
+  });
+
+  it("refusé : la vidéo apparaît avant la fin des 2 s → pas de no_video", () => {
+    const frame = run({ noVideo: true, readyState: "complete" });
+    frame.videos.push(frame.video);
+    frame.runTimeouts();
+    expect(frame.types()).not.toContain("error");
+  });
+
+  it("refusé : hors de notre page hôte → aucune minuterie, rien envoyé", () => {
+    const frame = run({ noVideo: true, readyState: "complete", ancestors: ["https://evil.example"] });
+    expect(frame.timeouts).toEqual([]);
+    expect(frame.toHost).toEqual([]);
   });
 });

@@ -424,6 +424,13 @@ export const en: Catalog = {
       blurry: "This moment is blurry. Try a little earlier or later.",
     },
     instagramHelp: "Pause the video at the right moment, then tap “Spot this moment”.",
+    // Build 5 feedback ("Instagram player" batch): the image of the moment failed, we stay on the player.
+    frameFailed: "The image of this moment couldn't be taken. Choose another moment.",
+    // The filmstrip (server switch): still images of the video, taken by our server.
+    filmstripPreparing: "Preparing the video's images…",
+    filmstripHelp: "Scroll through the video's images to the piece, then tap “Spot this moment”.",
+    filmstripPrivacy: "Images taken from the public video by our server, which requests it from Instagram without your identity and keeps neither the video nor the images.",
+    filmstripImage: (time: string, total: string) => `Video image at ${time} of ${total}`,
   },
   videoLink: {
     fallbackTitle: "Spot this video",
@@ -451,6 +458,11 @@ export const en: Catalog = {
     webInstruction: "Take a screenshot of the video at the right moment, then drag and drop or paste the image here.",
     dropHint: "On a computer, you can also drag and drop an image onto this page, or paste it (Ctrl+V or ⌘V).",
     notAnImage: "This file isn't an image. Drop or paste a screenshot.",
+    // Build 5 feedback ("Instagram player" batch): the real reason, and "Try again" when it is temporary.
+    leadNotPlayable: "Instagram only lets this video play in its own app. Three steps are enough:",
+    leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
+    leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
+    retry: "Try again",
   },
   videoLinkAuto: {
     title: "What are you looking for in this video?",

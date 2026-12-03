@@ -246,6 +246,15 @@ export const RATE_LIMITS = {
     windowMs: HOUR,
     message: "Vous avez demandé beaucoup d'images de vidéos en peu de temps. Réessayez dans un moment.",
   },
+  // La pellicule (retours du build 5, route POST /api/video-links/filmstrip,
+  // interrupteur VIDEO_LINK_FILMSTRIP_ENABLED) : une demande par vidéo que le
+  // lecteur ne peut pas lire, sans IA. Par membre, refus compris ; la vidéo
+  // demandée compte aussi dans le plafond commun ci-dessous.
+  videoLinkFilmstrip: {
+    max: 20,
+    windowMs: HOUR,
+    message: "Vous avez demandé beaucoup d'images de vidéos en peu de temps. Réessayez dans un moment.",
+  },
   // - plafond commun des vidéos demandées au service vidéo, compté juste
   //   avant chaque demande (au-delà : 503 « video_busy », l'app propose la
   //   capture d'écran). Ménage les adresses de Render auprès de TikTok et

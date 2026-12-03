@@ -2617,6 +2617,12 @@ export interface VideoLinkAnalysisStatus {
    * (lot 4a des retours du build 4, champ additif) : présent, et seulement à
    * `true`, quand `frame` l'est aussi et que cet interrupteur est allumé. */
   frameInstagram?: true;
+  /** La pellicule (retours du build 5, lot « lecteur Instagram », champ additif) :
+   * présent, et seulement à `true`, quand `frame` l'est aussi et que
+   * l'interrupteur VIDEO_LINK_FILMSTRIP_ENABLED est allumé (POST
+   * /api/video-links/filmstrip possible ; Instagram seulement avec
+   * `frameInstagram`). Une app plus ancienne l'ignore. */
+  filmstrip?: true;
 }
 
 /** POST /api/video-links/frame (retours du build 3) : l'image nette d'un
@@ -2643,6 +2649,29 @@ export interface VideoLinkFrameResponse {
   timeSeconds: number;
 }
 
+/** POST /api/video-links/filmstrip (retours du build 5, lot « lecteur
+ * Instagram ») : quand le lecteur ne peut pas lire la vidéo, quelques images
+ * fixes réparties sur toute la vidéo, tirées par le service vidéo, sans IA ;
+ * rien n'est gardé. Mêmes liens admis que l'image du moment. */
+export interface VideoLinkFilmstripRequest {
+  url: string;
+}
+
+/** Une image de la pellicule : « data:image/jpeg;base64,… », 1 280 px au plus. */
+export interface VideoLinkFilmstripFrame {
+  /** Instant de l'image dans la vidéo, en secondes. */
+  timeSeconds: number;
+  image: string;
+  width: number;
+  height: number;
+}
+
+/** Réponse : la durée de la vidéo et ses images, dans l'ordre du temps (2 à 16). */
+export interface VideoLinkFilmstripResponse {
+  durationSeconds: number;
+  frames: VideoLinkFilmstripFrame[];
+}
+
 /** Codes d'erreur de l'image du moment (champ « error ») ; aucun code d'IA.
  * L'app retombe alors sur l'image prise sur l'appareil, ou le secours. */
 export type VideoLinkFrameErrorCode =
@@ -2656,6 +2685,10 @@ export type VideoLinkFrameErrorCode =
   | "video_timeout"
   | "rate_limited"
   | "internal_error";
+
+/** Codes d'erreur de la pellicule (retours du build 5) : ceux de l'image du
+ * moment, et « video_filmstrip_disabled » (VIDEO_LINK_FILMSTRIP_ENABLED coupé). */
+export type VideoLinkFilmstripErrorCode = Exclude<VideoLinkFrameErrorCode, "video_frame_disabled" | "invalid_moment"> | "video_filmstrip_disabled";
 
 /** Codes d'erreur de l'analyse d'un lien (champ « error »). Toute erreur
  * « vidéo indisponible » ramène le membre à la capture d'écran. */

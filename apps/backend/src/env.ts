@@ -151,6 +151,18 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // La pellicule (retours du build 5, lot « lecteur Instagram ») : quand le
+  // lecteur de l'app ne peut pas lire une vidéo, POST /api/video-links/filmstrip
+  // fait tirer par le service vidéo quelques images fixes de toute la vidéo,
+  // sans IA ni appel payant, sans rien garder. Demande VIDEO_LINK_FRAME_ENABLED
+  // (et, pour Instagram, VIDEO_LINK_FRAME_INSTAGRAM_ENABLED). COUPÉE par
+  // défaut : seule la valeur exacte "true" l'allume. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render (après le lot des textes juridiques).
+  VIDEO_LINK_FILMSTRIP_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Propositions de l'IA (Parcours 2, lot « propositions », décision du
   // fondateur du 21 novembre 2026) : « Voir les propositions de l'IA » sur
   // l'écran d'un lien, l'IA nommant jusqu'à 3 pièces visibles sans les mots

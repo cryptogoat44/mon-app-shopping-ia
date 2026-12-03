@@ -87,6 +87,7 @@ import type {
   VideoConfirmRequest,
   VideoLinkAnalysisRequest,
   VideoLinkFrameRequest,
+  VideoLinkFilmstripResponse,
   VideoLinkFrameResponse,
   VideoLookupResponse,
   VideoSpotRequest,
@@ -131,6 +132,7 @@ import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
 import { abortForTimeout, wasTimedOut } from "./app-timeout";
 import { parseVideoLinkFrame } from "./spot-moment";
+import { parseFilmstrip } from "./filmstrip";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotosResponse } from "./piece-gallery";
 
@@ -1446,6 +1448,32 @@ export async function fetchVideoLinkFrame(request: VideoLinkFrameRequest, signal
   } catch (error) {
     // Délai de l'app dépassé : une erreur reconnaissable (statistique « timeout »), pas une annulation.
     if (wasTimedOut(controller.signal)) throw new Error("frame_timeout");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
+/** Délai de l'app pour la pellicule (le serveur attend le service vidéo 30 s, puis réencode les images). */
+export const VIDEO_LINK_FILMSTRIP_TIMEOUT_MS = 40_000;
+
+/** La pellicule (retours du build 5) : le lien → la durée et quelques images fixes de toute la vidéo, en
+ * « data: » (gardées en mémoire, jamais écrites sur l'appareil). Réponse vérifiée ici ; délai dépassé :
+ * Error("filmstrip_timeout") ; erreur du serveur : ApiError. */
+export async function fetchVideoLinkFilmstrip(url: string, signal?: AbortSignal): Promise<VideoLinkFilmstripResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => abortForTimeout(controller), VIDEO_LINK_FILMSTRIP_TIMEOUT_MS);
+  const stop = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", stop);
+  try {
+    const response = await authorizedFetch("/api/video-links/filmstrip", { method: "POST", body: JSON.stringify({ url }), signal: controller.signal });
+    const strip = parseFilmstrip(await response.json().catch(() => null));
+    if (!strip) throw new ApiError(502, { error: "invalid_filmstrip", message: t.common.unknownServerError });
+    return strip;
+  } catch (error) {
+    if (wasTimedOut(controller.signal)) throw new Error("filmstrip_timeout");
     throw error;
   } finally {
     clearTimeout(timer);

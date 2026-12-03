@@ -168,8 +168,11 @@ export const INSTAGRAM_RELAY = `(function () {
 // en plein cadre (object-fit: contain : l'image entière, sans coupe) et un
 // bouclier transparent qui prend les touchers (→ « tap ») ; la vidéo en pause,
 // là où elle est ; si la vidéo ne couvre pas le cadre, pas d'« adopted » (l'app
-// revient à la carte). Écrit en String.raw : les barres obliques inversées des
-// expressions régulières restent telles quelles.
+// revient à la carte). Retours du build 5 : page d'Instagram chargée et toujours
+// AUCUNE balise <video> environ 2 s plus tard (reel qu'Instagram ne laisse lire
+// que chez lui : « Regarder sur Instagram ») → « error » / « no_video », une
+// seule fois ; l'app n'attend plus les 6 s. Écrit en String.raw : les barres
+// obliques inversées des expressions régulières restent telles quelles.
 const INSTAGRAM_FRAME_SCRIPT = String.raw`(function () {
   try {
     var HOST = __HOST_ORIGIN__;
@@ -192,6 +195,8 @@ const INSTAGRAM_FRAME_SCRIPT = String.raw`(function () {
     var observer = null;
     var watcher = null;
     var lostTimer = null;
+    var noVideoSent = false;
+    var NO_VIDEO_MS = 2000;
     var send = function (type, value) {
       try {
         var message = {};
@@ -251,6 +256,17 @@ const INSTAGRAM_FRAME_SCRIPT = String.raw`(function () {
         var author = readAuthor();
         if (author) send("author", author);
       } catch (error) {}
+    };
+    var checkNoVideo = function () {
+      try {
+        if (found || noVideoSent) return;
+        if (document.getElementsByTagName("video").length > 0) return;
+        noVideoSent = true;
+        send("error", "no_video");
+      } catch (error) {}
+    };
+    var armNoVideo = function () {
+      try { setTimeout(checkNoVideo, NO_VIDEO_MS); } catch (error) {}
     };
     var sendTime = function (force) {
       var now = Date.now();
@@ -386,6 +402,8 @@ const INSTAGRAM_FRAME_SCRIPT = String.raw`(function () {
       look();
       if (tries >= 60) stopLooking();
     }, 300);
+    if (document.readyState === "complete") armNoVideo();
+    else window.addEventListener("load", armNoVideo);
   } catch (error) {}
 })();`;
 
