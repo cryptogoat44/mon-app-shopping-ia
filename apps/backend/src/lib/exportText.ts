@@ -230,8 +230,10 @@ export const EXPORT_COLUMNS = {
     lens_rank: technical("Place dans la réponse de la recherche visuelle (avant le tri par vos mots)", "Place in the visual search answer (before sorting by your words)"),
     // Colonne de la migration 0054 (ordre des boutiques), décrite d'avance :
     // un oui sur la boutique officielle de la marque de la pièce, dans
-    // « Cette pièce dans d'autres boutiques » (la seule qui y passe en tête).
-    brand_shop: technical("Boutique officielle de la marque de la pièce (« Cette pièce dans d'autres boutiques »)", "Official store of the piece's brand (“This piece at other shops”)"),
+    // « Cette pièce dans d'autres boutiques » (la seule qui y passe en tête),
+    // et, depuis le lot 7 du build 5 (BRAND_SHOP_FIRST_ENABLED), aussi sur une
+    // proposition de la recherche visuelle : la section n'est plus nommée.
+    brand_shop: technical("Boutique officielle de la marque de la pièce", "Official store of the piece's brand"),
     // Colonne de la migration 0056 (stock affiché), décrite d'avance : en
     // stock (oui) ou épuisée (non) d'après Google, au moment de la recherche.
     in_stock: technical("En stock d'après Google, au moment de la recherche", "In stock according to Google, at the time of the search"),

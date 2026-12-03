@@ -21,6 +21,14 @@
 // jamais signalés « Prix inhabituellement bas ». Cette liste ne limite pas
 // les résultats : les boutiques et les marques qui n'y sont pas sont
 // proposées comme les autres. La règle est dans src/lib/shopTrust.ts.
+// Depuis le build 6 (votre demande du 2 décembre 2026, interrupteur
+// BRAND_SHOP_FIRST_ENABLED, éteint tant que vous ne l'allumez pas dans
+// Render) : quand le site reconnu de la marque de la pièce propose une
+// offre dont le titre nomme la marque ET le modèle, l'app la met en grand,
+// qu'elle vienne de la recherche visuelle ou des autres boutiques ; la même
+// règle pour toutes les marques. Ajouter une marque ici (ses pays compris)
+// lui permet donc de passer devant. Rien n'est cherché de plus quand le site
+// de la marque n'est pas dans les réponses.
 // Les revendeurs (Zalando, Galeries Lafayette, Farfetch, Amazon, Vinted…)
 // sont dans src/listes/boutiquesConnues.ts.
 //

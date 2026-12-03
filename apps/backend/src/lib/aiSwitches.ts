@@ -65,6 +65,17 @@ export function namedPieceAiEnabled(): boolean {
   return env.NAMED_PIECE_AI_ENABLED && userPhotoToAnthropicAllowed() && Boolean(env.ANTHROPIC_API_KEY);
 }
 
+/** La boutique officielle de la marque passe devant (retours du build 5,
+ * lot 7) : « la pièce chez sa marque » notée aussi sur la recherche
+ * visuelle, jamais coupée par la limite des 20, et signalée à l'app
+ * (ProductMatch.brandShop). Éteint par défaut (seul "true" exact l'allume),
+ * hors de la liste des variables modifiables par les outils (render-guard) :
+ * à n'allumer qu'après la réécriture de la phrase des conditions sur l'ordre
+ * des résultats (FR et EN). Aucun appel de plus, aucune IA de plus. */
+export function brandShopFirstEnabled(): boolean {
+  return env.BRAND_SHOP_FIRST_ENABLED;
+}
+
 /** « Voir les propositions de l'IA » (mode « pièces » de l'analyse d'un lien) :
  * coupé par défaut. Ne sert qu'avec l'analyse des liens prête
  * (routes/videoLinkAnalysis.ts vérifie les deux). */
