@@ -92,7 +92,7 @@ import { useImageDrop } from "@/lib/image-drop";
 import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries";
 import { detectLink } from "@/lib/link-detection";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
-import { afterPlayerFailure, decidePlayer, openingPath, playerOffered, playerStaysOffered, type FallbackReason } from "@/lib/player-decision";
+import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerStaysOffered, retryOffered, type FallbackReason } from "@/lib/player-decision";
 import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
 import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
@@ -148,8 +148,11 @@ type Stage =
   | { kind: "auto" }
   /** App iPhone : la capture d'écran choisie à la place de l'analyse (sur le site : « web »). */
   | { kind: "capture" };
-/** « blurry » (lot 4b) : instantané flou et pas d'image du serveur, on reste sur le lecteur. */
-type Notice = "tap_to_play" | "leave" | "reloaded" | "blurry";
+/** « blurry » (lot 4b) : instantané flou et pas d'image du serveur, on reste sur le lecteur. « frame_failed »
+ * (retours du build 5) : aucune image au premier essai, avec nos commandes, on reste aussi sur le lecteur. */
+type Notice = "tap_to_play" | "leave" | "reloaded" | "blurry" | "frame_failed";
+/** Les avis sous lesquels « Faire une capture à la place » s'affiche (l'autre moyen de chercher). */
+const noticeWithCapture = (kind: Notice | null) => kind === "blurry" || kind === "frame_failed";
 /** « Spotter ce moment » en cours (lot 4b) : l'instant du doigt, et ce que l'écran montre pendant l'attente. */
 interface Moment {
   at: number | null;
@@ -180,8 +183,12 @@ const TAP_FRESH_MS = 1_000;
 const NUDGE_DELAY_MS = 300;
 const NUDGE_PLAY_MS = 150;
 
-function fallbackLead(reason: FallbackReason): string {
+function fallbackLead(reason: FallbackReason, platformName: string): string {
   if (reason === "consent_refused") return t.videoLink.fallbackLead.refused;
+  // Retours du build 5 : la vraie raison (refus d'Instagram, définitif ; ou panne passagère, « Réessayer »).
+  if (reason === "embed_not_playable") return t.videoLink.leadNotPlayable;
+  if (reason === "embed_refused") return t.videoLink.leadRefused;
+  if (retryOffered(reason) && platformName) return t.videoLink.leadBusy(platformName);
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
   if (reason === "server_unknown") return t.videoLink.fallbackLead.unchecked;
   return t.videoLink.fallbackLead.notHere;
@@ -307,6 +314,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const igDuration = useRef<number | null>(null);
   // La toute première vidéo Instagram (l'appui sur Lecture vaut demande de lecture) : elle démarre à l'adoption.
   const igPlayOnAdopt = useRef(false);
+  // Retours du build 5 : « Spotter ce moment » sans aucune image, échecs de suite (le deuxième quitte le lecteur).
+  const spotFailures = useRef(0);
 
   const link: VideoLink | null = lookup?.link ?? null;
   const platform: PlayerPlatform | null = link?.platform ?? linkPlatform;
@@ -400,6 +409,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     lastTimeAt.current = null;
     lastSeekAt.current = null;
     playerState.current = null;
+    spotFailures.current = 0;
     setReady(false);
     setEmbedSize(null);
     setPlaying(false);
@@ -439,9 +449,11 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       // au bout de 10 s (avant l'écran de secours des 12 s) : le voile ne reste jamais.
       if (scripted) igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.primeBackstopMs));
       return setStage({ kind: "player", html });
-    } catch {
-      // 404 « player_off » ou « embed_unavailable », 503 « embed_busy », réseau.
-      fallback("embed_unavailable");
+    } catch (error) {
+      // Retours du build 5 : 404 « embed_unavailable » (Meta refuse, définitif), 503 / 429 / réseau
+      // (passager : « Réessayer »), le reste (404 « player_off »…) : la phrase d'avant.
+      if (!alive.current) return;
+      fallback(embedFailureReason(error));
     }
   }
 
@@ -592,6 +604,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (kind === "reloaded") return t.player.reloaded;
     if (kind === "leave") return t.player.leaveLink(name);
     if (kind === "blurry") return t.player.moment.blurry;
+    if (kind === "frame_failed") return t.player.frameFailed;
     return null;
   }
   const announced = noticeText(notice);
@@ -807,13 +820,26 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   }
 
   /** Lecture refusée deux fois (avec puis sans le son) : « Touchez la vidéo pour la lancer. » (le toucher du membre
-   * la lance, dans le cadre). Vidéo retirée de la page : la carte figée, rechargée sans script. */
-  function igError(code: "play_rejected" | "video_lost") {
+   * la lance, dans le cadre). Vidéo retirée de la page : la carte figée, rechargée sans script. Retours du build 5 :
+   * page d'Instagram sans aucune vidéo pendant la recherche (« no_video ») : plus d'attente ni de carte morte,
+   * l'écran de secours avec la vraie raison. */
+  function igError(code: "play_rejected" | "video_lost" | "no_video") {
+    if (code === "no_video") return igNoVideo();
     if (igModeRef.current !== "adopted") return;
     if (code === "video_lost") return igToCard("lost");
     refuseAutoplay(true);
     setPlaying(false);
     setNotice("tap_to_play");
+  }
+
+  /** « no_video » (retours du build 5) : seulement pendant la recherche de la vidéo (jamais après « found ») ;
+   * Instagram ne laisse lire ce reel que dans son application : aucun lecteur intégré ne le peut. */
+  function igNoVideo() {
+    if (!alive.current || igModeRef.current !== "looking") return;
+    clearIgTimers();
+    setIgMode("card");
+    if (platform) track("player_ig_video", { result: "no_video", link_platform: platform });
+    fallback("embed_not_playable");
   }
 
   /** Le repli : la carte d'Instagram figée du lot 4b (sans défilement, phrase d'aide, « Spotter ce moment » par
@@ -837,7 +863,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     gotDuration.current = false;
     playerState.current = null;
     refuseAutoplay(false);
-    setNotice((current) => (current === "tap_to_play" ? null : current));
+    // Sur la carte, « Faire une capture à la place » est déjà dessous : l'avis d'un échec d'image s'efface.
+    setNotice((current) => (current === "tap_to_play" || current === "frame_failed" ? null : current));
     if (!touched && !callerReloads) return setVeiled(false);
     setIgScripted(false);
     setVeiled(true);
@@ -905,9 +932,10 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     setDragging(value);
   }
 
-  /** L'avis « Image floue… » reste jusqu'au prochain glissé, pas, lecture ou « Spotter ce moment ». */
+  /** L'avis « Image floue… » (ou « L'image de ce moment n'a pas pu être prise… ») reste jusqu'au prochain glissé,
+   * pas, lecture ou « Spotter ce moment ». */
   function clearBlurry() {
-    setNotice((current) => (current === "blurry" ? null : current));
+    setNotice((current) => (noticeWithCapture(current) ? null : current));
   }
 
   // PAUSED_SEEK_NUDGE (coupé, décision 8) : si l'image de TikTok ne suit pas un saut en pause, une relance
@@ -1102,8 +1130,20 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
           track("player_moment", { action: "blurry", link_platform: platform });
           return;
         }
+        // Retours du build 5 : avec nos commandes, le premier échec garde le lecteur (en pause au même instant,
+        // avis, « Faire une capture à la place ») ; le deuxième de suite seulement le quitte.
+        const failuresBefore = spotFailures.current;
+        spotFailures.current = failuresBefore + 1;
+        if (afterSpotFailure({ ourControls: ourControlsNow(), failuresBefore }) === "stay") {
+          restoreAt(at);
+          setMoment(null);
+          setNotice("frame_failed");
+          track("player_moment", { action: "frame_failed", link_platform: platform });
+          return;
+        }
         return fallback("snapshot_failed");
       }
+      spotFailures.current = 0;
       const videoContext = {
         url: link?.canonicalUrl ?? url,
         platform,
@@ -1170,6 +1210,17 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (!platform) return;
     track("player_consent", { platform, choice: "refuse", link_platform: platform });
     void decide(lookup, "refused");
+  }
+
+  /** « Réessayer » (retours du build 5) : Instagram, ou le lecteur, ne répondait pas ; le lecteur est redemandé
+   * (accord déjà donné : aucune question de plus). */
+  function retryPlayer() {
+    if (!platform) return;
+    track("player_fallback", { platform, choice: "retry", link_platform: platform });
+    setMessage(null);
+    setPlayerBroken(null);
+    setGeneration((value) => value + 1);
+    void decide(lookup);
   }
 
   /** « Trouver la pièce automatiquement », sous « Spotter ce moment » : l'analyse du lien. */
@@ -1357,7 +1408,13 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   } else if (stage.kind === "fallback") {
     body = (
       <View style={styles.content}>
-        <VideoFallback lead={fallbackLead(stage.reason)} onOpenVideo={openUrl ? openVideo : null} onAddScreenshot={() => void addScreenshot()} busy={busy !== null} />
+        <VideoFallback lead={fallbackLead(stage.reason, name)} onOpenVideo={openUrl ? openVideo : null} onAddScreenshot={() => void addScreenshot()} busy={busy !== null} />
+        {/* Retours du build 5 : panne passagère (Instagram ou le lecteur ne répondait pas) : « Réessayer ». */}
+        {retryOffered(stage.reason) && lookup?.link ? (
+          <Pressable style={styles.secondary} onPress={retryPlayer} accessibilityRole="button">
+            <Text style={styles.secondaryLabel}>{t.videoLink.retry}</Text>
+          </Pressable>
+        ) : null}
         {stage.reason === "snapshot_blurry" ? playerButton : null}
         {autoLink}
         {errorLine}
@@ -1453,7 +1510,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // l'avis « Image floue » d'un moment précédent et son lien y sont seulement réservés : invisibles, inactifs.
     const shownNotice = moment ? moment.notice : notice;
     const noticeLine = noticeText(shownNotice);
-    const staleBlurry = moment !== null && shownNotice === "blurry";
+    const staleBlurry = moment !== null && noticeWithCapture(shownNotice);
     const reserved = staleBlurry ? ({ pointerEvents: "none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : null;
     body = (
       <View style={styles.playerContent}>
@@ -1546,8 +1603,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
               <Text style={styles.notice}>{noticeLine}</Text>
             </View>
           ) : null}
-          {/* Image floue : l'autre moyen de chercher, sous l'avis (la politique le promet). */}
-          {shownNotice === "blurry" ? (
+          {/* Image floue, ou image ratée (retours du build 5) : l'autre moyen de chercher, sous l'avis (la politique le promet). */}
+          {noticeWithCapture(shownNotice) ? (
             <View style={staleBlurry ? styles.reserved : null} {...reserved}>
               {captureLink}
             </View>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { afterPlayerFailure, decidePlayer, openingPath, playerOffered, playerPossible, playerStaysOffered, type PlayerDecisionInput } from "../src/lib/player-decision";
+import { ApiError } from "../src/lib/api-error";
+import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerPossible, playerStaysOffered, retryOffered, type PlayerDecisionInput } from "../src/lib/player-decision";
 
 // Mission « liens vidéo » : lecteur officiel ou écran de secours ? Option du
 // build × interrupteur du serveur × module de l'instantané × accord ×
@@ -157,5 +158,47 @@ describe("lecteur reproposé après un échec (retours du build 3, netteté)", (
   it("permis : aucun échec, ou un instantané refusé pour flou (la mesure peut se tromper) → le lecteur reste proposé", () => {
     expect(playerStaysOffered(null)).toBe(true);
     expect(playerStaysOffered("snapshot_blurry")).toBe(true);
+  });
+});
+
+describe("retours du build 5 : la vraie raison, et « Réessayer » seulement quand c'est passager", () => {
+  const api = (status: number, error: string) => new ApiError(status, { error, message: "x" });
+
+  it("404 « embed_unavailable » (Meta refuse) : définitif ; 404 « player_off » ou 422 : la phrase d'avant", () => {
+    expect(embedFailureReason(api(404, "embed_unavailable"))).toBe("embed_refused");
+    expect(embedFailureReason(api(404, "player_off"))).toBe("embed_unavailable");
+    expect(embedFailureReason(api(422, "not_a_video"))).toBe("embed_unavailable");
+    expect(embedFailureReason(api(400, "invalid_link"))).toBe("embed_unavailable");
+  });
+
+  it("503, 502, 429 ou réseau coupé : passager", () => {
+    expect(embedFailureReason(api(503, "embed_busy"))).toBe("embed_busy");
+    expect(embedFailureReason(api(502, "unknown"))).toBe("embed_busy");
+    expect(embedFailureReason(api(429, "rate_limited"))).toBe("embed_busy");
+    expect(embedFailureReason(new TypeError("Network request failed"))).toBe("embed_busy");
+  });
+
+  it("refusé comme passager : annulation, pas de session", () => {
+    const abort = new Error("aborted");
+    abort.name = "AbortError";
+    expect(embedFailureReason(abort)).toBe("embed_unavailable");
+    expect(embedFailureReason(new Error("Aucune session active — impossible d'appeler le backend."))).toBe("embed_unavailable");
+  });
+
+  it("« Réessayer » : Instagram muet ou lecteur muet 12 s ; jamais un refus définitif ni un autre échec", () => {
+    expect(retryOffered("embed_busy")).toBe(true);
+    expect(retryOffered("no_answer")).toBe(true);
+    for (const reason of ["embed_refused", "embed_not_playable", "embed_unavailable", "snapshot_failed", "webview_error", "consent_refused"] as const) expect(retryOffered(reason), reason).toBe(false);
+  });
+
+  it("image du moment ratée : avec nos commandes, le premier échec garde le lecteur, le deuxième de suite le quitte", () => {
+    expect(afterSpotFailure({ ourControls: true, failuresBefore: 0 })).toBe("stay");
+    expect(afterSpotFailure({ ourControls: true, failuresBefore: 1 })).toBe("leave");
+    // Sans nos commandes (carte figée, commandes de TikTok) : comme avant, on quitte dès le premier échec.
+    expect(afterSpotFailure({ ourControls: false, failuresBefore: 0 })).toBe("leave");
+  });
+
+  it("un lecteur refusé par Instagram n'est pas reproposé", () => {
+    for (const reason of ["embed_refused", "embed_not_playable", "embed_busy"] as const) expect(playerStaysOffered(reason), reason).toBe(false);
   });
 });

@@ -79,7 +79,7 @@ describe("une seule voie : la porte unique dans load()", () => {
   it("« Faire une capture à la place » : sur la première fois, sous la carte Instagram, sous l'avis « Image floue » ; jamais sous un lecteur TikTok qui marche", () => {
     expect(firstPlayBranch()).toContain("captureLink");
     const branch = playerBranch();
-    expect(branch).toMatch(/\{shownNotice === "blurry" \? \(\s*<View style=\{staleBlurry \? styles\.reserved : null\} \{\.\.\.reserved\}>\s*\{captureLink\}/);
+    expect(branch).toMatch(/\{noticeWithCapture\(shownNotice\) \? \(\s*<View style=\{staleBlurry \? styles\.reserved : null\} \{\.\.\.reserved\}>\s*\{captureLink\}/);
     // Lot 4c : sous la carte Instagram figée seulement (jamais sous Instagram adopté, qui a nos commandes).
     expect(branch).toContain("{igCard ? captureLink : null}");
     expect(branch.match(/captureLink/g)).toHaveLength(2);
@@ -297,7 +297,7 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(fn).not.toContain("fallback(choice.reason)");
     expect(fn).toContain('return fallback("snapshot_failed");');
     const branch = playerBranch();
-    expect(branch.indexOf("<Text style={styles.notice}>{noticeLine}</Text>")).toBeLessThan(branch.indexOf('{shownNotice === "blurry" ? ('));
+    expect(branch.indexOf("<Text style={styles.notice}>{noticeLine}</Text>")).toBeLessThan(branch.indexOf("{noticeWithCapture(shownNotice) ? ("));
   });
 
   it("l'instant noté avec le spot : celui de l'image du serveur s'il est proche, sinon celui du doigt", () => {
@@ -326,7 +326,7 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
 
   it("pendant un nouveau moment, l'avis « Image floue » d'avant et son lien gardent leur place, invisibles et inactifs ; hors moment, ils sont là", () => {
     const branch = playerBranch();
-    expect(branch).toContain('const staleBlurry = moment !== null && shownNotice === "blurry";');
+    expect(branch).toContain('const staleBlurry = moment !== null && noticeWithCapture(shownNotice);');
     expect(branch).toContain('const reserved = staleBlurry ? ({ pointerEvents: "none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : null;');
     // Permis : sans moment, ni opacité 0 ni blocage (staleBlurry faux) ; refusé : le lien rendu nu, actif pendant un moment.
     expect(branch).toContain("<View style={[styles.noticeBox, staleBlurry ? styles.reserved : null]} {...reserved}>");

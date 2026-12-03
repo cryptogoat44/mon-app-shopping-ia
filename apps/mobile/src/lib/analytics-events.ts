@@ -183,13 +183,14 @@ export const ANALYTICS_EVENTS = {
   player_unavailable: {
     platform: PLAYER_PLATFORM,
     // Retours du build 3 : « snapshot_blurry », l'instantané flou refusé (et pas d'image du serveur).
-    reason: oneOf(["build_off", "server_off", "server_unknown", "not_ios", "no_snapshot", "consent_refused", "embed_unavailable", "player_error", "no_answer", "webview_error", "snapshot_failed", "snapshot_blurry"]),
+    reason: oneOf(["build_off", "server_off", "server_unknown", "not_ios", "no_snapshot", "consent_refused", "embed_unavailable", "player_error", "no_answer", "webview_error", "snapshot_failed", "snapshot_blurry", "embed_not_playable", "embed_refused", "embed_busy"]),
     link_platform: PLAYER_PLATFORM,
     // Retours du build 2 (« la vidéo d'abord ») : ce qui suit, « ai » (la recherche
     // automatique) ou « screenshot » (l'écran de secours) ; absent : version d'avant.
     next: oneOf(["ai", "screenshot"]),
   },
-  player_fallback: { platform: PLAYER_PLATFORM, choice: oneOf(["screenshot", "open_app"]), link_platform: PLAYER_PLATFORM },
+  // Retours du build 5 : « retry », « Réessayer » sur l'écran de secours (Instagram ou le lecteur ne répondait pas).
+  player_fallback: { platform: PLAYER_PLATFORM, choice: oneOf(["screenshot", "open_app", "retry"]), link_platform: PLAYER_PLATFORM },
   player_consent: { platform: PLAYER_PLATFORM, choice: oneOf(["play", "refuse"]), link_platform: PLAYER_PLATFORM },
   // Retours du build 3 : image_source, « server » (l'image du moment rendue par
   // notre serveur, TikTok) ou « snapshot » (l'instantané contrôlé de l'écran) ;
@@ -210,13 +211,15 @@ export const ANALYTICS_EVENTS = {
   // Lot 4b : après « Spotter ce moment » — « cancel » (Annuler), « use_screen »
   // (« Continuer avec l'image de l'écran ») ou « blurry » (image floue, le
   // membre reste sur le lecteur). Jamais le temps de la vidéo.
-  player_moment: { action: oneOf(["cancel", "use_screen", "blurry"]), link_platform: PLAYER_PLATFORM },
+  // Retours du build 5 : « frame_failed », aucune image prise au premier essai, on reste sur le lecteur.
+  player_moment: { action: oneOf(["cancel", "use_screen", "blurry", "frame_failed"]), link_platform: PLAYER_PLATFORM },
   // Lot 4c : Instagram comme TikTok — « adopted » (la vidéo seule, nos
   // commandes), « not_found » (pas de vidéo trouvée en 6 s), « not_adopted »
   // (pas d'adoption en 1,5 s), « lost » (vidéo perdue, ou vue web arrêtée) :
   // les trois derniers rendent la carte d'Instagram figée. Jamais l'adresse,
   // le temps ni le nom du compte.
-  player_ig_video: { result: oneOf(["adopted", "not_found", "not_adopted", "lost"]), link_platform: PLAYER_PLATFORM },
+  // Retours du build 5 : « no_video », la page d'Instagram ne contient aucune vidéo (lecture réservée à son application).
+  player_ig_video: { result: oneOf(["adopted", "not_found", "not_adopted", "lost", "no_video"]), link_platform: PLAYER_PLATFORM },
   // Lot « vidéo auto » : analyse d'une vidéo à partir de son lien — la
   // plateforme, l'issue, la cause d'un échec et des nombres ; jamais le lien,
   // les mots, la vidéo ni ses images.

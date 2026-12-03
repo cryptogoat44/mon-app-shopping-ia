@@ -9,6 +9,7 @@
 //   dans le build : jamais en allumer un absent.
 // Puis l'accord préalable (CNIL), demandé une fois avant le premier lecteur.
 import type { VideoPlayersStatus } from "@monapp/shared-types";
+import { ApiError } from "./api-error";
 import type { BuildFeatures } from "./features";
 import type { PlayerPlatform } from "./player-link";
 
@@ -33,7 +34,15 @@ export type FallbackReason =
   | "webview_error"
   | "snapshot_failed"
   /** Retours du build 3 : l'instantané était flou (contrôle de netteté), et le serveur n'a pas donné l'image du moment. */
-  | "snapshot_blurry";
+  | "snapshot_blurry"
+  /** Retours du build 5 : la page d'Instagram ne contient aucune vidéo (« Regarder sur Instagram » : lecture
+   * réservée à son application ; signal « no_video » du script). Définitif. */
+  | "embed_not_playable"
+  /** Retours du build 5 : Meta refuse d'intégrer la publication (404 « embed_unavailable » : compte privé,
+   * vidéo retirée, intégration désactivée). Définitif. */
+  | "embed_refused"
+  /** Retours du build 5 : Instagram ne répond pas pour le moment (503, 429, réseau). Passager : « Réessayer ». */
+  | "embed_busy";
 
 export type PlayerDecision =
   /** Lecteur officiel. */
@@ -113,4 +122,32 @@ export function playerStaysOffered(broken: FallbackReason | null): boolean {
 export function playerPossible(os: string, build: BuildFeatures, platform?: PlayerPlatform): boolean {
   if (os !== "ios") return false;
   return platform ? buildFlag(build, platform) : build.tiktokPlayer || build.instagramPlayer;
+}
+
+/** Retours du build 5 : pourquoi le code d'intégration d'Instagram n'est pas venu. 404 « embed_unavailable »
+ * (Meta refuse) : définitif ; 503 (ou autre 5xx), 429 ou réseau (pas de réponse de notre serveur) : passager ; tout le reste
+ * (lecteur coupé « player_off », lien refusé, réponse illisible) : la phrase d'avant. */
+export function embedFailureReason(error: unknown): "embed_refused" | "embed_busy" | "embed_unavailable" {
+  if (error instanceof ApiError) {
+    if (error.status === 404 && error.body?.error === "embed_unavailable") return "embed_refused";
+    if (error.status >= 500 || error.status === 429) return "embed_busy";
+    return "embed_unavailable";
+  }
+  // Annulation, ou pas de session : rien de passager à réessayer.
+  if (error instanceof Error && (error.name === "AbortError" || /session/i.test(error.message))) return "embed_unavailable";
+  return "embed_busy";
+}
+
+/** Retours du build 5 : l'écran de secours propose « Réessayer » seulement quand la panne est passagère
+ * (Instagram ne répond pas, ou le lecteur est resté muet 12 s) ; jamais pour un refus définitif. */
+export function retryOffered(reason: FallbackReason): boolean {
+  return reason === "embed_busy" || reason === "no_answer";
+}
+
+/** Retours du build 5 : « Spotter ce moment » sans aucune image utilisable. Avec nos commandes (la vidéo
+ * se pilote), le premier échec garde le lecteur (en pause au même instant, avis, « Faire une capture à la
+ * place ») ; au deuxième échec DE SUITE seulement, on quitte le lecteur. Sans nos commandes (carte figée,
+ * commandes de TikTok), comme avant : on quitte. `failuresBefore` : échecs de suite déjà vus. */
+export function afterSpotFailure(input: { ourControls: boolean; failuresBefore: number }): "stay" | "leave" {
+  return input.ourControls && input.failuresBefore < 1 ? "stay" : "leave";
 }

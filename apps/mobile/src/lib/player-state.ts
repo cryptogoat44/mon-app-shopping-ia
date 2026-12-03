@@ -52,8 +52,9 @@ export type HostMessage =
   | { kind: "igTap" }
   /** Instagram : le nom du compte lu dans l'en-tête de la page (reste sur le téléphone). */
   | { kind: "author"; handle: string }
-  /** Instagram : lecture refusée deux fois (avec puis sans le son), ou vidéo retirée de la page. */
-  | { kind: "igError"; code: "play_rejected" | "video_lost" }
+  /** Instagram : lecture refusée deux fois (avec puis sans le son), ou vidéo retirée de la page ; retours du
+   * build 5 : « no_video », page d'Instagram chargée sans aucune balise vidéo (lecture réservée à son application). */
+  | { kind: "igError"; code: "play_rejected" | "video_lost" | "no_video" }
   /** Événement non prévu (onVolumeChange…) : journalisé en développement. */
   | { kind: "other"; type: string; origin: string };
 
@@ -93,7 +94,7 @@ function parseInstagramMessage(type: unknown, value: unknown): HostMessage | nul
     case "author":
       return typeof value === "string" && IG_HANDLE.test(value) ? { kind: "author", handle: value } : null;
     case "error":
-      return value === "play_rejected" || value === "video_lost" ? { kind: "igError", code: value } : null;
+      return value === "play_rejected" || value === "video_lost" || value === "no_video" ? { kind: "igError", code: value } : null;
     default:
       return null;
   }

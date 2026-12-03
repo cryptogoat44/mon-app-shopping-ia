@@ -442,6 +442,8 @@ export const fr = {
       blurry: "Image floue à ce moment. Essayez un peu avant ou après.",
     },
     instagramHelp: "Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».",
+    // Retours du build 5 (lot « lecteur Instagram ») : image du moment ratée, on reste sur le lecteur.
+    frameFailed: "L'image de ce moment n'a pas pu être prise. Choisissez un autre moment.",
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
@@ -471,6 +473,11 @@ export const fr = {
     webInstruction: "Faites une capture de la vidéo au bon moment, puis glissez-déposez ou collez l'image ici.",
     dropHint: "Sur ordinateur, vous pouvez aussi glisser-déposer une image sur cette page, ou la coller (Ctrl+V ou ⌘V).",
     notAnImage: "Ce fichier n'est pas une image. Déposez ou collez une capture d'écran.",
+    // Retours du build 5 (lot « lecteur Instagram ») : la vraie raison, et « Réessayer » quand c'est passager.
+    leadNotPlayable: "Instagram ne permet pas de lire cette vidéo en dehors de son application. Trois gestes suffisent :",
+    leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
+    leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
+    retry: "Réessayer",
   },
   // Lot « vidéo auto » (décision du fondateur, 14 et 15 novembre 2026) : un
   // lien TikTok ou Instagram et ce que vous cherchez. La vidéo publique est

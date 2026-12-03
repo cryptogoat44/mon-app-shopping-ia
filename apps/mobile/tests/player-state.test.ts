@@ -120,6 +120,8 @@ describe("Instagram (lot 4c) : messages du script injecté, relayés par la page
     expect(parseHostMessage(ig("author", "a".repeat(30)))).toEqual({ kind: "author", handle: "a".repeat(30) });
     expect(parseHostMessage(ig("error", "play_rejected"))).toEqual({ kind: "igError", code: "play_rejected" });
     expect(parseHostMessage(ig("error", "video_lost"))).toEqual({ kind: "igError", code: "video_lost" });
+    // Retours du build 5 : page d'Instagram sans aucune vidéo (lecture réservée à son application).
+    expect(parseHostMessage(ig("error", "no_video"))).toEqual({ kind: "igError", code: "no_video" });
     expect(parseHostMessage(ig("found", { duration: IG_MAX_DURATION, width: 1, height: 8000 }))).not.toBeNull();
     // « hello » : seulement journalisé (jamais une réponse du lecteur).
     const hello = parseHostMessage(ig("hello", { v: 1 }));
@@ -141,6 +143,7 @@ describe("Instagram (lot 4c) : messages du script injecté, relayés par la page
     expect(parseHostMessage(ig("state", 1))).toBeNull();
     expect(parseHostMessage(ig("muted", "true"))).toBeNull();
     expect(parseHostMessage(ig("error", "autre"))).toBeNull();
+    for (const code of ["NO_VIDEO", "no-video", "no_video ", null, 1]) expect(parseHostMessage(ig("error", code)), String(code)).toBeNull();
     expect(parseHostMessage(ig("eval", "x"))).toBeNull();
     expect(parseHostMessage(ig("adopt"))).toBeNull();
     // Sans la marque de la page hôte : rien.
