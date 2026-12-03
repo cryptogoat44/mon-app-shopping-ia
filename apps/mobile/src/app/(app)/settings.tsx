@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Switch } from "@/components/switch";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -146,6 +146,16 @@ export default function SettingsScreen() {
     if (!restoring.current) return;
     const timer = setTimeout(stopRestoring, SETTINGS_PLACE_TTL_MS);
     return () => clearTimeout(timer);
+  }, []);
+
+  // Écran refermé (« ‹ Retour », ou « Système » qui ne remonte rien) : la place est oubliée, la prochaine ouverture
+  // commence en haut. Sans risque au remontage : le nouvel écran a lu la place pendant son rendu, avant ce nettoyage.
+  useEffect(() => () => forgetSettingsPlace(), []);
+
+  // Site : contentOffset y est ignoré et onLayout arrive après le premier dessin ; la position notée est posée avant,
+  // pour ne pas montrer le haut de la page une image. restore() affine ensuite.
+  useLayoutEffect(() => {
+    if (place && Platform.OS === "web") scrollRef.current?.scrollTo({ y: place.scrollY, animated: false });
   }, []);
 
   /** Note la place du bloc PUIS applique le choix (qui recrée l'écran) : sur le site, la mesure répond un instant

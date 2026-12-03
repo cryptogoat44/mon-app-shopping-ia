@@ -73,6 +73,19 @@ describe("Réglages : branchements dans l'écran", () => {
     expect(settings).toContain("onTouchStart={stopRestoring}");
   });
 
+  it("écran refermé : la place est oubliée (la prochaine ouverture commence en haut) ; le minuteur seul ne suffit pas", () => {
+    expect(settings).toContain("useEffect(() => () => forgetSettingsPlace(), [])");
+    // Refusé : un nettoyage qui annulerait seulement le minuteur laisserait la place traîner.
+    expect(settings).not.toMatch(/return \(\) => clearTimeout\(timer\);\n  \}, \[\]\);\n\n  \/\*\*/);
+  });
+
+  it("site : la position notée est posée avant le premier dessin ; l'iPhone garde contentOffset", () => {
+    expect(settings).toContain(`if (place && Platform.OS === "web") scrollRef.current?.scrollTo({ y: place.scrollY, animated: false });`);
+    expect(settings).toMatch(/useLayoutEffect\(\(\) => \{\n    if \(place && Platform\.OS === "web"\)/);
+    // Permis sur iPhone seulement : contentOffset reste posé dès la création.
+    expect(settings).toContain("contentOffset={place ? { x: 0, y: place.scrollY } : undefined}");
+  });
+
   it("le remontage au changement de thème ou de langue existe toujours (sinon, retirer cette mémoire)", () => {
     expect(src("src/lib/preferences-context.tsx")).toContain("<Fragment key={`${scheme}-${locale}`}>");
   });
