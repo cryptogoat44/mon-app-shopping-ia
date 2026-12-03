@@ -524,11 +524,12 @@ function finish(state: RunState, input: ComplementInput, status: ComplementStatu
  * `brandShopListed` (la marque a une boutique officielle dans la liste) et,
  * seulement alors et avec un modèle, `brandPieces` (combien d'offres sont
  * « la pièce chez sa marque » ; 0 : la boutique de la marque manquait des
- * réponses — rien n'est cherché de plus pour elle). */
+ * réponses — rien n'est cherché de plus pour elle). `brandPieces` n'est
+ * écrit qu'à l'étape e, une fois les boutiques vraiment reçues et regardées :
+ * recherche arrêtée ou mots du membre, il reste absent (hors du bilan). */
 function noteBrandPieces(state: RunState, input: ComplementInput, reference: { brand: string; model: string }): void {
   state.brandPieceUrls = input.lens.filter((match) => isBrandPiece(match.merchantUrl, match.productName, reference)).map((match) => match.merchantUrl);
   state.measure.brandShopListed = brandHasOfficialShop(reference.brand);
-  if (state.measure.brandShopListed && reference.model.trim() !== "") state.measure.brandPieces = state.brandPieceUrls.length;
 }
 
 /** Étape e, lot 7 (build 5), interrupteur allumé seulement : la coupe à 20
@@ -786,7 +787,7 @@ export async function runComplement(ports: ComplementPorts, input: ComplementInp
     const sorted = ports.sortShopping(fresh, reference);
     const isPiece = (match: ShoppingMatch) => isBrandPiece(match.merchantUrl, match.productName, reference);
     const shown = keepShown(input.brandShopFirst === true ? keepingBrandPieces(sorted.items, isPiece) : sorted.items, shopping.filtered);
-    if (state.measure.brandPieces !== undefined) state.measure.brandPieces += shown.matches.filter(isPiece).length;
+    if (state.measure.brandShopListed && reference.model.trim() !== "") state.measure.brandPieces = (state.brandPieceUrls?.length ?? 0) + shown.matches.filter(isPiece).length;
     Object.assign(state.measure, {
       received: shown.measure.received,
       kept: shown.measure.kept,

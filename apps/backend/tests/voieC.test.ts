@@ -1487,6 +1487,22 @@ describe("runComplement — la pièce chez sa marque (lot 7, build 5)", () => {
     expect(ports.askQuery).toHaveBeenCalledOnce();
   });
 
+  it("refusé : boutiques en échec, sans place, ou mots du membre — brandPieces absent (jamais compté « absente » sans avoir regardé les boutiques)", async () => {
+    const failing = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), searchText: vi.fn(async () => Promise.reject(new ProviderFailure("timeout", null, "SerpApi injoignable (timeout)"))) } });
+    const failed = await runComplement(failing.ports, failing.input({ lens: [KELLY_LENS[0]!] }));
+    expect(failed.columns.complement_status).toBe("shopping_failed");
+    expect(failed.measure.brandShopListed).toBe(true);
+    expect(failed.measure.brandPieces).toBeUndefined();
+    const full = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), reserve: vi.fn(async () => ({ allowed: false as const, limit: "day" as const, resumesOn: null })) } });
+    const noRoom = await runComplement(full.ports, full.input({ lens: [KELLY_LENS[0]!] }));
+    expect(noRoom.columns.complement_status).toBe("no_capacity");
+    expect(noRoom.measure.brandPieces).toBeUndefined();
+    const words = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER) } });
+    const withWords = await runComplement(words.ports, words.input({ lens: KELLY_LENS, words: "ceinture dorée" }));
+    expect(withWords.reply.fromWords).toBe(true);
+    expect(withWords.measure.brandPieces).toBeUndefined();
+  });
+
   const MANY: TextSearchResponse = {
     items: [
       ...Array.from({ length: 24 }, (_, index) => shoppingItem(index + 1, `Ceinture cuir ${index + 1}`, `https://revendeur-${index + 1}.example/p`)),
