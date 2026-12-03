@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { PixelRatio, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { LayoutAnimation, PixelRatio, Platform, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { gridFraming, heroFirstSight, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, getActiveScheme, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -79,6 +80,7 @@ export function PieceTile({
   /** Absent : 4:5, la forme de toutes les tuiles. Grande image du Résultat : 1 (carrée, maquette « Écrin » 4). */
   aspectRatio?: number;
 }) {
+  const reduceMotion = useReduceMotion();
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   // Taille naturelle de l'image réellement affichée (grande image seulement : la grille ne dépend que de sa forme).
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
@@ -103,7 +105,14 @@ export function PieceTile({
   // filet écoulé, puis gardée telle quelle tant que la même image reste. Avant elle, la photo est cachée.
   const [firstSight, setFirstSight] = useState<HeroFirstSight | null>(null);
   const sight = variant === "hero" ? heroFirstSight(firstSight, imageKey, naturalSize, inner, edgeColor, sharperComing, timedOut) : null;
-  if (sight !== firstSight && sight !== null) setFirstSight(sight);
+  if (sight !== firstSight && sight !== null) {
+    // Retours du build 5 (HERO_SHARPER_REFRAME) : l'image plus grande arrivée après coup prend sa vraie place une fois,
+    // en douceur (iPhone ; aucun mouvement avec « Réduire les animations » ; le site la pose d'un coup).
+    if (sight.reframed && firstSight !== null && !firstSight.reframed && !reduceMotion && Platform.OS !== "web") {
+      LayoutAnimation.configureNext(LayoutAnimation.create(REFRAME_MS, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+    }
+    setFirstSight(sight);
+  }
 
   const handleLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -187,6 +196,9 @@ export function PieceTile({
  * couleur de ses bords) si aucune image n'a signalé ni sa taille ni son chargement (onLoad jamais reçu). Une image
  * lente qui arrive avant reçoit son cadrage normal ; une image chargée sans taille paraît dès son chargement. */
 const HERO_REVEAL_FALLBACK_MS = 15000;
+
+/** Durée du passage en douceur de la photo à sa vraie place (HERO_SHARPER_REFRAME). */
+const REFRAME_MS = 260;
 
 const tile = (rounded: number): ViewStyle => ({
   width: "100%",

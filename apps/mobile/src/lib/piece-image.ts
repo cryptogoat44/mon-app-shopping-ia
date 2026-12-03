@@ -225,7 +225,14 @@ export type HeroShown = PieceFraming | { kind: "contain" };
  * cadre, la couleur des bords connue à cet instant, une originale annoncée ou
  * non) et le cadrage qui en découle (`shown`). `natural` : null quand la
  * photo a paru par le filet de secours, sans taille connue. */
-export type HeroFirstSight = { key: string; natural: Dimensions | null; color: string | null; sharperComing: boolean; shown: HeroShown };
+export type HeroFirstSight = { key: string; natural: Dimensions | null; color: string | null; sharperComing: boolean; shown: HeroShown; reframed?: true };
+
+/** Retours du build 5 (demande 11, capture 12 : la ceinture petite au milieu d'un grand cadre gris) : la SEULE
+ * retouche de la règle « une décision par image ». Une photo montrée petite (un point par pixel, aucune image plus
+ * nette annoncée) dont une image plus grande finit de charger après coup (l'originale, ou l'image principale vérifiée
+ * par notre serveur, components/piece-gallery.tsx) prend sa vraie place UNE fois, en douceur ; puis plus rien ne
+ * bouge. À `false` : la règle d'avant, la photo reste à sa première place. */
+export const HERO_SHARPER_REFRAME: boolean = true;
 
 /** Une seule règle (relectures des tours 1 à 3 : chaque correction partielle
  * ouvrait un nouvel ordre d'événements où la photo sautait) : la photo reste
@@ -247,8 +254,9 @@ export function heroFirstSight(
   sharperComing: boolean,
   timedOut: boolean,
   unfilled: HeroUnfilledPhoto = HERO_UNFILLED_PHOTO,
+  reframeOnce: boolean = HERO_SHARPER_REFRAME,
 ): HeroFirstSight | null {
-  if (previous && previous.key === key) return previous;
+  if (previous && previous.key === key) return reframeOnce ? sharperReframe(previous, natural, frame, unfilled) : previous;
   const color = edgeBackground(edgeColor);
   const framing = heroFraming(natural, frame, color, unfilled, sharperComing);
   if (framing && known(natural)) return { key, natural: { width: natural.width, height: natural.height }, color, sharperComing, shown: framing };
@@ -257,6 +265,18 @@ export function heroFirstSight(
   // en bandes du fond neutre quand cette couleur est connue.
   if (!timedOut) return null;
   return { key, natural: null, color, sharperComing, shown: color ? { kind: "whole-on-color", color } : { kind: "contain" } };
+}
+
+/** HERO_SHARPER_REFRAME : la décision déjà prise, ou, une seule fois, la même décision refaite avec la taille d'une
+ * image plus grande arrivée après — seulement quand la photo avait paru limitée à un point par pixel (aucune image plus
+ * nette annoncée, cadrage autre que « remplie ») et que la nouvelle image est plus grande dans les deux sens. Jamais
+ * après le filet de secours (taille inconnue), jamais deux fois. */
+function sharperReframe(previous: HeroFirstSight, natural: Dimensions | null, frame: Dimensions, unfilled: HeroUnfilledPhoto): HeroFirstSight {
+  if (previous.reframed || previous.sharperComing || !previous.natural || previous.shown.kind === "fill" || !known(natural)) return previous;
+  if (!(natural.width > previous.natural.width && natural.height > previous.natural.height)) return previous;
+  const framing = heroFraming(natural, frame, previous.color, unfilled, false);
+  if (!framing) return previous;
+  return { ...previous, natural: { width: natural.width, height: natural.height }, shown: framing, reframed: true };
 }
 
 /** Limite d'agrandissement de la grande image : un point par pixel, sauf
