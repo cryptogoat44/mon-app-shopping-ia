@@ -807,6 +807,8 @@ export const en: Catalog = {
     matchesYourWords: "Matches your words",
     // Build 4 feedback, lot 7B: the AI narrowed the search to the written piece.
     pieceFoundByAi: (words: string) => `The AI found “${words}” in your area.`,
+    // Build 5 feedback ("results" batch): big card overline in "Price: high to low", only when true.
+    mostExpensive: "Highest price",
   },
   wishlistItem: {
     back: "Wishlist",

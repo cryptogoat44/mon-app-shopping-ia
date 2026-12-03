@@ -20,9 +20,13 @@ import {
   priceSortedList,
   priceSummary,
   resultLayout,
+  mostExpensiveIndex,
   resultViewChangeProps,
   sectionsWithPriceOnly,
   serializeResultView,
+  shownProposalCount,
+  sortedBigCardIndex,
+  sortedCardLabel,
   type ResultView,
 } from "../src/lib/result-sort";
 
@@ -207,9 +211,11 @@ describe("« Avec prix seulement » : les propositions sans prix masquées, dans
   });
 
   it("une grande carte sans prix est masquée (pas changée) ; avec prix, elle reste", () => {
-    expect(bigCardShown({ sort: "relevance", withPriceOnly: true }, piece("l1", null), false)).toBe(false);
-    expect(bigCardShown({ sort: "relevance", withPriceOnly: true }, piece("l1", 30), false)).toBe(true);
-    expect(bigCardShown({ sort: ASC, withPriceOnly: true }, piece("l1", null), true)).toBe(false);
+    expect(bigCardShown({ sort: "relevance", withPriceOnly: true }, piece("l1", null))).toBe(false);
+    expect(bigCardShown({ sort: "relevance", withPriceOnly: true }, piece("l1", 30))).toBe(true);
+    expect(bigCardShown({ sort: ASC, withPriceOnly: true }, piece("l1", null))).toBe(false);
+    // Retours du build 5 : le tri ne cache plus la grande carte, seuls les filtres le font.
+    expect(bigCardShown(PRICE_ASC, piece("l1", 30))).toBe(true);
   });
 });
 
@@ -318,13 +324,19 @@ describe("boutiques ensuite : arrivées à leur place dans le tri, la grande car
     expect([before.cheapest, after.cheapest]).toEqual([1, 4]);
   });
 
-  it("tri par prix retenu sur l'appareil : pas de grande carte avant ni après ; celle d'office reste la même pour « Pertinence »", () => {
+  it("tri par prix retenu sur l'appareil (retours du build 5) : en grand, la première du tri — sans geste, une boutique moins chère arrivée ensuite prend sa place ; touchée, elle ne bouge plus", () => {
     const country = "fr";
     for (const result of [launched, arrived]) {
       const layout = resultLayout(result, PRICE_ASC, { selectedIndex: startIndexOf(NO_CHOICE, result, { country }), pickedInPriceList: false, country });
-      expect(layout.bigCard).toBeNull();
-      expect(layout.priceList).toHaveLength(allPieces(result).length);
+      expect(layout.bigCard).toBe(priceSortedList(result, ASC, { country })[0]!.index);
+      expect(layout.priceList).toHaveLength(allPieces(result).length - 1);
+      expect(ids(layout.priceList!)).not.toContain(allPieces(result)[layout.bigCard!]!.id);
     }
+    expect(allPieces(launched)[resultLayout(launched, PRICE_ASC, { selectedIndex: 0, pickedInPriceList: false, country }).bigCard!]?.id).toBe("l2");
+    expect(allPieces(arrived)[resultLayout(arrived, PRICE_ASC, { selectedIndex: 0, pickedInPriceList: false, country }).bigCard!]?.id).toBe("s1");
+    // Carte touchée (l2) avant l'arrivée : elle reste en grand.
+    const held = resultLayout(arrived, PRICE_ASC, { selectedIndex: 1, pickedInPriceList: true, country });
+    expect(allPieces(arrived)[held.bigCard!]?.id).toBe("l2");
   });
 
   it("aucun prix dans la recherche visuelle : la grande carte reste la 1re pièce Lens, la boutique avec prix devient « la moins chère »", () => {
@@ -354,12 +366,22 @@ describe("le contrôle de tri change la disposition de l'écran", () => {
     }
   });
 
-  it("« Prix croissant » puis « Prix décroissant » : plus de grande carte ni de section, une seule liste triée", () => {
+  it("« Prix croissant » puis « Prix décroissant » (retours du build 5) : la première du tri en grand, toutes les autres dans l'ordre du tri", () => {
     const asc = resultLayout(MIXED, PRICE_ASC, options);
-    expect(asc.bigCard).toBeNull();
-    expect(ids(asc.priceList!)).toEqual(ids(priceSortedList(MIXED, ASC, { country: "fr" })));
+    expect(asc.bigCard).toBe(4);
+    expect(ids(asc.priceList!)).toEqual(ids(priceSortedList(MIXED, ASC, { country: "fr" })).slice(1));
     const desc = resultLayout(MIXED, PRICE_DESC, options);
-    expect(ids(desc.priceList!)).toEqual(["l3", "l2", "s1", "l5", "w1", "l1", "l4", "s2"]);
+    expect(desc.bigCard).toBe(2);
+    expect(ids(desc.priceList!)).toEqual(["l2", "s1", "l5", "w1", "l1", "l4", "s2"]);
+    // Le titre de la barre compte toujours chaque proposition une fois.
+    expect(shownProposalCount(asc)).toBe(allPieces(MIXED).length);
+    expect(shownProposalCount(desc)).toBe(allPieces(MIXED).length);
+  });
+
+  it("refusé : une carte touchée que « Avec prix seulement » cache reste en grand ; permis : la première du tri la remplace", () => {
+    const layout = resultLayout(MIXED, { sort: ASC, withPriceOnly: true }, { ...options, selectedIndex: 0, pickedInPriceList: true });
+    expect(layout.bigCard).toBe(4);
+    expect(ids(layout.priceList!)).not.toContain("l1");
   });
 
   it("une carte touchée dans la liste triée passe en grand (ses boutons visent sa pièce) et quitte la liste", () => {
@@ -407,5 +429,51 @@ describe("statistiques : un événement à valeurs fermées", () => {
   it("result_view_changed : aucune autre valeur ni aucun texte libre ne passe", () => {
     expect(sanitizeProps("result_view_changed", { sort: "price_desc", with_price_only: true, change: "sort" })).toEqual({ sort: "price_desc", with_price_only: true, change: "sort" });
     expect(sanitizeProps("result_view_changed", { sort: "veste en daim", with_price_only: "oui", change: "autre", query: "veste" })).toEqual({});
+  });
+});
+
+// Retours du build 5 (« le même écrin partout ») : en tri par prix, la grande carte et son surtitre toujours vrai.
+describe("tri par prix : la grande carte et son surtitre", () => {
+  it("sortedBigCardIndex — permis : la première du tri, la carte touchée gardée ; refusé : une carte touchée absente de la liste ; liste vide : rien", () => {
+    const asc = priceSortedList(MIXED, ASC, { country: "fr" });
+    expect(sortedBigCardIndex(asc, null)).toBe(4);
+    expect(sortedBigCardIndex(priceSortedList(MIXED, DESC, { country: "fr" }), null)).toBe(2);
+    expect(sortedBigCardIndex(asc, 5)).toBe(5);
+    // l1 (sans prix) n'est pas dans la liste « Avec prix seulement » : la première du tri.
+    expect(sortedBigCardIndex(priceSortedList(MIXED, ASC, { country: "fr", withPriceOnly: true }), 0)).toBe(4);
+    expect(sortedBigCardIndex([], 3)).toBeNull();
+  });
+
+  it("mostExpensiveIndex — permis : la plus chère de la devise dominante, la première de la recherche à prix égal", () => {
+    expect(mostExpensiveIndex(MIXED, "fr")).toBe(2);
+    expect(mostExpensiveIndex(lists([piece("a", 80), piece("b", 30), piece("c", 80)]), "fr")).toBe(0);
+  });
+
+  it("mostExpensiveIndex — refusé : une seule offre, une autre devise, une offre épuisée cachée, un prix inhabituellement bas", () => {
+    expect(mostExpensiveIndex(lists([piece("a", 80)]), "fr")).toBeNull();
+    // 300 $ n'est pas comparé à des euros : la plus chère des euros.
+    expect(mostExpensiveIndex(lists([piece("a", 40), piece("b", 300, "USD"), piece("c", 60)]), "fr")).toBe(2);
+    const soldOut = lists([piece("a", 40), { ...piece("b", 90), inStock: false }, piece("c", 60)]);
+    expect(mostExpensiveIndex(soldOut, "fr", { inStockOnly: true })).toBe(2);
+    expect(mostExpensiveIndex(soldOut, "fr")).toBe(1);
+    expect(mostExpensiveIndex(lists([piece("a", 40), { ...piece("b", 900), offerMark: "unusual_price" }, piece("c", 60)]), "fr")).toBe(2);
+  });
+
+  it("sortedCardLabel — permis : « Le moins cher », « Le plus cher » (en « Prix décroissant » seulement), « vos mots », « Autre proposition »", () => {
+    const marks = { cheapest: 4, mostExpensive: 2, matchesWords: false };
+    expect(sortedCardLabel(4, ASC, marks)).toBe("cheapest");
+    expect(sortedCardLabel(2, DESC, marks)).toBe("mostExpensive");
+    expect(sortedCardLabel(5, ASC, { ...marks, matchesWords: true })).toBe("words");
+    expect(sortedCardLabel(5, DESC, marks)).toBe("other");
+  });
+
+  it("sortedCardLabel — refusé : « Le plus cher » en « Prix croissant », « Le moins cher » sans pastille (offre douteuse en tête), jamais « Meilleure proposition »", () => {
+    expect(sortedCardLabel(2, ASC, { cheapest: 4, mostExpensive: 2, matchesWords: false })).toBe("other");
+    // Une offre « Prix inhabituellement bas » en tête du tri : cheapestIndex ne la désigne pas.
+    const doubtful = lists([{ ...piece("a", 5), offerMark: "unusual_price" }, piece("b", 40), piece("c", 60)]);
+    const first = priceSortedList(doubtful, ASC, { country: "fr" })[0]!.index;
+    expect(first).toBe(0);
+    expect(sortedCardLabel(first, ASC, { cheapest: cheapestIndex(doubtful, "fr"), mostExpensive: null, matchesWords: false })).toBe("other");
+    for (const index of [0, 1, 2]) for (const sort of [ASC, DESC]) expect(["best", "bestWithPrice"]).not.toContain(sortedCardLabel(index, sort, { cheapest: 1, mostExpensive: 2, matchesWords: false }));
   });
 });

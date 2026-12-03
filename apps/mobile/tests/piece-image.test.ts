@@ -74,7 +74,8 @@ describe("carte des résultats : chargement en deux temps", () => {
 
   it("les cartes « Autres propositions » (et les compléments, mêmes cartes) passent en deux temps", () => {
     const card = readFileSync(join(__dirname, "../src/components/proposal-card.tsx"), "utf8");
-    expect(card.match(/size="card"/g)).toHaveLength(2);
+    // Retours du build 5 : la ligne de la liste triée (sa vignette « card ») a disparu ; la tuile de grille reste.
+    expect(card.match(/size="card"/g)).toHaveLength(1);
     expect(card).not.toContain('size="small"');
     const image = readFileSync(join(__dirname, "../src/components/spot-image.tsx"), "utf8");
     // L'originale arrivée remplace la vignette ; bloquée par le marchand, la vignette reste.

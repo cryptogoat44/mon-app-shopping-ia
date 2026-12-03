@@ -898,6 +898,8 @@ export const fr = {
     matchesYourWords: "Correspond à vos mots",
     // Retours du build 4, lot 7B : l'IA a resserré la recherche sur la pièce écrite.
     pieceFoundByAi: (words: string) => `L'IA a repéré « ${words} » dans votre zone.`,
+    // Retours du build 5 (lot « résultats ») : surtitre de la grande carte en « Prix décroissant », seulement quand c'est vrai.
+    mostExpensive: "Le plus cher",
   },
   wishlistItem: {
     back: "Envies",

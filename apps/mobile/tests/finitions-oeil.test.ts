@@ -62,68 +62,60 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(verdict).toContain("hitSlop={{ top: 4, bottom: 4 }}");
     expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
-    expect(screen).toContain('{selectedIndex === cheapest || piece.offerMark || typeof piece.inStock === "boolean" ? (\n              <View');
+    expect(screen).toContain('{cheapestBadge || piece.offerMark || typeof piece.inStock === "boolean" ? (\n              <View');
   });
 });
 
-describe("3 · correctif : « Ce n'est pas la bonne pièce ? » ne grandit plus la ligne du prix, et les mentions ne le recouvrent pas", () => {
+// Retours du build 5 (capture 11, « ça fait cheap ») : le lien a quitté la ligne du prix (rangée de « Votre pièce », en
+// haut) ; la ligne du prix ne porte plus que le prix, en grand, et la boutique. Ce que le correctif protégeait reste vrai :
+// le lien garde sa boîte de 44 points, les mentions ne descendent jamais, et rien ne se mesure après coup.
+describe("3 · le prix en grand, le lien des corrections hors de la ligne du prix, les mentions à leur place", () => {
   const screen = read("src/app/(app)/spot/result.tsx");
   const link = read("src/components/spot-corrections.tsx");
   const style = (source: string, name: string) => source.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
 
-  it("refusé : le lien de 44 points posé tel quel sur la ligne du prix (elle passait de 18 à 44 points) ; permis : 18 points dans la ligne, 44 de zone vers le haut", () => {
-    const row = screen.slice(screen.indexOf("<View style={styles.metaRow}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
-    expect(row).toContain("<CorrectionsLink inline ");
-    expect(row).not.toContain("styles.notRight");
-    // La boîte garde 44 points (le site ignore les zones élargies), dont 26 au-dessus de la ligne : la ligne ne compte que 18.
+  it("refusé : le lien dans la ligne du prix, une marge négative, un zIndex ; permis : une boîte de 44 points dans la rangée du haut", () => {
+    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<ForeignShopNote piece={piece} />"));
+    expect(block).not.toContain("CorrectionsLink");
+    expect(screen).not.toContain("<CorrectionsLink inline");
+    expect(link).not.toContain("CORRECTIONS_LINK_OVERFLOW_UP");
     expect(style(link, "link")).toContain("minHeight: 44");
-    expect(style(link, "linkInline")).toContain("minHeight: 44, marginTop: -CORRECTIONS_LINK_OVERFLOW_UP, paddingTop: CORRECTIONS_LINK_OVERFLOW_UP");
-    expect(link).toContain("export const CORRECTIONS_LINK_OVERFLOW_UP = 26;");
-    expect(44 - 26).toBe(18);
-    expect(style(screen, "meta")).toContain("lineHeight: 18");
-    expect(style(link, "linkLabelInline")).toContain("lineHeight: 18");
-    // Jamais vers le bas, où sont les mentions.
-    expect(style(link, "linkInline")).not.toContain("marginBottom");
+    expect(style(link, "link")).not.toMatch(/margin\w*: -/);
+    expect(style(link, "linkTrailing")).not.toMatch(/margin\w*: -/);
+    expect(screen).not.toContain('pointerEvents="box-none"');
+    expect(screen).not.toContain("zIndex: 1");
+  });
+
+  it("le prix en grand, à l'encre, la boutique à sa suite dans le même texte ; refusé : le prix en petit gris ; sans prix, toute la ligne en gris", () => {
+    expect(style(screen, "price")).toContain("fontSize: font.title");
+    expect(style(screen, "price")).toContain("color: color.encre");
+    expect(style(screen, "price")).not.toContain("font.caption");
+    expect(style(screen, "priceShop")).toContain("color: color.acier");
+    expect(style(screen, "noPrice")).toContain("fontSize: font.secondary");
+    expect(style(screen, "noPrice")).toContain("color: color.acier");
+    expect(screen).toMatch(/<Text style=\{styles\.price\}[^>]*>\s*\{displayPrice\(piece\)\}\s*\{piece\.merchantName \? <Text style=\{styles\.priceShop\}>/);
+    // Jamais coupé : aucune limite de lignes sur le prix.
+    const priceLine = screen.slice(screen.indexOf("<Text style={styles.price}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
+    expect(priceLine).not.toContain("numberOfLines");
   });
 
   it("« Le moins cher » sur la rangée des mentions : pas de ligne de plus sous le prix", () => {
-    const card = screen.slice(screen.indexOf("<View style={styles.metaRow}"), screen.indexOf("{piece.merchantUrl ? (\n              <Pressable style={styles.primary}"));
+    const card = screen.slice(screen.indexOf("<Text style={styles.price}"), screen.indexOf("{piece.merchantUrl ? (\n              <Pressable style={styles.primary}"));
     expect(card.indexOf("<CheapestBadge inline />")).toBeGreaterThan(card.indexOf("<View style={[styles.marks"));
     expect(card.match(/<CheapestBadge/g)).toHaveLength(1);
   });
 
-  it("refusé (correctif) : sous le lien, les mentions descendues de 14 points (la rangée d'actions passait sous le bas de l'écran) ; permis : même hauteur, la ligne du prix au-dessus pour le toucher", () => {
-    // Refusé : une marge de plus, mesurée après coup (l'écran sautait de 14 points au premier dessin).
+  it("refusé : les mentions descendues ou mesurées après coup ; permis : elles remontent du vide libre au-dessus de leur texte", () => {
     expect(screen).not.toContain("marksUnderLink");
     expect(screen).not.toContain("setMarksRight");
     expect(read("src/lib/text-fit.ts")).not.toContain("marksUnderLink");
-    expect(link).not.toContain("onLayout");
-    // Permis : les mentions remontent de 8 points (6 avec « Le moins cher ») au texte normal, sans mesure après coup.
-    // Retours du build 4 : au grand texte, seulement du vide réellement libre au-dessus de leur texte (lib/price-row.ts).
-    expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, selectedIndex === cheapest) }]}>");
+    expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge) }]}>");
     expect(style(screen, "marks")).toContain("marginVertical: -8");
     expect(marksPullUp(1, false)).toBe(8);
     expect(marksPullUp(1, true)).toBe(6);
     expect(screen).not.toContain("marksWithBadge");
-    // La ligne du prix passe au-dessus (zIndex) : le lien gagne les 8 points de recouvrement et la zone élargie des mentions ;
-    // son vide laisse passer le toucher vers les mentions (box-none).
-    expect(style(screen, "metaRow")).toContain("zIndex: 1");
-    expect(screen).toContain('<View style={styles.metaRow} pointerEvents="box-none">');
-    expect(screen.indexOf('<View style={styles.metaRow} pointerEvents="box-none">')).toBeLessThan(screen.indexOf("<View style={[styles.marks"));
     expect(read("src/components/stock-note.tsx")).toContain("hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}");
     expect(read("src/components/offer-mark.tsx")).toContain("hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}");
-  });
-
-  it("refusé (correctif) : le texte du prix, posé au-dessus, prend les 14 points du haut de la zone des mentions ; permis : enveloppé d'une vue qui ne prend aucun toucher, seul le lien gagne", () => {
-    const row = screen.slice(screen.indexOf('<View style={styles.metaRow} pointerEvents="box-none">'), screen.indexOf("<ForeignShopNote piece={piece} />"));
-    // Refusé : le Text du prix enfant direct de la ligne (toujours touchable sous box-none, sur l'iPhone et le site).
-    expect(row).not.toMatch(/pointerEvents="box-none">\s*<Text style=\{styles\.meta\}>/);
-    expect(row).not.toContain("<Text style={styles.meta} pointerEvents");
-    // Permis : une vue « none » autour du texte du prix ; le lien, lui, reste touchable dans la ligne.
-    // Retours du build 4 : la vue du prix peut rétrécir (metaPrice), à côté du lien qui passe sur deux lignes.
-    expect(row).toMatch(/<View pointerEvents="none" style=\{styles\.metaPrice\}>\s*<Text style=\{styles\.meta\}>/);
-    const wrapperEnd = row.indexOf("</View>", row.indexOf('<View pointerEvents="none"'));
-    expect(row.indexOf("<CorrectionsLink inline ")).toBeGreaterThan(wrapperEnd);
   });
 });
 
@@ -158,8 +150,9 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
     expect(style("badgeOnTileZone")).toContain('position: "absolute", top: space.sm, left: space.sm, right: space.sm, alignItems: "flex-start"');
     expect(style("badgeOnTile")).toContain('maxWidth: "100%"');
     expect(card).toContain('<View style={styles.badgeOnTileZone} pointerEvents="none">');
-    // La ligne triée par prix garde sa pastille sous le prix.
-    expect(card).toContain("{cheapest ? <CheapestBadge /> : null}");
+    // Retours du build 5 : la ligne triée par prix a disparu ; la seule pastille d'une carte est celle posée sur la photo.
+    expect(card).not.toContain("{cheapest ? <CheapestBadge /> : null}");
+    expect(card.match(/<CheapestBadge /g)).toHaveLength(1);
   });
 
   it("rythme : mention remontée vers le prix, lien vers la mention ; rangée des mentions absente quand il n'y a rien à dire (ni chez la voisine)", () => {

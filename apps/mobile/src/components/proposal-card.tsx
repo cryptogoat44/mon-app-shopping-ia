@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
 import { color, font, radius, size, space } from "@/theme/tokens";
@@ -10,7 +10,6 @@ import { openMerchantLink } from "@/lib/merchant-links";
 import { useShopWatch } from "@/lib/use-purchase-question";
 import { hasMarks, merchantContextFor, merchantMarkFor, opensOfferPage } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
-import { SpotImage } from "@/components/spot-image";
 import { PieceTile } from "@/components/piece-tile";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
@@ -30,19 +29,17 @@ import { afterForeignScreen } from "@/lib/foreign-screen";
 /** Toucher l'image ou le nom montre la proposition en grand ; le lien, juste
  * dessous, ouvre la boutique. `placement` : sa place à l'écran, pour les
  * statistiques du clic (prix d'abord, lib/price-first.ts). `cheapest` : la
- * moins chère de la devise dominante (lib/result-sort.ts). `variant` :
- * « row », une ligne pleine largeur de la liste triée par prix (prix en
- * évidence, une ligne par proposition : la page ne saute pas quand une
- * boutique arrive au-dessus). Retours du build 2 (24 novembre 2026) :
- * « Envoyer à un ami » et « Plus disponible ? » ne sont plus sur les lignes ni
- * sur les cartes (elles prenaient trop de place) ; ils restent seulement sur
- * la grande carte de la pièce choisie (spot/result.tsx). */
+ * moins chère de la devise dominante (lib/result-sort.ts). Retours du build 5 :
+ * la seule carte de proposition de l'app, aussi dans les tris par prix (la
+ * ligne à petite vignette a disparu). Retours du build 2 (24 novembre 2026) :
+ * « Envoyer à un ami » et « Plus disponible ? » ne sont pas sur les cartes
+ * (elles prenaient trop de place) ; ils restent seulement sur la grande carte
+ * de la pièce choisie (spot/result.tsx). */
 export function ProposalCard({
   piece,
   onSelect,
   placement,
   cheapest = false,
-  variant = "grid",
   column,
   rowHasMarks,
 }: {
@@ -50,7 +47,6 @@ export function ProposalCard({
   onSelect: () => void;
   placement?: ClickPlacement;
   cheapest?: boolean;
-  variant?: "grid" | "row";
   /** Grille de deux colonnes à 8 pt (lot « fidélité aux maquettes ») : la moitié de la largeur, l'écart porté par la carte. Absent : 48 %, comme avant. */
   column?: "left" | "right";
   /** Grille : la carte voisine de la même rangée a une mention (rowHasMarks) ; la rangée des mentions est alors
@@ -58,44 +54,8 @@ export function ProposalCard({
   rowHasMarks?: boolean;
 }) {
   const price = piece.priceFrom !== null ? formatPrice(piece.priceFrom, piece.currency, getActiveLocale()) : null;
-  // Ligne de la liste triée : « Prix à vérifier chez le marchand » s'affiche aussi sans prix, et se lit.
-  const shownPrice = price ?? (variant === "row" ? t.result.priceOnSite : null);
-  const label = [piece.name, piece.merchantName, shownPrice, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
+  const label = [piece.name, piece.merchantName, price, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
   const marksRow = hasMarks(piece) || rowHasMarks === true;
-
-  if (variant === "row") {
-    return (
-      <View style={styles.row} testID="price-row">
-        <Pressable onPress={onSelect} style={styles.rowMain} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
-          <View style={styles.rowImage}>
-            <SpotImage hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} style={styles.fill} size="card" />
-          </View>
-          <View style={styles.rowText}>
-            <Text style={styles.rowName} numberOfLines={2}>
-              {piece.name}
-            </Text>
-            {piece.merchantName ? (
-              <Text style={styles.rowMeta} numberOfLines={1}>
-                {piece.merchantName}
-              </Text>
-            ) : null}
-            <Text style={price ? styles.rowPrice : styles.rowNoPrice}>{shownPrice}</Text>
-            {cheapest ? <CheapestBadge /> : null}
-            <ForeignShopNote piece={piece} compact />
-          </View>
-        </Pressable>
-        {piece.merchantUrl || piece.offerMark || typeof piece.inStock === "boolean" ? (
-          <View style={styles.rowLink}>
-            {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas », touchable à part. */}
-            <OfferMarkNote piece={piece} />
-            {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, touchable à part (components/stock-note.tsx). */}
-            <StockNote piece={piece} />
-            {piece.merchantUrl ? <ShopLink piece={piece} placement={placement} /> : null}
-          </View>
-        ) : null}
-      </View>
-    );
-  }
 
   return (
     <View style={column === undefined ? styles.card : [styles.cardColumn, column === "left" ? styles.cardLeft : styles.cardRight]}>
@@ -244,8 +204,6 @@ function ShopLink({ piece, placement, tight = false }: { piece: Piece; placement
   );
 }
 
-const ROW_IMAGE_WIDTH = 76;
-
 // Mêmes mesures que l'ancienne carte de la grille ; le lien a la zone
 // tactile minimale (44 points).
 const styles = themedStyles(() => ({
@@ -260,16 +218,12 @@ const styles = themedStyles(() => ({
   // marginBottom -8 seul, jamais de marge négative du lien en plus (shopLinkTight). minHeight : rangée vide réservée.
   marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, marginTop: -5, marginBottom: -8, alignItems: "center", minHeight: 32 },
   markDot: { fontSize: 12, color: color.acier },
-  fill: { width: "100%", height: "100%" },
   // Deux lignes réservées : les rangées restent alignées (minHeight, jamais height).
   cardName: { fontSize: font.secondary, lineHeight: 20, fontWeight: "500", color: color.encre, marginTop: 8, minHeight: 40 },
   cardMetaRow: { flexDirection: "row", marginTop: 2 },
   cardMeta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
   cardShop: { flexShrink: 1 },
   cardPrice: { flexShrink: 0 },
-  // Ligne de la liste triée par prix : inchangée (aucune maquette).
-  rowName: { fontSize: font.caption, color: color.encre, marginTop: 8, lineHeight: 17 },
-  rowMeta: { fontSize: 12, color: color.acier, marginTop: 2 },
   shopLink: { minHeight: size.touchTarget, justifyContent: "center" },
   // Carte de grille : la zone de 44 points remonte sur l'espace vide de la ligne d'au-dessus.
   shopLinkTight: { marginTop: -6 },
@@ -277,15 +231,6 @@ const styles = themedStyles(() => ({
   shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: 17, color: color.vert, fontWeight: "400", flexShrink: 1 },
   shopLinkChevron: { fontSize: font.caption, lineHeight: 17, color: color.encre, flexShrink: 0 },
   blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
-  // Ligne de la liste triée par prix : vignette à gauche, texte et prix à droite, le lien sous le texte.
-  row: { width: "100%", paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
-  rowMain: { flexDirection: "row", gap: 12 },
-  // Vignette de moins de 100 points : contenue sur la plinthe, coins doux (retours du build 3).
-  rowImage: { width: ROW_IMAGE_WIDTH, aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.pieceThumb, borderCurve: "continuous", overflow: "hidden" },
-  rowText: { flex: 1, minWidth: 0 },
-  rowPrice: { fontSize: font.secondary, color: color.encre, fontWeight: "600", marginTop: 4 },
-  rowNoPrice: { fontSize: 12, color: color.acier, marginTop: 4 },
-  rowLink: { marginLeft: ROW_IMAGE_WIDTH + 12 },
   // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).
   badge: { alignSelf: "flex-start", backgroundColor: color.vert, borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2, marginTop: 4 },
   badgeLabel: { fontSize: 12, color: color.blanc, fontWeight: "600" },

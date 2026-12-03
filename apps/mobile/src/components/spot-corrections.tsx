@@ -71,29 +71,26 @@ export function CorrectionButtons({ list, actions, onAddVideo, importing }: { li
   return <ActionButtons primary={first} secondary={rest} />;
 }
 
-/** Un seul lien discret, sous la proposition affichée ; il ouvre les corrections. `inline` : sur la ligne
- * du prix de la grande carte, il ne prend que la hauteur de cette ligne (18 points) ; sa zone de 44 points
- * déborde vers le HAUT, sur le nom de la pièce (rien de touchable), jamais vers le bas, où sont les
- * mentions (une vraie boîte, pas une zone élargie : le site l'ignore). Correctif du lot « finitions de l'œil ». */
-export function CorrectionsLink({ onPress, style, inline = false }: { onPress: () => void; style?: StyleProp<ViewStyle>; inline?: boolean }) {
-  // Lot « soulignés » : passé sur deux lignes (colonne de 55 %, 320 points, grand texte), un trait unique sous le
-  // bloc aurait la largeur de la plus longue ligne, loin de la dernière : le trait d'iOS suit alors chaque ligne
-  // (lienDansUnePhrase, rien d'autre ne change : même hauteur de ligne). Sur une ligne : le trait continu.
+/** Un seul lien discret, qui ouvre les corrections. Retours du build 5 : il est en haut de l'écran Résultat, dans la
+ * rangée de « Votre pièce » (l'image montrée à Spotto, dont il parle), à la même place dans les trois tris. `trailing` :
+ * à droite de « Votre pièce », texte calé à droite ; il peut rétrécir et passer sur deux lignes (320 points, grand
+ * texte), avec le trait de chaque ligne. Sans « Votre pièce » : seul, à gauche. Une vraie boîte de 44 points au moins,
+ * sans aucune marge négative. */
+export function CorrectionsLink({ onPress, style, trailing = false }: { onPress: () => void; style?: StyleProp<ViewStyle>; trailing?: boolean }) {
+  // Lot « soulignés » : passé sur deux lignes, un trait unique sous le bloc aurait la largeur de la plus longue ligne,
+  // loin de la dernière : le trait d'iOS suit alors chaque ligne (lienDansUnePhrase, même hauteur de ligne).
   const [twoLines, setTwoLines] = useState(false);
   return (
-    <Pressable onPress={onPress} style={[styles.link, inline ? styles.linkInline : null, style]} accessibilityRole="button" testID="corrections-link">
+    <Pressable onPress={onPress} style={[styles.link, trailing ? styles.linkTrailing : null, style]} accessibilityRole="button" testID="corrections-link">
       <Text
-        style={inline ? [twoLines ? styles.linkLabelWrapped : styles.linkLabel, styles.linkLabelInline] : styles.linkLabel}
-        onTextLayout={inline ? (event) => setTwoLines(event.nativeEvent.lines.length > 1) : undefined}
+        style={[twoLines ? styles.linkLabelWrapped : styles.linkLabel, trailing ? styles.linkLabelTrailing : null]}
+        onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}
       >
         {t.result.notRight}
       </Text>
     </Pressable>
   );
 }
-
-/** Ce que la zone du lien `inline` déborde au-dessus de sa ligne : 44 - 18. */
-export const CORRECTIONS_LINK_OVERFLOW_UP = 26;
 
 /** `withoutPrice` (prix d'abord, lib/spot-corrections.ts successSheetActions) :
  * voir d'abord, gratuitement, les propositions repliées sans prix ; les
@@ -137,15 +134,13 @@ export function CorrectionsSheet({
 
 const styles = themedStyles(() => ({
   notice: { marginTop: space.lg },
-  link: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" },
-  // Boîte de 44 points (et plus au grand texte) dont seuls les points du bas, ceux du texte, comptent dans la ligne.
-  // Retours du build 4 (capture 02) : dans sa colonne de droite (55 % au plus), le lien peut rétrécir et passer sur
-  // deux lignes, calées à droite, au lieu de tomber sous le prix. La ligne du prix ne passe plus à la ligne : Yoga y
-  // respecte la marge négative (dans une rangée qui passe à la ligne, il l'ignorait et descendait le lien de 13 points).
-  linkInline: { minHeight: 44, marginTop: -CORRECTIONS_LINK_OVERFLOW_UP, paddingTop: CORRECTIONS_LINK_OVERFLOW_UP, justifyContent: "flex-start", alignItems: "flex-end", flexShrink: 1, maxWidth: "55%" },
-  linkLabelInline: { lineHeight: 18, textAlign: "right" },
-  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, color: color.vert, fontWeight: "400" },
+  // Dans la rangée de contexte (result.tsx) : boîte de 44 points, texte centré en hauteur, calé à gauche quand il est seul.
+  link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
+  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
+  // À droite de « Votre pièce » : calé à droite, sur deux lignes s'il le faut (jamais sous la vignette).
+  linkTrailing: { alignItems: "flex-end" },
+  linkLabelTrailing: { textAlign: "right" },
+  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
   backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingTop: 10 },
   grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.md },

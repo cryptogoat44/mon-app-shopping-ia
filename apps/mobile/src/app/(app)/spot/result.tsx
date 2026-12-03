@@ -40,7 +40,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { isPriceSort, resultLayout, shownProposalCount, stockFilterShown, type ResultView } from "@/lib/result-sort";
+import { isPriceSort, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
@@ -124,6 +124,19 @@ function bigCardLabelText(label: BigCardLabel): string {
   return label === "bestWithPrice" ? t.result.bestWithPrice : t.result.otherProposal;
 }
 
+/** Surtitre de la grande carte en tri par prix (lib/result-sort.ts, sortedCardLabel) : jamais « Meilleure proposition ». */
+function sortedCardLabelText(label: SortedCardLabel): string {
+  if (label === "cheapest") return t.result.cheapestBadge;
+  if (label === "mostExpensive") return t.result.mostExpensive;
+  return label === "words" ? t.result.matchesYourWords : t.result.otherProposal;
+}
+
+/** Retours du build 5 : poids du prix de la grande carte, à côté du titre en Bodoni (réglé à l'œil sur le banc). */
+const PRICE_WEIGHT = "500" as const;
+
+/** Un résultat vide, pour calculer la disposition avant de savoir s'il y a un résultat (aucune proposition). */
+const NO_LISTS = { pieces: [] };
+
 const OTHERS_SHOWN_FIRST = 11;
 
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
@@ -159,8 +172,6 @@ export default function ResultScreen() {
   const [categoryTarget, setCategoryTarget] = useState<Piece | null>(null);
   const [reportTarget, setReportTarget] = useState<Piece | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  // Grande carte : où sont « Ce n'est pas la bonne pièce ? » (bord gauche) et la fin de la rangée des mentions
-  // (bord droit), mesurés ; les mentions ne remontent sur la ligne du prix que si elles ne sont pas sous le lien.
   // La page look (lot « page look ») : « Partager le look » quand le serveur
   // le permet, une feuille de confirmation, puis la feuille de partage.
   const lookStatus = useLookPagesStatus();
@@ -213,13 +224,13 @@ export default function ResultScreen() {
   });
   const [autoText, setAutoText] = useState<"idle" | "running" | "done">("idle");
   // Tri et filtre (lib/result-sort.ts) : gardés sur l'appareil, les mêmes à
-  // chaque nouvelle recherche. Tri par prix : pas de grande carte, sauf une
-  // carte de la liste triée que la personne vient de toucher.
+  // chaque nouvelle recherche. Tri par prix (retours du build 5) : la même page
+  // qu'en « Pertinence » ; en grand, la première du tri, ou la carte que la
+  // personne a touchée (ou sur laquelle elle a agi) — rouvert depuis
+  // « Récemment spottées », la pièce de la vignette, comme une carte touchée.
   const { resultView: view, chooseResultView } = usePreferences();
   const priceSort = isPriceSort(view.sort) ? view.sort : null;
-  const [pickedInPriceList, setPickedInPriceList] = useState(false);
-  // Carte touchée dans la liste triée : l'écran remonte la montrer, une fois affichée.
-  const [priceListReveal, setPriceListReveal] = useState(0);
+  const [pickedInPriceList, setPickedInPriceList] = useState(Boolean(matchId));
   // Le tri au moment où « Chercher » a été touché ne suffit pas (handleTextSearchDone) : le tri en cours.
   const priceSortRef = useRef(priceSort);
   // « Envoyer à un ami » (lib/send-to-friend.ts) : seulement avec la messagerie du serveur.
@@ -253,7 +264,14 @@ export default function ResultScreen() {
   const bestIndex = result ? bestProposalIndex(result, startOptions.country) : 0;
   const startIndex = result ? startIndexOf(choice, result, startOptions) : 0;
   const selectedIndex = choice.chosen ?? startIndex;
-  const piece = result ? (allPieces(result)[selectedIndex] ?? null) : null;
+  // Tri des résultats (lib/result-sort.ts) : en « Pertinence » sans filtre,
+  // exactement l'écran d'avant. « Avec prix seulement » : les mêmes sections,
+  // sans les propositions sans prix. La ligne des prix et « Le moins cher »
+  // portent sur toutes les propositions, boutiques arrivées ensuite
+  // comprises. Tri par prix : la grande carte est celle du tri (layout.bigCard).
+  const layout = resultLayout(result ?? NO_LISTS, view, { selectedIndex, pickedInPriceList, country: startOptions.country });
+  const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;
+  const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;
   const lookAllowed = lookShareAllowed(lookStatus, piece, result);
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.
   const placements: ReadonlyMap<number, ClickPlacement> = result ? clickPlacements(result, startIndex) : new Map();
@@ -410,10 +428,6 @@ export default function ResultScreen() {
     if (!wishAlertsStatus().available) fetchWishAlertsStatus().catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (priceListReveal > 0) heroReveal.scrollToSection(0);
-  }, [priceListReveal]);
-
   // ---- Corrections (lot 4 ter) : recadrer, autres moments, choisir l'image soi-même ----
 
   const corrections = useCorrections(result, setActionError);
@@ -438,6 +452,13 @@ export default function ResultScreen() {
    * change plus d'elle-même, même si « vos mots » répondent pendant qu'une
    * feuille est ouverte ; la règle annoncée ne vaut que sans aucun geste. */
   function holdPiece() {
+    // Tri par prix : la carte du tri en grand est retenue elle (et non celle de « Pertinence ») ; elle ne bouge plus.
+    if (priceSort) {
+      if (pickedInPriceList && selectedIndex === bigIndex) return;
+      updateChoice((current) => chooseCard(current, bigIndex, startIndex, placements.get(bigIndex)));
+      setPickedInPriceList(true);
+      return;
+    }
     updateChoice((current) => holdCard(current, startIndex));
   }
 
@@ -447,7 +468,7 @@ export default function ResultScreen() {
     holdPiece();
     setBlockedMerchantUrl(null);
     // Où la personne l'a trouvée : la place notée quand elle l'a touchée, sinon la grande carte d'office.
-    const placement = choice.placement ?? placements.get(selectedIndex);
+    const placement = (selectedIndex === bigIndex ? choice.placement : null) ?? placements.get(bigIndex);
     // Parcours 3 : le retour de la boutique est guetté pour CETTE pièce (« Vous l'avez achetée ? »).
     const outcome = await purchase.watch.open(
       merchantContextFor(piece),
@@ -688,6 +709,8 @@ export default function ResultScreen() {
   function selectPiece(index: number) {
     // Elle garde la place où la personne l'a trouvée, pour les statistiques du clic.
     updateChoice((current) => chooseCard(current, index, startIndex, placements.get(index)));
+    // Tri par prix : la carte touchée passe en grand et y reste (elle quitte la grille), comme en « Pertinence ».
+    if (priceSort) setPickedInPriceList(true);
     setBlockedMerchantUrl(null);
     setActionError(null);
     // Comparer sans remonter : la page reste où elle est, sauf si la grande
@@ -695,22 +718,9 @@ export default function ResultScreen() {
     heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null);
   }
 
-  /** Tri par prix : une carte de la liste triée touchée passe en grand, en
-   * haut, avec ses boutons (elle quitte la liste) ; l'écran y remonte. Comme
-   * en « Pertinence », elle ne change plus d'elle-même ensuite. */
-  function selectFromPriceList(index: number) {
-    updateChoice((current) => chooseCard(current, index, startIndex, placements.get(index)));
-    setBlockedMerchantUrl(null);
-    setActionError(null);
-    setPickedInPriceList(true);
-    setPriceListReveal((count) => count + 1);
-    const name = result ? (allPieces(result)[index]?.name ?? null) : null;
-    if (name && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.result.shownAbove(name), { queue: true });
-  }
-
   /** Nouveau tri ou filtre, gardé pour les recherches suivantes. Changer de
-   * tri retire la carte touchée dans la liste triée ; la grande carte de
-   * « Pertinence », elle, reste celle d'avant (aucun geste n'est perdu). */
+   * tri rend la main au tri (la première du tri passe en grand) ; la grande
+   * carte de « Pertinence », elle, reste celle d'avant (aucun geste n'est perdu). */
   function changeView(next: ResultView) {
     if (next.sort !== view.sort) {
       setPickedInPriceList(false);
@@ -872,12 +882,6 @@ export default function ResultScreen() {
   // Prix d'abord (lib/price-first.ts) : « Autres propositions » avec un prix,
   // le complément, puis la section repliée « Sans prix » ; tout comme avant
   // quand rien n'a de prix. Chaque clic garde son rang d'origine.
-  // Tri des résultats (lib/result-sort.ts) : en « Pertinence » sans filtre,
-  // exactement l'écran d'avant. « Avec prix seulement » : les mêmes sections,
-  // sans les propositions sans prix. La ligne des prix et « Le moins cher »
-  // portent sur toutes les propositions, boutiques arrivées ensuite
-  // comprises : elles changent à leur arrivée, jamais la grande carte.
-  const layout = resultLayout(result, view, { selectedIndex, pickedInPriceList, country: startOptions.country });
   const sections = layout.sections;
   const others = sections.others;
   const withoutPriceCount = sections.withoutPrice.length;
@@ -895,6 +899,13 @@ export default function ResultScreen() {
   const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount);
   const showBigCard = layout.bigCard !== null;
   const cheapest = layout.cheapest;
+  const priceList = layout.priceList ?? [];
+  // Surtitre de la grande carte : en « Pertinence », comme avant ; en tri par prix, toujours exactement vrai (jamais « Meilleure proposition »).
+  const bigLabel = priceSort
+    ? sortedCardLabelText(sortedCardLabel(bigIndex, priceSort, { cheapest, mostExpensive: layout.mostExpensive, matchesWords: pieceMatchesWords(result, bigIndex) }))
+    : bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)));
+  // « Le moins cher » sur la rangée des mentions en « Pertinence » ; en tri par prix, c'est le surtitre qui le dit (jamais deux fois).
+  const cheapestBadge = !priceSort && bigIndex === cheapest;
   const lowest = layout.summary ? layout.summary.cheapest.piece : null;
   const summaryText =
     layout.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(layout.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
@@ -1016,7 +1027,14 @@ export default function ResultScreen() {
         {layout.emptyWithStockFilter ? <FiltersEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} /> : null}
         {noPriceNotice ? <NoPriceNotice /> : null}
 
-        {yourPiece ? <YourPiece image={yourPiece} /> : null}
+        {/* Retours du build 5 : « Ce n'est pas la bonne pièce ? » parle de l'image montrée à Spotto ; il est à sa droite, en
+            haut, à la même place dans les trois tris, visible sans défilement (seul, à gauche, sans « Votre pièce »). */}
+        {yourPiece || sheetActions.length > 0 ? (
+          <View style={[styles.contextRow, yourPiece ? null : styles.contextRowLinkOnly]}>
+            {yourPiece ? <YourPiece image={yourPiece} /> : null}
+            {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece)} onPress={() => setCorrectionsOpen(true)} /> : null}
+          </View>
+        ) : null}
         {/* Précision par écrit (lot 7A) : ce que les mots ont donné, au-dessus de la grande carte. */}
         <WordsOutcome
           outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}
@@ -1029,7 +1047,7 @@ export default function ResultScreen() {
           // Lot 7B : « L'IA a repéré « … » dans votre zone », seulement quand le cadre de l'IA a vraiment servi à cette recherche.
           foundByAi={pieceFoundByAiShown(result, launchWords, fromLaunch.current)}
         />
-        {/* Tri par prix : pas de grande carte, sauf une carte touchée dans la liste ; « Avec prix seulement » : pas sans prix. */}
+        {/* La grande carte, dans les trois tris (tri par prix : la première du tri, ou la carte touchée) ; un filtre peut la cacher. */}
         {showBigCard ? (
           <>
             {/* La grande tuile « Écrin » (components/piece-tile.tsx) : coins doux, la photo remplie ou entière (sur la couleur unie de ses bords, sinon dans un passe-partout), plus rien d'étiré.
@@ -1061,33 +1079,27 @@ export default function ResultScreen() {
               />
             )}
 
-            <Text style={styles.rankLabel}>{bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)))}</Text>
+            <Text style={styles.rankLabel}>{bigLabel}</Text>
             <Text style={styles.name} accessibilityRole="header">
               {piece.name}
             </Text>
-            {/* Juste sous la proposition, visible sans défilement (décision du fondateur, lot 4 ter) : sur la ligne du prix (maquette « Écrin » 4). */}
-            {/* Au-dessus des mentions (zIndex) : leur zone touchable remonte de 8 points sur cette ligne, le lien y gagne ;
-                box-none : le vide de la ligne laisse passer le toucher vers les mentions (correctif, aucune hauteur de plus). */}
-            <View style={styles.metaRow} pointerEvents="box-none">
-              {/* Le texte du prix ne prend aucun toucher (une vue « none » : la propriété est peu fiable sur un Text d'iPhone) :
-                  sous lui aussi, la zone de 44 points des mentions reste entière ; seul le lien gagne le recouvrement. */}
-              <View pointerEvents="none" style={styles.metaPrice}>
-                <Text style={styles.meta}>
-                  {[piece.merchantName, displayPrice(piece)].filter(Boolean).join(" · ")}
-                </Text>
-              </View>
-              {/* Correctif du lot « finitions de l'œil » : le lien ne compte que pour la hauteur du texte (18 points) ;
-                  sa zone de 44 points déborde vers le haut, sur le nom (components/spot-corrections.tsx). */}
-              {sheetActions.length > 0 ? (
-                <CorrectionsLink inline onPress={() => setCorrectionsOpen(true)} />
-              ) : null}
-            </View>
+            {/* Retours du build 5 (capture 11, « ça fait cheap ») : le prix en grand, à l'encre, la boutique à sa suite, dans
+                un seul texte (même ligne d'écriture, passe à la ligne de lui-même, jamais coupé) ; sans prix, toute la ligne en
+                gris. Plus aucun lien sur cette ligne : « Ce n'est pas la bonne pièce ? » est en haut, à droite de « Votre pièce ». */}
+            {piece.priceFrom !== null ? (
+              <Text style={styles.price} accessibilityLabel={[piece.merchantName, displayPrice(piece)].filter(Boolean).join(", ")}>
+                {displayPrice(piece)}
+                {piece.merchantName ? <Text style={styles.priceShop}>{` · ${piece.merchantName}`}</Text> : null}
+              </Text>
+            ) : (
+              <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(" · ")}</Text>
+            )}
             <ForeignShopNote piece={piece} />
             {/* Rien à dire (ni pastille, ni mention, ni stock) : pas de rangée, sa marge négative ne tire pas le bouton sur le prix.
                 « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus). */}
-            {selectedIndex === cheapest || piece.offerMark || typeof piece.inStock === "boolean" ? (
-              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, selectedIndex === cheapest) }]}>
-                {selectedIndex === cheapest ? <CheapestBadge inline /> : null}
+            {cheapestBadge || piece.offerMark || typeof piece.inStock === "boolean" ? (
+              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge) }]}>
+                {cheapestBadge ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
                 <OfferMarkNote piece={piece} />
                 {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, au moment de la recherche (components/stock-note.tsx). */}
@@ -1165,16 +1177,25 @@ export default function ResultScreen() {
             {actionError ? <ErrorMessage style={styles.actionError}>{actionError}</ErrorMessage> : null}
           </>
         ) : null}
-        {/* Sans grande carte, le lien reste en haut de la liste, visible sans défilement. */}
-        {!showBigCard && sheetActions.length > 0 ? <CorrectionsLink style={styles.notRight} onPress={() => setCorrectionsOpen(true)} /> : null}
-        {/* Seconde main de luxe, sans grande carte : juste sous « Ce n'est pas la bonne pièce ? ». */}
+        {/* Seconde main de luxe, sans grande carte : en haut de la liste. */}
         {!showBigCard ? <LuxuryResaleEntry style={styles.luxuryResaleTop} resale={result.luxuryResale} /> : null}
 
         {priceSort ? (
           <>
-            {/* Une seule liste triée par prix, sans titre de section ; boutiques en attente : la ligne d'attente, en haut. */}
+            {/* Retours du build 5 : les mêmes cartes qu'« Autres propositions » en « Pertinence », dans l'ordre du tri ;
+                boutiques en attente : la ligne d'attente, au-dessus. */}
             {result.complement?.pending ? <ShopsPending /> : null}
-            <PriceSortedList key={priceSort} items={layout.priceList ?? []} cheapestIndex={cheapest} onSelect={selectFromPriceList} placements={placements} />
+            {priceList.length > 0 ? (
+              <View style={styles.sectionHead}>
+                <Text style={styles.sectionTitle} accessibilityRole="header">
+                  {t.result.otherProposals}
+                </Text>
+                <Text style={styles.sectionCount} accessibilityLabel={t.result.count(priceList.length, null)}>
+                  {priceList.length}
+                </Text>
+              </View>
+            ) : null}
+            <PriceSortedList key={priceSort} items={priceList} cheapestIndex={cheapest} onSelect={selectPiece} placements={placements} />
           </>
         ) : (
           <>
@@ -1451,16 +1472,15 @@ const styles = themedStyles(() => ({
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
   rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
-  // zIndex : la ligne du prix passe au-dessus des mentions (ordre du toucher sur l'iPhone et le site), sans changer de hauteur.
-  // Retours du build 4 (capture 02) : la ligne ne passe JAMAIS à la ligne (dans une rangée qui passe à la ligne, Yoga
-  // centre la boîte de 44 points du lien sans sa marge négative et la descend de 13 points, sur les mentions :
-  // CalculateLayout.cpp:2003-2010). Calée en haut : le prix et le lien rétrécissent, le lien passe sur deux lignes dans
-  // sa colonne (components/spot-corrections.tsx). Règle : jamais de marge négative d'un seul côté dans une rangée qui passe à la ligne.
-  metaRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", columnGap: space.md, marginTop: space.xs, zIndex: 1 },
-  metaPrice: { flexShrink: 1 },
-  meta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
-  // Sans grande carte, le lien garde sa place (à gauche, en haut de la liste).
-  notRight: { alignItems: "flex-start", marginTop: 0 },
+  // Retours du build 5 : le prix en grand (taille du titre, police du téléphone, encre), la boutique à sa suite en gris.
+  price: { fontSize: font.title, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre, marginTop: space.xs },
+  priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
+  // Sans prix : toute la ligne en gris, jamais ce long texte en grand.
+  noPrice: { fontSize: font.secondary, lineHeight: 21, color: color.acier, marginTop: space.xs },
+  // « Votre pièce » à gauche, « Ce n'est pas la bonne pièce ? » à droite (ou seul, à gauche) : une rangée de 44 points au moins.
+  contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.md },
+  // Le lien seul (sans « Votre pièce ») : sa boîte de 44 points a déjà du vide sous le texte.
+  contextRowLinkOnly: { marginBottom: space.xs },
   // Les mentions (zones touchables de 32 points pour un texte de 16) ne réservent plus leur marge vide à l'œil :
   // leur zone déborde sur l'espace de la ligne du prix et du bouton, sans les recouvrir (la ligne du prix est au-dessus :
   // sous le lien, c'est lui qui reçoit le toucher). alignSelf : la rangée a la largeur de son contenu ; minHeight :

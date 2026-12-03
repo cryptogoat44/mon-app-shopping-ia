@@ -71,7 +71,7 @@ describe("le contrôle de tri, en haut de la liste", () => {
 
 describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
   it("la disposition vient de resultLayout (identique à price-first sans filtre, result-sort.test.ts)", () => {
-    expect(screen).toContain("const layout = resultLayout(result, view, { selectedIndex, pickedInPriceList, country: startOptions.country });");
+    expect(screen).toContain("const layout = resultLayout(result ?? NO_LISTS, view, { selectedIndex, pickedInPriceList, country: startOptions.country });");
   });
 
   it("mêmes sections, dans le même ordre : autres propositions, ligne d'attente, boutiques, vos mots, « Sans prix »", () => {
@@ -83,20 +83,23 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
     }
   });
 
-  it("la grande carte n'est masquée que par le tri par prix ou « Avec prix seulement » (resultLayout) ; elle reste celle de l'écran", () => {
+  it("la grande carte n'est masquée que par un filtre (resultLayout) ; en « Pertinence », elle reste celle de l'écran", () => {
     expect(screen).toContain("const showBigCard = layout.bigCard !== null;");
     expect(screen).toContain("{showBigCard ? (");
-    // Toujours la même pièce et les mêmes boutons : `piece`, celle de selectedIndex, jamais une carte de la liste triée.
-    expect(screen).toContain("const piece = result ? (allPieces(result)[selectedIndex] ?? null) : null;");
-    // Grande carte masquée : « Ce n'est pas la bonne pièce ? » reste en haut de la liste, dans les deux modes.
-    const link = screen.indexOf("{!showBigCard && sheetActions.length > 0 ? <CorrectionsLink");
-    expect(link).toBeGreaterThan(screen.indexOf("{showBigCard ? ("));
-    expect(link).toBeLessThan(screen.indexOf("{priceSort ? ("));
+    // `piece` : en « Pertinence », celle de selectedIndex ; en tri par prix, la carte du tri (retours du build 5).
+    expect(screen).toContain("const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;");
+    expect(screen).toContain("const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;");
+    // « Ce n'est pas la bonne pièce ? » : un seul lien, en haut, avant la grande carte, quelle que soit la vue.
+    expect(screen.match(/<CorrectionsLink/g)?.length).toBe(1);
+    expect(screen.indexOf("<CorrectionsLink")).toBeLessThan(screen.indexOf("{showBigCard ? ("));
+    expect(screen).not.toContain("{!showBigCard && sheetActions.length > 0 ? <CorrectionsLink");
   });
 
   it("« Le moins cher » sur la carte concernée, grande carte comprise", () => {
     // Grande carte : sur la rangée des mentions (correctif du lot « finitions de l'œil »).
-    expect(screen).toContain("{selectedIndex === cheapest ? <CheapestBadge inline /> : null}");
+    expect(screen).toContain("{cheapestBadge ? <CheapestBadge inline /> : null}");
+    // Tri par prix : le surtitre dit déjà « Le moins cher », la pastille n'est pas répétée.
+    expect(screen).toContain("const cheapestBadge = !priceSort && bigIndex === cheapest;");
     expect(screen).toContain("cheapest={index === cheapest}");
     // Assemblage 5 : le bloc des mots du lot 7A (WordsOutcome) montre aussi « Le moins cher » sur ses cartes.
     expect(screen.match(/cheapestIndex=\{cheapest\}/g)?.length).toBe(4);
@@ -105,26 +108,29 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
   });
 });
 
-describe("tri par prix : une seule liste, sans grande carte ni titre de section", () => {
-  it("la liste triée à la place des sections, la ligne d'attente des boutiques en haut", () => {
+// Retours du build 5 (« le même écrin partout ») : en tri par prix, la même page qu'en « Pertinence ».
+describe("tri par prix : la même page qu'en « Pertinence »", () => {
+  it("la grande carte, puis « Autres propositions » et son compteur, la ligne d'attente des boutiques au-dessus", () => {
     const branch = screen.slice(screen.indexOf("{priceSort ? ("), screen.indexOf(") : (", screen.indexOf("{priceSort ? (")));
+    expect(screen.indexOf("{showBigCard ? (")).toBeLessThan(screen.indexOf("{priceSort ? ("));
     expect(branch).toContain("{result.complement?.pending ? <ShopsPending /> : null}");
-    expect(branch).toContain(
-      '<PriceSortedList key={priceSort} items={layout.priceList ?? []} cheapestIndex={cheapest} onSelect={selectFromPriceList} placements={placements} />'
-    );
-    expect(branch).not.toContain("sectionTitle");
-    expect(branch.indexOf("<ShopsPending />")).toBeLessThan(branch.indexOf("<PriceSortedList"));
+    expect(branch).toContain("{t.result.otherProposals}");
+    expect(branch).toContain("{priceList.length}");
+    expect(branch).toContain("<PriceSortedList key={priceSort} items={priceList} cheapestIndex={cheapest} onSelect={selectPiece} placements={placements} />");
+    expect(branch.indexOf("<ShopsPending />")).toBeLessThan(branch.indexOf("{t.result.otherProposals}"));
+    expect(branch.indexOf("{t.result.otherProposals}")).toBeLessThan(branch.indexOf("<PriceSortedList"));
   });
 
-  it("une ligne par proposition, posée directement dans la page (aucun cadre autour) ; image et lien séparés, chacun sur sa pièce", () => {
-    expect(list).toContain(
-      '<ProposalCard variant="row" piece={piece} onSelect={() => onSelect(index)} placement={placements.get(index)} cheapest={index === cheapestIndex} />'
-    );
-    const returned = list.slice(list.indexOf("  return (\n    <>"));
-    expect(returned).toMatch(/^ {2}return \(\n {4}<>\n {6}\{visible\.map/);
-    // Ligne : la zone touchable (image, nom, prix) puis le lien vers la boutique, jamais l'un dans l'autre.
-    const row = card.slice(card.indexOf('if (variant === "row")'), card.indexOf("return (\n    <View style={column === undefined ? styles.card"));
-    expect(row.indexOf("</Pressable>")).toBeLessThan(row.indexOf("<ShopLink piece={piece} placement={placement} />"));
+  it("les mêmes cartes à deux colonnes qu'« Autres propositions » ; refusé : la ligne à petite vignette, où que ce soit", () => {
+    expect(list).toContain('column={i % 2 === 0 ? "left" : "right"}');
+    expect(list).toContain("rowHasMarks={rowHasMarksAt(");
+    expect(list).toContain("cheapest={index === cheapestIndex}");
+    expect(list).toContain("{t.result.withoutPriceTitle}");
+    expect(list).toContain("PRICE_LIST_SHOWN_FIRST");
+    expect(list).not.toContain('variant="row"');
+    expect(list).not.toContain("FadeIn");
+    expect(card).not.toContain('variant === "row"');
+    expect(card).not.toContain("rowImage");
   });
 
   it("la page ne saute pas quand une boutique arrive au-dessus : position gardée (iPhone), en tri par prix seulement", () => {
@@ -135,22 +141,40 @@ describe("tri par prix : une seule liste, sans grande carte ni titre de section"
     expect(shopsEffect).not.toMatch(/scrollTo|reveal/);
   });
 
-  it("une ligne arrivée après l'affichage apparaît en fondu court (opacité seule), sans fondu avec « Réduire les animations »", () => {
-    expect(list).toContain("active={known !== null && !known.has(piece.id) && !reduceMotion}");
-    expect(list).toContain("Animated.timing(opacity, { toValue: 1, duration: 220");
-    expect(list).toContain("<Animated.View style={{ opacity }}>");
-  });
-
-  it("une carte touchée passe en grand avec ses boutons, retenue comme en « Pertinence » ; changer de tri la retire", () => {
-    const select = screen.slice(screen.indexOf("function selectFromPriceList"), screen.indexOf("function changeView"));
+  it("une carte touchée passe en grand avec ses boutons, retenue (même geste qu'en « Pertinence ») ; changer de tri rend la main au tri", () => {
+    const select = screen.slice(screen.indexOf("function selectPiece"), screen.indexOf("function changeView"));
     expect(select).toContain("updateChoice((current) => chooseCard(current, index, startIndex, placements.get(index)));");
-    expect(select).toContain("setPickedInPriceList(true);");
+    expect(select).toContain("if (priceSort) setPickedInPriceList(true);");
+    expect(screen).not.toContain("function selectFromPriceList");
     const change = screen.slice(screen.indexOf("function changeView"), screen.indexOf("/** « Résultats pour vos mots » vient d'arriver"));
     expect(change).toContain("setPickedInPriceList(false);");
     expect(change).toContain("chooseResultView(next);");
+    // Rouvert depuis « Récemment spottées » : la pièce de la vignette, comme une carte touchée.
+    expect(screen).toContain("const [pickedInPriceList, setPickedInPriceList] = useState(Boolean(matchId));");
   });
 
-  it("vos mots arrivés en tri par prix : ni grande carte ni section à montrer, l'écran ne bouge pas", () => {
+  it("agir sur la grande carte du tri la retient elle, pas celle de « Pertinence »", () => {
+    const hold = screen.slice(screen.indexOf("function holdPiece"), screen.indexOf("async function handleOpenMerchant"));
+    expect(hold).toContain("updateChoice((current) => chooseCard(current, bigIndex, startIndex, placements.get(bigIndex)));");
+    expect(hold).toContain("setPickedInPriceList(true);");
+  });
+
+  it("surtitre exactement vrai en tri par prix ; refusé : « Meilleure proposition »", () => {
+    expect(screen).toContain("sortedCardLabelText(sortedCardLabel(bigIndex, priceSort,");
+    const text = screen.slice(screen.indexOf("function sortedCardLabelText"), screen.indexOf("const PRICE_WEIGHT"));
+    expect(text).toContain("t.result.cheapestBadge");
+    expect(text).toContain("t.result.mostExpensive");
+    expect(text).not.toContain("bestProposal");
+    expect(text).not.toContain("bestWithPrice");
+  });
+
+  it("seul texte nouveau : « Le plus cher » / « Highest price »", () => {
+    expect(fr.result.mostExpensive).toBe("Le plus cher");
+    expect(en.result.mostExpensive).toBe("Highest price");
+    expect(fr.result.cheapestBadge).toBe("Le moins cher");
+  });
+
+  it("vos mots arrivés en tri par prix : rien à montrer d'office, l'écran ne bouge pas", () => {
     expect(screen).toContain("const reveal = priceSortRef.current ? null : wordsArrivalReveal(result, next, choiceRef.current, startOptions);");
   });
 });

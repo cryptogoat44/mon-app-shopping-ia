@@ -203,9 +203,9 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
     const layout = resultLayout(result, DEFAULT_RESULT_VIEW, { selectedIndex: 0, pickedInPriceList: false, country: "fr" });
     expect(layout.sections).toEqual(priceFirstSections(result, 0));
     expect(ids(priceSortedList(result, "price_asc", { country: "fr" }))).toEqual(["s1", "l1", "s2", "l2", "l3", "l4"]);
-    expect(bigCardShown(STOCK_ONLY, piece("l2", 40, false), false)).toBe(false);
-    expect(bigCardShown(STOCK_ONLY, piece("l3", null), false)).toBe(true);
-    expect(bigCardShown(DEFAULT_RESULT_VIEW, piece("l2", 40, false), false)).toBe(true);
+    expect(bigCardShown(STOCK_ONLY, piece("l2", 40, false))).toBe(false);
+    expect(bigCardShown(STOCK_ONLY, piece("l3", null))).toBe(true);
+    expect(bigCardShown(DEFAULT_RESULT_VIEW, piece("l2", 40, false))).toBe(true);
   });
 
   it("permis : plus rien à montrer — un seul message, celui des filtres ; refusé : jamais quand une offre reste", () => {
@@ -316,7 +316,9 @@ describe("les textes et l'accessibilité", () => {
     const card = read("src/components/proposal-card.tsx");
     // Lot « fidélité aux maquettes » : sur la carte de la grille, un « · » (non lu) sépare les deux mentions quand les deux sont là.
     const dot = String.raw`(\s*\{piece\.offerMark && typeof piece\.inStock === "boolean" \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n)?`;
-    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} \/>`, "g"))).toHaveLength(2);
+    // Retours du build 5 : la ligne de la liste triée a disparu ; la liste triée montre les mêmes cartes de grille.
+    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} \/>`, "g"))).toHaveLength(1);
+    expect(read("src/components/price-sorted-list.tsx")).toContain("<ProposalCard");
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen.indexOf("<StockNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<OfferMarkNote piece={piece} />"));
     expect(screen).toContain("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))");

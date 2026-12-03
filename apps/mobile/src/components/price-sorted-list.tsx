@@ -1,24 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, Pressable, Text } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { firstShown, type IndexedPiece } from "@/lib/result-sections";
+import { firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
+import { hasPrice, type ClickPlacement } from "@/lib/price-first";
 import { PRICE_LIST_SHOWN_FIRST } from "@/lib/result-sort";
-import type { ClickPlacement } from "@/lib/price-first";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
 import { ProposalCard } from "@/components/proposal-card";
 import { themedStyles } from "@/theme/themed-styles";
 
-// Tri par prix (2026-11-08, lib/result-sort.ts) : toutes les propositions en
-// une seule liste, une ligne chacune, sans titre de section. Chaque ligne et
-// son lien visent sa propre pièce (`index` : liste complète de l'écran).
-// Les lignes sont rendues directement dans la page (fragment, aucun cadre
-// autour) : l'écran garde la ligne regardée à sa place quand une boutique
-// arrive au-dessus (maintainVisibleContentPosition, result.tsx ; le
-// navigateur fait de même sur le site). Une ligne arrivée après l'affichage
-// apparaît en fondu court, sans rien déplacer ; aucun fondu avec « Réduire
-// les animations ». « Envoyer à un ami » et « Plus disponible ? » ne sont
-// que sur la grande carte, qui s'affiche quand on touche une ligne.
+// Tri par prix (lib/result-sort.ts). Retours du build 5 (« le même écrin
+// partout ») : sous la grande carte et le titre « Autres propositions » de
+// l'écran, les mêmes cartes à deux colonnes qu'en « Pertinence », dans l'ordre
+// du tri ; les propositions sans prix, en fin de tri, sous « Sans prix
+// affiché » (même titre qu'en « Pertinence »). Chaque carte et son lien visent
+// sa propre pièce (`index` : liste complète de l'écran) ; toucher une carte la
+// met en grand. « Envoyer à un ami » et « Plus disponible ? » ne sont que sur
+// la grande carte.
 
 export function PriceSortedList({
   items,
@@ -32,23 +29,44 @@ export function PriceSortedList({
   placements: ReadonlyMap<number, ClickPlacement>;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const reduceMotion = useReduceMotion();
-  // Pièces déjà affichées dans la liste : null au premier affichage (aucun
-  // fondu). Une pièce absente de cet ensemble vient d'arriver.
-  const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
-  const ids = items.map(({ piece }) => piece.id).join("\n");
-  useEffect(() => {
-    setKnown((previous) => new Set([...(previous ?? []), ...ids.split("\n")]));
-  }, [ids]);
   const { visible, hiddenCount } = firstShown(items, showAll, PRICE_LIST_SHOWN_FIRST);
+  const priced = visible.filter(({ piece }) => hasPrice(piece));
+  const withoutPrice = visible.filter(({ piece }) => !hasPrice(piece));
+
+  // Deux colonnes à 8 pt, comme « Autres propositions » (spot/result.tsx) ; chaque grille repart à gauche.
+  const grid = (list: IndexedPiece[]) => (
+    <View style={styles.grid}>
+      {list.map(({ piece, index }, i) => (
+        <ProposalCard
+          key={piece.id}
+          piece={piece}
+          onSelect={() => onSelect(index)}
+          placement={placements.get(index)}
+          cheapest={index === cheapestIndex}
+          column={i % 2 === 0 ? "left" : "right"}
+          rowHasMarks={rowHasMarksAt(
+            list.map((entry) => entry.piece),
+            i
+          )}
+        />
+      ))}
+    </View>
+  );
 
   return (
     <>
-      {visible.map(({ piece, index }) => (
-        <FadeIn key={piece.id} active={known !== null && !known.has(piece.id) && !reduceMotion}>
-          <ProposalCard variant="row" piece={piece} onSelect={() => onSelect(index)} placement={placements.get(index)} cheapest={index === cheapestIndex} />
-        </FadeIn>
-      ))}
+      {priced.length > 0 ? grid(priced) : null}
+      {withoutPrice.length > 0 ? (
+        <>
+          {/* Le titre seulement sous des cartes avec prix (tout sans prix : rien à séparer). */}
+          {priced.length > 0 ? (
+            <Text style={styles.subtitle} accessibilityRole="header">
+              {t.result.withoutPriceTitle}
+            </Text>
+          ) : null}
+          {grid(withoutPrice)}
+        </>
+      ) : null}
       {hiddenCount > 0 ? (
         <Pressable style={styles.more} onPress={() => setShowAll(true)} accessibilityRole="button">
           <Text style={styles.moreLabel}>{t.result.showMore(hiddenCount)}</Text>
@@ -58,19 +76,11 @@ export function PriceSortedList({
   );
 }
 
-/** Fondu de 220 ms à l'apparition (opacité seulement : la place de la ligne
- * est prise d'un coup, rien ne glisse). */
-function FadeIn({ active, children }: { active: boolean; children: ReactNode }) {
-  const opacity = useRef(new Animated.Value(active ? 0 : 1)).current;
-  useEffect(() => {
-    if (!active) return;
-    Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: Platform.OS !== "web" }).start();
-  }, []);
-  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
-}
-
-// Même bouton que « Voir plus » sous « Autres propositions ».
 const styles = themedStyles(() => ({
+  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
+  // Même titre que la section « Sans prix affiché » de « Pertinence » (components/no-price-section.tsx).
+  subtitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.xl, marginBottom: space.md },
+  // Même bouton que « Voir plus » sous « Autres propositions ».
   more: {
     borderWidth: 1,
     borderColor: color.filet,

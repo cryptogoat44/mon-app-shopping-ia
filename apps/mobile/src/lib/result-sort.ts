@@ -3,9 +3,11 @@
 // résultats et leurs rangs ne changent pas.
 // - « Pertinence » (par défaut) : l'écran d'aujourd'hui, inchangé (grande
 //   carte, sections, « Sans prix » replié : lib/price-first.ts).
-// - « Prix croissant » / « Prix décroissant » : une seule liste de toutes les
-//   propositions (recherche visuelle, boutiques, vos mots), triée par prix,
-//   sans grande carte ni titres de section.
+// - « Prix croissant » / « Prix décroissant » : la même page qu'en
+//   « Pertinence » (retours du build 5, « le même écrin partout ») : en grand,
+//   la première du tri (ou la carte touchée), puis toutes les autres
+//   propositions (recherche visuelle, boutiques, vos mots), triées par prix,
+//   en cartes à deux colonnes sous « Autres propositions ».
 // - Une devise n'est jamais convertie ni comparée à une autre : le tri se fait
 //   dans la devise la plus fréquente des résultats ; les autres devises
 //   viennent après, chacune triée à part ; les propositions sans prix en
@@ -151,8 +153,8 @@ export function priceSortedList(result: ResultLists, sort: PriceSort, options: {
   return [...sorted, ...doubtful, ...withoutPrice];
 }
 
-/** La liste triée affichée, sans la proposition mise en grand (touchée dans
- * la liste triée), qui la quitte comme en mode « Pertinence ». */
+/** La liste triée affichée, sans la proposition mise en grand, qui la quitte
+ * comme en mode « Pertinence ». */
 export function priceListShown(list: readonly IndexedPiece[], bigCardIndex: number | null): IndexedPiece[] {
   return bigCardIndex === null ? [...list] : list.filter(({ index }) => index !== bigCardIndex);
 }
@@ -197,6 +199,42 @@ function cheapestOf(summary: PriceSummary | null): number | null {
   return summary && summary.count >= 2 ? summary.cheapest.index : null;
 }
 
+/** Miroir de cheapestIndex (retours du build 5) : la proposition la plus
+ * chère de la devise dominante (la première de la recherche à prix égal),
+ * avec les mêmes garde-fous — au moins deux offres à comparer, jamais une
+ * offre « Prix inhabituellement bas », jamais une offre épuisée cachée par
+ * « En stock seulement » ; null sinon. */
+export function mostExpensiveIndex(result: ResultLists, country?: string, options: { inStockOnly?: boolean } = {}): number | null {
+  const group = currencyGroups(
+    indexed(result).filter(({ piece }) => piece.offerMark !== "unusual_price" && !(options.inStockOnly && isSoldOut(piece))),
+    country
+  )[0];
+  if (!group || group.items.length < 2) return null;
+  return group.items.reduce((top, item) => ((item.piece.priceFrom ?? 0) > (top.piece.priceFrom ?? 0) ? item : top)).index;
+}
+
+/** Tri par prix : la proposition montrée en grand — la carte touchée
+ * (`picked`) tant que les filtres la laissent dans la liste, sinon la
+ * première du tri ; null si la liste est vide. Sans geste, elle suit le tri
+ * (une boutique moins chère arrivée ensuite prend la place). */
+export function sortedBigCardIndex(list: readonly IndexedPiece[], picked: number | null): number | null {
+  if (picked !== null && list.some(({ index }) => index === picked)) return picked;
+  return list[0]?.index ?? null;
+}
+
+export type SortedCardLabel = "cheapest" | "mostExpensive" | "words" | "other";
+
+/** Surtitre de la grande carte en tri par prix, toujours exactement vrai :
+ * « Le moins cher » seulement sur la pièce que désigne cheapestIndex, « Le
+ * plus cher » seulement en « Prix décroissant » sur celle que désigne
+ * mostExpensiveIndex, « Correspond à vos mots » si elle les nomme, sinon
+ * « Autre proposition ». Jamais « Meilleure proposition » en tri par prix. */
+export function sortedCardLabel(index: number, sort: PriceSort, marks: { cheapest: number | null; mostExpensive: number | null; matchesWords: boolean }): SortedCardLabel {
+  if (index === marks.cheapest) return "cheapest";
+  if (sort === "price_desc" && index === marks.mostExpensive) return "mostExpensive";
+  return marks.matchesWords ? "words" : "other";
+}
+
 /** « Avec prix seulement » en mode « Pertinence » : les mêmes sections, dans
  * le même ordre, sans les propositions sans prix ; « Sans prix » disparaît. */
 export function sectionsWithPriceOnly(sections: PriceFirstSections): PriceFirstSections {
@@ -211,17 +249,16 @@ export function sectionsInStockOnly(sections: PriceFirstSections): PriceFirstSec
   return { others: available(sections.others), shopping: available(sections.shopping), words: available(sections.words), withoutPrice: available(sections.withoutPrice) };
 }
 
-/** La grande carte est-elle montrée ?
- * - « Pertinence » : oui, toujours la même (lib/price-first.ts) ;
- * - tri par prix : seulement quand la personne a touché une carte de la
- *   liste triée (elle passe en grand, avec ses boutons) ;
+/** La grande carte de « Pertinence » est-elle montrée ? Oui, toujours la même
+ * (lib/price-first.ts), sauf si un filtre la cache :
  * - « Avec prix seulement » : pas une grande carte sans prix. Elle est
- *   seulement masquée : elle ne change pas, et revient le filtre retiré. */
-export function bigCardShown(view: ResultView, bigCard: Pick<Piece, "priceFrom" | "inStock">, pickedInPriceList: boolean): boolean {
+ *   seulement masquée : elle ne change pas, et revient le filtre retiré.
+ * En tri par prix, la grande carte vient de la liste triée (sortedBigCardIndex),
+ * qui respecte déjà les filtres. */
+export function bigCardShown(view: ResultView, bigCard: Pick<Piece, "priceFrom" | "inStock">): boolean {
   if (view.withPriceOnly && !hasPrice(bigCard)) return false;
   // « En stock seulement » : pas une grande carte épuisée (masquée seulement, comme ci-dessus).
-  if (view.inStockOnly && isSoldOut(bigCard)) return false;
-  return view.sort === "relevance" || pickedInPriceList;
+  return !(view.inStockOnly && isSoldOut(bigCard));
 }
 
 /** Plus aucune proposition à montrer avec « Avec prix seulement » : l'écran le
@@ -255,33 +292,42 @@ export interface ResultLayout {
   priceList: IndexedPiece[] | null;
   summary: PriceSummary | null;
   cheapest: number | null;
+  /** La plus chère (mostExpensiveIndex), pour le surtitre « Le plus cher » en « Prix décroissant ». */
+  mostExpensive: number | null;
   /** « Avec prix seulement » et rien avec un prix : le dire, avec de quoi retirer le filtre. */
   emptyWithFilter: boolean;
   /** « En stock seulement » choisi et plus rien à montrer (avec ou sans « Avec prix seulement ») : le dire, avec de quoi retirer les filtres. */
   emptyWithStockFilter: boolean;
 }
 
-/** La disposition de l'écran. `selectedIndex` : la grande carte de l'écran
- * (choix de la personne, sinon celle d'office — lib/price-first.ts), qui ne
- * dépend jamais du tri ; `pickedInPriceList` : la personne vient de toucher
- * une carte de la liste triée. En « Pertinence » sans filtre : exactement
- * l'écran d'avant (mêmes sections, même grande carte). */
+/** La disposition de l'écran. `selectedIndex` : la grande carte de
+ * « Pertinence » (choix de la personne, sinon celle d'office —
+ * lib/price-first.ts) ; `pickedInPriceList` : en tri par prix, la personne a
+ * touché `selectedIndex` (ou agi sur elle) — elle reste en grand ; sinon la
+ * première du tri y est (sortedBigCardIndex). En « Pertinence » sans filtre :
+ * exactement l'écran d'avant (mêmes sections, même grande carte). */
 export function resultLayout(result: ResultLists, view: ResultView, options: { selectedIndex: number; pickedInPriceList: boolean; country?: string }): ResultLayout {
   const { selectedIndex, pickedInPriceList, country } = options;
   const bigCard = allPieces(result)[selectedIndex];
-  const shown = bigCard !== undefined && bigCardShown(view, bigCard, pickedInPriceList);
   const sections = priceFirstSections(result, selectedIndex);
   const priced = view.withPriceOnly ? sectionsWithPriceOnly(sections) : sections;
   const priceOptions = { country, withPriceOnly: view.withPriceOnly, ...(view.inStockOnly ? { inStockOnly: true } : {}) };
   // « En stock seulement » vide l'écran : un seul message, celui des filtres (jamais les deux).
   const emptyWithStockFilter = view.inStockOnly === true && nothingWithFilters(result, view);
   const summary = priceSummary(result, country, { inStockOnly: view.inStockOnly === true });
+  const sorted = isPriceSort(view.sort) ? priceSortedList(result, view.sort, priceOptions) : null;
+  const shown = sorted
+    ? sortedBigCardIndex(sorted, pickedInPriceList ? selectedIndex : null)
+    : bigCard !== undefined && bigCardShown(view, bigCard)
+      ? selectedIndex
+      : null;
   return {
-    bigCard: shown ? selectedIndex : null,
+    bigCard: shown,
     sections: view.inStockOnly ? sectionsInStockOnly(priced) : priced,
-    priceList: isPriceSort(view.sort) ? priceListShown(priceSortedList(result, view.sort, priceOptions), shown ? selectedIndex : null) : null,
+    priceList: sorted ? priceListShown(sorted, shown) : null,
     summary,
     cheapest: cheapestOf(summary),
+    mostExpensive: mostExpensiveIndex(result, country, { inStockOnly: view.inStockOnly === true }),
     emptyWithFilter: !emptyWithStockFilter && nothingWithPrice(result, view),
     emptyWithStockFilter,
   };

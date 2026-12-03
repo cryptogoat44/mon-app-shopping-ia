@@ -118,7 +118,8 @@ describe("l'action envoie la bonne pièce", () => {
       ["sans prix", noPrice],
     ] as const) {
       expect(source, name).not.toContain("sendAction");
-      const cards = source.split("\n").filter((line) => line.includes("<ProposalCard"));
+      // La balise entière (sur une ou plusieurs lignes, retours du build 5) : jusqu'à sa fin « /> ».
+      const cards = [...source.matchAll(/<ProposalCard[\s\S]*?\/>/g)].map((match) => match[0]);
       expect(cards.length, name).toBe(1);
       expect(cards[0], name).toContain("piece={piece}");
       expect(cards[0], name).not.toContain("onSend");
@@ -166,7 +167,8 @@ describe("la grande carte et la liste ne changent pas", () => {
   });
 
   it("les boutons de la grande carte restent liés à sa pièce", () => {
-    expect(screen).toContain("const piece = result ? (allPieces(result)[selectedIndex] ?? null) : null;");
+    // Retours du build 5 : en tri par prix, la grande carte est celle du tri (bigIndex) ; ses boutons suivent `piece`.
+    expect(screen).toContain("const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;");
     for (const button of [
       "onPress={handleKeep} disabled={kept.has(piece.id)}",
       "onPress={openCategory} disabled={bought.has(piece.id)}",
@@ -177,7 +179,7 @@ describe("la grande carte et la liste ne changent pas", () => {
       expect(screen).toContain(button);
     }
     // Le lien « Envoyer à un ami » est sous les boutons de la grande carte, dans son bloc.
-    const bigCard = body(screen, "{showBigCard ? (", "{!showBigCard && sheetActions.length > 0");
+    const bigCard = body(screen, "{showBigCard ? (", "{priceSort ? (");
     expect(bigCard.indexOf("<SendToFriendLink")).toBeGreaterThan(bigCard.indexOf("<ResultFeedbackButton"));
   });
 });
