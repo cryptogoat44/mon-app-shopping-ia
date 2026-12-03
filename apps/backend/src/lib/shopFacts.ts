@@ -278,10 +278,20 @@ export async function verifyMainImage(candidates: readonly string[], resolver?: 
 
 /** Complète la page de la grande carte (interrupteur allumé) : photos du
  * fichier public de Shopify (une fois), image principale vérifiée (une
- * fois) ; la mémoire est mise à jour sans changer sa durée. */
+ * fois) ; la mémoire est mise à jour sans changer sa durée. Une seule
+ * lecture à la fois par page (singleFlight) : les demandes simultanées
+ * partagent la même, et celles d'après trouvent la page déjà complétée. */
 export async function completeHeroFacts(pageUrl: string, page: GalleryPage, resolver?: Resolver): Promise<GalleryPage> {
-  const facts = page.facts;
-  if (!merchantPageFactsEnabled() || !facts) return page;
+  if (!merchantPageFactsEnabled() || !page.facts) return page;
+  if (page.facts.shopifyRead && page.facts.image !== undefined) return page;
+  return singleFlight(`hero:${pageUrl}`, async () => {
+    const remembered = rememberedGalleryEntry(pageUrl)?.page;
+    return completeHeroPage(pageUrl, remembered?.facts ? remembered : page, resolver);
+  });
+}
+
+async function completeHeroPage(pageUrl: string, page: GalleryPage, resolver?: Resolver): Promise<GalleryPage> {
+  const facts = page.facts!;
   let next: GalleryPage = page;
   if (!facts.shopifyRead && facts.shopifyJsUrl) {
     const extra = await fetchShopifyImages(facts.shopifyJsUrl, resolver);
