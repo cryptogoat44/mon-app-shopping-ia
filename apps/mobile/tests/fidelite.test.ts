@@ -599,7 +599,8 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
     const outcome = readFileSync(join(__dirname, "../src/lib/words-outcome.ts"), "utf8");
     expect(outcome).toContain("export const PHOTO_FIXED_HEIGHT = 283;");
     expect(outcome).toContain("export const WORDS_FIELD_HEIGHT = 52;");
-    expect(outcome).toContain("export const NAME_LINK_HEIGHT = 44;");
+    // Retours du build 5 : plus de lien « Préciser la pièce » ; la place des deux lignes et du champ est comptée.
+    expect(outcome).not.toContain("NAME_LINK_HEIGHT");
     expect(outcome).toContain("export const PHOTO_MIN_HEIGHT = 220;");
     expect(outcome).toContain("export const PHOTO_MAX_HEIGHT = 480;");
     // Aucune occurrence nouvelle du calcul de la zone (piece-tracer.tsx, lot E, n'est pas touché).

@@ -254,7 +254,6 @@ export const fr = {
     // sinon un petit lien qui ouvre le champ. La note quand les mots peuvent partir vers les boutiques (interrupteur du serveur).
     wordsWideQuestion: "Plusieurs pièces dans la zone ? Précisez laquelle.",
     photoWordsExample: "ex. le pantalon rose",
-    nameThePiece: "Préciser la pièce",
     photoWordsShopNote:
       "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
     // Retours du build 4, lot 7B (précision par écrit avec l'IA, deux interrupteurs du serveur) : la note sous le champ,
@@ -268,6 +267,9 @@ export const fr = {
     // Lot 7B, corrections : la note quand le serveur annonce les deux (IA et boutiques). TEXTE PROVISOIRE, à faire valider.
     photoWordsAiShopNote:
       "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté. Si aucune proposition ne nomme la pièce, vos mots peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
+    // Retours du build 5 (« préciser » toujours visible) : sous la question, ce qui arrive sans précision ; le texte gris du champ.
+    wordsRisk: "Sans précision, la recherche peut se tromper de pièce.",
+    photoWordsOptional: "Facultatif · ex. le pantalon rose",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -617,6 +619,8 @@ export const fr = {
     tooSmall: "Faites un tour complet, un peu plus large que la pièce.",
     wholeImage: "Utiliser toute l'image",
     launch: "Lancer l'identification",
+    // Retours du build 5 : capture large reçue de la recherche d'image d'iOS, montrée avant de chercher.
+    captureCaption: `${BRAND} cherchera toute cette image. Pour une seule pièce, entourez-la.`,
   },
   analysis: {
     title: `${BRAND} parcourt les boutiques…`,

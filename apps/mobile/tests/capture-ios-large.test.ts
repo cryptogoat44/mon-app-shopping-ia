@@ -1,0 +1,117 @@
+// Retours du build 5 (2 décembre 2026), lot « entourer », partie B : la
+// capture entourée avec iOS. Les mots du fondateur : « parfois on entoure la
+// pièce qu'on veut […] mais il y a plus que la pièce que j'ai entourée qui
+// apparaît […] dans la recherche qui est faite. » Son choix de la nuit du
+// 2 décembre : « rectangle serré ». Rectangle reçu serré : la recherche part
+// aussitôt (build 5) ; large : l'app le montre d'abord. Écran de référence :
+// 1 260 × 2 736 pixels (iPhone 16 Pro, 420 × 912 points × 3).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  CAPTURE_SILHOUETTE_RATIO,
+  CAPTURE_WIDE_SCREEN_SHARE,
+  VISUAL_CAPTURE_AUTO_SEARCH,
+  VISUAL_CAPTURE_WIDE_CHECK,
+  visualCaptureLooksWide,
+  visualCaptureOpening,
+} from "../src/lib/visual-search-link";
+import { WIDE_ZONE_SILHOUETTE_RATIO } from "../src/lib/crop-geometry";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+
+const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+const PIXELS = { width: 1260, height: 2736 };
+const SCREEN = { width: 420, height: 912 };
+
+describe("la règle « capture large » (fonction pure)", () => {
+  it("les deux seuils sont deux constantes nommées : 2,4 (comme la zone large) et 20 % de l'écran", () => {
+    expect(CAPTURE_SILHOUETTE_RATIO).toBe(2.4);
+    expect(CAPTURE_SILHOUETTE_RATIO).toBe(WIDE_ZONE_SILHOUETTE_RATIO);
+    expect(CAPTURE_WIDE_SCREEN_SHARE).toBe(0.2);
+  });
+
+  it("silhouette : 215 × 657 (rapport 3,06, la capture 10 du build 4) → large ; 500 × 420 (6 %) → serrée", () => {
+    expect(visualCaptureLooksWide({ width: 215, height: 657 }, PIXELS)).toBe(true);
+    expect(visualCaptureLooksWide({ width: 500, height: 420 }, PIXELS)).toBe(false);
+  });
+
+  it("surface : 900 × 900 (23,5 %) → large ; 800 × 800 (18,6 %) → serrée ; une ceinture 1 200 × 300 (10 %) → serrée", () => {
+    expect(visualCaptureLooksWide({ width: 900, height: 900 }, PIXELS)).toBe(true);
+    expect(visualCaptureLooksWide({ width: 800, height: 800 }, PIXELS)).toBe(false);
+    expect(visualCaptureLooksWide({ width: 1200, height: 300 }, PIXELS)).toBe(false);
+  });
+
+  it("taille de l'écran inconnue : seule la silhouette compte ; taille de l'image inconnue : jamais large", () => {
+    expect(visualCaptureLooksWide({ width: 900, height: 900 }, null)).toBe(false);
+    expect(visualCaptureLooksWide({ width: 215, height: 657 })).toBe(true);
+    expect(visualCaptureLooksWide({ width: null, height: 657 }, PIXELS)).toBe(false);
+    expect(visualCaptureLooksWide({ width: 0, height: 657 }, PIXELS)).toBe(false);
+    expect(visualCaptureLooksWide({}, PIXELS)).toBe(false);
+  });
+});
+
+describe("l'ouverture d'une capture (visualCaptureOpening)", () => {
+  const open = (image: { width: number; height: number }, extra: { blocked?: boolean; wideCheck?: boolean; autoSearch?: boolean } = {}) =>
+    visualCaptureOpening({ image, screen: SCREEN, screenPixels: PIXELS, blocked: false, ...extra });
+
+  it("interrupteur livré ÉTEINT : le build 5 à l'identique (même une silhouette part aussitôt)", () => {
+    expect(VISUAL_CAPTURE_WIDE_CHECK).toBe(false);
+    expect(VISUAL_CAPTURE_AUTO_SEARCH).toBe(true);
+    expect(open({ width: 215, height: 657 })).toEqual({ zone: "whole", auto: true });
+    expect(open({ width: 900, height: 900 })).toEqual({ zone: "whole", auto: true });
+  });
+
+  it("interrupteur allumé — refusé : une recherche qui part seule sur une capture large ; permis : montrée d'abord, toute l'image choisie", () => {
+    expect(open({ width: 215, height: 657 }, { wideCheck: true })).toEqual({ zone: "whole", auto: false, wide: true });
+    expect(open({ width: 900, height: 900 }, { wideCheck: true })).toEqual({ zone: "whole", auto: false, wide: true });
+  });
+
+  it("interrupteur allumé, capture serrée : la recherche part aussitôt, comme au build 5", () => {
+    expect(open({ width: 500, height: 420 }, { wideCheck: true })).toEqual({ zone: "whole", auto: true });
+    expect(open({ width: 1200, height: 300 }, { wideCheck: true })).toEqual({ zone: "whole", auto: true });
+  });
+
+  it("inchangé : compteur épuisé → l'écran où l'on entoure ; capture entière (proportions de l'écran) → entourer ; constante de départ à faux → jamais seule", () => {
+    expect(open({ width: 215, height: 657 }, { wideCheck: true, blocked: true })).toEqual({ zone: "none", auto: false });
+    expect(open({ width: 1260, height: 2736 }, { wideCheck: true })).toEqual({ zone: "none", auto: false });
+    expect(open({ width: 500, height: 420 }, { wideCheck: true, autoSearch: false })).toEqual({ zone: "whole", auto: false });
+  });
+});
+
+describe("à l'écran (source)", () => {
+  const home = code("src/app/(app)/(tabs)/index.tsx");
+  const launch = code("src/app/(app)/spot/lancer.tsx");
+
+  it("l'accueil passe la taille de l'écran en pixels ; capture large : pas d'attente du compteur, rien ne part, zoneByCapture posé", () => {
+    expect(home).toContain("const screenPixels = { width: screen.width * PixelRatio.get(), height: screen.height * PixelRatio.get() };");
+    const large = home.indexOf("if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { auto: false, wide: true };");
+    expect(large).toBeGreaterThan(-1);
+    expect(large).toBeLessThan(home.indexOf("await settleWithin(fetchSearchCapacity()"));
+    expect(home).toContain("updateDraft(options.wholeImage.wide ? { crop: WHOLE_IMAGE, zoneByCapture: true } : { crop: WHOLE_IMAGE });");
+  });
+
+  it("« Entourez la pièce » dit la légende tant que la zone n'a pas changé ; refusé : la garder après un tracé", () => {
+    expect(launch).toContain("caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? t.targeting.captureCaption : t.targeting.caption}");
+    const change = launch.slice(launch.indexOf("const changeZone = (next: PieceZone) => {"), launch.indexOf("// Lot limites annoncées"));
+    expect(change).toContain("setZoneFromCapture(false);");
+    expect(change).toContain("updateDraft({ zoneByCapture: false });");
+  });
+
+  it("la légende sur deux lignes est comptée : la photo rétrécit, le bouton reste visible", () => {
+    expect(launch).toContain("onCaptionMeasure={measureCaption}");
+    expect(launch).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
+  });
+
+  it("ni le Swift ni les textes juridiques ne parlent de cette règle (le lot juridique allumera l'interrupteur)", () => {
+    expect(code("src/legal/confidentialite.ts")).not.toContain("captureCaption");
+    expect(code("plugins/recherche-image/SpottoRechercheImage.swift")).not.toContain("CAPTURE_SILHOUETTE_RATIO");
+  });
+});
+
+describe("textes FR et EN, mot pour mot", () => {
+  it("la légende de la capture large", () => {
+    expect(fr.targeting.captureCaption).toBe("Spotto cherchera toute cette image. Pour une seule pièce, entourez-la.");
+    expect(en.targeting.captureCaption).toBe("Spotto will search this whole image. For a single piece, circle it.");
+  });
+});
