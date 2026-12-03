@@ -37,6 +37,18 @@ describe("vidéo absente de la page d'Instagram (« no_video »)", () => {
     expect(noVideo).not.toContain("igToCard(");
   });
 
+  it("refusé : lien « /p/ » (souvent une photo) : jamais le guide « vidéo non lisible » ; permis : reel et tv l'ont", () => {
+    const noVideo = between(screen, "function igNoVideo() {", "function igToCard(");
+    const guard = 'if (linkRef.current?.canonicalUrl.includes("/p/")) return;';
+    expect(noVideo).toContain(guard);
+    expect(noVideo.indexOf(guard)).toBeLessThan(noVideo.indexOf('fallback("embed_not_playable");'));
+    expect(noVideo.indexOf(guard)).toBeLessThan(noVideo.indexOf("clearIgTimers();"));
+    // Le chemin du build 5 reste pour « /p/ » : 6 s, puis la carte figée.
+    expect(screen).toContain('igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.igFoundMs));');
+    expect("https://www.instagram.com/reel/ABCDE/".includes("/p/")).toBe(false);
+    expect("https://www.instagram.com/tv/ABCDE/".includes("/p/")).toBe(false);
+  });
+
   it("refusé : après « found » ou une fois la vidéo adoptée, « no_video » ne fait rien (garde « looking ») ; le repli des 6 s reste", () => {
     expect(screen).toContain('igTimers.current.push(setTimeout(() => igToCard("not_found"), PLAYER_TIMINGS.igFoundMs));');
   });

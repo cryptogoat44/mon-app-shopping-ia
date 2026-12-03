@@ -915,9 +915,12 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   }
 
   /** « no_video » (retours du build 5) : seulement pendant la recherche de la vidéo (jamais après « found ») ;
-   * Instagram ne laisse lire ce reel que dans son application : aucun lecteur intégré ne le peut. */
+   * Instagram ne laisse lire ce reel que dans son application : aucun lecteur intégré ne le peut. Lien « /p/ »
+   * (souvent une photo ou un carrousel, sans aucune vidéo) : rien ici, le chemin du build 5 (6 s, puis la carte
+   * figée, dont l'instantané cherche la photo en un toucher). */
   function igNoVideo() {
     if (!alive.current || igModeRef.current !== "looking") return;
+    if (linkRef.current?.canonicalUrl.includes("/p/")) return;
     clearIgTimers();
     setIgMode("card");
     if (platform) track("player_ig_video", { result: "no_video", link_platform: platform });
