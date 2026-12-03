@@ -171,10 +171,14 @@ describe("retours du build 5 : la vraie raison, et « Réessayer » seulement qu
     expect(embedFailureReason(api(400, "invalid_link"))).toBe("embed_unavailable");
   });
 
-  it("503, 502, 429 ou réseau coupé : passager", () => {
+  it("refusé : 429 (nos limites par membre, pas Instagram) n'est jamais « passager » : la phrase d'avant, sans « Réessayer »", () => {
+    expect(embedFailureReason(api(429, "rate_limited"))).toBe("embed_unavailable");
+    expect(retryOffered(embedFailureReason(api(429, "rate_limited")))).toBe(false);
+  });
+
+  it("503, 502 ou réseau coupé : passager", () => {
     expect(embedFailureReason(api(503, "embed_busy"))).toBe("embed_busy");
     expect(embedFailureReason(api(502, "unknown"))).toBe("embed_busy");
-    expect(embedFailureReason(api(429, "rate_limited"))).toBe("embed_busy");
     expect(embedFailureReason(new TypeError("Network request failed"))).toBe("embed_busy");
   });
 

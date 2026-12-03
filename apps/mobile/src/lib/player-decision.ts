@@ -125,12 +125,13 @@ export function playerPossible(os: string, build: BuildFeatures, platform?: Play
 }
 
 /** Retours du build 5 : pourquoi le code d'intégration d'Instagram n'est pas venu. 404 « embed_unavailable »
- * (Meta refuse) : définitif ; 503 (ou autre 5xx), 429 ou réseau (pas de réponse de notre serveur) : passager ; tout le reste
- * (lecteur coupé « player_off », lien refusé, réponse illisible) : la phrase d'avant. */
+ * (Meta refuse) : définitif ; 503 (ou autre 5xx) ou réseau (pas de réponse de notre serveur) : passager ; tout le reste
+ * (lecteur coupé « player_off », lien refusé, réponse illisible, et 429 : NOS limites par membre, jusqu'à une heure,
+ * jamais Instagram — « Réessayer » n'y ferait rien) : la phrase d'avant. */
 export function embedFailureReason(error: unknown): "embed_refused" | "embed_busy" | "embed_unavailable" {
   if (error instanceof ApiError) {
     if (error.status === 404 && error.body?.error === "embed_unavailable") return "embed_refused";
-    if (error.status >= 500 || error.status === 429) return "embed_busy";
+    if (error.status >= 500) return "embed_busy";
     return "embed_unavailable";
   }
   // Annulation, ou pas de session : rien de passager à réessayer.
