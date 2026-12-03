@@ -95,11 +95,13 @@ describe("mentions des boutiques : textes", () => {
   it("conditions d'utilisation : une phrase dit que Spotto peut masquer des offres, les signale, et comment « Cette pièce dans d'autres boutiques » est rangée — comme la feuille, avec aussi les adresses douteuses (français et anglais)", () => {
     const blocks = (doc: typeof termsOfUse) => doc.sections.flatMap((section) => section.blocks.flat()).join("\n");
     expect(blocks(termsOfUse)).toContain(
-      `peut ne pas afficher certaines offres, et signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas ; dans « Cette pièce dans d'autres boutiques », la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les offres à prix inhabituellement bas ou à l'adresse douteuse passent en dernier. Ce n'est pas une garantie : vérifiez toujours la boutique avant de payer.`
+      `peut ne pas afficher certaines offres, et signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas ; dans « Cette pièce dans d'autres boutiques », la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les offres à prix inhabituellement bas ou à l'adresse douteuse passent en dernier.`
     );
+    expect(blocks(termsOfUse)).toContain("Ce n'est pas une garantie : vérifiez toujours la boutique avant de payer.");
     expect(blocks(termsOfUseEn)).toContain(
-      `may not show some offers, and labels official brand stores, well-known shops and unusually low prices; in “This piece at other shops”, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which is not always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and offers with an unusually low price or a dubious address come last. This is not a guarantee: always check the shop before you pay.`
+      `may not show some offers, and labels official brand stores, well-known shops and unusually low prices; in “This piece at other shops”, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which is not always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and offers with an unusually low price or a dubious address come last.`
     );
+    expect(blocks(termsOfUseEn)).toContain("This is not a guarantee: always check the shop before you pay.");
     for (const text of [blocks(termsOfUse), blocks(termsOfUseEn)]) expect(text).not.toMatch(/mettre en avant les boutiques|highlight official/i);
     // Refusé : la règle sans sa section, ou sans condition (toute boutique officielle en premier).
     expect(blocks(termsOfUse)).not.toMatch(/pour une même pièce vendue dans plusieurs boutiques/i);
@@ -116,6 +118,36 @@ describe("mentions des boutiques : textes", () => {
     expect(blocks(termsOfUse)).toContain("même quand elle porte la mention");
     expect(blocks(termsOfUseEn)).toContain("even when it carries the label");
     expect(blocks(termsOfUseEn)).toContain("which is not always the case");
+  });
+
+  it("conditions (build 6) : la boutique de la marque en premier dans « Pertinence » — la règle, ses limites et ses exceptions, FR et EN, écrite comme une possibilité", () => {
+    const blocks = (doc: typeof termsOfUse) => doc.sections.flatMap((section) => section.blocks.flat()).join("\n");
+    const frText = blocks(termsOfUse);
+    const enText = blocks(termsOfUseEn);
+    expect(frText).toContain(
+      `Dans l'ordre « Pertinence », quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle peut aussi être proposée en premier, en grand ou, sinon, en tête de sa liste, qu'elle vienne de la recherche visuelle ou de « Cette pièce dans d'autres boutiques » : la même règle vaut pour toutes les marques, et aucune marque ni boutique ne paie ${BRAND} pour cela.`
+    );
+    expect(frText).toContain(`${BRAND} ne cherche pas la boutique de la marque quand elle n'est pas dans les résultats`);
+    expect(frText).toContain("Une proposition qui correspond aux mots que vous avez écrits passe avant elle, une offre annoncée épuisée n'est pas mise en grand pour cette raison");
+    expect(frText).toContain("Dans les tris par prix, elle est rangée comme les autres offres.");
+    expect(enText).toContain(
+      `In the “Relevance” order, when ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it may also be shown first, in large view or, otherwise, at the top of its list, whether it comes from the visual search or from “This piece at other shops”: the same rule applies to every brand, and no brand or shop pays ${BRAND} for it.`
+    );
+    expect(enText).toContain(`${BRAND} does not look for the brand's store when it is not in the results`);
+    expect(enText).toContain("A suggestion that matches the words you wrote comes before it, an offer listed as sold out is not shown in large view for this reason");
+    expect(enText).toContain("In the price sorts, it is ranked like the other offers.");
+    // Refusé : l'indicatif (la règle toujours active, interrupteur BRAND_SHOP_FIRST_ENABLED éteint par défaut), une promesse
+    // sans limite, ou une marque qui paierait.
+    expect(frText).not.toContain("elle est proposée en premier, en grand");
+    expect(enText).not.toContain("it is shown first, in large view");
+    expect(frText).not.toMatch(/toujours proposée en premier/);
+    expect(frText).toContain("Ce n'est pas toujours possible");
+    expect(enText).toContain("This is not always possible");
+    // Le code : la règle de l'app (mots d'abord, jamais épuisée en grand) et l'interrupteur du serveur (« true » exact).
+    const priceFirst = readFileSync(join(__dirname, "../src/lib/price-first.ts"), "utf8");
+    expect(priceFirst.indexOf("pieceMatchesWords(result, index)")).toBeLessThan(priceFirst.indexOf("const brand = brandPieceIndex(result, country);"));
+    expect(priceFirst).toContain("?? brand.find(({ piece }) => !isSoldOut(piece));");
+    expect(readFileSync(join(__dirname, "../../backend/src/env.ts"), "utf8")).toMatch(/BRAND_SHOP_FIRST_ENABLED: z\s*\.string\(\)\s*\.optional\(\)\s*\.transform\(\(value\) => value === "true"\)/);
   });
 });
 
