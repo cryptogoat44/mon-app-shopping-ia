@@ -1061,3 +1061,16 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
     expect(frVideos).not.toMatch(/images fixes[^.]*quand vous touchez « Spotter ce moment »/);
   });
 });
+
+describe("fiche App Store — l'ordre des propositions", () => {
+  const fiche = readFileSync(join(__dirname, "../app-store/FICHE.md"), "utf8");
+  // Une pièce sans prix peut passer en grand (mots du membre, pièce gardée, boutique de la marque) : jamais une règle absolue.
+  it("permis : « en général » / « usually »", () => {
+    expect(fiche).toContain("Les propositions avec un prix passent en général en premier.");
+    expect(fiche).toContain("Results with a price usually come first.");
+  });
+  it("refusé : la règle absolue", () => {
+    expect(fiche).not.toContain("Les propositions avec un prix passent en premier.");
+    expect(fiche).not.toContain("Results with a price come first.");
+  });
+});
