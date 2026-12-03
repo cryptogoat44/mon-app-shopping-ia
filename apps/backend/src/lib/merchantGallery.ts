@@ -33,12 +33,15 @@ import type { FastifyBaseLogger } from "fastify";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
 import { z } from "zod";
 import {
+  GALLERY_MEMORY_MS,
   type GalleryPage,
+  failureMemoryMs,
   galleryOfPage,
   isMerchantPage,
   merchantGalleryEnabled,
   merchantPageReadInProgress,
-  readMerchantPage,
+  pageReadFailure,
+  readShopPage,
   rememberGallery,
   rememberedGallery,
 } from "./merchantImage.js";
@@ -177,12 +180,19 @@ export async function galleryOfMerchantPage(pageUrl: string, log: FastifyBaseLog
         return null;
       }
       let page: GalleryPage;
+      // Retours du build 5 : un incident passager (délai, 429, 5xx) n'est
+      // gardé que 15 minutes ; un refus net reste gardé 24 h. Journal « Page
+      // boutique lue » (readShopPage) pour la lecture lancée ici.
+      let ttl = GALLERY_MEMORY_MS;
+      const started = Date.now();
       try {
-        page = galleryOfPage(pageUrl, await (inProgress ?? readMerchantPage(pageUrl, resolver)));
-      } catch {
+        const { page: read, shop } = await readShopPage(pageUrl, "hero", log, resolver);
+        page = galleryOfPage(pageUrl, read, shop);
+      } catch (error) {
         page = { photos: [], pageHosts: [] };
+        ttl = failureMemoryMs(pageReadFailure(error, Date.now() - started).outcome);
       }
-      rememberGallery(pageUrl, page);
+      rememberGallery(pageUrl, page, Date.now(), ttl);
       return page;
     });
   } catch {

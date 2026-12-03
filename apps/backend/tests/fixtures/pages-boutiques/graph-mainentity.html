@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head>
+<meta property="og:image" content="https://boutique-graph.example/img/sac-social.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": "https://boutique-graph.example/#org", "name": "Boutique Graph", "logo": "https://boutique-graph.example/logo.png" },
+    { "@type": "WebSite", "@id": "https://boutique-graph.example/#site", "url": "https://boutique-graph.example/" },
+    { "@type": "ImageObject", "@id": "https://boutique-graph.example/sac-cabas#img1", "contentUrl": "https://boutique-graph.example/img/sac-1.jpg", "width": 1600, "height": 2000 },
+    {
+      "@type": "ItemPage",
+      "@id": "https://boutique-graph.example/sac-cabas",
+      "url": "https://boutique-graph.example/sac-cabas",
+      "mainEntity": {
+        "@type": "https://schema.org/Product",
+        "@id": "https://boutique-graph.example/sac-cabas#product",
+        "name": "Sac cabas en cuir",
+        "image": [{ "@id": "https://boutique-graph.example/sac-cabas#img1" }, "https://boutique-graph.example/img/sac-2.jpg"],
+        "offers": { "@type": "Offer", "priceSpecification": [
+          { "@type": "UnitPriceSpecification", "priceType": "https://schema.org/ListPrice", "price": 420, "priceCurrency": "EUR" },
+          { "@type": "UnitPriceSpecification", "price": 349, "priceCurrency": "EUR" }
+        ], "availability": "http://schema.org/OutOfStock" },
+        "isRelatedTo": { "@type": "Product", "name": "Portefeuille", "image": "https://boutique-graph.example/img/portefeuille.jpg", "offers": { "@type": "Offer", "price": "59", "priceCurrency": "EUR" } }
+      }
+    }
+  ]
+}
+</script>
+</head><body></body></html>
