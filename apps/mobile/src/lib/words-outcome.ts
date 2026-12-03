@@ -2,9 +2,8 @@
 // quand plusieurs pièces sont entourées, sans IA. Le cas du fondateur : toute
 // une personne entourée, « pantalon rose » écrit, et le blouson en grand sans
 // rien dire. Deux moments :
-// - AVANT la recherche (« Entourez la pièce ») : le champ n'apparaît que
-//   quand il sert (zone large, silhouette comprise) ; sinon un petit lien
-//   « Préciser la pièce » l'ouvre. Des mots tapés ne disparaissent jamais.
+// - AVANT la recherche (« Entourez la pièce ») : le champ (build 6 : toujours
+//   là sur une photo, voir plus bas). Des mots tapés ne disparaissent jamais.
 // - APRÈS (écran Résultat) : ce que les mots ont donné. Une proposition qui
 //   nomme la pièce passe en tête (serveur, wordsMatchedIds) ; aucune : on le dit
 //   honnêtement, et, si le serveur l'annonce (WORDS_SHOP_SEARCH_ENABLED), les
@@ -17,80 +16,111 @@ import type { IndexedPiece } from "./result-sections";
 
 // ---- Avant la recherche : le champ des mots sur « Entourez la pièce » ----
 
-export type PhotoWordsMode = "field" | "link" | "none";
+// Retours du build 5, lot « entourer » (2 décembre 2026, option A) : plus de
+// lien « Préciser la pièce ». Sur une photo, le bloc est toujours là sous
+// l'image — « Plusieurs pièces dans la zone ? Précisez laquelle. », « Sans
+// précision, la recherche peut se tromper de pièce. », puis le champ —, avant
+// comme après le tracé : rien ne « s'ouvre », donc rien dont il faille
+// « ressortir ». Écrire reste facultatif ; le clavier ne s'ouvre jamais seul.
+
+export type PhotoWordsMode = "field" | "none";
 
 export interface PhotoWordsState {
   /** SPOT_WORDS_FIELD : le champ toujours là (l'écran du build 4). */
   fieldAlways: boolean;
-  /** SPOT_WORDS_WHEN_WIDE : le champ quand il sert. */
+  /** SPOT_WORDS_WHEN_WIDE : le bloc « préciser la pièce » (build 6 : toujours là sur une photo). */
   whenWide: boolean;
-  /** Une zone tracée par le membre (ni « Utiliser toute l'image », ni le cadre de l'IA). */
-  traced: boolean;
-  /** zoneLooksWide sur cette zone (silhouette comprise). */
-  wide: boolean;
-  /** Des mots sont déjà dans le champ. */
-  typed: boolean;
-  /** Le champ a déjà été ouvert : lien « Préciser la pièce » touché, ou des mots tapés (même effacés depuis). */
-  opened: boolean;
 }
 
-/** Ce que l'écran montre sous l'image :
- * - « field » : le champ (avec la question « Plusieurs pièces… » si la zone est large) ;
- * - « link » : le seul lien « Préciser la pièce » (zone tracée, pas large) ;
- * - « none » : rien (rien de tracé, toute l'image, cadre de l'IA).
- * Des mots tapés gardent toujours le champ : ils ne disparaissent jamais, et
- * le champ ne disparaît pas non plus quand on les efface. */
+/** Ce que l'écran montre sous l'image : « field » (les deux lignes et le champ) ou « none » (l'écran du lot 5). Ne
+ * dépend jamais de la zone : la photo ne change pas de taille quand le doigt se lève. */
 export function photoWordsMode(state: PhotoWordsState): PhotoWordsMode {
-  if (state.fieldAlways) return "field";
-  if (!state.whenWide) return "none";
-  // Des mots tapés, ou le champ déjà ouvert (lien touché, mots tapés puis effacés) : le champ reste, même sur toute l'image.
-  if (state.typed || state.opened) return "field";
-  if (!state.traced) return "none";
-  return state.wide ? "field" : "link";
+  return state.fieldAlways || state.whenWide ? "field" : "none";
 }
 
-// ---- La taille de la photo sur « Entourez la pièce » (correction du tour 1) ----
+/** La note qui dit où partent les mots (décision du fondateur, 2 décembre) : affichée au toucher du champ, et tant
+ * qu'il contient des mots — donc toujours à l'écran au moment de lancer avec des mots. */
+export function photoWordsNoteShown(state: { focused: boolean; query: string }): boolean {
+  return state.focused || state.query.trim() !== "";
+}
+
+// ---- La taille de la photo sur « Entourez la pièce » ----
 
 /** Hauteur fixe de l'écran « Entourez la pièce » autour de la photo (lot « fidélité aux maquettes ») :
  * barre 44 + titre 34 + écart 2 + consigne 18 + écart 12 (la photo) + écart 4 et « Utiliser toute l'image » 44
  * + écart 8 et champ 44 + écart 12 et bouton 52 + 9 de réserve = 283. S'y ajoutent, mesurées, la pastille de la
- * vidéo associée, le conseil « Zone large » sous la photo, et, avec le champ, sa note et la question. */
+ * vidéo associée, le conseil « Zone large » sous la photo, les deux lignes au-dessus du champ, et, quand la note est
+ * là, la note et la place de la demande d'accord de l'IA. */
 export const PHOTO_FIXED_HEIGHT = 283;
 /** Sans le champ des mots : l'écart 8 et le champ 44 ne sont pas là. */
 export const WORDS_FIELD_HEIGHT = 52;
-/** Le lien « Préciser la pièce » (cible de 44 pt) : sa place est TOUJOURS réservée (lot 7A, avant tout tracé
- * comme après un tracé ordinaire) : l'image que le membre vient d'entourer ne change jamais de taille au lever du doigt. */
-export const NAME_LINK_HEIGHT = 44;
 export const PHOTO_MIN_HEIGHT = 220;
 export const PHOTO_MAX_HEIGHT = 480;
-/** Petit écran seulement (moins de 600 pt utiles, 320 × 568) : avec la question, le champ et la note, la photo peut
- * descendre jusqu'ici pour que « Chercher cette pièce » reste visible ; ailleurs, jamais sous 220. */
+/** Petit écran seulement (moins de 600 pt utiles, 320 × 568) : la photo peut descendre jusqu'ici au repos. */
 export const PHOTO_MIN_HEIGHT_SMALL = 120;
+/** La note affichée (et la place de l'accord de l'IA) : sur tout écran, la photo rétrécit jusqu'ici plutôt que de
+ * pousser « Chercher cette pièce » hors de l'écran (règle du fondateur, 2 décembre). */
+export const PHOTO_MIN_HEIGHT_NOTED = 80;
 export const SMALL_SCREEN_HEIGHT = 600;
 /** Petit écran (320 pt de large) : la consigne sous le titre passe sur deux lignes ; cette place est comptée en plus. */
 export const SMALL_SCREEN_EXTRA = 20;
+/** La barre du haut (« ‹ Retour », « Fermer ») : hors du défilement, comptée dans PHOTO_FIXED_HEIGHT. */
+export const NAV_HEIGHT = 44;
+/** La réserve du bas comptée dans PHOTO_FIXED_HEIGHT. */
+export const BOTTOM_RESERVE = 9;
+export const SEARCH_BUTTON_HEIGHT = 52;
 
-/** Ce que la photo laisse sous elle : rien (écran du lot 5), la place du lien, ou le champ avec sa note et la question. */
-export type PhotoLevel = "none" | "link" | "field";
+/** Ce que la photo laisse sous elle : rien (écran du lot 5), les deux lignes et le champ, ou en plus la note. */
+export type PhotoLevel = "none" | "field" | "noted";
 
-/** Le niveau de la photo : « field » dès que le champ a été montré une fois sur cet écran (il ne repasse jamais à
- * « link » : un seul changement de taille, jamais un second quand le membre tape ou retouche la zone). */
-export function photoLevel(state: { fieldAlways: boolean; whenWide: boolean; fieldShownOnce: boolean; mode: PhotoWordsMode }): PhotoLevel {
-  if (state.fieldAlways) return "field";
+/** Le niveau de la photo : « noted » dès que la note a été montrée une fois sur cet écran (au toucher du champ) ; il
+ * ne revient jamais à « field » — un seul changement de taille, jamais un second quand le membre quitte le champ,
+ * tape, efface ou retouche la zone. */
+export function photoLevel(state: { fieldAlways: boolean; whenWide: boolean; notedOnce: boolean; noteShown: boolean }): PhotoLevel {
+  if (state.fieldAlways) return "noted";
   if (!state.whenWide) return "none";
-  return state.fieldShownOnce || state.mode === "field" ? "field" : "link";
+  return state.notedOnce || state.noteShown ? "noted" : "field";
+}
+
+export interface PhotoFrameInput {
+  /** Hauteur de la fenêtre moins les marges de sécurité. */
+  available: number;
+  level: PhotoLevel;
+  context: number;
+  hint: number;
+  /** Les deux lignes au-dessus du champ (0 sans elles). */
+  lines: number;
+  /** La note (comptée au niveau « noted » seulement). */
+  note: number;
+  /** La place de la demande d'accord de l'IA, quand elle peut apparaître (niveau « noted » seulement). */
+  consent: number;
+}
+
+/** Ce qui est sous la photo jusqu'au bas du bouton (plus la barre du haut et la réserve du bas, voir PHOTO_FIXED_HEIGHT). */
+function belowPhoto(input: PhotoFrameInput): number {
+  if (input.level === "none") return PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT;
+  return PHOTO_FIXED_HEIGHT + input.lines + (input.level === "noted" ? input.note + input.consent : 0);
 }
 
 /** La hauteur de la photo : la plus grande possible (480 au plus) qui laisse « Chercher cette pièce » visible sans
- * défiler. Au niveau « field », la place de la question est comptée même quand elle n'est pas affichée (champ ouvert
- * par le lien) : si une zone large la fait apparaître ensuite, rien ne bouge. `available` : hauteur de la fenêtre
- * moins les marges de sécurité. */
-export function photoFrameHeight(input: { available: number; level: PhotoLevel; context: number; hint: number; note: number; question: number }): number {
-  const below =
-    input.level === "field" ? PHOTO_FIXED_HEIGHT + input.note + input.question : PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT + (input.level === "link" ? NAME_LINK_HEIGHT : 0);
+ * défiler. Au-delà des planchers (très grand texte), l'écran descend jusqu'au bouton (lancer.tsx). */
+export function photoFrameHeight(input: PhotoFrameInput): number {
   const small = input.available < SMALL_SCREEN_HEIGHT;
-  const floor = input.level === "field" && small ? PHOTO_MIN_HEIGHT_SMALL : PHOTO_MIN_HEIGHT;
-  return Math.min(Math.max(input.available - below - (small ? SMALL_SCREEN_EXTRA : 0) - input.context - input.hint, floor), PHOTO_MAX_HEIGHT);
+  const floor = input.level === "noted" ? PHOTO_MIN_HEIGHT_NOTED : small ? PHOTO_MIN_HEIGHT_SMALL : PHOTO_MIN_HEIGHT;
+  return Math.min(Math.max(input.available - belowPhoto(input) - (small ? SMALL_SCREEN_EXTRA : 0) - input.context - input.hint, floor), PHOTO_MAX_HEIGHT);
+}
+
+/** RÈGLE DURE du fondateur (2 décembre : « je ne veux pas que ça gâche la possibilité de voir le bouton pour
+ * spotter ») : « Chercher cette pièce » est-il ENTIÈREMENT visible ? `photo` : la hauteur affichée ; `keyboard` : la
+ * part de la fenêtre utile cachée par le clavier (0 fermé) ; `after` : ce qui suit le bouton dans la page (conseil,
+ * marge du bas) ; `scrolledToEnd` : la page est descendue jusqu'en bas (à l'ouverture du clavier, quand la page
+ * grandit clavier ouvert, ou en secours après un changement de taille). */
+export function searchButtonVisible(input: PhotoFrameInput & { photo: number; keyboard: number; after: number; scrolledToEnd: boolean }): boolean {
+  const small = input.available < SMALL_SCREEN_HEIGHT;
+  const viewport = input.available - NAV_HEIGHT - input.keyboard;
+  const buttonBottom = input.photo + belowPhoto(input) - NAV_HEIGHT - BOTTOM_RESERVE + (small ? SMALL_SCREEN_EXTRA : 0) + input.context + input.hint;
+  const offset = input.scrolledToEnd ? Math.max(0, buttonBottom + input.after - viewport) : 0;
+  return buttonBottom - SEARCH_BUTTON_HEIGHT >= offset && buttonBottom <= offset + viewport;
 }
 
 // ---- Après la recherche : ce que les mots ont donné ----

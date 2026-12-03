@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Keyboard, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { VIDEO_AI, type CropRect } from "@monapp/shared-types";
@@ -13,7 +13,7 @@ import { draftImageUri, getDraft, leaveLaunchScreen, updateDraft, type SpotDraft
 import { getSpotVideo, holdSpotVideo, importSpotVideo, letGoSpotVideo, videoImportMessage } from "@/lib/spot-video";
 import { blocksLaunch } from "@/lib/search-limits";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "@/lib/spot-flags";
-import { photoFrameHeight, photoLevel, photoWordsMode, type PhotoWordsMode } from "@/lib/words-outcome";
+import { photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, type PhotoWordsMode } from "@/lib/words-outcome";
 import { useSearchLimits } from "@/lib/use-search-limits";
 import { useNamedPieceAi } from "@/lib/use-named-piece-ai";
 import { namedPieceAiAsked, namedPieceConsentShown } from "@/lib/named-piece-ai";
@@ -96,7 +96,7 @@ function useLaunchPreview({ video, draft }: Media) {
 
 /** Vue de chaque état, hors attente (plein écran). Le choix manuel n'apparaît
  * qu'en repli : pièce non repérée ou panne. */
-/** Le changement de taille de la photo quand le champ apparaît : un seul mouvement doux (lot 7A, correction du tour 1). */
+/** Le changement de taille de la photo quand la note apparaît : un seul mouvement doux (lot 7A, correction du tour 1). */
 const PHOTO_RESIZE_MS = 240;
 
 /** La hauteur affichée de la photo : suit `target` aussitôt (premier affichage, fenêtre qui change, mesures), sauf
@@ -246,10 +246,10 @@ export default function LaunchScreen() {
   const params = useLocalSearchParams<{ source?: string; query?: string; auto?: string }>();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Photo : hauteurs mesurées de la pastille de la vidéo associée, de la note des mots, du conseil « Zone large »
-  // et de la question « Plusieurs pièces… » (lot 7A).
-  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0, question: 0 });
-  const measureAsk = useCallback((part: "context" | "note" | "hint" | "question", height: number) => {
+  // Photo : hauteurs mesurées de la pastille de la vidéo associée, de la note des mots, du conseil « Zone large »,
+  // des deux lignes « Plusieurs pièces… » (lot 7A) et de la demande d'accord de l'IA (retours du build 5).
+  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0, question: 0, consent: 0 });
+  const measureAsk = useCallback((part: "context" | "note" | "hint" | "question" | "consent", height: number) => {
     setContextHeights((previous) => (Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }));
   }, []);
   const measureHint = useCallback((height: number) => measureAsk("hint", height), [measureAsk]);
@@ -261,14 +261,10 @@ export default function LaunchScreen() {
   // Le cadre affiché est encore celui de l'IA (jamais retouché par la personne).
   const [zoneFromAi, setZoneFromAi] = useState(() => media.draft?.zoneByAi === true && initialZone(media) !== null);
   const [dragging, setDragging] = useState(false);
-  // Lot 7A : la taille de l'image (règle « silhouette ») et le lien « Préciser la pièce » déjà touché.
+  // Lot 7A : la taille de l'image (règle « silhouette »).
   const [imageSize, setImageSize] = useState<Size | null>(() => media.draft?.imageSize ?? null);
-  // Des mots déjà là (retour après une recherche annulée) gardent le champ, même effacés ensuite.
-  const [wordsOpened, setWordsOpened] = useState(() => query.trim() !== "");
-  // Une fois des mots tapés, le champ reste : les effacer ne le retire jamais sous le doigt (le clavier reste ouvert).
-  useEffect(() => {
-    if (query.trim() !== "") setWordsOpened(true);
-  }, [query]);
+  // Retours du build 5 : le champ des mots est touché (la note s'affiche, un toucher sur la photo ferme le clavier).
+  const [wordsFocused, setWordsFocused] = useState(false);
   const preview = useLaunchPreview(media);
   /** La personne entoure la pièce (ou choisit l'image entière) : la zone est la sienne, plus celle de l'IA. */
   const changeZone = (next: PieceZone) => {
@@ -283,22 +279,15 @@ export default function LaunchScreen() {
   // (jamais de lancement automatique non plus). Compteur inconnu : rien ne change.
   const limits = useSearchLimits();
   const blocked = blocksLaunch(limits.notice);
-  // Lot 7A, préciser la pièce par écrit : le champ quand la zone tracée par le membre est large (silhouette comprise),
-  // ou quand des mots sont déjà tapés ; sinon le lien « Préciser la pièce ». Jamais sur le cadre de l'IA.
+  // Préciser la pièce (lot 7A, refait aux retours du build 5, option A) : sur une photo, les deux lignes et le champ
+  // toujours là sous l'image, quelle que soit la zone (plus de lien « Préciser la pièce »). La zone large du membre ne
+  // sert plus qu'à annoncer la question à VoiceOver.
   const wordsWhenWide = media.source === "photo" && !SPOT_WORDS_FIELD && SPOT_WORDS_WHEN_WIDE;
   const memberZone = !zoneFromAi && zone !== null && zone.trace !== null;
   const zoneWide = memberZone && zoneLooksWide(zone, imageSize);
-  const wordsMode: PhotoWordsMode = wordsWhenWide
-    ? photoWordsMode({ fieldAlways: false, whenWide: true, traced: memberZone, wide: zoneWide, typed: query.trim() !== "", opened: wordsOpened || query.trim() !== "" })
-    : SPOT_WORDS_FIELD
-      ? "field"
-      : "none";
-  // Toucher « Préciser la pièce », c'est demander à écrire : le champ prend le focus en apparaissant (jamais sinon).
-  const [focusWords, setFocusWords] = useState(false);
-  const openWords = () => {
-    setWordsOpened(true);
-    setFocusWords(true);
-  };
+  const wordsMode: PhotoWordsMode = photoWordsMode({ fieldAlways: SPOT_WORDS_FIELD, whenWide: wordsWhenWide });
+  // La note : au toucher du champ, et tant qu'il contient des mots (décision du fondateur, 2 décembre).
+  const noteShown = photoWordsNoteShown({ focused: wordsFocused, query });
   // Lot 7B, précision par écrit avec l'IA (deux interrupteurs du serveur) : l'accord lu seulement fonction allumée ; la
   // demande d'accord sous le champ quand des mots sont écrits ; l'IA demandée au lancement seulement avec l'accord.
   const namedPiece = useNamedPieceAi(wordsWhenWide && limits.namedPieceAi);
@@ -311,7 +300,7 @@ export default function LaunchScreen() {
   // Mode « none » compris : rien d'affiché, mais la question et la note sont mesurées d'avance (taille de la photo).
   const wordsPrompt: AskProps["wordsPrompt"] = wordsWhenWide
     ? {
-        ...{ mode: wordsMode, wide: zoneWide, onOpen: openWords, focusOnShow: focusWords, shopsNote: limits.wordsShop },
+        ...{ mode: wordsMode, wide: zoneWide, noteShown, onFocusChange: setWordsFocused, shopsNote: limits.wordsShop },
         aiNote: limits.namedPieceAi,
         consent: namedPieceConsentShown(namedPieceState)
           ? {
@@ -327,8 +316,9 @@ export default function LaunchScreen() {
       }
     : undefined;
   // Lot 7A : les mots ne pourront partir vers les boutiques que si la note qui le dit est sous le champ au moment du lancement
-  // (jamais avec la note de l'avocat, un compteur inconnu ou ancien, ni pour la description d'un lien analysé).
-  const shopsNoteShown = wordsMode === "field" && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;
+  // (jamais avec la note de l'avocat, un compteur inconnu ou ancien, ni pour la description d'un lien analysé). Retours du
+  // build 5 : la note est affichée dès que le champ contient des mots — des mots au lancement, la note est là.
+  const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;
   const flow = useSpotLaunch({ ...media, preview: preview.source, query, crop: media.source === "photo" ? (zone?.crop ?? null) : null, auto: params.auto === "1" && !blocked, shopsNoteShown, pieceAi: namedPieceAiAsked(namedPieceState) });
   // Lot 7B : les boutons de l'accord ne lancent que ce que « Chercher cette pièce » lancerait (zone prête, rien de bloqué).
   const canLaunchPhoto = media.source === "photo" && !blocked && zoneReady(zone) && flow.phase.kind === "ask";
@@ -353,32 +343,46 @@ export default function LaunchScreen() {
     // Une seule fois, à l'ouverture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Taille de la photo (lot 7A, correction du tour 1) : la place du lien « Préciser la pièce » toujours réservée — un
-  // tracé ordinaire ne change jamais la taille de l'image entourée ; quand le champ apparaît (zone large, ou lien
-  // touché), UN seul mouvement doux, d'après la question et la note mesurées d'avance ; plus jamais ensuite.
-  const [fieldShownOnce, setFieldShownOnce] = useState(false);
+  // Taille de la photo (retours du build 5) : la place des deux lignes et du champ comptée dès l'ouverture — la zone ne
+  // change jamais la taille de la photo, au lever du doigt ou ailleurs ; la première fois que la note apparaît (champ
+  // touché), UN seul mouvement doux, d'après la note et la demande d'accord mesurées d'avance ; plus jamais ensuite.
+  // Règle du fondateur : s'il manque de la place, c'est la photo qui rétrécit, jamais « Chercher cette pièce » qui sort.
+  const [notedOnce, setNotedOnce] = useState(false);
   useEffect(() => {
-    if (wordsWhenWide && wordsMode === "field") setFieldShownOnce(true);
-  }, [wordsWhenWide, wordsMode]);
-  const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === "photo", whenWide: wordsWhenWide, fieldShownOnce, mode: wordsMode });
+    if (wordsWhenWide && noteShown) setNotedOnce(true);
+  }, [wordsWhenWide, noteShown]);
+  const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === "photo", whenWide: wordsWhenWide, notedOnce, noteShown });
+  // La demande d'accord de l'IA pourra apparaître au premier mot : sa place est comptée avec la note (un seul mouvement).
+  const consentPossible = namedPieceConsentShown({ ...namedPieceState, typed: true });
   const photoTarget = photoFrameHeight({
     available: windowHeight - insets.top - insets.bottom,
     level,
     context: contextHeights.context,
     hint: contextHeights.hint,
-    note: level === "field" ? contextHeights.note : 0,
-    // Champ toujours là (build 4) : pas de question.
-    question: level === "field" && wordsWhenWide ? contextHeights.question : 0,
+    // Description d'un lien analysé, ou champ du build 4 : pas les deux lignes.
+    lines: wordsWhenWide && media.draft?.textSearchIfNoPrice !== true ? contextHeights.question : 0,
+    note: level === "noted" ? contextHeights.note : 0,
+    consent: level === "noted" && consentPossible ? contextHeights.consent : 0,
   });
   const photoHeight = useSmoothHeight(photoTarget, level);
   const ask = useAsk(media, setMedia, query, setQuery, flow, zone, wordsPrompt);
   // Photo : l'image occupe le haut de l'écran ; quand le clavier s'ouvre, on
   // descend jusqu'à « Lancer », sinon caché dessous (constaté sur iPhone).
+  // Retours du build 5 (règle du fondateur) : clavier ouvert, si la page grandit (la note, la demande d'accord), on
+  // redescend jusqu'au bouton — il ne passe jamais sous le clavier.
   const scrollRef = useRef<ScrollView>(null);
+  const keyboardShown = useRef(false);
   useEffect(() => {
     if (media.source !== "photo") return;
-    const subscription = Keyboard.addListener("keyboardDidShow", () => scrollRef.current?.scrollToEnd({ animated: true }));
-    return () => subscription.remove();
+    const shown = Keyboard.addListener("keyboardDidShow", () => {
+      keyboardShown.current = true;
+      scrollRef.current?.scrollToEnd({ animated: true });
+    });
+    const hidden = Keyboard.addListener("keyboardDidHide", () => (keyboardShown.current = false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
   }, [media.source]);
   // Lot 7B : la demande d'accord apparaît sous le champ (souvent clavier ouvert) — l'écran descend une fois jusqu'à elle
   // et « Chercher cette pièce », comme à l'ouverture du clavier ; la photo garde sa taille.
@@ -388,12 +392,12 @@ export default function LaunchScreen() {
     const frame = requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     return () => cancelAnimationFrame(frame);
   }, [consentShown]);
-  // Lot 7A : le champ apparaît et, malgré la photo réduite (très petit écran, grand texte), « Chercher cette pièce »
-  // dépasserait le bas de l'écran : l'écran descend une fois jusqu'à lui, après le changement de taille.
+  // Lot 7A : malgré la photo réduite jusqu'à son plancher (très grand texte), « Chercher cette pièce » dépasserait le
+  // bas de l'écran (à l'ouverture, ou quand la note apparaît) : l'écran descend une fois jusqu'à lui, après le changement de taille.
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
   useEffect(() => {
-    if (!wordsWhenWide || level !== "field") return;
+    if (!wordsWhenWide) return;
     const timer = setTimeout(() => {
       if (contentHeight.current > viewportHeight.current + 1) scrollRef.current?.scrollToEnd({ animated: true });
     }, PHOTO_RESIZE_MS + 60);
@@ -452,25 +456,44 @@ export default function LaunchScreen() {
         contentContainerStyle={styles.content}
         scrollEnabled={!dragging}
         keyboardShouldPersistTaps="handled"
+        // Retours du build 5 (« on ne peut pas en ressortir ») : un glissé de la page ferme le clavier ; les mots restent.
+        keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
         onLayout={(event) => (viewportHeight.current = event.nativeEvent.layout.height)}
-        onContentSizeChange={(_, height) => (contentHeight.current = height)}
+        onContentSizeChange={(_, height) => {
+          const grew = height > contentHeight.current + 1;
+          contentHeight.current = height;
+          if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });
+        }}
       >
         {flow.phase.kind === "ask" && blocked ? <SearchLimitsNotice notice={limits.notice} style={styles.limits} /> : null}
         {flow.phase.kind === "ask" && photoUri ? (
-          <PhotoFrame
-            uri={photoUri}
-            zone={zone}
-            onChange={changeZone}
-            onDragChange={setDragging}
-            // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.
-            height={photoHeight}
-            onHintMeasure={measureHint}
-            onImageSize={setImageSize}
-            // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » (au-dessus du champ) remplace ce conseil.
-            wideHint={!zoneFromAi && !wordsWhenWide}
-            caption={zoneFromAi ? t.targeting.aiCaption : t.targeting.caption}
-          />
+          <View>
+            <PhotoFrame
+              uri={photoUri}
+              zone={zone}
+              onChange={changeZone}
+              onDragChange={setDragging}
+              // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.
+              height={photoHeight}
+              onHintMeasure={measureHint}
+              onImageSize={setImageSize}
+              // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » (au-dessus du champ) remplace ce conseil.
+              wideHint={!zoneFromAi && !wordsWhenWide}
+              caption={zoneFromAi ? t.targeting.aiCaption : t.targeting.caption}
+            />
+            {/* Retours du build 5 : champ touché, un toucher sur le titre, la photo ou « Utiliser toute l'image » ferme
+                seulement le clavier — sans tracer ni changer la zone ; les mots restent. */}
+            {wordsFocused ? (
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={() => Keyboard.dismiss()}
+                accessible={false}
+                importantForAccessibility="no"
+                testID="spot-words-shield"
+              />
+            ) : null}
+          </View>
         ) : flow.phase.kind === "ask" ? (
           <LaunchPreview
             source={preview.source}

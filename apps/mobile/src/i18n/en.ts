@@ -243,7 +243,6 @@ export const en: Catalog = {
     // otherwise a small link opens the field. The note for when words may go to shops (server switch).
     wordsWideQuestion: "Several pieces in the area? Say which one.",
     photoWordsExample: "e.g. the pink trousers",
-    nameThePiece: "Name the piece",
     photoWordsShopNote:
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
     // Build 4 feedback, lot 7B (naming the piece with the AI, two server switches): the note under the field, and the
@@ -257,6 +256,9 @@ export const en: Catalog = {
     // Lot 7B, fixes: the note when the server announces both (AI and shops). PROVISIONAL TEXT, to be approved.
     photoWordsAiShopNote:
       "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it. If no suggestion names the piece, your words may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
+    // Build 5 feedback ("name the piece" always visible): under the question, what happens without it; the field's grey text.
+    wordsRisk: "Without it, the search may pick the wrong piece.",
+    photoWordsOptional: "Optional · e.g. the pink trousers",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {

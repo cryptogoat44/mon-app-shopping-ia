@@ -133,8 +133,10 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
     expect(screen).toContain("const consentShown = namedPieceConsentShown(namedPieceState);");
     expect(screen).toContain("requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }))");
     const views = code("src/components/spot-launch-views.tsx");
-    // Refusé : lancer depuis le clavier pendant la question ; permis : lancer depuis le clavier sans question.
-    expect(views).toContain("onSubmit={() => (prompt.consent ? Keyboard.dismiss() : ask.canLaunch && ask.onLaunch())}");
+    // Retours du build 5 : la touche du clavier (« OK ») ferme seulement le clavier, question affichée ou non ; refusé :
+    // une recherche lancée depuis le clavier (sans IA, sans que le membre ait vu la question).
+    expect(views).toContain("onSubmit={() => Keyboard.dismiss()}");
+    expect(views).not.toContain("ask.canLaunch && ask.onLaunch()");
     expect(views).toContain('if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.namedPieceConsent);');
   });
 });

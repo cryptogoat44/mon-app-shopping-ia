@@ -40,4 +40,9 @@ export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = true;
 // lien « Préciser la pièce » l'ouvre. Des mots tapés ne disparaissent jamais ;
 // « Chercher cette pièce » n'est jamais bloqué. false : l'écran du lot 5
 // (aucun champ). Sans effet quand SPOT_WORDS_FIELD est vrai (champ toujours là).
+// Retours du build 5 (2 décembre 2026, option A) : plus de lien ; sur une
+// photo, « Plusieurs pièces dans la zone ? Précisez laquelle. », « Sans
+// précision, la recherche peut se tromper de pièce. » et le champ sont
+// toujours là ; la note au toucher du champ (lib/words-outcome.ts). false :
+// l'écran du lot 5, inchangé.
 export const SPOT_WORDS_WHEN_WIDE = true;

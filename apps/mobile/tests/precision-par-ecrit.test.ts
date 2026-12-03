@@ -59,46 +59,29 @@ describe("règle « zone large » : la silhouette (le cas du fondateur)", () => 
   });
 });
 
-describe("le champ des mots sur « Entourez la pièce » : seulement quand il sert", () => {
-  const base: PhotoWordsState = { fieldAlways: false, whenWide: true, traced: true, wide: false, typed: false, opened: false };
+// Retours du build 5 (2 décembre 2026, option A) : plus de lien « Préciser la pièce » ; le bloc est toujours là sur une
+// photo (tests détaillés : preciser-la-piece.test.ts). Ce qui ne bouge pas : l'interrupteur du lot, le build 4, le lot 5.
+describe("le champ des mots sur « Entourez la pièce » : toujours là sur une photo (retours du build 5)", () => {
+  const base: PhotoWordsState = { fieldAlways: false, whenWide: true };
 
   it("interrupteur du lot allumé ; le champ du build 4 reste éteint", () => {
     expect(SPOT_WORDS_WHEN_WIDE).toBe(true);
     expect(SPOT_WORDS_FIELD).toBe(false);
   });
 
-  it("zone large : le champ ; petite zone : le seul lien « Préciser la pièce » ; touché, le champ", () => {
-    expect(photoWordsMode({ ...base, wide: true })).toBe("field");
-    expect(photoWordsMode(base)).toBe("link");
-    expect(photoWordsMode({ ...base, opened: true })).toBe("field");
-  });
-
-  it("refusé : rien de tracé, toute l'image ou le cadre de l'IA, rien d'ouvert ni de tapé — ni lien ni champ", () => {
-    expect(photoWordsMode({ ...base, traced: false })).toBe("none");
-  });
-
-  it("correction du tour 1 : un champ déjà ouvert (lien touché, ou mots tapés puis effacés) reste — petite zone comme toute l'image", () => {
-    // Mots tapés puis effacés : lancer.tsx garde « opened » dès le premier mot.
-    expect(photoWordsMode({ ...base, typed: false, opened: true })).toBe("field");
-    expect(photoWordsMode({ ...base, traced: false, typed: false, opened: true })).toBe("field");
-    const launch = code("src/app/(app)/spot/lancer.tsx");
-    expect(launch).toContain('const [wordsOpened, setWordsOpened] = useState(() => query.trim() !== "");');
-    expect(launch).toContain('if (query.trim() !== "") setWordsOpened(true);');
-  });
-
-  it("des mots tapés ne disparaissent jamais : le champ reste, même si la zone rétrécit ou devient toute l'image", () => {
-    expect(photoWordsMode({ ...base, typed: true })).toBe("field");
-    expect(photoWordsMode({ ...base, traced: false, typed: true })).toBe("field");
+  it("permis : le champ, quelle que soit la zone ; refusé : un mode « lien » (il n'existe plus)", () => {
+    expect(photoWordsMode(base)).toBe("field");
+    expect(code("src/lib/words-outcome.ts")).not.toContain('"link"');
   });
 
   it("interrupteur éteint : l'écran du lot 5 (rien) ; SPOT_WORDS_FIELD : le champ toujours (build 4)", () => {
-    expect(photoWordsMode({ ...base, whenWide: false, wide: true, typed: true })).toBe("none");
-    expect(photoWordsMode({ ...base, fieldAlways: true, traced: false })).toBe("field");
+    expect(photoWordsMode({ ...base, whenWide: false })).toBe("none");
+    expect(photoWordsMode({ fieldAlways: true, whenWide: false })).toBe("field");
   });
 
-  it("le cas du fondateur de bout en bout sur l'écran : sa zone sur sa capture → la question et le champ", () => {
-    const wide = zoneLooksWide(FOUNDER_ZONE, CAPTURE_16);
-    expect(photoWordsMode({ ...base, wide })).toBe("field");
+  it("le cas du fondateur : sa zone sur sa capture est large (la question est annoncée à VoiceOver) et le champ est là", () => {
+    expect(zoneLooksWide(FOUNDER_ZONE, CAPTURE_16)).toBe(true);
+    expect(photoWordsMode(base)).toBe("field");
   });
 });
 
@@ -114,30 +97,22 @@ describe("le champ à l'écran (source)", () => {
     expect(placed).toBeLessThan(ask.indexOf("<Pressable\n        style={[styles.primary"));
   });
 
-  it("jamais de clavier d'office (écran ouvert, zone large) ; permis : focus seulement quand le lien « Préciser la pièce » l'a ouvert", () => {
+  it("jamais de clavier d'office ; refusé : un autoFocus ou un focus forcé de VoiceOver dans le bloc", () => {
     expect(words).toContain('testID="spot-photo-words"');
-    // Une seule source de focus : le lien touché.
-    expect(words.match(/autoFocus/g)).toHaveLength(1);
-    expect(words).toContain("autoFocus={focusNow}");
-    expect(words).toContain('const focusNow = prompt.mode === "field" && prompt.focusOnShow;');
-    expect(launch).toContain("const [focusWords, setFocusWords] = useState(false);");
-    // focusOnShow ne devient vrai que par openWords (le lien), jamais par la zone large.
-    expect(launch.match(/setFocusWords\(true\)/g)).toHaveLength(1);
-    expect(launch).toContain("onOpen: openWords, focusOnShow: focusWords");
-    // VoiceOver suit : le focus va au champ (le lien qui vient d'être touché disparaît).
-    expect(words).toContain("AccessibilityInfo.setAccessibilityFocus(node)");
+    expect(words).not.toContain("autoFocus");
+    expect(words).not.toContain("setAccessibilityFocus");
   });
 
-  it("la question seulement sur une zone large, en région polie, annoncée une fois à VoiceOver", () => {
-    expect(words).toContain('const question = prompt.mode === "field" && prompt.wide;');
-    expect(words).toContain('accessibilityLiveRegion="polite"');
+  it("la question toujours là (sauf description d'un lien analysé), annoncée une fois à VoiceOver quand la zone du membre devient large", () => {
+    expect(words).toContain("const lines = !ask.linkWords;");
+    expect(words).toContain("if (!lines || !prompt.wide || announced.current) return;");
     expect(words).toContain('if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(t.launch.wordsWideQuestion);');
   });
 
-  it("le lien « Préciser la pièce » : un bouton de 44 pt, le style commun des liens", () => {
-    expect(words).toContain('<Pressable onPress={prompt.onOpen} style={styles.nameLink} accessibilityRole="button"');
-    expect(views).toContain("nameLink: { alignSelf: \"center\", minHeight: size.touchTarget, justifyContent: \"center\" },");
-    expect(views).toContain("nameLinkLabel: { ...lienSouligne,");
+  it("refusé : le lien « Préciser la pièce » (plus de spot-name-piece ni de nameLink)", () => {
+    expect(views).not.toContain("spot-name-piece");
+    expect(views).not.toContain("nameLink");
+    expect(launch).not.toContain("openWords");
   });
 
   it("la note : celle de l'avocat, mot pour mot, tant que le serveur n'annonce pas la recherche avec les mots ; refusé : la nouvelle note sans l'annonce", () => {
@@ -146,7 +121,7 @@ describe("le champ à l'écran (source)", () => {
     expect(views).toContain("if (ask.linkWords) return t.launch.linkWordsNote;");
     expect(views).toContain("if (prompt.shopsNote && prompt.aiNote) return t.launch.photoWordsAiShopNote;");
     expect(views).toContain("return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;");
-    expect(words).toContain("<Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>");
+    expect(words).toContain("{prompt.noteShown ? <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text> : null}");
     expect(launch).toContain("shopsNote: limits.wordsShop");
     expect(code("src/lib/use-search-limits.ts")).toContain("wordsShop: status?.wordsShop === true");
     expect(fr.launch.photoWordsNote).toBe(
@@ -171,8 +146,8 @@ describe("le champ à l'écran (source)", () => {
     expect(en.launch.wordsWideQuestion).toBe("Several pieces in the area? Say which one.");
     expect(fr.launch.photoWordsExample).toBe("ex. le pantalon rose");
     expect(en.launch.photoWordsExample).toBe("e.g. the pink trousers");
-    expect(fr.launch.nameThePiece).toBe("Préciser la pièce");
-    expect(en.launch.nameThePiece).toBe("Name the piece");
+    expect("nameThePiece" in fr.launch).toBe(false);
+    expect("nameThePiece" in en.launch).toBe(false);
     expect(fr.result.wordsUnmatched("pantalon rose")).toBe("Aucune proposition ne correspond à « pantalon rose » dans ce que l'image a donné.");
     expect(en.result.wordsUnmatched("pink trousers")).toBe("No suggestion matches “pink trousers” in what the image found.");
     expect(fr.result.wordsFoundTitle("pantalon rose")).toBe("Trouvé avec vos mots : « pantalon rose »");
@@ -333,7 +308,8 @@ describe("le cas du fondateur rejoué de bout en bout (fonctions réelles de l'a
 
   it("zone d'une personne entière → le champ ; « pantalon rose » → pas de faux tri, « aucune correspondance » ; interrupteur allumé → les boutiques avec ses mots, un seul appel", () => {
     // 1. « Entourez la pièce » : sa zone sur sa capture propose le champ.
-    expect(photoWordsMode({ fieldAlways: false, whenWide: SPOT_WORDS_WHEN_WIDE, traced: true, wide: zoneLooksWide(FOUNDER_ZONE, CAPTURE_16), typed: false, opened: false })).toBe("field");
+    expect(zoneLooksWide(FOUNDER_ZONE, CAPTURE_16)).toBe(true);
+    expect(photoWordsMode({ fieldAlways: false, whenWide: SPOT_WORDS_WHEN_WIDE })).toBe("field");
     // 2. Le serveur trie par pièce : rien ne nomme un pantalon rose, l'ordre ne bouge pas.
     const sorted = sortByPiece(lens, "pantalon rose");
     expect(sorted).toMatchObject({ sorted: false, unmatched: true, fullCount: 0 });
@@ -375,7 +351,7 @@ describe("les mots vers les boutiques : seulement quand la note l'a annoncé", (
     const launch = code("src/lib/spot-launch.ts");
     expect(launch).toContain("wordsShopAnnounced: typed !== null && shopsNoteShown");
     const screen = code("src/app/(app)/spot/lancer.tsx");
-    expect(screen).toContain('const shopsNoteShown = wordsMode === "field" && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;');
+    expect(screen).toContain('const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;');
     expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("wordsShopAnnounced: false");
     expect(code("src/lib/spot-identify.ts")).toContain("shopWords: shopWordsAllowed(draft)");
     expect(code("src/lib/api.ts")).toContain("const shopWords = params.shopWords === true ? params.words : null;");
@@ -397,50 +373,47 @@ describe("la note « boutiques » : conditionnelle, comme le serveur", () => {
   });
 });
 
-// Correction du tour 1, écrans (points B2 et B3) : la taille de la photo sur
-// « Entourez la pièce ». Hauteurs utiles : 390 × 844 avec les marges d'un
-// iPhone (47 + 34) = 763 ; 375 × 667 (20 + 0) = 647 ; 320 × 568 (20 + 0) = 548.
-// Note de l'avocat sur 4 lignes (76), question sur 1 ligne (22) ; à 320 : 5 et 2 lignes.
+// Correction du tour 1, écrans (points B2 et B3), refaite aux retours du build 5 : la taille de la photo sur
+// « Entourez la pièce ». Hauteurs utiles : 390 × 844 avec les marges d'un iPhone (47 + 34) = 763 ; 375 × 667 (20 + 0)
+// = 647 ; 320 × 568 (20 + 0) = 548. Deux lignes (40), note de l'avocat sur 4 lignes (76) ; à 320 : 70 et 94.
+// La règle dure du fondateur (le bouton toujours visible) : preciser-la-piece.test.ts.
 describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, photoLevel)", () => {
-  const at = (available: number, level: "none" | "link" | "field", note = 76, question = 22) => photoFrameHeight({ available, level, context: 0, hint: 0, note, question });
+  const at = (available: number, level: "none" | "field" | "noted", note = 76, lines = 40, consent = 0) => photoFrameHeight({ available, level, context: 0, hint: 0, lines, note, consent });
 
-  it("refusé : un tracé ordinaire (rien → petite zone : le lien) ne change JAMAIS la taille — la place du lien est réservée dès l'ouverture", () => {
-    for (const available of [763, 647, 548]) {
-      const before = photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: false, mode: "none" });
-      const after = photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: false, mode: "link" });
-      expect(before).toBe("link");
-      expect(at(available, before)).toBe(at(available, after));
+  it("refusé : un tracé (rien → petite zone → zone large → toute l'image) change le niveau — il ne dépend que de la note", () => {
+    for (const noteShown of [false, true]) {
+      const levels = [0, 1, 2].map(() => photoLevel({ fieldAlways: false, whenWide: true, notedOnce: false, noteShown }));
+      expect(new Set(levels).size).toBe(1);
     }
   });
 
-  it("permis : le champ apparaît (zone large ou lien touché) — un seul niveau de plus, et plus jamais un autre (taper, effacer, retracer)", () => {
-    expect(photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: false, mode: "field" })).toBe("field");
-    expect(photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: true, mode: "link" })).toBe("field");
-    expect(photoLevel({ fieldAlways: false, whenWide: true, fieldShownOnce: true, mode: "none" })).toBe("field");
-    // Ouvert par le lien (sans question), puis zone large (la question apparaît) : la place de la question était déjà comptée.
-    expect(at(763, "field", 76, 22)).toBe(at(763, "field", 76, 22));
-    // Interrupteur du lot éteint : l'écran du lot 5 ; champ toujours là : le build 4.
-    expect(photoLevel({ fieldAlways: false, whenWide: false, fieldShownOnce: false, mode: "none" })).toBe("none");
-    expect(photoLevel({ fieldAlways: true, whenWide: false, fieldShownOnce: false, mode: "none" })).toBe("field");
+  it("permis : la note apparaît (champ touché) — un seul niveau de plus, et plus jamais un autre (quitter le champ, taper, effacer, retracer)", () => {
+    expect(photoLevel({ fieldAlways: false, whenWide: true, notedOnce: false, noteShown: false })).toBe("field");
+    expect(photoLevel({ fieldAlways: false, whenWide: true, notedOnce: false, noteShown: true })).toBe("noted");
+    expect(photoLevel({ fieldAlways: false, whenWide: true, notedOnce: true, noteShown: false })).toBe("noted");
+    // Interrupteur du lot éteint : l'écran du lot 5 ; champ toujours là (build 4, note toujours affichée).
+    expect(photoLevel({ fieldAlways: false, whenWide: false, notedOnce: false, noteShown: false })).toBe("none");
+    expect(photoLevel({ fieldAlways: true, whenWide: false, notedOnce: false, noteShown: false })).toBe("noted");
   });
 
-  it("« Chercher cette pièce » reste visible avec la question, le champ et la note : 390 × 844 et 375 × 667 (photo ≥ 220), 320 × 568 (photo sous 220 seulement là)", () => {
-    // Ce qui reste sous la photo = 283 + note + question ; photo + reste ≤ hauteur utile.
-    expect(at(763, "field") + 283 + 76 + 22).toBeLessThanOrEqual(763);
+  it("au repos : le bouton reste visible avec les deux lignes et le champ ; photo ≥ 220 sur un écran ordinaire, ≥ 120 sur le petit", () => {
+    expect(at(763, "field") + 283 + 40).toBeLessThanOrEqual(763);
     expect(at(647, "field")).toBeGreaterThanOrEqual(220);
-    expect(at(647, "field") + 283 + 76 + 22).toBeLessThanOrEqual(647);
-    const small = at(548, "field", 94, 40);
-    expect(small).toBeLessThan(220);
-    // Sur le banc (site, 320 × 568) : photo 131, bouton en bas à 520 / 568, visible. Jamais sous 120 ; au-delà
-    // (très grand texte), l'écran descend une fois jusqu'au bouton (lancer.tsx).
+    expect(at(647, "field") + 283 + 40).toBeLessThanOrEqual(647);
+    const small = at(548, "field", 94, 70);
     expect(small).toBeGreaterThanOrEqual(120);
-    expect(at(548, "field", 300, 60)).toBe(120);
-    // Petite zone à 320 × 568 (le lien) : la consigne sur deux lignes est comptée, le bouton reste dans l'écran.
-    expect(at(548, "link") + 275 + 20).toBeLessThanOrEqual(548);
-    // Refusé : la photo descend sous 220 sur un écran ordinaire.
-    expect(at(647, "field", 300, 40)).toBe(220);
-    // Jamais plus de 480.
-    expect(at(1200, "link")).toBe(480);
+    expect(small + 283 + 70 + 20).toBeLessThanOrEqual(548);
+    // Refusé : la photo sous 220 au repos sur un écran ordinaire ; jamais plus de 480.
+    expect(at(647, "field", 76, 300)).toBe(220);
+    expect(at(1200, "field")).toBe(480);
+    // Sans le bloc (lot 5) : l'écart 8 et le champ 44 rendus à la photo.
+    expect(at(700, "none") - at(700, "field")).toBe(52 + 40);
+  });
+
+  it("note affichée : la photo rétrécit d'autant (plancher 80) ; refusé : la photo qui garde sa taille de repos", () => {
+    expect(at(763, "noted")).toBe(at(763, "field") - 76);
+    expect(at(647, "noted", 112, 40, 124)).toBeLessThan(at(647, "field"));
+    expect(at(548, "noted", 300, 70, 124)).toBe(80);
   });
 
   it("à l'écran : la hauteur animée d'un seul mouvement (Animated) quand le niveau change, et un défilement de secours vers le bouton", () => {
@@ -448,7 +421,7 @@ describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, phot
     expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
     expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotion.current;");
     expect(launch).toContain("if (contentHeight.current > viewportHeight.current + 1) scrollRef.current?.scrollToEnd({ animated: true });");
-    // La question et la note sont mesurées d'avance, invisibles (jamais lues par VoiceOver).
+    // Les lignes, la note et l'accord sont mesurés d'avance, invisibles (jamais lus par VoiceOver).
     const views = code("src/components/spot-launch-views.tsx");
     expect(views).toContain("function PhotoWordsMeasure(");
     expect(views).toContain('importantForAccessibility="no-hide-descendants"');
