@@ -99,7 +99,8 @@ describe("en sortir en un geste ; les mots restent", () => {
   });
 
   it("un glissé de la page ferme le clavier ; les touchers sur les boutons passent, clavier ouvert", () => {
-    expect(launch).toContain('keyboardDismissMode="on-drag"');
+    // Sur le site, react-native-web fermerait le clavier à tout défilement (même celui de la photo qui rétrécit).
+    expect(launch).toContain('keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}');
     expect(launch).toContain('keyboardShouldPersistTaps="handled"');
   });
 
@@ -185,7 +186,7 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
   it("à l'écran : la page descend au clavier, quand elle grandit clavier ouvert, et en secours après un changement de taille", () => {
     expect(launch).toContain("keyboardShown.current = true;");
     expect(launch).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });");
-    expect(launch).toContain("if (contentHeight.current > viewportHeight.current + 1) scrollRef.current?.scrollToEnd({ animated: true });");
+    expect(launch).toContain("if (buttonBottom.current > viewportHeight.current + 1) scrollRef.current?.scrollTo({ y: buttonBottom.current - viewportHeight.current + space.sm, animated: true });");
     // La place de l'accord est comptée avec la note : un seul mouvement de la photo.
     expect(launch).toContain("consent: level === \"noted\" && consentPossible ? contextHeights.consent : 0,");
     // Le bouton n'est jamais lié aux mots, à la note ni au focus.

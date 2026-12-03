@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { VIDEO_AI, type CropRect } from "@monapp/shared-types";
@@ -408,14 +408,16 @@ export default function LaunchScreen() {
     const frame = requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     return () => cancelAnimationFrame(frame);
   }, [consentShown]);
-  // Lot 7A : malgré la photo réduite jusqu'à son plancher (très grand texte), « Chercher cette pièce » dépasserait le
-  // bas de l'écran (à l'ouverture, ou quand la note apparaît) : l'écran descend une fois jusqu'à lui, après le changement de taille.
+  // Lot 7A : malgré la photo réduite jusqu'à son plancher (très grand texte), le bas de « Chercher cette pièce »
+  // dépasserait le bas de l'écran (à l'ouverture, ou quand la note apparaît) : l'écran descend une fois jusqu'à lui, après
+  // le changement de taille — jusqu'au bouton seulement (le titre reste en haut quand le bouton est déjà visible).
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
+  const buttonBottom = useRef(0);
   useEffect(() => {
     if (!wordsWhenWide) return;
     const timer = setTimeout(() => {
-      if (contentHeight.current > viewportHeight.current + 1) scrollRef.current?.scrollToEnd({ animated: true });
+      if (buttonBottom.current > viewportHeight.current + 1) scrollRef.current?.scrollTo({ y: buttonBottom.current - viewportHeight.current + space.sm, animated: true });
     }, PHOTO_RESIZE_MS + 60);
     return () => clearTimeout(timer);
   }, [wordsWhenWide, level]);
@@ -473,7 +475,8 @@ export default function LaunchScreen() {
         scrollEnabled={!dragging}
         keyboardShouldPersistTaps="handled"
         // Retours du build 5 (« on ne peut pas en ressortir ») : un glissé de la page ferme le clavier ; les mots restent.
-        keyboardDismissMode="on-drag"
+        // Pas sur le site : react-native-web ferme le clavier à TOUT défilement (même quand la photo rétrécit au focus).
+        keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
         onLayout={(event) => (viewportHeight.current = event.nativeEvent.layout.height)}
         onContentSizeChange={(_, height) => {
@@ -523,7 +526,12 @@ export default function LaunchScreen() {
         <PhaseContent
           phase={flow.phase}
           flow={flow}
-          ask={{ ...(blocked ? { ...ask, canLaunch: false } : ask), context: photoUri ? <VideoContextLabel /> : undefined, onMeasure: measureAsk }}
+          ask={{
+            ...(blocked ? { ...ask, canLaunch: false } : ask),
+            context: photoUri ? <VideoContextLabel /> : undefined,
+            onMeasure: measureAsk,
+            onButtonLayout: (bottom) => (buttonBottom.current = bottom),
+          }}
         />
       </ScrollView>
     </SafeAreaView>

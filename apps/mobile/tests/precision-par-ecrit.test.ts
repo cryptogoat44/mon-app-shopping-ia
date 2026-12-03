@@ -420,7 +420,7 @@ describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, phot
     const launch = code("src/app/(app)/spot/lancer.tsx");
     expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
     expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotion.current;");
-    expect(launch).toContain("if (contentHeight.current > viewportHeight.current + 1) scrollRef.current?.scrollToEnd({ animated: true });");
+    expect(launch).toContain("if (buttonBottom.current > viewportHeight.current + 1) scrollRef.current?.scrollTo({ y: buttonBottom.current - viewportHeight.current + space.sm, animated: true });");
     // Les lignes, la note et l'accord sont mesurés d'avance, invisibles (jamais lus par VoiceOver).
     const views = code("src/components/spot-launch-views.tsx");
     expect(views).toContain("function PhotoWordsMeasure(");
