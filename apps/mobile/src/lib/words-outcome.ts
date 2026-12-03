@@ -73,13 +73,13 @@ export const SEARCH_BUTTON_HEIGHT = 52;
 /** Ce que la photo laisse sous elle : rien (écran du lot 5), les deux lignes et le champ, ou en plus la note. */
 export type PhotoLevel = "none" | "field" | "noted";
 
-/** Le niveau de la photo : « noted » dès que la note a été montrée une fois sur cet écran (au toucher du champ) ; il
- * ne revient jamais à « field » — un seul changement de taille, jamais un second quand le membre quitte le champ,
- * tape, efface ou retouche la zone. */
-export function photoLevel(state: { fieldAlways: boolean; whenWide: boolean; notedOnce: boolean; noteShown: boolean }): PhotoLevel {
+/** Le niveau de la photo : « noted » tant que la note est affichée (champ touché, ou des mots dedans) ; champ quitté
+ * vide, la photo reprend sa taille (correction après relecture : un toucher curieux ne la laisse pas rétrécie). Il ne
+ * lit jamais la zone ni le tracé : la photo ne change pas de taille quand le doigt se lève. */
+export function photoLevel(state: { fieldAlways: boolean; whenWide: boolean; noteShown: boolean }): PhotoLevel {
   if (state.fieldAlways) return "noted";
   if (!state.whenWide) return "none";
-  return state.notedOnce || state.noteShown ? "noted" : "field";
+  return state.noteShown ? "noted" : "field";
 }
 
 export interface PhotoFrameInput {

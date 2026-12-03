@@ -92,7 +92,7 @@ describe("en sortir en un geste ; les mots restent", () => {
   it("un toucher sur le titre, la photo ou « Utiliser toute l'image » ferme seulement le clavier (voile posé seulement champ touché)", () => {
     const shield = launch.slice(launch.indexOf("{wordsFocused ? ("), launch.indexOf('testID="spot-words-shield"'));
     expect(shield).toContain("style={StyleSheet.absoluteFill}");
-    expect(shield).toContain("onPress={() => Keyboard.dismiss()}");
+    expect(shield).toContain("Keyboard.dismiss();\n                  setWordsFocused(false);");
     // Le voile est APRÈS la photo, dans le même cadre : il la recouvre, et rien d'autre (le bouton reste touchable).
     expect(launch.indexOf('testID="spot-words-shield"')).toBeGreaterThan(launch.indexOf("<PhotoFrame"));
     expect(launch.indexOf('testID="spot-words-shield"')).toBeLessThan(launch.indexOf("<PhaseContent"));
@@ -198,8 +198,29 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
   });
 
   it("la photo ne change jamais de taille quand le doigt se lève : le niveau ne lit ni la zone ni le tracé", () => {
-    expect(launch).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === \"photo\", whenWide: wordsWhenWide, notedOnce, noteShown });");
-    expect(photoLevel({ fieldAlways: false, whenWide: true, notedOnce: true, noteShown: false })).toBe("noted");
+    expect(launch).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === \"photo\", whenWide: wordsWhenWide, noteShown });");
+    expect(launch).not.toContain("notedOnce");
+  });
+
+  it("refusé : la photo reste rétrécie après un toucher curieux du champ ; permis : rétrécie tant que des mots sont écrits", () => {
+    const level = (focused: boolean, query: string) => photoLevel({ fieldAlways: false, whenWide: true, noteShown: photoWordsNoteShown({ focused, query }) });
+    expect(level(true, "")).toBe("noted");
+    expect(level(false, "")).toBe("field");
+    expect(level(false, "le pantalon rose")).toBe("noted");
+  });
+
+  it("la consigne sous le titre : sa place ne diminue jamais (refusé : la photo grandit quand la consigne de l'IA cède la place)", () => {
+    const measure = launch.slice(launch.indexOf("const measureCaption = useCallback("), launch.indexOf("const [media, setMedia]"));
+    expect(measure).toContain("height <= previous.caption + 1 ? previous : { ...previous, caption: height }");
+    expect(measure).not.toContain('measureAsk("caption", height)');
+    // Permis : les autres parties mesurées suivent leur hauteur réelle, dans les deux sens.
+    expect(launch).toContain("Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }");
+  });
+
+  it("le champ quitte l'écran (attente, accord, résultat) : il n'est plus touché, le voile ne reste pas sur la photo", () => {
+    expect(launch).toContain('if (flow.phase.kind !== "ask") setWordsFocused(false);');
+    // Permis : à la question, seul le champ dit s'il est touché.
+    expect(launch).toContain("onFocusChange: setWordsFocused");
   });
 });
 

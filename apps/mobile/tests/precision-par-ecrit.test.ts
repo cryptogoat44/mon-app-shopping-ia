@@ -382,18 +382,17 @@ describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, phot
 
   it("refusé : un tracé (rien → petite zone → zone large → toute l'image) change le niveau — il ne dépend que de la note", () => {
     for (const noteShown of [false, true]) {
-      const levels = [0, 1, 2].map(() => photoLevel({ fieldAlways: false, whenWide: true, notedOnce: false, noteShown }));
+      const levels = [0, 1, 2].map(() => photoLevel({ fieldAlways: false, whenWide: true, noteShown }));
       expect(new Set(levels).size).toBe(1);
     }
   });
 
-  it("permis : la note apparaît (champ touché) — un seul niveau de plus, et plus jamais un autre (quitter le champ, taper, effacer, retracer)", () => {
-    expect(photoLevel({ fieldAlways: false, whenWide: true, notedOnce: false, noteShown: false })).toBe("field");
-    expect(photoLevel({ fieldAlways: false, whenWide: true, notedOnce: false, noteShown: true })).toBe("noted");
-    expect(photoLevel({ fieldAlways: false, whenWide: true, notedOnce: true, noteShown: false })).toBe("noted");
+  it("permis : la note apparaît (champ touché, ou des mots) — un niveau de plus ; champ quitté vide, la photo reprend sa taille", () => {
+    expect(photoLevel({ fieldAlways: false, whenWide: true, noteShown: false })).toBe("field");
+    expect(photoLevel({ fieldAlways: false, whenWide: true, noteShown: true })).toBe("noted");
     // Interrupteur du lot éteint : l'écran du lot 5 ; champ toujours là (build 4, note toujours affichée).
-    expect(photoLevel({ fieldAlways: false, whenWide: false, notedOnce: false, noteShown: false })).toBe("none");
-    expect(photoLevel({ fieldAlways: true, whenWide: false, notedOnce: false, noteShown: false })).toBe("noted");
+    expect(photoLevel({ fieldAlways: false, whenWide: false, noteShown: false })).toBe("none");
+    expect(photoLevel({ fieldAlways: true, whenWide: false, noteShown: false })).toBe("noted");
   });
 
   it("au repos : le bouton reste visible avec les deux lignes et le champ ; photo ≥ 220 sur un écran ordinaire, ≥ 120 sur le petit", () => {

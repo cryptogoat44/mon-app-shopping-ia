@@ -260,7 +260,11 @@ export default function LaunchScreen() {
     setContextHeights((previous) => (Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }));
   }, []);
   const measureHint = useCallback((height: number) => measureAsk("hint", height), [measureAsk]);
-  const measureCaption = useCallback((height: number) => measureAsk("caption", height), [measureAsk]);
+  // La consigne sous le titre : sa place ne diminue jamais sur cet écran (celle de l'IA ou de la capture large, sur deux
+  // lignes, cède la place à la consigne habituelle au lever du doigt : la photo ne doit pas changer de taille).
+  const measureCaption = useCallback((height: number) => {
+    setContextHeights((previous) => (height <= previous.caption + 1 ? previous : { ...previous, caption: height }));
+  }, []);
   const [media, setMedia] = useState(() => initialMedia(params.source));
   const [query, setQuery] = useState(() => initialQuery(params.query, media));
   // Photo : la zone entourée (rien tant que la pièce n'est pas entourée) ; le
@@ -358,14 +362,16 @@ export default function LaunchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Taille de la photo (retours du build 5) : la place des deux lignes et du champ comptée dès l'ouverture — la zone ne
-  // change jamais la taille de la photo, au lever du doigt ou ailleurs ; la première fois que la note apparaît (champ
-  // touché), UN seul mouvement doux, d'après la note et la demande d'accord mesurées d'avance ; plus jamais ensuite.
+  // change jamais la taille de la photo, au lever du doigt ou ailleurs ; quand la note apparaît (champ touché), UN
+  // mouvement doux, d'après la note et la demande d'accord mesurées d'avance ; champ quitté vide, la photo reprend sa
+  // taille d'un mouvement doux (correction après relecture).
   // Règle du fondateur : s'il manque de la place, c'est la photo qui rétrécit, jamais « Chercher cette pièce » qui sort.
-  const [notedOnce, setNotedOnce] = useState(false);
+  // Le champ quitte l'écran (attente, accord, résultat) sans prévenir de son départ : il n'est plus touché, sinon le
+  // voile resterait sur la photo au retour à la question (correction après relecture).
   useEffect(() => {
-    if (wordsWhenWide && noteShown) setNotedOnce(true);
-  }, [wordsWhenWide, noteShown]);
-  const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === "photo", whenWide: wordsWhenWide, notedOnce, noteShown });
+    if (flow.phase.kind !== "ask") setWordsFocused(false);
+  }, [flow.phase.kind]);
+  const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === "photo", whenWide: wordsWhenWide, noteShown });
   // La demande d'accord de l'IA pourra apparaître au premier mot : sa place est comptée avec la note (un seul mouvement).
   const consentPossible = namedPieceConsentShown({ ...namedPieceState, typed: true });
   const photoTarget = photoFrameHeight({
@@ -522,7 +528,10 @@ export default function LaunchScreen() {
             {wordsFocused ? (
               <Pressable
                 style={StyleSheet.absoluteFill}
-                onPress={() => Keyboard.dismiss()}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setWordsFocused(false);
+                }}
                 accessible={false}
                 importantForAccessibility="no"
                 testID="spot-words-shield"
