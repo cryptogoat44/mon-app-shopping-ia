@@ -69,6 +69,8 @@ export function ProposalCard({
   rowHasMarks?: boolean;
 }) {
   const price = cardPriceText(piece);
+  // Relecture du lot : « à partir de 49 € » est long ; il passe sous le nom de la boutique pour n'être jamais coupé.
+  const priceFrom = shownPrice(piece)?.from === true;
   const label = [piece.name, piece.merchantName, price, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
   const marksRow = hasMarks(piece) || rowHasMarks === true;
   // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
@@ -95,7 +97,7 @@ export function ProposalCard({
           {piece.name}
         </Text>
         {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}
-        <ShopAndPrice shop={piece.merchantName} price={price} />
+        <ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />
         {/* Lot premier essai : prix dans la devise d'un autre pays que celui de la recherche. */}
         <ForeignShopNote piece={piece} compact />
       </Pressable>
@@ -126,9 +128,25 @@ export function ProposalCard({
 
 /** « <boutique> · <prix> » sur une ligne : le nom de la boutique se raccourcit
  * (points de suspension), le prix reste entier, à toutes les largeurs et en
- * grand texte (lot « finitions de l'œil »). Lu avec la carte (son libellé). */
-export function ShopAndPrice({ shop, price }: { shop: string | null | undefined; price: string | null }) {
+ * grand texte (lot « finitions de l'œil »). Lu avec la carte (son libellé).
+ * `stacked` (relecture du lot « résultats-données ») : un prix « à partir de »
+ * est trop long pour partager la ligne à 320 points ou en grand texte ; il
+ * passe sur sa propre ligne sous la boutique et peut aller à la ligne, jamais
+ * coupé. Les autres cartes ne changent pas. */
+export function ShopAndPrice({ shop, price, stacked = false }: { shop: string | null | undefined; price: string | null; stacked?: boolean }) {
   if (!shop && !price) return null;
+  if (stacked) {
+    return (
+      <View style={styles.cardMetaStack}>
+        {shop ? (
+          <Text style={styles.cardMeta} numberOfLines={1}>
+            {shop}
+          </Text>
+        ) : null}
+        {price ? <Text style={styles.cardMeta}>{price}</Text> : null}
+      </View>
+    );
+  }
   return (
     <View style={styles.cardMetaRow}>
       {shop ? (
@@ -250,6 +268,7 @@ const styles = themedStyles(() => ({
   cardMeta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
   cardShop: { flexShrink: 1 },
   cardPrice: { flexShrink: 0 },
+  cardMetaStack: { marginTop: 2 },
   shopLink: { minHeight: size.touchTarget, justifyContent: "center" },
   // Carte de grille : la zone de 44 points remonte sur l'espace vide de la ligne d'au-dessus.
   shopLinkTight: { marginTop: -6 },

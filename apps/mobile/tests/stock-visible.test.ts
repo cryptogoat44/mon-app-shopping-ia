@@ -293,8 +293,9 @@ describe("les textes et l'accessibilité", () => {
       close: "Got it",
     });
     expect([fr.result.inStockOnly, en.result.inStockOnly]).toEqual(["En stock seulement", "In stock only"]);
-    expect(fr.result.inStockOnlyHint).toBe("Masque les offres que Google disait épuisées au moment de la recherche. Celles dont le stock est inconnu restent.");
-    expect(en.result.inStockOnlyHint).toBe("Hides offers Google listed as sold out at the time of the search. Offers with unknown stock stay.");
+    // Retours du build 5 (relecture du lot « résultats-données ») : le filtre masque aussi ce que la page de la boutique dit épuisé.
+    expect(fr.result.inStockOnlyHint).toBe("Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.");
+    expect(en.result.inStockOnlyHint).toBe("Hides offers listed as sold out, by Google or on the shop's page. Offers with unknown stock stay.");
     expect([fr.result.filtersEmpty, en.result.filtersEmpty]).toEqual(["Aucune proposition ne correspond à ces filtres pour l'instant.", "No suggestions match these filters for now."]);
     expect([fr.result.showAllWithoutFilters, en.result.showAllWithoutFilters]).toEqual(["Afficher toutes les propositions", "Show all suggestions"]);
     // Jamais de mot de vente forcée.

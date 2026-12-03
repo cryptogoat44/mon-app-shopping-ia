@@ -274,8 +274,12 @@ export default function ResultScreen() {
   // « Récemment spottées », la proposition de la vignette ; une pièce déjà
   // gardée ou achetée passe devant.
   const startOptions: StartOptions = { country: searchCountryFrom(acceptLanguage()), matchId: matchId ?? null };
-  const bestIndex = result ? bestProposalIndex(result, startOptions.country) : 0;
-  const startIndex = result ? startIndexOf(choice, result, startOptions) : 0;
+  // Relecture du lot : la grande carte de « Pertinence » se choisit sur les prix connus à l'ouverture (`openingResult`) ;
+  // un prix lu compte au geste suivant pour le tri, les filtres et « Le moins cher », jamais pour changer la grande carte.
+  // withOffers ne change jamais l'ordre : les indices sont les mêmes que dans `result`.
+  const openingResult = readyResult ? withOffers(readyResult, arrivedOffers, "attach") : null;
+  const bestIndex = openingResult ? bestProposalIndex(openingResult, startOptions.country) : 0;
+  const startIndex = openingResult ? startIndexOf(choice, openingResult, startOptions) : 0;
   const selectedIndex = choice.chosen ?? startIndex;
   // Tri des résultats (lib/result-sort.ts) : en « Pertinence » sans filtre,
   // exactement l'écran d'avant. « Avec prix seulement » : les mêmes sections,
@@ -1000,7 +1004,8 @@ export default function ResultScreen() {
   const visibleOthers = showAllOthers ? others : others.slice(0, OTHERS_SHOWN_FIRST);
   const hiddenCount = others.length - visibleOthers.length;
   // Le message « aucun prix » et le texte du tri suivent la grande carte d'office, pas celle que la personne choisit.
-  const noticeShown = noPriceNoticeShown(result, startIndex);
+  // Relecture du lot : sur les prix affichés (lus compris), jamais « aucun prix » au-dessus d'un prix lu.
+  const noticeShown = noPriceNoticeShown(marksResult ?? NO_LISTS, startIndex);
   const wordsNote = wordsSortNote(result, startIndex);
   const wordsLine = wordsNote && !priceSort ? (wordsNote === "words" ? t.result.sortedByWords : t.result.sortedByWordsPriceFirst) : null;
   // « Ce n'est pas la bonne pièce ? » : voir gratuitement les propositions repliées avant toute nouvelle recherche (relecture ORD-5).
@@ -1020,7 +1025,7 @@ export default function ResultScreen() {
   const summaryText =
     priceMarks.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(priceMarks.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
   // « Aucun prix » : en « Pertinence », comme avant ; trié par prix, quand rien n'a de prix ; jamais avec « Avec prix seulement ».
-  const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(result).some(hasPrice) : noticeShown);
+  const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(marksResult ?? NO_LISTS).some(hasPrice) : noticeShown);
   // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
   const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;
 

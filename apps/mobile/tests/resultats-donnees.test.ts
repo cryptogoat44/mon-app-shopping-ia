@@ -371,3 +371,73 @@ describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
     expect(fr.result.brandFirstExplanation).not.toMatch(/met en avant une marque|authentique/);
   });
 });
+
+// ---------------------------------------------------------------- Corrections après relecture
+
+describe("relecture : un prix lu ne change jamais la grande carte, et aucun texte ne devient faux", () => {
+  const OFFER_40 = { ...OFFER, price: 40, from: true as const, inStock: false };
+
+  it("grande carte : choisie sur les prix connus à l'ouverture ; refusé : le prix lu de la n°0 ne la fait pas passer en grand", async () => {
+    const { startIndexOf, NO_CHOICE } = await import("../src/lib/price-first");
+    const base = success([piece("a", null), piece("b", null), piece("c", 70), piece("d", 90)]);
+    const offers = new Map([["a", { ...OFFER, price: 40 }]]);
+    // Ce que compterait un prix lu au geste suivant (tri, filtres) : la n°0 deviendrait la grande carte (le défaut relevé).
+    expect(startIndexOf(NO_CHOICE, withOffers(base, offers, "price"), { country: "fr" })).toBe(0);
+    // Permis : l'écran choisit sur le résultat à l'ouverture (prix arrivés seulement écrits) → la n°2 reste en grand.
+    const opening = withOffers(base, offers, "attach");
+    expect(startIndexOf(NO_CHOICE, opening, { country: "fr" })).toBe(2);
+    expect(allPieces(opening).map((p) => p.id)).toEqual(allPieces(withOffers(base, offers, "price")).map((p) => p.id));
+    const screen = read("src/app/(app)/spot/result.tsx");
+    expect(screen).toContain('const openingResult = readyResult ? withOffers(readyResult, arrivedOffers, "attach") : null;');
+    expect(screen).toContain("const bestIndex = openingResult ? bestProposalIndex(openingResult, startOptions.country) : 0;");
+    expect(screen).toContain("const startIndex = openingResult ? startIndexOf(choice, openingResult, startOptions) : 0;");
+    expect(screen).not.toContain("const startIndex = result ? startIndexOf(choice, result, startOptions) : 0;");
+  });
+
+  it("« Aucune de ces propositions n'affiche de prix » : refusé au-dessus d'un prix lu ; permis quand rien n'en affiche", async () => {
+    const { noPriceNoticeShown } = await import("../src/lib/price-first");
+    const base = success([piece("a", null), piece("b", null)]);
+    expect(noPriceNoticeShown(base, 0)).toBe(true);
+    expect(noPriceNoticeShown(withOffers(base, new Map([["a", OFFER_40]]), "price"), 0)).toBe(false);
+    const screen = read("src/app/(app)/spot/result.tsx");
+    expect(screen).toContain("const noticeShown = noPriceNoticeShown(marksResult ?? NO_LISTS, startIndex);");
+    expect(screen).toContain("!allPieces(marksResult ?? NO_LISTS).some(hasPrice)");
+  });
+
+  it("titre des cartes sans prix : « Plus de propositions » quand un prix lu s'y est écrit ; sinon « Sans prix affiché »", async () => {
+    for (const file of ["src/components/price-sorted-list.tsx", "src/components/no-price-section.tsx"]) {
+      const source = read(file);
+      expect(source).toContain("shownPrice(");
+      expect(source).toContain("{someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}");
+    }
+    const attached = withOffers(success([piece("a", null), piece("b", null)]), new Map([["a", OFFER_40]]), "attach");
+    expect(shownPrice(attached.pieces[0]!)).not.toBeNull();
+    expect(shownPrice(attached.pieces[1]!)).toBeNull();
+    const { fr } = await import("../src/i18n/fr");
+    const { en } = await import("../src/i18n/en");
+    expect([fr.result.morePiecesTitle, en.result.morePiecesTitle]).toEqual(["Plus de propositions", "More suggestions"]);
+    expect(fr.result.morePiecesTitle).not.toMatch(/prix/i);
+  });
+
+  it("« En stock seulement » : l'aide dit aussi la page de la boutique (le stock lu compte au geste suivant)", async () => {
+    const lu = withOffers(success([piece("a", null)]), new Map([["a", OFFER_40]]), "price");
+    const { isSoldOut } = await import("../src/lib/price-first");
+    expect(isSoldOut(lu.pieces[0]!)).toBe(true);
+    expect(isSoldOut(withOffers(success([piece("a", null)]), new Map([["a", OFFER_40]]), "attach").pieces[0]!)).toBe(false);
+    const { fr } = await import("../src/i18n/fr");
+    const { en } = await import("../src/i18n/en");
+    expect(fr.result.inStockOnlyHint).toContain("sur la page de la boutique");
+    expect(en.result.inStockOnlyHint).toContain("on the shop's page");
+  });
+
+  it("« à partir de » : refusé sur la ligne partagée avec la boutique (coupé en grand texte) ; permis sur sa propre ligne, entier", () => {
+    const card = read("src/components/proposal-card.tsx");
+    expect(card).toContain("const priceFrom = shownPrice(piece)?.from === true;");
+    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />");
+    const stacked = card.slice(card.indexOf("if (stacked) {"), card.indexOf("return (", card.indexOf("if (stacked) {") + 30));
+    expect(stacked).toContain("<View style={styles.cardMetaStack}>");
+    // Le prix « à partir de » n'a pas de limite de lignes : jamais de points de suspension.
+    expect(stacked).toContain("{price ? <Text style={styles.cardMeta}>{price}</Text> : null}");
+    expect(stacked).not.toMatch(/\{price\}[^]*numberOfLines/);
+  });
+});

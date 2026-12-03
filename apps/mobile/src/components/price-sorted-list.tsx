@@ -6,6 +6,7 @@ import { firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-secti
 import { hasPrice, type ClickPlacement } from "@/lib/price-first";
 import { PRICE_LIST_SHOWN_FIRST } from "@/lib/result-sort";
 import { ProposalCard } from "@/components/proposal-card";
+import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Tri par prix (lib/result-sort.ts). Retours du build 5 (« le même écrin
@@ -32,6 +33,9 @@ export function PriceSortedList({
   const { visible, hiddenCount } = firstShown(items, showAll, PRICE_LIST_SHOWN_FIRST);
   const priced = visible.filter(({ piece }) => hasPrice(piece));
   const withoutPrice = visible.filter(({ piece }) => !hasPrice(piece));
+  // Relecture du lot : un prix lu arrivé pendant la visite s'écrit sur sa carte, qui reste à sa place ; le titre reste
+  // au même endroit mais ne dit plus « Sans prix affiché » au-dessus d'un prix affiché.
+  const someShowPrice = withoutPrice.some(({ piece }) => shownPrice(piece) !== null);
 
   // Deux colonnes à 8 pt, comme « Autres propositions » (spot/result.tsx) ; chaque grille repart à gauche.
   const grid = (list: IndexedPiece[]) => (
@@ -61,7 +65,7 @@ export function PriceSortedList({
           {/* Le titre seulement sous des cartes avec prix (tout sans prix : rien à séparer). */}
           {priced.length > 0 ? (
             <Text style={styles.subtitle} accessibilityRole="header">
-              {t.result.withoutPriceTitle}
+              {someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}
             </Text>
           ) : null}
           {grid(withoutPrice)}

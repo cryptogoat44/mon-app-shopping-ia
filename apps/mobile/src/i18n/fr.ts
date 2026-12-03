@@ -843,7 +843,7 @@ export const fr = {
       close: "J'ai compris",
     },
     inStockOnly: "En stock seulement",
-    inStockOnlyHint: "Masque les offres que Google disait épuisées au moment de la recherche. Celles dont le stock est inconnu restent.",
+    inStockOnlyHint: "Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.",
     // « En stock seulement » choisi et plus rien à montrer : retirer les filtres.
     filtersEmpty: "Aucune proposition ne correspond à ces filtres pour l'instant.",
     showAllWithoutFilters: "Afficher toutes les propositions",
@@ -914,6 +914,8 @@ export const fr = {
     },
     brandStore: "Chez la marque",
     brandFirstExplanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle est proposée en premier dans l'ordre « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention. Dans « Cette pièce dans d'autres boutiques », les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
+    // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
+    morePiecesTitle: "Plus de propositions",
   },
   wishlistItem: {
     back: "Envies",

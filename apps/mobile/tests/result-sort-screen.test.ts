@@ -129,7 +129,8 @@ describe("tri par prix : la même page qu'en « Pertinence »", () => {
     expect(list).toContain('column={i % 2 === 0 ? "left" : "right"}');
     expect(list).toContain("rowHasMarks={rowHasMarksAt(");
     expect(list).toContain("cheapest={index === cheapestIndex}");
-    expect(list).toContain("{t.result.withoutPriceTitle}");
+    // Retours du build 5 : « Plus de propositions » quand un prix lu s'est écrit sur une de ces cartes (même place).
+    expect(list).toContain("{someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}");
     expect(list).toContain("PRICE_LIST_SHOWN_FIRST");
     expect(list).not.toContain('variant="row"');
     expect(list).not.toContain("FadeIn");

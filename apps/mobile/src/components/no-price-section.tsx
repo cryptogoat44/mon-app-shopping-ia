@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import { withoutPriceShown, type ClickPlacement } from "@/lib/price-first";
 import { ProposalCard } from "@/components/proposal-card";
+import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Prix d'abord (décision du fondateur du 2026-11-03) : les propositions de la
@@ -40,11 +41,14 @@ export function NoPriceSection({
   if (pieces.length === 0) return null;
   const count = pieces.length;
   const { visible, hiddenCount } = withoutPriceShown(pieces, showAll);
+  // Relecture du lot : un prix lu arrivé pendant la visite s'écrit sur sa carte, qui reste ici ; le titre ne dit plus
+  // « Sans prix affiché » au-dessus d'un prix affiché (même place, rien ne saute).
+  const someShowPrice = pieces.some((entry) => shownPrice(entry.piece) !== null);
 
   return (
     <>
       <Text style={styles.title} accessibilityRole="header">
-        {t.result.withoutPriceTitle}
+        {someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}
       </Text>
       {/* État « déplié » : accessibilityState pour l'iPhone ; aria-expanded aussi, que le site
           (react-native-web ignore accessibilityState) donne au lecteur d'écran. */}

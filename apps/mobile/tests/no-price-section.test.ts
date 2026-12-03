@@ -13,7 +13,8 @@ const source = readFileSync(join(__dirname, "../src/components/no-price-section.
 
 describe("section « Sans prix » : un titre de section au-dessus du bouton (relecture E5)", () => {
   it("titre en tête de la section, rôle « header », avant le bouton qui la déplie", () => {
-    const title = source.indexOf("{t.result.withoutPriceTitle}");
+    // Retours du build 5 : même titre, même place ; « Plus de propositions » quand un prix lu s'est écrit sur une carte.
+    const title = source.indexOf("{someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}");
     const toggle = source.indexOf('testID="sans-prix"');
     expect(title).toBeGreaterThan(-1);
     expect(source.slice(source.lastIndexOf("<Text", title), title)).toContain('accessibilityRole="header"');

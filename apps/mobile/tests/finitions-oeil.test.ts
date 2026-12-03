@@ -128,7 +128,8 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
 
   it("refusé : un seul texte « boutique · prix » tronqué ; permis : la boutique rétrécit (une ligne), le prix ne rétrécit pas", () => {
     expect(card).not.toContain('{[piece.merchantName, price].filter(Boolean).join(" · ")}');
-    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} />");
+    // Retours du build 5 : un prix « à partir de » passe sous la boutique (stacked), jamais coupé ; sinon la même ligne.
+    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />");
     expect(card).toMatch(/<Text style=\{\[styles\.cardMeta, styles\.cardShop\]\} numberOfLines=\{1\}>/);
     expect(style("cardShop")).toContain("flexShrink: 1");
     expect(style("cardPrice")).toContain("flexShrink: 0");
