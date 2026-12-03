@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { AccessibilityInfo, ActivityIndicator, Keyboard, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type ReturnKeyTypeOptions, type StyleProp, type TextStyle } from "react-native";
 import { Image } from "expo-image";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
@@ -349,8 +349,8 @@ export interface AskProps {
   /** Photo : hauteurs mesurées de la pastille, de la note des mots, des deux lignes « Plusieurs pièces… » et de la
    * demande d'accord (l'écran règle la taille de la photo). */
   onMeasure?: (part: "context" | "note" | "question" | "consent", height: number) => void;
-  /** Retours du build 5 : le bas du bouton dans la page (l'écran descend jusqu'à lui s'il sort de l'écran). */
-  onButtonLayout?: (bottom: number) => void;
+  /** Retours du build 5 : le bouton, pour mesurer sa place à l'écran (l'écran descend jusqu'à lui s'il en sort). */
+  buttonRef?: Ref<View>;
   /** Lot 7A (SPOT_WORDS_WHEN_WIDE) : le bloc « préciser la pièce » ; absent : rien. */
   wordsPrompt?: PhotoWordsPrompt;
 }
@@ -428,7 +428,7 @@ export function AskView(p: AskProps) {
         disabled={!p.canLaunch}
         accessibilityRole="button"
         accessibilityState={{ disabled: !p.canLaunch }}
-        onLayout={p.onButtonLayout ? (event) => p.onButtonLayout?.(event.nativeEvent.layout.y + event.nativeEvent.layout.height) : undefined}
+        ref={p.buttonRef}
       >
         <Text style={[styles.primaryLabel, p.canLaunch ? null : styles.primaryLabelDisabled]}>{p.launchLabel}</Text>
       </Pressable>

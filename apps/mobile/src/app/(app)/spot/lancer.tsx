@@ -408,19 +408,32 @@ export default function LaunchScreen() {
     const frame = requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     return () => cancelAnimationFrame(frame);
   }, [consentShown]);
-  // Lot 7A : malgré la photo réduite jusqu'à son plancher (très grand texte), le bas de « Chercher cette pièce »
-  // dépasserait le bas de l'écran (à l'ouverture, ou quand la note apparaît) : l'écran descend une fois jusqu'à lui, après
-  // le changement de taille — jusqu'au bouton seulement (le titre reste en haut quand le bouton est déjà visible).
-  const viewportHeight = useRef(0);
+  // Lot 7A, refait aux retours du build 5 (règle du fondateur) : malgré la photo réduite jusqu'à son plancher (très
+  // grand texte, accord de l'IA sur un petit écran), le bas de « Chercher cette pièce » sortirait de l'écran (à
+  // l'ouverture, quand la note ou l'accord apparaissent) : une fois la page posée (après le changement de taille de la
+  // photo), l'écran descend juste assez pour le montrer en entier. Jamais si le bouton est déjà visible (le titre reste
+  // en haut) ; clavier ouvert, la descente jusqu'au bout s'en charge.
   const contentHeight = useRef(0);
-  const buttonBottom = useRef(0);
-  useEffect(() => {
+  const launchButton = useRef<View>(null);
+  const scrollY = useRef(0);
+  const screenBottom = windowHeight - insets.bottom;
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keepButtonInView = useCallback(() => {
     if (!wordsWhenWide) return;
-    const timer = setTimeout(() => {
-      if (buttonBottom.current > viewportHeight.current + 1) scrollRef.current?.scrollTo({ y: buttonBottom.current - viewportHeight.current + space.sm, animated: true });
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      if (keyboardShown.current) return;
+      // Le bas du bouton dans la fenêtre, comparé au bas de la page (au-dessus de la marge du bas de l'écran).
+      launchButton.current?.measureInWindow((_x, y, _width, height) => {
+        const overflow = y + height - screenBottom;
+        if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });
+      });
     }, PHOTO_RESIZE_MS + 60);
-    return () => clearTimeout(timer);
-  }, [wordsWhenWide, level]);
+  }, [wordsWhenWide, screenBottom]);
+  useEffect(() => {
+    keepButtonInView();
+  }, [keepButtonInView, level]);
+  useEffect(() => () => void (settleTimer.current && clearTimeout(settleTimer.current)), []);
 
   // La vidéo reste ouverte tant que cet écran est dans le parcours (résultats,
   // corrections) ; le dernier écran à partir la libère (copie effacée sur iPhone).
@@ -478,11 +491,13 @@ export default function LaunchScreen() {
         // Pas sur le site : react-native-web ferme le clavier à TOUT défilement (même quand la photo rétrécit au focus).
         keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
-        onLayout={(event) => (viewportHeight.current = event.nativeEvent.layout.height)}
+        onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={32}
         onContentSizeChange={(_, height) => {
           const grew = height > contentHeight.current + 1;
           contentHeight.current = height;
           if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });
+          keepButtonInView();
         }}
       >
         {flow.phase.kind === "ask" && blocked ? <SearchLimitsNotice notice={limits.notice} style={styles.limits} /> : null}
@@ -530,7 +545,7 @@ export default function LaunchScreen() {
             ...(blocked ? { ...ask, canLaunch: false } : ask),
             context: photoUri ? <VideoContextLabel /> : undefined,
             onMeasure: measureAsk,
-            onButtonLayout: (bottom) => (buttonBottom.current = bottom),
+            buttonRef: launchButton,
           }}
         />
       </ScrollView>

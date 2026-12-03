@@ -186,7 +186,11 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
   it("à l'écran : la page descend au clavier, quand elle grandit clavier ouvert, et en secours après un changement de taille", () => {
     expect(launch).toContain("keyboardShown.current = true;");
     expect(launch).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });");
-    expect(launch).toContain("if (buttonBottom.current > viewportHeight.current + 1) scrollRef.current?.scrollTo({ y: buttonBottom.current - viewportHeight.current + space.sm, animated: true });");
+    expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");
+    // Le bas du bouton est suivi : dès qu'il bouge (note, accord, grand texte), la page posée, l'écran descend jusqu'à lui.
+    expect(launch).toContain("launchButton.current?.measureInWindow(");
+    expect(launch).toContain("if (keyboardShown.current) return;");
+    expect(views).toContain("ref={p.buttonRef}");
     // La place de l'accord est comptée avec la note : un seul mouvement de la photo.
     expect(launch).toContain("consent: level === \"noted\" && consentPossible ? contextHeights.consent : 0,");
     // Le bouton n'est jamais lié aux mots, à la note ni au focus.
