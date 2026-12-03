@@ -190,6 +190,17 @@ describe("balises et microdonnées : seulement sans doute possible", () => {
     expect(extractShopPage(html, "https://b.example/x")).toMatchObject({ offer: null, price: "ambiguous" });
   });
 
+  it("product:sale_price présent : le prix soldé seulement, jamais le prix habituel (barré) ; doute → aucun prix", () => {
+    const base = `<meta property="og:type" content="product"><meta property="product:price:amount" content="200"><meta property="product:price:currency" content="EUR">`;
+    expect(extractShopPage(base, "https://b.example/x").offer).toMatchObject({ price: 200, currency: "EUR" });
+    const sale = `${base}<meta property="product:sale_price:amount" content="120"><meta property="product:sale_price:currency" content="EUR">`;
+    expect(extractShopPage(sale, "https://b.example/x")).toMatchObject({ offer: { price: 120, currency: "EUR", from: false }, source: "meta" });
+    const saleSansDevise = `${base}<meta property="product:sale_price:amount" content="120">`;
+    expect(extractShopPage(saleSansDevise, "https://b.example/x").offer).toMatchObject({ price: 120, currency: "EUR" });
+    const deuxSoldes = `${sale}<meta property="product:sale_price:amount" content="99">`;
+    expect(extractShopPage(deuxSoldes, "https://b.example/x")).toMatchObject({ offer: null, price: "ambiguous" });
+  });
+
   it("refusé : deux itemtype Product dans la page (microdonnées)", () => {
     const one = `<div itemscope itemtype="https://schema.org/Product"><span itemprop="price" content="20">20</span><meta itemprop="priceCurrency" content="EUR"></div>`;
     expect(extractShopPage(one, "https://b.example/x").offer).toMatchObject({ price: 20 });
@@ -216,6 +227,14 @@ describe("le bon produit et les formats", () => {
   it("bloc coupé ou JSON invalide : ignoré sans bloquer, le bloc suivant est lu", () => {
     const html = `<script type="application/ld+json">{"@type":"Product",</script>${ld({ "@type": "Product", image: "https://b.example/ok.jpg" })}`;
     expect(extractShopPage(html, "https://b.example/x").photos).toEqual(["https://b.example/ok.jpg"]);
+  });
+
+  it("retour à la ligne ou tabulation bruts dans une chaîne JSON-LD : le produit est lu quand même ; JSON vraiment cassé : toujours ignoré", () => {
+    const html = `<script type="application/ld+json">{"@type":"Product","description":"Ligne 1\nLigne\t2","image":"https://b.example/p.jpg","offers":{"price":"59","priceCurrency":"EUR"}}</script>`;
+    expect(html).toContain("\n");
+    expect(extractShopPage(html, "https://b.example/x")).toMatchObject({ products: 1, photos: ["https://b.example/p.jpg"], offer: { price: 59, currency: "EUR" } });
+    const casse = `<script type="application/ld+json">{"@type":"Product",\n"image":"https://b.example/p.jpg"</script>`;
+    expect(extractShopPage(casse, "https://b.example/x")).toMatchObject({ products: 0, photos: [] });
   });
 
   it("une page hostile de 512 Ko est lue en moins de 300 ms", () => {

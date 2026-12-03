@@ -274,10 +274,18 @@ function jsonLdBlocks(html: string): unknown[] {
     const closing = close.exec(html);
     if (!closing) break;
     resumeAt = close.lastIndex;
+    const text = html.slice(start, closing.index);
     try {
-      blocks.push(JSON.parse(html.slice(start, closing.index)));
+      blocks.push(JSON.parse(text));
     } catch {
-      // Bloc suivant.
+      // Retours à la ligne ou tabulations bruts dans une chaîne (gabarits
+      // écrits à la main) : hors des chaînes, ces caractères ne sont que des
+      // blancs, on les remplace donc par une espace et on réessaie une fois.
+      try {
+        blocks.push(JSON.parse(text.replace(/[\u0000-\u001F]/g, " ")));
+      } catch {
+        // Bloc suivant.
+      }
     }
   }
   return blocks;
@@ -579,6 +587,15 @@ function single(values: readonly string[]): string | null | "several" {
 function metaPrice(html: string): { entry: PriceEntry | null; stock: ShopPageStock | null } {
   const stock = single(allMetaContents(html, ["product:availability", "og:availability"]));
   const stockValue = stock && stock !== "several" ? availabilityOf(stock) : null;
+  // Avec product:sale_price, product:price est le prix habituel (barré) :
+  // seul le prix soldé est pris, et rien au moindre doute.
+  const sale = single(allMetaContents(html, ["product:sale_price:amount", "og:sale_price:amount"]));
+  if (sale !== null) {
+    const saleCurrency = single(allMetaContents(html, ["product:sale_price:currency", "og:sale_price:currency"]));
+    const currency = saleCurrency ?? single(allMetaContents(html, ["product:price:currency", "og:price:currency"]));
+    if (sale === "several" || currency === "several") return { entry: { low: "ambiguous", high: null, currency: null, several: false, stock: stockValue }, stock: stockValue };
+    return { entry: { low: parseShopPrice(sale), high: null, currency: currencyOf(currency), several: false, stock: stockValue }, stock: stockValue };
+  }
   for (const prefix of ["product:price", "og:price"]) {
     const amount = single(allMetaContents(html, [`${prefix}:amount`]));
     if (amount === null) continue;
