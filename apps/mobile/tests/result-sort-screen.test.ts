@@ -141,8 +141,13 @@ describe("tri par prix : la même page qu'en « Pertinence »", () => {
     // Repère cherché dès le haut de la liste (0 : « verdict-place » d'abord ; tests/resultats-b4.test.ts).
     expect(screen).toContain('maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: PRICE_SORT_ANCHOR_FROM } : undefined}');
     // Les boutiques ensuite ne font jamais défiler l'écran : aucun défilement lié à leur arrivée.
-    const shopsEffect = screen.slice(screen.indexOf("const shopsSearchId"), screen.indexOf("const lateQuery"));
-    expect(shopsEffect).not.toMatch(/scrollTo|reveal/);
+    const shopsEffect = screen.slice(screen.indexOf("const shopsSearchId"), screen.indexOf("function brandArrival"));
+    expect(shopsEffect).not.toMatch(/scrollTo|reveal/i);
+    // Retours du build 5 : seule exception, la pièce chez sa marque devenue grande carte sans aucun geste, jamais trié par prix.
+    expect(shopsEffect).toContain("brandArrivalRef.current(shopsSearchId, outcome);");
+    const brand = screen.slice(screen.indexOf("function brandArrival"), screen.indexOf("const lateQuery"));
+    expect(brand).toContain("if (!before || priceSortRef.current || choiceRef.current.chosen !== null) return;");
+    expect(brand.match(/scrollTo|revealHero/g)).toEqual(["revealHero"]);
   });
 
   it("une carte touchée passe en grand avec ses boutons, retenue (même geste qu'en « Pertinence ») ; changer de tri rend la main au tri", () => {

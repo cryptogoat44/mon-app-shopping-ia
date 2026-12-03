@@ -295,3 +295,77 @@ describe("B. la file des demandes « prix » : une fois chacune, 2 à la fois, 2
     expect(fr.result.shopPrice.explanation("aujourd'hui à 14 h 32")).toContain("aujourd'hui à 14 h 32");
   });
 });
+
+// ---------------------------------------------------------------- C. la boutique de la marque en premier
+
+describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
+  it("permis : 4ᵉ de la recherche visuelle, avec prix → grande carte, surtitre « Chez la marque »", async () => {
+    const { bestProposalIndex, bigCardLabel, firstAvailableIndex } = await import("../src/lib/price-first");
+    const r = success([piece("a", 50), piece("b", 60), piece("c", null), piece("d", 900, { brandShop: true, offerMark: "official_shop" })]);
+    expect(bestProposalIndex(r, "fr")).toBe(3);
+    expect(bigCardLabel(3, 3, firstAvailableIndex(r), r.pieces[3], false)).toBe("brand");
+  });
+  it("à défaut de prix : celle qui n'est pas épuisée ; refusé : épuisée, jamais en grand", async () => {
+    const { bestProposalIndex } = await import("../src/lib/price-first");
+    expect(bestProposalIndex(success([piece("a", 50), piece("b", null, { brandShop: true })]), "fr")).toBe(1);
+    expect(bestProposalIndex(success([piece("a", 50), piece("b", 70, { brandShop: true, inStock: false })]), "fr")).toBe(0);
+    // Avec prix et en stock passe devant une autre pièce de la marque sans prix ; égalité : la première à l'écran.
+    expect(bestProposalIndex(success([piece("a", 50), piece("b", null, { brandShop: true }), piece("c", 80, { brandShop: true })]), "fr")).toBe(2);
+    expect(bestProposalIndex(success([piece("a", 50)], [piece("s1", 80, { brandShop: true })]), "fr")).toBe(1);
+    expect(bestProposalIndex(success([piece("a", 50, { brandShop: true }), piece("b", 80, { brandShop: true })]), "fr")).toBe(0);
+  });
+  it("refusé : les mots écrits passent avant ; champ absent (ancien serveur, interrupteur éteint) → le build 5", async () => {
+    const { bestProposalIndex } = await import("../src/lib/price-first");
+    const r = { ...success([piece("a", 50), piece("b", 90, { brandShop: true })]), wordsMatchedIds: ["a"] };
+    expect(bestProposalIndex(r, "fr")).toBe(0);
+    expect(bestProposalIndex(success([piece("a", 50), piece("b", 90, { offerMark: "official_shop" })]), "fr")).toBe(0);
+  });
+  it("arrivée tardive : reportée par identifiant, sans rien déplacer ; sans geste, elle devient la grande carte", async () => {
+    const { withShops } = await import("../src/lib/spot-shops");
+    const { startIndexOf, NO_CHOICE, holdCard } = await import("../src/lib/price-first");
+    const before: SpotResult = { ...success([piece("a", 50), piece("b", 90)]), complement: { shopping: [], words: [], status: null, query: null, suggestText: false, textStatus: null, pending: true } };
+    const search = {
+      id: "s1",
+      status: "completed",
+      createdAt: "2026-12-02T10:00:00Z",
+      query: null,
+      sourceUrl: null,
+      complement: { status: "shown", query: null, suggestText: false, textStatus: null },
+      matches: [match({ id: "a", priceMin: 50, currency: "EUR" }), match({ id: "b", priceMin: 90, currency: "EUR", brandShop: true }), match({ id: "s1", priceMin: 40, currency: "EUR", origin: "shopping" })],
+    } as unknown as ProductSearch;
+    const after = withShops(before, search);
+    expect(after.pieces.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(after.pieces[1]!.brandShop).toBe(true);
+    expect(after.pieces[0]!.brandShop).toBeUndefined();
+    expect(startIndexOf(NO_CHOICE, before, { country: "fr" })).toBe(0);
+    expect(startIndexOf(NO_CHOICE, after, { country: "fr" })).toBe(1);
+    // Après un geste : la grande carte d'office est figée, rien ne bouge.
+    const held = holdCard(NO_CHOICE, 0);
+    expect(startIndexOf(held, after, { country: "fr" })).toBe(0);
+  });
+  it("sections : en tête de la sienne, jamais dans « Sans prix », indices inchangés", async () => {
+    const { priceFirstSections } = await import("../src/lib/price-first");
+    const r = success([piece("a", 50), piece("b", 60), piece("c", null, { brandShop: true, inStock: false })], [piece("s1", 30), piece("s2", 35, { brandShop: true })]);
+    const sections = priceFirstSections(r, 0);
+    expect(sections.others.map(({ index }) => index)).toEqual([2, 1]);
+    expect(sections.withoutPrice).toEqual([]);
+    expect(sections.shopping.map(({ index }) => index)).toEqual([4, 3]);
+  });
+  it("tris par prix et filtres : rien n'est déplacé", () => {
+    const r = success([piece("a", 50), piece("b", 90, { brandShop: true }), piece("c", 70)]);
+    expect(priceSortedList(r, "price_asc", { country: "fr" }).map(({ index }) => index)).toEqual([0, 2, 1]);
+    expect(resultLayout(r, { sort: "price_asc", withPriceOnly: false }, { selectedIndex: 1, pickedInPriceList: false, country: "fr" }).bigCard).toBe(0);
+    expect(allPieces(r)).toHaveLength(3);
+  });
+  it("l'écran et les textes : « Chez la marque », la feuille ⓘ nouvelle seulement quand une pièce chez sa marque est là", async () => {
+    const screen = read("src/app/(app)/spot/result.tsx");
+    expect(screen).toContain('if (label === "brand") return t.result.brandStore;');
+    expect(screen).toContain("<BrandShopFirstContext.Provider value={allPieces(result).some((p) => p.brandShop === true)}>");
+    const { fr } = await import("../src/i18n/fr");
+    const { en } = await import("../src/i18n/en");
+    expect(fr.result.brandStore).toBe("Chez la marque");
+    expect(en.result.brandStore).toBe("At the brand's store");
+    expect(fr.result.brandFirstExplanation).toContain("la même règle pour toutes les marques");
+    expect(fr.result.brandFirstExplanation).not.toMatch(/met en avant une marque|authentique/);
+  });
+});

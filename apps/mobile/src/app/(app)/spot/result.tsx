@@ -19,7 +19,7 @@ import { addVaultItemFromMatch, fetchMessagesStatus, fetchProductMatchOffer, fet
 import { createOfferQueue, offerForCountry, offersOfSearch, shownPrice, shownStock, withOffers, withoutReadPrice } from "@/lib/shop-offer";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { chooseInitialResult, hdRereadDue, pieceTitle, withHdImages, withoutTextPrompt, withTextSearch, type InitialResultState } from "@/lib/spot-result";
-import { afterShops, requestShops, shopsPending } from "@/lib/spot-shops";
+import { afterShops, requestShops, shopsPending, type ShopsOutcome } from "@/lib/spot-shops";
 import { allPieces, merchantContextFor, merchantMarkFor, opensOfferPage, rowHasMarksAt } from "@/lib/result-sections";
 import {
   bestProposalIndex,
@@ -86,7 +86,7 @@ import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
 import { ResultTabBar } from "@/components/result-tab-bar";
 import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
-import { OfferMarkNote } from "@/components/offer-mark";
+import { BrandShopFirstContext, OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
 import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
 import { actionsInTwoRows } from "@/lib/text-fit";
@@ -122,6 +122,7 @@ function displayPrice(piece: Piece): string {
 /** Libellé de la grande carte (lib/price-first.ts, bigCardLabel). */
 function bigCardLabelText(label: BigCardLabel): string {
   if (label === "words") return t.result.matchesYourWords;
+  if (label === "brand") return t.result.brandStore;
   if (label === "best") return t.result.bestProposal;
   return label === "bestWithPrice" ? t.result.bestWithPrice : t.result.otherProposal;
 }
@@ -261,6 +262,8 @@ export default function ResultScreen() {
   const [arrivedOffers, setArrivedOffers] = useState<ReadonlyMap<string, ShopOffer>>(() => new Map());
   const [appliedOffers, setAppliedOffers] = useState<ReadonlyMap<string, ShopOffer>>(() => new Map());
   const readyResult = state.kind === "ready" ? state.result : null;
+  const readyResultRef = useRef(readyResult);
+  readyResultRef.current = readyResult;
   const result = readyResult ? withOffers(withOffers(readyResult, appliedOffers, "price"), arrivedOffers, "attach") : null;
   const marksResult = readyResult ? withOffers(readyResult, arrivedOffers, "price") : null;
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
@@ -421,6 +424,8 @@ export default function ResultScreen() {
     let active = true;
     void requestShops(shopsSearchId, (signal) => fetchShops(shopsSearchId, signal)).then((outcome) => {
       if (!active) return;
+      // Retours du build 5 : la pièce chez sa marque arrive avec les boutiques (brandArrival, plus bas).
+      brandArrivalRef.current(shopsSearchId, outcome);
       // Retours du build 5 : un prix lu entre-temps sur une proposition déjà affichée s'écrit sur sa carte, sans rien déplacer.
       if (outcome.kind === "added") receiveOffersRef.current(offersOfSearch(outcome.search, startOptions.country));
       setState((current) => (current.kind === "ready" ? { kind: "ready", result: afterShops(current.result, shopsSearchId, outcome) } : current));
@@ -429,6 +434,21 @@ export default function ResultScreen() {
       active = false;
     };
   }, [shopsSearchId]);
+
+  /** Retours du build 5 : la pièce chez sa marque arrive avec les boutiques. Seule exception à « les boutiques ne font
+   * jamais défiler l'écran » : si le membre n'a rien touché et qu'elle devient la grande carte, l'écran remonte la montrer
+   * et VoiceOver l'annonce (comme pour les mots) ; après un geste, rien ne bouge (la grande carte d'office est figée au
+   * premier geste) ; trié par prix, rien n'est déplacé ni montré. */
+  function brandArrival(searchId: string, outcome: ShopsOutcome) {
+    const before = readyResultRef.current;
+    if (!before || priceSortRef.current || choiceRef.current.chosen !== null) return;
+    const after = afterShops(before, searchId, outcome);
+    const startBefore = allPieces(before)[startIndexOf(choiceRef.current, before, startOptions)];
+    const startAfter = allPieces(after)[startIndexOf(choiceRef.current, after, startOptions)];
+    if (startAfter && startAfter.brandShop === true && startAfter.id !== startBefore?.id) setTimeout(() => heroReveal.revealHero(startAfter.name), 0);
+  }
+  const brandArrivalRef = useRef(brandArrival);
+  brandArrivalRef.current = brandArrival;
 
   // La requête des boutiques arrive après le premier affichage : gardée comme celle du lancement (résultat rouvert).
   const lateQuery = result?.complement?.late ? result.complement.query : null;
@@ -1061,6 +1081,7 @@ export default function ResultScreen() {
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query)) : nav}
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <OfferWatchContext.Provider value={offerWatch}>
+      <BrandShopFirstContext.Provider value={allPieces(result).some((p) => p.brandShop === true)}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
@@ -1377,6 +1398,7 @@ export default function ResultScreen() {
         {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
         {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
+      </BrandShopFirstContext.Provider>
       </OfferWatchContext.Provider>
 
       {/* Retours du build 4 (proposition du fondateur) : la barre d'icônes du bas, la même que sur les onglets ; la loupe

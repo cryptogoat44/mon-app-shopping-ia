@@ -141,6 +141,11 @@ export function bestProposalIndex(result: ResultLists, country?: string): number
     const available = matched.find((index) => !isSoldOut(result.pieces[index]!));
     return available ?? matched[0]!;
   }
+  // Retours du build 5 (boutique de la marque en premier, décision du fondateur du 2 décembre : « mettre en avant les
+  // boutiques officielles de la marque lorsqu'on en a une », cas A seulement) : sinon, la pièce chez sa marque
+  // (brandShop, décidé par le serveur, la même règle pour toutes les marques) — y compris arrivée avec les boutiques.
+  const brand = brandPieceIndex(result, country);
+  if (brand !== -1) return brand;
   const local = country === undefined ? -1 : result.pieces.findIndex((piece) => promotableInStock(piece) && !isForeignPrice(piece.priceFrom, piece.currency, country));
   if (local !== -1) return local;
   const lensWithPrice = result.pieces.findIndex(promotableInStock);
@@ -150,6 +155,27 @@ export function bestProposalIndex(result: ResultLists, country?: string): number
   const firstComplement = firstReceivedComplementIndex(result);
   const piece = allPieces(result)[firstComplement];
   return piece && promotableInStock(piece) ? firstComplement : firstAvailableIndex(result);
+}
+
+/** La pièce chez sa marque à mettre en grand (`brandShop`, envoyé par le serveur seulement quand son titre nomme la
+ * marque et le modèle, sur la recherche visuelle ou « Cette pièce dans d'autres boutiques », jamais « vos mots ») :
+ * d'abord celle qui a un prix dans la devise du pays et n'est pas épuisée, puis celle qui a un prix et n'est pas
+ * épuisée, à défaut celle qui n'est pas épuisée, même sans prix ; jamais une pièce épuisée. Égalité : la première dans
+ * l'ordre de l'écran (recherche visuelle, puis boutiques). -1 : aucune (champ absent : l'écran du build 5). */
+export function brandPieceIndex(result: ResultLists, country?: string): number {
+  const brand = allPieces(result)
+    .map((piece, index) => ({ piece, index }))
+    .filter(({ piece }) => piece.brandShop === true && piece.origin !== "words");
+  if (brand.length === 0) return -1;
+  const local = country === undefined ? undefined : brand.find(({ piece }) => promotableInStock(piece) && !isForeignPrice(piece.priceFrom, piece.currency, country));
+  const chosen = local ?? brand.find(({ piece }) => promotableInStock(piece)) ?? brand.find(({ piece }) => !isSoldOut(piece));
+  return chosen ? chosen.index : -1;
+}
+
+/** Une pièce chez sa marque passe en tête de sa section (ordre gardé entre elles, et pour les autres). */
+function brandFirst(list: IndexedPiece[]): IndexedPiece[] {
+  if (!list.some(({ piece }) => piece.brandShop === true)) return list;
+  return [...list.filter(({ piece }) => piece.brandShop === true), ...list.filter(({ piece }) => piece.brandShop !== true)];
 }
 
 export interface StartOptions {
@@ -179,7 +205,7 @@ export function startProposalIndex(result: ResultLists & Pick<SpotResult, "owned
   return firstOwned !== -1 ? firstOwned : base;
 }
 
-export type BigCardLabel = "best" | "bestWithPrice" | "other" | "words";
+export type BigCardLabel = "best" | "bestWithPrice" | "other" | "words" | "brand";
 
 /** Libellé de la grande carte (relecture, E4) :
  * - « Meilleure proposition » : la première de l'écran, la plus proche selon
@@ -188,9 +214,11 @@ export type BigCardLabel = "best" | "bestWithPrice" | "other" | "words";
  *   grand quand ce n'est pas la première — des propositions mieux classées
  *   sont alors plus bas, souvent repliées sans prix ;
  * - « Autre proposition » sinon. */
-export function bigCardLabel(selectedIndex: number, bestIndex: number, firstAvailable = 0, selected?: Pick<Piece, "priceFrom" | "inStock">, matchesWords = false): BigCardLabel {
+export function bigCardLabel(selectedIndex: number, bestIndex: number, firstAvailable = 0, selected?: Pick<Piece, "priceFrom" | "inStock"> & Partial<Pick<Piece, "brandShop">>, matchesWords = false): BigCardLabel {
   // Précision par écrit (lot 7A) : « Correspond à vos mots » sur une proposition qui nomme la pièce écrite (pieceMatchesWords).
   if (matchesWords) return "words";
+  // Retours du build 5 : « Chez la marque » sur la pièce chez sa marque (toujours vrai d'elle, touchée ou d'office).
+  if (selected?.brandShop === true) return "brand";
   // Stock affiché : « Meilleure proposition » va à la première qui n'est pas
   // épuisée (firstAvailableIndex) ; une offre épuisée ne l'est jamais quand une autre existe.
   if (selectedIndex === firstAvailable) return "best";
@@ -247,10 +275,15 @@ export interface PriceFirstSections {
 /** Les sections de l'écran, sans la proposition montrée en grand (celle-ci
  * quitte sa section, comme avant ; elle y revient quand une autre la remplace). */
 export function priceFirstSections(result: ResultLists, selectedIndex: number): PriceFirstSections {
-  const { lens, shopping, words } = otherPiecesBySection(result, selectedIndex);
+  const sorted = otherPiecesBySection(result, selectedIndex);
+  // Retours du build 5 : une pièce chez sa marque qui n'est pas la grande carte est en tête de sa section.
+  const lens = brandFirst(sorted.lens);
+  const shopping = brandFirst(sorted.shopping);
+  const words = sorted.words;
   if (noPriceAnywhere(result)) return { others: lens, shopping, words, withoutPrice: [] };
-  // Précision par écrit (lot 7A) : une proposition qui nomme la pièce écrite n'est jamais repliée dans « Sans prix ».
-  const shownAbove = ({ piece, index }: IndexedPiece) => hasPrice(piece) || pieceMatchesWords(result, index);
+  // Précision par écrit (lot 7A) : une proposition qui nomme la pièce écrite n'est jamais repliée dans « Sans prix » ;
+  // retours du build 5 : une pièce chez sa marque non plus.
+  const shownAbove = ({ piece, index }: IndexedPiece) => hasPrice(piece) || pieceMatchesWords(result, index) || piece.brandShop === true;
   return {
     others: lens.filter(shownAbove),
     shopping,
