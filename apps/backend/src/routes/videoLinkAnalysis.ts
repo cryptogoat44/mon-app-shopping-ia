@@ -112,6 +112,12 @@ export const MOMENT_QUALITY = 92;
  * perdre le moins possible avant la recherche. L'analyse ne change pas. */
 export const FRAME_ROUTE_EDGE = VIDEO_WORKER_MOMENT_MAX_EDGE;
 export const FRAME_ROUTE_QUALITY = 95;
+/** Octets au plus de l'image de la route /frame : les apps installées
+ * refusent une « data URI » de plus de 4 000 000 caractères
+ * (apps/mobile/src/lib/data-uri.ts), soit environ 3 000 000 octets de JPEG.
+ * Au-delà (image très détaillée en haute résolution), l'image est réencodée
+ * comme avant ce lot : 1 280 px, qualité 92, couleur ordinaire. */
+export const FRAME_ROUTE_MAX_BYTES = 2_900_000;
 /** Images pour l'IA : mêmes réglages que POST /api/video-moments. */
 const AI_FRAME_QUALITY = 80;
 const MIN_FRAME_EDGE = 64;
@@ -292,13 +298,19 @@ async function frameForAi(frame: WorkerFrame): Promise<FrameForAi> {
 
 /** Image du moment de la route /frame : 1 920 px au plus (jamais agrandie),
  * qualité 95, couleur 4:4:4, sans métadonnées, avec sa largeur et sa
- * hauteur. Les octets réencodés sont effacés aussitôt. */
+ * hauteur ; au-delà de FRAME_ROUTE_MAX_BYTES, réencodée comme avant ce lot
+ * (1 280 px, qualité 92), pour rester lisible par l'app. Les octets
+ * réencodés sont effacés aussitôt. */
 async function momentImageWithSize(frame: WorkerFrame): Promise<{ image: string; width: number; height: number }> {
   let encoded: Buffer;
   let width: number;
   let height: number;
   try {
     ({ data: encoded, width, height } = await optimizePhotoWithSize(frame.data, FRAME_ROUTE_EDGE, FRAME_ROUTE_QUALITY, { fullColor: true }));
+    if (encoded.length > FRAME_ROUTE_MAX_BYTES) {
+      encoded.fill(0);
+      ({ data: encoded, width, height } = await optimizePhotoWithSize(frame.data, VIDEO_LINK_MOMENT_EDGE, MOMENT_QUALITY));
+    }
   } catch (error) {
     if (error instanceof ImageQueueFullError) throw new AnalysisStop(503, BUSY);
     throw new VideoWorkerError("invalid_response");

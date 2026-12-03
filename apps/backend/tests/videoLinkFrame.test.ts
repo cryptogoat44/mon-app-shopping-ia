@@ -53,7 +53,7 @@ import { hasCurrentConsent } from "../src/lib/consents.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import { searchCapacityForVideoAi } from "../src/lib/searchCapacity.js";
 import { resetShortLinkCache } from "../src/lib/videoLinks.js";
-import { wipeFrames, type VideoWorkerConfigState, type VideoWorkerFetch, type WorkerFrame } from "../src/lib/videoWorker.js";
+import { VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES, wipeFrames, type VideoWorkerConfigState, type VideoWorkerFetch, type WorkerFrame } from "../src/lib/videoWorker.js";
 import { resetAlertsForTests } from "../src/lib/alerts.js";
 import rateLimitPlugin, { registerHit } from "../src/plugins/rateLimit.js";
 import videoLinkAnalysisRoutes, { MAX_PARALLEL_ANALYSES, WORKER_FAILURE_REPLIES, type VideoLinkAnalysisOptions } from "../src/routes/videoLinkAnalysis.js";
@@ -247,6 +247,27 @@ describe("POST /api/video-links/frame : netteté (lot des retours du build 5)", 
     expect(meta.chromaSubsampling).toBe("4:4:4");
     workerReply = () => jsonResponse(200, momentBody(tall, [1080, 1921]));
     expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT })).statusCode).toBe(502);
+  });
+
+  it("image très détaillée en haute résolution (réencodée, plus de 2 900 000 octets) : réencodée comme avant (1 280 px, qualité 92), « data URI » sous 4 000 000 caractères (limite des apps installées) ; refusé : l'image trop lourde", async () => {
+    // Bruit plein (déterministe) de 1 920 × 1 920 : 1,4 Mo du service, près de 4 Mo une fois en qualité 95 et 4:4:4.
+    const raw = Buffer.alloc(1920 * 1920 * 3);
+    let seed = 12345;
+    for (let index = 0; index < raw.length; index += 1) {
+      seed = (seed * 1103515245 + 12345) >>> 0;
+      raw[index] = (seed >>> 16) & 255;
+    }
+    const grainy = await sharp(raw, { raw: { width: 1920, height: 1920, channels: 3 } }).jpeg({ quality: 50 }).toBuffer();
+    expect(grainy.length).toBeLessThan(VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES);
+    workerReply = () => jsonResponse(200, momentBody(grainy, [1920, 1920]));
+    const res = await frameOf(await buildApp(), { url: SHARED_TEXT, atSeconds: AT });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<VideoLinkFrameResponse>();
+    expect(body.image.length).toBeLessThanOrEqual(4_000_000);
+    expect([body.width, body.height]).toEqual([1280, 1280]);
+    const meta = await sharp(Buffer.from(body.image.slice("data:image/jpeg;base64,".length), "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([1280, 1280]);
+    expect(meta.chromaSubsampling).not.toBe("4:4:4");
   });
 
   it("image de 720 × 1 280 (service sans haute résolution, ou ancien) : jamais agrandie ; tolérance de 1,5 s sur l'instant inchangée", async () => {
