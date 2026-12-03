@@ -13,7 +13,7 @@ const BEARER = /^Bearer ([\x21-\x7e]{1,1024})$/;
 
 /**
  * @param {Record<string, string | undefined>} env
- * @returns {{ port: number, secret: string | null, momentSharpSelection: boolean, problems: string[] }}
+ * @returns {{ port: number, secret: string | null, momentSharpSelection: boolean, momentCalmSelection: boolean, momentHighRes: boolean, problems: string[] }}
  */
 export function readConfig(env) {
   const problems = [];
@@ -37,7 +37,25 @@ export function readConfig(env) {
   // des espaces : éteinte). Le fondateur seul la pose, à la main, dans Render,
   // après la calibration sur de vraies vidéos (README.md).
   const momentSharpSelection = env.MOMENT_SHARP_SELECTION === "true";
-  return { port, secret, momentSharpSelection, problems };
+  // Règle « v3 » (lot « netteté » des retours du build 5) : avec la v2
+  // allumée, l'image où ça bouge le moins. ALLUMÉE par défaut ; seule la
+  // valeur exacte « false » ramène à la v2, sans redéployer de code.
+  const momentCalmSelection = env.MOMENT_CALM_SELECTION !== "false";
+  // Image du moment en haute résolution (même lot) : fichier jusqu'à 1 080 px
+  // de petit côté et image jusqu'à 1 920 px. ÉTEINTE par défaut : seule la
+  // valeur exacte « true » l'allume.
+  const momentHighRes = env.MOMENT_HIGH_RES === "true";
+  return { port, secret, momentSharpSelection, momentCalmSelection, momentHighRes, problems };
+}
+
+/**
+ * Nom de la règle de l'image du moment, pour la ligne de démarrage.
+ * @param {{ momentSharpSelection: boolean, momentCalmSelection: boolean }} config
+ * @returns {"v1" | "v2" | "v3"}
+ */
+export function momentSelectionName({ momentSharpSelection, momentCalmSelection }) {
+  if (!momentSharpSelection) return "v1";
+  return momentCalmSelection ? "v3" : "v2";
 }
 
 /**

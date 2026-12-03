@@ -92,6 +92,12 @@ describe("garde-fou de Render : VIDEO_LINK_FRAME_ENABLED (image du moment, retou
     }
   });
 
+  it("refusé : VIDEO_LINK_FILMSTRIP_ENABLED (retours du build 5, la pellicule) non plus, sur aucun service", () => {
+    for (const service of ["spotto-api", "site"] as const) {
+      for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, "VIDEO_LINK_FILMSTRIP_ENABLED", value), `${service} ${value}`).toThrow(/refusée/);
+    }
+  });
+
   it("refusé : VIDEO_LINK_FRAME_INSTAGRAM_ENABLED (lot 4a, image du moment pour Instagram) non plus, sur aucun service", () => {
     for (const service of ["spotto-api", "site"] as const) {
       for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, "VIDEO_LINK_FRAME_INSTAGRAM_ENABLED", value), `${service} ${value}`).toThrow(/refusée/);
@@ -142,6 +148,22 @@ describe("garde-fou de Render : MERCHANT_GALLERY_ENABLED", () => {
   it("refusé : aucun outil ne peut l'allumer ni le couper, sur aucun service", () => {
     for (const service of ["spotto-api", "site"] as const) {
       for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, "MERCHANT_GALLERY_ENABLED", value), `${service} ${value}`).toThrow(/refusée/);
+    }
+  });
+
+  it("permis : les variables déjà autorisées le restent (SENTRY_ENVIRONMENT sur spotto-api)", () => {
+    expect(assertEditableVariable("spotto-api", "SENTRY_ENVIRONMENT", "production")).toEqual({ key: "SENTRY_ENVIRONMENT", value: "production", mustExist: false });
+  });
+});
+
+// Retours du build 5 : l'interrupteur des faits lus sur la page de la
+// boutique (prix, stock, image principale, lecture pour les cartes) ne
+// s'allume qu'une fois les textes juridiques mis à jour, sur la phrase du
+// fondateur, à la main dans Render : jamais par ces outils.
+describe("garde-fou de Render : MERCHANT_PAGE_FACTS_ENABLED", () => {
+  it("refusé : aucun outil ne peut l'allumer ni le couper, sur aucun service", () => {
+    for (const service of ["spotto-api", "site"] as const) {
+      for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, "MERCHANT_PAGE_FACTS_ENABLED", value), `${service} ${value}`).toThrow(/refusée/);
     }
   });
 

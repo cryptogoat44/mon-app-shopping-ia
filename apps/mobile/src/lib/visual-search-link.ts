@@ -110,13 +110,59 @@ export function visualCaptureStart(image: Size, screen: Size): "search" | "circl
   return Math.abs(picture - display) <= display * SCREEN_RATIO_TOLERANCE ? "circle" : "search";
 }
 
+// ---- Retours du build 5 (2 décembre 2026, demande 3) : « il y a plus que la pièce que j'ai entourée » ----
+// iOS ne remet que le rectangle autour du tracé : sur une personne, il contient
+// souvent plus que la pièce. Rectangle SERRÉ : la recherche part aussitôt
+// (build 5). Rectangle LARGE (silhouette en pied, ou grande part de l'écran) :
+// « Entourez la pièce » s'ouvre sur l'image reçue, toute l'image déjà choisie,
+// « Chercher cette pièce » prêt — un toucher pour lancer, ou un tour de doigt
+// pour resserrer. Aucune recherche ne part d'elle-même sur une capture large.
+
+/** ALLUMÉ par le lot « textes juridiques du build 6 » (3 décembre 2026), avec la phrase de la politique de confidentialité
+ * qui le dit (« S'il est grand […] l'app vous le montre d'abord »). À `false` : le build 5 exactement (toute capture
+ * entourée part aussitôt), et cette phrase de la politique deviendrait fausse : la changer avec. */
+export const VISUAL_CAPTURE_WIDE_CHECK = true;
+/** Hauteur ÷ largeur à partir de laquelle l'image reçue est une silhouette debout (même seuil que la zone large). */
+export const CAPTURE_SILHOUETTE_RATIO = 2.4;
+/** Part des pixels de l'écran à partir de laquelle l'image reçue est large (repère : une veste seule ≈ 12 %, une
+ * personne entière ≈ 30 % sur 1 260 × 2 736). À régler après l'essai sur l'iPhone. */
+export const CAPTURE_WIDE_SCREEN_SHARE = 0.2;
+
+const sizeOf = (size: Size | null | undefined): { width: number; height: number } | null => {
+  if (!size) return null;
+  const { width, height } = size;
+  if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  return { width, height };
+};
+
+/** L'image reçue d'iOS est-elle LARGE ? Silhouette (hauteur ÷ largeur ≥ 2,4), ou au moins 20 % des pixels de l'écran.
+ * Taille de l'image inconnue : jamais large. Taille de l'écran (en pixels) inconnue : seule la silhouette compte. */
+export function visualCaptureLooksWide(image: Size, screenPixels?: Size | null): boolean {
+  const picture = sizeOf(image);
+  if (!picture) return false;
+  if (picture.height / picture.width >= CAPTURE_SILHOUETTE_RATIO) return true;
+  const screen = sizeOf(screenPixels);
+  return screen !== null && picture.width * picture.height >= CAPTURE_WIDE_SCREEN_SHARE * screen.width * screen.height;
+}
+
 /** Comment ouvrir une capture de la recherche d'image d'iOS :
  * - `zone: "none"` : l'écran d'aujourd'hui (rien de choisi : on entoure) ;
  * - `zone: "whole"` : toute l'image est la zone ; `auto` lance la recherche aussitôt.
  * Compteur épuisé ou Spotter en pause (`blocked`) : jamais de lancement, l'écran
- * d'aujourd'hui avec son avis. Constante à faux : jamais de lancement automatique. */
-export function visualCaptureOpening(input: { image: Size; screen: Size; blocked: boolean; autoSearch?: boolean }): { zone: "none" | "whole"; auto: boolean } {
+ * d'aujourd'hui avec son avis. Constante à faux : jamais de lancement automatique.
+ * Retours du build 5 (`wideCheck`, par défaut VISUAL_CAPTURE_WIDE_CHECK) : capture
+ * large → `{ zone: "whole", auto: false, wide: true }`, l'écran montre l'image d'abord. */
+export function visualCaptureOpening(input: {
+  image: Size;
+  screen: Size;
+  blocked: boolean;
+  autoSearch?: boolean;
+  /** La taille de l'écran en pixels (Dimensions × PixelRatio), pour la règle « grande part de l'écran ». */
+  screenPixels?: Size | null;
+  wideCheck?: boolean;
+}): { zone: "none" | "whole"; auto: boolean; wide?: true } {
   if (input.blocked || visualCaptureStart(input.image, input.screen) === "circle") return { zone: "none", auto: false };
+  if ((input.wideCheck ?? VISUAL_CAPTURE_WIDE_CHECK) && visualCaptureLooksWide(input.image, input.screenPixels)) return { zone: "whole", auto: false, wide: true };
   return { zone: "whole", auto: input.autoSearch ?? VISUAL_CAPTURE_AUTO_SEARCH };
 }
 

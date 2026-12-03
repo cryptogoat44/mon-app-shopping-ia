@@ -1,4 +1,4 @@
-import type { ComplementStatus, LuxuryResale, MatchFeedbackReason, MatchOrigin, OfferMark, SearchVerdict, TextSearchStatus } from "@monapp/shared-types";
+import type { ComplementStatus, LuxuryResale, MatchFeedbackReason, MatchOrigin, OfferMark, SearchVerdict, ShopOffer, TextSearchStatus } from "@monapp/shared-types";
 import type { CapacityFailReason } from "../lib/spot-capacity";
 
 export interface Piece {
@@ -53,6 +53,20 @@ export interface Piece {
    * de la recherche — true « En stock », false « Épuisée » (components/stock-note.tsx).
    * Absent : inconnu, rien n'est affiché. */
   inStock?: boolean;
+  /** Retours du build 5 : le prix (et le stock) que notre serveur a lus sur
+   * la page de la boutique, pour une proposition que Google donnait sans prix
+   * (lib/shop-offer.ts). Présent seul : écrit sur la carte, pas encore compté
+   * dans l'ordre ; avec `priceReadOnSite` : `priceFrom` et `currency` en viennent. */
+  shopOffer?: ShopOffer;
+  /** `priceFrom` et `currency` viennent de `shopOffer` (« Prix lu sur le site »). */
+  priceReadOnSite?: true;
+  /** `inStock` vient de `shopOffer` (Google n'avait rien dit). */
+  stockReadOnSite?: true;
+  /** Retours du build 5 (interrupteur du serveur BRAND_SHOP_FIRST_ENABLED) :
+   * l'offre vient de la boutique officielle de la marque de la pièce, et son
+   * titre nomme la marque et le modèle — la grande carte en « Pertinence »
+   * (lib/price-first.ts). Absent : non (ancien serveur, interrupteur éteint). */
+  brandShop?: true;
 }
 
 export type SpotStatus = "success" | "failed";
@@ -123,6 +137,10 @@ export interface SpotResult {
    * et la recherche visuelle a porté sur elle (components/words-outcome.tsx :
    * « L'IA a repéré « … » dans votre zone »). Absent : pas d'IA. */
   pieceFoundByAi?: true;
+  /** Retours du build 5 : le serveur lit le prix sur la page des boutiques
+   * (MERCHANT_PAGE_FACTS_ENABLED) — l'app peut demander le prix des cartes
+   * affichées sans prix (lib/shop-offer.ts). Absent : elle ne demande rien. */
+  shopOffers?: true;
 }
 
 /** Complément des propositions de la recherche visuelle (voie C, lot c) :

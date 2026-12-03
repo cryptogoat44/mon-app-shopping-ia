@@ -107,12 +107,12 @@ describe("toutes les photos annoncées par une page (extractMerchantImageUrls)",
     expect(extractMerchantImageUrl(html, PAGE)).toBe(photo(1));
   });
 
-  it("permis : plusieurs og:image, puis le JSON-LD ; refusé : un doublon (même adresse, ou au fragment près) n'est gardé qu'une fois", () => {
+  it("permis : les photos du produit d'abord (retours du build 5), puis les og:image ; refusé : un doublon (même adresse, ou au fragment près) n'est gardé qu'une fois", () => {
     const html = `<meta property="og:image" content="${photo(1)}"><meta property="og:image" content="/media/veste-2.jpg"><meta property="og:image" content="${photo(1)}#zoom">${ld({
       "@type": "Product",
       image: [photo(2), photo(3)],
     })}`;
-    expect(extractMerchantImageUrls(html, PAGE)).toEqual([photo(1), photo(2), photo(3)]);
+    expect(extractMerchantImageUrls(html, PAGE)).toEqual([photo(2), photo(3), photo(1)]);
   });
 
   it("refusé : http://, data:, localhost, une adresse IP en chiffres, un port, une adresse trop longue ; permis : « //cdn » devient https", () => {

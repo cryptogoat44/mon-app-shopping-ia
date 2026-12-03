@@ -74,6 +74,9 @@ export interface LinkAnalysisStatus {
   frame: boolean;
   /** Lot 4a : l'image du moment aussi pour Instagram (avec `frame` seulement ; absent : faux). */
   frameInstagram: boolean;
+  /** Retours du build 5 : la pellicule pour Instagram (`filmstrip` ET `frameInstagram` du serveur) ; présent
+   * seulement à `true` (absent : coupée, comme sur un serveur plus ancien). */
+  filmstrip?: true;
 }
 
 /** Repli : tout coupé (erreur, serveur plus ancien ou injoignable). */
@@ -86,7 +89,10 @@ export function linkAnalysisStatus(body: unknown): LinkAnalysisStatus {
   const enabled = linkAnalysisEnabled(body);
   // Champs du contrat partagé (VideoLinkAnalysisStatus : `pieces?: true`, `frame?: true`), relus sans confiance aveugle.
   const record = typeof body === "object" && body !== null ? (body as Partial<Record<keyof VideoLinkAnalysisStatus, unknown>>) : null;
-  return { enabled, pieces: enabled && record?.pieces === true, frame: record?.frame === true, frameInstagram: record?.frame === true && record?.frameInstagram === true };
+  const frameInstagram = record?.frame === true && record?.frameInstagram === true;
+  const status: LinkAnalysisStatus = { enabled, pieces: enabled && record?.pieces === true, frame: record?.frame === true, frameInstagram };
+  if (frameInstagram && record?.filmstrip === true) status.filmstrip = true;
+  return status;
 }
 
 export type QueryProblem = "too_short" | "too_long" | "link";

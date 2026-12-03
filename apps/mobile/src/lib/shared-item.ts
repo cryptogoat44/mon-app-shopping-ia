@@ -184,25 +184,46 @@ export interface NavigationStateLike {
  * perdre (noms d'expo-router : fichiers de src/app/(app)) : les onglets et les
  * pages de simple lecture, sans saisie. LISTE BLANCHE : un écran absent
  * (oublié, ou ajouté plus tard) garde le partage en attente. Restent donc en
- * dehors : le parcours du Spotter (spot/…, une recherche peut-être payée),
- * les formulaires (nouvelle publication, ajout au Vault, modifier le profil,
- * envoyer une envie) et les écrans où l'on écrit ou agit (publication et ses
- * commentaires, recherche de personnes, pièce du Vault, Réglages, modération). */
-const LEAVABLE_SCREENS: ReadonlySet<string> = new Set(["(tabs)", "recentes", "pieces-recues", "profil", "envie", "blocked-users"]);
+ * dehors : les formulaires (nouvelle publication, ajout au Vault, modifier le
+ * profil, envoyer une envie) et les écrans où l'on écrit ou agit (publication
+ * et ses commentaires, conversation, membres, recherche de personnes, pièce du
+ * Vault, Réglages, modération). Le parcours du Spotter a sa propre liste. */
+const LEAVABLE_SCREENS: ReadonlySet<string> = new Set([
+  "(tabs)",
+  "recentes",
+  "pieces-recues",
+  "profil",
+  "envie",
+  "blocked-users",
+  // Retours du build 5 : pages de simple lecture créées depuis (aucun champ de saisie).
+  "collection-ami",
+  "enregistrees",
+  "looks-partages",
+  "messages",
+]);
+
+/** Retours du build 5 (demande 9) : le parcours du Spotter (lecteur, entourer,
+ * attente, résultats…). Un nouveau partage ouvrable le referme comme « Fermer »
+ * (lib/spot-navigation.ts) puis s'ouvre tout seul : c'est le geste que le
+ * membre faisait à la main. Rien n'est perdu ni repayé : une recherche déjà
+ * engagée va au bout côté serveur et arrive dans « Récemment spottées ». */
+export const SPOT_FLOW_SCREENS: readonly string[] = ["spot/lecteur", "spot/lancer", "spot/video", "spot/ciblage", "spot/analysis", "spot/result"];
+const SPOT_FLOW: ReadonlySet<string> = new Set(SPOT_FLOW_SCREENS);
 
 /** Peut-on revenir tout de suite au Spotter pour ouvrir un partage ? Ce retour
  * referme TOUS les écrans empilés sur les onglets, pas seulement celui
- * affiché : chacun doit être de la liste. Écran hors de la zone connectée
- * affiché (Conditions, Confidentialité, nouveau mot de passe) : non, le retour
- * y empilerait un second Spotter. État illisible : non (on attend). */
-export function canLeaveForSharedItem(root: NavigationStateLike | null | undefined): boolean {
+ * affiché : chacun doit être de la liste (ou du parcours du Spotter, avec
+ * `spotFlow`). Écran hors de la zone connectée affiché (Conditions,
+ * Confidentialité, nouveau mot de passe) : non, le retour y empilerait un
+ * second Spotter. État illisible : non (on attend). */
+export function canLeaveForSharedItem(root: NavigationStateLike | null | undefined, { spotFlow = false }: { spotFlow?: boolean } = {}): boolean {
   let state = root;
   while (state) {
     const shown = state.routes[state.index ?? state.routes.length - 1];
     if (!shown) return false;
     if (shown.name === "(app)") {
       const stack = shown.state?.routes ?? [];
-      return stack.length > 0 && stack.every((screen) => LEAVABLE_SCREENS.has(screen.name));
+      return stack.length > 0 && stack.every((screen) => LEAVABLE_SCREENS.has(screen.name) || (spotFlow && SPOT_FLOW.has(screen.name)));
     }
     state = shown.state;
   }
@@ -210,16 +231,19 @@ export function canLeaveForSharedItem(root: NavigationStateLike | null | undefin
 }
 
 /** Partage arrivé, personne connectée, un autre écran affiché (appelé une fois
- * par arrivée). Rien à perdre : retour au Spotter, qui l'ouvre. Sinon on reste
- * sur l'écran et l'élément attend le Spotter, qui l'ouvrira à la prochaine
- * visite (« Fermer », onglet marqué d'une pastille en attendant). Un refus
- * attend aussi : le Spotter l'affiche en message fixe, qui reste, alors qu'un
- * message flottant passerait trop vite pour l'expliquer. On dit seulement
- * qu'il attend. Rien n'est relancé ensuite : un écran dont on se sert ne se
- * ferme jamais tout seul. */
+ * par arrivée). Rien à perdre (onglets, pages de simple lecture, et — pour un
+ * élément ouvrable — le parcours du Spotter) : retour au Spotter, qui l'ouvre.
+ * Sinon (saisie en cours, page hors zone) on reste sur l'écran et l'élément
+ * attend le Spotter, qui l'ouvrira à la prochaine visite (« Fermer », onglet
+ * marqué d'une pastille en attendant). Un refus n'a rien à ouvrir : il ne
+ * referme jamais un parcours et attend aussi ; le Spotter l'affiche en message
+ * fixe, qui reste, alors qu'un message flottant passerait trop vite pour
+ * l'expliquer. On dit seulement qu'il attend. Rien n'est relancé ensuite : un
+ * écran où l'on écrit ne se ferme jamais tout seul. */
 export function onSharedItemArrival(navigation: NavigationStateLike | null | undefined, actions: { backToSpotter: () => void; say: (message: string) => void }): void {
-  if (!peekSharedItem()) return;
-  if (canLeaveForSharedItem(navigation)) return actions.backToSpotter();
+  const item = peekSharedItem();
+  if (!item) return;
+  if (canLeaveForSharedItem(navigation, { spotFlow: item.kind !== "refused" })) return actions.backToSpotter();
   actions.say(t.share.waiting);
 }
 

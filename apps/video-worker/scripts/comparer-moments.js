@@ -7,8 +7,9 @@
 //   node scripts/comparer-moments.js <video.mp4> <instant> [<instant>…] <dossier-de-sortie>
 //
 // Pour chaque instant (en secondes, 0 à 90), il écrit dans le dossier de
-// sortie l'image de la règle d'aujourd'hui (« <instant>-v1.jpg ») et celle de
-// la règle v2 (« <instant>-v2.jpg », réglage MOMENT_SHARP_SELECTION), et
+// sortie l'image de la règle d'aujourd'hui (« <instant>-v1.jpg »), celle de
+// la règle v2 (« <instant>-v2.jpg », réglage MOMENT_SHARP_SELECTION) et celle
+// de la règle v3 (« <instant>-v3.jpg », réglage MOMENT_CALM_SELECTION), et
 // affiche une ligne : instant demandé, instant rendu, netteté (mesurée sur
 // la petite image de 96 px, comme le service) et qualité de chacune, et le
 // temps de calcul. Il utilise EXACTEMENT le code du service (ffmpeg.js,
@@ -58,7 +59,7 @@ async function main() {
     const input = { url: served.url, protocolWhitelist: "http,tcp" };
     const duration = await videoDuration(input.url, env, signal);
     console.log(`vidéo : ${Math.round(video.length / 1024)} Ko, ${duration === null ? "durée inconnue" : `${duration.toFixed(2)} s`}`);
-    console.log("instant | v1 : rendu, netteté, temps | v2 : rendu, netteté, qualité, images jugées, passe 1 + passe 2");
+    console.log("instant | v1 : rendu, netteté, temps | v2 : rendu, netteté, qualité, images jugées, passe 1 + passe 2 | v3 : rendu, netteté, qualité, image plus calme ?, passe 1 + passe 2");
     for (const requested of instants) {
       const at = momentTime(requested, duration);
       const name = String(requested);
@@ -94,7 +95,21 @@ async function main() {
       } catch (error) {
         v2Line = `échec (${describe(error)})`;
       }
-      console.log(`${name} s | v1 : ${v1Line} | v2 : ${v2Line}`);
+      // Règle v3 (lot « netteté » des retours du build 5) : le choix v2, ou
+      // l'image du même plan où ça bouge le moins (MOMENT_CALM_RATIO).
+      let v3Line;
+      try {
+        const chosen = await sharpMomentFrame({ input, atSeconds: at, calm: true }, { env, signal, timeoutMs: () => 30_000 });
+        try {
+          writeFileSync(join(outputDir, `${name}-v3.jpg`), chosen.jpeg);
+          v3Line = `${chosen.timeSeconds.toFixed(3)} s, ${Math.round(chosen.sharpness)}, ${chosen.quality}, ${chosen.calm ? "plus calme" : "comme v2"}, ${chosen.scanMs} + ${chosen.exactMs} ms`;
+        } finally {
+          chosen.release();
+        }
+      } catch (error) {
+        v3Line = `échec (${describe(error)})`;
+      }
+      console.log(`${name} s | v1 : ${v1Line} | v2 : ${v2Line} | v3 : ${v3Line}`);
     }
   } finally {
     await served.close();

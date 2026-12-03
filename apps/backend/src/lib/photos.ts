@@ -38,8 +38,10 @@ async function readHeader(input: Buffer, maxPixels: number): Promise<Metadata> {
 }
 
 /** Comme optimizePhoto, avec la taille finale (ex. images envoyées à l'IA,
- * dont les coordonnées renvoyées dépendent de cette taille). */
-export async function optimizePhotoWithSize(input: Buffer, maxSide: number, quality = 82): Promise<{ data: Buffer; width: number; height: number }> {
+ * dont les coordonnées renvoyées dépendent de cette taille). `fullColor`
+ * (image du moment, lot « netteté ») : couleur gardée à pleine résolution
+ * (4:4:4) ; sinon le réglage par défaut de sharp, comme avant. */
+export async function optimizePhotoWithSize(input: Buffer, maxSide: number, quality = 82, { fullColor = false }: { fullColor?: boolean } = {}): Promise<{ data: Buffer; width: number; height: number }> {
   // Premiers octets vérifiés AVANT sharp : un SVG n'est jamais lu, même
   // annoncé comme une photo.
   if (!imageFormatOf(input)) throw new ImageSourceError("Image illisible");
@@ -51,7 +53,7 @@ export async function optimizePhotoWithSize(input: Buffer, maxSide: number, qual
       sharp(input, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS })
         .rotate() // orientation EXIF appliquée avant de retirer les métadonnées
         .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality, mozjpeg: true })
+        .jpeg(fullColor ? { quality, mozjpeg: true, chromaSubsampling: "4:4:4" } : { quality, mozjpeg: true })
         .toBuffer({ resolveWithObject: true })
     );
     return { data, width: info.width, height: info.height };

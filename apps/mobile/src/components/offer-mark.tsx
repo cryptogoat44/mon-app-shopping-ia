@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
 import type { Piece } from "@/api/types";
 import { color, font, radius, space } from "@/theme/tokens";
@@ -15,8 +15,13 @@ import { themedStyles } from "@/theme/themed-styles";
 // carte en grand (VoiceOver la lit juste après la carte). Sans mention
 // (ancien serveur, offre ordinaire) : rien.
 
+/** Retours du build 5 (boutique de la marque en premier, lib/price-first.ts) : le résultat affiché contient une pièce
+ * chez sa marque (`brandShop`) — la feuille ⓘ dit alors la règle nouvelle ; sinon l'ancienne phrase, qui reste exacte. */
+export const BrandShopFirstContext = createContext(false);
+
 export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
   const [open, setOpen] = useState(false);
+  const brandFirst = useContext(BrandShopFirstContext);
   const mark = piece.offerMark;
   if (!mark) return null;
   const label = t.result.offerMark[mark];
@@ -38,13 +43,13 @@ export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
           {label} <Text style={styles.more}>ⓘ</Text>
         </Text>
       </Pressable>
-      {open ? <OfferMarkSheet title={label} onClose={() => setOpen(false)} /> : null}
+      {open ? <OfferMarkSheet title={label} body={brandFirst ? t.result.brandFirstExplanation : t.result.offerMark.explanation} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
 /** La feuille d'une phrase : la mention touchée, ce que fait Spotto, « J'ai compris ». */
-function OfferMarkSheet({ title, onClose }: { title: string; onClose: () => void }) {
+function OfferMarkSheet({ title, body, onClose }: { title: string; body: string; onClose: () => void }) {
   const reduceMotion = useReduceMotion();
   return (
     <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
@@ -54,7 +59,7 @@ function OfferMarkSheet({ title, onClose }: { title: string; onClose: () => void
         <Text style={styles.title} accessibilityRole="header">
           {title}
         </Text>
-        <Text style={styles.body}>{t.result.offerMark.explanation}</Text>
+        <Text style={styles.body}>{body}</Text>
         <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" testID="mention-offre-fermer">
           <Text style={styles.closeLabel}>{t.result.offerMark.close}</Text>
         </Pressable>

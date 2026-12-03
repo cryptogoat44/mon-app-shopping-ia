@@ -100,8 +100,9 @@ describe("0058 : retour en arrière, vérification, registre", () => {
     expect(VERIFICATION).toContain("Avant la migration (ou sans elle) : false | false | false | false | true,");
   });
 
-  it("le registre cite 0058 « à appliquer », son fichier de vérification, et ce qui se passe sans elle", () => {
-    expect(REGISTRY).toMatch(/\| 0058 \| Étagères des amis[^|]*\| \*\*à appliquer\*\* \(sur spotto-dev-2 d'abord/);
+  it("le registre cite 0058 « appliquée en production » le 2 déc. 2026 (lot juridique du build 6), son fichier de vérification, et ce qui se passe sans elle", () => {
+    expect(REGISTRY).toMatch(/\| 0058 \| Étagères des amis[^|]*\| appliquée en production \([^|]*cinq `true`\) \| 2 déc\. 2026 \|/);
+    expect(REGISTRY).not.toMatch(/\| 0058 \| Étagères des amis[^|]*\| \*\*à appliquer\*\*/);
     expect(REGISTRY).toContain("`supabase/verifications/0058-verification.sql` (une ligne, cinq `true`");
     expect(REGISTRY).toContain("**allumés pour tout le monde au départ**");
     expect(REGISTRY).not.toContain("éteints pour tout le monde au départ");

@@ -119,6 +119,9 @@ const UNPLAYABLE = /bytevc2|vvc|h\.?266/i;
 const HEVC = /^(?:hvc1|hev1|h\.?265|hevc|bytevc1)/i;
 /** Plus grand petit côté accepté (au-delà, décodage trop lourd). */
 const MAX_SHORT_SIDE = 1080;
+/** Haute résolution (réglage MOMENT_HIGH_RES) : un fichier annoncé plus
+ * lourd que ceci n'est pas choisi (le suivant l'est). */
+const HIGH_RES_MAX_FILE_BYTES = 40 * 1024 * 1024;
 /** Identifiant de format repris dans « -f » : lettres, chiffres, « . _ - ». */
 const FORMAT_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -146,10 +149,17 @@ function dimension(value) {
  * lecture m3u8 ni des fragments), de préférence H.264 dont le petit côté
  * fait de 480 à 720 px (720p au plus), le plus grand possible ; à défaut le
  * plus proche (H.264 avant H.265). Null si aucun format vidéo n'existe.
+ *
+ * `highRes` (image du moment, réglage MOMENT_HIGH_RES, lot « netteté » des
+ * retours du build 5) : le fichier de plus grand petit côté jusqu'à 1 080 px,
+ * H.264 préféré à taille égale, H.265 seulement s'il donne plus de pixels ;
+ * un fichier annoncé au-delà de 40 Mo est écarté s'il en reste un autre.
+ * Faux (par défaut) : le choix d'aujourd'hui, au format près.
  * @param {VideoInfo} info
+ * @param {{ highRes?: boolean }} [options]
  * @returns {ChosenFormat | null}
  */
-export function chooseFormat(info) {
+export function chooseFormat(info, { highRes = false } = {}) {
   const usable = info.formats.filter((format) => {
     if (typeof format.url !== "string" || !format.url.startsWith("https://")) return false;
     if (!hasVideo(format) || format.has_drm === true || Array.isArray(format.fragments)) return false;
@@ -163,6 +173,19 @@ export function chooseFormat(info) {
     return !(width && height && Math.min(width, height) > MAX_SHORT_SIDE);
   });
   if (usable.length === 0) return null;
+  const rankHighRes = (/** @type {Record<string, unknown>} */ format) => {
+    const codec = codecOf(format);
+    const width = dimension(format.width);
+    const height = dimension(format.height);
+    const short = width && height ? Math.min(width, height) : 0;
+    const size = typeof format.filesize === "number" ? format.filesize : typeof format.filesize_approx === "number" ? format.filesize_approx : 0;
+    const tooHeavy = Number.isFinite(size) && size > HIGH_RES_MAX_FILE_BYTES ? 1 : 0;
+    const codecRank = { h264: 0, unknown: 1, hevc: 2, other: 3 }[codec];
+    const videoOnly = format.acodec === "none" ? 0 : 1;
+    const bitrate = typeof format.tbr === "number" && Number.isFinite(format.tbr) ? format.tbr : 0;
+    // Un codec « autre » (VP9, AV1…) n'est jamais préféré pour sa taille.
+    return [tooHeavy, codec === "other" ? 1 : 0, -short, codecRank, videoOnly, -bitrate];
+  };
   const rank = (/** @type {Record<string, unknown>} */ format) => {
     const codec = codecOf(format);
     const width = dimension(format.width);
@@ -176,7 +199,7 @@ export function chooseFormat(info) {
     const bitrate = typeof format.tbr === "number" && Number.isFinite(format.tbr) ? format.tbr : 0;
     return [inRange && codec === "h264" ? 0 : 1, codecRank, sizeRank, closeness, videoOnly, bitrate];
   };
-  const best = [...usable].sort((a, b) => compareRanks(rank(a), rank(b)))[0];
+  const best = [...usable].sort((a, b) => compareRanks((highRes ? rankHighRes : rank)(a), (highRes ? rankHighRes : rank)(b)))[0];
   const fps = typeof best.fps === "number" && Number.isFinite(best.fps) && best.fps > 0 && best.fps <= 120 ? best.fps : null;
   return {
     url: /** @type {string} */ (best.url),

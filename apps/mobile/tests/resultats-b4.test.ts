@@ -189,26 +189,27 @@ describe("toucher l'heure remonte la page : la rangée horizontale refuse ce ges
   });
 });
 
+// Retours du build 5 : le lien a quitté la ligne du prix pour la rangée de « Votre pièce » ; la cause du chevauchement
+// (une marge négative d'un seul côté) disparaît avec lui. Ce qui reste vrai : jamais de marge négative, deux lignes au besoin.
 describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (capture 02, correctif B1)", () => {
-  it("refusé : la ligne du prix qui peut passer à la ligne avec le lien (marge négative d'un seul côté) dedans", () => {
-    const row = styleOf(screen, "metaRow");
+  it("refusé : une marge négative sur le lien, ou le lien dans la ligne du prix ; permis : une rangée calée au centre, sans passage à la ligne", () => {
+    expect(styleOf(link, "link")).not.toMatch(/margin\w*: -/);
+    expect(link).not.toContain("linkInline");
+    expect(screen).not.toContain("styles.metaRow");
+    const row = styleOf(screen, "contextRow");
     expect(row).not.toContain("flexWrap");
-    expect(row).toContain('alignItems: "flex-start"');
-    // La cause : Yoga centre une boîte sans ses marges dans une rangée qui passe à la ligne ; la marge du lien est d'un seul côté.
-    expect(styleOf(link, "linkInline")).toContain("marginTop: -CORRECTIONS_LINK_OVERFLOW_UP");
-    expect(styleOf(link, "linkInline")).not.toContain("marginBottom");
-    const priceRow = screen.slice(screen.indexOf('<View style={styles.metaRow} pointerEvents="box-none">'), screen.indexOf("<ForeignShopNote piece={piece} />"));
-    expect(priceRow).toContain("<CorrectionsLink inline ");
+    expect(row).toContain('alignItems: "center"');
   });
 
-  it("permis : le lien rétrécit et passe sur deux lignes dans sa colonne de droite ; le prix rétrécit aussi, jamais coupé", () => {
-    expect(styleOf(link, "linkInline")).toContain('flexShrink: 1, maxWidth: "55%"');
-    expect(styleOf(link, "linkLabelInline")).toContain("lineHeight: 18");
-    expect(styleOf(link, "linkLabelInline")).toContain('textAlign: "right"');
-    const label = link.slice(link.indexOf("export function CorrectionsLink("), link.indexOf("export const CORRECTIONS_LINK_OVERFLOW_UP"));
+  it("permis : à droite de « Votre pièce », le lien rétrécit et passe sur deux lignes, calé à droite, jamais coupé", () => {
+    expect(styleOf(link, "link")).toContain("flexShrink: 1");
+    expect(styleOf(link, "linkLabel")).toContain("lineHeight: 18");
+    expect(styleOf(link, "linkLabelTrailing")).toContain('textAlign: "right"');
+    expect(styleOf(link, "linkTrailing")).toContain('alignItems: "flex-end"');
+    const label = link.slice(link.indexOf("export function CorrectionsLink("), link.indexOf("/** `withoutPrice`"));
     expect(label).not.toContain("numberOfLines");
-    expect(styleOf(screen, "metaPrice")).toBe(" flexShrink: 1 ");
-    expect(screen.slice(screen.indexOf('<View pointerEvents="none" style={styles.metaPrice}>'), screen.indexOf("<CorrectionsLink inline "))).not.toContain("numberOfLines");
+    // « Votre pièce » garde sa largeur : c'est le lien qui rétrécit.
+    expect(read("src/components/your-piece.tsx")).toContain("flexShrink: 0");
   });
 
   it("au grand texte, la rangée des mentions ne remonte que du vide libre au-dessus de son texte : jamais sur le prix", () => {
@@ -227,7 +228,7 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
         expect(marksPullUp(scale, badge)).toBeGreaterThanOrEqual(0);
       }
     }
-    expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, selectedIndex === cheapest) }");
+    expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge) }");
   });
 
   it("« Envoyer à un ami » et « Plus disponible ? » restent visibles, à leur place", () => {

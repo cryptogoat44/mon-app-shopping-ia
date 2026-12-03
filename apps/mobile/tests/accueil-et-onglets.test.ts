@@ -283,13 +283,20 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
   });
 
   it("refusé : un lancement automatique avec la constante à faux, le compteur épuisé ou une capture entière ; permis : zone entourée, compteur libre ou inconnu", () => {
+    // La silhouette 215 × 657 est une capture LARGE (capture-ios-large.test.ts) : les règles du build 4 sont rejouées
+    // interrupteur de la capture large à faux (wideCheck: false) ; allumé (par défaut depuis le build 6), elle est montrée d'abord.
     const circled = { width: 215, height: 657 };
-    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: false })).toEqual({ zone: "whole", auto: false });
+    const build4 = { wideCheck: false } as const;
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: false, ...build4 })).toEqual({ zone: "whole", auto: false });
     expect(visualCaptureOpening({ image: circled, screen, blocked: true, autoSearch: true })).toEqual({ zone: "none", auto: false });
     expect(visualCaptureOpening({ image: { width: 1170, height: 2532 }, screen, blocked: false, autoSearch: true })).toEqual({ zone: "none", auto: false });
-    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: true })).toEqual({ zone: "whole", auto: true });
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: true, ...build4 })).toEqual({ zone: "whole", auto: true });
     expect(VISUAL_CAPTURE_AUTO_SEARCH).toBe(true);
-    expect(visualCaptureOpening({ image: circled, screen, blocked: false })).toEqual({ zone: "whole", auto: VISUAL_CAPTURE_AUTO_SEARCH });
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false, ...build4 })).toEqual({ zone: "whole", auto: VISUAL_CAPTURE_AUTO_SEARCH });
+    // Build 6 : par défaut, la silhouette est montrée d'abord (jamais seule) ; une capture serrée part toujours seule.
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false })).toEqual({ zone: "whole", auto: false, wide: true });
+    expect(visualCaptureOpening({ image: { width: 500, height: 420 }, screen, blocked: false })).toEqual({ zone: "whole", auto: true });
+    expect(visualCaptureOpening({ image: { width: 500, height: 420 }, screen, blocked: false, wideCheck: true })).toEqual({ zone: "whole", auto: true });
   });
 
   describe("lecture du compteur : jamais bloquante", () => {
@@ -313,7 +320,10 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
     expect(decide).toContain("blocked: blocksLaunch(limitsNotice(status, Date.now()))");
     const open = home.slice(home.indexOf("async function openPhoto("), home.indexOf("async function visualCaptureStartOptions("));
     expect(open).toContain('if (!options.wholeImage) return router.push({ pathname: "/spot/lancer", params: { source: "photo" } });');
-    expect(open.indexOf("updateDraft({ crop: WHOLE_IMAGE });")).toBeGreaterThan(open.indexOf("await beginPhotoSearch(picked, origin, options);"));
+    // Retours du build 5 : une capture large (interrupteur allumé) garde aussi toute l'image, marquée zoneByCapture.
+    expect(open.indexOf("updateDraft(options.wholeImage.wide ? { crop: WHOLE_IMAGE, zoneByCapture: true } : { crop: WHOLE_IMAGE });")).toBeGreaterThan(
+      open.indexOf("await beginPhotoSearch(picked, origin, options);")
+    );
     expect(open).toContain('options.wholeImage.auto ? { source: "photo", auto: "1" } : { source: "photo" }');
     // Les autres entrées ne changent pas.
     expect(home).toContain('void openPhoto(picked, t.common.photoUnavailable, "web", { entry: "photo_drop" });');

@@ -57,13 +57,13 @@
 // erreur est avalée (journal : compteurs seulement, jamais d'adresse ni
 // d'identifiant). Une tentative par résultat et par jour au plus (mémoire du
 // processus, commune aux deux, effacée au redémarrage).
-import { isIP } from "node:net";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { env } from "../env.js";
 import { isGoogleLink } from "../services/matchFilters.js";
 import { IMAGE_REQUEST_HEADERS, MAX_PUBLIC_IMAGE_BYTES, PublicImageError, checkImageUrl, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
 import { MAX_INPUT_PIXELS, imageFormatOf } from "./imageSafety.js";
+import { extractShopPage, redirectedToOtherPage, shopifyProductJsonUrl, type ShopPage, type ShopPageOffer } from "./shopPage.js";
 
 export const MERCHANT_PAGE_MAX_BYTES = 512 * 1024;
 export const MERCHANT_PAGE_TIMEOUT_MS = 6_000;
@@ -95,136 +95,21 @@ export function merchantImageUpgradeEnabled(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Lecture de la page (texte seulement, sans dépendance)
-
-const NAMED_ENTITIES: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", sol: "/" };
-
-function decodeEntities(value: string): string {
-  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
-    if (code[0] === "#") {
-      const n = code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
-      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : whole;
-    }
-    return NAMED_ENTITIES[code.toLowerCase()] ?? whole;
-  });
-}
-
-/** Une vraie balise <meta> og:image ou twitter:image est bien plus courte :
- * au-delà, elle est ignorée sans être lue. */
-const MAX_META_TAG_LENGTH = 4096;
-
-function attributesOf(tag: string): Map<string, string> {
-  const attributes = new Map<string, string>();
-  // Le nom ne commence qu'après un blanc ou un guillemet ((?<=…)) : il ne peut
-  // pas redémarrer à chaque lettre d'une longue suite sans « = » (lecture linéaire).
-  for (const match of tag.matchAll(/(?<=[\s"'/])([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
-    const name = match[1]!.toLowerCase();
-    if (!attributes.has(name)) attributes.set(name, decodeEntities(match[2] ?? match[3] ?? match[4] ?? "").trim());
-  }
-  return attributes;
-}
-
-/** Contenu des balises <meta> dont property ou name vaut l'un des noms, dans
- * l'ordre des noms (le premier nom trouvé gagne). */
-function metaContent(html: string, names: readonly string[]): string | null {
-  const found = new Map<string, string>();
-  // [^<>] et non [^>] : une balise jamais fermée s'arrête au « < » suivant,
-  // la lecture reste linéaire même sur une page hostile.
-  for (const tag of html.match(/<meta\b[^<>]*>/gi) ?? []) {
-    if (tag.length > MAX_META_TAG_LENGTH) continue;
-    const attributes = attributesOf(tag);
-    const key = (attributes.get("property") ?? attributes.get("name") ?? "").toLowerCase();
-    const content = attributes.get("content");
-    if (names.includes(key) && content && !found.has(key)) found.set(key, content);
-  }
-  for (const name of names) {
-    const value = found.get(name);
-    if (value) return value;
-  }
-  return null;
-}
-
-function isProduct(node: Record<string, unknown>): boolean {
-  const type = node["@type"];
-  return type === "Product" || (Array.isArray(type) && type.includes("Product"));
-}
-
-function firstImage(value: unknown): string | null {
-  if (typeof value === "string") return value.trim() || null;
-  if (Array.isArray(value)) {
-    for (const entry of value) {
-      const image = firstImage(entry);
-      if (image) return image;
-    }
-    return null;
-  }
-  if (value && typeof value === "object") {
-    const url = (value as Record<string, unknown>).url ?? (value as Record<string, unknown>).contentUrl;
-    return typeof url === "string" ? url.trim() || null : null;
-  }
-  return null;
-}
-
-/** Image du premier « Product » décrit en JSON-LD (blocs, tableaux, @graph). */
-function jsonLdProductImage(html: string): string | null {
-  // Seule la balise ouvrante passe par l'expression ([^<>] : linéaire) ; la
-  // fin du bloc est cherchée dans html lui-même (sans toLowerCase, qui peut
-  // changer la longueur du texte : « İ »), les balises ouvrantes tombées dans
-  // un bloc déjà lu sont sautées, et la boucle s'arrête dès qu'un bloc n'est
-  // jamais fermé (une page hostile ne bloque pas le serveur).
-  const close = /<\/script\s*>/gi;
-  let resumeAt = 0;
-  for (const match of html.matchAll(/<script\b[^<>]*type\s*=\s*["']?application\/ld\+json["']?[^<>]*>/gi)) {
-    if (match.index < resumeAt) continue;
-    const start = match.index + match[0].length;
-    close.lastIndex = start;
-    const closing = close.exec(html);
-    if (!closing) break;
-    const end = closing.index;
-    resumeAt = close.lastIndex;
-    let data: unknown;
-    try {
-      data = JSON.parse(html.slice(start, end));
-    } catch {
-      continue;
-    }
-    const queue: unknown[] = [data];
-    for (let seen = 0; queue.length > 0 && seen < 200; seen++) {
-      const node = queue.shift();
-      if (Array.isArray(node)) queue.push(...node);
-      else if (node && typeof node === "object") {
-        const record = node as Record<string, unknown>;
-        if (isProduct(record)) {
-          const image = firstImage(record.image);
-          if (image) return image;
-        }
-        if (record["@graph"]) queue.push(record["@graph"]);
-      }
-    }
-  }
-  return null;
-}
+// Lecture de la page : lib/shopPage.ts (pure, sans réseau). Retours du build
+// 5 : LE produit de la page est choisi (jamais les photos d'un produit voisin),
+// plus de formats reconnus (ProductGroup, mainEntity, renvois @id, type en
+// adresse complète), et les photos du produit passent avant les og:image
+// (souvent une version réduite « pour les réseaux sociaux »).
 
 /** L'adresse de la grande image annoncée par une page HTML, rendue absolue
- * par rapport à l'adresse de la page, ou null. Seulement une adresse https
- * qui passe checkImageUrl (jamais http, data:, ni localhost…). */
+ * par rapport à l'adresse de la page, ou null : la première image du produit
+ * retenu, sinon og:image, sinon twitter:image. Seulement une adresse https
+ * qui passe checkImageUrl (jamais http, data:, ni localhost…), jamais une
+ * adresse IP écrite en chiffres. */
 export function extractMerchantImageUrl(html: string, pageUrl: string): string | null {
-  const candidates = [
-    metaContent(html, ["og:image:secure_url", "og:image", "og:image:url"]),
-    metaContent(html, ["twitter:image", "twitter:image:src"]),
-    jsonLdProductImage(html),
-  ];
-  for (const candidate of candidates) {
-    if (!candidate || candidate.length > MAX_URL_LENGTH) continue;
-    try {
-      const url = checkImageUrl(new URL(candidate, pageUrl).toString()).toString();
-      if (url.length <= MAX_URL_LENGTH) return url;
-    } catch {
-      // Candidat suivant.
-    }
-  }
-  return null;
+  return extractShopPage(html, pageUrl).mainCandidates[0] ?? null;
 }
+
 
 // ---------------------------------------------------------------------------
 // Galerie de photos d'une pièce (retours du build 4, MERCHANT_GALLERY_ENABLED,
@@ -235,113 +120,69 @@ export function extractMerchantImageUrl(html: string, pageUrl: string): string |
  * et la limite de 6 photos de la réponse, appliqués par lib/merchantGallery.ts). */
 export const MERCHANT_GALLERY_CANDIDATES_MAX = 12;
 
-/** Toutes les valeurs des balises <meta> dont property ou name vaut l'un des
- * noms, dans l'ordre de la page (mêmes gardes que metaContent). */
-function allMetaContents(html: string, names: readonly string[]): string[] {
-  const values: string[] = [];
-  for (const tag of html.match(/<meta\b[^<>]*>/gi) ?? []) {
-    if (tag.length > MAX_META_TAG_LENGTH) continue;
-    const attributes = attributesOf(tag);
-    const key = (attributes.get("property") ?? attributes.get("name") ?? "").toLowerCase();
-    const content = attributes.get("content");
-    if (names.includes(key) && content) values.push(content);
-  }
-  return values;
-}
-
-/** Toutes les images d'une valeur « image » de JSON-LD (texte, objet, tableau). */
-function allImages(value: unknown, into: string[], depth = 0): void {
-  if (depth > 3 || into.length >= 50) return;
-  if (typeof value === "string") {
-    if (value.trim()) into.push(value.trim());
-  } else if (Array.isArray(value)) {
-    for (const entry of value.slice(0, 50)) allImages(entry, into, depth + 1);
-  } else if (value && typeof value === "object") {
-    const url = (value as Record<string, unknown>).url ?? (value as Record<string, unknown>).contentUrl;
-    if (typeof url === "string" && url.trim()) into.push(url.trim());
-  }
-}
-
-/** Toute la liste « image » du premier « Product » décrit en JSON-LD qui en a
- * une (même lecture linéaire et mêmes gardes que jsonLdProductImage). */
-function jsonLdProductImages(html: string): string[] {
-  const close = /<\/script\s*>/gi;
-  let resumeAt = 0;
-  for (const match of html.matchAll(/<script\b[^<>]*type\s*=\s*["']?application\/ld\+json["']?[^<>]*>/gi)) {
-    if (match.index < resumeAt) continue;
-    const start = match.index + match[0].length;
-    close.lastIndex = start;
-    const closing = close.exec(html);
-    if (!closing) break;
-    const end = closing.index;
-    resumeAt = close.lastIndex;
-    let data: unknown;
-    try {
-      data = JSON.parse(html.slice(start, end));
-    } catch {
-      continue;
-    }
-    const queue: unknown[] = [data];
-    for (let seen = 0; queue.length > 0 && seen < 200; seen++) {
-      const node = queue.shift();
-      if (Array.isArray(node)) queue.push(...node);
-      else if (node && typeof node === "object") {
-        const record = node as Record<string, unknown>;
-        if (isProduct(record)) {
-          const images: string[] = [];
-          allImages(record.image, images);
-          if (images.length > 0) return images;
-        }
-        if (record["@graph"]) queue.push(record["@graph"]);
-      }
-    }
-  }
-  return [];
-}
-
 /** Toutes les adresses d'images d'un produit annoncées par une page HTML :
- * chaque og:image (dans l'ordre de la page), puis toute la liste « image » du
- * premier « Product » en JSON-LD ; rendues absolues, sans doublon, au plus
- * `max`. Mêmes gardes que extractMerchantImageUrl : https seulement,
- * checkImageUrl (jamais http, data:, ni localhost…), 2 048 caractères au
- * plus ; en plus, jamais une adresse IP écrite en chiffres (le téléphone ne
- * doit jamais être envoyé vers une machine désignée par son adresse). */
+ * celles du produit retenu (lib/shopPage.ts), puis chaque og:image (dans
+ * l'ordre de la page) ; rendues absolues, sans doublon (même photo en une
+ * autre taille comprise), au plus `max`. Mêmes gardes que
+ * extractMerchantImageUrl : https seulement, checkImageUrl, 2 048 caractères
+ * au plus, jamais une adresse IP écrite en chiffres (le téléphone ne doit
+ * jamais être envoyé vers une machine désignée par son adresse). */
 export function extractMerchantImageUrls(html: string, pageUrl: string, max = MERCHANT_GALLERY_CANDIDATES_MAX): string[] {
-  const candidates = [...allMetaContents(html, ["og:image:secure_url", "og:image", "og:image:url"]), ...jsonLdProductImages(html)];
-  const found: string[] = [];
-  for (const candidate of candidates) {
-    if (found.length >= max) break;
-    if (!candidate || candidate.length > MAX_URL_LENGTH) continue;
-    try {
-      const url = checkImageUrl(new URL(candidate, pageUrl).toString());
-      if (isIP(url.hostname.replace(/^\[|\]$/g, ""))) continue;
-      url.hash = "";
-      const address = url.toString();
-      if (address.length <= MAX_URL_LENGTH && !found.includes(address)) found.push(address);
-    } catch {
-      // Candidat suivant.
-    }
-  }
-  return found;
+  return extractShopPage(html, pageUrl).photos.slice(0, max);
+}
+
+/** Ce que la lecture de la page a appris en plus des photos (retours du build
+ * 5, gardé seulement interrupteur MERCHANT_PAGE_FACTS_ENABLED allumé) : le
+ * prix lu (avec sa devise), les candidates pour l'image principale, la
+ * plateforme, et ce qui a déjà été fait pour cette page (image principale
+ * vérifiée, fichier public de Shopify lu). Rien du membre. */
+export interface PageFacts {
+  offer: ShopPageOffer | null;
+  /** Heure de la lecture (millisecondes). */
+  readAt: number;
+  mainCandidates: string[];
+  platform: "shopify" | null;
+  /** Boutique Shopify, adresse en /products/<nom> : le fichier public du
+   * produit sur le même hôte ; sinon null. */
+  shopifyJsUrl: string | null;
+  /** Image principale vérifiée par téléchargement ; null : aucune assez
+   * grande ; absente : pas encore vérifiée. */
+  image?: VerifiedImage | null;
+  /** Le fichier public de Shopify a déjà été lu pour cette page. */
+  shopifyRead?: boolean;
+}
+
+/** Une image téléchargée et mesurée par notre serveur. */
+export interface VerifiedImage {
+  url: string;
+  width: number;
+  height: number;
 }
 
 /** La galerie lue sur une page : ses adresses d'images (avant le garde-fou
  * d'hôte), et les noms d'hôte de la page (demandée, puis finale après les
- * redirections). */
+ * redirections) ; `facts` seulement interrupteur des faits allumé. */
 export interface GalleryPage {
   photos: string[];
   pageHosts: string[];
+  facts?: PageFacts;
 }
 
 /** Mémoire de la galerie, 24 h par page (lib/merchantGallery.ts). */
 export const GALLERY_MEMORY_MS = 24 * 60 * 60 * 1000;
+/** Échec passager (délai, 429, 5xx, boutique injoignable ou en pause) :
+ * oublié après 15 minutes (retours du build 5 : un incident d'un instant ne
+ * prive plus tout le monde de la galerie pendant 24 h). Un refus net (401,
+ * 403, 451, 404…), une page qui n'est pas du HTML ou des redirections sans
+ * fin restent gardés 24 h. */
+export const PAGE_FAILURE_MEMORY_MS = 15 * 60 * 1000;
 /** Pages gardées au plus. */
 export const GALLERY_MEMORY_MAX_ENTRIES = 2_000;
 /** Caractères gardés au plus pour toutes les pages (adresses seulement :
  * 2 millions de caractères, soit quelques Mo au plus). */
 export const GALLERY_MEMORY_MAX_CHARS = 2_000_000;
 
-const galleryMemory = new Map<string, { at: number; page: GalleryPage; size: number }>();
+const galleryMemory = new Map<string, { at: number; ttl: number; page: GalleryPage; size: number }>();
 let galleryMemoryChars = 0;
 
 /** L'interrupteur de la galerie : seule la valeur exacte "true" l'allume (src/env.ts). */
@@ -356,23 +197,37 @@ function forgetGalleryEntry(key: string): void {
   galleryMemory.delete(key);
 }
 
-/** La galerie gardée pour cette page (demandée), si elle a moins de 24 h. */
-export function rememberedGallery(pageUrl: string, now = Date.now()): GalleryPage | null {
+/** La galerie gardée pour cette page (demandée), avec l'heure de sa lecture
+ * et sa durée, si elle n'est pas périmée. */
+export function rememberedGalleryEntry(pageUrl: string, now = Date.now()): { page: GalleryPage; at: number; ttl: number } | null {
   const entry = galleryMemory.get(pageUrl);
   if (!entry) return null;
-  if (now - entry.at < GALLERY_MEMORY_MS) return entry.page;
+  if (now - entry.at < entry.ttl) return { page: entry.page, at: entry.at, ttl: entry.ttl };
   forgetGalleryEntry(pageUrl);
   return null;
 }
 
+/** La galerie gardée pour cette page (demandée), si elle n'est pas périmée
+ * (24 h ; 15 minutes pour un échec passager). */
+export function rememberedGallery(pageUrl: string, now = Date.now()): GalleryPage | null {
+  return rememberedGalleryEntry(pageUrl, now)?.page ?? null;
+}
+
+function sizeOfPage(pageUrl: string, page: GalleryPage): number {
+  const chars = (list: readonly string[]) => list.reduce((sum, value) => sum + value.length, 0);
+  const facts = page.facts ? 100 + chars(page.facts.mainCandidates) + (page.facts.image?.url.length ?? 0) + (page.facts.shopifyJsUrl?.length ?? 0) : 0;
+  return pageUrl.length + chars(page.photos) + chars(page.pageHosts) + facts;
+}
+
 /** Garde la galerie d'une page (une liste vide aussi : la page n'est pas
- * relue avant 24 h). Bornée en nombre de pages ET en taille : les plus
- * anciennes sont oubliées d'abord. Rien du membre, aucun identifiant. */
-export function rememberGallery(pageUrl: string, page: GalleryPage, now = Date.now()): void {
+ * relue avant `ttl`, 24 h par défaut). Bornée en nombre de pages ET en
+ * taille : les plus anciennes sont oubliées d'abord. Rien du membre, aucun
+ * identifiant. */
+export function rememberGallery(pageUrl: string, page: GalleryPage, now = Date.now(), ttl = GALLERY_MEMORY_MS): void {
   forgetGalleryEntry(pageUrl);
-  const size = pageUrl.length + page.photos.reduce((sum, photo) => sum + photo.length, 0) + page.pageHosts.reduce((sum, host) => sum + host.length, 0);
+  const size = sizeOfPage(pageUrl, page);
   if (size > GALLERY_MEMORY_MAX_CHARS) return;
-  galleryMemory.set(pageUrl, { at: now, page, size });
+  galleryMemory.set(pageUrl, { at: now, ttl, page, size });
   galleryMemoryChars += size;
   while (galleryMemory.size > GALLERY_MEMORY_MAX_ENTRIES || galleryMemoryChars > GALLERY_MEMORY_MAX_CHARS) {
     const oldest = galleryMemory.keys().next().value;
@@ -386,8 +241,47 @@ export function galleryMemoryStats(): { entries: number; chars: number } {
   return { entries: galleryMemory.size, chars: galleryMemoryChars };
 }
 
-/** La galerie d'une page déjà lue (`page`, rendue par fetchMerchantPage). */
-export function galleryOfPage(pageUrl: string, page: { html: string; url: string }): GalleryPage {
+/** L'interrupteur des faits lus sur la page (prix, stock, image principale,
+ * lecture pour les cartes, fichier public de Shopify) : seule la valeur
+ * exacte "true" l'allume (src/env.ts). Éteint : le build 5. */
+export function merchantPageFactsEnabled(): boolean {
+  return env.MERCHANT_PAGE_FACTS_ENABLED;
+}
+
+/** Les faits d'une page lue (interrupteur des faits allumé) ; `finalUrl` :
+ * l'adresse finale de la page (le fichier public de Shopify est sur son hôte). */
+export function factsOfShopPage(shop: ShopPage, finalUrl: string, now = Date.now()): PageFacts {
+  return {
+    offer: shop.offer,
+    readAt: now,
+    mainCandidates: shop.mainCandidates,
+    platform: shop.platform,
+    shopifyJsUrl: shop.shopifyHandle ? shopifyProductJsonUrl(finalUrl, shop.shopifyHandle) : null,
+  };
+}
+
+/** Une page qui n'a pas pu être lue : aucune photo ; interrupteur des faits
+ * allumé, des faits vides (la page n'est pas relue pour les cartes avant la
+ * fin de sa mémoire). */
+export function failedGalleryPage(now = Date.now()): GalleryPage {
+  return {
+    photos: [],
+    pageHosts: [],
+    ...(merchantPageFactsEnabled() ? { facts: { offer: null, readAt: now, mainCandidates: [], platform: null, shopifyJsUrl: null, image: null, shopifyRead: true } } : {}),
+  };
+}
+
+/** La page gardée en mémoire suffit-elle ? Interrupteur des faits allumé, une
+ * page gardée sans ses faits (lue interrupteur éteint) est relue. */
+export function usableRememberedGallery(pageUrl: string, now = Date.now()): GalleryPage | null {
+  const page = rememberedGallery(pageUrl, now);
+  if (!page) return null;
+  return !merchantPageFactsEnabled() || page.facts ? page : null;
+}
+
+/** La galerie d'une page déjà lue (`page`, rendue par fetchMerchantPage ;
+ * `shop` : sa lecture par lib/shopPage.ts, faite ici si absente). */
+export function galleryOfPage(pageUrl: string, page: { html: string; url: string }, shop: ShopPage = extractShopPage(page.html, page.url)): GalleryPage {
   const hosts = new Set<string>();
   for (const address of [pageUrl, page.url]) {
     try {
@@ -396,49 +290,73 @@ export function galleryOfPage(pageUrl: string, page: { html: string; url: string
       // Adresse illisible : ignorée.
     }
   }
-  return { photos: extractMerchantImageUrls(page.html, page.url), pageHosts: [...hosts] };
+  return {
+    photos: shop.photos.slice(0, MERCHANT_GALLERY_CANDIDATES_MAX),
+    pageHosts: [...hosts],
+    ...(merchantPageFactsEnabled() ? { facts: factsOfShopPage(shop, page.url) } : {}),
+  };
+}
+
+/** Une page lue : son texte (512 Ko au plus), son adresse finale, les
+ * octets lus et si la suite a été coupée (pour le journal). */
+export interface MerchantPage {
+  html: string;
+  url: string;
+  bytes?: number;
+  truncated?: boolean;
 }
 
 /** Les premiers octets (512 Ko au plus) de la page publique d'une boutique,
  * avec les garde-fous de lib/publicImage.ts ; refus si ce n'est pas du HTML. */
-export async function fetchMerchantPage(pageUrl: string, resolver?: Resolver): Promise<{ html: string; url: string }> {
+export async function fetchMerchantPage(pageUrl: string, resolver?: Resolver): Promise<MerchantPage> {
   const signal = AbortSignal.timeout(MERCHANT_PAGE_TIMEOUT_MS);
   const { response, url } = await openPublicUrl(pageUrl, PAGE_REQUEST_HEADERS, signal, resolver);
   const type = String(response.headers["content-type"] ?? "").toLowerCase();
   if (!type.startsWith("text/html") && !type.startsWith("application/xhtml+xml")) {
     response.resume();
-    throw new PublicImageError("Ce n'est pas une page");
+    throw new PublicImageError(NOT_A_PAGE);
   }
   const chunks: Buffer[] = [];
   let size = 0;
+  let truncated = false;
   try {
     for await (const chunk of response) {
       const buffer = chunk as Buffer;
       chunks.push(buffer);
       size += buffer.length;
       // Assez lu : l'image est annoncée dans l'en-tête de la page.
-      if (size >= MERCHANT_PAGE_MAX_BYTES) break;
+      if (size >= MERCHANT_PAGE_MAX_BYTES) {
+        truncated = size > MERCHANT_PAGE_MAX_BYTES || !response.readableEnded;
+        break;
+      }
     }
   } catch {
     throw new PublicImageError("Page injoignable");
   } finally {
     response.destroy();
   }
-  return { html: Buffer.concat(chunks).subarray(0, MERCHANT_PAGE_MAX_BYTES).toString("utf8"), url: url.toString() };
+  const body = Buffer.concat(chunks).subarray(0, MERCHANT_PAGE_MAX_BYTES);
+  return { html: body.toString("utf8"), url: url.toString(), bytes: body.length, truncated };
 }
 
-/** Une vraie image (premiers octets vérifiés avant sharp : jamais de SVG),
- * lisible, assez grande et pas une bannière. */
-export async function isUsableLargeImage(data: Buffer): Promise<boolean> {
-  if (data.length === 0 || data.length > MAX_PUBLIC_IMAGE_BYTES || !imageFormatOf(data)) return false;
+/** Largeur et hauteur d'une vraie image (premiers octets vérifiés avant
+ * sharp : jamais de SVG), lisible, assez grande (MERCHANT_IMAGE_MIN_SIDE) et
+ * pas une bannière ; sinon null. */
+export async function measureLargeImage(data: Buffer): Promise<{ width: number; height: number } | null> {
+  if (data.length === 0 || data.length > MAX_PUBLIC_IMAGE_BYTES || !imageFormatOf(data)) return null;
   try {
     const { width, height } = await sharp(data, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS }).metadata();
-    if (!width || !height) return false;
+    if (!width || !height) return null;
     const ratio = Math.max(width, height) / Math.min(width, height);
-    return Math.min(width, height) >= MERCHANT_IMAGE_MIN_SIDE && ratio <= MERCHANT_IMAGE_MAX_RATIO;
+    return Math.min(width, height) >= MERCHANT_IMAGE_MIN_SIDE && ratio <= MERCHANT_IMAGE_MAX_RATIO ? { width, height } : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Une vraie image, lisible, assez grande et pas une bannière. */
+export async function isUsableLargeImage(data: Buffer): Promise<boolean> {
+  return (await measureLargeImage(data)) !== null;
 }
 
 /** Page de la boutique lisible par notre robot : https, et jamais une page de
@@ -453,36 +371,191 @@ export function isMerchantPage(url: string | null): url is string {
   return !isGoogleLink(url);
 }
 
+// ---------------------------------------------------------------------------
+// Ce que la boutique a répondu, et la PAUSE d'une boutique qui refuse
+// (retours du build 5, sans interrupteur : on lit moins, jamais plus). Une
+// boutique qui répond 401, 403 ou 451, ou qui refuse 3 fois en une heure (429,
+// 503), est laissée tranquille 6 h : aucune requête ne part vers elle, pour
+// aucune lecture (grande image, galerie, faits). Mémoire du processus, nom
+// d'hôte seulement, rien du membre.
+
+export type PageReadOutcome = "ok" | "refused" | "rate_limited" | "server_error" | "timeout" | "redirects" | "not_html" | "unreachable" | "paused";
+/** Qui a demandé la lecture (pour le journal). */
+export type PageNeed = "card" | "hero" | "pool" | "kept";
+
+export const HOST_PAUSE_MS = 6 * 60 * 60 * 1000;
+export const HOST_REFUSALS_WINDOW_MS = 60 * 60 * 1000;
+export const HOST_REFUSALS_BEFORE_PAUSE = 3;
+const HOST_HEALTH_MAX = 5_000;
+const NOT_A_PAGE = "Ce n'est pas une page";
+const PAUSED = "Boutique en pause";
+
+const hostHealth = new Map<string, { pausedUntil: number; refusals: number[] }>();
+
+function hostOfPage(pageUrl: string): string | null {
+  try {
+    return new URL(pageUrl).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** Vrai si la boutique (nom d'hôte) est en pause. */
+export function hostPaused(host: string, now = Date.now()): boolean {
+  const health = hostHealth.get(host.toLowerCase());
+  return !!health && health.pausedUntil > now;
+}
+
+/** Note la réponse d'une boutique : pause tout de suite pour 401/403/451,
+ * après 3 refus en une heure pour 429/503. */
+export function noteHostOutcome(host: string, outcome: PageReadOutcome, status: number | null, now = Date.now()): void {
+  const key = host.toLowerCase();
+  const immediate = outcome === "refused" && (status === 401 || status === 403 || status === 451);
+  const counted = status === 429 || status === 503;
+  if (!immediate && !counted) return;
+  const health = hostHealth.get(key) ?? { pausedUntil: 0, refusals: [] };
+  health.refusals = health.refusals.filter((at) => now - at < HOST_REFUSALS_WINDOW_MS);
+  if (counted) health.refusals.push(now);
+  if (immediate || health.refusals.length >= HOST_REFUSALS_BEFORE_PAUSE) {
+    health.pausedUntil = now + HOST_PAUSE_MS;
+    health.refusals = [];
+  }
+  hostHealth.delete(key);
+  hostHealth.set(key, health);
+  while (hostHealth.size > HOST_HEALTH_MAX) {
+    const oldest = hostHealth.keys().next().value;
+    if (oldest === undefined) break;
+    hostHealth.delete(oldest);
+  }
+}
+
+/** Ce qu'une lecture ratée veut dire (pour le journal et la mémoire). */
+export function pageReadFailure(error: unknown, ms: number): { outcome: PageReadOutcome; status: number | null } {
+  const status = error instanceof PublicImageError ? (error.status ?? null) : null;
+  const message = error instanceof Error ? error.message : "";
+  if (message === PAUSED) return { outcome: "paused", status: null };
+  if (status !== null) {
+    if (status === 429) return { outcome: "rate_limited", status };
+    if (status >= 500) return { outcome: "server_error", status };
+    return { outcome: "refused", status };
+  }
+  if (message === NOT_A_PAGE) return { outcome: "not_html", status: null };
+  if (/redirection|https sont accept|Port non autoris|Hôte non autoris|Adresse d'image invalide/i.test(message)) return { outcome: "redirects", status: null };
+  if (ms >= MERCHANT_PAGE_TIMEOUT_MS - 250) return { outcome: "timeout", status: null };
+  return { outcome: "unreachable", status: null };
+}
+
+/** Combien de temps garder une page ratée : 24 h pour une réponse nette,
+ * 15 minutes pour un incident passager. */
+export function failureMemoryMs(outcome: PageReadOutcome): number {
+  return outcome === "refused" || outcome === "not_html" || outcome === "redirects" ? GALLERY_MEMORY_MS : PAGE_FAILURE_MEMORY_MS;
+}
+
+/** La ligne « Page boutique lue » (retours du build 5) : des nombres et des
+ * listes fermées seulement — jamais une adresse, un nom de boutique, un
+ * identifiant ni un morceau de la page. */
+export function logPageRead(
+  log: Pick<FastifyBaseLogger, "info">,
+  need: PageNeed,
+  read: { outcome: PageReadOutcome; status: number | null; ms: number; page?: MerchantPage; shop?: ShopPage; redirectedAway?: boolean }
+): void {
+  const { shop, page } = read;
+  log.info(
+    {
+      need,
+      outcome: read.outcome,
+      status: read.status,
+      ms: Math.max(0, Math.round(read.ms)),
+      bytes: page?.bytes ?? null,
+      truncated: page?.truncated ?? null,
+      platform: shop?.platform ?? null,
+      products: shop?.products ?? null,
+      source: shop?.source ?? null,
+      photos: shop?.photos.length ?? null,
+      price: shop?.price ?? null,
+      stock: shop?.stock ?? null,
+      // Retours du build 5 (lot « résultats-données ») : page lue mais écartée parce qu'elle redirigeait vers une autre
+      // page du même site (redirectedToOtherPage) — un oui ou non, jamais l'adresse ; null quand la page n'a pas été lue.
+      redirectedAway: read.redirectedAway ?? null,
+    },
+    "Page boutique lue"
+  );
+}
+
 // Une seule lecture à la fois pour une même page, partagée entre la grande
 // image (file et pool des résultats) et la galerie (lib/merchantGallery.ts) :
 // une page déjà en cours de lecture n'est jamais demandée une seconde fois
 // à la boutique ; celui qui arrive attend la même lecture.
-const pageReads = new Map<string, Promise<{ html: string; url: string }>>();
+const pageReads = new Map<string, Promise<MerchantPage>>();
 
 /** La lecture de cette page déjà en cours, ou null. */
-export function merchantPageReadInProgress(pageUrl: string): Promise<{ html: string; url: string }> | null {
+export function merchantPageReadInProgress(pageUrl: string): Promise<MerchantPage> | null {
   return pageReads.get(pageUrl) ?? null;
 }
 
 /** fetchMerchantPage, ou la même lecture déjà en cours pour cette page (même
- * résultat, même erreur ; rien n'est gardé une fois la lecture finie). */
-export function readMerchantPage(pageUrl: string, resolver?: Resolver): Promise<{ html: string; url: string }> {
+ * résultat, même erreur ; rien n'est gardé une fois la lecture finie).
+ * Boutique en pause : refus aussitôt, aucune requête. La réponse de la
+ * boutique est notée (pause). */
+export function readMerchantPage(pageUrl: string, resolver?: Resolver): Promise<MerchantPage> {
   const current = pageReads.get(pageUrl);
   if (current) return current;
-  const read = fetchMerchantPage(pageUrl, resolver).finally(() => {
-    if (pageReads.get(pageUrl) === read) pageReads.delete(pageUrl);
-  });
+  const host = hostOfPage(pageUrl);
+  if (host && hostPaused(host)) return Promise.reject(new PublicImageError(PAUSED));
+  const started = Date.now();
+  const read = fetchMerchantPage(pageUrl, resolver)
+    .catch((error: unknown) => {
+      if (host) {
+        const { outcome, status } = pageReadFailure(error, Date.now() - started);
+        noteHostOutcome(host, outcome, status);
+      }
+      throw error;
+    })
+    .finally(() => {
+      if (pageReads.get(pageUrl) === read) pageReads.delete(pageUrl);
+    });
   pageReads.set(pageUrl, read);
   return read;
 }
 
+/** Lit la page (ou attend la lecture déjà en cours) et la lit avec
+ * lib/shopPage.ts ; journal « Page boutique lue » pour celui qui a lancé la
+ * lecture (jamais deux lignes pour une seule lecture). Rejette comme
+ * readMerchantPage. */
+export async function readShopPage(
+  pageUrl: string,
+  need: PageNeed,
+  log: Pick<FastifyBaseLogger, "info"> | null,
+  resolver?: Resolver
+): Promise<{ page: MerchantPage; shop: ShopPage }> {
+  const shared = merchantPageReadInProgress(pageUrl) !== null;
+  const started = Date.now();
+  let page: MerchantPage;
+  try {
+    page = await readMerchantPage(pageUrl, resolver);
+  } catch (error) {
+    if (log && !shared) logPageRead(log, need, { ...pageReadFailure(error, Date.now() - started), ms: Date.now() - started });
+    throw error;
+  }
+  const read = extractShopPage(page.html, page.url);
+  // Redirigée vers une autre page du même site (produit retiré renvoyé vers
+  // un autre) : ni prix, ni stock, ni photos, ni image — jamais ceux d'un
+  // autre produit.
+  const redirectedAway = redirectedToOtherPage(pageUrl, page.url);
+  const shop: ShopPage = redirectedAway
+    ? { ...read, chosen: false, photos: [], mainCandidates: [], offer: null, price: "none", stock: "unknown", shopifyHandle: null }
+    : read;
+  if (log && !shared) logPageRead(log, need, { outcome: "ok", status: null, ms: Date.now() - started, page, shop, redirectedAway });
+  return { page, shop };
+}
+
 /** Lit la page, trouve la grande image et la vérifie : son adresse, ou null. */
-export async function findMerchantImage(pageUrl: string, resolver?: Resolver): Promise<string | null> {
-  const page = await readMerchantPage(pageUrl, resolver);
-  // Galerie (retours du build 4) : la page déjà lue remplit aussi sa mémoire,
-  // sans rien lire de plus ; seulement interrupteur allumé.
-  if (merchantGalleryEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page));
-  const imageUrl = extractMerchantImageUrl(page.html, page.url);
+export async function findMerchantImage(pageUrl: string, resolver?: Resolver, log: Pick<FastifyBaseLogger, "info"> | null = null, need: PageNeed = "pool"): Promise<string | null> {
+  const { page, shop } = await readShopPage(pageUrl, need, log, resolver);
+  // Galerie (retours du build 4) et faits (build 5) : la page déjà lue
+  // remplit aussi la mémoire, sans rien lire de plus ; seulement interrupteur allumé.
+  if (merchantGalleryEnabled() || merchantPageFactsEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page, shop));
+  const imageUrl = shop.mainCandidates[0];
   if (!imageUrl) return null;
   const data = await downloadPublicImage(imageUrl, resolver);
   return (await isUsableLargeImage(data)) ? imageUrl : null;
@@ -549,6 +622,7 @@ export function resetMerchantImageMemory(): void {
   resultWindowCount = 0;
   galleryMemory.clear();
   galleryMemoryChars = 0;
+  hostHealth.clear();
 }
 
 function minuteFull(now: number): boolean {
@@ -579,7 +653,7 @@ async function readAndStore({ fastify, log, piece, resolver }: QueuedPiece): Pro
     // Une photo personnelle (« Changer la photo ») n'est jamais remplacée : la
     // pièce doit montrer encore l'image de ce résultat (lib/pieceImages.ts).
     if (error || !match || match.image_hd_url || match.image_url !== piece.image_url || !isMerchantPage(match.merchant_url)) return "skipped";
-    const found = await findMerchantImage(match.merchant_url, resolver);
+    const found = await findMerchantImage(match.merchant_url, resolver, log, "kept");
     if (!found || found === match.image_url) return "none";
     const { error: writeError } = await fastify.supabaseAdmin
       .from("product_matches")
@@ -741,6 +815,14 @@ async function enqueueKeptPieces(fastify: FastifyInstance, log: FastifyBaseLogge
 
 /** Les premières cartes d'une section, dans l'ordre affiché (reçu tel quel de routes/searches.ts). */
 export const RESULT_IMAGES_PER_SECTION = 8;
+/** Interrupteur des faits allumé (retours du build 5) : les 12 cartes
+ * visibles avant « Voir plus ». */
+export const RESULT_IMAGES_PER_SECTION_WITH_FACTS = 12;
+
+/** Cartes lues par section : 8, ou 12 interrupteur des faits allumé. */
+export function resultImagesPerSection(): number {
+  return merchantPageFactsEnabled() ? RESULT_IMAGES_PER_SECTION_WITH_FACTS : RESULT_IMAGES_PER_SECTION;
+}
 /** Lectures en même temps au plus (toutes recherches confondues). */
 export const RESULT_IMAGE_CONCURRENCY = 3;
 /** Ce qui n'a pas commencé 16 s après le rangement est abandonné. */
@@ -785,7 +867,7 @@ function takeResultSlot(now: number): boolean {
 
 async function readResult({ id, pageUrl, fastify, log, resolver }: ResultJob): Promise<ResultOutcome> {
   try {
-    const found = await findMerchantImage(pageUrl, resolver);
+    const found = await findMerchantImage(pageUrl, resolver, log, "pool");
     if (!found) {
       log.info({ status: null }, "Grande image des résultats : non trouvée");
       return "none";
@@ -853,7 +935,7 @@ export function upgradeResultMerchantImages(
   const now = Date.now();
   const deadline = now + RESULT_IMAGES_BUDGET_MS;
   const picked: { id: string; pageUrl: string; host: string }[] = [];
-  for (const row of rows.slice(0, RESULT_IMAGES_PER_SECTION)) {
+  for (const row of rows.slice(0, resultImagesPerSection())) {
     if (!isMerchantPage(row.merchant_url) || recentlyAttempted(row.id, now)) continue;
     picked.push({ id: row.id, pageUrl: row.merchant_url, host: new URL(row.merchant_url).hostname.toLowerCase() });
   }
@@ -884,7 +966,7 @@ export function queueResultMerchantImages(
   try {
     if (!merchantImageResultsEnabled()) return;
     const first = (typeof rows === "function" ? rows() : rows)
-      .slice(0, RESULT_IMAGES_PER_SECTION).map((row) => ({ id: row.id, merchant_url: row.merchant_url }));
+      .slice(0, resultImagesPerSection()).map((row) => ({ id: row.id, merchant_url: row.merchant_url }));
     if (first.length === 0) return;
     setImmediate(() => {
       upgradeResultMerchantImages(fastify, log, first, resolver)

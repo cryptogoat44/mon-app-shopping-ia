@@ -84,6 +84,20 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - BRAND_SHOP_FIRST_ENABLED (retours du build 5, lot 7) : « la pièce chez
+  //   sa marque » (boutique officielle de la marque de la pièce, titre qui
+  //   nomme la marque ET le modèle) est notée sur les propositions de la
+  //   recherche visuelle à l'arrivée des boutiques, gardée par la coupe à 20,
+  //   et signalée à l'app (ProductMatch.brandShop), qui la met en grand.
+  //   Aucun appel de plus. ÉTEINT par défaut (seul "true" exact l'allume) :
+  //   la phrase des conditions sur l'ordre des résultats doit d'abord être
+  //   réécrite (lot « textes juridiques »). Hors de la liste des réglages
+  //   modifiables par les scripts (render-guard). Lu seulement par
+  //   lib/aiSwitches.ts (brandShopFirstEnabled).
+  BRAND_SHOP_FIRST_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur
@@ -151,6 +165,18 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // La pellicule (retours du build 5, lot « lecteur Instagram ») : quand le
+  // lecteur de l'app ne peut pas lire une vidéo, POST /api/video-links/filmstrip
+  // fait tirer par le service vidéo quelques images fixes de toute la vidéo,
+  // sans IA ni appel payant, sans rien garder. Demande VIDEO_LINK_FRAME_ENABLED
+  // (et, pour Instagram, VIDEO_LINK_FRAME_INSTAGRAM_ENABLED). COUPÉE par
+  // défaut : seule la valeur exacte "true" l'allume. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render (après le lot des textes juridiques).
+  VIDEO_LINK_FILMSTRIP_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Propositions de l'IA (Parcours 2, lot « propositions », décision du
   // fondateur du 21 novembre 2026) : « Voir les propositions de l'IA » sur
   // l'écran d'un lien, l'IA nommant jusqu'à 3 pièces visibles sans les mots
@@ -210,6 +236,20 @@ const envSchema = z.object({
   // modifiables par les outils (render-guard) : le fondateur seul la règle, à
   // la main, dans Render.
   MERCHANT_GALLERY_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Faits lus sur la page de la boutique (retours du build 5, demandes 8, 10
+  // et 11, lib/shopFacts.ts) : le prix avec sa devise et la disponibilité lus
+  // sur la page, la lecture pour les cartes affichées sans prix (GET
+  // /api/product-matches/:id/offer), le fichier public des boutiques Shopify,
+  // l'image principale vérifiée pour la grande carte, 12 cartes lues après la
+  // recherche au lieu de 8. ÉTEINTE par défaut : seule la valeur exacte "true"
+  // l'allume ; éteinte, le serveur se comporte comme le build 5. À allumer
+  // seulement une fois les textes juridiques mis à jour. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render.
+  MERCHANT_PAGE_FACTS_ENABLED: z
     .string()
     .optional()
     .transform((value) => value === "true"),

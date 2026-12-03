@@ -254,7 +254,6 @@ export const fr = {
     // sinon un petit lien qui ouvre le champ. La note quand les mots peuvent partir vers les boutiques (interrupteur du serveur).
     wordsWideQuestion: "Plusieurs pièces dans la zone ? Précisez laquelle.",
     photoWordsExample: "ex. le pantalon rose",
-    nameThePiece: "Préciser la pièce",
     photoWordsShopNote:
       "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
     // Retours du build 4, lot 7B (précision par écrit avec l'IA, deux interrupteurs du serveur) : la note sous le champ,
@@ -268,6 +267,9 @@ export const fr = {
     // Lot 7B, corrections : la note quand le serveur annonce les deux (IA et boutiques). TEXTE PROVISOIRE, à faire valider.
     photoWordsAiShopNote:
       "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté. Si aucune proposition ne nomme la pièce, vos mots peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
+    // Retours du build 5 (« préciser » toujours visible) : sous la question, ce qui arrive sans précision ; le texte gris du champ.
+    wordsRisk: "Sans précision, la recherche peut se tromper de pièce.",
+    photoWordsOptional: "Facultatif · ex. le pantalon rose",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -442,6 +444,13 @@ export const fr = {
       blurry: "Image floue à ce moment. Essayez un peu avant ou après.",
     },
     instagramHelp: "Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».",
+    // Retours du build 5 (lot « lecteur Instagram ») : image du moment ratée, on reste sur le lecteur.
+    frameFailed: "L'image de ce moment n'a pas pu être prise. Choisissez un autre moment.",
+    // La pellicule (interrupteur du serveur) : des images fixes de la vidéo, tirées par notre serveur.
+    filmstripPreparing: "Préparation des images de la vidéo…",
+    filmstripHelp: "Faites défiler les images de la vidéo jusqu'à la pièce, puis touchez « Spotter ce moment ».",
+    filmstripPrivacy: "Images tirées de la vidéo publique par notre serveur, qui la demande à Instagram sans votre identité et ne garde ni la vidéo ni les images.",
+    filmstripImage: (time: string, total: string) => `Image de la vidéo à ${time} sur ${total}`,
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
@@ -471,6 +480,11 @@ export const fr = {
     webInstruction: "Faites une capture de la vidéo au bon moment, puis glissez-déposez ou collez l'image ici.",
     dropHint: "Sur ordinateur, vous pouvez aussi glisser-déposer une image sur cette page, ou la coller (Ctrl+V ou ⌘V).",
     notAnImage: "Ce fichier n'est pas une image. Déposez ou collez une capture d'écran.",
+    // Retours du build 5 (lot « lecteur Instagram ») : la vraie raison, et « Réessayer » quand c'est passager.
+    leadNotPlayable: "Instagram ne permet pas de lire cette vidéo en dehors de son application. Trois gestes suffisent :",
+    leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
+    leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
+    retry: "Réessayer",
   },
   // Lot « vidéo auto » (décision du fondateur, 14 et 15 novembre 2026) : un
   // lien TikTok ou Instagram et ce que vous cherchez. La vidéo publique est
@@ -617,6 +631,8 @@ export const fr = {
     tooSmall: "Faites un tour complet, un peu plus large que la pièce.",
     wholeImage: "Utiliser toute l'image",
     launch: "Lancer l'identification",
+    // Retours du build 5 : capture large reçue de la recherche d'image d'iOS, montrée avant de chercher.
+    captureCaption: `${BRAND} cherchera toute cette image. Pour une seule pièce, entourez-la.`,
   },
   analysis: {
     title: `${BRAND} parcourt les boutiques…`,
@@ -843,7 +859,7 @@ export const fr = {
       close: "J'ai compris",
     },
     inStockOnly: "En stock seulement",
-    inStockOnlyHint: "Masque les offres que Google disait épuisées au moment de la recherche. Celles dont le stock est inconnu restent.",
+    inStockOnlyHint: "Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.",
     // « En stock seulement » choisi et plus rien à montrer : retirer les filtres.
     filtersEmpty: "Aucune proposition ne correspond à ces filtres pour l'instant.",
     showAllWithoutFilters: "Afficher toutes les propositions",
@@ -898,6 +914,24 @@ export const fr = {
     matchesYourWords: "Correspond à vos mots",
     // Retours du build 4, lot 7B : l'IA a resserré la recherche sur la pièce écrite.
     pieceFoundByAi: (words: string) => `L'IA a repéré « ${words} » dans votre zone.`,
+    // Retours du build 5 (lot « résultats ») : surtitre de la grande carte en « Prix décroissant », seulement quand c'est vrai.
+    mostExpensive: "Le plus cher",
+    // Retours du build 5 (lot « résultats-données ») : le prix et le stock lus par notre serveur sur la page de la boutique
+    // (components/shop-price-note.tsx, lib/shop-offer.ts), et la boutique de la marque de la pièce en premier (lib/price-first.ts).
+    shopPrice: {
+      label: "Prix lu sur le site",
+      hint: "Explique d'où vient ce prix.",
+      from: (price: string) => `à partir de ${price}`,
+      explanation: (when: string) =>
+        `Prix lu par ${BRAND} sur la page de la boutique, ${when}. Il a pu changer et peut dépendre de la taille, de la couleur ou du pays de livraison : vérifiez-le sur le site avant d'acheter.`,
+      stockSource: "d'après la page de la boutique",
+      stockExplanation: (when: string) => `D'après la page de la boutique, lue ${when}. Toutes les tailles ne sont pas forcément disponibles.`,
+      close: "J'ai compris",
+    },
+    brandStore: "Chez la marque",
+    brandFirstExplanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle est proposée en premier dans l'ordre « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention. Dans « Cette pièce dans d'autres boutiques », les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
+    // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
+    morePiecesTitle: "Plus de propositions",
   },
   wishlistItem: {
     back: "Envies",

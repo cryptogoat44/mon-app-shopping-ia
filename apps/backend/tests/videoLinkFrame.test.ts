@@ -53,7 +53,7 @@ import { hasCurrentConsent } from "../src/lib/consents.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import { searchCapacityForVideoAi } from "../src/lib/searchCapacity.js";
 import { resetShortLinkCache } from "../src/lib/videoLinks.js";
-import { wipeFrames, type VideoWorkerConfigState, type VideoWorkerFetch, type WorkerFrame } from "../src/lib/videoWorker.js";
+import { VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES, wipeFrames, type VideoWorkerConfigState, type VideoWorkerFetch, type WorkerFrame } from "../src/lib/videoWorker.js";
 import { resetAlertsForTests } from "../src/lib/alerts.js";
 import rateLimitPlugin, { registerHit } from "../src/plugins/rateLimit.js";
 import videoLinkAnalysisRoutes, { MAX_PARALLEL_ANALYSES, WORKER_FAILURE_REPLIES, type VideoLinkAnalysisOptions } from "../src/routes/videoLinkAnalysis.js";
@@ -233,13 +233,62 @@ describe("POST /api/video-links/frame : accès et interrupteur", () => {
   });
 });
 
+describe("POST /api/video-links/frame : netteté (lot des retours du build 5)", () => {
+  it("haute résolution : image de 1 080 × 1 920 rendue telle quelle (jamais réduite), qualité 95 et couleur 4:4:4 ; refusé : 1 921 px", async () => {
+    const tall = await sharp({ create: { width: 1080, height: 1920, channels: 3, background: "#7A5230" } }).jpeg({ quality: 90 }).toBuffer();
+    workerReply = () => jsonResponse(200, momentBody(tall, [1080, 1920]));
+    const target = await buildApp();
+    const res = await frameOf(target, { url: SHARED_TEXT, atSeconds: AT });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<VideoLinkFrameResponse>();
+    expect([body.width, body.height]).toEqual([1080, 1920]);
+    const meta = await sharp(Buffer.from(body.image.slice("data:image/jpeg;base64,".length), "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([1080, 1920]);
+    expect(meta.chromaSubsampling).toBe("4:4:4");
+    workerReply = () => jsonResponse(200, momentBody(tall, [1080, 1921]));
+    expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT })).statusCode).toBe(502);
+  });
+
+  it("image très détaillée en haute résolution (réencodée, plus de 2 900 000 octets) : réencodée comme avant (1 280 px, qualité 92), « data URI » sous 4 000 000 caractères (limite des apps installées) ; refusé : l'image trop lourde", async () => {
+    // Bruit plein (déterministe) de 1 920 × 1 920 : 1,4 Mo du service, près de 4 Mo une fois en qualité 95 et 4:4:4.
+    const raw = Buffer.alloc(1920 * 1920 * 3);
+    let seed = 12345;
+    for (let index = 0; index < raw.length; index += 1) {
+      seed = (seed * 1103515245 + 12345) >>> 0;
+      raw[index] = (seed >>> 16) & 255;
+    }
+    const grainy = await sharp(raw, { raw: { width: 1920, height: 1920, channels: 3 } }).jpeg({ quality: 50 }).toBuffer();
+    expect(grainy.length).toBeLessThan(VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES);
+    workerReply = () => jsonResponse(200, momentBody(grainy, [1920, 1920]));
+    const res = await frameOf(await buildApp(), { url: SHARED_TEXT, atSeconds: AT });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<VideoLinkFrameResponse>();
+    expect(body.image.length).toBeLessThanOrEqual(4_000_000);
+    expect([body.width, body.height]).toEqual([1280, 1280]);
+    const meta = await sharp(Buffer.from(body.image.slice("data:image/jpeg;base64,".length), "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([1280, 1280]);
+    expect(meta.chromaSubsampling).not.toBe("4:4:4");
+  });
+
+  it("image de 720 × 1 280 (service sans haute résolution, ou ancien) : jamais agrandie ; tolérance de 1,5 s sur l'instant inchangée", async () => {
+    const target = await buildApp();
+    const res = await frameOf(target, { url: SHARED_TEXT, atSeconds: AT });
+    expect([res.json<VideoLinkFrameResponse>().width, res.json<VideoLinkFrameResponse>().height]).toEqual([720, 1280]);
+    workerReply = () => jsonResponse(200, { durationSeconds: 7, frames: [{ timeSeconds: AT + 1.6, width: 720, height: 1280, jpegBase64: frame.toString("base64") }] });
+    expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT })).statusCode).toBe(502);
+    workerReply = () => jsonResponse(200, { durationSeconds: 7, frames: [{ timeSeconds: AT + 1.4, width: 720, height: 1280, jpegBase64: frame.toString("base64") }] });
+    expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT })).statusCode).toBe(200);
+  });
+});
+
 describe("POST /api/video-links/frame : cas permis", () => {
   it("lien TikTok partagé : le service vidéo reçoit l'adresse canonique, platform tiktok et atSeconds ; l'app reçoit UNE image réencodée, sa taille et son instant", async () => {
     const target = await buildApp();
     const res = await frameOf(target, { url: SHARED_TEXT, atSeconds: AT });
     expect(res.statusCode).toBe(200);
     expect(res.headers["cache-control"]).toBe("no-store");
-    expect(workerCalls).toEqual([{ url: `${WORKER}/frames`, body: { url: CANONICAL, platform: "tiktok", atSeconds: AT } }]);
+    // Lot « netteté » : maxEdge 1 920 toujours demandé (le service ne s'en sert que si MOMENT_HIGH_RES est allumé).
+    expect(workerCalls).toEqual([{ url: `${WORKER}/frames`, body: { url: CANONICAL, platform: "tiktok", atSeconds: AT, maxEdge: 1920 } }]);
     const body = res.json<VideoLinkFrameResponse>();
     expect(Object.keys(body).sort()).toEqual(["height", "image", "timeSeconds", "width"]);
     expect(body.image.startsWith("data:image/jpeg;base64,")).toBe(true);
@@ -250,12 +299,12 @@ describe("POST /api/video-links/frame : cas permis", () => {
     expectNoAiNorQuota();
   });
 
-  it("image plus grande que promis : réduite à 1 280 px au plus, sans métadonnées, taille exacte rendue", async () => {
+  it("image plus grande que promis : réduite à 1 920 px au plus, sans métadonnées, taille exacte rendue", async () => {
     const big = await sharp({ create: { width: 1800, height: 2400, channels: 3, background: "#8A3B2C" } })
       .withMetadata({ exif: { IFD0: { Copyright: "secret" } } })
       .jpeg()
       .toBuffer();
-    // Le service promet 1 280 px : la réponse hors contrat est refusée par le client…
+    // Le service promet 1 920 px au plus (maxEdge) : la réponse hors contrat est refusée par le client…
     workerReply = () => jsonResponse(200, momentBody(big, [1800, 2400]));
     const target = await buildApp();
     expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT })).statusCode).toBe(502);
@@ -264,7 +313,7 @@ describe("POST /api/video-links/frame : cas permis", () => {
     const res = await frameOf(target, { url: SHARED_TEXT, atSeconds: AT });
     expect(res.statusCode).toBe(200);
     const body = res.json<VideoLinkFrameResponse>();
-    expect(Math.max(body.width, body.height)).toBeLessThanOrEqual(1280);
+    expect(Math.max(body.width, body.height)).toBe(1920);
     const meta = await sharp(Buffer.from(body.image.slice("data:image/jpeg;base64,".length), "base64")).metadata();
     expect([meta.width, meta.height]).toEqual([body.width, body.height]);
     expect(meta.exif).toBeUndefined();
@@ -294,7 +343,7 @@ describe("POST /api/video-links/frame : cas permis", () => {
     const res = await frameOf(target, { url: "https://vm.tiktok.com/ZMabcdEFG/", atSeconds: AT });
     expect(res.statusCode).toBe(200);
     expect(shortLinkFetches).toEqual(["https://vm.tiktok.com/ZMabcdEFG/"]);
-    expect(workerCalls[0]!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: AT });
+    expect(workerCalls[0]!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: AT, maxEdge: 1920 });
   });
 });
 
@@ -571,7 +620,7 @@ describe("POST /api/video-links/frame : Instagram (lot 4a)", () => {
     const res = await frameOf(target, { url: INSTAGRAM_SHARED, atSeconds: AT });
     expect(res.statusCode).toBe(200);
     expect(res.headers["cache-control"]).toBe("no-store");
-    expect(workerCalls).toEqual([{ url: `${WORKER}/frames`, body: { url: INSTAGRAM, platform: "instagram", atSeconds: AT } }]);
+    expect(workerCalls).toEqual([{ url: `${WORKER}/frames`, body: { url: INSTAGRAM, platform: "instagram", atSeconds: AT, maxEdge: 1920 } }]);
     const body = res.json<VideoLinkFrameResponse>();
     expect(Object.keys(body).sort()).toEqual(["height", "image", "timeSeconds", "width"]);
     expect(body.image.startsWith("data:image/jpeg;base64,")).toBe(true);
@@ -580,7 +629,7 @@ describe("POST /api/video-links/frame : Instagram (lot 4a)", () => {
     expectNoAiNorQuota();
     // TikTok marche toujours, à l'identique.
     expect((await frameOf(target, { url: SHARED_TEXT, atSeconds: AT })).statusCode).toBe(200);
-    expect(workerCalls.at(-1)!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: AT });
+    expect(workerCalls.at(-1)!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: AT, maxEdge: 1920 });
   });
 
   it("refusé, interrupteur allumé : lien Instagram de partage, profil, story → 400, sans appel", async () => {

@@ -87,6 +87,7 @@ import type {
   VideoConfirmRequest,
   VideoLinkAnalysisRequest,
   VideoLinkFrameRequest,
+  VideoLinkFilmstripResponse,
   VideoLinkFrameResponse,
   VideoLookupResponse,
   VideoSpotRequest,
@@ -106,6 +107,7 @@ import type {
   FriendWishPage,
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
+import type { ShopOffer } from "@monapp/shared-types";
 import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
@@ -131,8 +133,10 @@ import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
 import { abortForTimeout, wasTimedOut } from "./app-timeout";
 import { parseVideoLinkFrame } from "./spot-moment";
+import { parseFilmstrip } from "./filmstrip";
 import { recentSearchesPath } from "./recent-searches";
-import { readPhotosResponse } from "./piece-gallery";
+import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
+import { readShopOffer } from "./shop-offer";
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
@@ -428,6 +432,35 @@ export async function fetchProductMatchPhotos(matchId: string): Promise<string[]
     const body: unknown = await response.json().catch(() => null);
     if (!body || typeof body !== "object" || !Array.isArray((body as { photos?: unknown }).photos)) return null;
     return readPhotosResponse(body);
+  } catch {
+    return null;
+  }
+}
+
+/** Retours du build 5 : la même route que fetchProductMatchPhotos, réponse entière (photos, et, interrupteur
+ * MERCHANT_PAGE_FACTS_ENABLED du serveur allumé, prix lu et image principale vérifiée : lib/piece-gallery.ts,
+ * readPhotoFacts). null : pas de réponse utilisable, comme fetchProductMatchPhotos. */
+export async function fetchProductMatchPhotoFacts(matchId: string): Promise<PhotoFacts | null> {
+  try {
+    const response = await authorizedFetch(`/api/product-matches/${encodeURIComponent(matchId)}/photos`);
+    const body: unknown = await response.json().catch(() => null);
+    if (!body || typeof body !== "object" || !Array.isArray((body as { photos?: unknown }).photos)) return null;
+    return readPhotoFacts(body);
+  } catch {
+    return null;
+  }
+}
+
+/** Retours du build 5 : le prix lu par notre serveur sur la page de la boutique d'une carte affichée SANS prix
+ * (GET /api/product-matches/:id/offer, interrupteur MERCHANT_PAGE_FACTS_ENABLED). Demandée seulement quand la recherche
+ * porte `shopOffers` (lib/shop-offer.ts). Gratuit : aucun crédit de recherche, aucune IA. null pour tout le reste
+ * (`offer: null`, 404 d'un serveur plus ancien, panne, réponse illisible) — en silence. */
+export async function fetchProductMatchOffer(matchId: string): Promise<ShopOffer | null> {
+  try {
+    const response = await authorizedFetch(`/api/product-matches/${encodeURIComponent(matchId)}/offer`);
+    if (!response.ok) return null;
+    const body: unknown = await response.json().catch(() => null);
+    return body && typeof body === "object" ? readShopOffer((body as { offer?: unknown }).offer) : null;
   } catch {
     return null;
   }
@@ -1446,6 +1479,32 @@ export async function fetchVideoLinkFrame(request: VideoLinkFrameRequest, signal
   } catch (error) {
     // Délai de l'app dépassé : une erreur reconnaissable (statistique « timeout »), pas une annulation.
     if (wasTimedOut(controller.signal)) throw new Error("frame_timeout");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
+/** Délai de l'app pour la pellicule (le serveur attend le service vidéo 30 s, puis réencode les images). */
+export const VIDEO_LINK_FILMSTRIP_TIMEOUT_MS = 40_000;
+
+/** La pellicule (retours du build 5) : le lien → la durée et quelques images fixes de toute la vidéo, en
+ * « data: » (gardées en mémoire, jamais écrites sur l'appareil). Réponse vérifiée ici ; délai dépassé :
+ * Error("filmstrip_timeout") ; erreur du serveur : ApiError. */
+export async function fetchVideoLinkFilmstrip(url: string, signal?: AbortSignal): Promise<VideoLinkFilmstripResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => abortForTimeout(controller), VIDEO_LINK_FILMSTRIP_TIMEOUT_MS);
+  const stop = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", stop);
+  try {
+    const response = await authorizedFetch("/api/video-links/filmstrip", { method: "POST", body: JSON.stringify({ url }), signal: controller.signal });
+    const strip = parseFilmstrip(await response.json().catch(() => null));
+    if (!strip) throw new ApiError(502, { error: "invalid_filmstrip", message: t.common.unknownServerError });
+    return strip;
+  } catch (error) {
+    if (wasTimedOut(controller.signal)) throw new Error("filmstrip_timeout");
     throw error;
   } finally {
     clearTimeout(timer);

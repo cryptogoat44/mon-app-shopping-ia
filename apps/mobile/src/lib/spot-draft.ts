@@ -39,6 +39,9 @@ export interface SpotDraft {
    * statistique, même quand elle couvre toute l'image. Retombe à faux quand
    * la personne entoure la pièce elle-même (« Recadrer »). */
   zoneByAi?: boolean;
+  /** Retours du build 5 : capture LARGE reçue de la recherche d'image d'iOS, ouverte avec toute l'image choisie —
+   * « Entourez la pièce » le dit sous le titre, jusqu'à ce que la personne change la zone. */
+  zoneByCapture?: boolean;
   /** Mots tapés sous une photo (ou description écrite pour l'analyse d'un
    * lien vidéo) : ils trient les propositions, sans partir avec l'image ;
    * repris par « Recadrer » (petit lot 2). Jamais enregistrés. */

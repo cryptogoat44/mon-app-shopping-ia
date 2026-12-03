@@ -51,8 +51,14 @@ export function withShops(previous: SpotResult, search: ProductSearch): SpotResu
   // Le verdict arrive avec les boutiques (lib/verdict.ts) : celui de la réponse, ou aucun.
   // La seconde main de luxe aussi (lib/luxury-resale.ts) : celle de la réponse, ou aucune.
   const { verdict: _previousVerdict, luxuryResale: _previousResale, ...rest } = previous;
+  // Retours du build 5 (boutique de la marque, BRAND_SHOP_FIRST_ENABLED) : la marque n'est connue qu'avec les boutiques ;
+  // la réponse peut dire qu'une proposition DÉJÀ affichée de la recherche visuelle est la pièce chez sa marque. Reporté
+  // par identifiant, sans changer l'ordre ni les indices (lib/price-first.ts décide de la grande carte).
+  const brandIds = new Set(next.pieces.filter((piece) => piece.brandShop === true).map((piece) => piece.id));
+  const pieces = brandIds.size === 0 ? rest.pieces : rest.pieces.map((piece) => (brandIds.has(piece.id) && piece.brandShop !== true ? { ...piece, brandShop: true as const } : piece));
   return {
     ...rest,
+    pieces,
     ...(next.verdict ? { verdict: next.verdict } : {}),
     ...(next.luxuryResale ? { luxuryResale: next.luxuryResale } : {}),
     // Couleurs des bords des boutiques mises en file par cette réponse : l'écran relira (lib/spot-result.ts).

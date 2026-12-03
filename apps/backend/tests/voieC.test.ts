@@ -1422,3 +1422,127 @@ describe("runComplement — avec les mots du membre (précision par écrit, lot 
     expect(result.columns.shopping_calls).toBe(1);
   });
 });
+
+// Retours du build 5, lot 7 : la boutique officielle de la marque passe
+// devant. Le complément rend les propositions Lens « chez la marque » (pour
+// la route) dès que la marque et le modèle vérifiés sont connus, compte dans
+// la mesure si la boutique de la marque manquait, et — seulement avec
+// brandShopFirst (interrupteur allumé) — ne la perd jamais à la coupe des 20.
+// Aucun appel de plus. Sites de la vraie liste des boutiques officielles.
+describe("runComplement — la pièce chez sa marque (lot 7, build 5)", () => {
+  const KELLY_ANSWER: ShoppingQueryAnswer = { kind: "query", value: { query: "Hermès ceinture Kelly 18", brand: "Hermès", model: "Kelly 18" }, usage: { inputTokens: 900, outputTokens: 40 } };
+  const KELLY_LENS: VisualMatch[] = [
+    lensMatch(1, "Ceinture Kelly 18 Hermès", "https://revendeur-luxe.example/a"),
+    lensMatch(2, "Ceinture Kelly 18 | Hermès France", "https://www.hermes.com/fr/fr/product/kelly-18"),
+    lensMatch(3, "Ceinture en cuir | Hermès France", "https://www.hermes.com/fr/fr/product/autre"),
+  ];
+  const identitySort: LightSortPort = (items) => ({ items: [...items], tierCounts: [0, 0, items.length] });
+
+  it("permis : la proposition Lens chez la marque est rendue, et les compteurs disent combien (jamais le contenu dans la mesure)", async () => {
+    const { ports, input } = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER) } });
+    const result = await runComplement(ports, input({ lens: KELLY_LENS }));
+    expect(result.columns.complement_status).toBe("shown");
+    expect(result.brandPieceUrls).toEqual(["https://www.hermes.com/fr/fr/product/kelly-18"]);
+    expect(result.measure).toMatchObject({ brandShopListed: true, brandPieces: 1 });
+    expect(JSON.stringify(result.measure)).not.toMatch(/herm|kelly/i);
+    expect(JSON.stringify(result.reply)).not.toContain("hermes.com");
+  });
+
+  it("permis : rendue aussi quand les boutiques échouent, ou n'ont plus de place (la marque et le modèle sont connus)", async () => {
+    const failing = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), searchText: vi.fn(async () => Promise.reject(new ProviderFailure("timeout", null, "SerpApi injoignable (timeout)"))) } });
+    const failed = await runComplement(failing.ports, failing.input({ lens: KELLY_LENS }));
+    expect(failed.columns.complement_status).toBe("shopping_failed");
+    expect(failed.brandPieceUrls).toEqual(["https://www.hermes.com/fr/fr/product/kelly-18"]);
+    const full = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), reserve: vi.fn(async () => ({ allowed: false as const, limit: "day" as const, resumesOn: null })) } });
+    const noRoom = await runComplement(full.ports, full.input({ lens: KELLY_LENS }));
+    expect(noRoom.columns.complement_status).toBe("no_capacity");
+    expect(noRoom.brandPieceUrls).toEqual(["https://www.hermes.com/fr/fr/product/kelly-18"]);
+    // Après un enregistrement refusé, les lignes Lens restent : la liste aussi.
+    expect(complementAfterSaveFailure(failed).brandPieceUrls).toEqual(failed.brandPieceUrls);
+  });
+
+  it("refusé : sans modèle, rien n'est rendu ni compté ; la requête s'arrête (IA en panne) : rien non plus ; une marque hors de la liste : brandShopListed faux", async () => {
+    const noModel = setup({ ports: { askQuery: vi.fn(async () => ({ ...KELLY_ANSWER, value: { ...KELLY_ANSWER.value, model: "" } })) } });
+    const a = await runComplement(noModel.ports, noModel.input({ lens: KELLY_LENS }));
+    expect(a.brandPieceUrls).toBeUndefined();
+    expect(a.measure.brandShopListed).toBe(true);
+    expect(a.measure.brandPieces).toBeUndefined();
+    const broken = setup({ ports: { askQuery: vi.fn(async () => Promise.reject(new FakeShoppingQueryError("unavailable"))) } });
+    const b = await runComplement(broken.ports, broken.input({ lens: KELLY_LENS }));
+    expect(b.columns.complement_status).toBe("ai_failed");
+    expect(b.brandPieceUrls).toBeUndefined();
+    expect("brandShopListed" in b.measure).toBe(false);
+    const other = setup();
+    const c = await runComplement(other.ports, other.input());
+    expect(c.brandPieceUrls).toBeUndefined();
+    expect(c.measure).toMatchObject({ brandShopListed: false });
+    expect(c.measure.brandPieces).toBeUndefined();
+  });
+
+  it("la boutique de la marque manquait des réponses : brandPieces 0, et AUCUN appel de plus pour aller la chercher", async () => {
+    const { ports, input } = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER) } });
+    const result = await runComplement(ports, input({ lens: [KELLY_LENS[0]!, KELLY_LENS[2]!], brandShopFirst: true }));
+    expect(result.measure).toMatchObject({ brandShopListed: true, brandPieces: 0, calls: 1 });
+    expect(ports.searchText).toHaveBeenCalledOnce();
+    expect(ports.askQuery).toHaveBeenCalledOnce();
+  });
+
+  it("refusé : boutiques en échec, sans place, ou mots du membre — brandPieces absent (jamais compté « absente » sans avoir regardé les boutiques)", async () => {
+    const failing = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), searchText: vi.fn(async () => Promise.reject(new ProviderFailure("timeout", null, "SerpApi injoignable (timeout)"))) } });
+    const failed = await runComplement(failing.ports, failing.input({ lens: [KELLY_LENS[0]!] }));
+    expect(failed.columns.complement_status).toBe("shopping_failed");
+    expect(failed.measure.brandShopListed).toBe(true);
+    expect(failed.measure.brandPieces).toBeUndefined();
+    const full = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), reserve: vi.fn(async () => ({ allowed: false as const, limit: "day" as const, resumesOn: null })) } });
+    const noRoom = await runComplement(full.ports, full.input({ lens: [KELLY_LENS[0]!] }));
+    expect(noRoom.columns.complement_status).toBe("no_capacity");
+    expect(noRoom.measure.brandPieces).toBeUndefined();
+    const words = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER) } });
+    const withWords = await runComplement(words.ports, words.input({ lens: KELLY_LENS, words: "ceinture dorée" }));
+    expect(withWords.reply.fromWords).toBe(true);
+    expect(withWords.measure.brandPieces).toBeUndefined();
+  });
+
+  const MANY: TextSearchResponse = {
+    items: [
+      ...Array.from({ length: 24 }, (_, index) => shoppingItem(index + 1, `Ceinture cuir ${index + 1}`, `https://revendeur-${index + 1}.example/p`)),
+      shoppingItem(25, "Hermès ceinture Kelly 18 or", "https://www.hermes.com/fr/fr/product/kelly-18-or"),
+    ],
+    received: 25,
+    statusCode: 200,
+  };
+
+  it("permis, interrupteur allumé : reçue 25ᵉ, la pièce chez sa marque survit à la coupe des 20 (à la place de la 20ᵉ autre offre), l'ordre reçu gardé", async () => {
+    const { ports, input } = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), searchText: vi.fn(async () => MANY), sortShopping: identitySort } });
+    const result = await runComplement(ports, input({ lens: KELLY_LENS, brandShopFirst: true }));
+    expect(result.matches).toHaveLength(20);
+    expect(result.matches.map((match) => match.merchantUrl)).toEqual([
+      ...Array.from({ length: 19 }, (_, index) => `https://revendeur-${index + 1}.example/p`),
+      "https://www.hermes.com/fr/fr/product/kelly-18-or",
+    ]);
+    expect(result.matches.at(-1)).toMatchObject({ rank: 20, brandShop: true, titleTier: 0 });
+    expect(result.measure).toMatchObject({ brandPieces: 2, kept: 20 });
+  });
+
+  it("refusé, interrupteur éteint : la coupe des 20 exactement comme avant (la 25ᵉ est perdue)", async () => {
+    const { ports, input } = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER), searchText: vi.fn(async () => MANY), sortShopping: identitySort } });
+    const result = await runComplement(ports, input({ lens: KELLY_LENS }));
+    expect(result.matches.map((match) => match.merchantUrl)).toEqual(Array.from({ length: 20 }, (_, index) => `https://revendeur-${index + 1}.example/p`));
+    // Le compteur, lui, marche interrupteur éteint (pour mesurer avant d'allumer).
+    expect(result.measure).toMatchObject({ brandShopListed: true, brandPieces: 1 });
+  });
+
+  it("permis : déjà dans les 20, rien ne change ; les mots du membre (lot 7A) gardent la liste des propositions Lens", async () => {
+    const { ports, input } = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER) } });
+    const on = await runComplement(ports, input({ lens: KELLY_LENS, brandShopFirst: true }));
+    const again = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER) } });
+    const off = await runComplement(again.ports, again.input({ lens: KELLY_LENS }));
+    expect(on.matches).toEqual(off.matches);
+    const words = setup({ ports: { askQuery: vi.fn(async () => KELLY_ANSWER) } });
+    const withWords = await runComplement(words.ports, words.input({ lens: KELLY_LENS, words: "ceinture dorée" }));
+    expect(withWords.reply.fromWords).toBe(true);
+    expect(withWords.brandPieceUrls).toEqual(["https://www.hermes.com/fr/fr/product/kelly-18"]);
+    // Jamais de oui sur « vos mots ».
+    expect(withWords.matches.some((match) => match.brandShop === true)).toBe(false);
+  });
+});

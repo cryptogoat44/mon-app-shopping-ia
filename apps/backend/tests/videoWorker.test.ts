@@ -12,6 +12,8 @@ import {
   VIDEO_WORKER_ERROR_CODES,
   VIDEO_WORKER_MAX_FRAMES,
   VIDEO_WORKER_MAX_RESPONSE_BYTES,
+  VIDEO_WORKER_MOMENT_MAX_EDGE,
+  VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES,
   VideoWorkerError,
   WORKER_ERROR_BY_STATUS,
   fetchVideoFrames,
@@ -309,6 +311,31 @@ describe("client du service vidéo (fetchVideoFrames)", () => {
     await fetchVideoFrames(config(), request);
     expect(received[2]!.body).toEqual({ url: CANONICAL, platform: "tiktok" });
     expect(Object.keys(received[2]!.body as object)).not.toContain("atSeconds");
+  });
+
+  it("haute résolution (lot « netteté ») : maxEdge envoyé avec atSeconds seulement ; 1 080 × 1 920 acceptée, 1 921 refusée ; sans maxEdge, 1 280 au plus comme avant", async () => {
+    const tall = await jpeg(1080, 1920, "#7A5230");
+    const one = (width: number, height: number) => json(200, framesBody({ frames: [{ timeSeconds: 3.2, width, height, jpegBase64: tall.toString("base64") }] }));
+    handler = one(1080, 1920);
+    const result = await fetchVideoFrames(config(), { ...request, atSeconds: 3.217, maxEdge: VIDEO_WORKER_MOMENT_MAX_EDGE });
+    expect(received[0]!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: 3.217, maxEdge: 1920 });
+    expect(result.frames.map((frame) => [frame.width, frame.height])).toEqual([[1080, 1920]]);
+    wipeFrames(result.frames);
+    handler = one(1080, 1921);
+    expect((await failure(fetchVideoFrames(config(), { ...request, atSeconds: 3.217, maxEdge: 1920 }))).kind).toBe("invalid_response");
+    // Sans maxEdge (ou invalide, ou sans atSeconds) : rien n'est envoyé, plafond de 1 280 px.
+    handler = one(1080, 1920);
+    expect((await failure(fetchVideoFrames(config(), { ...request, atSeconds: 3.217 }))).kind).toBe("invalid_response");
+    expect(received.at(-1)!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: 3.217 });
+    expect((await failure(fetchVideoFrames(config(), { ...request, atSeconds: 3.217, maxEdge: 4000 }))).kind).toBe("invalid_response");
+    expect(received.at(-1)!.body).toEqual({ url: CANONICAL, platform: "tiktok", atSeconds: 3.217 });
+    handler = json(200, framesBody());
+    await fetchVideoFrames(config(), { ...request, maxEdge: 1920 });
+    expect(received.at(-1)!.body).toEqual({ url: CANONICAL, platform: "tiktok" });
+    // Une image de 720 × 1 280 (service sans haute résolution, ou ancien) reste acceptée avec maxEdge.
+    handler = json(200, framesBody({ frames: [{ timeSeconds: 3.2, width: 720, height: 1280, jpegBase64: frameA.toString("base64") }] }));
+    wipeFrames((await fetchVideoFrames(config(), { ...request, atSeconds: 3.217, maxEdge: 1920 })).frames);
+    expect(VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES).toBe(Math.floor(2.5 * 1024 * 1024));
   });
 
   it("chaque erreur du contrat : le code JSON fait foi, quel que soit le statut", async () => {

@@ -187,6 +187,13 @@ export const VIDEO_WORKER_MAX_FRAMES = 16;
 export const VIDEO_WORKER_MAX_FRAME_EDGE = 1280;
 /** Une image de 1 280 px en JPEG pèse ≈ 100 à 400 Ko (qualité ≈ 82), ≈ 170 à 650 Ko peu compressée (-q:v 2). */
 export const VIDEO_WORKER_MAX_FRAME_BYTES = 1024 * 1024;
+/** Image du moment en haute résolution (lot « netteté » des retours du
+ * build 5) : grand côté demandé au service vidéo (champ "maxEdge"), et
+ * plafonds acceptés en retour quand il est demandé. Le service ne s'en sert
+ * que si son réglage MOMENT_HIGH_RES est allumé ; sinon (ou ancien service),
+ * il rend l'image de 1 280 px d'aujourd'hui, acceptée telle quelle. */
+export const VIDEO_WORKER_MOMENT_MAX_EDGE = 1920;
+export const VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES = Math.floor(2.5 * 1024 * 1024);
 
 export const VIDEO_WORKER_ERROR_CODES = ["bad_request", "unauthorized", "unsupported", "private", "not_found", "blocked", "too_long", "unavailable", "busy", "timeout"] as const;
 export type VideoWorkerErrorCode = (typeof VIDEO_WORKER_ERROR_CODES)[number];
@@ -230,6 +237,10 @@ export interface VideoWorkerRequest {
    * le service vidéo rend alors UNE image de cet instant. Absent : le corps
    * envoyé est exactement celui d'avant. */
   atSeconds?: number;
+  /** Image du moment en haute résolution : grand côté maximal demandé
+   * (1 281 à VIDEO_WORKER_MOMENT_MAX_EDGE), avec `atSeconds` seulement.
+   * Absent : le corps et les plafonds d'avant (1 280 px, 1 Mio). */
+  maxEdge?: number;
 }
 
 /** Une image rendue par le service vidéo, décodée (JPEG). */
@@ -256,29 +267,56 @@ export interface FetchFramesOptions {
 }
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
-const MAX_BASE64_LENGTH = Math.ceil(VIDEO_WORKER_MAX_FRAME_BYTES / 3) * 4;
 /** Arrondis du service : un instant peut dépasser la durée d'une fraction de seconde. */
 const TIME_TOLERANCE_SECONDS = 1;
+
+/** Plafonds d'une image rendue : ceux d'avant, ou ceux de la haute
+ * résolution quand un grand côté valide a été demandé (image du moment). */
+export interface FrameLimits {
+  maxEdge: number;
+  maxBytes: number;
+}
+const DEFAULT_FRAME_LIMITS: FrameLimits = { maxEdge: VIDEO_WORKER_MAX_FRAME_EDGE, maxBytes: VIDEO_WORKER_MAX_FRAME_BYTES };
+
+/** Grand côté demandé, s'il est valide (entier de 1 281 à 1 920, avec un
+ * instant) ; sinon undefined : rien n'est envoyé, plafonds d'avant. */
+export function requestedMaxEdge(request: VideoWorkerRequest): number | undefined {
+  const edge = request.maxEdge;
+  if (request.atSeconds === undefined || edge === undefined) return undefined;
+  return Number.isInteger(edge) && edge > VIDEO_WORKER_MAX_FRAME_EDGE && edge <= VIDEO_WORKER_MOMENT_MAX_EDGE ? edge : undefined;
+}
+
+export function frameLimitsFor(request: VideoWorkerRequest): FrameLimits {
+  const edge = requestedMaxEdge(request);
+  return edge === undefined ? DEFAULT_FRAME_LIMITS : { maxEdge: edge, maxBytes: VIDEO_WORKER_MOMENT_MAX_FRAME_BYTES };
+}
 
 // Réponse lue sans lui faire confiance. Une propriété inconnue est ignorée
 // (le service peut en ajouter) ; tout le reste est vérifié. Moins de 6 images
 // sont acceptées (vidéo très courte) : jamais plus de 16.
-const framesResponseSchema = z
-  .object({
-    durationSeconds: z.number().finite().nonnegative().max(86_400),
-    frames: z
-      .array(
-        z.object({
-          timeSeconds: z.number().finite().nonnegative(),
-          width: z.number().int().min(1).max(VIDEO_WORKER_MAX_FRAME_EDGE),
-          height: z.number().int().min(1).max(VIDEO_WORKER_MAX_FRAME_EDGE),
-          jpegBase64: z.string().min(4).max(MAX_BASE64_LENGTH).regex(BASE64),
-        })
-      )
-      .min(1)
-      .max(VIDEO_WORKER_MAX_FRAMES),
-  })
-  .refine((body) => body.frames.every((frame, index) => frame.timeSeconds <= body.durationSeconds + TIME_TOLERANCE_SECONDS && (index === 0 || frame.timeSeconds >= body.frames[index - 1]!.timeSeconds)));
+function framesResponseSchema(limits: FrameLimits) {
+  return z
+    .object({
+      durationSeconds: z.number().finite().nonnegative().max(86_400),
+      frames: z
+        .array(
+          z.object({
+            timeSeconds: z.number().finite().nonnegative(),
+            width: z.number().int().min(1).max(limits.maxEdge),
+            height: z.number().int().min(1).max(limits.maxEdge),
+            jpegBase64: z
+              .string()
+              .min(4)
+              .max(Math.ceil(limits.maxBytes / 3) * 4)
+              .regex(BASE64),
+          })
+        )
+        .min(1)
+        .max(VIDEO_WORKER_MAX_FRAMES),
+    })
+    .refine((body) => body.frames.every((frame, index) => frame.timeSeconds <= body.durationSeconds + TIME_TOLERANCE_SECONDS && (index === 0 || frame.timeSeconds >= body.frames[index - 1]!.timeSeconds)));
+}
+type FramesResponseBody = z.infer<ReturnType<typeof framesResponseSchema>>;
 
 const errorResponseSchema = z.object({ error: z.string().max(40) });
 
@@ -339,13 +377,13 @@ function errorCodeOf(json: unknown, status: number): VideoWorkerErrorCode {
 }
 
 /** Les images décodées, vérifiées une à une (JPEG, taille). */
-function decodeFrames(body: z.infer<typeof framesResponseSchema>, status: number): WorkerFrame[] {
+function decodeFrames(body: FramesResponseBody, status: number, limits: FrameLimits): WorkerFrame[] {
   const frames: WorkerFrame[] = [];
   try {
     for (const frame of body.frames) {
       const data = Buffer.from(frame.jpegBase64, "base64");
       frames.push({ timeSeconds: frame.timeSeconds, width: frame.width, height: frame.height, data });
-      if (data.length === 0 || data.length > VIDEO_WORKER_MAX_FRAME_BYTES || imageFormatOf(data) !== "jpeg") {
+      if (data.length === 0 || data.length > limits.maxBytes || imageFormatOf(data) !== "jpeg") {
         throw new VideoWorkerError("invalid_response", status);
       }
     }
@@ -363,13 +401,15 @@ export async function fetchVideoFrames(config: VideoWorkerConfig, request: Video
   const signal = AbortSignal.timeout(options.timeoutMs ?? VIDEO_WORKER_TIMEOUT_MS);
   // Seule l'adresse réglée : jamais une autre, jamais une redirection.
   const target = `${config.baseUrl}/frames`;
+  const maxEdge = requestedMaxEdge(request);
+  const limits = frameLimitsFor(request);
   let response: Response;
   try {
     response = await fetcher(target, {
       method: "POST",
       redirect: "manual",
       headers: { authorization: `Bearer ${config.secret}`, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ url: request.url, platform: request.platform, ...(request.atSeconds !== undefined ? { atSeconds: request.atSeconds } : {}) }),
+      body: JSON.stringify({ url: request.url, platform: request.platform, ...(request.atSeconds !== undefined ? { atSeconds: request.atSeconds } : {}), ...(maxEdge !== undefined ? { maxEdge } : {}) }),
       signal,
     });
   } catch {
@@ -392,7 +432,7 @@ export async function fetchVideoFrames(config: VideoWorkerConfig, request: Video
     throw new VideoWorkerError(errorCodeOf(json, status), status);
   }
   const json = parseJson(await readCapped(response, options.maxResponseBytes ?? VIDEO_WORKER_MAX_RESPONSE_BYTES, signal));
-  const parsed = framesResponseSchema.safeParse(json);
+  const parsed = framesResponseSchema(limits).safeParse(json);
   if (!parsed.success) throw new VideoWorkerError("invalid_response", status);
-  return { durationSeconds: parsed.data.durationSeconds, frames: decodeFrames(parsed.data, status) };
+  return { durationSeconds: parsed.data.durationSeconds, frames: decodeFrames(parsed.data, status, limits) };
 }

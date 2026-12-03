@@ -17,6 +17,12 @@
 //   plus proche de l'instant parmi les nettes (un instant au-delà de la fin
 //   prend la dernière image) ; fenêtre unie (noir, fondu) : 422 unsupported
 //   (détail « blank_moment »). Sans "atSeconds", rien ne change ;
+// - image du moment en haute résolution (lot « netteté » des retours du
+//   build 5) : champ FACULTATIF "maxEdge", entier de 1 281 à 1 920, lu
+//   seulement avec "atSeconds" ET le réglage MOMENT_HIGH_RES=true du service ;
+//   l'image rendue a alors au plus ce grand côté et 2,5 Mo. Absent, invalide
+//   ou réglage éteint : 1 280 px et 1 Mo comme toujours (jamais d'erreur : un
+//   ancien serveur sans ce champ et un nouveau avec marchent pareil) ;
 // - erreur : {"error": code}, avec le statut HTTP de ERROR_STATUS ;
 // - GET /health, sans secret : {"status": "ok", "ytDlp", "ffmpeg"}.
 
@@ -76,6 +82,11 @@ export const LIMITS = Object.freeze({
   maxFrames: 16,
   longVideoSeconds: 40,
   maxFrameEdge: 1280,
+  /** Image du moment en haute résolution (lot « netteté » des retours du
+   * build 5, réglage MOMENT_HIGH_RES ET champ "maxEdge" du serveur) : 1 920
+   * px au plus sur le grand côté, 2,5 Mo au plus. */
+  maxMomentHighResEdge: 1920,
+  maxMomentHighResBytes: 2_500_000,
   /** Qualité JPEG de ffmpeg. Retours du build 2 (« les captures proposées
    * sont de piètre qualité ») : -q:v 2 au lieu de 4 (≈ qualité 82 de libjpeg,
    * mesuré sur ses tables), soit moins de compression (≈ qualité 92 par la

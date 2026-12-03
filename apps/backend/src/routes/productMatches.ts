@@ -1,13 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { MERCHANT_LINK_CONTEXTS, PRIVACY_LEVELS, type ProductMatchPhotosResponse } from "@monapp/shared-types";
+import { MERCHANT_LINK_CONTEXTS, PRIVACY_LEVELS, type ProductMatchOfferResponse, type ProductMatchPhotosResponse } from "@monapp/shared-types";
 import { fetchBlockedUserIds } from "../lib/blocks.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { shownPosts } from "../lib/visibility.js";
 import { postVisibleTo, readAudience } from "../lib/audience.js";
-import { PRODUCT_MATCH_NOT_FOUND, findOwnMatch } from "../lib/ownMatches.js";
-import { merchantGalleryEnabled } from "../lib/merchantImage.js";
-import { productMatchPhotos } from "../lib/merchantGallery.js";
+import { PRODUCT_MATCH_NOT_FOUND, findOwnMatch, findOwnMatchRow } from "../lib/ownMatches.js";
+import { merchantGalleryEnabled, merchantPageFactsEnabled } from "../lib/merchantImage.js";
+import { productMatchGallery } from "../lib/merchantGallery.js";
+import { cardPageFacts, shopOfferFor } from "../lib/shopFacts.js";
+import { searchLocaleFor } from "../lib/locale.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 
 const TAGGING_POST_ROWS = z.array(z.object({ user_id: z.guid(), privacy: z.enum(PRIVACY_LEVELS) }));
@@ -90,10 +92,13 @@ async function isTaggedInVisiblePost(fastify: FastifyInstance, matchId: string, 
   });
 }
 
-const HD_IMAGE_ROW = z.object({ image_hd_url: z.string().nullable() });
+const HD_IMAGE_ROW = z.object({ image_hd_url: z.string().nullable(), price_min: z.union([z.number(), z.string()]).nullable().optional() });
 
 /** Aucune galerie : la réponse de toutes les difficultés (jamais une erreur visible). */
 const NO_PHOTOS: ProductMatchPhotosResponse = { photos: [] };
+
+/** Aucun prix lu : la réponse de toutes les difficultés (retours du build 5). */
+const NO_OFFER: ProductMatchOfferResponse = { offer: null };
 
 export default async function productMatchesRoutes(fastify: FastifyInstance) {
   // Galerie d'une pièce (retours du build 4, lib/merchantGallery.ts) : les
@@ -113,20 +118,70 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
       if (!consumeRateLimit(request, "productMatchPhotos")) return reply.send(NO_PHOTOS);
       let match: Awaited<ReturnType<typeof findOwnMatch>>;
       let imageHdUrl: string | null = null;
+      let priceMin: number | null = null;
       try {
         match = await findOwnMatch(fastify, request.user!.id, params.id);
         if (match) {
           const row = HD_IMAGE_ROW.safeParse(
-            (await fastify.supabaseAdmin.from("product_matches").select("image_hd_url").eq("id", params.id).maybeSingle()).data
+            (await fastify.supabaseAdmin.from("product_matches").select(merchantPageFactsEnabled() ? "image_hd_url, price_min" : "image_hd_url").eq("id", params.id).maybeSingle()).data
           );
           imageHdUrl = row.success ? row.data.image_hd_url : null;
+          // Interrupteur des faits : un prix de Google connu, ou illisible, ne laisse passer aucun prix lu.
+          const price = row.success ? (row.data.price_min ?? null) : 0;
+          priceMin = price === null ? null : Number(price);
         }
       } catch {
         return reply.send(NO_PHOTOS);
       }
       if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
-      const photos = await productMatchPhotos({ merchantUrl: match.merchantUrl, imageUrl: match.imageUrl, imageHdUrl }, request.log).catch(() => []);
-      return reply.send({ photos } satisfies ProductMatchPhotosResponse);
+      const country = searchLocaleFor(request).country;
+      const gallery = await productMatchGallery({ merchantUrl: match.merchantUrl, imageUrl: match.imageUrl, imageHdUrl, priceMin }, request.log, country).catch(
+        (): ProductMatchPhotosResponse => NO_PHOTOS
+      );
+      // Retours du build 5 : l'image principale vérifiée devient la grande
+      // image du résultat s'il n'en avait pas (même règle qu'après la
+      // recherche : colonne vide seulement, jamais la vignette elle-même).
+      if (gallery.image && !imageHdUrl && gallery.image.url !== match.imageUrl) {
+        const { error } = await fastify.supabaseAdmin
+          .from("product_matches")
+          .update({ image_hd_url: gallery.image.url })
+          .eq("id", params.id)
+          .is("image_hd_url", null)
+          .neq("image_url", gallery.image.url);
+        if (error) request.log.warn({ code: error.code ?? null }, "Grande image de la galerie : écriture impossible");
+      }
+      return reply.send(gallery satisfies ProductMatchPhotosResponse);
+    }
+  );
+
+  // Prix lu sur la page de la boutique pour une carte affichée SANS prix
+  // (retours du build 5, lib/shopFacts.ts). Interrupteur
+  // MERCHANT_PAGE_FACTS_ENABLED éteint : « aucun prix », sans lire ni la base
+  // ni aucune page. Allumé : 404 identique pour un résultat inexistant ou
+  // d'une autre personne ; toute autre difficulté (limite du membre, résultat
+  // qui a déjà un prix, page de Google, page illisible, boutique en pause,
+  // devise d'un autre pays, prix ambigu, plafonds, base indisponible) : 200
+  // « aucun prix ».
+  fastify.get(
+    "/api/product-matches/:id/offer",
+    { preHandler: fastify.requireAuth, config: { rateLimitName: "productMatchOffer" as const } },
+    async (request, reply) => {
+      const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
+      if (!params) return;
+      if (!merchantPageFactsEnabled()) return reply.send(NO_OFFER);
+      if (!consumeRateLimit(request, "productMatchOffer")) return reply.send(NO_OFFER);
+      let match: Awaited<ReturnType<typeof findOwnMatchRow>>;
+      try {
+        match = await findOwnMatchRow(fastify, request.user!.id, params.id);
+      } catch {
+        return reply.send(NO_OFFER);
+      }
+      if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
+      const priceMin = match.price_min === null ? null : Number(match.price_min);
+      if (priceMin !== null || !match.merchant_url) return reply.send(NO_OFFER);
+      const page = await cardPageFacts(match.merchant_url, match.search_id, request.log).catch(() => null);
+      const offer = shopOfferFor(page, searchLocaleFor(request).country, { priceMin });
+      return reply.send({ offer } satisfies ProductMatchOfferResponse);
     }
   );
 

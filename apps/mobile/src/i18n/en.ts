@@ -243,7 +243,6 @@ export const en: Catalog = {
     // otherwise a small link opens the field. The note for when words may go to shops (server switch).
     wordsWideQuestion: "Several pieces in the area? Say which one.",
     photoWordsExample: "e.g. the pink trousers",
-    nameThePiece: "Name the piece",
     photoWordsShopNote:
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
     // Build 4 feedback, lot 7B (naming the piece with the AI, two server switches): the note under the field, and the
@@ -257,6 +256,9 @@ export const en: Catalog = {
     // Lot 7B, fixes: the note when the server announces both (AI and shops). PROVISIONAL TEXT, to be approved.
     photoWordsAiShopNote:
       "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it. If no suggestion names the piece, your words may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
+    // Build 5 feedback ("name the piece" always visible): under the question, what happens without it; the field's grey text.
+    wordsRisk: "Without it, the search may pick the wrong piece.",
+    photoWordsOptional: "Optional · e.g. the pink trousers",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.
   siteVersion: {
@@ -422,6 +424,13 @@ export const en: Catalog = {
       blurry: "This moment is blurry. Try a little earlier or later.",
     },
     instagramHelp: "Pause the video at the right moment, then tap “Spot this moment”.",
+    // Build 5 feedback ("Instagram player" batch): the image of the moment failed, we stay on the player.
+    frameFailed: "The image of this moment couldn't be taken. Choose another moment.",
+    // The filmstrip (server switch): still images of the video, taken by our server.
+    filmstripPreparing: "Preparing the video's images…",
+    filmstripHelp: "Scroll through the video's images to the piece, then tap “Spot this moment”.",
+    filmstripPrivacy: "Images taken from the public video by our server, which requests it from Instagram without your identity and keeps neither the video nor the images.",
+    filmstripImage: (time: string, total: string) => `Video image at ${time} of ${total}`,
   },
   videoLink: {
     fallbackTitle: "Spot this video",
@@ -449,6 +458,11 @@ export const en: Catalog = {
     webInstruction: "Take a screenshot of the video at the right moment, then drag and drop or paste the image here.",
     dropHint: "On a computer, you can also drag and drop an image onto this page, or paste it (Ctrl+V or ⌘V).",
     notAnImage: "This file isn't an image. Drop or paste a screenshot.",
+    // Build 5 feedback ("Instagram player" batch): the real reason, and "Try again" when it is temporary.
+    leadNotPlayable: "Instagram only lets this video play in its own app. Three steps are enough:",
+    leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
+    leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
+    retry: "Try again",
   },
   videoLinkAuto: {
     title: "What are you looking for in this video?",
@@ -578,6 +592,8 @@ export const en: Catalog = {
     tooSmall: "Draw a full loop, a little wider than the piece.",
     wholeImage: "Use the whole image",
     launch: "Identify the piece",
+    // Build 5 feedback: a wide capture received from iOS visual search, shown before searching.
+    captureCaption: `${BRAND} will search this whole image. For a single piece, circle it.`,
   },
   analysis: {
     title: `${BRAND} is browsing the boutiques…`,
@@ -760,7 +776,7 @@ export const en: Catalog = {
       close: "Got it",
     },
     inStockOnly: "In stock only",
-    inStockOnlyHint: "Hides offers Google listed as sold out at the time of the search. Offers with unknown stock stay.",
+    inStockOnlyHint: "Hides offers listed as sold out, by Google or on the shop's page. Offers with unknown stock stay.",
     filtersEmpty: "No suggestions match these filters for now.",
     showAllWithoutFilters: "Show all suggestions",
     verdict: {
@@ -807,6 +823,24 @@ export const en: Catalog = {
     matchesYourWords: "Matches your words",
     // Build 4 feedback, lot 7B: the AI narrowed the search to the written piece.
     pieceFoundByAi: (words: string) => `The AI found “${words}” in your area.`,
+    // Build 5 feedback ("results" batch): big card overline in "Price: high to low", only when true.
+    mostExpensive: "Highest price",
+    // Build 5 feedback ("results data" batch): the price and stock our server read on the shop's page
+    // (components/shop-price-note.tsx, lib/shop-offer.ts), and the store of the piece's brand first (lib/price-first.ts).
+    shopPrice: {
+      label: "Price read on the site",
+      hint: "Explains where this price comes from.",
+      from: (price: string) => `from ${price}`,
+      explanation: (when: string) =>
+        `Price read by ${BRAND} on the shop's page, ${when}. It may have changed and may depend on the size, colour or delivery country: check it on the site before you buy.`,
+      stockSource: "according to the shop's page",
+      stockExplanation: (when: string) => `According to the shop's page, read ${when}. Not every size is necessarily available.`,
+      close: "Got it",
+    },
+    brandStore: "At the brand's store",
+    brandFirstExplanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it is shown first in the “Relevance” order: the same rule for every brand, and none pays for it. This is not always possible, even when a shop carries the label. In “This piece at other shops”, other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
+    // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
+    morePiecesTitle: "More suggestions",
   },
   wishlistItem: {
     back: "Wishlist",

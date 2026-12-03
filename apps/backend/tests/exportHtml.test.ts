@@ -544,7 +544,7 @@ describe("colonnes de la migration 0031 (boutiques ensuite), décrites d'avance"
 describe("colonne de la migration 0054 (ordre des boutiques), décrite d'avance", () => {
   it("permis : un libellé en français et en anglais, dans la version JSON seulement", () => {
     expect(EXPORT_COLUMNS.productMatches.brand_shop).toMatchObject({
-      label: { fr: "Boutique officielle de la marque de la pièce (« Cette pièce dans d'autres boutiques »)", en: "Official store of the piece's brand (“This piece at other shops”)" },
+      label: { fr: "Boutique officielle de la marque de la pièce", en: "Official store of the piece's brand" },
       technical: true,
     });
   });

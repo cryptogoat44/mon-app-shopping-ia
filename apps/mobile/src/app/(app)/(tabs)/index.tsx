@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, PixelRatio, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -37,7 +37,7 @@ import { fetchSearchCapacity } from "@/lib/api";
 import { blocksLaunch, limitsNotice } from "@/lib/search-limits";
 import { WHOLE_IMAGE } from "@/lib/crop-geometry";
 import { updateDraft } from "@/lib/spot-draft";
-import { CAPACITY_WAIT_MS, settleWithin, visualCaptureOpening, visualCaptureStart } from "@/lib/visual-search-link";
+import { CAPACITY_WAIT_MS, VISUAL_CAPTURE_WIDE_CHECK, settleWithin, visualCaptureLooksWide, visualCaptureOpening, visualCaptureStart } from "@/lib/visual-search-link";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { firstRunHelps } from "@/lib/first-run-guide";
 import { themedStyles } from "@/theme/themed-styles";
@@ -158,14 +158,15 @@ function useSpotterEntries(reveal: () => void) {
     picked: ImportResult,
     unavailable: string,
     origin: PhotoOrigin,
-    options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean } }
+    options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean; wide?: boolean } }
   ) {
     if (picked.kind === "unavailable") return setMessage(unavailable);
     if (picked.kind !== "picked") return;
     await beginPhotoSearch(picked, origin, options);
     if (!options.wholeImage) return router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
     // Jamais l'ancienne zone centrale par défaut : l'image reçue EST la zone entourée.
-    updateDraft({ crop: WHOLE_IMAGE });
+    // Retours du build 5 : capture large, montrée d'abord — « Entourez la pièce » le dit sous le titre.
+    updateDraft(options.wholeImage.wide ? { crop: WHOLE_IMAGE, zoneByCapture: true } : { crop: WHOLE_IMAGE });
     router.push({ pathname: "/spot/lancer", params: options.wholeImage.auto ? { source: "photo", auto: "1" } : { source: "photo" } });
   }
 
@@ -177,10 +178,14 @@ function useSpotterEntries(reveal: () => void) {
    * lecture en échec ou trop lente, on lance (le serveur reste le garde-fou).
    * Image aux proportions de l'écran (capture entière, non entourée) ou de
    * taille inconnue : l'écran d'aujourd'hui, où l'on entoure. */
-  async function visualCaptureStartOptions(picked: ImportResult): Promise<{ auto: boolean } | undefined> {
+  async function visualCaptureStartOptions(picked: ImportResult): Promise<{ auto: boolean; wide?: boolean } | undefined> {
     if (picked.kind !== "picked") return undefined;
     const screen = Dimensions.get("screen");
     if (visualCaptureStart(picked, screen) === "circle") return undefined;
+    // Retours du build 5 : capture LARGE (interrupteur allumé) — rien ne part tout seul, donc nul besoin d'attendre le
+    // compteur : l'écran le lit lui-même et grise « Chercher cette pièce » s'il est épuisé.
+    const screenPixels = { width: screen.width * PixelRatio.get(), height: screen.height * PixelRatio.get() };
+    if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { auto: false, wide: true };
     const status = await settleWithin(fetchSearchCapacity(), CAPACITY_WAIT_MS, null);
     const opening = visualCaptureOpening({ image: picked, screen, blocked: blocksLaunch(limitsNotice(status, Date.now())) });
     return opening.zone === "whole" ? { auto: opening.auto } : undefined;

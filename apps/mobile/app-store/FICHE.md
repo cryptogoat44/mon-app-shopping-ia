@@ -76,7 +76,7 @@ Une veste vue dans une vidéo, un sac aperçu sur une photo, des baskets croisé
 COMMENT ÇA MARCHE
 1. Ajoutez une capture d'écran, une photo de votre galerie ou une vidéo, ou prenez une photo.
 2. Entourez la pièce du doigt.
-3. Spotto cherche la même pièce, ou les plus proches, et vous montre les boutiques qui la proposent. Les propositions avec un prix passent en premier.
+3. Spotto cherche la même pièce, ou les plus proches, et vous montre les boutiques qui la proposent. Les propositions avec un prix passent en général en premier.
 
 PARTAGER VERS SPOTTO
 Depuis Photos ou une autre app, touchez « Partager », puis « Spotto » : la photo ou la vidéo s'ouvre directement dans Spotter, prête à être analysée. Sur les iPhone compatibles, après une capture d'écran, touchez « Recherche d'image », puis Spotto.
@@ -117,7 +117,7 @@ A jacket seen in a video, a bag spotted in a photo, sneakers passed in the stree
 HOW IT WORKS
 1. Add a screenshot, a photo from your library or a video, or take a photo.
 2. Circle the piece with your finger.
-3. Spotto looks for the same piece, or the closest ones, and shows you the shops that sell it. Results with a price come first.
+3. Spotto looks for the same piece, or the closest ones, and shows you the shops that sell it. Results with a price usually come first.
 
 SHARE TO SPOTTO
 From Photos or another app, tap Share, then "Spotto": the photo or video opens straight in Spotter, ready to be analyzed. On compatible iPhones, take a screenshot, tap Image Search, then Spotto.

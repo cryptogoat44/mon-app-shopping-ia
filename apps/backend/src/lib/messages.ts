@@ -370,6 +370,11 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Montrer ses Envies ou son Vault à ses amis n'est pas encore disponible.": "Showing your Wishlist or your Vault to your friends isn't available yet.",
   "Trop de pages ouvertes. Réessayez dans un moment.": "Too many pages opened. Please try again in a moment.",
   "Vous avez changé souvent ce réglage. Réessayez dans une heure.": "You've changed this setting often. Please try again in an hour.",
+  // La pellicule (retours du build 5, lot « lecteur Instagram », routes/videoLinkFilmstrip.ts).
+  "Les images de cette vidéo ne peuvent pas être préparées par nos serveurs en ce moment.": "Our servers can't prepare the images of this video right now.",
+  "Ce lien n'est pas celui d'une vidéo admise.": "This link isn't an accepted video.",
+  "Cette vidéo n'a pas pu être récupérée. Faites une capture de la vidéo au bon moment.": "This video couldn't be retrieved. Take a screenshot of the video at the right moment.",
+  "Les vidéos sont très demandées en ce moment. Réessayez dans un instant, ou faites une capture de la vidéo.": "Videos are in high demand right now. Try again in a moment, or take a screenshot of the video.",
 };
 
 /** Message dans la langue voulue. Un message inconnu (par exemple un texte

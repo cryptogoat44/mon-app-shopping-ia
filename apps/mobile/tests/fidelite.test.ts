@@ -273,12 +273,16 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(screen, "rankLabel")).not.toContain('fontWeight: "600"');
   });
 
-  it("« Ce n'est pas la bonne pièce ? » sur la ligne du prix ; toutes les mentions gardées", () => {
-    const row = screen.slice(screen.indexOf("<View style={styles.metaRow}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
-    expect(row).toContain("<CorrectionsLink");
-    // Retours du build 4 (capture 02) : la ligne du prix ne passe plus à la ligne ; le lien passe sur deux lignes dans sa colonne.
-    expect(styleOf(screen, "metaRow")).toContain('flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start"');
-    expect(styleOf(screen, "metaRow")).not.toContain("flexWrap");
+  it("« Ce n'est pas la bonne pièce ? » en haut, à droite de « Votre pièce » (retours du build 5) ; plus sur la ligne du prix ; toutes les mentions gardées", () => {
+    const row = screen.slice(screen.indexOf("<View style={[styles.contextRow"), screen.indexOf("<WordsOutcome"));
+    expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} /> : null}");
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece)}");
+    expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
+    expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");
+    // Refusé : un lien entre le titre et le bouton de la grande carte.
+    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<Pressable style={styles.primary} onPress={handleOpenMerchant}"));
+    expect(block).not.toContain("CorrectionsLink");
+    expect(screen).not.toContain("styles.metaRow");
     for (const mention of ["<CheapestBadge inline />", "<ForeignShopNote piece={piece} />", "<OfferMarkNote piece={piece} />", "<StockNote piece={piece} />", "<AffiliateMention"]) {
       expect(screen, mention).toContain(mention);
     }
@@ -361,10 +365,11 @@ describe("le nombre de la barre du Résultat (shownProposalCount)", () => {
     expect(shownProposalCount(layout({ sort: "relevance", withPriceOnly: false }))).toBe(7);
   });
 
-  it("trié par prix sans carte touchée : la liste seule (7) ; une carte touchée : 1 + la liste sans elle", () => {
+  it("trié par prix (retours du build 5) : la première du tri en grand + la liste sans elle (7) ; une carte touchée : 1 + la liste sans elle", () => {
     const sorted = layout({ sort: "price_asc", withPriceOnly: false });
-    expect(sorted.bigCard).toBeNull();
-    expect(shownProposalCount(sorted)).toBe(sorted.priceList!.length);
+    expect(sorted.bigCard).not.toBeNull();
+    expect(shownProposalCount(sorted)).toBe(1 + sorted.priceList!.length);
+    expect(shownProposalCount(sorted)).toBe(7);
     const picked = layout({ sort: "price_asc", withPriceOnly: false }, true);
     expect(shownProposalCount(picked)).toBe(1 + picked.priceList!.length);
     expect(shownProposalCount(picked)).toBe(7);
@@ -599,7 +604,8 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
     const outcome = readFileSync(join(__dirname, "../src/lib/words-outcome.ts"), "utf8");
     expect(outcome).toContain("export const PHOTO_FIXED_HEIGHT = 283;");
     expect(outcome).toContain("export const WORDS_FIELD_HEIGHT = 52;");
-    expect(outcome).toContain("export const NAME_LINK_HEIGHT = 44;");
+    // Retours du build 5 : plus de lien « Préciser la pièce » ; la place des deux lignes et du champ est comptée.
+    expect(outcome).not.toContain("NAME_LINK_HEIGHT");
     expect(outcome).toContain("export const PHOTO_MIN_HEIGHT = 220;");
     expect(outcome).toContain("export const PHOTO_MAX_HEIGHT = 480;");
     // Aucune occurrence nouvelle du calcul de la zone (piece-tracer.tsx, lot E, n'est pas touché).
