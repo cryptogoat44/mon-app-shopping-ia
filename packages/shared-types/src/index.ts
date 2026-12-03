@@ -318,6 +318,20 @@ export interface ProductMatch {
    * la devise est celle du pays de la recherche. Absent sinon (et toujours
    * d'un ancien serveur). Une app plus ancienne l'ignore. */
   shopOffer?: ShopOffer;
+  /** La boutique officielle de la marque passe devant (retours du build 5,
+   * lot 7, interrupteur BRAND_SHOP_FIRST_ENABLED) : « la pièce chez sa
+   * marque ». Envoyé seulement quand il est vrai, et seulement si les trois
+   * conditions le sont : le site de l'offre est dans la liste des boutiques
+   * officielles (offerMark « official_shop »), la marque de la pièce —
+   * lue par l'IA, vérifiée par le serveur dans au moins deux titres — est
+   * exactement celle de ce site, et le titre de l'offre nomme cette marque ET
+   * le modèle. Jamais sur « Résultats pour vos mots » (origine « words »).
+   * Arrive avec les boutiques (POST /api/searches/:id/complement), y compris
+   * sur des propositions de la recherche visuelle déjà affichées. L'ordre
+   * des sections envoyé ne change pas : c'est l'app qui met l'offre en grand.
+   * Absent (interrupteur éteint, ancien serveur, modèle inconnu) = non. Une
+   * app plus ancienne l'ignore. */
+  brandShop?: true;
 }
 
 /** Mentions d'une offre, calculées par le serveur (apps/backend/src/lib/shopTrust.ts) :
@@ -332,7 +346,10 @@ export interface ProductMatch {
  * connue), boutiques connues un peu remontées, prix inhabituellement bas en fin. Ailleurs, chaque proposition
  * garde sa place, avec sa mention (décision du fondateur, 21 novembre 2026).
  * Les offres des boutiques masquées, et celles qui cumulent un prix très bas
- * et une adresse douteuse, ne sont jamais envoyées. */
+ * et une adresse douteuse, ne sont jamais envoyées.
+ * Retours du build 5 (lot 7, BRAND_SHOP_FIRST_ENABLED) : la mention parle
+ * du SITE ; « la pièce chez sa marque » se lit dans ProductMatch.brandShop,
+ * et c'est l'app, pas le serveur, qui la met en grand. */
 export const OFFER_MARKS = ["official_shop", "known_shop", "unusual_price"] as const;
 export type OfferMark = (typeof OFFER_MARKS)[number];
 

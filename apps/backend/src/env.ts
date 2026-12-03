@@ -84,6 +84,20 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - BRAND_SHOP_FIRST_ENABLED (retours du build 5, lot 7) : « la pièce chez
+  //   sa marque » (boutique officielle de la marque de la pièce, titre qui
+  //   nomme la marque ET le modèle) est notée sur les propositions de la
+  //   recherche visuelle à l'arrivée des boutiques, gardée par la coupe à 20,
+  //   et signalée à l'app (ProductMatch.brandShop), qui la met en grand.
+  //   Aucun appel de plus. ÉTEINT par défaut (seul "true" exact l'allume) :
+  //   la phrase des conditions sur l'ordre des résultats doit d'abord être
+  //   réécrite (lot « textes juridiques »). Hors de la liste des réglages
+  //   modifiables par les scripts (render-guard). Lu seulement par
+  //   lib/aiSwitches.ts (brandShopFirstEnabled).
+  BRAND_SHOP_FIRST_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur

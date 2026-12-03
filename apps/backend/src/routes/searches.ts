@@ -76,7 +76,7 @@ import {
 } from "../lib/searchCapacity.js";
 import { breakerPause, observeBreakerAfter, SEARCH_PAUSED } from "../lib/searchBreaker.js";
 import { nameIsFullMatch, requestedPiece, sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
-import { assertNoUserImage, namedPieceAiEnabled, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
+import { assertNoUserImage, brandShopFirstEnabled, namedPieceAiEnabled, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
 import { askNamedPiece, zoneForNamedPiece, type NamedPieceDeps } from "../lib/namedPieceAi.js";
 import { hasCurrentConsent } from "../lib/consents.js";
 import { optimizePhotoWithSize } from "../lib/photos.js";
@@ -1104,7 +1104,7 @@ async function readSearchForReply(fastify: FastifyInstance, request: FastifyRequ
   const matchIds = matches.map((m) => m.id);
   const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, matchIds);
   const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, matchIds);
-  const full = toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, true, { verdict: await verdictColumnReady(fastify), luxuryResale: true, shopOffers: searchLocaleFor(request).country });
+  const full = toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, true, { verdict: await verdictColumnReady(fastify), luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() });
   // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
   // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
   return queueSearchEdgeColors(request.log, full) ? { ...full, edgeColorsPending: true } : full;
@@ -1242,7 +1242,10 @@ async function runDeferredComplement(
     deadline: startDeadline(t0, VOIE_C_BUDGET.totalMs),
     aiEnabled: voieCAiEnabled(),
     ...(words ? { words } : {}),
+    // La boutique officielle de la marque passe devant (lot 7, build 5) : interrupteur allumé seulement.
+    ...(brandShopFirstEnabled() ? { brandShopFirst: true } : {}),
   });
+  await noteLensBrandPieces(fastify, row.id, matches, complement.brandPieceUrls);
   if (complement.columns.complement_status === "ai_failed") noteFailure(request.log, "ia_voie_c");
   if (complement.columns.complement_status === "shopping_failed") noteFailure(request.log, "google_shopping");
   // Comme au lancement : Lens venu du cache mais Google Shopping appelé, la limite horaire compte ce lancement ici.
@@ -1283,6 +1286,27 @@ async function runDeferredComplement(
   // Seulement les nouvelles propositions des boutiques, enregistrées, jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", final.matches, savedCount > 0 && !final.measure.shoppingFromCache);
   return sent;
+}
+
+/** La boutique officielle de la marque passe devant (retours du build 5,
+ * lot 7) : interrupteur allumé et colonne 0054 vue, un oui (brand_shop) sur
+ * les lignes de la recherche visuelle de cette recherche que le complément a
+ * reconnues comme « la pièce chez sa marque » (lib/voieC.ts,
+ * brandPieceUrls : marque et modèle vérifiés, connus seulement maintenant),
+ * par identifiant, AVANT la relecture de la réponse. Un refus est journalisé
+ * sans contenu (ni adresse, ni identifiant) et ne bloque rien : la réponse
+ * part comme avant, sans le champ. Interrupteur éteint : aucune écriture. */
+async function noteLensBrandPieces(fastify: FastifyInstance, searchId: string, matches: readonly MatchRow[], urls: readonly string[] | undefined): Promise<void> {
+  if (!brandShopFirstEnabled() || !urls || urls.length === 0) return;
+  const wanted = new Set(urls);
+  const ids = matches.filter((match) => (match.origin ?? "lens") === "lens" && match.brand_shop !== true && wanted.has(match.merchant_url)).map((match) => match.id);
+  if (ids.length === 0 || !(await brandShopColumnReady(fastify))) return;
+  try {
+    const { error } = await fastify.supabaseAdmin.from("product_matches").update({ brand_shop: true }).eq("search_id", searchId).in("id", ids);
+    if (error) fastify.log.warn({ code: error.code ?? null }, "Boutique de la marque non notée sur la recherche visuelle");
+  } catch {
+    fastify.log.warn({ code: null }, "Boutique de la marque non notée sur la recherche visuelle");
+  }
 }
 
 /** Les boutiques ensuite d'une recherche, selon son état (lib/deferredComplement.ts) :
@@ -1855,7 +1879,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     ]);
     // Le verdict (lib/verdict.ts), seulement sur une base qui a 0055 ; la seconde main de luxe (lib/luxuryResale.ts), toujours.
     const verdict = await verdictColumnReady(fastify);
-    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country }), wishlistMatchIds, vaultMatchIds };
+    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() }), wishlistMatchIds, vaultMatchIds };
 
     // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
     // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
