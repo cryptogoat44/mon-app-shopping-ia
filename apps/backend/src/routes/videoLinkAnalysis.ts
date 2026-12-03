@@ -401,6 +401,8 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
     const status: VideoLinkAnalysisStatus = enabled && videoPiecesEnabled() ? { enabled, pieces: true } : { enabled };
     if (frameReady()) status.frame = true;
     if (frameReady() && videoLinkFrameInstagramEnabled()) status.frameInstagram = true;
+    // Retours du build 5 : la pellicule (routes/videoLinkFilmstrip.ts), interrupteur VIDEO_LINK_FILMSTRIP_ENABLED.
+    if (frameReady() && env.VIDEO_LINK_FILMSTRIP_ENABLED === true) status.filmstrip = true;
     return reply.send(status);
   });
 
