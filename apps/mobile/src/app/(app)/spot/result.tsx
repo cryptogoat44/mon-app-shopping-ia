@@ -1206,10 +1206,11 @@ export default function ResultScreen() {
                 un seul texte (même ligne d'écriture, passe à la ligne de lui-même, jamais coupé) ; sans prix, toute la ligne en
                 gris. Plus aucun lien sur cette ligne : « Ce n'est pas la bonne pièce ? » est en haut, à droite de « Votre pièce ». */}
             {/* Retours du build 5 : un prix lu sur le site s'écrit à la même place, en grand ; « à partir de » s'il y en a plusieurs. */}
+            {/* Espace insécable après le « · » : la ligne ne se coupe qu'avant lui, jamais un point seul en fin de ligne (320 pt, grand texte). */}
             {heroPrice !== null ? (
               <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")}>
                 {heroPrice}
-                {piece.merchantName ? <Text style={styles.priceShop}>{` · ${piece.merchantName}`}</Text> : null}
+                {piece.merchantName ? <Text style={styles.priceShop}>{` ·\u00a0${piece.merchantName}`}</Text> : null}
               </Text>
             ) : (
               <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(" · ")}</Text>

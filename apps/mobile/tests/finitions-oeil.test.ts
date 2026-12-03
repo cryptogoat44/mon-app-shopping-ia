@@ -97,6 +97,10 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     // Retours du build 5 : le prix de Google ou celui lu sur le site (cardPriceText), à la même place, en grand.
     expect(screen).toContain("const heroPrice = cardPriceText(piece);");
     expect(screen).toMatch(/<Text style=\{styles\.price\}[^>]*>\s*\{heroPrice\}\s*\{piece\.merchantName \? <Text style=\{styles\.priceShop\}>/);
+    // Le « · » reste avec la boutique (espace insécable après lui) : jamais seul au bout de la ligne du prix.
+    expect(screen).toContain("{` ·\\u00a0${piece.merchantName}`}");
+    // Refusé : l'espace ordinaire après le « · », où la ligne pouvait se couper.
+    expect(screen).not.toContain("{` · ${piece.merchantName}`}");
     // Jamais coupé : aucune limite de lignes sur le prix.
     const priceLine = screen.slice(screen.indexOf("<Text style={styles.price}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
     expect(priceLine).not.toContain("numberOfLines");
