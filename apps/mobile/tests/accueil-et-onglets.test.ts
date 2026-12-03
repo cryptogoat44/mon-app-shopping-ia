@@ -283,14 +283,19 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
   });
 
   it("refusé : un lancement automatique avec la constante à faux, le compteur épuisé ou une capture entière ; permis : zone entourée, compteur libre ou inconnu", () => {
+    // La silhouette 215 × 657 est une capture LARGE (capture-ios-large.test.ts) : les règles du build 4 sont rejouées
+    // interrupteur de la capture large à faux (wideCheck: false) ; allumé (par défaut depuis le build 6), elle est montrée d'abord.
     const circled = { width: 215, height: 657 };
-    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: false })).toEqual({ zone: "whole", auto: false });
+    const build4 = { wideCheck: false } as const;
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: false, ...build4 })).toEqual({ zone: "whole", auto: false });
     expect(visualCaptureOpening({ image: circled, screen, blocked: true, autoSearch: true })).toEqual({ zone: "none", auto: false });
     expect(visualCaptureOpening({ image: { width: 1170, height: 2532 }, screen, blocked: false, autoSearch: true })).toEqual({ zone: "none", auto: false });
-    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: true })).toEqual({ zone: "whole", auto: true });
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: true, ...build4 })).toEqual({ zone: "whole", auto: true });
     expect(VISUAL_CAPTURE_AUTO_SEARCH).toBe(true);
-    expect(visualCaptureOpening({ image: circled, screen, blocked: false })).toEqual({ zone: "whole", auto: VISUAL_CAPTURE_AUTO_SEARCH });
-    // Retours du build 5 (capture-ios-large.test.ts) : interrupteur de la capture large allumé, une capture serrée part toujours seule.
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false, ...build4 })).toEqual({ zone: "whole", auto: VISUAL_CAPTURE_AUTO_SEARCH });
+    // Build 6 : par défaut, la silhouette est montrée d'abord (jamais seule) ; une capture serrée part toujours seule.
+    expect(visualCaptureOpening({ image: circled, screen, blocked: false })).toEqual({ zone: "whole", auto: false, wide: true });
+    expect(visualCaptureOpening({ image: { width: 500, height: 420 }, screen, blocked: false })).toEqual({ zone: "whole", auto: true });
     expect(visualCaptureOpening({ image: { width: 500, height: 420 }, screen, blocked: false, wideCheck: true })).toEqual({ zone: "whole", auto: true });
   });
 

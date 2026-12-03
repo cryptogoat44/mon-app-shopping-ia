@@ -55,11 +55,19 @@ describe("l'ouverture d'une capture (visualCaptureOpening)", () => {
   const open = (image: { width: number; height: number }, extra: { blocked?: boolean; wideCheck?: boolean; autoSearch?: boolean } = {}) =>
     visualCaptureOpening({ image, screen: SCREEN, screenPixels: PIXELS, blocked: false, ...extra });
 
-  it("interrupteur livré ÉTEINT : le build 5 à l'identique (même une silhouette part aussitôt)", () => {
-    expect(VISUAL_CAPTURE_WIDE_CHECK).toBe(false);
+  it("interrupteur ALLUMÉ par le lot juridique du build 6 : par défaut, une capture large est montrée d'abord, une serrée part aussitôt", () => {
+    expect(VISUAL_CAPTURE_WIDE_CHECK).toBe(true);
     expect(VISUAL_CAPTURE_AUTO_SEARCH).toBe(true);
-    expect(open({ width: 215, height: 657 })).toEqual({ zone: "whole", auto: true });
-    expect(open({ width: 900, height: 900 })).toEqual({ zone: "whole", auto: true });
+    // Refusé : une silhouette ou une grande part de l'écran qui part seule.
+    expect(open({ width: 215, height: 657 })).toEqual({ zone: "whole", auto: false, wide: true });
+    expect(open({ width: 900, height: 900 })).toEqual({ zone: "whole", auto: false, wide: true });
+    // Permis : une capture serrée part aussitôt.
+    expect(open({ width: 500, height: 420 })).toEqual({ zone: "whole", auto: true });
+  });
+
+  it("interrupteur à faux (retour possible) : le build 5 à l'identique, même une silhouette part aussitôt", () => {
+    expect(open({ width: 215, height: 657 }, { wideCheck: false })).toEqual({ zone: "whole", auto: true });
+    expect(open({ width: 900, height: 900 }, { wideCheck: false })).toEqual({ zone: "whole", auto: true });
   });
 
   it("interrupteur allumé — refusé : une recherche qui part seule sur une capture large ; permis : montrée d'abord, toute l'image choisie", () => {
@@ -103,9 +111,24 @@ describe("à l'écran (source)", () => {
     expect(launch).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
   });
 
-  it("ni le Swift ni les textes juridiques ne parlent de cette règle (le lot juridique allumera l'interrupteur)", () => {
+  it("le Swift ne connaît pas cette règle ; la politique la dit, FR et EN, avec les deux seuils du code (lot juridique du build 6)", () => {
     expect(code("src/legal/confidentialite.ts")).not.toContain("captureCaption");
     expect(code("plugins/recherche-image/SpottoRechercheImage.swift")).not.toContain("CAPTURE_SILHOUETTE_RATIO");
+    const frPolicy = code("src/legal/confidentialite.ts").replace(/\s+/g, " ");
+    const enPolicy = code("src/legal/confidentialite.en.ts").replace(/\s+/g, " ");
+    expect(frPolicy).toContain(
+      "S'il est grand (au moins un cinquième de la surface de l'écran) ou au moins 2,4 fois plus haut que large (comme une silhouette en pied), l'app vous le montre d'abord sur l'écran où vous entourez la pièce, toute l'image déjà choisie : la recherche ne part que lorsque vous touchez « Chercher cette pièce »"
+    );
+    expect(frPolicy).toContain("Sinon, si votre limite de recherches le permet, la recherche part d'elle-même, sans vous redemander d'entourer la pièce.");
+    expect(enPolicy).toContain(
+      "If it is large (at least a fifth of the screen's area) or at least 2.4 times taller than it is wide (like a full-length figure), the app first shows it to you on the screen where you circle the piece, with the whole image already selected: the search only starts when you tap “Search for this piece”"
+    );
+    expect(enPolicy).toContain("Otherwise, if your search limit allows it, the search starts by itself, without asking you to circle the piece again.");
+    expect(fr.launch.searchPiece).toBe("Chercher cette pièce");
+    expect(en.launch.searchPiece).toBe("Search for this piece");
+    // Refusé : l'ancienne promesse, fausse pour une capture large (et pour un partage reçu app ouverte).
+    expect(frPolicy).not.toContain("la recherche part dès l'ouverture de l'app");
+    expect(enPolicy).not.toContain("the search starts as soon as the app opens");
   });
 });
 

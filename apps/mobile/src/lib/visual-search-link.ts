@@ -118,9 +118,10 @@ export function visualCaptureStart(image: Size, screen: Size): "search" | "circl
 // « Chercher cette pièce » prêt — un toucher pour lancer, ou un tour de doigt
 // pour resserrer. Aucune recherche ne part d'elle-même sur une capture large.
 
-/** ÉTEINT à la livraison (= le build 5 exactement) : le lot « textes juridiques » l'allumera en corrigeant la phrase de
- * la politique de confidentialité qui dit que la recherche part dès l'ouverture de l'app. */
-export const VISUAL_CAPTURE_WIDE_CHECK = false;
+/** ALLUMÉ par le lot « textes juridiques du build 6 » (3 décembre 2026), avec la phrase de la politique de confidentialité
+ * qui le dit (« S'il est grand […] l'app vous le montre d'abord »). À `false` : le build 5 exactement (toute capture
+ * entourée part aussitôt), et cette phrase de la politique deviendrait fausse : la changer avec. */
+export const VISUAL_CAPTURE_WIDE_CHECK = true;
 /** Hauteur ÷ largeur à partir de laquelle l'image reçue est une silhouette debout (même seuil que la zone large). */
 export const CAPTURE_SILHOUETTE_RATIO = 2.4;
 /** Part des pixels de l'écran à partir de laquelle l'image reçue est large (repère : une veste seule ≈ 12 %, une
