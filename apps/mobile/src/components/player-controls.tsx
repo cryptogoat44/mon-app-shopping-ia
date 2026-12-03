@@ -39,6 +39,10 @@
 //   le geste est quand même repris, la dernière position part quand même.
 // La carte du moment (MomentCard) prend exactement la place de ces deux
 // rangées après « Spotter ce moment » (lot 4b, maquette 3).
+// Retours du build 5 (la pellicule) : `stops`, les instants des images fixes
+// de la vidéo. La barre s'aimante sur elles (un cran fin par image sur le
+// trait), « ‹ » « › » passent à l'image d'avant ou d'après, et la rangée n'a
+// ni Lecture ni son (il n'y a rien à lire). Sans `stops` : rien ne change.
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
@@ -48,6 +52,7 @@ import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { adjacentStop, snapToStop } from "@/lib/filmstrip";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type PlayerSound = "unknown" | "on" | "muted";
@@ -76,6 +81,9 @@ const HINT_TOP = 34;
 const BUBBLE_WIDTH = 84;
 const BUBBLE_HEIGHT = 30;
 const BUBBLE_TOP = TRACK_Y - KNOB_DRAGGING / 2 - 2 - BUBBLE_HEIGHT;
+/** La pellicule : cran d'une image sur le trait (2 × 12 pt). */
+const TICK_WIDTH = 2;
+const TICK_HEIGHT = 12;
 
 /** La barre a-t-elle déjà servi depuis le lancement de l'app ? (consigne ; aucun stockage) */
 let usedSinceLaunch = false;
@@ -105,6 +113,9 @@ export interface PlayerControlsProps {
   locked?: boolean;
   /** Glissé en cours (true) ou fini (false) : l'écran bloque son défilement pendant ce temps. */
   onDraggingChange?: (dragging: boolean) => void;
+  /** Retours du build 5, la pellicule : les instants des images (dans l'ordre) ; crans, pas d'image en image,
+   * ni Lecture ni son. */
+  stops?: readonly number[];
 }
 
 export function PlayIcon({ size = ICON, fill }: { size?: number; fill: string }) {
@@ -208,8 +219,10 @@ export function PlayerControls(p: PlayerControlsProps) {
   const enabled = fraction !== null && !p.idle && !p.locked;
 
   // Le PanResponder est créé une fois : il lit l'état du moment ici.
-  const live = useRef({ duration: p.duration, trackWidth, enabled, step: p.step, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange });
-  live.current = { duration: p.duration, trackWidth, enabled, step: p.step, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange };
+  const live = useRef({ duration: p.duration, trackWidth, enabled, step: p.step, stops: p.stops, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange });
+  live.current = { duration: p.duration, trackWidth, enabled, step: p.step, stops: p.stops, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange };
+  /** La pellicule : un instant ramené à l'image la plus proche (sans `stops` : tel quel). */
+  const snap = (seconds: number) => (live.current.stops ? snapToStop(live.current.stops, seconds) : seconds);
   // Trait encore sans largeur : il ne prend pas le doigt (un toucher ramènerait sinon à 0:00).
   const canDrag = () => live.current.enabled && live.current.trackWidth > 0;
   // Rangée retirée en plein glissé (carte du moment, repli sur les commandes de TikTok) : le défilement de l'écran revient.
@@ -322,7 +335,7 @@ export function PlayerControls(p: PlayerControlsProps) {
         const knobX = KNOB / 2 + (shown.current / duration) * width;
         // Sur le rond : on l'attrape là où il est (aucun saut) ; ailleurs sur le trait : la vidéo saute là.
         const grabbed = Math.abs(x - knobX) <= KNOB_GRAB_SLOP;
-        dragStart.current = grabbed ? shown.current : seekSeconds((x - KNOB / 2) / width, duration);
+        dragStart.current = grabbed ? shown.current : snap(seekSeconds((x - KNOB / 2) / width, duration));
         lastTarget.current = dragStart.current;
         reportDragging(true);
         markUsed("drag");
@@ -335,14 +348,14 @@ export function PlayerControls(p: PlayerControlsProps) {
       onPanResponderMove: (_event, gesture) => {
         const { duration, trackWidth: width } = live.current;
         if (duration === null) return;
-        const target = dragSeconds(dragStart.current, gesture.dx, width, duration);
+        const target = snap(dragSeconds(dragStart.current, gesture.dx, width, duration));
         lastTarget.current = target;
         show(target);
         seekTo(target, false);
       },
       onPanResponderRelease: (_event, gesture) => {
         const { duration, trackWidth: width } = live.current;
-        endDrag(duration === null ? lastTarget.current : dragSeconds(dragStart.current, gesture.dx, width, duration));
+        endDrag(duration === null ? lastTarget.current : snap(dragSeconds(dragStart.current, gesture.dx, width, duration)));
       },
       // Geste repris (défilement, appel…) : le dernier endroit atteint part quand même.
       onPanResponderTerminate: () => {
@@ -352,7 +365,8 @@ export function PlayerControls(p: PlayerControlsProps) {
   ).current;
 
   function stepOnce(direction: 1 | -1): boolean {
-    const next = stepSeconds(shown.current, direction * live.current.step, live.current.duration);
+    const stops = live.current.stops;
+    const next = stops ? adjacentStop(stops, shown.current, direction) : stepSeconds(shown.current, direction * live.current.step, live.current.duration);
     if (next === null) return false;
     lastTarget.current = next;
     show(next);
@@ -406,7 +420,7 @@ export function PlayerControls(p: PlayerControlsProps) {
   function onAccessibilityAction(event: AccessibilityActionEvent) {
     if (!enabled || p.duration === null) return;
     const delta = event.nativeEvent.actionName === "increment" ? ACCESSIBILITY_STEP_S : event.nativeEvent.actionName === "decrement" ? -ACCESSIBILITY_STEP_S : 0;
-    const target = delta === 0 ? null : stepSeconds(shown.current, delta, p.duration);
+    const target = delta === 0 ? null : p.stops ? adjacentStop(p.stops, shown.current, delta > 0 ? 1 : -1) : stepSeconds(shown.current, delta, p.duration);
     if (target === null) return;
     markUsed("drag");
     lastTarget.current = target;
@@ -426,6 +440,9 @@ export function PlayerControls(p: PlayerControlsProps) {
   const soundLabel = p.sound === "on" ? t.player.controls.mute : p.sound === "muted" ? t.player.controls.unmute : t.player.controls.sound;
   const soundOff = Boolean(p.idle || p.locked);
   const showHint = Boolean(p.hint) && !hintGone && enabled;
+  // La pellicule : un cran par image sur le trait, ni Lecture ni son.
+  const stills = p.stops !== undefined;
+  const ticks = stills && p.duration !== null && p.duration > 0 && trackWidth > 0 ? p.stops!.map((time) => KNOB / 2 + Math.min(1, Math.max(0, time / p.duration!)) * trackWidth) : [];
 
   return (
     <View style={styles.root} pointerEvents={p.locked ? "none" : "auto"}>
@@ -449,6 +466,9 @@ export function PlayerControls(p: PlayerControlsProps) {
         <View pointerEvents="none" style={styles.track}>
           <Animated.View style={[styles.fill, { width: trackWidth, transform: [{ translateX: fillX }] }]} />
         </View>
+        {ticks.map((x, index) => (
+          <View key={index} pointerEvents="none" style={[styles.tick, { left: x - TICK_WIDTH / 2 }]} />
+        ))}
         {enabled ? <Animated.View pointerEvents="none" style={[styles.knob, { transform: [{ translateX: knobX }, { scale: knobScale }] }]} /> : null}
         {showHint ? (
           <Text pointerEvents="none" style={styles.hint} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} importantForAccessibility="no">
@@ -461,9 +481,13 @@ export function PlayerControls(p: PlayerControlsProps) {
         </Animated.View>
       </View>
       <View style={styles.row}>
-        <Pressable onPress={p.onSound} disabled={soundOff} style={styles.sound} accessibilityRole="button" accessibilityLabel={soundLabel} accessibilityState={{ disabled: soundOff }}>
-          <SoundIcon stroke={color.acier} muted={p.sound === "muted"} />
-        </Pressable>
+        {stills ? (
+          <View style={styles.sound} />
+        ) : (
+          <Pressable onPress={p.onSound} disabled={soundOff} style={styles.sound} accessibilityRole="button" accessibilityLabel={soundLabel} accessibilityState={{ disabled: soundOff }}>
+            <SoundIcon stroke={color.acier} muted={p.sound === "muted"} />
+          </Pressable>
+        )}
         <View style={styles.spacer} />
         <View style={[styles.group, narrow ? styles.groupNarrow : null]}>
           <Pressable
@@ -478,16 +502,18 @@ export function PlayerControls(p: PlayerControlsProps) {
           >
             <ChevronIcon back stroke={enabled ? color.encre : color.acier} />
           </Pressable>
-          <Pressable
-            onPress={p.playing ? p.onPause : p.onPlay}
-            disabled={Boolean(p.locked)}
-            style={[styles.playDisc, p.locked ? styles.playDiscLocked : null]}
-            accessibilityRole="button"
-            accessibilityLabel={p.playing ? t.player.controls.pause : t.player.controls.play}
-            accessibilityState={{ disabled: Boolean(p.locked) }}
-          >
-            {p.playing ? <PauseIcon stroke={color.blanc} /> : <PlayIcon fill={color.blanc} />}
-          </Pressable>
+          {stills ? null : (
+            <Pressable
+              onPress={p.playing ? p.onPause : p.onPlay}
+              disabled={Boolean(p.locked)}
+              style={[styles.playDisc, p.locked ? styles.playDiscLocked : null]}
+              accessibilityRole="button"
+              accessibilityLabel={p.playing ? t.player.controls.pause : t.player.controls.play}
+              accessibilityState={{ disabled: Boolean(p.locked) }}
+            >
+              {p.playing ? <PauseIcon stroke={color.blanc} /> : <PlayIcon fill={color.blanc} />}
+            </Pressable>
+          )}
           <Pressable
             onPressIn={() => onStepPressIn(1)}
             onPressOut={onStepPressOut}
@@ -603,6 +629,7 @@ const styles = themedStyles(() => ({
   track: { position: "absolute", top: TRACK_Y - TRACK_HEIGHT / 2, left: KNOB / 2, right: KNOB / 2, height: TRACK_HEIGHT, borderRadius: TRACK_HEIGHT / 2, backgroundColor: color.filet, overflow: "hidden" },
   fill: { height: "100%", borderRadius: TRACK_HEIGHT / 2, backgroundColor: color.encre },
   knob: { position: "absolute", top: TRACK_Y - KNOB / 2, left: 0, width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: color.encre },
+  tick: { position: "absolute", top: TRACK_Y - TICK_HEIGHT / 2, width: TICK_WIDTH, height: TICK_HEIGHT, borderRadius: TICK_WIDTH / 2, backgroundColor: color.acier },
   hint: { position: "absolute", top: HINT_TOP, left: 0, right: 0, textAlign: "center", fontSize: font.caption, lineHeight: 18, color: color.acier },
   tail: { position: "absolute", top: BUBBLE_TOP + BUBBLE_HEIGHT - 7, left: 0, width: 10, height: 10, backgroundColor: color.encre },
   bubble: { position: "absolute", top: BUBBLE_TOP, left: 0, width: BUBBLE_WIDTH, height: BUBBLE_HEIGHT, borderRadius: BUBBLE_HEIGHT / 2, backgroundColor: color.encre, alignItems: "center", justifyContent: "center" },

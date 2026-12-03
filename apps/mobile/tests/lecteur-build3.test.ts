@@ -122,8 +122,9 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
 
   it("la zone d'actions est mesurée (onLayout) et sa hauteur donne la taille de la vidéo", () => {
     const screen = code(SCREEN);
-    expect(screen.match(/<View style=\{styles\.actions\} onLayout=\{\(event\) => setActionsHeight\(Math\.ceil\(event\.nativeEvent\.layout\.height\)\)\}>/g)).toHaveLength(2);
-    expect(screen).toContain("actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === \"firstPlay\", controls: ourControls })");
+    expect(screen.match(/<View style=\{styles\.actions\} onLayout=\{\(event\) => setActionsHeight\(Math\.ceil\(event\.nativeEvent\.layout\.height\)\)\}>/g)).toHaveLength(3);
+    // Retours du build 5 : la pellicule a la même zone d'actions mesurée, et la place de la barre.
+    expect(screen).toContain("actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === \"firstPlay\", controls: ourControls || stage.kind === \"filmstrip\" })");
     expect(screen).toMatch(/playerLayout\(\s*screen\.width,\s*screen\.height - insets\.top - insets\.bottom,\s*actionsHeight/);
   });
 

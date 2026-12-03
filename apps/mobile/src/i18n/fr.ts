@@ -444,6 +444,11 @@ export const fr = {
     instagramHelp: "Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».",
     // Retours du build 5 (lot « lecteur Instagram ») : image du moment ratée, on reste sur le lecteur.
     frameFailed: "L'image de ce moment n'a pas pu être prise. Choisissez un autre moment.",
+    // La pellicule (interrupteur du serveur) : des images fixes de la vidéo, tirées par notre serveur.
+    filmstripPreparing: "Préparation des images de la vidéo…",
+    filmstripHelp: "Faites défiler les images de la vidéo jusqu'à la pièce, puis touchez « Spotter ce moment ».",
+    filmstripPrivacy: "Images tirées de la vidéo publique par notre serveur, qui la demande à Instagram sans votre identité et ne garde ni la vidéo ni les images.",
+    filmstripImage: (time: string, total: string) => `Image de la vidéo à ${time} sur ${total}`,
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.

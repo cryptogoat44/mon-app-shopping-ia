@@ -68,11 +68,12 @@ describe("les appels de l'écran « vidéo partagée » et le mode d'emploi", ()
     // Lot 4b : + player_prime (amorçage), + player_moment (« Annuler », « Continuer avec l'image de l'écran », image floue).
     // Lot 4c : + player_ig_video (adoptée, ou la carte figée : not_found, not_adopted, lost).
     // Retours du build 5 (lot « lecteur Instagram ») : + player_ig_video « no_video », + player_moment « frame_failed »,
-    // + player_fallback « retry ».
-    expect(calls).toHaveLength(18);
+    // + player_fallback « retry » ; la pellicule : + player_unavailable (next « filmstrip »), + player_filmstrip
+    // (« shown », « failed »), + player_spot (image_source « filmstrip »).
+    expect(calls).toHaveLength(22);
     for (const call of calls) expect(call).toMatch(/link_platform: platform \}\)$/);
     // Les événements d'avant gardent leur « platform » ; les nouveaux (player_frame_failed, player_prime, player_moment) n'en ont pas (règle du catalogue).
-    const NEW_EVENTS = ['track("player_frame_failed"', 'track("player_prime"', 'track("player_moment"', 'track("player_ig_video"'];
+    const NEW_EVENTS = ['track("player_frame_failed"', 'track("player_prime"', 'track("player_moment"', 'track("player_ig_video"', 'track("player_filmstrip"'];
     const isNew = (c: string) => NEW_EVENTS.some((start) => c.startsWith(start));
     for (const call of calls.filter((c) => !isNew(c))) expect(call).toMatch(/^track\("player_[a-z_]+", \{ platform, .*link_platform: platform \}\)$/);
     for (const call of calls.filter(isNew)) expect(call).not.toMatch(/\{ platform[,\s]/);

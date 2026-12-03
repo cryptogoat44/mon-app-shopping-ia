@@ -187,7 +187,8 @@ export const ANALYTICS_EVENTS = {
     link_platform: PLAYER_PLATFORM,
     // Retours du build 2 (« la vidéo d'abord ») : ce qui suit, « ai » (la recherche
     // automatique) ou « screenshot » (l'écran de secours) ; absent : version d'avant.
-    next: oneOf(["ai", "screenshot"]),
+    // Retours du build 5 : « filmstrip », la pellicule prend le relais (interrupteur du serveur allumé).
+    next: oneOf(["ai", "screenshot", "filmstrip"]),
   },
   // Retours du build 5 : « retry », « Réessayer » sur l'écran de secours (Instagram ou le lecteur ne répondait pas).
   player_fallback: { platform: PLAYER_PLATFORM, choice: oneOf(["screenshot", "open_app", "retry"]), link_platform: PLAYER_PLATFORM },
@@ -197,7 +198,8 @@ export const ANALYTICS_EVENTS = {
   // absent : version d'avant (toujours l'instantané).
   // Lot 4b : adjusted, comment le membre a visé avant de spotter — « drag »
   // (la barre), « step » (« ‹ » « › »), « both » ou « none ». Jamais le temps.
-  player_spot: { platform: PLAYER_PLATFORM, link_platform: PLAYER_PLATFORM, image_source: oneOf(["server", "snapshot"]), adjusted: oneOf(["drag", "step", "both", "none"]) },
+  // Retours du build 5 : image_source « filmstrip », l'image choisie dans la pellicule.
+  player_spot: { platform: PLAYER_PLATFORM, link_platform: PLAYER_PLATFORM, image_source: oneOf(["server", "snapshot", "filmstrip"]), adjusted: oneOf(["drag", "step", "both", "none"]) },
   // Retours du build 3 : l'image du moment n'est pas venue du serveur (l'instantané
   // prend le relais). La raison seulement : jamais l'adresse ni le temps. Pas de
   // « platform » (règle de l'en-tête) : link_platform seul.
@@ -220,6 +222,10 @@ export const ANALYTICS_EVENTS = {
   // le temps ni le nom du compte.
   // Retours du build 5 : « no_video », la page d'Instagram ne contient aucune vidéo (lecture réservée à son application).
   player_ig_video: { result: oneOf(["adopted", "not_found", "not_adopted", "lost", "no_video"]), link_platform: PLAYER_PLATFORM },
+  // Retours du build 5 : la pellicule (images fixes tirées par notre serveur quand le lecteur ne peut pas lire) —
+  // « shown » (montrée) ou « failed » (pas d'images : l'écran « Spottez cette vidéo »). Jamais l'adresse, un
+  // instant ni une image.
+  player_filmstrip: { result: oneOf(["shown", "failed"]), link_platform: PLAYER_PLATFORM },
   // Lot « vidéo auto » : analyse d'une vidéo à partir de son lien — la
   // plateforme, l'issue, la cause d'un échec et des nombres ; jamais le lien,
   // les mots, la vidéo ni ses images.

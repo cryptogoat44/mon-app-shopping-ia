@@ -424,6 +424,11 @@ export const en: Catalog = {
     instagramHelp: "Pause the video at the right moment, then tap “Spot this moment”.",
     // Build 5 feedback ("Instagram player" batch): the image of the moment failed, we stay on the player.
     frameFailed: "The image of this moment couldn't be taken. Choose another moment.",
+    // The filmstrip (server switch): still images of the video, taken by our server.
+    filmstripPreparing: "Preparing the video's images…",
+    filmstripHelp: "Scroll through the video's images to the piece, then tap “Spot this moment”.",
+    filmstripPrivacy: "Images taken from the public video by our server, which requests it from Instagram without your identity and keeps neither the video nor the images.",
+    filmstripImage: (time: string, total: string) => `Video image at ${time} of ${total}`,
   },
   videoLink: {
     fallbackTitle: "Spot this video",

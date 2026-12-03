@@ -407,8 +407,10 @@ describe("la grande barre (components/player-controls.tsx)", () => {
 
   it("toucher le rond l'attrape sans saut (22 pt) ; ailleurs, la vidéo saute là ; glissé relatif (dragSeconds)", () => {
     expect(controls).toContain("const KNOB_GRAB_SLOP = 22;");
-    expect(controls).toContain("dragStart.current = grabbed ? shown.current : seekSeconds((x - KNOB / 2) / width, duration);");
-    expect(controls).toContain("const target = dragSeconds(dragStart.current, gesture.dx, width, duration);");
+    // Retours du build 5 : snap() ramène à l'image la plus proche avec la pellicule (`stops`), sinon laisse tel quel.
+    expect(controls).toContain("dragStart.current = grabbed ? shown.current : snap(seekSeconds((x - KNOB / 2) / width, duration));");
+    expect(controls).toContain("const target = snap(dragSeconds(dragStart.current, gesture.dx, width, duration));");
+    expect(controls).toContain("const snap = (seconds: number) => (live.current.stops ? snapToStop(live.current.stops, seconds) : seconds);");
     expect(controls).toContain("const KNOB = 24;");
     expect(controls).toContain("const KNOB_DRAGGING = 32;");
   });

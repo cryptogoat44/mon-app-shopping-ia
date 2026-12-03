@@ -71,7 +71,7 @@ import * as Haptics from "expo-haptics";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { WebView } from "react-native-webview";
-import type { VideoLink, VideoLookupResponse } from "@monapp/shared-types";
+import type { VideoLink, VideoLinkFilmstripResponse, VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
@@ -85,7 +85,8 @@ import { VideoFallback } from "@/components/video-fallback";
 import { LinkAskView, LinkFailureView, LinkMomentsView, LinkWaitingView } from "@/components/video-link-analysis";
 import { VideoProducts } from "@/components/video-products";
 import { track } from "@/lib/analytics";
-import { fetchInstagramEmbed, fetchVideoLinkAnalysisStatus, fetchVideoLinkFrame, lookupVideoLink } from "@/lib/api";
+import { fetchInstagramEmbed, fetchVideoLinkAnalysisStatus, fetchVideoLinkFilmstrip, fetchVideoLinkFrame, lookupVideoLink } from "@/lib/api";
+import { afterUnplayable, nearestStopIndex } from "@/lib/filmstrip";
 import { features } from "@/lib/features";
 import { importPhotoForSpotter, type ImportResult } from "@/lib/image-import";
 import { useImageDrop } from "@/lib/image-drop";
@@ -142,6 +143,8 @@ type Stage =
   /** Code d'intégration Instagram demandé au serveur. */
   | { kind: "preparing" }
   | { kind: "player"; html: string }
+  /** Retours du build 5 : la pellicule (le lecteur ne peut pas lire ; `strip` null pendant la préparation). */
+  | { kind: "filmstrip"; reason: FallbackReason; strip: VideoLinkFilmstripResponse | null }
   | { kind: "fallback"; reason: FallbackReason }
   | { kind: "web" }
   /** Lot « vidéo auto » : l'analyse du lien (question, accord, attente, moments, échec). */
@@ -316,8 +319,17 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const igPlayOnAdopt = useRef(false);
   // Retours du build 5 : « Spotter ce moment » sans aucune image, échecs de suite (le deuxième quitte le lecteur).
   const spotFailures = useRef(0);
+  // La pellicule : annoncée par le serveur (valeur exacte `true`), déjà essayée pour ce lien, sa demande en cours,
+  // l'image montrée. Refs lues par fallback() depuis une minuterie ou un message de la vue web.
+  const filmstripAnnounced = useRef(false);
+  const filmstripTried = useRef(false);
+  const filmstripAbort = useRef<AbortController | null>(null);
+  const filmstripSpotting = useRef(false);
+  const [filmIndex, setFilmIndex] = useState(0);
 
   const link: VideoLink | null = lookup?.link ?? null;
+  const linkRef = useRef<VideoLink | null>(null);
+  linkRef.current = link;
   const platform: PlayerPlatform | null = link?.platform ?? linkPlatform;
   const name = platform ? t.spotter.platformName[platform] : "";
   const openUrl = platform ? videoOpenUrl(url, platform, link) : null;
@@ -331,12 +343,14 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const igPending = stage.kind === "player" && platform === "instagram" && (igMode === "looking" || igMode === "adopting");
   const igOurControls = IG_FRAME_SCRIPT !== null;
   const ourControls = (platform === "tiktok" && controlsMode === "ours") || (platform === "instagram" && igOurControls && (stage.kind === "firstPlay" || igMode !== "card"));
+  // La pellicule : le format de ses images (borné entre 9:16 et 1:1 par playerLayout).
+  const filmFirst = stage.kind === "filmstrip" ? (stage.strip?.frames[0] ?? null) : null;
   const layout = playerLayout(
     screen.width,
     screen.height - insets.top - insets.bottom,
-    actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === "firstPlay", controls: ourControls }),
+    actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === "firstPlay", controls: ourControls || stage.kind === "filmstrip" }),
     // Instagram (lot 4c) : le format de la vidéo dès « found » (borné entre 9:16 et 1:1) ; sinon 9:16.
-    platform === "instagram" && igMode !== "card" && igAspect !== null ? igAspect : undefined
+    filmFirst ? filmFirst.width / filmFirst.height : platform === "instagram" && igMode !== "card" && igAspect !== null ? igAspect : undefined
   );
   // « Regarder dans le lecteur » seulement s'il peut vraiment s'ouvrir : vidéo
   // reconnue par le serveur (sans elle, decide() tombe sur l'écran de secours)
@@ -363,6 +377,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       alive.current = false;
       // Écran quitté pendant « Spotter ce moment » : la demande au serveur est abandonnée.
       spotAbort.current?.abort();
+      filmstripAbort.current?.abort();
       clearPrimeTimers();
       clearIgTimers();
       cancelNudge();
@@ -386,6 +401,13 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     clearIgTimers();
     primeRef.current = null;
     setVeiled(false);
+    // Retours du build 5 : le lecteur Instagram ne peut pas lire, la pellicule est annoncée → elle d'abord
+    // (une fois par lien) ; son échec ramène ici, à l'écran de secours avec la même raison.
+    if (afterUnplayable({ reason, platform, os: Platform.OS, announced: filmstripAnnounced.current, linkKnown: linkRef.current !== null, tried: filmstripTried.current }) === "filmstrip") {
+      if (platform) track("player_unavailable", { platform, reason, next: "filmstrip", link_platform: platform });
+      setPlayerBroken(reason);
+      return void startFilmstrip(reason);
+    }
     // App iPhone, analyse allumée : la recherche automatique ; sinon l'écran de secours, comme avant.
     // Analyse déjà en échec (limite du jour, vidéo privée…) : l'écran de secours, qui dit pourquoi.
     const next = afterPlayerFailure({ os: Platform.OS, analysis: analysisRef.current, aiFailed: phaseRef.current === "failed" });
@@ -397,6 +419,62 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       return setStage({ kind: "auto" });
     }
     setStage({ kind: "fallback", reason });
+  }
+
+  /** La pellicule (retours du build 5) : quelques images fixes de toute la vidéo, demandées à notre serveur ;
+   * l'attente a son délai (api.ts) ; échec : l'écran de secours de l'étape 1, avec la raison du lecteur. */
+  async function startFilmstrip(reason: FallbackReason) {
+    const video = linkRef.current;
+    if (!video) return;
+    filmstripTried.current = true;
+    filmstripAbort.current?.abort();
+    const controller = new AbortController();
+    filmstripAbort.current = controller;
+    setFilmIndex(0);
+    setMessage(null);
+    setStage({ kind: "filmstrip", reason, strip: null });
+    try {
+      const strip = await fetchVideoLinkFilmstrip(video.canonicalUrl, controller.signal);
+      if (!alive.current || controller.signal.aborted) return;
+      if (platform) track("player_filmstrip", { result: "shown", link_platform: platform });
+      setStage({ kind: "filmstrip", reason, strip });
+    } catch {
+      if (!alive.current || controller.signal.aborted) return;
+      if (platform) track("player_filmstrip", { result: "failed", link_platform: platform });
+      fallback(reason);
+    } finally {
+      if (filmstripAbort.current === controller) filmstripAbort.current = null;
+    }
+  }
+
+  /** La pellicule : la barre ou les pas montrent l'image la plus proche (déjà espacé par la barre). */
+  function filmSeek(seconds: number) {
+    if (stage.kind !== "filmstrip" || !stage.strip) return;
+    const index = nearestStopIndex(
+      stage.strip.frames.map((frame) => frame.timeSeconds),
+      seconds
+    );
+    setFilmIndex(index);
+  }
+
+  /** « Spotter ce moment » sur la pellicule : immédiat, l'image est déjà sur le téléphone (en mémoire, « data: ») ;
+   * elle suit le chemin d'une photo, avec son instant. Aucune demande ne part. */
+  function spotFilmstrip() {
+    if (stage.kind !== "filmstrip" || !stage.strip || !platform || filmstripSpotting.current) return;
+    const frame = stage.strip.frames[Math.min(filmIndex, stage.strip.frames.length - 1)];
+    if (!frame) return;
+    filmstripSpotting.current = true;
+    setTimeout(() => {
+      filmstripSpotting.current = false;
+    }, TAP_FRESH_MS);
+    const adjusted = aimed.current.drag ? (aimed.current.step ? "both" : "drag") : aimed.current.step ? "step" : "none";
+    aimed.current = { drag: false, step: false };
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    track("player_spot", { platform, image_source: "filmstrip", adjusted, link_platform: platform });
+    const videoContext = { url: link?.canonicalUrl ?? url, platform, creatorHandle: handle, source: "instagram_player" as const, momentSeconds: momentSeconds(frame.timeSeconds) };
+    beginFromPhoto(frame.image, { width: frame.width, height: frame.height }, { video: videoContext });
+    keepDescriptionInDraft(queryRef.current);
+    router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
   }
 
   /** Lecteur permis : la page hôte, écrite par l'app (TikTok : l'identifiant seul ; Instagram : le code du serveur). */
@@ -497,6 +575,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     setPiecesEnabled(LINK_AI_OFFERED && status.pieces);
     setFrameEnabled(status.frame);
     setFrameInstagramEnabled(status.frameInstagram);
+    // Retours du build 5 : la pellicule, seulement si le serveur l'annonce (valeur exacte `true`, avec Instagram).
+    filmstripAnnounced.current = status.filmstrip === true;
     if (response?.link) {
       setHandle(response.link.creatorHandle);
       void pendingVideoLinks.learn(url, { url: response.link.canonicalUrl, creatorHandle: response.link.creatorHandle });
@@ -533,6 +613,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       spotAbort.current.abort();
       setMoment(null);
     }
+    // La pellicule encore en préparation : abandonnée (rien ne s'affiche ensuite par-dessus la capture).
+    filmstripAbort.current?.abort();
     setMessage(null);
     if (platform) void pendingVideoLinks.hold({ url: link?.canonicalUrl ?? url, platform, creatorHandle: handle });
     setStage({ kind: Platform.OS === "web" ? "web" : "capture" });
@@ -1431,6 +1513,87 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         {errorLine}
       </View>
     );
+  } else if (stage.kind === "filmstrip") {
+    // Retours du build 5 : la pellicule — même écran que le lecteur qui marche (image au format de la vidéo, grande
+    // barre avec un cran par image, « ‹ » « › », temps, « Spotter ce moment »), sans Lecture ni son.
+    const strip = stage.strip;
+    const shownIndex = strip ? Math.min(filmIndex, strip.frames.length - 1) : 0;
+    const shownFrame = strip ? strip.frames[shownIndex] : null;
+    const locale = getActiveLocale();
+    body = (
+      <View style={styles.playerContent}>
+        <View style={[styles.poster, styles.filmFrame, { width: layout.width, height: layout.height }]}>
+          {shownFrame && strip ? (
+            <Image
+              source={{ uri: shownFrame.image }}
+              style={styles.filmImage}
+              resizeMode="contain"
+              fadeDuration={0}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={t.player.filmstripImage(formatPreciseTime(shownFrame.timeSeconds, locale), formatPlayerTime(strip.durationSeconds))}
+              accessibilityIgnoresInvertColors
+            />
+          ) : (
+            <View style={styles.filmWait} accessibilityLiveRegion="polite">
+              <ActivityIndicator color={color.surNuit} />
+              <Text style={styles.veilText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+                {t.player.filmstripPreparing}
+              </Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.actions} onLayout={(event) => setActionsHeight(Math.ceil(event.nativeEvent.layout.height))}>
+          <View style={styles.controlsSlot}>
+            <PlayerControls
+              duration={strip ? strip.durationSeconds : null}
+              currentTime={shownFrame ? shownFrame.timeSeconds : null}
+              playing={false}
+              sound="unknown"
+              onPlay={() => {}}
+              onPause={() => {}}
+              onSeek={filmSeek}
+              onSound={() => {}}
+              onSettled={filmSeek}
+              onScrubbed={(how) => {
+                aimed.current[how] = true;
+              }}
+              step={PLAYER_STEP_SECONDS}
+              hint={t.player.scrub.hint}
+              locked={!strip}
+              onDraggingChange={setDragging}
+              stops={strip ? strip.frames.map((frame) => frame.timeSeconds) : []}
+            />
+          </View>
+          <View style={styles.captionRow}>
+            <Text style={styles.caption} numberOfLines={1}>
+              {videoLabel}
+            </Text>
+            {openUrl ? (
+              <Pressable onPress={openVideo} hitSlop={8} style={styles.link} accessibilityRole="link">
+                <Text style={styles.linkLabel}>{t.player.openIn(name)}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Text style={styles.help}>{t.player.filmstripHelp}</Text>
+          <Pressable
+            style={[styles.primary, !strip ? styles.primaryDisabled : null]}
+            onPress={spotFilmstrip}
+            disabled={!strip}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !strip }}
+          >
+            <Text style={[styles.primaryLabel, !strip ? styles.primaryLabelDisabled : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {t.player.spot}
+            </Text>
+          </Pressable>
+          {captureLink}
+        </View>
+        <Text style={styles.privacy}>{t.player.filmstripPrivacy}</Text>
+        {errorLine}
+        {memory}
+      </View>
+    );
   } else if (stage.kind === "firstPlay") {
     // La toute première fois (retours du build 3) : RIEN n'est chargé chez TikTok ni chez Instagram (ni image,
     // ni cadre, ni code d'intégration demandé au serveur) : un fond sobre au format du lecteur, notre bouton de
@@ -1721,6 +1884,10 @@ const styles = themedStyles(() => ({
   momentPill: { backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4 },
   momentPillText: { color: color.surImage, fontSize: font.secondary, fontWeight: "600", fontVariant: ["tabular-nums"] },
   help: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch", textAlign: "center" },
+  // La pellicule (retours du build 5) : l'image entière (sans coupe) dans le cadre arrondi du lecteur.
+  filmFrame: { overflow: "hidden" },
+  filmImage: { width: "100%", height: "100%" },
+  filmWait: { alignItems: "center", justifyContent: "center", gap: space.xs, paddingHorizontal: space.md },
   // Maquettes du lecteur : 4 pt (et non 8) entre la rangée des commandes, ou la carte du moment, et « Vidéo TikTok de… » :
   // zone d'actions de 212 pt (barre 56 + rangée 52 + 4 + ligne 36 + 8 + bouton 56).
   controlsSlot: { alignSelf: "stretch", marginBottom: -space.xs },
