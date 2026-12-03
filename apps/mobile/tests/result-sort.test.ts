@@ -16,6 +16,7 @@ import {
   nothingWithPrice,
   parseResultView,
   PRICE_LIST_SHOWN_FIRST,
+  priceListHeadCount,
   priceListShown,
   priceSortedList,
   priceSummary,
@@ -475,5 +476,16 @@ describe("tri par prix : la grande carte et son surtitre", () => {
     expect(first).toBe(0);
     expect(sortedCardLabel(first, ASC, { cheapest: cheapestIndex(doubtful, "fr"), mostExpensive: null, matchesWords: false })).toBe("other");
     for (const index of [0, 1, 2]) for (const sort of [ASC, DESC]) expect(["best", "bestWithPrice"]).not.toContain(sortedCardLabel(index, sort, { cheapest: 1, mostExpensive: 2, matchesWords: false }));
+  });
+
+  it("priceListHeadCount — refusé : les propositions sans prix comptées sous « Autres propositions » quand des cartes avec prix y sont", () => {
+    const items = [piece("a", 40), piece("b", 60), piece("c", null), piece("d", null)].map((p, index) => ({ piece: p, index }));
+    expect(priceListHeadCount(items)).toBe(2);
+  });
+
+  it("priceListHeadCount — permis : toutes les cartes avec prix ; tout sans prix (pas de titre « Sans prix affiché ») : toutes ; liste vide : 0", () => {
+    expect(priceListHeadCount([piece("a", 40), piece("b", 60)].map((p, index) => ({ piece: p, index })))).toBe(2);
+    expect(priceListHeadCount([piece("c", null), piece("d", null)].map((p, index) => ({ piece: p, index })))).toBe(2);
+    expect(priceListHeadCount([])).toBe(0);
   });
 });

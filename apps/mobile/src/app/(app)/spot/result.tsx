@@ -40,7 +40,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { isPriceSort, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
+import { isPriceSort, priceListHeadCount, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
@@ -1190,8 +1190,9 @@ export default function ResultScreen() {
                 <Text style={styles.sectionTitle} accessibilityRole="header">
                   {t.result.otherProposals}
                 </Text>
-                <Text style={styles.sectionCount} accessibilityLabel={t.result.count(priceList.length, null)}>
-                  {priceList.length}
+                {/* Les seules cartes rangées sous ce titre, comme en « Pertinence » (sans prix : sous leur propre titre). */}
+                <Text style={styles.sectionCount} accessibilityLabel={t.result.count(priceListHeadCount(priceList), null)}>
+                  {priceListHeadCount(priceList)}
                 </Text>
               </View>
             ) : null}

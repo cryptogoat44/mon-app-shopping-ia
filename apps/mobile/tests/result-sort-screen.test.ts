@@ -115,7 +115,11 @@ describe("tri par prix : la même page qu'en « Pertinence »", () => {
     expect(screen.indexOf("{showBigCard ? (")).toBeLessThan(screen.indexOf("{priceSort ? ("));
     expect(branch).toContain("{result.complement?.pending ? <ShopsPending /> : null}");
     expect(branch).toContain("{t.result.otherProposals}");
-    expect(branch).toContain("{priceList.length}");
+    // Le compteur : les cartes rangées sous ce titre (lib/result-sort.ts, priceListHeadCount) ; refusé : toute la liste, sans prix compris.
+    expect(branch).toContain("{priceListHeadCount(priceList)}");
+    expect(branch).toContain("accessibilityLabel={t.result.count(priceListHeadCount(priceList), null)}");
+    expect(branch).not.toContain("{priceList.length}");
+    expect(branch).not.toContain("t.result.count(priceList.length");
     expect(branch).toContain("<PriceSortedList key={priceSort} items={priceList} cheapestIndex={cheapest} onSelect={selectPiece} placements={placements} />");
     expect(branch.indexOf("<ShopsPending />")).toBeLessThan(branch.indexOf("{t.result.otherProposals}"));
     expect(branch.indexOf("{t.result.otherProposals}")).toBeLessThan(branch.indexOf("<PriceSortedList"));

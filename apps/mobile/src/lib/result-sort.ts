@@ -159,6 +159,14 @@ export function priceListShown(list: readonly IndexedPiece[], bigCardIndex: numb
   return bigCardIndex === null ? [...list] : list.filter(({ index }) => index !== bigCardIndex);
 }
 
+/** Compteur de « Autres propositions » en tri par prix : les seules cartes
+ * avec prix rangées sous ce titre (les sans prix ont leur titre « Sans prix
+ * affiché », sans compteur, comme en « Pertinence ») ; tout sans prix : toutes. */
+export function priceListHeadCount(list: readonly IndexedPiece[]): number {
+  const priced = list.filter(({ piece }) => hasPrice(piece)).length;
+  return priced > 0 ? priced : list.length;
+}
+
 /** Propositions de la liste triée montrées d'emblée, avant son « Voir plus ». */
 export const PRICE_LIST_SHOWN_FIRST = 20;
 
