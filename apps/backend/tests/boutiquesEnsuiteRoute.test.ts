@@ -1437,3 +1437,104 @@ describe("précision par écrit (lot 7A) : le cas du fondateur, par les routes",
     expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
   });
 });
+
+// Retours du build 5, lot 7 : la boutique officielle de la marque passe
+// devant (BRAND_SHOP_FIRST_ENABLED). Aux boutiques ensuite : un oui sur la
+// ligne Lens « chez la marque », et le champ brandShop dans la réponse et à
+// la relecture ; l'ordre envoyé ne change pas ; rien de plus n'est payé.
+describe("la boutique officielle de la marque passe devant (lot 7, build 5)", () => {
+  const KELLY_LENS: VisualMatch[] = [
+    lensMatch(1, "Ceinture Kelly 18 Hermès", "https://revendeur-luxe.example/a"),
+    lensMatch(2, "Ceinture Kelly 18 | Hermès France", "https://www.hermes.com/fr/fr/product/kelly-18"),
+    lensMatch(3, "Ceinture en cuir | Hermès France", "https://www.hermes.com/fr/fr/product/autre"),
+  ];
+  const KELLY_SHOPPING: TextSearchResponse = {
+    items: [shoppingItem(1, "Ceinture cuir Kelly", "https://revendeur-b.example/1"), shoppingItem(2, "Hermès ceinture Kelly 18 or", "https://www.hermes.com/fr/fr/product/kelly-18-or")],
+    received: 2,
+    statusCode: 200,
+  };
+  const KELLY_ANSWER = { kind: "query" as const, value: { query: "Hermès ceinture Kelly 18", brand: "Hermès", model: "Kelly 18" }, usage: { inputTokens: 900, outputTokens: 40 } };
+  type Sent = { matches: { merchantUrl: string; origin?: string; brandShop?: true; offerMark?: string }[] };
+  const flagged = (body: Sent) => body.matches.filter((match) => match.brandShop === true).map((match) => match.merchantUrl);
+  const order = (body: Sent) => body.matches.map((match) => match.merchantUrl);
+  const lensBrandShop = (id: string) =>
+    matchRows(id)
+      .filter((row) => (row.origin ?? "lens") === "lens")
+      .sort((a, b) => String(a.merchant_url).localeCompare(String(b.merchant_url)))
+      .map((row) => [row.merchant_url, row.brand_shop ?? null]);
+
+  beforeEach(() => {
+    lensMock.mockResolvedValue({ matches: structuredClone(KELLY_LENS), measure: LENS_MEASURE, addedRanks: [], statusCode: 200 });
+    shoppingMock.mockResolvedValue(KELLY_SHOPPING);
+    aiMock.mockResolvedValue(KELLY_ANSWER);
+  });
+  afterEach(() => {
+    env.BRAND_SHOP_FIRST_ENABLED = false;
+  });
+
+  it("refusé, interrupteur éteint : aucune écriture sur les lignes Lens, jamais le champ (réponse et relecture), un seul appel aux boutiques", async () => {
+    const target = await buildApp();
+    const id = await deferredLaunch(target);
+    const body = (await complement(target, id)).json() as Sent;
+    expect(flagged(body)).toEqual([]);
+    expect(lensBrandShop(id).every(([, yes]) => yes === null)).toBe(true);
+    expect(flagged((await target.inject({ method: "GET", url: `/api/searches/${id}` })).json())).toEqual([]);
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+    // Le compteur marche déjà (pour mesurer avant d'allumer), sans contenu.
+    const measure = logLines("Mesure complément").at(-1)!;
+    expect(measure).toMatchObject({ brandShopListed: true, brandPieces: 2 });
+    expect(JSON.stringify(measure)).not.toMatch(/herm|kelly/i);
+  });
+
+  it("permis, interrupteur allumé : le oui sur la seule bonne ligne Lens ; brandShop sur elle et sur la boutique au palier 0, dans la réponse ET à la relecture ; même ordre qu'éteint ; aucun appel de plus", async () => {
+    const target = await buildApp();
+    const offId = await deferredLaunch(target);
+    const off = (await complement(target, offId)).json() as Sent;
+    env.BRAND_SHOP_FIRST_ENABLED = true;
+    const id = await deferredLaunch(target);
+    const body = (await complement(target, id)).json() as Sent;
+    const expected = ["https://www.hermes.com/fr/fr/product/kelly-18", "https://www.hermes.com/fr/fr/product/kelly-18-or"];
+    expect(flagged(body)).toEqual(expected);
+    expect(order(body)).toEqual(order(off));
+    // La page de la marque sans le modèle dans son titre garde sa mention, sans le champ.
+    expect(body.matches.find((match) => match.merchantUrl.endsWith("/autre"))).toMatchObject({ offerMark: "official_shop" });
+    expect(body.matches.find((match) => match.merchantUrl.endsWith("/autre"))!.brandShop).toBeUndefined();
+    expect(lensBrandShop(id)).toEqual([
+      ["https://revendeur-luxe.example/a", null],
+      ["https://www.hermes.com/fr/fr/product/autre", null],
+      ["https://www.hermes.com/fr/fr/product/kelly-18", true],
+    ]);
+    expect(flagged((await target.inject({ method: "GET", url: `/api/searches/${id}` })).json())).toEqual(expected);
+    // Deux recherches (éteint puis allumé), le cache simulé vide : exactement un appel de chaque par recherche, rien de plus.
+    expect(paidCalls()).toEqual({ ai: 2, shopping: 2, shoppingReservations: 2 });
+  });
+
+  it("refusé, allumé : base sans 0054 (rien n'est écrit, la réponse part quand même) ; modèle inconnu (rien n'est écrit ni signalé)", async () => {
+    env.BRAND_SHOP_FIRST_ENABLED = true;
+    db.missingColumns.add("brand_shop");
+    const target = await buildApp();
+    const id = await deferredLaunch(target);
+    const res = await complement(target, id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().complement.status).toBe("shown");
+    expect(flagged(res.json())).toEqual([]);
+    expect(matchRows(id).some((row) => "brand_shop" in row)).toBe(false);
+
+    db.missingColumns.delete("brand_shop");
+    resetBrandShopColumnProbe();
+    aiMock.mockResolvedValue({ ...KELLY_ANSWER, value: { ...KELLY_ANSWER.value, model: "" } });
+    const other = await deferredLaunch(target);
+    const body = (await complement(target, other)).json() as Sent;
+    expect(flagged(body)).toEqual([]);
+    expect(lensBrandShop(other).every(([, yes]) => yes === null)).toBe(true);
+  });
+
+  it("refusé, allumé : l'ancien chemin (tout au lancement, apps déjà installées) n'écrit rien sur les lignes Lens et sa réponse n'a pas le champ", async () => {
+    env.BRAND_SHOP_FIRST_ENABLED = true;
+    const target = await buildApp();
+    const id = preparedSearch();
+    const body = (await launch(target, id)).json() as Sent;
+    expect(flagged(body)).toEqual([]);
+    expect(lensBrandShop(id).every(([, yes]) => yes === null)).toBe(true);
+  });
+});

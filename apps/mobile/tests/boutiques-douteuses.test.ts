@@ -240,18 +240,19 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     expect(sorted.map(({ piece }) => piece.offerMark ?? null)).toEqual(["unusual_price", "known_shop", null]);
   });
 
-  it("sur chaque carte (grille, liste triée, grande carte) : une zone à part, touchable, avec son libellé et la feuille d'une phrase", () => {
+  it("sur chaque carte (grille, liste triée — mêmes cartes depuis les retours du build 5 —, grande carte) : une zone à part, touchable, avec son libellé et la feuille d'une phrase", () => {
     const card = code("components/proposal-card.tsx");
-    const row = card.slice(card.indexOf('if (variant === "row")'), card.indexOf("return (\n    <View style={column === undefined ? styles.card"));
     const grid = card.slice(card.indexOf("return (\n    <View style={column === undefined ? styles.card"), card.indexOf("export function CheapestBadge"));
-    for (const variant of [row, grid]) expect(variant.indexOf("<OfferMarkNote piece={piece} />")).toBeGreaterThan(variant.indexOf("</Pressable>"));
+    expect(grid.indexOf("<OfferMarkNote piece={piece} />")).toBeGreaterThan(grid.indexOf("</Pressable>"));
+    expect(code("components/price-sorted-list.tsx")).toContain("<ProposalCard");
     const screen = code("app/(app)/spot/result.tsx");
     expect(screen.indexOf("<OfferMarkNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<ForeignShopNote piece={piece} />"));
     const mark = code("components/offer-mark.tsx");
     expect(mark).toContain('accessibilityRole="button"');
     expect(mark).toContain("accessibilityLabel={label}");
     expect(mark).toContain("accessibilityHint={t.result.offerMark.hint}");
-    expect(mark).toContain("{t.result.offerMark.explanation}");
+    // Retours du build 5 : la phrase nouvelle seulement quand le résultat contient une pièce chez sa marque (contexte).
+    expect(mark).toContain("body={brandFirst ? t.result.brandFirstExplanation : t.result.offerMark.explanation}");
     expect(mark).toContain('animationType={reduceMotion ? "none" : "slide"}');
     expect(mark).toContain("accessibilityViewIsModal");
     expect(mark).toContain("if (!mark) return null;");

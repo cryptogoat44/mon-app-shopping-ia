@@ -203,9 +203,9 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
     const layout = resultLayout(result, DEFAULT_RESULT_VIEW, { selectedIndex: 0, pickedInPriceList: false, country: "fr" });
     expect(layout.sections).toEqual(priceFirstSections(result, 0));
     expect(ids(priceSortedList(result, "price_asc", { country: "fr" }))).toEqual(["s1", "l1", "s2", "l2", "l3", "l4"]);
-    expect(bigCardShown(STOCK_ONLY, piece("l2", 40, false), false)).toBe(false);
-    expect(bigCardShown(STOCK_ONLY, piece("l3", null), false)).toBe(true);
-    expect(bigCardShown(DEFAULT_RESULT_VIEW, piece("l2", 40, false), false)).toBe(true);
+    expect(bigCardShown(STOCK_ONLY, piece("l2", 40, false))).toBe(false);
+    expect(bigCardShown(STOCK_ONLY, piece("l3", null))).toBe(true);
+    expect(bigCardShown(DEFAULT_RESULT_VIEW, piece("l2", 40, false))).toBe(true);
   });
 
   it("permis : plus rien à montrer — un seul message, celui des filtres ; refusé : jamais quand une offre reste", () => {
@@ -293,8 +293,9 @@ describe("les textes et l'accessibilité", () => {
       close: "Got it",
     });
     expect([fr.result.inStockOnly, en.result.inStockOnly]).toEqual(["En stock seulement", "In stock only"]);
-    expect(fr.result.inStockOnlyHint).toBe("Masque les offres que Google disait épuisées au moment de la recherche. Celles dont le stock est inconnu restent.");
-    expect(en.result.inStockOnlyHint).toBe("Hides offers Google listed as sold out at the time of the search. Offers with unknown stock stay.");
+    // Retours du build 5 (relecture du lot « résultats-données ») : le filtre masque aussi ce que la page de la boutique dit épuisé.
+    expect(fr.result.inStockOnlyHint).toBe("Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.");
+    expect(en.result.inStockOnlyHint).toBe("Hides offers listed as sold out, by Google or on the shop's page. Offers with unknown stock stay.");
     expect([fr.result.filtersEmpty, en.result.filtersEmpty]).toEqual(["Aucune proposition ne correspond à ces filtres pour l'instant.", "No suggestions match these filters for now."]);
     expect([fr.result.showAllWithoutFilters, en.result.showAllWithoutFilters]).toEqual(["Afficher toutes les propositions", "Show all suggestions"]);
     // Jamais de mot de vente forcée.
@@ -303,11 +304,14 @@ describe("les textes et l'accessibilité", () => {
 
   it("la mention : une zone à part, touchable, dont le libellé lu dit la source ; rien quand c'est inconnu", () => {
     const note = read("src/components/stock-note.tsx");
-    expect(note).toContain('if (typeof piece.inStock !== "boolean") return null;');
+    // Retours du build 5 : le stock de Google d'abord, sinon celui lu sur la page (shownStock) ; inconnu : rien.
+    expect(note).toContain("const found = shownStock(piece);");
+    expect(note).toContain("const stock = found && (withReadStock || !found.read) ? found : null;\n  if (!stock) return null;");
     expect(note).toContain('accessibilityRole="button"');
-    expect(note).toContain("accessibilityLabel={`${label}, ${t.result.stock.source}`}");
+    expect(note).toContain("const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;");
+    expect(note).toContain("accessibilityLabel={`${label}, ${source}`}");
     expect(note).toContain("accessibilityHint={t.result.stock.hint}");
-    expect(note).toContain("{t.result.stock.explanation}");
+    expect(note).toContain(": t.result.stock.explanation;");
     expect(note).toContain("accessibilityViewIsModal");
     expect(note).toContain('animationType={reduceMotion ? "none" : "slide"}');
   });
@@ -316,7 +320,9 @@ describe("les textes et l'accessibilité", () => {
     const card = read("src/components/proposal-card.tsx");
     // Lot « fidélité aux maquettes » : sur la carte de la grille, un « · » (non lu) sépare les deux mentions quand les deux sont là.
     const dot = String.raw`(\s*\{piece\.offerMark && typeof piece\.inStock === "boolean" \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n)?`;
-    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} \/>`, "g"))).toHaveLength(2);
+    // Retours du build 5 : la ligne de la liste triée a disparu ; la liste triée montre les mêmes cartes de grille.
+    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} withReadStock=\{false\} \/>`, "g"))).toHaveLength(1);
+    expect(read("src/components/price-sorted-list.tsx")).toContain("<ProposalCard");
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen.indexOf("<StockNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<OfferMarkNote piece={piece} />"));
     expect(screen).toContain("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))");

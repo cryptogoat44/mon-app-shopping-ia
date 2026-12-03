@@ -859,7 +859,7 @@ export const fr = {
       close: "J'ai compris",
     },
     inStockOnly: "En stock seulement",
-    inStockOnlyHint: "Masque les offres que Google disait épuisées au moment de la recherche. Celles dont le stock est inconnu restent.",
+    inStockOnlyHint: "Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.",
     // « En stock seulement » choisi et plus rien à montrer : retirer les filtres.
     filtersEmpty: "Aucune proposition ne correspond à ces filtres pour l'instant.",
     showAllWithoutFilters: "Afficher toutes les propositions",
@@ -914,6 +914,24 @@ export const fr = {
     matchesYourWords: "Correspond à vos mots",
     // Retours du build 4, lot 7B : l'IA a resserré la recherche sur la pièce écrite.
     pieceFoundByAi: (words: string) => `L'IA a repéré « ${words} » dans votre zone.`,
+    // Retours du build 5 (lot « résultats ») : surtitre de la grande carte en « Prix décroissant », seulement quand c'est vrai.
+    mostExpensive: "Le plus cher",
+    // Retours du build 5 (lot « résultats-données ») : le prix et le stock lus par notre serveur sur la page de la boutique
+    // (components/shop-price-note.tsx, lib/shop-offer.ts), et la boutique de la marque de la pièce en premier (lib/price-first.ts).
+    shopPrice: {
+      label: "Prix lu sur le site",
+      hint: "Explique d'où vient ce prix.",
+      from: (price: string) => `à partir de ${price}`,
+      explanation: (when: string) =>
+        `Prix lu par ${BRAND} sur la page de la boutique, ${when}. Il a pu changer et peut dépendre de la taille, de la couleur ou du pays de livraison : vérifiez-le sur le site avant d'acheter.`,
+      stockSource: "d'après la page de la boutique",
+      stockExplanation: (when: string) => `D'après la page de la boutique, lue ${when}. Toutes les tailles ne sont pas forcément disponibles.`,
+      close: "J'ai compris",
+    },
+    brandStore: "Chez la marque",
+    brandFirstExplanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle est proposée en premier dans l'ordre « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention. Dans « Cette pièce dans d'autres boutiques », les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
+    // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
+    morePiecesTitle: "Plus de propositions",
   },
   wishlistItem: {
     back: "Envies",

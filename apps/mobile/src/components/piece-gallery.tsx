@@ -4,7 +4,8 @@ import { Image } from "expo-image";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
 import { PieceTile } from "@/components/piece-tile";
 import { EnlargeableImage, ImageViewer, type ZoomState } from "@/components/image-viewer";
-import { fetchProductMatchPhotos } from "@/lib/api";
+import { fetchProductMatchPhotoFacts } from "@/lib/api";
+import type { ShopOffer } from "@monapp/shared-types";
 import { track } from "@/lib/analytics";
 import { carouselFrameAccessibility, indexFromOffset, stepIndex } from "@/lib/carousel";
 import {
@@ -18,8 +19,10 @@ import {
   photoVerdict,
   photosToCheck,
   resolveCurrent,
+  sharpHeroCandidate,
   type GalleryPage,
   type GalleryPosition,
+  type PhotoFacts,
   type PhotoVerdict,
 } from "@/lib/piece-gallery";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -61,7 +64,8 @@ import { themedStyles } from "@/theme/themed-styles";
 const WEB_SLIDE_SETTLE_MS = 120;
 
 // Réponses gardées en mémoire de l'app (jamais sur l'appareil) : une seule demande par pièce, même rechoisie.
-const askPhotos = createPhotoAsker(fetchProductMatchPhotos);
+// Retours du build 5 : la réponse entière (photos, prix lu, image principale vérifiée par notre serveur).
+const askPhotos = createPhotoAsker<PhotoFacts>(fetchProductMatchPhotoFacts);
 
 export function PieceGallery({
   matchId,
@@ -72,6 +76,7 @@ export function PieceGallery({
   estimatedWidth,
   onLayout,
   onZoomStateChange,
+  onOffer,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
   matchId: string | null;
@@ -85,6 +90,8 @@ export function PieceGallery({
   onLayout?: (event: LayoutChangeEvent) => void;
   /** L'écran bloque son défilement pendant « zooming ». */
   onZoomStateChange: (state: ZoomState) => void;
+  /** Retours du build 5 : le prix lu sur la page de la boutique (proposition sans prix), remis à l'écran. */
+  onOffer?: (matchId: string, offer: ShopOffer) => void;
 }) {
   const reduceMotion = useReduceMotion();
   const web = Platform.OS === "web";
@@ -93,17 +100,21 @@ export function PieceGallery({
   const [zoom, setZoom] = useState<ZoomState>("idle");
   const [viewerOpen, setViewerOpen] = useState(false);
   // Photos reçues pour cette pièce (la dernière réponse ; une seconde demande, grande image arrivée, la remplace).
-  const [received, setReceived] = useState<{ matchId: string; photos: readonly string[] } | null>(null);
+  const [received, setReceived] = useState<{ matchId: string; photos: readonly string[]; sharp: string | null } | null>(null);
   // Ce que le chargement a dit de chaque photo (par adresse, valable pour toute la visite de l'écran).
   const [verdicts, setVerdicts] = useState<ReadonlyMap<string, PhotoVerdict>>(() => new Map());
 
+  const onOfferRef = useRef(onOffer);
+  onOfferRef.current = onOffer;
   const pieceKey = matchId ?? fallbackUri;
   const requestKey = galleryRequestKey(matchId, hdUri);
   useEffect(() => {
     if (!requestKey || !matchId) return;
     let active = true;
-    void askPhotos(requestKey, matchId).then((photos) => {
-      if (active && photos) setReceived({ matchId, photos });
+    void askPhotos(requestKey, matchId).then((facts) => {
+      if (!active || !facts) return;
+      setReceived({ matchId, photos: facts.photos, sharp: sharpHeroCandidate(facts.image, { hdUri, fallbackUri }) });
+      if (facts.offer) onOfferRef.current?.(matchId, facts.offer);
     });
     return () => {
       active = false;
@@ -111,7 +122,14 @@ export function PieceGallery({
   }, [requestKey, matchId]);
 
   const photos = matchId && received?.matchId === matchId ? received.photos : [];
-  const pages = galleryPages({ hdUri, fallbackUri }, photos, verdicts);
+  // Retours du build 5 (demande 11) : l'image principale vérifiée par notre serveur devient la grande image, mais
+  // seulement une fois chargée sur le téléphone (vérifiée comme les photos, image cachée d'un point) : elle prend alors
+  // la place de l'image affichée, une fois (piece-image.ts, HERO_SHARPER_REFRAME). Elle ne charge pas : l'image d'avant
+  // reste (l'originale, sinon la vignette) — jamais de case vide.
+  const sharp = matchId && received?.matchId === matchId ? received.sharp : null;
+  const sharpReady = sharp !== null && verdicts.get(sharp) === "ok";
+  const shownHd = sharpReady ? sharp : hdUri;
+  const pages = galleryPages({ hdUri: shownHd, fallbackUri }, photos.filter((url) => url !== sharp || sharpReady), verdicts);
   const shown = galleryShown(pages, verdicts);
   const data = shown ? pages : pages.slice(0, 1);
   const count = data.length;
@@ -122,7 +140,7 @@ export function PieceGallery({
   if (live !== position) setPosition(live);
   const current = resolveCurrent(data, shown, live);
   const currentPage = data[current] ?? data[0]!;
-  const viewed = currentPage.kind === "photo" ? { hdUri: null, fallbackUri: currentPage.url } : { hdUri, fallbackUri };
+  const viewed = currentPage.kind === "photo" ? { hdUri: null, fallbackUri: currentPage.url } : { hdUri: shownHd, fallbackUri };
 
   // Défilement natif : la position lue (jamais pendant un geste du membre pour la corriger).
   const offset = useRef(0);
@@ -231,7 +249,7 @@ export function PieceGallery({
     if (measured > 0 && Math.abs(measured - width) > 0.01) setWidth(measured);
   }
 
-  const toCheck = photosToCheck(pages, current, verdicts);
+  const toCheck = [...(sharp !== null && !verdicts.has(sharp) ? [sharp] : []), ...photosToCheck(pages, current, verdicts).filter((url) => url !== sharp)];
   const judge = (url: string, verdict: PhotoVerdict) =>
     setVerdicts((previous) => (previous.get(url) === verdict ? previous : new Map(previous).set(url, verdict)));
 
@@ -272,7 +290,7 @@ export function PieceGallery({
             keyExtractor={pageId}
             getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
             initialNumToRender={PRODUCT_MATCH_PHOTOS_MAX}
-            extraData={`${current}\n${width}\n${verdicts.size}\n${hdUri ?? ""}\n${edgeColor ?? ""}`}
+            extraData={`${current}\n${width}\n${verdicts.size}\n${shownHd ?? ""}\n${edgeColor ?? ""}`}
             onScroll={onScroll}
             onScrollBeginDrag={() => {
               dragging.current = true;
@@ -283,7 +301,7 @@ export function PieceGallery({
             renderItem={({ item, index }) => (
               <View style={{ width }}>
                 {item.kind === "shown" ? (
-                  <PieceTile variant="hero" aspectRatio={1} hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
+                  <PieceTile variant="hero" aspectRatio={1} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
                 ) : pageDrawn(data, index, current, verdicts) ? (
                   <PieceTile variant="hero" aspectRatio={1} hdUri={null} fallbackUri={item.url} fullResolution />
                 ) : (

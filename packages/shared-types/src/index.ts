@@ -311,6 +311,27 @@ export interface ProductMatch {
    * Absent : inconnu (Google n'a rien dit, recherche d'avant 0056, base
    * sans 0056, ancien serveur). Une app plus ancienne l'ignore. */
   inStock?: boolean;
+  /** Prix lu sur la page de la boutique (retours du build 5, interrupteur
+   * serveur MERCHANT_PAGE_FACTS_ENABLED, éteint par défaut) : seulement sur
+   * une proposition SANS prix (priceMin null), quand notre serveur a déjà lu
+   * la page (mémoire de 24 h, aucune lecture faite pour la relecture) et que
+   * la devise est celle du pays de la recherche. Absent sinon (et toujours
+   * d'un ancien serveur). Une app plus ancienne l'ignore. */
+  shopOffer?: ShopOffer;
+  /** La boutique officielle de la marque passe devant (retours du build 5,
+   * lot 7, interrupteur BRAND_SHOP_FIRST_ENABLED) : « la pièce chez sa
+   * marque ». Envoyé seulement quand il est vrai, et seulement si les trois
+   * conditions le sont : le site de l'offre est dans la liste des boutiques
+   * officielles (offerMark « official_shop »), la marque de la pièce —
+   * lue par l'IA, vérifiée par le serveur dans au moins deux titres — est
+   * exactement celle de ce site, et le titre de l'offre nomme cette marque ET
+   * le modèle. Jamais sur « Résultats pour vos mots » (origine « words »).
+   * Arrive avec les boutiques (POST /api/searches/:id/complement), y compris
+   * sur des propositions de la recherche visuelle déjà affichées. L'ordre
+   * des sections envoyé ne change pas : c'est l'app qui met l'offre en grand.
+   * Absent (interrupteur éteint, ancien serveur, modèle inconnu) = non. Une
+   * app plus ancienne l'ignore. */
+  brandShop?: true;
 }
 
 /** Mentions d'une offre, calculées par le serveur (apps/backend/src/lib/shopTrust.ts) :
@@ -325,7 +346,10 @@ export interface ProductMatch {
  * connue), boutiques connues un peu remontées, prix inhabituellement bas en fin. Ailleurs, chaque proposition
  * garde sa place, avec sa mention (décision du fondateur, 21 novembre 2026).
  * Les offres des boutiques masquées, et celles qui cumulent un prix très bas
- * et une adresse douteuse, ne sont jamais envoyées. */
+ * et une adresse douteuse, ne sont jamais envoyées.
+ * Retours du build 5 (lot 7, BRAND_SHOP_FIRST_ENABLED) : la mention parle
+ * du SITE ; « la pièce chez sa marque » se lit dans ProductMatch.brandShop,
+ * et c'est l'app, pas le serveur, qui la met en grand. */
 export const OFFER_MARKS = ["official_shop", "known_shop", "unusual_price"] as const;
 export type OfferMark = (typeof OFFER_MARKS)[number];
 
@@ -411,6 +435,12 @@ export interface ProductSearch {
    * l'image entière, dans la zone du membre). Absent : pas d'IA (éteinte,
    * sans accord, en échec, peu sûre, trop lente…), ou ancien serveur. */
   cropByAi?: CropRect;
+  /** Retours du build 5 (interrupteur serveur MERCHANT_PAGE_FACTS_ENABLED
+   * allumé) : le serveur sait lire le prix sur la page de la boutique ;
+   * l'app peut demander GET /api/product-matches/:id/offer pour les cartes
+   * affichées sans prix, et lire 12 cartes au lieu de 8. Absent : interrupteur
+   * éteint, ou ancien serveur (l'app ne demande rien). */
+  shopOffers?: true;
 }
 
 /** Seconde main de luxe : la maison retenue et les liens vers la recherche
@@ -744,6 +774,55 @@ export const PRODUCT_MATCH_PHOTOS_MAX = 6;
  * : résultat inexistant ou d'une autre personne (même réponse). */
 export interface ProductMatchPhotosResponse {
   photos: string[];
+  /** Retours du build 5 (interrupteur MERCHANT_PAGE_FACTS_ENABLED allumé) :
+   * le prix lu sur la page, seulement si le résultat n'a PAS de prix et que
+   * la devise est celle du pays de la recherche. Absent sinon. */
+  offer?: ShopOffer;
+  /** Même interrupteur : l'image principale de la page, téléchargée et
+   * mesurée par notre serveur (la première d'au moins 800 px de petit côté,
+   * sinon la plus grande d'au moins 400 px). Absente : aucune assez grande,
+   * page illisible, interrupteur éteint. */
+  image?: ShopImage;
+}
+
+// ---- Page de la boutique : prix et image lus par notre serveur (retours du build 5) ----
+
+/** Un prix lu par notre serveur sur la page publique de la boutique, pour une
+ * proposition que Google donnait sans prix. Toujours avec sa devise (celle du
+ * pays de la recherche) ; jamais un prix barré ni un prix « de référence ». */
+export interface ShopOffer {
+  /** Le prix (> 0), dans `currency`. */
+  price: number;
+  /** Code de trois lettres (ex. « EUR »), lu sur la page. */
+  currency: string;
+  /** Présent (true) quand la page affiche plusieurs prix (tailles,
+   * couleurs) : `price` est le plus bas, à dire « à partir de ». */
+  from?: true;
+  /** Disponibilité lue sur la page : true « en stock » (au moins une offre),
+   * false « épuisée » (toutes). Absente : inconnue (précommande, rien de dit).
+   * À n'afficher que si Google n'a rien dit (`inStock` de la proposition absent). */
+  inStock?: boolean;
+  /** Heure de la lecture de la page (ISO 8601). */
+  readAt: string;
+}
+
+/** L'image principale d'une page de boutique, vérifiée par notre serveur. */
+export interface ShopImage {
+  /** Adresse https (sur le site de la boutique, ou là où notre serveur a vu l'image). */
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** GET /api/product-matches/:id/offer (interrupteur MERCHANT_PAGE_FACTS_ENABLED) :
+ * le prix lu sur la page de la boutique d'un résultat SANS prix d'une
+ * recherche de la personne. `offer: null` pour toute difficulté (interrupteur
+ * éteint, résultat qui a déjà un prix, page de Google, page illisible,
+ * boutique en pause, devise d'un autre pays, prix ambigu, plafonds, limite
+ * du membre) — jamais une erreur. 404 « product_match_not_found » : résultat
+ * inexistant ou d'une autre personne (même réponse). */
+export interface ProductMatchOfferResponse {
+  offer: ShopOffer | null;
 }
 
 export type VaultCategory = "clothing" | "watches" | "accessories" | "shoes" | "bags" | "home" | "other";

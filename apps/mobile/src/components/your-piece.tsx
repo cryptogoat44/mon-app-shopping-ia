@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { Image } from "expo-image";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, radius } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { yourPieceView, type YourPieceImage } from "@/lib/your-piece";
 import { themedStyles } from "@/theme/themed-styles";
@@ -43,7 +43,8 @@ export function YourPiece({ image }: { image: YourPieceImage }) {
 }
 
 const styles = themedStyles(() => ({
-  row: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: space.md },
+  // Retours du build 5 : la marge du bas est portée par la rangée de contexte de l'écran Résultat (avec le lien des corrections).
+  row: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 0 },
   frame: { borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.plinthe },
   absolute: { position: "absolute" },
   fill: { width: "100%", height: "100%" },

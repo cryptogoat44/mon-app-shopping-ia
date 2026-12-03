@@ -14,6 +14,7 @@ import {
   type OfferMark,
   type ProductSearch,
   type SearchComplement,
+  type ShopOffer,
 } from "@monapp/shared-types";
 import { deferredPending, deferredStateOf } from "./deferredComplement.js";
 import { parisDayStart } from "./matchFeedback.js";
@@ -22,6 +23,17 @@ import { reviewOffers, sectionOrder, type OfferReview, type TrustOffer } from ".
 import { luxuryResaleOf } from "./luxuryResale.js";
 import { searchVerdict } from "./verdict.js";
 import { edgeColorField } from "./edgeColor.js";
+import { merchantPageFactsEnabled } from "./merchantImage.js";
+import { rememberedShopOffer } from "./shopFacts.js";
+
+/** Prix lu sur la page de la boutique (retours du build 5) : `{ shopOffer }`
+ * seulement pour une proposition sans prix dont la page est déjà en mémoire
+ * (aucune lecture ici), dans la devise du pays `country` ; `{}` sinon. */
+function shopOfferField(m: Pick<MatchRow, "merchant_url" | "price_min">, country: string | undefined): { shopOffer?: ShopOffer } {
+  if (country === undefined) return {};
+  const shopOffer = rememberedShopOffer(m.merchant_url, country, { priceMin: priceOf(m.price_min) });
+  return shopOffer ? { shopOffer } : {};
+}
 
 export const SEARCH_ROW = z.object({
   id: z.string(),
@@ -302,14 +314,18 @@ export function complementOf(row: SearchRow, textSearchOn: boolean, now: Date = 
  * (lib/luxuryResale.ts) est calculée — aux trois mêmes endroits que le
  * verdict (lancement, boutiques ensuite, relecture : `matches` porte TOUTES
  * les propositions), jamais pour l'historique ; elle ne dépend d'aucune
- * migration. Faux par défaut : aucune entrée. */
+ * migration. Faux par défaut : aucune entrée.
+ * `options.brandShopFirst` : la boutique officielle de la marque passe
+ * devant (retours du build 5, lot 7) — à passer vrai seulement quand
+ * BRAND_SHOP_FIRST_ENABLED est allumé (lib/aiSwitches.ts) : le champ
+ * `brandShop` est alors envoyé (brandShopOf). Faux par défaut : jamais. */
 export function toProductSearch(
   row: SearchRow,
   matches: MatchRow[],
   affiliateUrlByMatchId: Map<string, string>,
   feedbackByMatchId: Map<string, MatchFeedbackReason>,
   textSearchOn = false,
-  options: { verdict?: boolean; luxuryResale?: boolean } = {}
+  options: { verdict?: boolean; luxuryResale?: boolean; shopOffers?: string; brandShopFirst?: boolean } = {}
 ): ProductSearch {
   const complement = complementOf(row, textSearchOn);
   const shown = trustedMatches(matches);
@@ -332,6 +348,8 @@ export function toProductSearch(
     ...(verdict ? { verdict } : {}),
     // Seconde main de luxe : seulement quand une seule maison est retenue (absent : aucune entrée).
     ...(luxuryResale ? { luxuryResale } : {}),
+    // Faits lus sur la page de la boutique (retours du build 5, lib/shopFacts.ts) : `options.shopOffers` = pays de la recherche ; interrupteur allumé seulement.
+    ...(options.shopOffers !== undefined && merchantPageFactsEnabled() ? { shopOffers: true as const } : {}),
     matches: shown.map(({ match: m, mark, demoted }) => ({
         id: m.id,
         rank: m.rank,
@@ -361,6 +379,30 @@ export function toProductSearch(
         ...(demoted ? { demoted: true as const } : {}),
         // Stock affiché (0056) : seulement quand Google l'a dit (absent : inconnu).
         ...(typeof m.in_stock === "boolean" ? { inStock: m.in_stock } : {}),
+        // Prix lu sur la page de la boutique (retours du build 5) : proposition sans prix, déjà en mémoire, devise du pays (absent sinon).
+        ...shopOfferField(m, options.shopOffers),
+        // La pièce chez sa marque (lot 7, build 5) : seulement interrupteur allumé et les conditions de brandShopOf vraies.
+        ...(options.brandShopFirst === true && brandShopOf(m, mark) ? { brandShop: true as const } : {}),
       })),
   };
+}
+
+/** La boutique officielle de la marque passe devant (retours du build 5,
+ * lot 7) : une proposition est « la pièce chez sa marque » (champ
+ * `brandShop`) quand, à cette relecture :
+ * - son site est encore dans la liste des boutiques officielles (mention
+ *   « official_shop », recalculée : un site retiré depuis ne l'est plus) ;
+ * - sa ligne porte le oui de la boutique de la marque de la pièce
+ *   (brand_shop, 0054 : isBrandShop, à l'enregistrement) ;
+ * - et le titre nomme la marque ET le modèle : sur une ligne « shopping »,
+ *   son palier (title_tier, 0055) vaut 0 ; sur une ligne de la recherche
+ *   visuelle, le oui n'y est écrit (routes/searches.ts, boutiques ensuite,
+ *   interrupteur allumé) que dans ce cas (lib/shopTrust.ts, isBrandPiece).
+ * Jamais sur « Résultats pour vos mots » (la marque lue par l'IA n'est pas
+ * forcément celle de la pièce écrite par le membre). */
+export function brandShopOf(match: Pick<MatchRow, "origin" | "brand_shop" | "title_tier">, mark: OfferMark | null): boolean {
+  if (mark !== "official_shop" || match.brand_shop !== true) return false;
+  const origin = match.origin ?? "lens";
+  if (origin === "lens") return true;
+  return origin === "shopping" && match.title_tier === 0;
 }

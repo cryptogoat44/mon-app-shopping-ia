@@ -776,7 +776,7 @@ export const en: Catalog = {
       close: "Got it",
     },
     inStockOnly: "In stock only",
-    inStockOnlyHint: "Hides offers Google listed as sold out at the time of the search. Offers with unknown stock stay.",
+    inStockOnlyHint: "Hides offers listed as sold out, by Google or on the shop's page. Offers with unknown stock stay.",
     filtersEmpty: "No suggestions match these filters for now.",
     showAllWithoutFilters: "Show all suggestions",
     verdict: {
@@ -823,6 +823,24 @@ export const en: Catalog = {
     matchesYourWords: "Matches your words",
     // Build 4 feedback, lot 7B: the AI narrowed the search to the written piece.
     pieceFoundByAi: (words: string) => `The AI found “${words}” in your area.`,
+    // Build 5 feedback ("results" batch): big card overline in "Price: high to low", only when true.
+    mostExpensive: "Highest price",
+    // Build 5 feedback ("results data" batch): the price and stock our server read on the shop's page
+    // (components/shop-price-note.tsx, lib/shop-offer.ts), and the store of the piece's brand first (lib/price-first.ts).
+    shopPrice: {
+      label: "Price read on the site",
+      hint: "Explains where this price comes from.",
+      from: (price: string) => `from ${price}`,
+      explanation: (when: string) =>
+        `Price read by ${BRAND} on the shop's page, ${when}. It may have changed and may depend on the size, colour or delivery country: check it on the site before you buy.`,
+      stockSource: "according to the shop's page",
+      stockExplanation: (when: string) => `According to the shop's page, read ${when}. Not every size is necessarily available.`,
+      close: "Got it",
+    },
+    brandStore: "At the brand's store",
+    brandFirstExplanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it is shown first in the “Relevance” order: the same rule for every brand, and none pays for it. This is not always possible, even when a shop carries the label. In “This piece at other shops”, other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
+    // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
+    morePiecesTitle: "More suggestions",
   },
   wishlistItem: {
     back: "Wishlist",

@@ -301,7 +301,9 @@ describe("l'écran (lecture du code)", () => {
     expect(gallery).toMatch(/arrow: \{\s*position: "absolute"/);
     expect(gallery).toMatch(/check: \{ position: "absolute"/);
     // La première page est la tuile d'avant (même cadrage « hero », carrée), toujours à la même place (clé « shown »).
-    expect(gallery).toContain('<PieceTile variant="hero" aspectRatio={1} hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />');
+    // Retours du build 5 : la grande image affichée est l'image vérifiée par le serveur une fois chargée (shownHd), sinon celle d'avant.
+    expect(gallery).toContain('<PieceTile variant="hero" aspectRatio={1} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />');
+    expect(gallery).toContain("const shownHd = sharpReady ? sharp : hdUri;");
     expect(gallery).toContain("keyExtractor={pageId}");
     expect(pageId({ kind: "shown" })).toBe("shown");
     // Aucun compteur « 2/5 » écrit, aucun texte visible nouveau.

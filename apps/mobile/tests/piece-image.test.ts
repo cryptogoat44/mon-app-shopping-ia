@@ -8,6 +8,7 @@ import {
   HERO_UNFILLED_PHOTO,
   HERO_WHOLE_INSET,
   heroFirstSight,
+  HERO_SHARPER_REFRAME,
   heroFraming,
   heroPhotoBox,
   photoBox,
@@ -74,7 +75,8 @@ describe("carte des résultats : chargement en deux temps", () => {
 
   it("les cartes « Autres propositions » (et les compléments, mêmes cartes) passent en deux temps", () => {
     const card = readFileSync(join(__dirname, "../src/components/proposal-card.tsx"), "utf8");
-    expect(card.match(/size="card"/g)).toHaveLength(2);
+    // Retours du build 5 : la ligne de la liste triée (sa vignette « card ») a disparu ; la tuile de grille reste.
+    expect(card.match(/size="card"/g)).toHaveLength(1);
     expect(card).not.toContain('size="small"');
     const image = readFileSync(join(__dirname, "../src/components/spot-image.tsx"), "utf8");
     // L'originale arrivée remplace la vignette ; bloquée par le marchand, la vignette reste.
@@ -451,8 +453,11 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
     it("décision gardée : refusé, une taille (originale) ou une couleur arrivée après qui la change ; permis, une autre image repart de zéro", () => {
       const first = heroFirstSight(null, "vignette-a", { width: 260, height: 390 }, SQUARE, null, false, false)!;
       expect(first).toEqual({ key: "vignette-a", natural: { width: 260, height: 390 }, color: null, sharperComing: false, shown: { kind: "whole-on-tile" } });
-      // L'originale arrive, puis la couleur des bords par la relecture, puis le filet : rien ne change.
-      expect(heroFirstSight(first, "vignette-a", { width: 1000, height: 1500 }, SQUARE, STUDIO, true, true)).toBe(first);
+      // L'originale arrive, puis la couleur des bords par la relecture, puis le filet : rien ne change (règle d'avant,
+      // HERO_SHARPER_REFRAME à faux ; la seule exception, une fois, est testée plus bas).
+      expect(heroFirstSight(first, "vignette-a", { width: 1000, height: 1500 }, SQUARE, STUDIO, true, true, "whole", false)).toBe(first);
+      // Une couleur ou le filet arrivés après, même taille : rien ne change, exception comprise.
+      expect(heroFirstSight(first, "vignette-a", { width: 260, height: 390 }, SQUARE, STUDIO, true, true)).toBe(first);
       // Avant toute taille, ou avant le cadre : rien n'est décidé (photo cachée).
       expect(heroFirstSight(null, "vignette-a", null, SQUARE, STUDIO, false, false)).toBeNull();
       expect(heroFirstSight(null, "vignette-a", TALL, { width: 0, height: 0 }, STUDIO, false, false)).toBeNull();
@@ -540,7 +545,8 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
     });
     it("la tuile : la décision unique, la photo cachée tant que rien n'est décidé, contenue après le filet", () => {
       expect(tileSrc).toContain('const sight = variant === "hero" ? heroFirstSight(firstSight, imageKey, naturalSize, inner, edgeColor, sharperComing, timedOut) : null;');
-      expect(tileSrc).toContain("if (sight !== firstSight && sight !== null) setFirstSight(sight);");
+      expect(tileSrc).toContain("if (sight !== firstSight && sight !== null) {");
+      expect(tileSrc).toContain("    setFirstSight(sight);\n  }");
       expect(tileSrc).toContain('const sharperComing = twoStepSources(size ?? "large", hdUri, fallbackUri) !== null;');
       expect(tileSrc).toContain('const shown = variant === "grid" ? gridFraming() : (sight?.shown ?? null);');
       expect(tileSrc).toContain("{ style: [StyleSheet.absoluteFill, shown === null ? styles.hidden : null], fit: \"contain\" }");
@@ -584,7 +590,7 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       ["4:5", { width: 240, height: 300 }, { width: 1200, height: 1500 }],
       ["petite seule", { width: 200, height: 300 }, { width: 200, height: 300 }],
     ];
-    function replay(o: { thumb: { width: number; height: number }; hd: { width: number; height: number }; frame: { width: number; height: number }; mode: "whole" | "crop"; hdAtStart: boolean; edgeAtStart: boolean }, events: Ev[]) {
+    function replay(o: { thumb: { width: number; height: number }; hd: { width: number; height: number }; frame: { width: number; height: number }; mode: "whole" | "crop"; hdAtStart: boolean; edgeAtStart: boolean; reframe?: boolean }, events: Ev[]) {
       let frame = { width: 0, height: 0 };
       let natural: { width: number; height: number } | null = null;
       let naturalFrom: "vignette" | "originale" | null = null;
@@ -596,7 +602,7 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       let edgeAtFallback = false;
       const views: string[] = [];
       const render = () => {
-        sight = heroFirstSight(sight, THUMB, natural, frame, edge, hdUri, timedOut, o.mode);
+        sight = heroFirstSight(sight, THUMB, natural, frame, edge, hdUri, timedOut, o.mode, o.reframe === true);
         views.push(view(sight, frame));
       };
       render();
@@ -647,6 +653,63 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
     }
     it("toutes les combinaisons ont bien été rejouées", () => {
       expect(replayed).toBeGreaterThan(20000);
+    });
+    // Retours du build 5 (HERO_SHARPER_REFRAME, allumé) : la même machine, avec la seule exception permise.
+    let replayedReframe = 0;
+    let reframedRuns = 0;
+    for (const mode of ["whole", "crop"] as const) {
+      for (const frame of [SQUARE, { width: 358, height: 447.5 }]) {
+        for (const [name, thumb, hd] of shapes) {
+          it(`image plus nette après coup (${mode}, ${frame.width}×${frame.height}, ${name}) : au plus un changement, seulement à l'arrivée de l'originale, jamais caché ensuite`, () => {
+            for (const hdAtStart of [true, false]) {
+              for (const edgeAtStart of [true, false]) {
+                const events: Ev[] = ["cadre", "vignette", "originale", "filet"];
+                if (!hdAtStart) events.push("adresse-originale");
+                if (!edgeAtStart) events.push("couleur");
+                for (const order of orders(events)) {
+                  const run = replay({ thumb, hd, frame, mode, hdAtStart, edgeAtStart, reframe: true }, order);
+                  if (!run) continue;
+                  replayedReframe++;
+                  const first = run.views.findIndex((v) => v !== "cachée");
+                  if (first === -1) continue;
+                  const after = run.views.slice(first);
+                  const changes = after.filter((v, i) => i > 0 && v !== after[i - 1]).length;
+                  // Refusé : deux changements, ou redevenir cachée.
+                  expect(changes, order.join(" → ")).toBeLessThanOrEqual(1);
+                  expect(after.includes("cachée"), order.join(" → ")).toBe(false);
+                  if (changes === 1) {
+                    reframedRuns++;
+                    // Permis seulement juste après l'arrivée de l'originale (render n° i+1 suit l'événement n° i).
+                    const at = after.findIndex((v, i) => i > 0 && v !== after[i - 1]) + first;
+                    expect(order[at - 1], order.join(" → ")).toBe("originale");
+                    // Jamais depuis le filet de secours (taille inconnue) ni depuis une photo déjà remplie.
+                    expect(run.views[first] === "fill" || run.views[first] === "contain" || run.views[first].endsWith(" plein cadre"), order.join(" → ")).toBe(false);
+                  }
+                }
+              }
+            }
+          });
+        }
+      }
+    }
+    it("image plus nette après coup : combinaisons rejouées, et l'exception a bien joué", () => {
+      expect(replayedReframe).toBeGreaterThan(20000);
+      expect(reframedRuns).toBeGreaterThan(0);
+    });
+    it("image plus nette après coup : permis une fois (petite vignette seule, puis grande image) ; refusé deux fois, ou constante à faux", () => {
+      const small = heroFirstSight(null, "v", { width: 200, height: 260 }, SQUARE, null, false, false)!;
+      expect(small.shown).toEqual({ kind: "whole-on-tile" });
+      const sharp = heroFirstSight(small, "v", { width: 1000, height: 1300 }, SQUARE, null, true, false)!;
+      expect(sharp).not.toBe(small);
+      expect(sharp.reframed).toBe(true);
+      expect(sharp.natural).toEqual({ width: 1000, height: 1300 });
+      // Une seconde image encore plus grande : plus rien ne bouge.
+      expect(heroFirstSight(sharp, "v", { width: 2000, height: 2600 }, SQUARE, null, true, false)).toBe(sharp);
+      // Plus petite ou égale : rien.
+      expect(heroFirstSight(small, "v", { width: 200, height: 260 }, SQUARE, null, true, false)).toBe(small);
+      // Constante à faux : la règle d'avant.
+      expect(heroFirstSight(small, "v", { width: 1000, height: 1300 }, SQUARE, null, true, false, "whole", false)).toBe(small);
+      expect(HERO_SHARPER_REFRAME).toBe(true);
     });
     // Une autre pièce choisie sur la même tuile (grande carte du Résultat) ou une ligne de liste réutilisée : la clé
     // change. Mêmes appels que la tuile, avec la remise à zéro du filet (revealedKey) et la taille liée à son image.

@@ -10,7 +10,8 @@
 // éteint par défaut : la route répond alors une liste vide, sans rien lire).
 // L'app n'a rien d'autre à savoir : liste vide, panne, 404 (serveur plus
 // ancien) → aucune galerie, en silence, la grande image d'avant.
-import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
+import { PRODUCT_MATCH_PHOTOS_MAX, type ShopImage, type ShopOffer } from "@monapp/shared-types";
+import { readShopImage, readShopOffer } from "./shop-offer";
 
 /** Interrupteur de l'app : à `false`, l'écran est exactement celui d'avant ce lot (la tuile seule) et la route n'est
  * jamais appelée. */
@@ -168,15 +169,42 @@ export function pageDrawn(pages: readonly GalleryPage[], index: number, current:
   return verdicts.get(page.url) === "ok" && Math.abs(index - current) <= 1;
 }
 
+/** Retours du build 5 : la réponse entière de la route — les photos (readPhotosResponse), et, interrupteur
+ * MERCHANT_PAGE_FACTS_ENABLED du serveur allumé, le prix lu sur la page (`offer`, proposition sans prix seulement) et
+ * l'image principale vérifiée par notre serveur (`image`). Champ absent ou illisible : null (le build 5). */
+export interface PhotoFacts {
+  photos: string[];
+  offer: ShopOffer | null;
+  image: ShopImage | null;
+}
+
+export function readPhotoFacts(body: unknown): PhotoFacts {
+  const raw = body && typeof body === "object" ? (body as { offer?: unknown; image?: unknown }) : {};
+  return { photos: readPhotosResponse(body), offer: readShopOffer(raw.offer), image: readShopImage(raw.image) };
+}
+
+/** Image principale vérifiée par le serveur à essayer en grand : seulement si elle n'est ni l'image déjà affichée ni sa
+ * vignette (même photo en une autre taille comprise, photoKey). Interrupteur de l'app (SHARP_HERO_IMAGE) à faux : jamais. */
+export function sharpHeroCandidate(image: ShopImage | null, shown: { hdUri?: string | null; fallbackUri: string }, enabled: boolean = SHARP_HERO_IMAGE): string | null {
+  if (!enabled || !image) return null;
+  const key = photoKey(image.url);
+  if (key === photoKey(shown.fallbackUri) || (shown.hdUri && key === photoKey(shown.hdUri))) return null;
+  return image.url;
+}
+
+/** Interrupteur de l'app : à `false`, l'image principale vérifiée par le serveur n'est jamais prise (la grande image du
+ * build 5). */
+export const SHARP_HERO_IMAGE: boolean = true;
+
 /** Une seule demande par pièce (et par grande image) : les réponses sont gardées en mémoire de l'app (jamais sur
  * l'appareil), une demande en cours est partagée. Seule une vraie réponse est gardée : une panne (null) pourra être
  * redemandée si la pièce est choisie de nouveau. */
-export function createPhotoAsker(fetcher: (matchId: string) => Promise<string[] | null>, max: number = GALLERY_MEMORY_MAX) {
-  const answered = new Map<string, readonly string[]>();
-  const pending = new Map<string, Promise<string[] | null>>();
-  return (key: string, matchId: string): Promise<string[] | null> => {
+export function createPhotoAsker<T = string[]>(fetcher: (matchId: string) => Promise<T | null>, max: number = GALLERY_MEMORY_MAX) {
+  const answered = new Map<string, T>();
+  const pending = new Map<string, Promise<T | null>>();
+  return (key: string, matchId: string): Promise<T | null> => {
     const known = answered.get(key);
-    if (known) return Promise.resolve([...known]);
+    if (known) return Promise.resolve(Array.isArray(known) ? ([...known] as T) : known);
     const running = pending.get(key);
     if (running) return running;
     const request = fetcher(matchId)

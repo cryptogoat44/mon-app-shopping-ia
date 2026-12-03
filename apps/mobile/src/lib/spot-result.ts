@@ -4,9 +4,10 @@ import { ApiError } from "./api-error";
 import { capacityFailure, type CapacityFailReason } from "./spot-capacity";
 import { parseLuxuryResale } from "./luxury-resale";
 import { parseVerdict } from "./verdict";
+import { pieceWithOffer, readShopOffer } from "./shop-offer";
 
 export function matchToPiece(match: ProductMatch): Piece {
-  return {
+  const piece: Piece = {
     id: match.id,
     name: match.productName,
     reference: match.brand,
@@ -35,6 +36,12 @@ export function matchToPiece(match: ProductMatch): Piece {
     // Stock affiché : seulement un vrai oui ou non du serveur (absent : inconnu, rien d'affiché).
     ...(typeof match.inStock === "boolean" ? { inStock: match.inStock } : {}),
   };
+  // Retours du build 5 (MERCHANT_PAGE_FACTS_ENABLED) : prix déjà lu sur la page de la boutique, connu à l'ouverture —
+  // compté comme un prix (lib/shop-offer.ts) ; seulement sur une proposition que Google donnait sans prix.
+  const offer = match.priceMin === null ? readShopOffer(match.shopOffer) : null;
+  // Boutique de la marque (BRAND_SHOP_FIRST_ENABLED) : seulement un vrai true du serveur.
+  const withBrand: Piece = match.brandShop === true ? { ...piece, brandShop: true } : piece;
+  return offer ? pieceWithOffer(withBrand, offer) : withBrand;
 }
 
 function isOfferMark(value: unknown): value is OfferMark {
@@ -143,6 +150,8 @@ export function toSpotResult(search: ProductSearch): SpotResult {
     ...(search.wordsUnmatched === true ? { wordsUnmatched: true as const } : {}),
     // Lot 7B : un vrai cadre du serveur (seule sa présence compte ; il n'est jamais gardé).
     ...(isCropRect(search.cropByAi) ? { pieceFoundByAi: true as const } : {}),
+    // Retours du build 5 : le serveur lit le prix sur la page des boutiques ; seulement un vrai true.
+    ...(search.shopOffers === true ? { shopOffers: true as const } : {}),
   };
 }
 
@@ -180,6 +189,8 @@ export function withTextSearch(previous: SpotResult, search: ProductSearch): Spo
  * des premières propositions « shopping » et « words » le serveur peut
  * doter d'une grande image (lot « grandes images »). */
 export const HD_REREAD_POOL = 8;
+/** Retours du build 5 : 12 quand le serveur lit la page des boutiques (`shopOffers` ; il dote alors 12 cartes). */
+export const HD_REREAD_POOL_SHOP_FACTS = 12;
 
 /** Relire la recherche pour ses grandes images ? Oui tant qu'au moins une des
  * HD_REREAD_POOL premières propositions « shopping » ou « words » n'a pas
@@ -190,7 +201,7 @@ export function hdRereadDue(result: SpotResult | null): boolean {
   if (!result || result.status !== "success" || !result.searchId) return false;
   if (result.edgeColorsPending === true) return true;
   if (!result.complement) return false;
-  const pool = [...result.complement.shopping, ...result.complement.words].slice(0, HD_REREAD_POOL);
+  const pool = [...result.complement.shopping, ...result.complement.words].slice(0, result.shopOffers ? HD_REREAD_POOL_SHOP_FACTS : HD_REREAD_POOL);
   return pool.some((piece) => !piece.imageHdUrl);
 }
 

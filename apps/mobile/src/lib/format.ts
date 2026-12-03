@@ -58,3 +58,25 @@ export function timeAgo(iso: string, locale: Locale, now: number = Date.now()): 
   if (hours < 24) return words.hour(hours);
   return words.day(Math.floor(hours / 24));
 }
+
+const MONTHS: Record<Locale, string[]> = {
+  fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+};
+
+/** Retours du build 5 (prix lu sur le site, lib/shop-offer.ts) : l'heure de lecture, dite simplement, à l'heure de l'appareil : « aujourd'hui à 14 h 32 », « le 2 décembre à 9 h 05 » ;
+ * « today at 2:32 pm », « on 2 December at 9:05 am ». Date illisible : null. */
+export function formatReadAt(iso: string, locale: Locale, now: Date = new Date()): string | null {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return null;
+  const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  if (locale === "fr") {
+    const time = `${date.getHours()} h ${minutes}`;
+    const day = date.getDate() === 1 ? "1er" : String(date.getDate());
+    return sameDay ? `aujourd'hui à ${time}` : `le ${day} ${MONTHS.fr[date.getMonth()]} à ${time}`;
+  }
+  const hours12 = date.getHours() % 12 === 0 ? 12 : date.getHours() % 12;
+  const time = `${hours12}:${minutes} ${date.getHours() < 12 ? "am" : "pm"}`;
+  return sameDay ? `today at ${time}` : `on ${date.getDate()} ${MONTHS.en[date.getMonth()]} at ${time}`;
+}

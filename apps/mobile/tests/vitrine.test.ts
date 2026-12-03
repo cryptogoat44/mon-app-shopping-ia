@@ -56,7 +56,6 @@ describe("une seule vitrine", () => {
     "components/piece-tile.tsx",
     "app/(app)/vault-item/new.tsx",
     "components/purchase-question-sheet.tsx",
-    "components/proposal-card.tsx#rowImage",
     "components/wishlist-panel.tsx#thumb",
     "app/(app)/(tabs)/profile/index.tsx#vaultThumb",
     // Lot « accueil » : la case de l'historique sans image (l'horloge, aucune photo).
@@ -80,9 +79,11 @@ describe("une seule vitrine", () => {
   });
 
   it("permis : l'exception nommée est bien une vignette contenue (refus détectable)", () => {
-    // Le détecteur voit bien le cadre de la liste triée : la règle ne passe pas à vide.
-    const card = read("src/components/proposal-card.tsx");
-    expect(enclosingStyle(card, card.indexOf("aspectRatio: 4 / 5"))).toContain("color.plinthe");
+    // Le détecteur voit bien la vignette de la feuille « Vous l'avez achetée ? » : la règle ne passe pas à vide.
+    // (Retours du build 5 : la vignette de la liste triée, l'ancien exemple, a disparu avec la ligne.)
+    const sheet = read("src/components/purchase-question-sheet.tsx");
+    expect(enclosingStyle(sheet, sheet.indexOf("aspectRatio: 4 / 5"))).toContain("color.plinthe");
+    expect(read("src/components/proposal-card.tsx")).not.toContain("aspectRatio: 4 / 5");
   });
 
   it("les écrans des pièces utilisent PieceTile", () => {
@@ -288,7 +289,8 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
   it("carte de la grille : « Boutique connue » et « En stock » côte à côte quand ça tient", () => {
     const card = read("src/components/proposal-card.tsx");
     expect(styleOf(card, "marks")).toContain('flexDirection: "row", flexWrap: "wrap", columnGap: space.sm');
-    expect(styleOf(card, "rowImage")).toContain("borderRadius: radius.pieceThumb");
+    // Retours du build 5 : la vignette de la ligne triée (rowImage) a disparu ; plus qu'une carte.
+    expect(card).not.toContain("rowImage");
   });
 });
 

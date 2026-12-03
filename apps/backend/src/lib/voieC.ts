@@ -27,13 +27,13 @@ import { LENS_SECTIONS, type LensMeasure } from "../services/lensMeasure.js";
 import { CURRENT_LENS_SETTINGS, type SearchLocale } from "../services/lensSettings.js";
 import { ProviderFailure, type TextSearchResponse } from "../services/searchProvider.js";
 import { googleDomainFor, SHOPPING_SETTINGS } from "../services/serpapi.js";
-import { filterShoppingItems, keepShown, withoutKnownPages, type ShoppingFiltered, type ShoppingMatch } from "../services/textSearch.js";
+import { filterShoppingItems, keepShown, MAX_TEXT_MATCHES, withoutKnownPages, type ShoppingFiltered, type ShoppingMatch } from "../services/textSearch.js";
 import { sanitizeQuery } from "../services/videoMoments.js";
 import { MAX_MATCHES, MAX_PRICED_ADDITIONS, type VisualMatch } from "../services/visualSearch.js";
 import { voieCEnabled } from "./aiSwitches.js";
 import { photoCallsLeft, VOIE_C_BUDGET, type Deadline } from "./deadline.js";
 import type { SearchReservation } from "./searchCapacity.js";
-import { isBrandShop, withoutDubiousOffers, type TrustOffer } from "./shopTrust.js";
+import { brandHasOfficialShop, isBrandPiece, isBrandShop, withoutDubiousOffers, type TrustOffer } from "./shopTrust.js";
 import { verdictTier } from "./lightSort.js";
 import { AI_ERROR_KINDS, NO_QUERY_REASONS, totalSeconds, type AiErrorKind, type ComplementMeasure, type NoQueryReason } from "./searchMeasure.js";
 import { singleFlight, singleFlightBusy } from "./singleFlight.js";
@@ -433,6 +433,12 @@ export interface ComplementInput {
    * être payée (ni cache, ni appel en cours), la même recherche Google
    * Shopping (même budget, même réservation) part avec ces mots à sa place. */
   words?: string;
+  /** La boutique officielle de la marque passe devant (retours du build 5,
+   * lot 7) : donné vrai par la route des boutiques ensuite SEULEMENT quand
+   * BRAND_SHOP_FIRST_ENABLED est allumé. Avec lui : « la pièce chez sa
+   * marque » n'est jamais coupée par la limite des 20 (étape e). Sans lui :
+   * exactement comme avant. */
+  brandShopFirst?: boolean;
 }
 
 /** Colonnes de product_searches que le complément connaît (la route y ajoute
@@ -455,6 +461,15 @@ export interface ComplementResult {
   reply: SearchComplement;
   /** Pour la ligne « Mesure complément » (complementLogLine), écrite après l'enregistrement. */
   measure: ComplementMeasure;
+  /** La boutique officielle de la marque passe devant (retours du build 5,
+   * lot 7) : les adresses des propositions de la recherche visuelle (`lens`)
+   * qui sont « la pièce chez sa marque » (lib/shopTrust.ts, isBrandPiece),
+   * connues dès que la requête de l'IA (marque et modèle vérifiés) l'est,
+   * et rendues pour toutes les issues qui suivent (montré, vide, panne ou
+   * plus de place des boutiques, mots du membre). Absent : aucune. Pour la
+   * route seulement (un oui sur ces lignes, interrupteur allumé) : jamais
+   * dans le cache, la réponse ni les journaux. */
+  brandPieceUrls?: string[];
 }
 
 export function emptyComplementMeasure(source: ComplementMeasure["source"]): ComplementMeasure {
@@ -487,6 +502,8 @@ interface RunState {
   /** L'appel aux boutiques a été refusé sans être facturé, et sa place
    * rendue : envoyé (measure.calls), mais jamais compté dans shopping_calls. */
   refusalReleased: boolean;
+  /** Lot 7 (build 5) : propositions Lens « chez la marque » (ComplementResult.brandPieceUrls). */
+  brandPieceUrls?: string[];
 }
 
 function finish(state: RunState, input: ComplementInput, status: ComplementStatus | null, matches: ShoppingMatch[], suggestText: boolean): ComplementResult {
@@ -496,7 +513,44 @@ function finish(state: RunState, input: ComplementInput, status: ComplementStatu
     columns: { complement_status: status, shopping_calls: input.shoppingCalls + state.measure.calls - (state.refusalReleased ? 1 : 0), text_suggested: suggestText },
     reply: { status, ...(showsQuery ? { query: state.query! } : {}), suggestText, textStatus: null },
     measure: { ...state.measure, status },
+    ...(state.brandPieceUrls && state.brandPieceUrls.length > 0 ? { brandPieceUrls: state.brandPieceUrls } : {}),
   };
+}
+
+/** La boutique officielle de la marque passe devant (retours du build 5,
+ * lot 7) : dès que la marque et le modèle vérifiés sont connus, les
+ * propositions Lens « chez la marque » (pour la route) et les compteurs de
+ * la ligne « Mesure complément » (des nombres, jamais de contenu) :
+ * `brandShopListed` (la marque a une boutique officielle dans la liste) et,
+ * seulement alors et avec un modèle, `brandPieces` (combien d'offres sont
+ * « la pièce chez sa marque » ; 0 : la boutique de la marque manquait des
+ * réponses — rien n'est cherché de plus pour elle). `brandPieces` n'est
+ * écrit qu'à l'étape e, une fois les boutiques vraiment reçues et regardées :
+ * recherche arrêtée ou mots du membre, il reste absent (hors du bilan). */
+function noteBrandPieces(state: RunState, input: ComplementInput, reference: { brand: string; model: string }): void {
+  state.brandPieceUrls = input.lens.filter((match) => isBrandPiece(match.merchantUrl, match.productName, reference)).map((match) => match.merchantUrl);
+  state.measure.brandShopListed = brandHasOfficialShop(reference.brand);
+}
+
+/** Étape e, lot 7 (build 5), interrupteur allumé seulement : la coupe à 20
+ * ne perd jamais « la pièce chez sa marque ». Les offres gardées sont les
+ * mêmes qu'avant, sauf quand une telle offre est au-delà de la 20ᵉ place :
+ * elle prend alors la place des dernières autres offres. L'ordre reçu est
+ * gardé (la relecture la met en tête de la section : trustOrder). */
+function keepingBrandPieces(items: readonly ShoppingMatch[], isPiece: (match: ShoppingMatch) => boolean): ShoppingMatch[] {
+  if (items.length <= MAX_TEXT_MATCHES || !items.slice(MAX_TEXT_MATCHES).some(isPiece)) return [...items];
+  const pieces = Math.min(MAX_TEXT_MATCHES, items.filter(isPiece).length);
+  let others = MAX_TEXT_MATCHES - pieces;
+  let kept = 0;
+  return items.filter((match) => {
+    if (kept >= MAX_TEXT_MATCHES) return false;
+    if (isPiece(match) || others > 0) {
+      if (!isPiece(match)) others -= 1;
+      kept += 1;
+      return true;
+    }
+    return false;
+  });
 }
 
 /** Assez de temps pour une lecture du cache (800 ms) sans entamer l'enregistrement. */
@@ -712,6 +766,8 @@ export async function runComplement(ports: ComplementPorts, input: ComplementInp
     // b, c. La requête.
     const query = await queryStep(ports, input, state);
     if (query.kind === "stop") return finish(state, input, query.status, [], query.suggestText);
+    const reference = { brand: query.brand, model: query.model };
+    noteBrandPieces(state, input, reference);
 
     // Précision par écrit (lot 7A) : la recherche qui allait partir avec la
     // requête de l'IA part avec les mots du membre — à sa place, jamais en
@@ -727,10 +783,11 @@ export async function runComplement(ports: ComplementPorts, input: ComplementInp
 
     // e. Pages déjà proposées par Lens, boutiques douteuses (lib/shopTrust.ts :
     // prix comparés à ceux de Lens), tri léger par marque et modèle, puis 20 au plus.
-    const reference = { brand: query.brand, model: query.model };
     const fresh = withoutDubiousOffers(withoutKnownPages(shopping.filtered.matches, input.lens).matches, (match) => match, input.lens).kept;
     const sorted = ports.sortShopping(fresh, reference);
-    const shown = keepShown(sorted.items, shopping.filtered);
+    const isPiece = (match: ShoppingMatch) => isBrandPiece(match.merchantUrl, match.productName, reference);
+    const shown = keepShown(input.brandShopFirst === true ? keepingBrandPieces(sorted.items, isPiece) : sorted.items, shopping.filtered);
+    if (state.measure.brandShopListed && reference.model.trim() !== "") state.measure.brandPieces = (state.brandPieceUrls?.length ?? 0) + shown.matches.filter(isPiece).length;
     Object.assign(state.measure, {
       received: shown.measure.received,
       kept: shown.measure.kept,
@@ -800,6 +857,8 @@ export function complementAfterSaveFailure(result: ComplementResult): Complement
     columns: { ...result.columns, complement_status: "shopping_failed", text_suggested: false },
     reply: { status: "shopping_failed", suggestText: false, textStatus: null },
     measure: { ...result.measure, status: "shopping_failed", kept: 0, keptWithPrice: 0 },
+    // Lot 7 (build 5) : les lignes Lens, elles, sont enregistrées.
+    ...(result.brandPieceUrls ? { brandPieceUrls: result.brandPieceUrls } : {}),
   };
 }
 

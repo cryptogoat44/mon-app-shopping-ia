@@ -433,14 +433,12 @@ describe("« Plus disponible », avec une confirmation", () => {
     }
   });
 
-  it("retours du build 2 : la carte et la ligne n'ont plus « Plus disponible ? », mais gardent « Voir chez … » hors de la zone qui met en grand", () => {
+  it("retours du build 2 : la carte n'a plus « Plus disponible ? », mais garde « Voir chez … » hors de la zone qui met en grand (retours du build 5 : plus de ligne de liste triée, une seule carte)", () => {
     expect(card).not.toContain("StockReportLink");
     expect(card).not.toContain("onReportGone");
-    const row = card.slice(card.indexOf('if (variant === "row")'), card.indexOf("return (\n    <View style={column === undefined ? styles.card"));
+    expect(card).not.toContain('variant === "row"');
     const grid = card.slice(card.indexOf("return (\n    <View style={column === undefined ? styles.card"), card.indexOf("export function CheapestBadge"));
-    for (const variant of [row, grid]) {
-      expect(variant.indexOf("<ShopLink")).toBeGreaterThan(variant.indexOf("</Pressable>"));
-    }
+    expect(grid.indexOf("<ShopLink")).toBeGreaterThan(grid.indexOf("</Pressable>"));
   });
 
   it("sur la fiche d'une envie : seulement si le serveur la reconnaît", () => {

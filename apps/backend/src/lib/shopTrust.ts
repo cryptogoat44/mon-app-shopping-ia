@@ -29,6 +29,13 @@
 //   signalées (un signal) en fin de section. Partout ailleurs (recherche visuelle,
 //   « Résultats pour vos mots » : des pièces qui se ressemblent seulement),
 //   chaque offre garde sa place reçue, avec sa mention (sectionOrder).
+// - Retours du build 5 (lot 7, demande du fondateur du 2 décembre 2026, qui
+//   revoit pour ce seul cas celle du 21 novembre ; BRAND_SHOP_FIRST_ENABLED,
+//   éteint par défaut) : « la pièce chez sa marque » (isBrandPiece : la
+//   boutique officielle de la marque de la pièce ET un titre qui nomme la
+//   marque et le modèle), recherche visuelle comprise, est signalée à l'app
+//   (ProductMatch.brandShop), qui la met en grand. L'ordre des sections
+//   envoyé ici ne change pas.
 // Le serveur s'en sert en deux temps : à l'enregistrement (une offre retirée
 // n'est jamais rangée, observée pour les alertes ni retenue pour une vidéo)
 // et à chaque relecture (mentions, ordre, et listes modifiées depuis).
@@ -37,7 +44,7 @@ import { alertCurrency, type MatchOrigin, type OfferMark } from "@monapp/shared-
 import { BOUTIQUES_CONNUES } from "../listes/boutiquesConnues.js";
 import { AUTRES_NOMS_DES_MARQUES, BOUTIQUES_OFFICIELLES } from "../listes/boutiquesOfficielles.js";
 import { BOUTIQUES_MASQUEES, MOTS_MASQUES } from "../listes/boutiquesMasquees.js";
-import { sameToken } from "./lightSort.js";
+import { sameToken, verdictTier } from "./lightSort.js";
 import { wordsOf } from "./wordSort.js";
 
 /** Ce qu'il faut d'une offre : son lien, et son prix s'il est connu. */
@@ -145,6 +152,27 @@ function officialBrandsOf(url: string): string[] {
 export function isBrandShop(url: string, brand: string): boolean {
   const key = wordsOf(brand).join("");
   return key !== "" && officialBrandsOf(url).some((name) => sameToken(name, key));
+}
+
+/** La boutique officielle de la marque passe devant (retours du build 5,
+ * lot 7, BRAND_SHOP_FIRST_ENABLED) : l'offre est-elle « la pièce chez sa
+ * marque » ? Les deux à la fois : le site est la boutique officielle de la
+ * marque de la pièce (isBrandShop, inchangé : jamais une autre marque, même
+ * nommée dans les titres) ET le titre nomme la marque ET le modèle
+ * (verdictTier 0, la règle du verdict « Pièce identifiée » : un modèle vide
+ * ne suffit jamais). Sans modèle connu : non (le site de la marque peut
+ * montrer une autre pièce qui ressemble). La même règle pour toutes les
+ * marques. Pure : ni réseau, ni base, ni journal. */
+export function isBrandPiece(url: string, title: string, reference: { brand: string; model: string }): boolean {
+  return isBrandShop(url, reference.brand) && verdictTier(title, reference) === 0;
+}
+
+/** La marque de la pièce a-t-elle une boutique officielle dans la liste ?
+ * Seulement pour le compteur de la ligne « Mesure complément » (la boutique
+ * de la marque manquait-elle des réponses ?) : un oui ou un non, jamais la
+ * marque. */
+export function brandHasOfficialShop(brand: string): boolean {
+  return BOUTIQUES_OFFICIELLES.some((domain) => isBrandShop(`https://${domain}/`, brand));
 }
 
 /** Boutique sûre : un revendeur connu (src/listes/boutiquesConnues.ts) ou le

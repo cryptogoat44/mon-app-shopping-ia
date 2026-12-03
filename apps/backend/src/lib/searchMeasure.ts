@@ -201,6 +201,16 @@ export interface ComplementMeasure {
   aiErrorKind: AiErrorKind | null;
   noQueryReason: NoQueryReason | null;
   shoppingFailureKind: ProviderFailureKind | null;
+  /** La boutique officielle de la marque passe devant (retours du build 5,
+   * lot 7) : seulement quand la marque vérifiée de la pièce est connue — la
+   * marque a-t-elle une boutique officielle dans la liste ? (un oui ou un
+   * non, jamais la marque). */
+  brandShopListed?: boolean;
+  /** Seulement quand brandShopListed est vrai et un modèle connu : combien
+   * d'offres (recherche visuelle et boutiques) sont « la pièce chez sa
+   * marque ». 0 : la boutique de la marque manquait des réponses (rien n'est
+   * cherché de plus pour elle). */
+  brandPieces?: number;
 }
 
 /** Ligne « Mesure complément ». */
@@ -231,6 +241,9 @@ export interface ComplementLogLine {
   aiErrorKind: AiErrorKind | null;
   noQueryReason: NoQueryReason | null;
   shoppingFailureKind: ProviderFailureKind | null;
+  /** Lot 7 (build 5) : voir ComplementMeasure ; absents quand la marque n'est pas connue. */
+  brandShopListed?: boolean;
+  brandPieces?: number;
 }
 
 /** `totalMs` : depuis T0 jusqu'à la fin de l'enregistrement ; `deferred` :
@@ -260,6 +273,8 @@ export function complementLogLine(measure: ComplementMeasure, run: { lensFromCac
     aiErrorKind: measure.aiErrorKind,
     noQueryReason: measure.noQueryReason,
     shoppingFailureKind: measure.shoppingFailureKind,
+    ...(measure.brandShopListed !== undefined ? { brandShopListed: measure.brandShopListed } : {}),
+    ...(measure.brandPieces !== undefined ? { brandPieces: measure.brandPieces } : {}),
   };
 }
 
