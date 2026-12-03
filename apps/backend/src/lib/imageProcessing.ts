@@ -7,6 +7,14 @@ import { IMAGE_TOO_HEAVY, ImageQueueFullError, MAX_INPUT_PIXELS, imageFormatOf, 
 const MAX_ANALYSIS_EDGE = 1600;
 // En dessous, le recadrage n'a plus de sens (quelques pixels).
 const MIN_CROP_PIXELS = 32;
+// Lot « netteté » des retours du build 5 : une petite image envoyée à la
+// recherche (une ceinture, un bijou : quelques centaines de pixels) perd le
+// moins possible au réencodage — qualité 93 et couleur à pleine résolution
+// (4:4:4) quand son grand côté fait moins de 800 px ; sinon qualité 88 comme
+// avant. Quelques dizaines de Ko de plus au pire ; jamais agrandie.
+export const SMALL_ANALYSIS_EDGE = 800;
+export const SMALL_ANALYSIS_QUALITY = 93;
+export const ANALYSIS_QUALITY = 88;
 
 export class ImageSourceError extends Error {}
 
@@ -84,6 +92,8 @@ export async function prepareImageForAnalysis(input: Buffer, crop: CropRect | nu
   if (tooHeavy) throw new ImageSourceError(IMAGE_TOO_HEAVY);
 
   let image: Sharp;
+  // Grand côté de l'image envoyée (après découpe et réduction).
+  let longSide: number;
   if (crop) {
     // La zone est donnée sur l'image telle qu'affichée, orientation EXIF
     // appliquée (5 à 8 : largeur et hauteur échangées) — sinon une photo
@@ -98,20 +108,23 @@ export async function prepareImageForAnalysis(input: Buffer, crop: CropRect | nu
     if (cropWidth < MIN_CROP_PIXELS || cropHeight < MIN_CROP_PIXELS) {
       throw new ImageSourceError("Zone trop petite");
     }
+    longSide = Math.max(cropWidth, cropHeight);
     // Découpée dans l'image stockée, puis redressée (autoOrient après extract).
     image = sharp(input, options)
       .extract(storedRect(orientation, storedWidth, storedHeight, { left, top, width: cropWidth, height: cropHeight }))
       .autoOrient();
   } else {
     image = sharp(input, { ...options, autoOrient: true });
+    longSide = Math.max(storedWidth, storedHeight);
   }
+  const small = Math.min(longSide, MAX_ANALYSIS_EDGE) < SMALL_ANALYSIS_EDGE;
 
   try {
     // Un seul traitement d'image à la fois dans tout le serveur (lib/imageSafety.ts).
     return await oneImageAtATime(() =>
       image
         .resize({ width: MAX_ANALYSIS_EDGE, height: MAX_ANALYSIS_EDGE, fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 88 })
+        .jpeg(small ? { quality: SMALL_ANALYSIS_QUALITY, chromaSubsampling: "4:4:4" } : { quality: ANALYSIS_QUALITY })
         .toBuffer()
     );
   } catch (error) {

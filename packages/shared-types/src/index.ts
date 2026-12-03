@@ -2631,7 +2631,8 @@ export interface VideoLinkFrameRequest {
   atSeconds: number;
 }
 
-/** Réponse : UNE image, « data:image/jpeg;base64,… », 1 280 px au plus sur le grand côté. */
+/** Réponse : UNE image, « data:image/jpeg;base64,… », 1 920 px au plus sur le grand côté
+ * (1 280 px tant que la haute résolution du service vidéo est éteinte ; l'app accepte jusqu'à 2 000). */
 export interface VideoLinkFrameResponse {
   image: string;
   width: number;
