@@ -495,3 +495,64 @@ describe("vrai ffmpeg, règle v2 de l'image du moment (deux passes, fichier serv
     }
   });
 });
+
+// Règle v3 (lot « netteté » des retours du build 5) : un décor fixe et net
+// (damier), un carré texturé qui va et vient très vite (demi-tours à 0,25 s,
+// 0,75 s, 1,25 s… ; vitesse la plus grande à 0, 0,5, 1,0 s…). Toutes les
+// images passent pour nettes (le décor domine la mesure) : la v2 garde
+// l'image de la pause, la v3 une image proche d'un demi-tour.
+describe("vrai ffmpeg, règle v3 de l'image du moment (le moins de mouvement)", { skip }, () => {
+  /** @type {Buffer | undefined} */
+  let moving;
+  const movingVideo = () =>
+    (moving ??= lavfiMp4(
+      "testsrc2=size=96x96:rate=30:duration=4[fg];color=c=black:s=320x576:r=30:d=4,format=gray,geq=lum='40+40*mod(floor(X/8)+floor(Y/8),2)',format=yuv420p[bg];[bg][fg]overlay=x='112+80*sin(2*PI*t)':y=240,format=yuv420p"
+    ));
+
+  async function calmMoment(/** @type {Buffer} */ video, /** @type {number} */ atSeconds, /** @type {boolean} */ calm) {
+    const served = await serveInMemory(video);
+    try {
+      return await sharpMomentFrame({ input: { url: served.url, protocolWhitelist: "http,tcp" }, atSeconds, calm }, { env, signal: new AbortController().signal, timeoutMs: () => 20_000 });
+    } finally {
+      await served.close();
+    }
+  }
+
+  it("passe 1 : chaque image (sauf la première) porte son mouvement depuis la précédente", async () => {
+    const window = await scan(movingVideo(), 2);
+    assert.equal(window.candidates[0].motionBefore, undefined);
+    assert.ok(window.candidates.slice(1).every((candidate) => typeof candidate.motionBefore === "number" && candidate.motionBefore >= 0));
+  });
+
+  it("pause en pleine vitesse (2,0 s) : la v2 rend l'image de la pause ; la v3 une image à moins de 0,1 s d'un demi-tour (1,75 ou 2,25 s) ; refusé : l'image de la pause", async () => {
+    const v2 = await calmMoment(movingVideo(), 2, false);
+    try {
+      assert.equal(v2.quality, "sharp");
+      assert.ok(Math.abs(v2.timeSeconds - 2) < 0.002, String(v2.timeSeconds));
+    } finally {
+      v2.release();
+    }
+    const v3 = await calmMoment(movingVideo(), 2, true);
+    try {
+      assert.equal(v3.calm, true);
+      assert.equal(v3.quality, "sharp");
+      assert.ok(Math.min(Math.abs(v3.timeSeconds - 1.75), Math.abs(v3.timeSeconds - 2.25)) < 0.1, String(v3.timeSeconds));
+      assert.ok(Math.abs(v3.timeSeconds - 2) > 0.1);
+    } finally {
+      v3.release();
+    }
+  });
+
+  it("vidéo immobile (damier seul) : la v3 rend exactement l'image de la v2", async () => {
+    const still = lavfiMp4("color=c=black:s=320x576:r=30:d=3,format=gray,geq=lum='40+40*mod(floor(X/8)+floor(Y/8),2)',format=yuv420p");
+    const v2 = await calmMoment(still, 1.5, false);
+    const v3 = await calmMoment(still, 1.5, true);
+    try {
+      assert.equal(v3.timeSeconds, v2.timeSeconds);
+      assert.equal(v3.calm, false);
+    } finally {
+      v2.release();
+      v3.release();
+    }
+  });
+});

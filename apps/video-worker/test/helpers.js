@@ -22,7 +22,7 @@ export function instagram(/** @type {string} */ scenario) {
 }
 
 /**
- * @param {{ limits?: Record<string, number>, secret?: string | null, momentSharpSelection?: boolean }} [options]
+ * @param {{ limits?: Record<string, number>, secret?: string | null, momentSharpSelection?: boolean, momentCalmSelection?: boolean, momentHighRes?: boolean }} [options]
  */
 export async function startWorker(options = {}) {
   const recordDir = mkdtempSync(join(tmpdir(), "video-worker-test-"));
@@ -40,6 +40,8 @@ export async function startWorker(options = {}) {
     childEnv: { ...childEnvironment({ PATH: PATH_WITH_FAKES }), FAKE_RECORD_DIR: recordDir },
     limits: options.limits,
     momentSharpSelection: options.momentSharpSelection,
+    momentCalmSelection: options.momentCalmSelection,
+    momentHighRes: options.momentHighRes,
   });
   const port = await worker.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${port}`;
