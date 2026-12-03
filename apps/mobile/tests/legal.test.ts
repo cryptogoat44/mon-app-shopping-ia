@@ -762,15 +762,15 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(enText).not.toContain("our server prepares the image");
     expect(frText).not.toContain("seulement si elle est nette");
     // Le reste de la politique suit : Render, TikTok et Meta, base, transferts, durées.
-    expect(section(privacyPolicy, PROVIDERS)).toContain("le service vidéo ne reçoit, de notre serveur, que les adresses des vidéos à analyser ou dont vous demandez l'image d'un moment, et ce moment.");
-    expect(section(privacyPolicyEn, PROVIDERS_EN)).toContain("the video service only receives, from our server, the addresses of the videos to analyze or whose image of a moment you request, and that moment.");
+    expect(section(privacyPolicy, PROVIDERS)).toContain("le service vidéo ne reçoit, de notre serveur, que les adresses des vidéos à analyser, dont vous demandez l'image d'un moment (avec ce moment) ou dont l'app demande quelques images fixes.");
+    expect(section(privacyPolicyEn, PROVIDERS_EN)).toContain("the video service only receives, from our server, the addresses of the videos to analyze, whose image of a moment you request (with that moment) or for which the app requests a few still images.");
     expect(frText).not.toContain("le service vidéo ne reçoit que les adresses des vidéos à analyser, de notre serveur.");
     expect(section(privacyPolicy, PROVIDERS)).toContain("Il peut aussi leur demander la vidéo publique dont vous demandez l'image d'un moment");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Préparer, pour une vidéo TikTok ou Instagram, l'image du moment que vous choisissez avec « Spotter ce moment »");
-    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("et les vidéos analysées ou dont une image est extraite)");
-    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("and the videos analyzed or from which an image is extracted)");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("L'image d'un moment d'une vidéo TikTok ou Instagram préparée par notre service vidéo, et cette vidéo : jamais enregistrées par Spotto");
-    expect(section(privacyPolicyEn, "How long")).toContain("The image of a moment of a TikTok or Instagram video prepared by our video service, and that video: never saved by Spotto");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("et les vidéos analysées ou dont des images sont extraites)");
+    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("and the videos analyzed or from which images are extracted)");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("L'image d'un moment d'une vidéo TikTok ou Instagram préparée par notre service vidéo, ou les images fixes d'une vidéo Instagram que le lecteur ne peut pas lire, et cette vidéo : jamais enregistrées par Spotto");
+    expect(section(privacyPolicyEn, "How long")).toContain("The image of a moment of a TikTok or Instagram video prepared by our video service, or the still images of an Instagram video that the player cannot play, and that video: never saved by Spotto");
   });
 
   it("build 5 (lots 4a et 4b) : ouverture en pause, image floue, analyse d'un lien selon la version de l'app — permis et refusé", () => {
@@ -797,8 +797,11 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     const en = section(privacyPolicyEn, PROVIDERS_EN);
     expect(fr).toContain("Pour une pièce proposée dans vos résultats parmi celles trouvées dans d'autres boutiques ou avec vos mots, ou que vous gardez dans vos Envies ou ajoutez à votre Vault, et qui n'a qu'une petite image, notre serveur peut consulter la page publique de la boutique");
     expect(en).toContain("For a piece suggested in your results among those found at other retailers or with your words, or that you keep in your Wishlist or add to your Vault, and that only has a small image, our server may visit the shop's public page");
-    expect(fr).toContain("pour 8 pièces au plus de chacune de ces deux listes (les premières dans l'ordre où l'app les montre par défaut), et jamais pour une page de Google");
-    expect(en).toContain("for at most 8 pieces of each of these two lists (the first ones in the order the app shows them by default), and never for a Google page");
+    expect(fr).toContain("pour 8 pièces au plus de chacune de ces deux listes (12, selon un réglage de notre serveur), les premières dans l'ordre où notre serveur les envoie à l'app, et jamais pour une page de Google");
+    expect(en).toContain("for at most 8 pieces of each of these two lists (12, depending on a setting of our server), the first ones in the order our server sends them to the app, and never for a Google page");
+    // Refusé (build 6) : « l'ordre où l'app les montre » — l'app peut mettre en tête une pièce chez sa marque que notre serveur n'a pas lue.
+    expect(fr).not.toContain("dans l'ordre où l'app les montre par défaut");
+    expect(en).not.toContain("in the order the app shows them by default");
     // Refusé : l'ancienne phrase, limitée aux pièces gardées.
     expect(frText).not.toContain("Pour une pièce que vous gardez dans vos Envies ou ajoutez à votre Vault et qui n'a qu'une petite image");
     expect(enText).not.toContain("For a piece you keep in your Wishlist or add to your Vault that only has a small image");
@@ -861,14 +864,14 @@ describe("politique : galerie de photos d'une pièce (build 5)", () => {
   it("permis : lecture à la demande, mémoire de 24 heures sans lien au compte, photos chargées par le téléphone chez la boutique", () => {
     expect(frProviders).toContain("Quand vous regardez en grand une pièce de vos résultats, quelle que soit la liste où elle est proposée, notre serveur peut aussi, à ce moment-là, consulter de la même façon la page publique de sa boutique (jamais une page de Google)");
     expect(frProviders).toContain("Notre serveur garde les adresses relevées (12 au plus par page) en mémoire, jamais dans notre base de données, 24 heures au plus, sans lien avec votre compte ni vos recherches");
-    expect(frProviders).toContain("Il ne télécharge pas ces photos. Il renvoie à votre téléphone 6 adresses au plus");
+    expect(frProviders).toContain("Il ne télécharge pas ces photos, sauf, selon un réglage de notre serveur, quelques images pour choisir l'image principale de la pièce (voir ci-dessous). Il renvoie à votre téléphone 6 adresses au plus");
     expect(frProviders).toContain("seulement quand elle est affichée ou qu'elle est la suivante");
     expect(enProviders).toContain("When you look at a piece of your results in large view, whatever the list it is suggested in, our server may also, at that moment, visit in the same way the public page of its shop (never a Google page)");
     expect(enProviders).toContain("Our server keeps the addresses noted (12 at most per page) in memory, never in our database, for 24 hours at most, with no link to your account or your searches");
-    expect(enProviders).toContain("It does not download these photos. It returns at most 6 addresses to your phone");
+    expect(enProviders).toContain("It does not download these photos, except, depending on a setting of our server, a few images to choose the piece's main image (see below). It returns at most 6 addresses to your phone");
     expect(enProviders).toContain("only when it is shown or is the next one");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique : en mémoire de notre serveur, jamais dans notre base de données, 24 heures au plus");
-    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page: in our server's memory, never in our database, for 24 hours at most");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique, et, selon un réglage de notre serveur, le prix, la devise et la disponibilité qui y sont lus, avec l'heure de lecture et l'image principale vérifiée : en mémoire de notre serveur, jamais dans notre base de données (sauf l'adresse de l'image principale");
+    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page, and, depending on a setting of our server, the price, currency and availability read there, with the time of reading and the verified main image: in our server's memory, never in our database (except the address of the main image");
   });
 
   it("refusé : une promesse qui dirait la galerie toujours active, ou que le serveur ne garde que les photos du site de la boutique", () => {
@@ -966,5 +969,89 @@ describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
     expect(en).not.toMatch(/10 times a day|at most 10 /);
     expect(fr).not.toContain("vaut aussi pour l'analyse des vidéos");
     expect(en).not.toContain("also applies to video analysis");
+  });
+});
+
+// Build 6 (retours du build 5) : pages des boutiques (MERCHANT_PAGE_FACTS_ENABLED) et pellicule d'une vidéo Instagram
+// (VIDEO_LINK_FILMSTRIP_ENABLED), deux interrupteurs du serveur ÉTEINTS par défaut : le texte est vrai éteints
+// (« selon un réglage de notre serveur », « peut ») comme allumés.
+describe("politique : pages des boutiques et pellicule (build 6)", () => {
+  const section = (doc: LegalDocument, title: string) => {
+    const found = doc.sections.find((s) => s.title === title);
+    expect(found, title).toBeDefined();
+    return found!.blocks.flat().join("\n");
+  };
+  const serverEnv = readFileSync(join(__dirname, "../../backend/src/env.ts"), "utf8");
+  const frProviders = section(privacyPolicy, "Nos prestataires et les services tiers");
+  const enProviders = section(privacyPolicyEn, "Our providers and third-party services");
+  const frVideos = section(privacyPolicy, "Vidéos de votre téléphone, de TikTok et d'Instagram");
+  const enVideos = section(privacyPolicyEn, "Videos from your phone, TikTok and Instagram");
+
+  it("les deux interrupteurs ne s'allument qu'avec la valeur exacte \"true\"", () => {
+    for (const name of ["MERCHANT_PAGE_FACTS_ENABLED", "VIDEO_LINK_FILMSTRIP_ENABLED"]) {
+      expect(serverEnv, name).toMatch(new RegExp(`${name}: z\\s*\\.string\\(\\)\\s*\\.optional\\(\\)\\s*\\.transform\\(\\(value\\) => value === "true"\\)`));
+    }
+  });
+
+  it("pages des boutiques — permis : prix, devise, disponibilité, cartes sans prix, Shopify, image principale, mémoire de 24 h, limites", () => {
+    expect(frProviders).toContain("Selon un réglage de notre serveur, chaque fois qu'il lit ainsi la page publique d'une boutique, il peut aussi y relever le prix de la pièce, sa devise et sa disponibilité");
+    expect(frProviders).toContain("(24 au plus par écran de résultats, une fois chacune)");
+    expect(frProviders).toContain("pour une boutique Shopify, lire une seconde adresse publique de la même boutique, qui décrit le produit, pour ses photos seulement, et télécharger jusqu'à 3 images annoncées par la page");
+    expect(frProviders).toContain("votre téléphone peut la télécharger directement chez son hébergeur, qui reçoit alors votre adresse IP");
+    expect(frProviders).toContain("24 heures au plus, en commun pour tous les membres, sans lien avec votre compte ni vos recherches");
+    expect(frProviders).toContain("avec la mention « Prix lu sur le site » ; il n'est pas enregistré dans vos Envies");
+    expect(frProviders).toContain("au plus 240 demandes de prix par heure");
+    expect(frProviders).toContain("ne demande plus rien pendant 6 heures à une boutique qui refuse ou limite ces lectures");
+    expect(enProviders).toContain("Depending on a setting of our server, each time it reads a shop's public page in this way, it may also note the piece's price, its currency and its availability");
+    expect(enProviders).toContain("(at most 24 per results screen, once each)");
+    expect(enProviders).toContain("for a Shopify shop, read a second public address of the same shop, which describes the product, for its photos only, and download up to 3 images announced by the page");
+    expect(enProviders).toContain("your phone may download it directly from its host, which then receives your IP address");
+    expect(enProviders).toContain("for 24 hours at most, shared by all members, with no link to your account or your searches");
+    expect(enProviders).toContain("with the label “Price read on the site”; it is not saved in your Wishlist");
+    expect(enProviders).toContain("at most 240 price requests per hour");
+    expect(enProviders).toContain("asks nothing more for 6 hours from a shop that refuses or limits these readings");
+    // Le code qui rend ces phrases vraies (nombres épinglés : si l'un change, la phrase doit changer).
+    const facts = readFileSync(join(__dirname, "../../backend/src/lib/shopFacts.ts"), "utf8");
+    expect(facts).toContain("for (const candidate of candidates.slice(0, 3))");
+    expect(readFileSync(join(__dirname, "../../backend/src/lib/rateLimits.ts"), "utf8")).toContain("productMatchOffer: { max: 240, windowMs: HOUR }");
+    expect(readFileSync(join(__dirname, "../../backend/src/lib/merchantImage.ts"), "utf8")).toContain("export const HOST_PAUSE_MS = 6 * 60 * 60 * 1000;");
+    expect(readFileSync(join(__dirname, "../src/lib/shop-offer.ts"), "utf8")).toContain("export const OFFER_MAX_PER_SCREEN = 24;");
+    expect(fr.result.shopPrice.label).toBe("Prix lu sur le site");
+    expect(en.result.shopPrice.label).toBe("Price read on the site");
+  });
+
+  it("pages des boutiques — refusé : l'indicatif qui dirait la lecture des prix toujours active, ou « ne télécharge pas » sans exception", () => {
+    expect(frProviders).not.toContain("Il ne télécharge pas ces photos. ");
+    expect(enProviders).not.toContain("It does not download these photos. ");
+    expect(frProviders).not.toContain("il relève aussi le prix");
+    expect(enProviders).not.toContain("it also notes the price");
+    // Le prix lu n'est jamais dit enregistré dans notre base de données.
+    expect(frProviders).not.toMatch(/prix[^.]*rangé avec le résultat/);
+  });
+
+  it("pellicule — permis : Instagram seulement, sans autre geste, au plus 16 images, rien de gardé, 20 par heure", () => {
+    expect(frVideos).toContain("Pour une vidéo Instagram que le lecteur de l'app ne peut pas lire");
+    expect(frVideos).toContain("notre serveur peut aussi préparer quelques images fixes de toute la vidéo");
+    expect(frVideos).toContain("l'app lui envoie alors l'adresse publique de la vidéo, sans autre geste de votre part");
+    expect(frVideos).toContain("en extrait au plus 16 images réparties sur la vidéo, sans IA");
+    expect(frVideos).toContain("Chaque membre peut demander au plus 20 de ces séries d'images par heure.");
+    expect(enVideos).toContain("For an Instagram video that the app's player cannot play");
+    expect(enVideos).toContain("our server may also prepare a few still images from the whole video");
+    expect(enVideos).toContain("the app then sends it the public address of the video, with no other action on your part");
+    expect(enVideos).toContain("extracts at most 16 images spread over the video, without AI");
+    expect(enVideos).toContain("Each member can request at most 20 of these sets of images per hour.");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("ou, pour une vidéo Instagram que le lecteur de l'app ne peut pas lire, quelques images fixes de la vidéo");
+    expect(frProviders).toContain("ou, pour Instagram, celle dont l'app demande quelques images fixes");
+    expect(enProviders).toContain("or, for Instagram, the one for which the app requests a few still images");
+    const route = readFileSync(join(__dirname, "../../backend/src/routes/videoLinkFilmstrip.ts"), "utf8");
+    expect(route).toContain("export const FILMSTRIP_MAX_FRAMES = 16;");
+    expect(readFileSync(join(__dirname, "../../backend/src/lib/rateLimits.ts"), "utf8")).toMatch(/videoLinkFilmstrip: \{\s*max: 20,/);
+    expect(readFileSync(join(__dirname, "../src/lib/filmstrip.ts"), "utf8")).toContain('if (input.os !== "ios" || input.platform !== "instagram") return "guide";');
+  });
+
+  it("pellicule — refusé : l'indicatif (toujours active) ou une promesse de la lancer seulement au toucher de « Spotter ce moment »", () => {
+    expect(frVideos).not.toContain("notre serveur prépare aussi quelques images fixes");
+    expect(enVideos).not.toContain("our server also prepares a few still images");
+    expect(frVideos).not.toMatch(/images fixes[^.]*quand vous touchez « Spotter ce moment »/);
   });
 });
