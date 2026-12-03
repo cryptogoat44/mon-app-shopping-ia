@@ -16,11 +16,14 @@ import { themedStyles } from "@/theme/themed-styles";
 // l'information. Zone à part, jamais dans celle qui met la carte en grand ;
 // son libellé lu par VoiceOver dit déjà la source.
 
-export function StockNote({ piece }: { piece: Pick<Piece, "inStock"> & Partial<Pick<Piece, "shopOffer" | "stockReadOnSite">> }) {
+export function StockNote({ piece, withReadStock = true }: { piece: Pick<Piece, "inStock"> & Partial<Pick<Piece, "shopOffer" | "stockReadOnSite">>; withReadStock?: boolean }) {
   const [open, setOpen] = useState(false);
   // Retours du build 5 : le stock lu par notre serveur sur la page de la boutique, seulement si Google n'a rien dit
   // (lib/shop-offer.ts) — avec sa propre phrase, jamais « d'après Google ».
-  const stock = shownStock(piece);
+  // Cartes de grille (withReadStock à faux) : le stock lu n'y est pas montré (la carte est étroite : « Prix lu sur le
+  // site » seul y tient sur une ligne) ; il l'est en grand.
+  const found = shownStock(piece);
+  const stock = found && (withReadStock || !found.read) ? found : null;
   if (!stock) return null;
   const label = stock.inStock ? t.result.stock.inStock : t.result.stock.soldOut;
   const readAt = stock.read ? piece.shopOffer?.readAt : undefined;

@@ -112,7 +112,7 @@ export function ProposalCard({
             </Text>
           ) : null}
           {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, touchable à part (components/stock-note.tsx). */}
-          <StockNote piece={piece} />
+          <StockNote piece={piece} withReadStock={false} />
           {/* Retours du build 5 : « Prix lu sur le site ⓘ », touchable à part (components/shop-price-note.tsx). */}
           <ShopPriceNote piece={piece} />
         </View>

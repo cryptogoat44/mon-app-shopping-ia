@@ -280,6 +280,8 @@ describe("B. la file des demandes « prix » : une fois chacune, 2 à la fois, 2
     const card = read("src/components/proposal-card.tsx");
     expect(card).toContain("const wanted = watch !== null && offerWanted(piece, true);");
     expect(card).toContain("<ShopPriceNote piece={piece} />");
+    // Carte étroite : le stock lu n'y est pas répété (« Prix lu sur le site » seul tient sur une ligne) ; en grand, oui.
+    expect(card).toContain("<StockNote piece={piece} withReadStock={false} />");
     // Jamais « d'après Google » pour un prix ou un stock lu par nous.
     const stock = read("src/components/stock-note.tsx");
     expect(stock).toContain("const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;");

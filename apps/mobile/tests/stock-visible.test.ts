@@ -304,7 +304,8 @@ describe("les textes et l'accessibilité", () => {
   it("la mention : une zone à part, touchable, dont le libellé lu dit la source ; rien quand c'est inconnu", () => {
     const note = read("src/components/stock-note.tsx");
     // Retours du build 5 : le stock de Google d'abord, sinon celui lu sur la page (shownStock) ; inconnu : rien.
-    expect(note).toContain("const stock = shownStock(piece);\n  if (!stock) return null;");
+    expect(note).toContain("const found = shownStock(piece);");
+    expect(note).toContain("const stock = found && (withReadStock || !found.read) ? found : null;\n  if (!stock) return null;");
     expect(note).toContain('accessibilityRole="button"');
     expect(note).toContain("const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;");
     expect(note).toContain("accessibilityLabel={`${label}, ${source}`}");
@@ -319,7 +320,7 @@ describe("les textes et l'accessibilité", () => {
     // Lot « fidélité aux maquettes » : sur la carte de la grille, un « · » (non lu) sépare les deux mentions quand les deux sont là.
     const dot = String.raw`(\s*\{piece\.offerMark && typeof piece\.inStock === "boolean" \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n)?`;
     // Retours du build 5 : la ligne de la liste triée a disparu ; la liste triée montre les mêmes cartes de grille.
-    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} \/>`, "g"))).toHaveLength(1);
+    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} withReadStock=\{false\} \/>`, "g"))).toHaveLength(1);
     expect(read("src/components/price-sorted-list.tsx")).toContain("<ProposalCard");
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen.indexOf("<StockNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<OfferMarkNote piece={piece} />"));
