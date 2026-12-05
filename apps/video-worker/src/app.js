@@ -334,7 +334,12 @@ export function createWorker(options) {
     // Silence ou durée de trop : la connexion est coupée. Une lecture ne
     // dépasse jamais la vie de la publication (2 minutes après sa
     // récupération) : coupée à ce moment, le fichier est effacé aussitôt.
-    const idle = () => response.destroy();
+    // « cut » : c'est nous qui avons coupé ; une lecture coupée n'est jamais comptée comme complète.
+    let cut = false;
+    const idle = () => {
+      cut = true;
+      response.destroy();
+    };
     response.setTimeout(limits.readIdleMs, idle);
     const tooLong = setTimeout(idle, Math.min(limits.readDeadlineMs, store.remainingMs(entry.group)));
     try {
@@ -343,7 +348,7 @@ export function createWorker(options) {
     } finally {
       clearTimeout(tooLong);
       reading -= 1;
-      const complete = request.method === "GET" && response.writableFinished && (sent.status === 200 || sent.status === 206) && sent.start === 0 && sent.end === size - 1;
+      const complete = request.method === "GET" && !cut && response.writableFinished && (sent.status === 200 || sent.status === 206) && sent.start === 0 && sent.end === size - 1;
       store.close(entry, complete);
       logger.info("media_read", { status: sent.status, kb: sent.end >= sent.start ? Math.round((sent.end - sent.start + 1) / 1024) : 0, range: sent.status === 206, complete, ms: Date.now() - startedAt, reading, storeCount: store.count });
     }

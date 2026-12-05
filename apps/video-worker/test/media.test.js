@@ -291,6 +291,8 @@ describe("un seul travail par publication, magasin, effacement", () => {
       // La lecture a été coupée vers 0,6 s (la fin de la vie du fichier), pas à son propre délai de 120 s.
       const cutLog = local.logs.filter((entry) => entry.event === "media_read").at(-1);
       assert.ok(cutLog && Number(cutLog.ms) < 1_000, "lecture coupée à la fin de la vie du fichier");
+      // Refusé : une lecture que le service a coupée lui-même comptée comme complète.
+      assert.equal(cutLog.complete, false);
       cut.destroy();
 
       // Permis : ouverte tout de suite, la lecture lente n'est pas coupée et le fichier part en entier.
