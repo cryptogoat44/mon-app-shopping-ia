@@ -278,7 +278,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
   it("« Ce n'est pas la bonne pièce ? » en haut, à droite de « Votre pièce » (retours du build 5) ; plus sur la ligne du prix ; toutes les mentions gardées", () => {
     const row = screen.slice(screen.indexOf("<View style={[styles.contextRow"), screen.indexOf("<WordsOutcome"));
     // Build 7 : « Votre pièce » touchable (« Entourer à nouveau »), à la même place.
-    expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} /> : null}");
+    expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}");
     expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece)}");
     expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
     expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");

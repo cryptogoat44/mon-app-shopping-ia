@@ -71,6 +71,7 @@ vous verrez dans PostHog.
     | --- | --- |
     | `link_paste` | collé (ou tapé) un lien TikTok ou Instagram dans le Spotter |
     | `link_share` | partagé un lien depuis TikTok ou Instagram (feuille de partage de l'iPhone) |
+    | `link_kept` | rouvert une publication gardée dans « Mes vidéos » (rangée de l'accueil, ou « Une autre pièce de cette vidéo » sous les résultats ; app iPhone, build 7) |
     | `video_library` | choisi une vidéo dans sa photothèque (app iPhone) |
     | `video_file` | choisi un fichier vidéo (site) |
     | `video_latest` | lancé la dernière vidéo de sa galerie, proposée sur l'accueil (app iPhone) |
@@ -688,6 +689,30 @@ Jamais le lien, le pseudo du créateur, l'adresse d'un fichier, un
 identifiant de recherche, la pièce ni le nombre de publications gardées.
 Rapport utile : `library_reopened` divisé par `library_kept` (combien de
 publications gardées servent vraiment une seconde fois).
+
+## Le lecteur de Spotto (build 7)
+
+Dans l'app iPhone, une publication TikTok ou Instagram s'ouvre dans le
+lecteur de Spotto (la vidéo ou les photos copiées sur le téléphone) ; sinon
+le lecteur officiel du build 6 prend le relais tout seul. Trois événements :
+
+- **`viewer_opened`** : la publication est affichée (première image peinte) ;
+  `link_platform` (`tiktok`, `instagram`), `media` (`video` : une ou des
+  vidéos, `photos`, `mixed` : photos et vidéo mêlées) et `from` (`phone` : lue
+  par le téléphone chez Instagram, `server` : relayée par notre serveur,
+  `kept` : rouverte depuis « Mes vidéos »).
+- **`viewer_fallback`** : le lecteur officiel a pris le relais ;
+  `link_platform` et `reason` (`no_media` : rien à obtenir, `unreachable` :
+  injoignable, `too_large` : trop lourde, `unreadable` : fichier illisible ou
+  publication que ce lecteur ne sait pas encore montrer, `timeout` : 12 s,
+  ou 20 s pour un téléchargement déjà au-delà de la moitié). Une annulation
+  (écran quitté) n'est jamais comptée.
+- **`viewer_frame`** : l'image cherchée, prise sur le téléphone : `result` =
+  `ok` (du premier coup), `retried` (par le secours), `failed`.
+
+Jamais le lien, le pseudo, l'adresse d'un fichier ni un temps exact. Rapport
+utile : `viewer_fallback` divisé par (`viewer_opened` + `viewer_fallback`),
+par plateforme et par raison.
 
 ## Les limites
 

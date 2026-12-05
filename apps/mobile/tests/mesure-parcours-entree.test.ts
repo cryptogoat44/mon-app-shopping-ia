@@ -61,7 +61,9 @@ describe("catalogue fermé : l'entrée et la plateforme du lien, rien d'autre", 
   it("les entrées réelles du Spotter, préfixées « link », « video » ou « photo »", () => {
     expect(JOURNEY_ENTRIES.every((entry) => /^(link|video|photo)_[a-z_]+$/.test(entry))).toBe(true);
     // Mêmes sources que les événements d'avant : lien collé ou partagé, vidéo de la photothèque, du site, de l'accueil ou partagée.
-    expect(JOURNEY_ENTRIES.filter((entry) => entry.startsWith("link_")).map((entry) => entry.slice(5))).toEqual(["paste", "share"]);
+    // Build 7 (lot « branchement ») : « kept », une publication rouverte depuis « Mes vidéos » (rangée de l'accueil, ou
+    // « Une autre pièce de cette vidéo ») ; le lecteur officiel, lui, ne s'ouvre toujours que d'un lien collé ou partagé.
+    expect(JOURNEY_ENTRIES.filter((entry) => entry.startsWith("link_")).map((entry) => entry.slice(5))).toEqual(["paste", "share", "kept"]);
     expect(ANALYTICS_EVENTS.player_opened.source).toEqual({ kind: "enum", values: ["paste", "share"] });
     const videoSources = JOURNEY_ENTRIES.filter((entry) => entry.startsWith("video_")).map((entry) => entry.slice(6));
     expect(ANALYTICS_EVENTS.video_imported.source).toEqual({ kind: "enum", values: videoSources });
