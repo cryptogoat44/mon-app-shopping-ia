@@ -170,7 +170,9 @@ export function TraceLayer({ mediaSize: imageSize, zone, onChange, onDragChange,
   // à jour via ces références.
   const latest = useRef({ imageBox, surface, onChange, onDragChange, duration, active, onTap });
   latest.current = { imageBox, surface, onChange, onDragChange, duration, active, onTap };
-  const stroke = useRef<{ start: { x: number; y: number }; startedAt: number; trace: readonly TracePoint[] } | null>(null);
+  // `travel` : le plus grand éloignement du doigt depuis son départ, en points écran, sans le ramener au bord de l'image
+  // (classifyStroke : un glissé vers l'extérieur n'est pas un toucher).
+  const stroke = useRef<{ start: { x: number; y: number }; startedAt: number; trace: readonly TracePoint[]; travel: number } | null>(null);
 
   // Zone choisie : le message s'efface. Après un tracé retenu, le voile en
   // forme apparaît en fondu et la lueur s'éteint ; une zone arrivée autrement
@@ -198,7 +200,7 @@ export function TraceLayer({ mediaSize: imageSize, zone, onChange, onDragChange,
       setDrawing(null);
       if (LOCKS_SCROLL) latest.current.onDragChange?.(false);
       // Toucher, boucle retenue ou trait refusé (lib/piece-trace.ts) ; la zone reste celle de zoneFromTrace.
-      const kind = current && box && keep ? classifyStroke({ trace: current.trace, durationMs: Date.now() - current.startedAt, display: box }) : "rejected";
+      const kind = current && box && keep ? classifyStroke({ trace: current.trace, durationMs: Date.now() - current.startedAt, display: box, travel: current.travel }) : "rejected";
       const crop = current && box && kind === "loop" ? zoneFromTrace(current.trace, box) : null;
       if (current && crop) {
         // Retenu : le voile repart de zéro (aucun éclair de l'ancienne zone),
@@ -245,7 +247,7 @@ export function TraceLayer({ mediaSize: imageSize, zone, onChange, onDragChange,
         // Le point de départ dans le cadre (la surface y est décalée), puis
         // les déplacements depuis lui : le doigt reste suivi hors de la surface.
         const start = { x: surface.left + event.nativeEvent.locationX, y: surface.top + event.nativeEvent.locationY };
-        stroke.current = { start, startedAt: Date.now(), trace: [toTracePoint(start.x, start.y, box)] };
+        stroke.current = { start, startedAt: Date.now(), trace: [toTracePoint(start.x, start.y, box)], travel: 0 };
         trailFade.stopAnimation();
         glow.stopAnimation();
         glow.setValue(1);
@@ -258,6 +260,7 @@ export function TraceLayer({ mediaSize: imageSize, zone, onChange, onDragChange,
         const current = stroke.current;
         const box = latest.current.imageBox;
         if (!current || !box) return;
+        current.travel = Math.max(current.travel, Math.hypot(gesture.dx, gesture.dy));
         const trace = extendTrace(current.trace, toTracePoint(current.start.x + gesture.dx, current.start.y + gesture.dy, box), box);
         if (trace === current.trace) return;
         current.trace = trace;

@@ -239,13 +239,18 @@ export type StrokeKind = "tap" | "loop" | "rejected";
 
 /** Le geste au lever du doigt : un simple toucher (peu de déplacement ET
  * court), une boucle retenue (exactement ce que zoneFromTrace retient, mêmes
- * règles de taille, d'aire et d'épaisseur), sinon un trait refusé. Le
- * déplacement est lu sur les points gardés du tracé (un tous les TRACE_STEP
- * points) : il peut être sous-estimé de moins de TRACE_STEP. Un toucher n'est
- * jamais une boucle : une boucle mesure au moins MIN_TRACE_SIDE. */
-export function classifyStroke({ trace, durationMs, display }: { trace: readonly TracePoint[]; durationMs: number; display: Size }): StrokeKind {
+ * règles de taille, d'aire et d'épaisseur), sinon un trait refusé. Un toucher
+ * n'est jamais une boucle : une boucle mesure au moins MIN_TRACE_SIDE.
+ * `travel` : le plus grand éloignement du doigt depuis son départ, en points
+ * écran, relevé par la couche de tracé sur le doigt lui-même. Il faut le
+ * donner : les points du tracé sont ramenés au bord de l'image, si bien qu'un
+ * glissé rapide vers l'extérieur, parti du bord ou de la marge, n'y laisse
+ * presque aucun déplacement, quelle que soit sa longueur. Sans lui (tests), le
+ * déplacement est lu sur les points du tracé. */
+export function classifyStroke({ trace, durationMs, display, travel: fingerTravel }: { trace: readonly TracePoint[]; durationMs: number; display: Size; travel?: number }): StrokeKind {
   const start = trace[0];
-  const travel = start ? Math.max(0, ...trace.map((point) => Math.hypot((point.x - start.x) * display.width, (point.y - start.y) * display.height))) : 0;
+  const traceTravel = start ? Math.max(0, ...trace.map((point) => Math.hypot((point.x - start.x) * display.width, (point.y - start.y) * display.height))) : 0;
+  const travel = fingerTravel ?? traceTravel;
   if (travel < TAP_MAX_TRAVEL && durationMs < TAP_MAX_MS) return "tap";
   return zoneFromTrace(trace, display) ? "loop" : "rejected";
 }

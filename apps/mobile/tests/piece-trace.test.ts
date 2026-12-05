@@ -633,6 +633,25 @@ describe("le geste au lever du doigt (lot « socle » du build 7) : toucher, bou
     expect(classifyStroke({ trace: tiny, durationMs: 300, display })).toBe("rejected");
   });
 
+  it("glissé rapide vers l'extérieur depuis la marge : le vrai déplacement du doigt compte, pas les points ramenés au bord", () => {
+    // Doigt posé 8 pt à gauche de l'image (dans TRACE_START_MARGIN), qui glisse vite de 60 pt vers la gauche : tous les
+    // points du tracé sont ramenés au bord gauche, le tracé seul n'a aucun déplacement.
+    const frame = { width: 160, height: 300 };
+    const flick = replay([{ x: -8, y: 150 }, { x: -38, y: 150 }, { x: -68, y: 150 }], frame);
+    expect(flick.every((p) => p.x === 0)).toBe(true);
+    // Refusé : avec le déplacement du doigt (60 pt), plus un toucher.
+    expect(classifyStroke({ trace: flick, durationMs: 150, display: frame, travel: 60 })).toBe("rejected");
+    expect(classifyStroke({ trace: flick, durationMs: 150, display: frame, travel: TAP_MAX_TRAVEL })).toBe("rejected");
+    // Permis : le même doigt qui bouge à peine (9 pt) reste un toucher.
+    expect(classifyStroke({ trace: flick, durationMs: 150, display: frame, travel: 9 })).toBe("tap");
+    // La couche relève ce déplacement sur le doigt lui-même, avant tout point ramené ou sauté.
+    const layer = readFileSync(join(__dirname, "../src/components/trace-layer.tsx"), "utf8");
+    const move = layer.slice(layer.indexOf("onPanResponderMove:"), layer.indexOf("onPanResponderRelease:"));
+    expect(move).toContain("current.travel = Math.max(current.travel, Math.hypot(gesture.dx, gesture.dy));");
+    expect(move.indexOf("current.travel = Math.max(")).toBeLessThan(move.indexOf("if (trace === current.trace) return;"));
+    expect(layer).toContain("trace: [toTracePoint(start.x, start.y, box)], travel: 0 };");
+  });
+
   it("un toucher n'est jamais une boucle : aucune zone sous les seuils du toucher", () => {
     for (const image of IMAGES) {
       const small = replay(arc(image.width / 2, image.height / 2, 4.5, 4.5, 0, 360, 30), image);
@@ -669,7 +688,7 @@ describe("la couche de tracé sortie de « Entourez la pièce » (lot « socle �
   });
 
   it("onTap : un toucher appelé sans traînée ni message ; sans onTap, le toucher reste un tracé refusé (comme avant)", () => {
-    expect(layer).toContain("classifyStroke({ trace: current.trace, durationMs: Date.now() - current.startedAt, display: box })");
+    expect(layer).toContain("classifyStroke({ trace: current.trace, durationMs: Date.now() - current.startedAt, display: box, travel: current.travel })");
     expect(layer).toContain('const crop = current && box && kind === "loop" ? zoneFromTrace(current.trace, box) : null;');
     const tap = layer.slice(layer.indexOf('if (kind === "tap" && tap) {'), layer.indexOf("if (!current || current.trace.length <= 1)"));
     expect(tap).toContain("glow.setValue(0);");
