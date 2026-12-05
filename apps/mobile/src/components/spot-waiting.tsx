@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View, findNodeHandle, type Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useIsFocused } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
 import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
 import type { ImageSize } from "@/lib/spot-draft";
 import type { FramePreview } from "@/lib/video-timeline";
-import type { YourPieceImage } from "@/lib/your-piece";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
-import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, waitingThumbnail } from "@/lib/waiting-timeline";
+import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -21,27 +21,21 @@ export interface WaitingImage {
   crop?: CropRect | null;
 }
 
-/** Ce que l'attente montrait au moment d'ouvrir les résultats : l'écran Résultat le reprend tel quel dans son calque
- * d'entrée, pour un fondu enchaîné sans saut. En mémoire seulement, lu une fois. */
-export interface WaitingLook {
-  sentence: string;
-  query: string;
-  note: string;
-  thumbnail: YourPieceImage | "pending";
-}
-let lastLook: WaitingLook | null = null;
+export type { WaitingLook };
 
-/** Le calque d'entrée des résultats le lit à son ouverture ; il est oublié quand le calque s'est retiré. */
+/** Le calque d'entrée des résultats le lit à son ouverture, et le consomme (lib/waiting-timeline.ts). */
 export function currentWaitingLook(): WaitingLook | null {
-  return lastLook;
+  return takeWaitingLook();
 }
 
-function useSlow(afterMs: number): boolean {
+/** Le compte à rebours de la phrase lente ne tourne que pendant que l'attente est l'écran de devant (`active`). */
+function useSlow(afterMs: number, active: boolean): boolean {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
+    if (!active) return;
     const timer = setTimeout(() => setSlow(true), afterMs);
     return () => clearTimeout(timer);
-  }, [afterMs]);
+  }, [afterMs, active]);
   return slow;
 }
 
@@ -82,7 +76,10 @@ export function SpotWaitingScreen({
   /** Accepté pour les appels d'avant ; plus de « Fermer » pendant l'attente. */
   onClose?: () => void;
 }) {
-  const slow = useSlow(slowAfterMs);
+  // Les résultats s'ouvrent par-dessus (spot/lancer.tsx reste monté, en « working », dessous) : cachée, l'attente ne
+  // compte plus, n'annonce plus, ne respire plus et ne note plus ce qu'elle montre.
+  const focused = useIsFocused();
+  const slow = useSlow(slowAfterMs, focused);
   const reduceMotion = useReduceMotion();
   const opacity = useRef(new Animated.Value(0)).current;
   const sentence = useRef<Text | null>(null);
@@ -98,18 +95,18 @@ export function SpotWaitingScreen({
 
   // « C'est plus long que d'habitude… » : annoncé une fois par VoiceOver (iOS ignore les zones annoncées).
   useEffect(() => {
-    if (slow && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.analysis.slow, { queue: true });
-  }, [slow]);
+    if (slow && focused && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.analysis.slow, { queue: true });
+  }, [slow, focused]);
 
   // Ce que montre l'attente, pour le calque d'entrée des résultats.
   useEffect(() => {
-    lastLook = { sentence: title, query: query.trim(), note, thumbnail };
+    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail }, focused);
   });
 
   return (
     <Animated.View style={[styles.screen, { opacity }]}>
       <SafeAreaView style={styles.fill}>
-        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} />
+        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} />
       </SafeAreaView>
     </Animated.View>
   );
@@ -118,8 +115,9 @@ export function SpotWaitingScreen({
 /** Le calque d'entrée de l'écran Résultat quand il s'ouvre depuis l'attente : le même squelette, posé par-dessus
  * toute la page (barre du bas comprise), fixe, qui s'efface une image plus tard (240 ms). Il absorbe les touchers
  * (un « Annuler » touché à cet instant ne devient pas un « Fermer ») et reste caché à VoiceOver. Il se retire
- * TOUJOURS : à la fin du fondu, ou au délai de garde, quoi que montre la page dessous. */
-export function WaitingEntryOverlay({ look }: { look: WaitingLook }) {
+ * TOUJOURS : à la fin du fondu, ou au délai de garde, quoi que montre la page dessous ; `onRetired` le dit alors à
+ * l'écran Résultat (qui reprend l'animation normale pour en sortir). */
+export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; onRetired?: () => void }) {
   const opacity = useRef(new Animated.Value(1)).current;
   const reduceMotion = useRef(false);
   const [fadeEnded, setFadeEnded] = useState(false);
@@ -144,7 +142,7 @@ export function WaitingEntryOverlay({ look }: { look: WaitingLook }) {
   }, []);
   const shown = entryOverlayShown({ fromWaiting: true, fadeEnded, guardPassed });
   useEffect(() => {
-    if (!shown) lastLook = null;
+    if (!shown) onRetired?.();
   }, [shown]);
   if (!shown) return null;
   return (

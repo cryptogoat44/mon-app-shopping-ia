@@ -2,7 +2,7 @@ import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
@@ -58,7 +58,7 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
-import { WAITING_ENTRY } from "@/lib/waiting-timeline";
+import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
@@ -150,14 +150,20 @@ type ScreenState = InitialResultState | { kind: "error"; searchId: string };
  * reçoit par-dessus elle le même squelette que l'attente, qui s'efface (components/spot-waiting.tsx,
  * WaitingEntryOverlay) : un fondu enchaîné, rien ne saute. Le calque est indépendant de ce que montre la page
  * (succès, rien trouvé, échec, chargement) et se retire toujours. Sans ce que montrait l'attente (page rechargée
- * sur le site, adresse rouverte), aucun calque. */
+ * sur le site, adresse rouverte), aucun calque. Seule l'entrée est sans animation : le calque retiré, l'écran reprend
+ * l'animation normale (« Fermer » et le geste de retour glissent comme ailleurs). */
 export default function ResultScreen() {
   const { entree } = useLocalSearchParams<{ entree?: string }>();
+  const navigation = useNavigation();
   const [look] = useState(() => (entree === WAITING_ENTRY ? currentWaitingLook() : null));
+  const [overlayShown, setOverlayShown] = useState(look !== null);
+  useEffect(() => {
+    if (restoreResultAnimation({ entree, overlayShown })) navigation.setOptions({ animation: "default" });
+  }, [overlayShown]);
   return (
     <View style={styles.root}>
       <ResultPage fromWaiting={look !== null} />
-      {look ? <WaitingEntryOverlay look={look} /> : null}
+      {look ? <WaitingEntryOverlay look={look} onRetired={() => setOverlayShown(false)} /> : null}
     </View>
   );
 }

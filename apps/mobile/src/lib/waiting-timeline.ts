@@ -94,3 +94,33 @@ export function heroPrefetchUri(result: SpotResult | null, country: string | und
 export function entryOverlayShown(state: { fromWaiting: boolean; fadeEnded: boolean; guardPassed: boolean }): boolean {
   return state.fromWaiting && !state.fadeEnded && !state.guardPassed;
 }
+
+/** Ce que l'attente montrait au moment d'ouvrir les résultats : l'écran Résultat le reprend tel quel dans son calque
+ * d'entrée, pour un fondu enchaîné sans saut. En mémoire seulement. */
+export interface WaitingLook {
+  sentence: string;
+  query: string;
+  note: string;
+  thumbnail: YourPieceImage | "pending";
+}
+let lastLook: WaitingLook | null = null;
+
+/** L'attente note ce qu'elle montre, seulement quand elle est l'écran de devant (`front`) : cachée sous les résultats
+ * (spot/lancer.tsx reste monté), elle n'écrase jamais l'aspect qu'une autre attente vient de noter. */
+export function rememberWaitingLook(look: WaitingLook, front: boolean): void {
+  if (front) lastLook = look;
+}
+
+/** Le calque d'entrée des résultats le lit à son ouverture, et le consomme : jamais lu deux fois, ni après coup
+ * (retour ou avance du navigateur sur une adresse `?entree=attente`). */
+export function takeWaitingLook(): WaitingLook | null {
+  const look = lastLook;
+  lastLook = null;
+  return look;
+}
+
+/** Après l'entrée sans animation depuis l'attente, l'écran Résultat reprend l'animation normale dès que son calque
+ * d'entrée s'est retiré : « Fermer » et le geste de retour glissent comme partout ailleurs. Seule l'entrée change. */
+export function restoreResultAnimation(state: { entree: string | undefined; overlayShown: boolean }): boolean {
+  return state.entree === WAITING_ENTRY && !state.overlayShown;
+}
