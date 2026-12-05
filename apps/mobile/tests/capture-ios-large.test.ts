@@ -108,7 +108,8 @@ describe("à l'écran (source)", () => {
 
   it("la légende sur deux lignes est comptée : la photo rétrécit, le bouton reste visible", () => {
     expect(launch).toContain("onCaptionMeasure={measureCaption}");
-    expect(launch).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
+    // Lot « socle » du build 7 : la hauteur de la photo est calculée par le bloc partagé.
+    expect(code("src/lib/use-spot-question.ts")).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
   });
 
   it("le Swift ne connaît pas cette règle ; la politique la dit, FR et EN, avec les deux seuils du code (lot juridique du build 6)", () => {

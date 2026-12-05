@@ -26,6 +26,9 @@ import { en } from "../src/i18n/en";
 const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 const views = code("src/components/spot-launch-views.tsx");
 const launch = code("src/app/(app)/spot/lancer.tsx");
+// Lot « socle » du build 7 : le bloc « question » (sous l'image) et ses hauteurs ont quitté lancer.tsx.
+const question = code("src/lib/use-spot-question.ts");
+const questionView = code("src/components/spot-question.tsx");
 const words = views.slice(views.indexOf("function PhotoWords("), views.indexOf("/** Lot 7B : l'accord, une phrase et deux boutons"));
 const styleOf = (name: string) => {
   const start = views.indexOf(`\n  ${name}: {`);
@@ -35,12 +38,12 @@ const styleOf = (name: string) => {
 describe("toujours visible : plus de lien à ouvrir", () => {
   it("permis : le bloc est là avant tout tracé, petite zone, zone large, toute l'image (le mode ne dépend que des interrupteurs)", () => {
     expect(photoWordsMode({ fieldAlways: false, whenWide: true })).toBe("field");
-    expect(launch).toContain("const wordsMode: PhotoWordsMode = photoWordsMode({ fieldAlways: SPOT_WORDS_FIELD, whenWide: wordsWhenWide });");
+    expect(question).toContain("const wordsMode: PhotoWordsMode = photoWordsMode({ fieldAlways: SPOT_WORDS_FIELD, whenWide: wordsWhenWide });");
   });
 
   it("refusé : le lien « Préciser la pièce », l'ouverture et le focus forcé (wordsOpened, focusWords, focusOnShow)", () => {
     for (const gone of ["spot-name-piece", "nameThePiece", "focusOnShow", "onOpen"]) expect(views).not.toContain(gone);
-    for (const gone of ["wordsOpened", "focusWords", "openWords"]) expect(launch).not.toContain(gone);
+    for (const gone of ["wordsOpened", "focusWords", "openWords"]) for (const file of [launch, question, questionView]) expect(file).not.toContain(gone);
   });
 
   it("les deux lignes au-dessus du champ, la question en texte courant à l'encre ; refusé : en petit texte discret", () => {
@@ -67,8 +70,8 @@ describe("la note au toucher du champ, et tant qu'il contient des mots", () => {
   });
 
   it("des mots au lancement → la note est affichée : les mots ne partent vers les boutiques que si elle l'était", () => {
-    expect(launch).toContain("const noteShown = photoWordsNoteShown({ focused: wordsFocused, query });");
-    expect(launch).toContain('const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true');
+    expect(question).toContain("const noteShown = photoWordsNoteShown({ focused: wordsFocused, query });");
+    expect(question).toContain('const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true');
     expect(shopWordsAllowed({ words: "pantalon rose", wordsShopAnnounced: false })).toBe(false);
     expect(shopWordsAllowed({ words: "pantalon rose", wordsShopAnnounced: true })).toBe(true);
   });
@@ -95,7 +98,7 @@ describe("en sortir en un geste ; les mots restent", () => {
     expect(shield).toContain("Keyboard.dismiss();\n                  setWordsFocused(false);");
     // Le voile est APRÈS la photo, dans le même cadre : il la recouvre, et rien d'autre (le bouton reste touchable).
     expect(launch.indexOf('testID="spot-words-shield"')).toBeGreaterThan(launch.indexOf("<PhotoFrame"));
-    expect(launch.indexOf('testID="spot-words-shield"')).toBeLessThan(launch.indexOf("<PhaseContent"));
+    expect(launch.indexOf('testID="spot-words-shield"')).toBeLessThan(launch.indexOf("<SpotQuestion question={question}"));
   });
 
   it("un glissé de la page ferme le clavier ; les touchers sur les boutons passent, clavier ouvert", () => {
@@ -105,7 +108,7 @@ describe("en sortir en un geste ; les mots restent", () => {
   });
 
   it("refusé : effacer les mots en quittant le champ", () => {
-    expect(launch).not.toMatch(/setQuery\(""\)[^\n]*[Ff]ocus/);
+    for (const file of [launch, question]) expect(file).not.toMatch(/setQuery\(""\)[^\n]*[Ff]ocus/);
     expect(views).toContain("onFocusChange?.(false);");
     expect(words).not.toContain('onQuery("")');
   });
@@ -184,22 +187,26 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
   });
 
   it("à l'écran : la page descend au clavier, quand elle grandit clavier ouvert, et en secours après un changement de taille", () => {
-    expect(launch).toContain("keyboardShown.current = true;");
-    expect(launch).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });");
-    expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");
+    expect(question).toContain("keyboardShown.current = true;");
+    expect(question).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });");
+    expect(question).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");
     // Le bas du bouton est suivi : dès qu'il bouge (note, accord, grand texte), la page posée, l'écran descend jusqu'à lui.
-    expect(launch).toContain("launchButton.current?.measureInWindow(");
-    expect(launch).toContain("if (keyboardShown.current) return;");
+    expect(question).toContain("launchButton.current?.measureInWindow(");
+    // L'écran branche le suivi de sa page sur le bloc (sa position et sa hauteur).
+    expect(launch).toContain("onScroll={question.onScroll}");
+    expect(launch).toContain("onContentSizeChange={question.onContentSizeChange}");
+    expect(questionView).toContain("buttonRef: launchButton,");
+    expect(question).toContain("if (keyboardShown.current) return;");
     expect(views).toContain("ref={p.buttonRef}");
     // La place de l'accord est comptée avec la note : un seul mouvement de la photo.
-    expect(launch).toContain("consent: level === \"noted\" && consentPossible ? contextHeights.consent : 0,");
+    expect(question).toContain("consent: level === \"noted\" && consentPossible ? contextHeights.consent : 0,");
     // Le bouton n'est jamais lié aux mots, à la note ni au focus.
-    expect(launch).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
   });
 
   it("la photo ne change jamais de taille quand le doigt se lève : le niveau ne lit ni la zone ni le tracé", () => {
-    expect(launch).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === \"photo\", whenWide: wordsWhenWide, noteShown });");
-    expect(launch).not.toContain("notedOnce");
+    expect(question).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === \"photo\", whenWide: wordsWhenWide, noteShown });");
+    for (const file of [launch, question]) expect(file).not.toContain("notedOnce");
   });
 
   it("refusé : la photo reste rétrécie après un toucher curieux du champ ; permis : rétrécie tant que des mots sont écrits", () => {
@@ -210,17 +217,18 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
   });
 
   it("la consigne sous le titre : sa place ne diminue jamais (refusé : la photo grandit quand la consigne de l'IA cède la place)", () => {
-    const measure = launch.slice(launch.indexOf("const measureCaption = useCallback("), launch.indexOf("const [media, setMedia]"));
+    const measure = question.slice(question.indexOf("const measureCaption = useCallback("), question.indexOf("const [query, setQuery]"));
+    expect(measure).toContain("const measureCaption = useCallback(");
     expect(measure).toContain("height <= previous.caption + 1 ? previous : { ...previous, caption: height }");
     expect(measure).not.toContain('measureAsk("caption", height)');
     // Permis : les autres parties mesurées suivent leur hauteur réelle, dans les deux sens.
-    expect(launch).toContain("Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }");
+    expect(question).toContain("Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }");
   });
 
   it("le champ quitte l'écran (attente, accord, résultat) : il n'est plus touché, le voile ne reste pas sur la photo", () => {
-    expect(launch).toContain('if (flow.phase.kind !== "ask") setWordsFocused(false);');
+    expect(question).toContain('if (flow.phase.kind !== "ask") setWordsFocused(false);');
     // Permis : à la question, seul le champ dit s'il est touché.
-    expect(launch).toContain("onFocusChange: setWordsFocused");
+    expect(question).toContain("onFocusChange: setWordsFocused");
   });
 });
 

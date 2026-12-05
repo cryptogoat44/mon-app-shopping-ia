@@ -50,6 +50,8 @@ describe("conseil « Zone large » : règle géométrique pure", () => {
 describe("conseil « Zone large » : à l'écran", () => {
   const views = code("src/components/spot-launch-views.tsx");
   const launch = code("src/app/(app)/spot/lancer.tsx");
+  // Lot « socle » du build 7 : la question et les hauteurs de « Entourez la pièce » vivent dans le bloc partagé.
+  const question = code("src/lib/use-spot-question.ts");
 
   it("sous l'image, dans le cadre commun (photo, capture, image du lecteur, « Entourer une autre pièce »)", () => {
     const frame = views.slice(views.indexOf("export function PhotoFrame("), views.indexOf("function WideZoneHint("));
@@ -75,9 +77,9 @@ describe("conseil « Zone large » : à l'écran", () => {
   });
 
   it("jamais un blocage : « Chercher cette pièce » n'attend que la zone ; refusé : le bouton lié au conseil", () => {
-    expect(launch).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
     // Lot 7A : la zone large décide du champ, jamais du bouton.
-    expect(launch).not.toMatch(/canLaunch:[^\n]*(zoneWide|zoneLooksWide|wordsMode)/);
+    for (const file of [launch, question]) expect(file).not.toMatch(/canLaunch:[^\n]*(zoneWide|zoneLooksWide|wordsMode)/);
   });
 
   it("annoncé une fois à VoiceOver, en région polie, sans prendre le focus", () => {
@@ -91,9 +93,9 @@ describe("conseil « Zone large » : à l'écran", () => {
   it("sa hauteur est comptée : la photo rétrécit d'autant, le bouton reste visible sans défiler", () => {
     // Lot 7A (correction du tour 1) : le conseil et la pastille comptent toujours ; la note et la question au niveau
     // « champ » seulement, mesurées d'avance (lib/words-outcome.ts, photoFrameHeight). Retours du build 5 : la note au niveau « noted ».
-    expect(launch).toContain("context: contextHeights.context + captionExtra(");
-    expect(launch).toContain("hint: contextHeights.hint,");
-    expect(launch).toContain('note: level === "noted" ? contextHeights.note : 0,');
+    expect(question).toContain("context: contextHeights.context + captionExtra(");
+    expect(question).toContain("hint: contextHeights.hint,");
+    expect(question).toContain('note: level === "noted" ? contextHeights.note : 0,');
     expect(launch).toContain("onHintMeasure={measureHint}");
   });
 
@@ -106,7 +108,8 @@ describe("conseil « Zone large » : à l'écran", () => {
 describe("une seule voie : plus de champ des mots sur « Entourez la pièce »", () => {
   const views = code("src/components/spot-launch-views.tsx");
   const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
-  const launch = code("src/app/(app)/spot/lancer.tsx");
+  // Lot « socle » du build 7 : les mots de départ sont choisis par le bloc partagé.
+  const launch = code("src/lib/use-spot-question.ts");
 
   it("interrupteur éteint : ni le champ ni sa note ne sont rendus", () => {
     expect(SPOT_WORDS_FIELD).toBe(false);
@@ -119,7 +122,9 @@ describe("une seule voie : plus de champ des mots sur « Entourez la pièce »",
   });
 
   it("aucun mot n'est envoyé : ni ceux de l'adresse ni ceux du brouillon ; refusé : des mots invisibles qui partiraient ; permis : les mots du lien analysé par l'IA (textSearchIfNoPrice), tapés dans le lecteur", () => {
-    const initial = launch.slice(launch.indexOf("function initialQuery("), launch.indexOf("/** Aperçu :"));
+    const initial = launch.slice(launch.indexOf("function initialQuery("), launch.indexOf("/** La consigne sous le titre"));
+    expect(initial).toContain("function initialQuery(");
+    expect(code("src/app/(app)/spot/lancer.tsx")).not.toContain("initialQuery");
     // Lot 7A : avec SPOT_WORDS_WHEN_WIDE, les mots du brouillon reviennent, mais gardent le champ affiché (photoWordsMode : typed).
     const guard = initial.indexOf('if (media.source === "photo" && !SPOT_WORDS_FIELD && !SPOT_WORDS_WHEN_WIDE && media.draft?.textSearchIfNoPrice !== true) return "";');
     expect(guard).toBeGreaterThan(-1);
@@ -259,7 +264,7 @@ describe("image gardée jusqu'à la fermeture des résultats (« Entourer une au
 
 describe("plus de clavier qui s'ouvre tout seul", () => {
   it("refusé : autoFocus sur la question d'une vidéo du téléphone et sur « Envoyer à un ami »", () => {
-    expect(code("src/app/(app)/spot/lancer.tsx")).not.toContain("autoFocus");
+    for (const file of ["src/app/(app)/spot/lancer.tsx", "src/lib/use-spot-question.ts", "src/components/spot-question.tsx"]) expect(code(file)).not.toContain("autoFocus");
     const views = code("src/components/spot-launch-views.tsx");
     const askProps = views.slice(views.indexOf("export interface AskProps"), views.indexOf("export function AskView("));
     expect(askProps).not.toContain("autoFocus");

@@ -233,6 +233,7 @@ describe("textes : ce qui est dit à la personne avant que sa description parte"
       "Your description sorts the suggestions: it isn't sent with the image to the search. If no suggestion shows a price, it is sent to Google Shopping through our provider SerpApi to find shops, without your name or email address."
     );
     expect(code("src/components/spot-launch-views.tsx")).toContain("{p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}");
-    expect(code("src/app/(app)/spot/lancer.tsx")).toContain("linkWords: photoWords && media.draft?.textSearchIfNoPrice === true,");
+    // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
+    expect(code("src/lib/use-spot-question.ts")).toContain("linkWords: photoWords && media.draft?.textSearchIfNoPrice === true,");
   });
 });

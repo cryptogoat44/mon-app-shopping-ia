@@ -552,6 +552,9 @@ describe("Réglages (maquette 7)", () => {
 
 describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
   const launch = code("app/(app)/spot/lancer.tsx");
+  // Lot « socle » du build 7 : le bloc « question » (sous l'image) et la hauteur de la photo ont quitté lancer.tsx.
+  const question = code("lib/use-spot-question.ts");
+  const questionView = code("components/spot-question.tsx");
   const views = code("components/spot-launch-views.tsx");
   const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
 
@@ -573,8 +576,9 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
   it("la vidéo associée sous la photo, avant le bouton ; refusé : au-dessus du titre", () => {
     expect(ask.indexOf("{p.context ?")).toBeGreaterThan(-1);
     expect(ask.indexOf("{p.context ?")).toBeLessThan(ask.indexOf("<Pressable\n        style={[styles.primary"));
-    expect(launch).not.toContain('flow.phase.kind === "ask" && photoUri ? <VideoContextLabel /> : null');
-    expect(launch).toContain("context: photoUri ? <VideoContextLabel /> : undefined");
+    for (const file of [launch, questionView]) expect(file).not.toContain('flow.phase.kind === "ask" && photoUri ? <VideoContextLabel /> : null');
+    expect(questionView).toContain("context: photoShown ? <VideoContextLabel /> : undefined");
+    expect(launch).toContain("<SpotQuestion question={question} photoShown={Boolean(photoUri)} />");
   });
 
   it("un seul champ, en bloc, 16 sur le site ; refusé : le libellé visible au-dessus pour une photo", () => {
@@ -590,16 +594,16 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
   it("« Chercher cette pièce » pour une photo ; la vidéo garde « Lancer »", () => {
     expect(fr.launch.searchPiece).toBe("Chercher cette pièce");
     expect(en.launch.searchPiece).toBe("Search for this piece");
-    expect(launch).toContain("launchLabel: photoWords ? t.launch.searchPiece : isVideo && flow.declined ? t.launch.chooseImage : t.launch.launch,");
+    expect(question).toContain("launchLabel: photoWords ? t.launch.searchPiece : isVideo && flow.declined ? t.launch.chooseImage : t.launch.launch,");
   });
 
   it("la photo grandit avec l'écran (zones sûres comprises), entre 220 et 480 ; ce qui part au serveur ne change pas", () => {
-    expect(launch).toContain("const insets = useSafeAreaInsets();");
+    expect(question).toContain("const insets = useSafeAreaInsets();");
     // Retours du build 4 : sans le champ des mots, l'écart 8 et le champ 44 sont rendus à la photo. Lot 7A : le champ
     // quand il sert (283, comme le build 4 avec SPOT_WORDS_FIELD, plus sa note et la question), sinon la place du lien
     // « Préciser la pièce » (44), toujours réservée. Le calcul est dans lib/words-outcome.ts (photoFrameHeight, testé).
-    expect(launch).toContain("available: windowHeight - insets.top - insets.bottom,");
-    expect(launch).toContain("const photoHeight = useSmoothHeight(photoTarget, level);");
+    expect(question).toContain("available: windowHeight - insets.top - insets.bottom,");
+    expect(question).toContain("const photoHeight = useSmoothHeight(photoTarget, level);");
     expect(launch).toContain("height={photoHeight}");
     const outcome = readFileSync(join(__dirname, "../src/lib/words-outcome.ts"), "utf8");
     expect(outcome).toContain("export const PHOTO_FIXED_HEIGHT = 283;");
@@ -611,7 +615,9 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
     // Aucune occurrence nouvelle du calcul de la zone (piece-tracer.tsx, lot E, n'est pas touché).
     expect(launch.match(/zoneFromCrop/g)).toHaveLength(2);
     expect(launch).not.toContain("zoneFromTrace");
-    expect(launch).toContain("crop: media.source === \"photo\" ? (zone?.crop ?? null) : null");
+    expect(question).not.toContain("zoneFromTrace");
+    expect(question).not.toContain("zoneFromCrop");
+    expect(question).toContain("crop: media.source === \"photo\" ? (zone?.crop ?? null) : null");
   });
 
   it("« Utiliser toute l'image » : le lien commun ; refusé : un trait écrit à la main", () => {

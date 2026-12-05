@@ -330,6 +330,8 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
     // L'image reste effacée après la recherche (un autre lot décide de la garder pour « Recadrer »).
     expect(home).toContain("discardImageAfterSearch: visual,");
     // L'écran d'entourage accepte déjà `auto` et ne lance pas si le compteur bloque.
-    expect(code("app/(app)/spot/lancer.tsx")).toContain('auto: params.auto === "1" && !blocked');
+    // Lot « socle » du build 7 : le lancement est dans le bloc partagé ; l'écran lui passe ses paramètres.
+    expect(code("lib/use-spot-question.ts")).toContain('auto: params.auto === "1" && !blocked');
+    expect(code("app/(app)/spot/lancer.tsx")).toContain("useSpotQuestion({ media, setMedia, params, preview, zone, zoneFromAi, imageSize })");
   });
 });
