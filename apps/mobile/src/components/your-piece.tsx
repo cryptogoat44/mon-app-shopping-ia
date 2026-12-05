@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Animated, Text, View } from "react-native";
+import { Animated, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { color, font, radius } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { yourPieceView, type YourPieceImage } from "@/lib/your-piece";
 import { themedStyles } from "@/theme/themed-styles";
@@ -10,11 +11,23 @@ import { themedStyles } from "@/theme/themed-styles";
 // sans repousser la grande image (lot résultats lisibles).
 const THUMB_MAX = { width: 56, height: 70 };
 
+/** Une ligne d'action sous « Votre pièce » (build 7) : « Entourer à nouveau » aujourd'hui ; demain, depuis une vidéo
+ * gardée, « Une autre pièce de cette vidéo › » (lot « branchement »). Une seule ligne, jamais deux. */
+export interface YourPieceAction {
+  label: string;
+  /** Nom lu par VoiceOver pour tout le bouton (la vignette, « Votre pièce » et l'action). */
+  accessibilityLabel: string;
+  onPress: () => void;
+}
+
 /** « Votre pièce » : la zone montrée à Spotto, juste au-dessus de la grande
  * image, pour comparer d'un coup d'œil. L'image reste sur l'appareil (rien
  * n'est envoyé) ; illisible (fichier effacé entre-temps), rien ne s'affiche.
- * Un seul élément pour VoiceOver, lu avant la meilleure proposition. */
-export function YourPiece({ image }: { image: YourPieceImage }) {
+ * Un seul élément pour VoiceOver, lu avant la meilleure proposition.
+ * Avec `action` (build 7) : la vignette, « Votre pièce » et la ligne d'action
+ * forment UN seul bouton (rôle bouton, 44 points au moins) ; il ne fait que ce
+ * que dit l'action (jamais une recherche lancée d'un toucher). */
+export function YourPiece({ image, action }: { image: YourPieceImage; action?: YourPieceAction }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   const view = yourPieceView(image, THUMB_MAX.width, THUMB_MAX.height);
@@ -36,6 +49,24 @@ export function YourPiece({ image }: { image: YourPieceImage }) {
       {view.image ? <View style={[styles.absolute, view.image]}>{picture}</View> : picture}
     </View>
   );
+
+  if (action) {
+    return (
+      <Pressable
+        style={[styles.row, styles.button]}
+        onPress={action.onPress}
+        accessibilityRole="button"
+        accessibilityLabel={action.accessibilityLabel}
+        testID="votre-piece"
+      >
+        {frame}
+        <View style={styles.texts}>
+          <Text style={styles.label}>{t.result.yourPiece}</Text>
+          <Text style={styles.action}>{action.label}</Text>
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece">
@@ -59,9 +90,14 @@ export function YourPiecePlace({ opacity }: { opacity: Animated.Value | number }
 const styles = themedStyles(() => ({
   // Retours du build 5 : la marge du bas est portée par la rangée de contexte de l'écran Résultat (avec le lien des corrections).
   row: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 0 },
+  // Build 7 : touchable, une zone de 44 points au moins (une vignette très large peut être moins haute).
+  button: { minHeight: 44, flexShrink: 1 },
+  texts: { flexShrink: 1, gap: 4 },
   frame: { borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.plinthe },
   absolute: { position: "absolute" },
   fill: { width: "100%", height: "100%" },
   // Même style que « Meilleure proposition », sous la grande image.
   label: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
+  // Le lien seul sur sa ligne : le style commun des liens (souligné fin), à la largeur de ses mots.
+  action: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
 }));

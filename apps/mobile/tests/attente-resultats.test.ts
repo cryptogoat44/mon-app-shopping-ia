@@ -1,6 +1,7 @@
 // Build 7 (retours du build 6, 5 décembre 2026) : l'attente après « Chercher cette pièce ». Le fondateur trouvait
 // l'écran sombre, la zone agrandie et floue et la ligne qui balaie « vraiment très moche » ; son choix : la page de
 // résultats qui paraît tout de suite et se remplit, « mais il faut que ce soit très élégant » (croquis 3 validé).
+// Et « Votre pièce » touchable : « Entourer à nouveau », sans jamais lancer de recherche d'un toucher.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -288,5 +289,38 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
 
   it("à l'arrivée depuis l'attente, VoiceOver dit le nombre de propositions (iPhone, en file d'attente)", () => {
     expect(result).toContain("if (Platform.OS === \"ios\" && shown > 0) AccessibilityInfo.announceForAccessibilityWithOptions(t.result.count(shown, result.query), { queue: true });");
+  });
+});
+
+describe("« Votre pièce » touchable : « Entourer à nouveau » (source et textes)", () => {
+  it("avec une action : un seul bouton (vignette, « Votre pièce », la ligne d'action), 44 points au moins, rôle bouton", () => {
+    const button = yourPiece.slice(yourPiece.indexOf("if (action) {"), yourPiece.indexOf("return (", yourPiece.indexOf("if (action) {") + 30));
+    expect(button).toContain('accessibilityRole="button"');
+    expect(button).toContain("accessibilityLabel={action.accessibilityLabel}");
+    expect(button).toContain("onPress={action.onPress}");
+    expect(button).toContain("<Text style={styles.action}>{action.label}</Text>");
+    expect(styleOf(yourPiece, "button")).toContain("minHeight: 44");
+    expect(styleOf(yourPiece, "action")).toContain("...lienSouligne");
+    // Sans action : l'image d'avant, non touchable.
+    expect(yourPiece).toContain('<View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece">');
+  });
+
+  it("permis : seulement quand l'image est encore là (« reframe »), la même action que dans « Ce n'est pas la bonne pièce ? »", () => {
+    expect(result).toContain(
+      'const yourPieceAction = successList.includes("reframe")\n    ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n    : undefined;'
+    );
+    expect(read("src/components/spot-corrections.tsx")).toContain('reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: {} }) },');
+  });
+
+  it("refusé : une recherche lancée d'un toucher sur la vignette (elle n'ouvre que l'écran où l'on entoure)", () => {
+    expect(yourPiece).not.toMatch(/runSearch|identifyDraft|launchPhoto|relaunchDraft|api\b|track\(/);
+    expect(yourPiece).not.toContain("router");
+  });
+
+  it("textes FR et EN, mot pour mot", () => {
+    expect(fr.result.circleAgain).toBe("Entourer à nouveau");
+    expect(en.result.circleAgain).toBe("Circle again");
+    expect(fr.result.circleAgainLabel).toBe("Votre pièce, entourer à nouveau sur cette image");
+    expect(en.result.circleAgainLabel).toBe("Your piece, circle again on this image");
   });
 });

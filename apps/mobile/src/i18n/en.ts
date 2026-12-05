@@ -841,6 +841,9 @@ export const en: Catalog = {
     brandFirstExplanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it is shown first in the “Relevance” order: the same rule for every brand, and none pays for it. This is not always possible, even when a shop carries the label. In “This piece at other shops”, other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
     // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
     morePiecesTitle: "More suggestions",
+    // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.
+    circleAgain: "Circle again",
+    circleAgainLabel: "Your piece, circle again on this image",
   },
   wishlistItem: {
     back: "Wishlist",

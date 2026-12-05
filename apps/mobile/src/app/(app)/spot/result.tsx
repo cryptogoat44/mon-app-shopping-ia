@@ -1038,6 +1038,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const successList = successCorrections(corrections.context);
   // Trié par prix, pas de section « Sans prix » où descendre : les propositions sans prix sont en fin de liste.
   const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount);
+  // Build 7 : « Votre pièce » touchable, « Entourer à nouveau » : ouvre l'écran où l'on entoure, sur la même image
+  // (la même action que dans « Ce n'est pas la bonne pièce ? ») ; jamais une recherche d'un toucher.
+  const yourPieceAction = successList.includes("reframe")
+    ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
+    : undefined;
   const showBigCard = layout.bigCard !== null;
   const cheapest = priceMarks.cheapest;
   const priceList = layout.priceList ?? [];
@@ -1175,7 +1180,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             haut, à la même place dans les trois tris, visible sans défilement (seul, à gauche, sans « Votre pièce »). */}
         {yourPiece || sheetActions.length > 0 ? (
           <View style={[styles.contextRow, yourPiece ? null : styles.contextRowLinkOnly]}>
-            {yourPiece ? <YourPiece image={yourPiece} /> : null}
+            {yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} /> : null}
             {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece)} onPress={() => setCorrectionsOpen(true)} /> : null}
           </View>
         ) : null}
