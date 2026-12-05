@@ -20,7 +20,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // Aucun faux texte : seules les places des images sont dessinées (plinthe, la couleur réservée aux photos des
 // pièces). Seules ces places respirent, très lentement, à partir de 600 ms, jamais sous « Réduire les animations ».
 
-const NBSP = " ";
+const NBSP = "\u00a0";
+/** La ligne grise réservée : deux lignes vides, la place du verdict (« Pièce identifiée, d'après les titres des
+ * boutiques : 8 boutiques, de 58 € à 128 € ») tel qu'il s'écrit le plus souvent, comme sur le croquis : « Votre
+ * pièce » et la grande image sont déjà à leur place définitive. */
+const RESERVED_INFO = `${NBSP}\n${NBSP}`;
 const noop = () => {};
 
 /** La respiration des places d'images : opacité de 1 à 0,6 et retour (2,4 s par souffle), à partir de 600 ms après
@@ -86,7 +90,7 @@ function ThumbnailFadeIn({ image, fade }: { image: YourPieceImage; fade: boolean
   }, []);
   return (
     <Animated.View style={{ opacity }}>
-      <YourPiece image={image} />
+      <YourPiece image={image} actionPlace />
     </Animated.View>
   );
 }
@@ -140,13 +144,14 @@ export function ResultsSkeleton({
         <View collapsable={false} style={styles.verdictPlace} />
         {/* Les pastilles du membre, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). */}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <ResultSortBar view={view} onChange={noop} summary={null} stockShown={view.inStockOnly === true} />
-          {/* La ligne grise réservée (la hauteur du verdict d'une ligne), vide. */}
-          <ResultInfoLine summary={NBSP} />
+          {/* « En stock » montré comme sur le croquis validé : il s'affiche avec la plupart des résultats. */}
+          <ResultSortBar view={view} onChange={noop} summary={null} stockShown />
+          {/* La ligne grise réservée (deux lignes vides), cachée à VoiceOver. */}
+          <ResultInfoLine summary={RESERVED_INFO} />
         </View>
         {thumbnail ? (
           <View style={styles.contextRow}>
-            {thumbnail === "pending" ? <YourPiecePlace opacity={breath} /> : <ThumbnailFadeIn image={thumbnail} fade={startedPending.current} />}
+            {thumbnail === "pending" ? <YourPiecePlace opacity={breath} actionPlace /> : <ThumbnailFadeIn image={thumbnail} fade={startedPending.current} />}
           </View>
         ) : null}
         {hero}

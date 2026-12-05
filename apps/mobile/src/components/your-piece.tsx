@@ -27,7 +27,7 @@ export interface YourPieceAction {
  * Avec `action` (build 7) : la vignette, « Votre pièce » et la ligne d'action
  * forment UN seul bouton (rôle bouton, 44 points au moins) ; il ne fait que ce
  * que dit l'action (jamais une recherche lancée d'un toucher). */
-export function YourPiece({ image, action }: { image: YourPieceImage; action?: YourPieceAction }) {
+export function YourPiece({ image, action, actionPlace = false }: { image: YourPieceImage; action?: YourPieceAction; actionPlace?: boolean }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   const view = yourPieceView(image, THUMB_MAX.width, THUMB_MAX.height);
@@ -71,18 +71,32 @@ export function YourPiece({ image, action }: { image: YourPieceImage; action?: Y
   return (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece">
       {frame}
+      <PieceLabel actionPlace={actionPlace} />
+    </View>
+  );
+}
+
+/** « Votre pièce », et pendant l'attente (`actionPlace`) la place vide de la ligne d'action qui viendra avec les
+ * résultats : « Votre pièce » est déjà à sa hauteur définitive, rien ne bouge à l'arrivée. */
+function PieceLabel({ actionPlace }: { actionPlace: boolean }) {
+  if (!actionPlace) return <Text style={styles.label}>{t.result.yourPiece}</Text>;
+  return (
+    <View style={styles.texts}>
       <Text style={styles.label}>{t.result.yourPiece}</Text>
+      <Text style={styles.actionPlace} accessibilityElementsHidden importantForAccessibility="no">
+        {"\u00a0"}
+      </Text>
     </View>
   );
 }
 
 /** La place de « Votre pièce » pendant l'attente, avant que la zone soit connue (vidéo, avant l'IA) : la forme de
  * la vignette, sur plinthe, qui respire avec la grande forme (`opacity`), et « Votre pièce ». Aucun faux texte. */
-export function YourPiecePlace({ opacity }: { opacity: Animated.Value | number }) {
+export function YourPiecePlace({ opacity, actionPlace = false }: { opacity: Animated.Value | number; actionPlace?: boolean }) {
   return (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece-place">
       <Animated.View style={[styles.frame, THUMB_MAX, { opacity }]} />
-      <Text style={styles.label}>{t.result.yourPiece}</Text>
+      <PieceLabel actionPlace={actionPlace} />
     </View>
   );
 }
@@ -90,8 +104,9 @@ export function YourPiecePlace({ opacity }: { opacity: Animated.Value | number }
 const styles = themedStyles(() => ({
   // Retours du build 5 : la marge du bas est portée par la rangée de contexte de l'écran Résultat (avec le lien des corrections).
   row: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 0 },
-  // Build 7 : touchable, une zone de 44 points au moins (une vignette très large peut être moins haute).
-  button: { minHeight: 44, flexShrink: 1 },
+  // Build 7 : touchable, une zone de 44 points au moins (une vignette très large peut être moins haute). Il garde
+  // sa largeur (« Entourer à nouveau » sur une ligne) jusqu'à 62 % de la rangée ; le lien de droite rétrécit.
+  button: { minHeight: 44, maxWidth: "62%" },
   texts: { flexShrink: 1, gap: 4 },
   frame: { borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.plinthe },
   absolute: { position: "absolute" },
@@ -100,4 +115,6 @@ const styles = themedStyles(() => ({
   label: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
   // Le lien seul sur sa ligne : le style commun des liens (souligné fin), à la largeur de ses mots.
   action: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
+  // Sa place vide pendant l'attente : la même hauteur (le trait du lien compris), sans trait.
+  actionPlace: { fontSize: font.caption, lineHeight: 18 },
 }));

@@ -211,7 +211,10 @@ describe("l'écran d'attente (source)", () => {
     expect(styleOf(skeleton, "hero")).toContain("backgroundColor: color.plinthe");
     expect(styleOf(skeleton, "hero")).toContain("aspectRatio: 1");
     // Les pastilles du membre, inertes et cachées à VoiceOver ; la ligne grise réservée.
-    expect(skeleton).toMatch(/<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s+<ResultSortBar view=\{view\} onChange=\{noop\}/);
+    const chips = skeleton.slice(skeleton.indexOf('<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">'), skeleton.indexOf("{thumbnail ? ("));
+    expect(chips).toContain("<ResultSortBar view={view} onChange={noop} summary={null} stockShown />");
+    expect(chips).toContain("<ResultInfoLine summary={RESERVED_INFO} />");
+    expect(skeleton).toContain("const RESERVED_INFO = `${NBSP}\\n${NBSP}`;");
   });
 
   it("la respiration : seulement les places d'images, à partir de 600 ms, jamais sous « Réduire les animations »", () => {
@@ -222,7 +225,7 @@ describe("l'écran d'attente (source)", () => {
     expect(breath).toContain("Easing.inOut(Easing.sin)");
     // Seuls la grande place et la place de « Votre pièce » prennent l'opacité de la respiration.
     expect(skeleton.match(/opacity: breath/g)).toHaveLength(1);
-    expect(skeleton).toContain("<YourPiecePlace opacity={breath} />");
+    expect(skeleton).toContain("<YourPiecePlace opacity={breath} actionPlace />");
     // Le calque d'entrée est fixe.
     expect(waiting).toContain("breathing={false}");
   });
