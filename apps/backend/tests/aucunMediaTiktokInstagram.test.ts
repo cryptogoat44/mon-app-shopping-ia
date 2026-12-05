@@ -30,6 +30,13 @@ import { describe, expect, it } from "vitest";
 // Le lecteur intégré de l'app (mission « liens vidéo ») a été repris : il ne
 // nomme plus aucun hébergeur de fichiers ni l'oEmbed de TikTok (l'exception
 // provisoire qui le couvrait a été retirée, aucune autre ne l'a remplacée).
+//
+// Revu le 5 décembre 2026 (build 7, « voie B » décidée par le fondateur : Spotto
+// montre lui-même la vidéo ou les photos) : l'app iPhone lit elle-même une
+// publication Instagram dans sa page d'intégration et doit donc reconnaître
+// l'hébergeur des fichiers d'Instagram pour n'admettre QUE lui. UN SEUL fichier
+// de l'app peut le nommer : apps/mobile/src/lib/instagram-media.ts (APP_MEDIA_HOSTS).
+// Le serveur principal et les types partagés restent tenus par la règle telle quelle.
 const REPO = join(__dirname, "../../..");
 const SCANNED_DIRS = ["apps/backend/src", "apps/mobile/src", "packages/shared-types/src"] as const;
 const EXCLUDED_DIRS = ["apps/mobile/src/legal/"] as const;
@@ -97,6 +104,17 @@ const ALLOWED_LINES: readonly { file: string; name: string; line: string; why: s
   },
 ];
 
+/** Voie B (build 7) : le seul fichier de l'app qui peut nommer l'hébergeur des
+ * fichiers d'Instagram (il n'admet que ces hôtes pour les médias lus par le
+ * téléphone). Jamais un fichier du serveur ni des types partagés. */
+const APP_MEDIA_HOSTS: readonly { file: string; names: readonly string[]; why: string }[] = [
+  {
+    file: "apps/mobile/src/lib/instagram-media.ts",
+    names: ["cdninstagram", "fbcdn"],
+    why: "voie B : la liste fermée des hôtes admis pour les médias d'Instagram lus par le téléphone",
+  },
+];
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -126,6 +144,7 @@ function forbiddenIn(file: string, source: string): Hit[] {
 }
 
 function isAllowed(hit: Hit): boolean {
+  if (APP_MEDIA_HOSTS.some((allowed) => allowed.file === hit.file && allowed.names.includes(hit.name))) return true;
   return ALLOWED_LINES.some((allowed) => allowed.file === hit.file && allowed.name === hit.name && allowed.line === hit.text);
 }
 
@@ -169,6 +188,20 @@ describe("aucune image, vignette ni vidéo de TikTok ou d'Instagram : le code du
     expect(forbiddenIn("apps/mobile/src/lib/exemple.ts", "// formes relevées par yt-dlp").map((hit) => hit.name)).toEqual([]);
   });
 
+  it("voie B : l'hébergeur des fichiers d'Instagram n'est permis QUE dans apps/mobile/src/lib/instagram-media.ts", () => {
+    const hit = (file: string, name: string): Hit => ({ file, line: 1, name, text: "x" });
+    // Permis : le module pur de l'app qui n'admet que ces hôtes.
+    expect(isAllowed(hit("apps/mobile/src/lib/instagram-media.ts", "cdninstagram"))).toBe(true);
+    expect(isAllowed(hit("apps/mobile/src/lib/instagram-media.ts", "fbcdn"))).toBe(true);
+    // Refusé : tout autre fichier de l'app, le serveur, les types partagés, et TikTok même dans ce fichier.
+    expect(isAllowed(hit("apps/mobile/src/lib/instagram-fetch.ts", "cdninstagram"))).toBe(false);
+    expect(isAllowed(hit("apps/mobile/src/app/(app)/spot/lecteur.tsx", "fbcdn"))).toBe(false);
+    expect(isAllowed(hit("apps/backend/src/lib/instagramEmbed.ts", "cdninstagram"))).toBe(false);
+    expect(isAllowed(hit("packages/shared-types/src/index.ts", "fbcdn"))).toBe(false);
+    expect(isAllowed(hit("apps/mobile/src/lib/instagram-media.ts", "tiktokcdn"))).toBe(false);
+    expect(APP_MEDIA_HOSTS.every((allowed) => allowed.file.startsWith("apps/mobile/src/"))).toBe(true);
+  });
+
   it("seule exception : le service vidéo séparé (apps/video-worker), jamais lu ici ; le serveur principal, lui, est lu en entier", () => {
     expect(SCANNED_DIRS.some((dir) => dir.startsWith(VIDEO_WORKER_DIR))).toBe(false);
     expect(scanned.some(({ file }) => file.startsWith(`${VIDEO_WORKER_DIR}/`))).toBe(false);
@@ -186,6 +219,9 @@ describe("aucune image, vignette ni vidéo de TikTok ou d'Instagram : le code du
     const unused: string[] = [];
     for (const allowed of ALLOWED_LINES) {
       if (!hits.some((hit) => hit.file === allowed.file && hit.name === allowed.name && hit.text === allowed.line)) unused.push(`${allowed.file} — ${allowed.name}`);
+    }
+    for (const allowed of APP_MEDIA_HOSTS) {
+      for (const name of allowed.names) if (!hits.some((hit) => hit.file === allowed.file && hit.name === name)) unused.push(`${allowed.file} — ${name}`);
     }
     expect(unused).toEqual([]);
   });
