@@ -16,6 +16,15 @@ describe("chooseSpotImage", () => {
     expect(chooseSpotImage({ server: { ...SERVER, timeSeconds: 6.6 }, snapshot: null, snapshotError: null })).toEqual({ source: "server", ...SERVER, timeSeconds: 6.6 });
   });
 
+  it("Instagram (build 7, lot 4, le repli) : l'instantané de l'écran d'abord, même si le serveur a répondu", () => {
+    expect(chooseSpotImage({ platform: "instagram", server: SERVER, snapshot: SHOT, snapshotError: null })).toEqual({ source: "snapshot", ...SHOT });
+    // Permis : l'image du serveur seulement si l'instantané est inutilisable (flou, noir, impossible).
+    expect(chooseSpotImage({ platform: "instagram", server: SERVER, snapshot: null, snapshotError: "blurry_frame" })).toEqual({ source: "server", ...SERVER, timeSeconds: null });
+    expect(chooseSpotImage({ platform: "instagram", server: null, snapshot: null, snapshotError: "blank_frame" })).toEqual({ source: "none", reason: "snapshot_failed" });
+    // TikTok : inchangé, l'image du serveur d'abord.
+    expect(chooseSpotImage({ platform: "tiktok", server: SERVER, snapshot: SHOT, snapshotError: null })).toEqual({ source: "server", ...SERVER, timeSeconds: null });
+  });
+
   it("serveur en échec, instantané net : l'instantané", () => {
     expect(chooseSpotImage({ server: null, snapshot: SHOT, snapshotError: null })).toEqual({ source: "snapshot", ...SHOT });
   });
@@ -161,7 +170,8 @@ describe("contrat de l'image du moment : app (lot 2) ↔ serveur (lot 1)", () =>
     const uses = [...screen.matchAll(/serverResult\.reason/g)];
     expect(uses).toHaveLength(1);
     expect(screen).toContain("frameFailureReason(serverResult.reason)");
-    expect(screen).toContain("chooseSpotImage({ server, snapshot: shot, snapshotError })");
+    // Build 7 (lot 4) : la plateforme décide de l'ordre (Instagram : l'instantané de l'écran d'abord).
+    expect(screen).toContain("chooseSpotImage({ platform, server, snapshot: shot, snapshotError })");
   });
 
   it("délais : l'app attend plus longtemps que le service vidéo (25 s) ; le serveur coupe à 30 s", () => {

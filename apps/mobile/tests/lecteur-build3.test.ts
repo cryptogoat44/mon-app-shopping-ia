@@ -78,7 +78,8 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
 
   it("la première fois : bouton de lecture avec libellé et indice, phrase-lien vers Réglages (« Réglages » souligné), « Spotter » grisé, « Trouver la pièce » utilisable", () => {
     const branch = firstPlayBranch();
-    expect(branch).toContain("accessibilityLabel={t.player.firstPlay.play(name)}");
+    // Build 7 (lot 4) : un lien Instagram « /p/ » a son libellé neutre (« Afficher la publication Instagram »).
+    expect(branch).toContain("accessibilityLabel={post ? t.player.postPlay(name) : t.player.firstPlay.play(name)}");
     expect(branch).toContain("accessibilityHint={t.player.firstPlay.hint}");
     expect(branch).toContain('onPress={() => router.push("/settings")}');
     expect(branch).toContain('accessibilityRole="link"');
@@ -154,7 +155,8 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
   it("phrase de confidentialité : celle du serveur seulement quand il sera vraiment demandé (TikTok, temps du lecteur arrivé) ; sinon celle d'avant", () => {
     const branch = playerBranch();
     // Permis : interrupteur allumé, lecteur TikTok (ou Instagram adopté, lot 4c), une durée arrivée (comme la demande au serveur).
-    expect(branch).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+    // Build 7 (lot 4) : lien Instagram « /p/ » sans image du serveur : la phrase neutre (« Publication affichée par… »).
+    expect(branch).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}");
     expect(branch).toContain("const privacyAsksServer = progress !== null && (isTikTokPlayer || hasOurControls) && platform !== null && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: 0 });");
     // Refusé : la phrase du serveur pour toute vidéo TikTok, temps arrivé ou non (repli sans temps, « Spotter » trop tôt).
     expect(branch).not.toContain('{frameEnabled && platform === "tiktok" ? t.player.privacyFrame(name)');

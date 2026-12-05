@@ -431,6 +431,13 @@ export const en: Catalog = {
     filmstripHelp: "Scroll through the video's images to the piece, then tap “Spot this moment”.",
     filmstripPrivacy: "Images taken from the public video by our server, which requests it from Instagram without your identity and keeps neither the video nor the images.",
     filmstripImage: (time: string, total: string) => `Video image at ${time} of ${total}`,
+    // Build 7 (batch 4): an Instagram "/p/" link may be a photo, a carousel or a video: neutral texts.
+    postTitle: (platform: string) => `${platform} post`,
+    postBy: (platform: string, handle: string) => `${platform} post by @${handle}`,
+    postHelp: "Show the piece, then tap “Spot this moment”.",
+    postPrivacy: (platform: string) => `Shown by ${platform}, nothing is downloaded. Only the image on your screen is sent, then deleted from your phone.`,
+    postPlay: (platform: string) => `Show the ${platform} post`,
+    postLineLead: (platform: string) => `When you press Play, the post loads from ${platform}, which receives your IP address and may use its own trackers. You can change this in `,
   },
   videoLink: {
     fallbackTitle: "Spot this video",
