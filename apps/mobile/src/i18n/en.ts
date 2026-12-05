@@ -458,6 +458,7 @@ export const en: Catalog = {
       videoPosition: (i: number, n: number) => `Video ${i} of ${n}`,
       previous: "Previous item",
       next: "Next item",
+      sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this post.",
     },
   },
   videoLink: {

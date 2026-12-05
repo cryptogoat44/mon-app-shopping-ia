@@ -478,6 +478,7 @@ export const fr = {
       videoPosition: (i: number, n: number) => `Vidéo ${i} sur ${n}`,
       previous: "Élément précédent",
       next: "Élément suivant",
+      sharedAnonymously: "Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.",
     },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par

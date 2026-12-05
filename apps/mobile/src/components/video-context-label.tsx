@@ -47,7 +47,8 @@ export function VideoContextLabel({ preview, label: override }: { preview?: Draf
           <Text style={styles.crossLabel}>×</Text>
         </Pressable>
       </View>
-      <Text style={styles.note}>{t.videoLink.sharedAnonymously}</Text>
+      {/* Photos (lot « photos ») : « …de cette publication », jamais « vidéo ». */}
+      <Text style={styles.note}>{override !== undefined ? t.player.photos.sharedAnonymously : <>{t.videoLink.sharedAnonymously}</>}</Text>
     </View>
   );
 }

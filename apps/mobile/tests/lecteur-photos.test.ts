@@ -247,6 +247,8 @@ describe("état « entourée » et textes", () => {
     expect(circledBranch).not.toContain("<PhotoStrip");
     expect(spot).toContain("t.player.photos.attachedPhotos(platformName, positionText(index, count))");
     expect(label).toContain("{override ?? label}");
+    // La phrase dessous ne parle pas de « vidéo » pour des photos.
+    expect(label).toContain("{override !== undefined ? t.player.photos.sharedAnonymously : <>{t.videoLink.sharedAnonymously}</>}");
   });
 
   it("« Chercher cette pièce » visible sans défiler, y compris en 320 × 568 : la même règle que la vidéo (la photo rétrécit)", () => {
@@ -296,8 +298,10 @@ describe("état « entourée » et textes", () => {
     expect(e.videoPosition(2, 4)).toBe("Video 2 of 4");
     expect(e.previous).toBe("Previous item");
     expect(e.next).toBe("Next item");
+    expect(f.sharedAnonymously).toBe("Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.");
+    expect(e.sharedAnonymously).toBe("The pieces found will be added, without your name, to the pieces spotted in this post.");
     // Jamais « vidéo » pour des photos.
-    for (const key of ["changePhoto", "photosTitle", "photoTitle", "attachedPhoto"] as const) {
+    for (const key of ["changePhoto", "photosTitle", "photoTitle", "attachedPhoto", "sharedAnonymously"] as const) {
       const value = f[key];
       expect(typeof value === "function" ? value("Instagram") : value).not.toMatch(/vidéo/i);
     }
