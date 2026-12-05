@@ -177,6 +177,25 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Le relais vers le lecteur de l'app (build 7, voie B) : POST
+  // /api/video-links/media fait chercher par le service vidéo la vidéo (ou les
+  // photos) d'une publication TikTok publique, puis la relaie au téléphone par
+  // GET /api/video-links/media/:mediaId, sans rien garder (2 minutes en
+  // mémoire au plus, chez le service vidéo). Demande VIDEO_WORKER_URL et
+  // VIDEO_WORKER_SECRET, pas ANTHROPIC_API_KEY. COUPÉ par défaut : seule la
+  // valeur exacte "true" l'allume. Hors de la liste des variables modifiables
+  // par les outils (render-guard) : le fondateur seul le règle, à la main.
+  VIDEO_LINK_MEDIA_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Le même relais pour les reels Instagram (/reel/ et /tv/, jamais /p/),
+  // indépendant du précédent. COUPÉ par défaut : seule la valeur exacte
+  // "true" l'allume. Le fondateur seul le règle, à la main.
+  VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Propositions de l'IA (Parcours 2, lot « propositions », décision du
   // fondateur du 21 novembre 2026) : « Voir les propositions de l'IA » sur
   // l'écran d'un lien, l'IA nommant jusqu'à 3 pièces visibles sans les mots
