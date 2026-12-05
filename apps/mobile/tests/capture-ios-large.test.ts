@@ -101,7 +101,14 @@ describe("à l'écran (source)", () => {
 
   it("« Entourez la pièce » dit la légende tant que la zone n'a pas changé ; refusé : la garder après un tracé", () => {
     expect(launch).toContain("caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? t.targeting.captureCaption : t.targeting.caption}");
-    const change = launch.slice(launch.indexOf("const changeZone = (next: PieceZone) => {"), launch.indexOf("// Lot limites annoncées"));
+    // Lot « socle » du build 7 : les limites ont déménagé dans lib/use-spot-question.ts ; changeZone s'arrête
+    // désormais là où commence le bloc partagé. Les deux bornes doivent exister (sinon la tranche irait au bout du fichier).
+    const start = launch.indexOf("const changeZone = (next: PieceZone) => {");
+    const end = launch.indexOf("const question = useSpotQuestion(");
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const change = launch.slice(start, end);
+    expect(change).not.toContain("useEffect(");
     expect(change).toContain("setZoneFromCapture(false);");
     expect(change).toContain("updateDraft({ zoneByCapture: false });");
   });
