@@ -690,14 +690,17 @@ describe("branchements de ce lot", () => {
     expect(source("components/history-erase-setting.tsx")).toContain('if (result === "done" && userId) await removeAll(userId, "history").catch(() => {});');
   });
 
-  it("ce lot ne touche ni les résultats ni le lecteur : le lien des résultats est un composant prêt à poser", () => {
+  it("le lien des résultats : un seul chemin de code ; lecteur.tsx et result.tsx ne lisent pas la bibliothèque eux-mêmes", () => {
+    // Build 7 (lot « branchement ») : result.tsx pose la ligne par another-piece-link (ses textes, son toucher) ;
+    // lecteur.tsx passe par components/spot-viewer-gate.tsx. Aucun des deux n'importe media-library directement.
     for (const file of ["app/(app)/spot/result.tsx", "app/(app)/spot/lecteur.tsx"]) {
-      expect(source(file)).not.toMatch(/media-library|another-piece-link|MyVideosRow/);
+      expect(source(file)).not.toMatch(/media-library|MyVideosRow/);
     }
+    expect(source("app/(app)/spot/result.tsx")).toContain('import { openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";');
     const link = source("components/another-piece-link.tsx");
     expect(link).toContain("if (!target) return null;");
     expect(link).toContain("...lienSouligne");
-    expect(link).toContain('router.push({ pathname: "/spot/lecteur", params: { url: current.url, search: current.searchId } });');
+    expect(link).toContain('router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });');
   });
 
   it("aucune adresse de média n'est écrite dans un journal ni remontée : pas de console, pas d'erreur transmise", () => {

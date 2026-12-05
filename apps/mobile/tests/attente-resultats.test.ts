@@ -316,8 +316,10 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
   });
 
   it("permis : seulement quand l'image est encore là (« reframe »), la même action que dans « Ce n'est pas la bonne pièce ? »", () => {
+    // Build 7 (lot « branchement ») : « Une autre pièce de cette vidéo › » prend la ligne quand la publication est gardée ;
+    // sinon, toujours « Entourer à nouveau », la même action que dans « Ce n'est pas la bonne pièce ? ».
     expect(result).toContain(
-      'const yourPieceAction = successList.includes("reframe")\n    ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n    : undefined;'
+      '    : successList.includes("reframe") && !anotherPiece.pending\n      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n      : undefined;'
     );
     expect(read("src/components/spot-corrections.tsx")).toContain('reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: {} }) },');
   });

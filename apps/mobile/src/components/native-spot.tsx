@@ -76,6 +76,8 @@ export interface NativeSpotProps {
   onReady?: (ms: number) => void;
   /** L'image cherchée : prise du premier coup, par le secours, ou pas du tout. */
   onFrame?: (result: "ok" | "retried" | "failed") => void;
+  /** L'instant exact (en s) de l'image prise pour la recherche (lot « branchement » : la trace du moment). */
+  onShot?: (seconds: number) => void;
   /** Début de l'attente (Date.now()) quand l'appelant a déjà montré « Préparation de la vidéo… » : elle continue. */
   preparingSince?: number;
   /** Son avancement exact quand l'appelant le connaît (1 : le téléchargement est fini) : la ligne reste où elle était,
@@ -133,7 +135,7 @@ function useGlide(target: number, reduceMotion: boolean): number {
 
 type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready"; draft: SpotDraft; key: number; size: Size };
 
-function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparingSince, preparingProgress, onBack }: NativeSpotProps & { item: Extract<LocalMediaItem, { kind: "video" }> }) {
+function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, onShot, preparingSince, preparingProgress, onBack }: NativeSpotProps & { item: Extract<LocalMediaItem, { kind: "video" }> }) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -310,8 +312,9 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
         discardImageAfterSearch: true,
       }
     );
+    onShot?.(shot.actualTime);
     setFrame({ status: "ready", draft, key: token, size: { width: shot.width, height: shot.height } });
-  }, [player, item.uri, duration, onFrame, media.context]);
+  }, [player, item.uri, duration, onFrame, onShot, media.context]);
 
   // L'écran part : l'image de la séance (si le brouillon en cours est le nôtre) est effacée avec lui.
   useEffect(

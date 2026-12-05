@@ -1,0 +1,547 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Build 7 (voie B), lot « branchement » : un lien ouvre le lecteur de Spotto (obtenir, télécharger, afficher), repli
+// automatique sur le lecteur officiel du build 6, « Une autre pièce de cette vidéo », NATIVE_VIEWER allumé.
+// Logique pure avec de faux modules (le bac à sable ne joint ni Instagram, ni TikTok, ni notre serveur), puis tests qui
+// lisent le source. Aucun contenu réel : adresses et pseudos fabriqués.
+
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+const api = vi.hoisted(() => ({
+  readVideoLinkStatusBody: vi.fn(),
+  requestVideoLinkMedia: vi.fn(),
+  videoLinkMediaFile: vi.fn(),
+}));
+vi.mock("../src/lib/api", () => api);
+// Les vrais modules natifs ne sont jamais chargés ici : l'enchaînement reçoit de faux modules (runAcquire).
+vi.mock("../src/lib/media-library", () => ({ findKept: vi.fn(), importMedia: vi.fn() }));
+vi.mock("../src/lib/instagram-fetch", () => ({ fetchInstagramMedia: vi.fn() }));
+
+import { ApiError } from "../src/lib/api-error";
+import { RELAY_OFF, fetchRelaySwitches, fetchServerMedia, readRelayAnswer, relayAccepts, relayFailure, relaySwitches } from "../src/lib/server-media";
+import {
+  MEDIA_HARD_TIMEOUT_MS,
+  RELAY_SECOND_PATH_MS,
+  mediaShape,
+  nextTimeCheck,
+  relaySecondPathAllowed,
+  runAcquire,
+  waitingKind,
+  type AcquirePorts,
+} from "../src/lib/media-acquire";
+import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type RemoteMedia, type SpotMediaContext } from "../src/lib/spot-media";
+import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
+import { JOURNEY_ENTRIES } from "../src/lib/journey-entries";
+import { NATIVE_VIEWER } from "../src/lib/player-flags";
+
+const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+
+const MEDIA_ID = "0123456789abcdef0123456789abcdef";
+const OUR_FILE = `https://api.exemple.test/api/video-links/media/${MEDIA_ID}`;
+const AUTH = { Authorization: "Bearer jeton-exemple" };
+const TIKTOK: SpotMediaContext = { url: "https://www.tiktok.com/@compte.exemple/video/7400000000000000001", platform: "tiktok", creatorHandle: null };
+const REEL: SpotMediaContext = { url: "https://www.instagram.com/reel/CodeExemple1/", platform: "instagram", creatorHandle: null };
+const POST: SpotMediaContext = { url: "https://www.instagram.com/p/CodeExemple2/", platform: "instagram", creatorHandle: null };
+
+const videoAnswer = (extra: Record<string, unknown> = {}) => ({ kind: "video", mediaId: MEDIA_ID, contentType: "video/mp4", bytes: 4096, durationSeconds: 12.7, width: 1080, height: 1920, ...extra });
+const photo = (n: number) => ({ mediaId: n.toString(16).padStart(32, "0"), contentType: "image/jpeg", bytes: 1000, width: 1080, height: 1440 });
+
+beforeEach(() => {
+  api.readVideoLinkStatusBody.mockReset();
+  api.requestVideoLinkMedia.mockReset();
+  api.videoLinkMediaFile.mockReset();
+  api.videoLinkMediaFile.mockImplementation(async (id: string) => ({ url: `https://api.exemple.test/api/video-links/media/${id}`, headers: { ...AUTH } }));
+});
+
+describe("le client du relais (lib/server-media.ts)", () => {
+  it("les interrupteurs : seule la valeur exacte `true` allume ; illisible ou serveur plus ancien : éteint", () => {
+    expect(relaySwitches({ enabled: false, media: true, mediaInstagram: true })).toEqual({ tiktok: true, instagram: true });
+    expect(relaySwitches({ media: "true", mediaInstagram: 1 })).toEqual(RELAY_OFF);
+    expect(relaySwitches({ enabled: true, frame: true })).toEqual(RELAY_OFF);
+    expect(relaySwitches(null)).toEqual(RELAY_OFF);
+  });
+
+  it("le statut en erreur (réseau, 404 d'un ancien serveur) : relais éteint, sans exception", async () => {
+    api.readVideoLinkStatusBody.mockRejectedValueOnce(new ApiError(404, { error: "not_found", message: "x" }));
+    await expect(fetchRelaySwitches()).resolves.toEqual(RELAY_OFF);
+    api.readVideoLinkStatusBody.mockResolvedValueOnce({ media: true });
+    await expect(fetchRelaySwitches()).resolves.toEqual({ tiktok: true, instagram: false });
+  });
+
+  it("le relais n'est demandé que s'il est allumé pour la plateforme ; Instagram : un reel seulement, jamais /p/", () => {
+    expect(relayAccepts(TIKTOK, { tiktok: true, instagram: false })).toBe(true);
+    expect(relayAccepts(TIKTOK, { tiktok: false, instagram: true })).toBe(false);
+    expect(relayAccepts(REEL, { tiktok: false, instagram: true })).toBe(true);
+    expect(relayAccepts({ ...REEL, url: "https://www.instagram.com/tv/CodeExemple3/" }, { tiktok: false, instagram: true })).toBe(true);
+    expect(relayAccepts(POST, { tiktok: true, instagram: true })).toBe(false);
+    expect(relayAccepts(REEL, { tiktok: true, instagram: false })).toBe(false);
+  });
+
+  it("permis : une vidéo → l'adresse de NOTRE serveur, avec l'autorisation du membre, origine « server »", async () => {
+    api.requestVideoLinkMedia.mockResolvedValueOnce(videoAnswer({ creatorHandle: "compte.exemple" }));
+    const result = await fetchServerMedia(TIKTOK);
+    expect(api.requestVideoLinkMedia).toHaveBeenCalledWith(TIKTOK.url, undefined);
+    expect(result).toEqual({
+      ok: true,
+      media: {
+        context: { ...TIKTOK, creatorHandle: "compte.exemple" },
+        origin: "server",
+        items: [{ kind: "video", url: OUR_FILE, width: 1080, height: 1920, durationSeconds: 12.7, headers: AUTH }],
+      },
+    });
+  });
+
+  it("permis : des photos, dans l'ordre ; le nom déjà connu l'emporte ; un nom de forme douteuse est ignoré", async () => {
+    api.requestVideoLinkMedia.mockResolvedValueOnce({ kind: "photos", photos: [photo(1), photo(2)], creatorHandle: "Pas Un Pseudo!" });
+    const result = await fetchServerMedia(TIKTOK);
+    expect(result.ok && result.media.items.map((item) => [item.kind, item.url])).toEqual([
+      ["photo", `https://api.exemple.test/api/video-links/media/${photo(1).mediaId}`],
+      ["photo", `https://api.exemple.test/api/video-links/media/${photo(2).mediaId}`],
+    ]);
+    expect(result.ok && result.media.context.creatorHandle).toBe(null);
+    api.requestVideoLinkMedia.mockResolvedValueOnce(videoAnswer({ creatorHandle: "autre" }));
+    const known = await fetchServerMedia({ ...TIKTOK, creatorHandle: "connu" });
+    expect(known.ok && known.media.context.creatorHandle).toBe("connu");
+  });
+
+  it("refusé : chaque code d'erreur → un échec, jamais d'exception, jamais de message", async () => {
+    const cases: [number, string, string][] = [
+      [503, "media_disabled", "no_media"],
+      [400, "invalid_link", "no_media"],
+      [422, "video_private", "no_media"],
+      [422, "video_not_found", "no_media"],
+      [502, "video_unavailable", "unreachable"],
+      [503, "video_busy", "unreachable"],
+      [429, "rate_limited", "unreachable"],
+      // Un serveur plus ancien, sans la route.
+      [404, "not_found", "no_media"],
+      [403, "account_inactive", "no_media"],
+    ];
+    for (const [status, code, reason] of cases) {
+      api.requestVideoLinkMedia.mockRejectedValueOnce(new ApiError(status, { error: code, message: "Texte du serveur" }));
+      expect(await fetchServerMedia(TIKTOK), code).toEqual({ ok: false, reason });
+    }
+    api.requestVideoLinkMedia.mockRejectedValueOnce(new TypeError("Network request failed"));
+    expect(await fetchServerMedia(TIKTOK)).toEqual({ ok: false, reason: "unreachable" });
+    expect(relayFailure(new Error("x"), true)).toBe("cancelled");
+  });
+
+  it("refusé : une réponse hors contrat → no_media ; plus de 20 photos → too_large ; sans session → no_media", async () => {
+    for (const body of [null, "texte", {}, videoAnswer({ mediaId: "../autre" }), videoAnswer({ contentType: "text/html" }), videoAnswer({ bytes: 0 }), videoAnswer({ width: -3 }), { kind: "photos", photos: [] }, { kind: "photos", photos: [photo(1), { ...photo(2), contentType: "video/mp4" }] }]) {
+      expect(readRelayAnswer(body).ok, JSON.stringify(body)).toBe(false);
+    }
+    expect(readRelayAnswer({ kind: "photos", photos: Array.from({ length: 21 }, (_, n) => photo(n + 1)) })).toEqual({ ok: false, reason: "too_large" });
+    expect(readRelayAnswer({ kind: "photos", photos: Array.from({ length: 20 }, (_, n) => photo(n + 1)) }).ok).toBe(true);
+    api.requestVideoLinkMedia.mockResolvedValueOnce(videoAnswer());
+    api.videoLinkMediaFile.mockResolvedValueOnce(null);
+    expect(await fetchServerMedia(TIKTOK)).toEqual({ ok: false, reason: "no_media" });
+  });
+
+  it("annulé avant ou pendant : cancelled, et rien ne part après coup", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    expect(await fetchServerMedia(TIKTOK, { signal: controller.signal })).toEqual({ ok: false, reason: "cancelled" });
+    expect(api.requestVideoLinkMedia).not.toHaveBeenCalled();
+  });
+
+  it("l'adresse et l'autorisation ne vont jamais dans un journal ni une statistique (source)", () => {
+    const code = read("src/lib/server-media.ts");
+    expect(code).not.toMatch(/console\.|track\(|reportUnexpectedError|captureException|from "\.\/analytics"/);
+    // Les messages du serveur ne sont jamais lus : le code seul.
+    expect(code).not.toContain(".message");
+    const gate = read("src/components/spot-viewer-gate.tsx");
+    expect(gate).not.toMatch(/console\.|\.url\b.*track|headers/);
+  });
+});
+
+// ---- L'enchaînement ----
+
+const LOCAL_VIDEO: LocalMedia = { context: REEL, items: [{ kind: "video", uri: "file:///cache/m_1/element-1.mp4", width: 1080, height: 1920, durationSeconds: 12.7, bytes: 4096 }], origin: "phone", entryId: "m_1" };
+const phoneRemote = (context = REEL): RemoteMedia => ({ context, items: [{ kind: "video", url: "https://exemple.cdninstagram.com/v.mp4", width: 1080, height: 1920, durationSeconds: 12.7 }], origin: "phone" });
+const serverRemote = (context: SpotMediaContext): RemoteMedia => ({ context, items: [{ kind: "video", url: OUR_FILE, width: 1080, height: 1920, durationSeconds: 12.7, headers: AUTH }], origin: "server" });
+
+function ports(overrides: Record<string, unknown> = {}) {
+  const fake = {
+    findKept: vi.fn(async () => null),
+    fetchInstagramMedia: vi.fn(async () => ({ ok: true as const, media: phoneRemote() })),
+    fetchServerMedia: vi.fn(async (context: SpotMediaContext) => ({ ok: true as const, media: serverRemote(context) })),
+    importMedia: vi.fn(async (_user: string, remote: RemoteMedia) => ({ ok: true as const, media: { ...LOCAL_VIDEO, context: remote.context, origin: remote.origin } as LocalMedia })),
+    ...overrides,
+  };
+  return fake as unknown as AcquirePorts & Record<keyof AcquirePorts, ReturnType<typeof vi.fn>>;
+}
+type AcquireResultLike = { ok: boolean };
+const ON = { tiktok: true, instagram: true };
+const OFF = { tiktok: false, instagram: false };
+
+describe("l'enchaînement (lib/media-acquire.ts)", () => {
+  it("déjà gardée : rendue tout de suite, rien d'autre n'est appelé (ni réseau, ni relais)", async () => {
+    const kept = { ...LOCAL_VIDEO, origin: "kept" as const };
+    const fake = ports({ findKept: vi.fn(async () => kept) });
+    expect(await runAcquire(fake, "u1", REEL, { relay: ON })).toEqual({ ok: true, media: kept });
+    expect(fake.fetchInstagramMedia).not.toHaveBeenCalled();
+    expect(fake.fetchServerMedia).not.toHaveBeenCalled();
+    expect(fake.importMedia).not.toHaveBeenCalled();
+  });
+
+  it("Instagram : le téléphone d'abord, puis le téléchargement ; le relais n'est pas appelé", async () => {
+    const fake = ports();
+    const result = await runAcquire(fake, "u1", REEL, { relay: ON });
+    expect(result.ok && result.media.origin).toBe("phone");
+    expect(fake.importMedia).toHaveBeenCalledTimes(1);
+    expect(fake.fetchServerMedia).not.toHaveBeenCalled();
+  });
+
+  it("Instagram : téléphone en échec, relais allumé et reel → notre serveur, puis le téléchargement", async () => {
+    const fake = ports({ fetchInstagramMedia: vi.fn(async () => ({ ok: false as const, reason: "no_media" as const })) });
+    const result = await runAcquire(fake, "u1", REEL, { relay: Promise.resolve(ON) });
+    expect(result.ok && result.media.origin).toBe("server");
+    expect(fake.fetchServerMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("Instagram : téléchargement du téléphone en échec → relais aussi (second chemin)", async () => {
+    let calls = 0;
+    const fake = ports({
+      importMedia: vi.fn(async (_u: string, remote: RemoteMedia) => (++calls === 1 ? { ok: false as const, reason: "unreachable" as const } : { ok: true as const, media: { ...LOCAL_VIDEO, origin: remote.origin } as LocalMedia })),
+    });
+    const result = await runAcquire(fake, "u1", REEL, { relay: ON });
+    expect(result.ok && result.media.origin).toBe("server");
+  });
+
+  it("refusé : relais Instagram éteint, ou lien /p/ → aucun appel au relais, l'échec du téléphone est rendu", async () => {
+    const failing = () => ports({ fetchInstagramMedia: vi.fn(async () => ({ ok: false as const, reason: "no_media" as const })) });
+    let fake = failing();
+    expect(await runAcquire(fake, "u1", REEL, { relay: { tiktok: true, instagram: false } })).toEqual({ ok: false, reason: "no_media" });
+    expect(fake.fetchServerMedia).not.toHaveBeenCalled();
+    fake = failing();
+    expect(await runAcquire(fake, "u1", POST, { relay: ON })).toEqual({ ok: false, reason: "no_media" });
+    expect(fake.fetchServerMedia).not.toHaveBeenCalled();
+  });
+
+  it("TikTok : relais éteint → no_media tout de suite, sans aucun appel ; allumé → notre serveur", async () => {
+    let fake = ports();
+    expect(await runAcquire(fake, "u1", TIKTOK, { relay: OFF })).toEqual({ ok: false, reason: "no_media" });
+    expect(fake.fetchServerMedia).not.toHaveBeenCalled();
+    expect(fake.fetchInstagramMedia).not.toHaveBeenCalled();
+    fake = ports();
+    const result = await runAcquire(fake, "u1", TIKTOK, { relay: { tiktok: true, instagram: false } });
+    expect(result.ok && result.media.origin).toBe("server");
+    expect(fake.fetchInstagramMedia).not.toHaveBeenCalled();
+  });
+
+  it("annulation : l'écran quitté coupe tout, cancelled, le téléchargement reçoit le signal coupé", async () => {
+    let importSignal: AbortSignal | undefined;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, _r: RemoteMedia, opts: { signal?: AbortSignal }) => {
+        importSignal = opts.signal;
+        return new Promise(() => {});
+      }),
+    });
+    const controller = new AbortController();
+    const pending = runAcquire(fake, "u1", REEL, { relay: ON, signal: controller.signal });
+    await vi.waitFor(() => expect(importSignal).toBeDefined());
+    controller.abort();
+    expect(await pending).toEqual({ ok: false, reason: "cancelled" });
+    expect(importSignal!.aborted).toBe(true);
+  });
+
+  it("une seule obtention à la fois par lien : un second écran se joint à celle qui court, même résultat, un seul appel", async () => {
+    let release: (() => void) | null = null;
+    const fake = ports({
+      fetchInstagramMedia: vi.fn(() => new Promise((resolve) => (release = () => resolve({ ok: true, media: phoneRemote() })))),
+    });
+    const firstRemote = vi.fn();
+    const secondRemote = vi.fn();
+    const first = runAcquire(fake, "u1", REEL, { relay: ON, onRemote: firstRemote });
+    await vi.waitFor(() => expect(fake.fetchInstagramMedia).toHaveBeenCalledTimes(1));
+    const second = runAcquire(fake, "u1", REEL, { relay: ON, onRemote: secondRemote });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release!();
+    const [a, b] = await Promise.all([first, second]);
+    // Le premier écran n'est PAS replié (plus de `cancelled`) : les deux reçoivent la même publication.
+    expect(a.ok && b.ok).toBe(true);
+    expect(a).toEqual(b);
+    expect(fake.fetchInstagramMedia).toHaveBeenCalledTimes(1);
+    expect(fake.importMedia).toHaveBeenCalledTimes(1);
+    expect(firstRemote).toHaveBeenCalledTimes(1);
+    expect(secondRemote).toHaveBeenCalledTimes(1);
+  });
+
+  it("refusé : un écran qui part ne coupe pas l'obtention d'un autre écran du même lien ; permis : le dernier qui part la coupe", async () => {
+    let importSignal: AbortSignal | undefined;
+    let finishImport: ((value: unknown) => void) | null = null;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, remote: RemoteMedia, opts: { signal?: AbortSignal }) => {
+        importSignal = opts.signal;
+        return new Promise((resolve) => (finishImport = () => resolve({ ok: true, media: { ...LOCAL_VIDEO, origin: remote.origin } })));
+      }),
+    });
+    const leaving = new AbortController();
+    const staying = new AbortController();
+    const a = runAcquire(fake, "u5", REEL, { relay: ON, signal: leaving.signal });
+    await vi.waitFor(() => expect(importSignal).toBeDefined());
+    const b = runAcquire(fake, "u5", REEL, { relay: ON, signal: staying.signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    leaving.abort();
+    expect(await a).toEqual({ ok: false, reason: "cancelled" });
+    expect(importSignal!.aborted).toBe(false);
+    finishImport!(null);
+    expect((await b).ok).toBe(true);
+
+    // Les deux partent : tout est coupé.
+    importSignal = undefined;
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const c = runAcquire(fake, "u6", REEL, { relay: ON, signal: c1.signal });
+    await vi.waitFor(() => expect(importSignal).toBeDefined());
+    const d = runAcquire(fake, "u6", REEL, { relay: ON, signal: c2.signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    c1.abort();
+    expect(importSignal!.aborted).toBe(false);
+    c2.abort();
+    expect(await c).toEqual({ ok: false, reason: "cancelled" });
+    expect(await d).toEqual({ ok: false, reason: "cancelled" });
+    expect(importSignal!.aborted).toBe(true);
+  });
+});
+
+describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("règle pure aux bornes", () => {
+    expect(MEDIA_READY_TIMEOUT_MS).toBe(12_000);
+    expect(MEDIA_HARD_TIMEOUT_MS).toBe(20_000);
+    expect(nextTimeCheck(0, null)).toEqual({ checkInMs: 12_000 });
+    expect(nextTimeCheck(11_999, 0.1)).toEqual({ checkInMs: 1 });
+    // 12 s : pas commencé, ou pas au-delà de la moitié → repli.
+    expect(nextTimeCheck(12_000, null)).toEqual({ expire: true });
+    expect(nextTimeCheck(12_000, 0.5)).toEqual({ expire: true });
+    // Au-delà de la moitié : on le laisse finir, jusqu'à 20 s.
+    expect(nextTimeCheck(12_000, 0.51)).toEqual({ checkInMs: 8_000 });
+    expect(nextTimeCheck(19_999, 0.99)).toEqual({ checkInMs: 1 });
+    expect(nextTimeCheck(20_000, 0.99)).toEqual({ expire: true });
+    expect(RELAY_SECOND_PATH_MS).toBe(5_000);
+    expect(relaySecondPathAllowed(4_999)).toBe(true);
+    expect(relaySecondPathAllowed(5_000)).toBe(false);
+  });
+
+  it("refusé : 12 s sans téléchargement au-delà de la moitié → timeout, et le téléchargement est annulé", async () => {
+    vi.useFakeTimers();
+    let importSignal: AbortSignal | undefined;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, _r: RemoteMedia, opts: { signal?: AbortSignal; onProgress?: (f: number | null) => void }) => {
+        importSignal = opts.signal;
+        opts.onProgress?.(0.3);
+        return new Promise(() => {});
+      }),
+    });
+    const pending = runAcquire(fake, "u1", REEL, { relay: ON });
+    await vi.advanceTimersByTimeAsync(11_900);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await pending).toEqual({ ok: false, reason: "timeout" });
+    expect(importSignal!.aborted).toBe(true);
+  });
+
+  it("permis : au-delà de la moitié à 12 s, le téléchargement finit à 15 s ; refusé : pas fini à 20 s → timeout", async () => {
+    vi.useFakeTimers();
+    let finish: ((value: unknown) => void) | null = null;
+    const slow = (finishAt: "15s" | "never") =>
+      ports({
+        importMedia: vi.fn((_u: string, remote: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+          opts.onProgress?.(0.6);
+          return new Promise((resolve) => {
+            finish = resolve;
+            if (finishAt === "15s") setTimeout(() => resolve({ ok: true, media: { ...LOCAL_VIDEO, origin: remote.origin } }), 15_000);
+          });
+        }),
+      });
+    const done = runAcquire(slow("15s"), "u1", REEL, { relay: ON });
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect((await done).ok).toBe(true);
+    const late = runAcquire(slow("never"), "u2", REEL, { relay: ON });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await late).toEqual({ ok: false, reason: "timeout" });
+    expect(finish).not.toBeNull();
+  });
+
+  it("refusé : un téléchargement du téléphone mort à 80 % ne repousse pas le repli ; le relais qui traîne → timeout à 12 s", async () => {
+    vi.useFakeTimers();
+    const progress = vi.fn();
+    const fake = ports({
+      importMedia: vi.fn((_u: string, _r: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        opts.onProgress?.(0.8);
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "unreachable" }), 4_000));
+      }),
+      fetchServerMedia: vi.fn(() => new Promise(() => {})),
+    });
+    let settled: unknown = null;
+    void runAcquire(fake, "u7", REEL, { relay: ON, onProgress: progress }).then((result) => (settled = result));
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(fake.fetchServerMedia).toHaveBeenCalledTimes(1);
+    // La ligne d'avancement ne reste pas figée à 80 % pendant la demande au relais.
+    expect(progress).toHaveBeenLastCalledWith(null);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(settled).toEqual({ ok: false, reason: "timeout" });
+  });
+
+  it("permis : le téléchargement par le relais au-delà de la moitié à 12 s est laissé finir", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, remote: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        opts.onProgress?.(++calls === 1 ? 0.8 : 0.7);
+        if (calls === 1) return new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "unreachable" }), 2_000));
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: true, media: { ...LOCAL_VIDEO, origin: remote.origin } }), 13_000));
+      }),
+    });
+    let settled: AcquireResultLike | null = null;
+    void runAcquire(fake, "u8", REEL, { relay: ON }).then((result) => (settled = result));
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(settled).not.toBeNull();
+    expect(settled!.ok).toBe(true);
+  });
+
+  it("le second chemin d'Instagram : tenté sous 5 s, jamais après", async () => {
+    vi.useFakeTimers();
+    const lateFailure = (ms: number) =>
+      ports({ fetchInstagramMedia: vi.fn(() => new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "unreachable" }), ms))) });
+    const early = lateFailure(4_000);
+    const a = runAcquire(early, "u1", REEL, { relay: ON });
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect((await a).ok).toBe(true);
+    expect(early.fetchServerMedia).toHaveBeenCalledTimes(1);
+    const tooLate = lateFailure(5_000);
+    const b = runAcquire(tooLate, "u3", REEL, { relay: ON });
+    await vi.advanceTimersByTimeAsync(5_100);
+    expect(await b).toEqual({ ok: false, reason: "unreachable" });
+    expect(tooLate.fetchServerMedia).not.toHaveBeenCalled();
+  });
+});
+
+describe("petites règles de l'écran", () => {
+  it("la sorte de média : vidéo, photos, mélange ; l'attente « vidéo » ou « photos »", () => {
+    expect(mediaShape([{ kind: "video" }])).toBe("video");
+    expect(mediaShape([{ kind: "photo" }, { kind: "photo" }])).toBe("photos");
+    expect(mediaShape([{ kind: "photo" }, { kind: "video" }])).toBe("mixed");
+    expect(waitingKind(null, TIKTOK.url)).toBe("video");
+    expect(waitingKind(null, REEL.url)).toBe("video");
+    expect(waitingKind(null, POST.url)).toBe("photos");
+    expect(waitingKind({ items: phoneRemote().items }, POST.url)).toBe("video");
+  });
+});
+
+describe("l'écran (tests qui lisent le source)", () => {
+  const screen = read("src/app/(app)/spot/lecteur.tsx");
+  const gate = read("src/components/spot-viewer-gate.tsx");
+  const result = read("src/app/(app)/spot/result.tsx");
+
+  it("NATIVE_VIEWER est allumé ; lecteur.tsx ne pose que l'aiguillage, iPhone seulement", () => {
+    expect(NATIVE_VIEWER).toBe(true);
+    const entry = screen.slice(screen.indexOf("export default function VideoScreen() {"), screen.indexOf("function SharedVideo("));
+    expect(entry).toContain('if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {');
+    // Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.
+    expect(entry).toContain("  }\n  // Un lien par ouverture de l'écran : un autre lien ouvre un nouvel écran.\n  return <SharedVideo key={url} url={url} platform={platform} />;\n}");
+    // Le lecteur de Spotto n'est monté que par l'aiguillage, jamais directement par lecteur.tsx.
+    expect(screen).not.toMatch(/NativeSpot|native-spot|media-acquire|instagram-fetch|server-media|media-library/);
+  });
+
+  it("le repli garde SharedVideo, le corps du build 6 ; aucune autre porte que le « Lecture » de l'accord", () => {
+    expect(screen).toContain("renderBuild6={({ onConsentPlay, consentJustGiven }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} />}");
+    expect(gate).toContain('if (state.kind === "fallback") return renderBuild6(consentJustGiven.current ? { consentJustGiven: true } : {});');
+    // onConsentPlay n'est lu qu'après l'accord retenu (grantPlayerConsent), dans les deux gestes d'accord.
+    const uses = screen.split("onConsentPlay").length - 1;
+    expect(uses).toBe(10);
+    expect(screen.match(/await grantPlayerConsent\(platform\);\n {4}if \(alive\.current && onConsentPlay\) return onConsentPlay\(\);\n {4}if \(alive\.current\) void decide\(lookup, true\);/g)).toHaveLength(2);
+  });
+
+  it("l'accord avant tout contact du téléphone avec Instagram : lu avant l'obtention ; sans lui, l'écran d'accord", () => {
+    const from = gate.indexOf("// L'ouverture : le moment");
+    const opening = gate.slice(from, gate.indexOf("// La trace du moment", from));
+    const consentAt = opening.indexOf('if (platform === "instagram" && PLAYER_CONSENT_GATE) {');
+    expect(consentAt).toBeGreaterThan(-1);
+    expect(opening.indexOf("if (!consent.instagram) return setState({ kind: \"consent\" });")).toBeGreaterThan(consentAt);
+    expect(opening.indexOf("void acquire();")).toBeGreaterThan(opening.indexOf('if (!consent.instagram)'));
+    // Gardée : ouverte AVANT la question de l'accord (aucun contact avec la plateforme).
+    expect(opening.indexOf("findKept(userId, context.url)")).toBeLessThan(consentAt);
+    expect(gate).toContain("onConsentPlay: () => {\n        consentJustGiven.current = true;\n        void acquire();\n      },");
+    // Le téléphone ne contacte Instagram que par l'enchaînement (jamais directement depuis l'écran).
+    expect(gate).not.toMatch(/fetchInstagramMedia|instagram-fetch/);
+  });
+
+  it("rien n'est monté sur le site ni sur Android : les modules de l'obtention ne contactent rien hors iPhone", () => {
+    expect(read("src/lib/instagram-fetch.ts")).toContain('if (Platform.OS !== "ios" || context.platform !== "instagram") return { ok: false, reason: "no_media" };');
+    expect(read("src/lib/media-library.ts")).toContain('const enabled = Platform.OS === "ios";');
+    expect(result).toContain('useAnotherPieceLookup(result?.searchId ?? null, NATIVE_VIEWER && Platform.OS === "ios")');
+  });
+
+  it("le repli : tout échec, sans message ; une fois replié, on y reste ; la statistique sans annulation", () => {
+    expect(gate).toContain("onFailure={fallBack}");
+    expect(gate).toContain('if (!alive.current || stateRef.current.kind === "fallback") return;');
+    expect(gate).toContain('if (reason && FALLBACK_REASONS.includes(reason)) track("viewer_fallback", { link_platform: platform, reason });');
+    expect(gate).not.toMatch(/ErrorMessage|showToast|Alert\./);
+  });
+
+  it("une seule ligne sous « Votre pièce » : « Une autre pièce » si gardée, sinon « Entourer à nouveau », jamais les deux", () => {
+    expect(result).toContain("const yourPieceAction = anotherTarget\n    ? { label: t.retrouverPieces.library.another(anotherTarget.kind), accessibilityLabel: t.retrouverPieces.library.anotherLabel(anotherTarget.kind), onPress: () => openAnotherPiece(router, anotherTarget) }");
+    expect(result.split("<YourPiece ").length - 1).toBe(1);
+    expect(result).not.toContain("<AnotherPieceLink");
+    // Place gardée tant que « Mes vidéos » n'a pas répondu.
+    expect(result).toContain("actionPlace={anotherPiece.pending}");
+  });
+
+  it("la trace du moment : seulement une recherche montrée depuis ce lecteur, sur une publication gardée", () => {
+    expect(gate).toContain("if (!userId || !entryId || !mediaUrl) return;");
+    expect(gate).toContain("if (!video || video.url !== mediaUrl || !shown.id) return;");
+    expect(gate).toContain("void recordMoment(userId, entryId, { searchId: shown.id, seconds });");
+  });
+
+  it("la trace du moment : l'instant exact de l'image cherchée (onShot), la seconde arrondie seulement à défaut", () => {
+    // Permis : l'instant exact quand il correspond à la pastille de la recherche ; refusé : jamais la seconde arrondie
+    // quand l'instant exact est connu.
+    expect(gate).toContain("const seconds = shot !== null && momentOfFrame(shot) === video.momentSeconds ? shot : video.momentSeconds;");
+    expect(gate).toContain("onShot={onShot}");
+    const native = read("src/components/native-spot.tsx");
+    expect(native).toContain("    onShot?.(shot.actualTime);\n    setFrame({ status: \"ready\", draft,");
+  });
+
+  it("repli après le « Lecture » de l'accord : la vidéo joue comme au build 6 ; sans ce toucher, rien ne change", () => {
+    // Permis : la première décision vaut le toucher (consentOverride true → pas d'ouverture en pause).
+    expect(screen).toContain("const freshConsent = useRef(consentJustGiven === true);");
+    expect(screen).toContain("    if (consentOverride === undefined && freshConsent.current) consentOverride = true;\n    freshConsent.current = false;");
+    // Refusé : le corps du build 6 seul (site, Android, constante éteinte) ne reçoit jamais ce drapeau.
+    expect(screen).toContain("return <SharedVideo key={url} url={url} platform={platform} />;");
+  });
+
+  it("TikTok, relais éteint : le lecteur officiel tout de suite, sans page d'attente ni statistique de repli", () => {
+    const from = gate.indexOf("// L'ouverture : le moment");
+    const opening = gate.slice(from, gate.indexOf("// La trace du moment", from));
+    const tiktok = opening.slice(opening.indexOf('if (platform === "tiktok") {'));
+    // Refusé : relais éteint → repli direct (pas d'acquire(), pas de track).
+    expect(tiktok).toContain('if (!relay.tiktok) return setState({ kind: "fallback" });');
+    expect(tiktok.indexOf("if (!relay.tiktok)")).toBeLessThan(tiktok.indexOf("return void acquire(relay);"));
+    expect(opening).not.toContain("track(");
+    // Permis : relais allumé → l'obtention, avec les interrupteurs déjà lus (le statut n'est pas relu).
+    expect(gate).toContain("relay: relay ?? fetchRelaySwitches(run.signal),");
+  });
+
+  it("la légende de l'attente : « Publication » pour un /p/ ou des photos, « Vidéo » sinon (comme au build 6)", () => {
+    expect(gate).toContain('const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));');
+    expect(gate).toContain("t.player.postBy(platformName, context.creatorHandle)");
+    expect(gate).toContain("t.player.videoBy(platformName, context.creatorHandle)");
+    expect(gate).not.toContain("{context.creatorHandle ? t.player.videoBy(");
+  });
+});
+
+describe("statistiques", () => {
+  it("catalogue fermé : les trois événements du lecteur, jamais d'adresse ni de pseudo", () => {
+    expect(Object.keys(ANALYTICS_EVENTS.viewer_opened)).toEqual(["link_platform", "media", "from"]);
+    expect(sanitizeProps("viewer_opened", { link_platform: "instagram", media: "video", from: "phone", url: REEL.url, handle: "compte.exemple" })).toEqual({ link_platform: "instagram", media: "video", from: "phone" });
+    expect(sanitizeProps("viewer_fallback", { link_platform: "tiktok", reason: "timeout" })).toEqual({ link_platform: "tiktok", reason: "timeout" });
+    expect(sanitizeProps("viewer_fallback", { link_platform: "tiktok", reason: "cancelled" })).toEqual({ link_platform: "tiktok" });
+    expect(sanitizeProps("viewer_frame", { result: "retried" })).toEqual({ result: "retried" });
+    expect(JOURNEY_ENTRIES).toContain("link_kept");
+    const doc = read("STATISTIQUES.md");
+    for (const name of ["viewer_opened", "viewer_fallback", "viewer_frame", "link_kept"]) expect(doc).toContain(`\`${name}\``);
+  });
+});

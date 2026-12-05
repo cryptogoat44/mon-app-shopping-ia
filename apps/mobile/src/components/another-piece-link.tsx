@@ -8,6 +8,7 @@ import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth-context";
 import { mediaForSearch, subscribeLibrary } from "@/lib/media-library";
 import { libraryKind, type LibraryKind } from "@/lib/media-library-rules";
+import type { VideoPlatform } from "@monapp/shared-types";
 import { themedStyles } from "@/theme/themed-styles";
 
 // « Une autre pièce de cette vidéo › » (build 7, lot « garder », croquis du
@@ -25,32 +26,48 @@ export interface AnotherPieceTarget {
   url: string;
   searchId: string;
   kind: LibraryKind;
+  platform: VideoPlatform;
 }
 
-/** La publication gardée d'une recherche, relue à chaque changement de la bibliothèque. */
-export function useAnotherPieceTarget(searchId: string | null | undefined): AnotherPieceTarget | null {
+/** La publication gardée d'une recherche, relue à chaque changement de la bibliothèque ; `pending` tant que la
+ * première lecture n'a pas répondu (lot « branchement » : la ligne sous « Votre pièce » garde sa place jusque-là).
+ * `enabled` faux : aucune lecture, rien (site, Android, lecteur de Spotto éteint). */
+export function useAnotherPieceLookup(searchId: string | null | undefined, enabled = true): { target: AnotherPieceTarget | null; pending: boolean } {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
-  const [target, setTarget] = useState<AnotherPieceTarget | null>(null);
+  const active = enabled && Boolean(userId) && Boolean(searchId);
+  const [found, setFound] = useState<{ key: string; target: AnotherPieceTarget | null } | null>(null);
+  const key = `${userId ?? ""}|${searchId ?? ""}`;
   useEffect(() => {
-    if (!userId || !searchId) {
-      setTarget(null);
-      return;
-    }
-    let active = true;
+    if (!active || !userId || !searchId) return;
+    let live = true;
     const read = () =>
-      void mediaForSearch(userId, searchId).then((found) => {
-        if (!active) return;
-        setTarget(found ? { url: found.media.context.url, searchId, kind: libraryKind(found.media.items) } : null);
+      void mediaForSearch(userId, searchId).then((media) => {
+        if (!live) return;
+        setFound({ key, target: media ? { url: media.media.context.url, searchId, kind: libraryKind(media.media.items), platform: media.media.context.platform } : null });
       });
     read();
     const unsubscribe = subscribeLibrary(read);
     return () => {
-      active = false;
+      live = false;
       unsubscribe();
     };
-  }, [userId, searchId]);
-  return target;
+  }, [active, userId, searchId, key]);
+  if (!active) return { target: null, pending: false };
+  if (!found || found.key !== key) return { target: null, pending: true };
+  return { target: found.target, pending: false };
+}
+
+export function useAnotherPieceTarget(searchId: string | null | undefined): AnotherPieceTarget | null {
+  return useAnotherPieceLookup(searchId).target;
+}
+
+/** Le toucher, le même partout (ce lien, la ligne sous « Votre pièce ») : les statistiques, puis le lecteur rouvert
+ * sur la publication gardée, au moment de la recherche. */
+export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: AnotherPieceTarget): void {
+  track("library_reopened", { from: "result", kind: target.kind });
+  track("journey_started", { entry: "link_kept", link_platform: target.platform });
+  router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });
 }
 
 export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string | null | undefined; style?: StyleProp<ViewStyle>; onOpen?: (target: AnotherPieceTarget) => void }) {
@@ -59,9 +76,9 @@ export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string
   if (!target) return null;
 
   function open(current: AnotherPieceTarget) {
+    if (!onOpen) return openAnotherPiece(router, current);
     track("library_reopened", { from: "result", kind: current.kind });
-    if (onOpen) return onOpen(current);
-    router.push({ pathname: "/spot/lecteur", params: { url: current.url, search: current.searchId } });
+    onOpen(current);
   }
 
   return (

@@ -31,7 +31,8 @@ export const PAUSED_SEEK_NUDGE = false;
 export const INSTAGRAM_OUR_CONTROLS = false;
 
 /** Build 7 (voie B) : le lecteur de Spotto — la vidéo jouée par l'app depuis un fichier du téléphone, entourée
- * directement en pause, l'image cherchée prise sur le téléphone (components/native-spot.tsx). ÉTEINT : rien ne le
- * monte dans l'app publiée tant que le lot « branchement » ne l'a pas allumé (seule la route d'essai de
- * développement l'ouvre). `false` = l'écran du build 6, inchangé. */
-export const NATIVE_VIEWER = false;
+ * directement en pause, l'image cherchée prise sur le téléphone (components/native-spot.tsx). ALLUMÉ par le lot
+ * « branchement » : dans l'app iPhone, un lien TikTok ou Instagram passe par components/spot-viewer-gate.tsx (obtenir,
+ * télécharger, afficher), et tout échec rend l'écran du build 6, inchangé. Le site et Android ne le voient jamais.
+ * `false` = l'écran du build 6 partout, inchangé. */
+export const NATIVE_VIEWER = true;

@@ -86,6 +86,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { ConsentView } from "@/components/spot-launch-views";
 import { VideoFallback } from "@/components/video-fallback";
+import { SpotViewerGate } from "@/components/spot-viewer-gate";
 import { LinkAskView, LinkFailureView, LinkMomentsView, LinkWaitingView } from "@/components/video-link-analysis";
 import { VideoProducts } from "@/components/video-products";
 import { track } from "@/lib/analytics";
@@ -98,7 +99,7 @@ import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries"
 import { detectLink } from "@/lib/link-detection";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
 import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerStaysOffered, retryOffered, type FallbackReason } from "@/lib/player-decision";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
+import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
 import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { snapshotAvailable, snapshotPlayer, type PlayerSnapshot } from "@/lib/player-snapshot";
@@ -245,15 +246,25 @@ function TopBar({ onBack, onClose }: { onBack: () => void; onClose: () => void }
 }
 
 export default function VideoScreen() {
-  const params = useLocalSearchParams<{ url?: string }>();
+  const params = useLocalSearchParams<{ url?: string; search?: string }>();
   const url = typeof params.url === "string" ? params.url.trim() : "";
   const detection = detectLink(url);
   const platform = detection.kind === "supported" && isPlayerPlatform(detection.platform) ? detection.platform : null;
+  // Build 7 (voie B, lot « branchement ») : le lecteur de Spotto, app iPhone seulement, constante allumée, lien d'une
+  // publication TikTok ou Instagram (components/spot-viewer-gate.tsx). Tout échec y rend le corps du build 6 ci-dessous,
+  // inchangé. Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.
+  if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {
+    const search = typeof params.search === "string" && params.search.length > 0 ? params.search : null;
+    return <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay, consentJustGiven }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} />} />;
+  }
   // Un lien par ouverture de l'écran : un autre lien ouvre un nouvel écran.
   return <SharedVideo key={url} url={url} platform={platform} />;
 }
 
-function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: PlayerPlatform | null }) {
+/** `onConsentPlay` (build 7, lot « branchement », seulement depuis SpotViewerGate) : le « Lecture » de l'accord, une fois
+ * l'accord retenu, lance l'obtention par le téléphone au lieu de charger le lecteur officiel. `consentJustGiven` : repli
+ * juste après ce « Lecture » ; la première décision vaut ce toucher (la vidéo joue, comme au build 6). Absents : le build 6. */
+function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGiven }: { url: string; platform: PlayerPlatform | null; onConsentPlay?: () => void; consentJustGiven?: boolean }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
@@ -318,6 +329,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const primeArmed = useRef(false);
   const primeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const primeNext = useRef(PLAYER_OPEN_PAUSED);
+  /** Build 7 : repli juste après le « Lecture » de l'accord (SpotViewerGate) : la première décision vaut ce toucher. */
+  const freshConsent = useRef(consentJustGiven === true);
   const unmuteOnPlay = useRef(false);
   const [veiled, setVeiled] = useState(false);
   // Lecture automatique refusée (3002) : la couche tactile s'efface, le membre touche le lecteur lui-même.
@@ -584,6 +597,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   }
 
   async function decide(response: VideoLookupResponse | null, consentOverride?: "refused" | true) {
+    if (consentOverride === undefined && freshConsent.current) consentOverride = true;
+    freshConsent.current = false;
     const video = response?.link ?? null;
     const videoPlatform = video?.platform ?? linkPlatform;
     if (!videoPlatform) return setStage({ kind: "unknown" });
@@ -1329,6 +1344,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (!platform) return;
     track("player_consent", { platform, choice: "play", link_platform: platform });
     await grantPlayerConsent(platform);
+    if (alive.current && onConsentPlay) return onConsentPlay();
     if (alive.current) void decide(lookup, true);
   }
 
@@ -1336,6 +1352,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     if (!platform) return;
     track("player_consent", { platform, choice: "play", link_platform: platform });
     await grantPlayerConsent(platform);
+    if (alive.current && onConsentPlay) return onConsentPlay();
     if (alive.current) void decide(lookup, true);
   }
 

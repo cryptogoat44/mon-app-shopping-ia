@@ -77,6 +77,8 @@ import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from 
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
+import { openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
+import { NATIVE_VIEWER } from "@/lib/player-flags";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
@@ -290,6 +292,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   readyResultRef.current = readyResult;
   const result = readyResult ? withOffers(withOffers(readyResult, appliedOffers, "price"), arrivedOffers, "attach") : null;
   const marksResult = readyResult ? withOffers(readyResult, arrivedOffers, "price") : null;
+  // Build 7 (lot « branchement ») : la recherche faite sur une publication gardée dans « Mes vidéos » (app iPhone,
+  // lecteur de Spotto allumé ; ailleurs, aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ».
+  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, NATIVE_VIEWER && Platform.OS === "ios");
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
   // recherche visuelle d'abord, puis les sections du complément. Prix
   // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte
@@ -1046,9 +1051,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount);
   // Build 7 : « Votre pièce » touchable, « Entourer à nouveau » : ouvre l'écran où l'on entoure, sur la même image
   // (la même action que dans « Ce n'est pas la bonne pièce ? ») ; jamais une recherche d'un toucher.
-  const yourPieceAction = successList.includes("reframe")
-    ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
-    : undefined;
+  // Build 7 (lot « branchement ») : UNE seule ligne — « Une autre pièce de cette vidéo › » (textes et toucher de
+  // components/another-piece-link.tsx) quand la publication est gardée, sinon « Entourer à nouveau », jamais les deux ;
+  // tant que « Mes vidéos » n'a pas répondu, la ligne garde sa place (rien ne saute).
+  const anotherTarget = anotherPiece.target;
+  const yourPieceAction = anotherTarget
+    ? { label: t.retrouverPieces.library.another(anotherTarget.kind), accessibilityLabel: t.retrouverPieces.library.anotherLabel(anotherTarget.kind), onPress: () => openAnotherPiece(router, anotherTarget) }
+    : successList.includes("reframe") && !anotherPiece.pending
+      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
+      : undefined;
   const showBigCard = layout.bigCard !== null;
   const cheapest = priceMarks.cheapest;
   const priceList = layout.priceList ?? [];
@@ -1186,7 +1197,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             haut, à la même place dans les trois tris, visible sans défilement (seul, à gauche, sans « Votre pièce »). */}
         {yourPiece || sheetActions.length > 0 ? (
           <View style={[styles.contextRow, yourPiece ? null : styles.contextRowLinkOnly]}>
-            {yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} /> : null}
+            {yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}
             {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece)} onPress={() => setCorrectionsOpen(true)} /> : null}
           </View>
         ) : null}

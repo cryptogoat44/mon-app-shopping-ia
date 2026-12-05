@@ -43,6 +43,7 @@ export function MyVideosRow() {
 
   function open(item: KeptMedia) {
     track("library_reopened", { from: "list", kind: item.kind });
+    track("journey_started", { entry: "link_kept", link_platform: item.platform });
     router.push({ pathname: "/spot/lecteur", params: { url: item.url } });
   }
 
