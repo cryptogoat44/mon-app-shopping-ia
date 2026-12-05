@@ -59,6 +59,10 @@
 // gestes que TikTok, cadre au format de la vidéo. Chaque attente a sa
 // minuterie (6 s, 1,5 s) et retombe sur la carte figée du lot 4b ;
 // INSTAGRAM_OUR_CONTROLS (lib/player-flags.ts) la rend directement.
+// Build 7 (lot 4) : INSTAGRAM_OUR_CONTROLS est coupé (la carte telle quelle,
+// repli de la voie B) ; l'avis « Ce lien s'ouvre dans Instagram » est posé sur
+// le bas de la carte et s'efface seul, la place de la carte est fixée une fois
+// sa taille connue (captures 01-02) ; un lien « /p/ » a des textes neutres.
 // Lot « propositions » (Parcours 2, 21 novembre 2026) : si le serveur dit
 // aussi `pieces` (valeur exacte `true`), la question propose d'abord « Voir
 // les propositions de l'IA » ; sinon elle reste celle d'avant.
@@ -66,7 +70,7 @@
 // serveur et restent en mémoire. Le lien reste en attente 10 minutes
 // (lib/pending-video-link.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -99,12 +103,16 @@ import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } f
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { snapshotAvailable, snapshotPlayer, type PlayerSnapshot } from "@/lib/player-snapshot";
 import {
+  LEAVE_NOTICE_MS,
   PLAYER_TIMINGS,
   acceptPlayerTime,
+  cardRoomFor,
   embedHeight,
   estimatedActionsHeight,
   formatPlayerTime,
   formatPreciseTime,
+  freezeCardRoom,
+  isInstagramPost,
   isPlaybackSignal,
   isPlayerAnswer,
   momentSeconds,
@@ -115,6 +123,7 @@ import {
   primeStep,
   seekCommand,
   tiktokErrorAction,
+  type CardRoom,
   type HostMessage,
   type PlayerState,
   type PrimeEvent,
@@ -195,6 +204,31 @@ function fallbackLead(reason: FallbackReason, platformName: string): string {
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
   if (reason === "server_unknown") return t.videoLink.fallbackLead.unchecked;
   return t.videoLink.fallbackLead.notHere;
+}
+
+/** Build 7 (lot 4) : « Ce lien s'ouvre dans Instagram », posé sur le bas de la carte (rien ne change de taille),
+ * apparaît et s'efface en fondu (gardé sous « Réduire les animations »), puis disparaît seul. VoiceOver l'annonce
+ * (noticeText). Aucun toucher : la carte reste utilisable dessous. */
+function LeaveNotice({ text, onDone }: { text: string; onDone: () => void }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+    const timer = setTimeout(() => {
+      Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => done.current());
+    }, LEAVE_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [opacity]);
+  return (
+    <Animated.View pointerEvents="none" style={[styles.leaveOnCard, { opacity }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.leavePill}>
+        <Text style={styles.leaveText} numberOfLines={2}>
+          {text}
+        </Text>
+      </View>
+    </Animated.View>
+  );
 }
 
 function TopBar({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
@@ -305,6 +339,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   // Lot 4c, Instagram : où en est la poignée de main (ref lue par les messages et les minuteries), si le script
   // est donné à la vue web de cette génération, le format de la vidéo, ses minuteries, et la durée annoncée.
   const [igMode, setIgModeState] = useState<IgMode>("card");
+  // Build 7 (lot 4) : la place de la carte d'Instagram, fixée une fois sa taille connue (captures 01-02).
+  const [cardRoom, setCardRoom] = useState<CardRoom | null>(null);
   const igModeRef = useRef<IgMode>("card");
   const setIgMode = (value: IgMode) => {
     igModeRef.current = value;
@@ -332,6 +368,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   linkRef.current = link;
   const platform: PlayerPlatform | null = link?.platform ?? linkPlatform;
   const name = platform ? t.spotter.platformName[platform] : "";
+  // Build 7 (lot 4) : lien Instagram « /p/ » (photo, carrousel ou vidéo) → textes neutres.
+  const post = platform === "instagram" && isInstagramPost(link?.canonicalUrl ?? url);
   const openUrl = platform ? videoOpenUrl(url, platform, link) : null;
   const isTikTokPlayer = stage.kind === "player" && platform === "tiktok";
   // Lot 4c : nos commandes (barre, pas, toucher, carte du moment) pour TikTok (mode « ours ») ET pour
@@ -352,6 +390,15 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // Instagram (lot 4c) : le format de la vidéo dès « found » (borné entre 9:16 et 1:1) ; sinon 9:16.
     filmFirst ? filmFirst.width / filmFirst.height : platform === "instagram" && igMode !== "card" && igAspect !== null ? igAspect : undefined
   );
+  // Build 7 (lot 4) : la carte d'Instagram a dit sa taille et la zone d'actions est mesurée : sa place est fixée,
+  // un avis ou une ligne de plus sous la carte ne la rétrécit plus (ni ses points coupés).
+  const screenKey = `${screen.width}x${screen.height}`;
+  const igCardShown = stage.kind === "player" && platform === "instagram" && igMode === "card";
+  useEffect(() => {
+    if (!igCardShown) return;
+    const next = freezeCardRoom(cardRoom, { screen: screenKey, available: layout.height, reported: embedSize, measured: actionsHeight !== null });
+    if (next !== cardRoom) setCardRoom(next);
+  }, [igCardShown, cardRoom, screenKey, layout.height, embedSize, actionsHeight]);
   // « Regarder dans le lecteur » seulement s'il peut vraiment s'ouvrir : vidéo
   // reconnue par le serveur (sans elle, decide() tombe sur l'écran de secours)
   // et même décision que decide() pour le reste (lib/player-decision.ts).
@@ -490,10 +537,11 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     spotFailures.current = 0;
     setReady(false);
     setEmbedSize(null);
+    setCardRoom(null);
     setPlaying(false);
     setProgress(null);
     refuseAutoplay(false);
-    const title = t.player.frameTitle(t.spotter.platformName[video.platform]);
+    const title = video.platform === "instagram" && isInstagramPost(video.canonicalUrl) ? t.player.postTitle(t.spotter.platformName[video.platform]) : t.player.frameTitle(t.spotter.platformName[video.platform]);
     if (video.platform === "tiktok") {
       // Lot 4b : ouverte en pause (amorçage), sauf juste après l'appui sur Lecture, et jamais en repli.
       if (primeNext.current && controlsModeRef.current === "ours") beginPrime();
@@ -1205,7 +1253,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
       if (!alive.current || (controller.signal.aborted && !usingScreen)) return;
       const server: ServerFrame | null = !usingScreen && serverResult.status === "fulfilled" ? serverResult.value : null;
       if (serverResult.status === "rejected" && !usingScreen) track("player_frame_failed", { reason: frameFailureReason(serverResult.reason), link_platform: platform });
-      const choice = chooseSpotImage({ server, snapshot: shot, snapshotError });
+      const choice = chooseSpotImage({ platform, server, snapshot: shot, snapshotError });
       if (choice.source === "none") {
         // Image floue : on reste sur le lecteur, en pause au même instant, avec l'avis et la capture dessous.
         if (choice.reason === "snapshot_blurry") {
@@ -1319,7 +1367,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
   const products = lookup?.products ?? [];
   const memory = <VideoProducts products={products} videoUrl={link?.canonicalUrl ?? url} showEmpty={Boolean(lookup?.memoryAvailable && link)} />;
   const shownHandle = handle ?? pageHandle;
-  const videoLabel = shownHandle ? t.player.videoBy(name, shownHandle) : t.player.frameTitle(name);
+  const videoLabel = post ? (shownHandle ? t.player.postBy(name, shownHandle) : t.player.postTitle(name)) : shownHandle ? t.player.videoBy(name, shownHandle) : t.player.frameTitle(name);
 
   const errorLine = message ? <ErrorMessage style={styles.message}>{message}</ErrorMessage> : null;
   // Lot « vidéo auto » : depuis le lecteur ou la capture, retour à l'analyse du lien (seulement si elle est allumée).
@@ -1377,7 +1425,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     body = (
       <View style={styles.centered}>
         <ActivityIndicator color={color.encre} />
-        <Text style={[styles.body, styles.center]}>{t.player.opening}</Text>
+        <Text style={[styles.body, styles.center]}>{post ? t.player.postOpening : t.player.opening}</Text>
       </View>
     );
   } else if (stage.kind === "unknown") {
@@ -1603,15 +1651,16 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // lecture au centre, une phrase dessous. Le premier appui vaut accord (firstPlay).
     // Lot 4c : Instagram avec nos commandes prend le même cadre et la même barre au repos que TikTok.
     const isEmbed = platform === "instagram" && !igOurControls;
-    const lineLabel = `${t.player.firstPlay.lineLead(name)}${t.player.firstPlay.lineLink}${t.player.firstPlay.lineEnd}`;
+    const lineLead = post ? t.player.postLineLead(name) : t.player.firstPlay.lineLead(name);
+    const lineLabel = `${lineLead}${t.player.firstPlay.lineLink}${t.player.firstPlay.lineEnd}`;
     body = (
       <View style={styles.playerContent}>
         <Pressable
           onPress={() => void firstPlay()}
           style={[styles.poster, { width: isEmbed ? embedWidth : layout.width, height: layout.height }]}
           accessibilityRole="button"
-          accessibilityLabel={t.player.firstPlay.play(name)}
-          accessibilityHint={t.player.firstPlay.hint}
+          accessibilityLabel={post ? t.player.postPlay(name) : t.player.firstPlay.play(name)}
+          accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}
         >
           <View style={styles.playDisc}>
             <PlayIcon size={28} fill={color.surNuit} />
@@ -1624,7 +1673,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
           ) : null}
           <Pressable onPress={() => router.push("/settings")} style={styles.consentLine} accessibilityRole="link" accessibilityLabel={lineLabel}>
             <Text style={styles.consentText}>
-              {t.player.firstPlay.lineLead(name)}
+              {lineLead}
               <Text style={styles.consentLink}>{t.player.firstPlay.lineLink}</Text>
               {t.player.firstPlay.lineEnd}
             </Text>
@@ -1660,7 +1709,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // Lot 4c : la carte d'Instagram figée (repli, ou interrupteur coupé) ; sinon le cadre au format de la vidéo
     // (9:16 sous le voile avant « found »), comme TikTok.
     const igCard = isEmbed && igMode === "card";
-    const embedBox = embedHeight(embedSize, layout.height);
+    const embedBox = embedHeight(embedSize, igCard ? cardRoomFor(cardRoom, screenKey, layout.height) : layout.height);
     const frameWidth = igCard ? embedWidth : layout.width;
     const frameHeight = igCard ? embedBox.height : layout.height;
     const locale = getActiveLocale();
@@ -1675,7 +1724,10 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     // Pendant un moment, la ligne d'avis montrée au toucher garde sa place (la vidéo ne change pas de taille) ;
     // l'avis « Image floue » d'un moment précédent et son lien y sont seulement réservés : invisibles, inactifs.
     const shownNotice = moment ? moment.notice : notice;
-    const noticeLine = noticeText(shownNotice);
+    // Build 7 (lot 4) : sur Instagram, « Ce lien s'ouvre dans Instagram » est posé sur le bas de la carte (LeaveNotice),
+    // jamais dans la zone d'actions : la carte ne change pas de taille.
+    const leaveOnCard = isEmbed && notice === "leave";
+    const noticeLine = isEmbed && shownNotice === "leave" ? null : noticeText(shownNotice);
     const staleBlurry = moment !== null && noticeWithCapture(shownNotice);
     const reserved = staleBlurry ? ({ pointerEvents: "none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : null;
     body = (
@@ -1705,6 +1757,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
               </Text>
             </View>
           ) : null}
+          {leaveOnCard ? <LeaveNotice text={t.player.leaveLink(name)} onDone={() => setNotice((current) => (current === "leave" ? null : current))} /> : null}
           {tapLayer ? <Pressable onPress={toggleFromVideo} style={styles.overlay} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
           {momentCard && moment.thumb ? <Image source={{ uri: moment.thumb }} style={[styles.overlay, styles.frozen]} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
           {momentCard ? (
@@ -1753,7 +1806,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
             </View>
           ) : null}
           {/* Instagram (lot 4b, décision 11 ; lot 4c : le repli) : sa carte, figée, sans défilement ; la marche à suivre dessous. */}
-          {igCard ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}
+          {igCard ? <Text style={styles.help}>{post ? t.player.postHelp : t.player.instagramHelp}</Text> : null}
           <View style={styles.captionRow}>
             <Text style={styles.caption} numberOfLines={1}>
               {videoLabel}
@@ -1798,7 +1851,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         {/* L'image sera demandée à notre serveur (TikTok, ou Instagram adopté avec `frameInstagram` (lot 4c) ;
             interrupteur allumé, temps du lecteur connu : comme shouldAskServer) : la phrase le dit ; sinon (temps
             pas encore arrivé, repli sans temps, carte d'Instagram figée) celle d'avant. */}
-        <Text style={styles.privacy}>{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}</Text>
+        <Text style={styles.privacy}>{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>
         {errorLine}
         {memory}
       </View>
@@ -1887,6 +1940,10 @@ const styles = themedStyles(() => ({
   momentPill: { backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4 },
   momentPillText: { color: color.surImage, fontSize: font.secondary, fontWeight: "600", fontVariant: ["tabular-nums"] },
   help: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch", textAlign: "center" },
+  // Build 7 (lot 4) : l'avis posé sur le bas de la carte d'Instagram.
+  leaveOnCard: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, alignItems: "center" },
+  leavePill: { backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: space.md, paddingVertical: 6, maxWidth: "100%" },
+  leaveText: { color: color.surImage, fontSize: font.caption, lineHeight: 18, textAlign: "center" },
   // La pellicule (retours du build 5) : l'image entière (sans coupe) dans le cadre arrondi du lecteur.
   filmFrame: { overflow: "hidden" },
   filmImage: { width: "100%", height: "100%" },
