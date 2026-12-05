@@ -34,12 +34,13 @@ import { findKept, mediaForSearch, recordMoment } from "@/lib/media-library";
 import { readPlayerConsent } from "@/lib/player-access";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import type { PlayerPlatform } from "@/lib/player-link";
-import { fetchRelaySwitches } from "@/lib/server-media";
+import { isInstagramPost } from "@/lib/player-state";
+import { fetchRelaySwitches, type RelaySwitches } from "@/lib/server-media";
 import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { onSearchShown } from "@/lib/spot-identify";
 import type { LocalMedia, MediaFailure, SpotMediaContext } from "@/lib/spot-media";
 import { closeSpotter } from "@/lib/spot-navigation";
-import { openFrame, type ViewerStartAt } from "@/lib/viewer-state";
+import { momentOfFrame, openFrame, type ViewerStartAt } from "@/lib/viewer-state";
 import { MediaPreparing } from "@/components/media-preparing";
 import { NativeSpot } from "@/components/native-spot";
 import { PlayerControls } from "@/components/player-controls";
@@ -52,8 +53,10 @@ export interface SpotViewerGateProps {
   /** « Une autre pièce de cette vidéo » : la recherche dont on rouvre le moment (paramètre `search`), sinon null. */
   search: string | null;
   /** Le corps du build 6 (SharedVideo), inchangé. `onConsentPlay` : seulement pour son écran d'accord, quand le
-   * « Lecture » de l'accord doit lancer l'obtention par le téléphone au lieu de charger la carte d'Instagram. */
-  renderBuild6: (options: { onConsentPlay?: () => void }) => ReactElement;
+   * « Lecture » de l'accord doit lancer l'obtention par le téléphone au lieu de charger la carte d'Instagram.
+   * `consentJustGiven` : repli après ce « Lecture » ; le lecteur officiel démarre alors comme au build 6 après ce
+   * toucher (la vidéo joue, sans s'ouvrir en pause). */
+  renderBuild6: (options: { onConsentPlay?: () => void; consentJustGiven?: boolean }) => ReactElement;
 }
 
 type Wait = { since: number; progress: number | null; kind: "video" | "photos"; aspect: number | null };
@@ -79,6 +82,8 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   stateRef.current = state;
   const controller = useRef<AbortController | null>(null);
   const alive = useRef(true);
+  /** Le « Lecture » de l'accord a été touché pendant cette visite (repli : la vidéo joue, comme au build 6). */
+  const consentJustGiven = useRef(false);
 
   const fallBack = useCallback(
     (reason: MediaFailure | null) => {
@@ -90,7 +95,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     [platform]
   );
 
-  const acquire = useCallback(async () => {
+  const acquire = useCallback(async (relay?: RelaySwitches) => {
     if (!userId) return fallBack(null);
     const run = new AbortController();
     controller.current?.abort();
@@ -105,7 +110,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     const result = await acquireMedia(userId, context, {
       signal: run.signal,
       startedAt: since,
-      relay: fetchRelaySwitches(run.signal),
+      relay: relay ?? fetchRelaySwitches(run.signal),
       onProgress: (progress) => update({ progress }),
       onRemote: (remote) => {
         const first = remote.items[0];
@@ -136,6 +141,16 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
         if (!alive.current) return;
         if (!consent.instagram) return setState({ kind: "consent" });
       }
+      // TikTok ne passe que par notre relais : éteint, le lecteur officiel tout de suite, comme au build 6 (ni page
+      // d'attente, ni statistique de repli) ; la page d'attente ne s'affiche que si le relais est vraiment appelé.
+      if (platform === "tiktok") {
+        const read = new AbortController();
+        controller.current = read;
+        const relay = await fetchRelaySwitches(read.signal);
+        if (!alive.current || read.signal.aborted) return;
+        if (!relay.tiktok) return setState({ kind: "fallback" });
+        return void acquire(relay);
+      }
       void acquire();
     })();
     return () => {
@@ -147,7 +162,12 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   }, []);
 
   // La trace du moment : une recherche montrée depuis ce lecteur est notée pour « Une autre pièce de cette vidéo »
-  // (seulement pour une publication gardée ; aucune recherche n'est modifiée).
+  // (seulement pour une publication gardée ; aucune recherche n'est modifiée). L'instant exact de l'image cherchée
+  // (onShot), pas la seconde arrondie de la pastille : la publication se rouvre sur l'image entourée.
+  const lastShot = useRef<number | null>(null);
+  const onShot = useCallback((seconds: number) => {
+    lastShot.current = seconds;
+  }, []);
   const readyMedia = state.kind === "ready" ? state.media : null;
   const entryId = readyMedia?.entryId ?? null;
   const mediaUrl = readyMedia?.context.url ?? null;
@@ -156,7 +176,9 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     return onSearchShown((draft, shown) => {
       const video = draft.video;
       if (!video || video.url !== mediaUrl || !shown.id) return;
-      void recordMoment(userId, entryId, { searchId: shown.id, seconds: video.momentSeconds });
+      const shot = lastShot.current;
+      const seconds = shot !== null && momentOfFrame(shot) === video.momentSeconds ? shot : video.momentSeconds;
+      void recordMoment(userId, entryId, { searchId: shown.id, seconds });
     });
   }, [userId, entryId, mediaUrl]);
 
@@ -168,8 +190,15 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   }, [platform, readyMedia]);
   const onFrame = useCallback((result: "ok" | "retried" | "failed") => track("viewer_frame", { result }), []);
 
-  if (state.kind === "fallback") return renderBuild6({});
-  if (state.kind === "consent") return renderBuild6({ onConsentPlay: () => void acquire() });
+  if (state.kind === "fallback") return renderBuild6(consentJustGiven.current ? { consentJustGiven: true } : {});
+  if (state.kind === "consent") {
+    return renderBuild6({
+      onConsentPlay: () => {
+        consentJustGiven.current = true;
+        void acquire();
+      },
+    });
+  }
   if (state.kind === "ready") {
     return (
       <NativeSpot
@@ -178,6 +207,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
         onFailure={fallBack}
         onReady={onReady}
         onFrame={onFrame}
+        onShot={onShot}
         {...(state.wait ? { preparingSince: state.wait.since, preparingProgress: 1 } : {})}
       />
     );
@@ -195,6 +225,15 @@ function ViewerWaiting({ context, wait }: { context: SpotMediaContext; wait: Wai
   const insets = useSafeAreaInsets();
   const [stageWidth, setStageWidth] = useState(0);
   const platformName = t.spotter.platformName[context.platform];
+  // Une publication de photos (un `/p/` d'Instagram, ou des photos connues) : « Publication Instagram », comme au build 6.
+  const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));
+  const caption = post
+    ? context.creatorHandle
+      ? t.player.postBy(platformName, context.creatorHandle)
+      : t.player.postTitle(platformName)
+    : context.creatorHandle
+      ? t.player.videoBy(platformName, context.creatorHandle)
+      : t.player.frameTitle(platformName);
   const available = windowHeight - insets.top - insets.bottom;
   const open = openFrame(windowWidth - insets.left - insets.right, available, wait?.aspect ?? null);
   // Le même cadre que le lecteur (components/media-stage.tsx) : la plus grande place, au format du média (9:16 avant).
@@ -225,7 +264,7 @@ function ViewerWaiting({ context, wait }: { context: SpotMediaContext; wait: Wai
           </View>
           <View style={styles.captionRow}>
             <Text style={styles.caption} numberOfLines={1}>
-              {context.creatorHandle ? t.player.videoBy(platformName, context.creatorHandle) : t.player.frameTitle(platformName)}
+              {caption}
             </Text>
             <Pressable onPress={() => void Linking.openURL(context.url).catch(() => {})} hitSlop={8} style={styles.openLink} accessibilityRole="link">
               <Text style={styles.link}>{t.player.openIn(platformName)}</Text>

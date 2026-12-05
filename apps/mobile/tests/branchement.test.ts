@@ -171,6 +171,7 @@ function ports(overrides: Record<string, unknown> = {}) {
   };
   return fake as unknown as AcquirePorts & Record<keyof AcquirePorts, ReturnType<typeof vi.fn>>;
 }
+type AcquireResultLike = { ok: boolean };
 const ON = { tiktok: true, instagram: true };
 const OFF = { tiktok: false, instagram: false };
 
@@ -245,13 +246,63 @@ describe("l'enchaînement (lib/media-acquire.ts)", () => {
     expect(importSignal!.aborted).toBe(true);
   });
 
-  it("une seule obtention à la fois par lien : la nouvelle annule la précédente", async () => {
-    const fake = ports({ fetchInstagramMedia: vi.fn(() => new Promise(() => {})) });
-    const first = runAcquire(fake, "u1", REEL, { relay: ON });
+  it("une seule obtention à la fois par lien : un second écran se joint à celle qui court, même résultat, un seul appel", async () => {
+    let release: (() => void) | null = null;
+    const fake = ports({
+      fetchInstagramMedia: vi.fn(() => new Promise((resolve) => (release = () => resolve({ ok: true, media: phoneRemote() })))),
+    });
+    const firstRemote = vi.fn();
+    const secondRemote = vi.fn();
+    const first = runAcquire(fake, "u1", REEL, { relay: ON, onRemote: firstRemote });
     await vi.waitFor(() => expect(fake.fetchInstagramMedia).toHaveBeenCalledTimes(1));
-    const second = runAcquire(ports(), "u1", REEL, { relay: ON });
-    expect(await first).toEqual({ ok: false, reason: "cancelled" });
-    expect((await second).ok).toBe(true);
+    const second = runAcquire(fake, "u1", REEL, { relay: ON, onRemote: secondRemote });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release!();
+    const [a, b] = await Promise.all([first, second]);
+    // Le premier écran n'est PAS replié (plus de `cancelled`) : les deux reçoivent la même publication.
+    expect(a.ok && b.ok).toBe(true);
+    expect(a).toEqual(b);
+    expect(fake.fetchInstagramMedia).toHaveBeenCalledTimes(1);
+    expect(fake.importMedia).toHaveBeenCalledTimes(1);
+    expect(firstRemote).toHaveBeenCalledTimes(1);
+    expect(secondRemote).toHaveBeenCalledTimes(1);
+  });
+
+  it("refusé : un écran qui part ne coupe pas l'obtention d'un autre écran du même lien ; permis : le dernier qui part la coupe", async () => {
+    let importSignal: AbortSignal | undefined;
+    let finishImport: ((value: unknown) => void) | null = null;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, remote: RemoteMedia, opts: { signal?: AbortSignal }) => {
+        importSignal = opts.signal;
+        return new Promise((resolve) => (finishImport = () => resolve({ ok: true, media: { ...LOCAL_VIDEO, origin: remote.origin } })));
+      }),
+    });
+    const leaving = new AbortController();
+    const staying = new AbortController();
+    const a = runAcquire(fake, "u5", REEL, { relay: ON, signal: leaving.signal });
+    await vi.waitFor(() => expect(importSignal).toBeDefined());
+    const b = runAcquire(fake, "u5", REEL, { relay: ON, signal: staying.signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    leaving.abort();
+    expect(await a).toEqual({ ok: false, reason: "cancelled" });
+    expect(importSignal!.aborted).toBe(false);
+    finishImport!(null);
+    expect((await b).ok).toBe(true);
+
+    // Les deux partent : tout est coupé.
+    importSignal = undefined;
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const c = runAcquire(fake, "u6", REEL, { relay: ON, signal: c1.signal });
+    await vi.waitFor(() => expect(importSignal).toBeDefined());
+    const d = runAcquire(fake, "u6", REEL, { relay: ON, signal: c2.signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    c1.abort();
+    expect(importSignal!.aborted).toBe(false);
+    c2.abort();
+    expect(await c).toEqual({ ok: false, reason: "cancelled" });
+    expect(await d).toEqual({ ok: false, reason: "cancelled" });
+    expect(importSignal!.aborted).toBe(true);
   });
 });
 
@@ -314,6 +365,43 @@ describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
     expect(finish).not.toBeNull();
   });
 
+  it("refusé : un téléchargement du téléphone mort à 80 % ne repousse pas le repli ; le relais qui traîne → timeout à 12 s", async () => {
+    vi.useFakeTimers();
+    const progress = vi.fn();
+    const fake = ports({
+      importMedia: vi.fn((_u: string, _r: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        opts.onProgress?.(0.8);
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "unreachable" }), 4_000));
+      }),
+      fetchServerMedia: vi.fn(() => new Promise(() => {})),
+    });
+    let settled: unknown = null;
+    void runAcquire(fake, "u7", REEL, { relay: ON, onProgress: progress }).then((result) => (settled = result));
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(fake.fetchServerMedia).toHaveBeenCalledTimes(1);
+    // La ligne d'avancement ne reste pas figée à 80 % pendant la demande au relais.
+    expect(progress).toHaveBeenLastCalledWith(null);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(settled).toEqual({ ok: false, reason: "timeout" });
+  });
+
+  it("permis : le téléchargement par le relais au-delà de la moitié à 12 s est laissé finir", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, remote: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        opts.onProgress?.(++calls === 1 ? 0.8 : 0.7);
+        if (calls === 1) return new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "unreachable" }), 2_000));
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: true, media: { ...LOCAL_VIDEO, origin: remote.origin } }), 13_000));
+      }),
+    });
+    let settled: AcquireResultLike | null = null;
+    void runAcquire(fake, "u8", REEL, { relay: ON }).then((result) => (settled = result));
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(settled).not.toBeNull();
+    expect(settled!.ok).toBe(true);
+  });
+
   it("le second chemin d'Instagram : tenté sous 5 s, jamais après", async () => {
     vi.useFakeTimers();
     const lateFailure = (ms: number) =>
@@ -359,8 +447,8 @@ describe("l'écran (tests qui lisent le source)", () => {
   });
 
   it("le repli garde SharedVideo, le corps du build 6 ; aucune autre porte que le « Lecture » de l'accord", () => {
-    expect(screen).toContain("renderBuild6={({ onConsentPlay }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} />}");
-    expect(gate).toContain('if (state.kind === "fallback") return renderBuild6({});');
+    expect(screen).toContain("renderBuild6={({ onConsentPlay, consentJustGiven }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} />}");
+    expect(gate).toContain('if (state.kind === "fallback") return renderBuild6(consentJustGiven.current ? { consentJustGiven: true } : {});');
     // onConsentPlay n'est lu qu'après l'accord retenu (grantPlayerConsent), dans les deux gestes d'accord.
     const uses = screen.split("onConsentPlay").length - 1;
     expect(uses).toBe(10);
@@ -376,7 +464,7 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(opening.indexOf("void acquire();")).toBeGreaterThan(opening.indexOf('if (!consent.instagram)'));
     // Gardée : ouverte AVANT la question de l'accord (aucun contact avec la plateforme).
     expect(opening.indexOf("findKept(userId, context.url)")).toBeLessThan(consentAt);
-    expect(gate).toContain('if (state.kind === "consent") return renderBuild6({ onConsentPlay: () => void acquire() });');
+    expect(gate).toContain("onConsentPlay: () => {\n        consentJustGiven.current = true;\n        void acquire();\n      },");
     // Le téléphone ne contacte Instagram que par l'enchaînement (jamais directement depuis l'écran).
     expect(gate).not.toMatch(/fetchInstagramMedia|instagram-fetch/);
   });
@@ -405,7 +493,43 @@ describe("l'écran (tests qui lisent le source)", () => {
   it("la trace du moment : seulement une recherche montrée depuis ce lecteur, sur une publication gardée", () => {
     expect(gate).toContain("if (!userId || !entryId || !mediaUrl) return;");
     expect(gate).toContain("if (!video || video.url !== mediaUrl || !shown.id) return;");
-    expect(gate).toContain("void recordMoment(userId, entryId, { searchId: shown.id, seconds: video.momentSeconds });");
+    expect(gate).toContain("void recordMoment(userId, entryId, { searchId: shown.id, seconds });");
+  });
+
+  it("la trace du moment : l'instant exact de l'image cherchée (onShot), la seconde arrondie seulement à défaut", () => {
+    // Permis : l'instant exact quand il correspond à la pastille de la recherche ; refusé : jamais la seconde arrondie
+    // quand l'instant exact est connu.
+    expect(gate).toContain("const seconds = shot !== null && momentOfFrame(shot) === video.momentSeconds ? shot : video.momentSeconds;");
+    expect(gate).toContain("onShot={onShot}");
+    const native = read("src/components/native-spot.tsx");
+    expect(native).toContain("    onShot?.(shot.actualTime);\n    setFrame({ status: \"ready\", draft,");
+  });
+
+  it("repli après le « Lecture » de l'accord : la vidéo joue comme au build 6 ; sans ce toucher, rien ne change", () => {
+    // Permis : la première décision vaut le toucher (consentOverride true → pas d'ouverture en pause).
+    expect(screen).toContain("const freshConsent = useRef(consentJustGiven === true);");
+    expect(screen).toContain("    if (consentOverride === undefined && freshConsent.current) consentOverride = true;\n    freshConsent.current = false;");
+    // Refusé : le corps du build 6 seul (site, Android, constante éteinte) ne reçoit jamais ce drapeau.
+    expect(screen).toContain("return <SharedVideo key={url} url={url} platform={platform} />;");
+  });
+
+  it("TikTok, relais éteint : le lecteur officiel tout de suite, sans page d'attente ni statistique de repli", () => {
+    const from = gate.indexOf("// L'ouverture : le moment");
+    const opening = gate.slice(from, gate.indexOf("// La trace du moment", from));
+    const tiktok = opening.slice(opening.indexOf('if (platform === "tiktok") {'));
+    // Refusé : relais éteint → repli direct (pas d'acquire(), pas de track).
+    expect(tiktok).toContain('if (!relay.tiktok) return setState({ kind: "fallback" });');
+    expect(tiktok.indexOf("if (!relay.tiktok)")).toBeLessThan(tiktok.indexOf("return void acquire(relay);"));
+    expect(opening).not.toContain("track(");
+    // Permis : relais allumé → l'obtention, avec les interrupteurs déjà lus (le statut n'est pas relu).
+    expect(gate).toContain("relay: relay ?? fetchRelaySwitches(run.signal),");
+  });
+
+  it("la légende de l'attente : « Publication » pour un /p/ ou des photos, « Vidéo » sinon (comme au build 6)", () => {
+    expect(gate).toContain('const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));');
+    expect(gate).toContain("t.player.postBy(platformName, context.creatorHandle)");
+    expect(gate).toContain("t.player.videoBy(platformName, context.creatorHandle)");
+    expect(gate).not.toContain("{context.creatorHandle ? t.player.videoBy(");
   });
 });
 

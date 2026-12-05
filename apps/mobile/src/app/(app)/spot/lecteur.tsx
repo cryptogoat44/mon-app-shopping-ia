@@ -255,15 +255,16 @@ export default function VideoScreen() {
   // inchangé. Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.
   if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {
     const search = typeof params.search === "string" && params.search.length > 0 ? params.search : null;
-    return <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} />} />;
+    return <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay, consentJustGiven }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} />} />;
   }
   // Un lien par ouverture de l'écran : un autre lien ouvre un nouvel écran.
   return <SharedVideo key={url} url={url} platform={platform} />;
 }
 
 /** `onConsentPlay` (build 7, lot « branchement », seulement depuis SpotViewerGate) : le « Lecture » de l'accord, une fois
- * l'accord retenu, lance l'obtention par le téléphone au lieu de charger le lecteur officiel. Absent : le build 6. */
-function SharedVideo({ url, platform: linkPlatform, onConsentPlay }: { url: string; platform: PlayerPlatform | null; onConsentPlay?: () => void }) {
+ * l'accord retenu, lance l'obtention par le téléphone au lieu de charger le lecteur officiel. `consentJustGiven` : repli
+ * juste après ce « Lecture » ; la première décision vaut ce toucher (la vidéo joue, comme au build 6). Absents : le build 6. */
+function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGiven }: { url: string; platform: PlayerPlatform | null; onConsentPlay?: () => void; consentJustGiven?: boolean }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
@@ -328,6 +329,8 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay }: { url: stri
   const primeArmed = useRef(false);
   const primeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const primeNext = useRef(PLAYER_OPEN_PAUSED);
+  /** Build 7 : repli juste après le « Lecture » de l'accord (SpotViewerGate) : la première décision vaut ce toucher. */
+  const freshConsent = useRef(consentJustGiven === true);
   const unmuteOnPlay = useRef(false);
   const [veiled, setVeiled] = useState(false);
   // Lecture automatique refusée (3002) : la couche tactile s'efface, le membre touche le lecteur lui-même.
@@ -594,6 +597,8 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay }: { url: stri
   }
 
   async function decide(response: VideoLookupResponse | null, consentOverride?: "refused" | true) {
+    if (consentOverride === undefined && freshConsent.current) consentOverride = true;
+    freshConsent.current = false;
     const video = response?.link ?? null;
     const videoPlatform = video?.platform ?? linkPlatform;
     if (!videoPlatform) return setStage({ kind: "unknown" });

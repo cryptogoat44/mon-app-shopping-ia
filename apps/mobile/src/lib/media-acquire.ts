@@ -8,8 +8,9 @@
 //   4. le temps : repli à 12 s (MEDIA_READY_TIMEOUT_MS) si le téléchargement n'a pas commencé ou n'a pas dépassé la
 //      moitié ; au-delà de la moitié, on le laisse finir jusqu'à 20 s au plus. Passé le délai, tout est annulé (les
 //      fichiers partiels sont effacés par importMedia) et l'échec rendu est `timeout` ;
-//   5. une seule obtention à la fois par lien : une nouvelle annule la précédente ; l'annulation (écran quitté,
-//      « Fermer », « ‹ Retour ») coupe tout proprement.
+//   5. une seule obtention à la fois par lien : un second écran du même lien se joint à celle qui court (même
+//      résultat) ; l'annulation (écran quitté, « Fermer », « ‹ Retour ») libère cet écran, et coupe tout proprement
+//      quand le dernier qui l'attendait est parti.
 // Tout échec mène l'écran au lecteur officiel du build 6 (le repli), sans message. Jamais d'exception ; jamais
 // d'adresse de média ni d'en-tête dans un journal, une statistique ou une erreur.
 import { findKept, importMedia } from "./media-library";
@@ -75,8 +76,18 @@ export interface AcquirePorts {
 
 const realPorts: AcquirePorts = { findKept, fetchInstagramMedia, fetchServerMedia, importMedia };
 
-// Une seule obtention à la fois par lien (et par compte) : la plus récente annule la précédente.
-const inFlight = new Map<string, AbortController>();
+// Une seule obtention à la fois par lien (et par compte) : un second écran du même lien (double toucher, second
+// partage) se joint à celle qui court et reçoit le même résultat ; elle n'est coupée que quand tous l'ont quittée.
+interface SharedRun {
+  promise: Promise<AcquireResult>;
+  inner: AbortController;
+  callers: number;
+  progress: Set<(fraction: number | null) => void>;
+  remote: Set<(remote: RemoteMedia) => void>;
+  lastProgress: number | null;
+  lastRemote: RemoteMedia | null;
+}
+const inFlight = new Map<string, SharedRun>();
 
 /** L'enchaînement complet, avec les modules donnés. Ne lève jamais. */
 export async function runAcquire(ports: AcquirePorts, userId: string, context: SpotMediaContext, opts: AcquireOptions): Promise<AcquireResult> {
@@ -91,21 +102,72 @@ export async function runAcquire(ports: AcquirePorts, userId: string, context: S
   if (opts.signal?.aborted) return { ok: false, reason: "cancelled" };
 
   const key = `${userId}|${context.url}`;
-  inFlight.get(key)?.abort();
+  let run = inFlight.get(key);
+  if (!run) {
+    run = startRun(ports, userId, context, opts.relay, startedAt, () => {
+      if (inFlight.get(key) === run) inFlight.delete(key);
+    });
+    inFlight.set(key, run);
+  }
+  return joinRun(run, opts);
+}
+
+/** Un appelant se joint à l'obtention en cours : il reçoit son avancement (le dernier connu d'abord) et son résultat ;
+ * son propre signal coupé le libère (`cancelled`), et le dernier qui part coupe l'obtention. */
+function joinRun(run: SharedRun, opts: AcquireOptions): Promise<AcquireResult> {
+  run.callers += 1;
+  const { onProgress, onRemote } = opts;
+  if (onRemote) {
+    run.remote.add(onRemote);
+    if (run.lastRemote) onRemote(run.lastRemote);
+  }
+  if (onProgress) {
+    run.progress.add(onProgress);
+    if (run.lastProgress !== null) onProgress(run.lastProgress);
+  }
+  return new Promise<AcquireResult>((resolve) => {
+    let left = false;
+    const leave = (result: AcquireResult) => {
+      if (left) return;
+      left = true;
+      opts.signal?.removeEventListener("abort", onAbort);
+      if (onRemote) run.remote.delete(onRemote);
+      if (onProgress) run.progress.delete(onProgress);
+      run.callers -= 1;
+      resolve(result);
+    };
+    function onAbort() {
+      leave({ ok: false, reason: "cancelled" });
+      if (run.callers === 0) run.inner.abort();
+    }
+    opts.signal?.addEventListener("abort", onAbort, { once: true });
+    void run.promise.then(leave);
+  });
+}
+
+/** L'obtention elle-même (une par lien), avec son délai. */
+function startRun(
+  ports: AcquirePorts,
+  userId: string,
+  context: SpotMediaContext,
+  relaySwitches: AcquireOptions["relay"],
+  startedAt: number,
+  onSettled: () => void
+): SharedRun {
   const inner = new AbortController();
-  inFlight.set(key, inner);
   let progress: number | null = null;
+  const run: SharedRun = { promise: Promise.resolve({ ok: false, reason: "cancelled" }), inner, callers: 0, progress: new Set(), remote: new Set(), lastProgress: null, lastRemote: null };
+  const setProgress = (fraction: number | null) => {
+    progress = fraction;
+    run.lastProgress = fraction;
+    for (const listener of [...run.progress]) listener(fraction);
+  };
 
   const download = (remote: RemoteMedia): Promise<AcquireResult> => {
-    progress = null;
-    opts.onRemote?.(remote);
-    return ports.importMedia(userId, remote, {
-      signal: inner.signal,
-      onProgress: (fraction) => {
-        progress = fraction;
-        opts.onProgress?.(fraction);
-      },
-    });
+    setProgress(null);
+    run.lastRemote = remote;
+    for (const listener of [...run.remote]) listener(remote);
+    return ports.importMedia(userId, remote, { signal: inner.signal, onProgress: setProgress });
   };
   const elapsed = () => Date.now() - startedAt;
 
@@ -115,31 +177,31 @@ export async function runAcquire(ports: AcquirePorts, userId: string, context: S
       const first = phone.ok ? await download(phone.media) : phone;
       if (first.ok || first.reason === "cancelled" || inner.signal.aborted) return first;
       if (!relaySecondPathAllowed(elapsed())) return first;
-      const relay = await opts.relay;
+      const relay = await relaySwitches;
       if (inner.signal.aborted) return { ok: false, reason: "cancelled" };
       if (!relayAccepts(context, relay) || !relaySecondPathAllowed(elapsed())) return first;
+      // Le téléchargement du téléphone a échoué : son avancement ne compte plus (ni pour le délai, ni à l'écran).
+      setProgress(null);
       const server = await ports.fetchServerMedia(context, { signal: inner.signal });
       return server.ok ? download(server.media) : server;
     }
-    const relay = await opts.relay;
+    const relay = await relaySwitches;
     if (inner.signal.aborted) return { ok: false, reason: "cancelled" };
     if (!relayAccepts(context, relay)) return { ok: false, reason: "no_media" };
     const server = await ports.fetchServerMedia(context, { signal: inner.signal });
     return server.ok ? download(server.media) : server;
   };
 
-  return new Promise<AcquireResult>((resolve) => {
+  run.promise = new Promise<AcquireResult>((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const onAbort = () => finish({ ok: false, reason: "cancelled" });
     function finish(result: AcquireResult) {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      opts.signal?.removeEventListener("abort", onAbort);
       // Échec, délai ou annulation : tout ce qui court encore s'arrête (importMedia efface ses fichiers partiels).
       if (!result.ok) inner.abort();
-      if (inFlight.get(key) === inner) inFlight.delete(key);
+      onSettled();
       resolve(result);
     }
     function check() {
@@ -147,12 +209,12 @@ export async function runAcquire(ports: AcquirePorts, userId: string, context: S
       if ("expire" in plan) return finish({ ok: false, reason: "timeout" });
       timer = setTimeout(check, plan.checkInMs);
     }
-    opts.signal?.addEventListener("abort", onAbort, { once: true });
-    // Annulée par une obtention plus récente du même lien.
+    // Coupée quand tous les écrans qui l'attendaient sont partis.
     inner.signal.addEventListener("abort", () => finish({ ok: false, reason: "cancelled" }), { once: true });
     check();
     chain().then(finish, () => finish({ ok: false, reason: "unreachable" }));
   });
+  return run;
 }
 
 /** L'enchaînement du § 1 avec les vrais modules (app iPhone ; ailleurs, chaque module rend `no_media`). */
