@@ -459,6 +459,9 @@ export const fr = {
       videoPlaying: "Vidéo en lecture",
       pauseHint: "Touchez deux fois pour la mettre en pause.",
       zoneChosen: "Zone choisie.",
+      pausedAt: (time: string) => `Vidéo, en pause à ${time}`,
+      playHint: "Touchez deux fois pour la lire.",
+      resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
     },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par

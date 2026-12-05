@@ -29,7 +29,7 @@ import { useVideoPlayer } from "expo-video";
 import { color, font, size as sizes, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
-import type { Size } from "@/lib/crop-geometry";
+import { isAdjustedCrop, type Size } from "@/lib/crop-geometry";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type LocalMediaItem, type MediaFailure } from "@/lib/spot-media";
@@ -53,6 +53,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { PlayIcon, PlayerControls, type PlayerSound } from "@/components/player-controls";
 import { MediaStage } from "@/components/media-stage";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
+import { VideoContextLabel } from "@/components/video-context-label";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le changement d'état « entourée » : un seul mouvement doux. */
@@ -77,6 +78,9 @@ export interface NativeSpotProps {
   onFrame?: (result: "ok" | "retried" | "failed") => void;
   /** Début de l'attente (Date.now()) quand l'appelant a déjà montré « Préparation de la vidéo… » : elle continue. */
   preparingSince?: number;
+  /** Son avancement exact quand l'appelant le connaît (1 : le téléchargement est fini) : la ligne reste où elle était,
+   * sans repartir de 0. Absent : elle reprend sa dérive au point atteint depuis `preparingSince`. */
+  preparingProgress?: number | null;
   /** « ‹ Retour » ; par défaut, l'écran d'avant. */
   onBack?: () => void;
 }
@@ -129,7 +133,7 @@ function useGlide(target: number, reduceMotion: boolean): number {
 
 type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready"; draft: SpotDraft; key: number; size: Size };
 
-function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparingSince, onBack }: NativeSpotProps & { item: Extract<LocalMediaItem, { kind: "video" }> }) {
+function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparingSince, preparingProgress, onBack }: NativeSpotProps & { item: Extract<LocalMediaItem, { kind: "video" }> }) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -283,7 +287,11 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
       return;
     }
     onFrame?.(result.ok ? (result.retried ? "retried" : "ok") : "failed");
-    if (!result.ok) return setFrame({ status: "failed" });
+    if (!result.ok) {
+      // VoiceOver n'entend pas accessibilityLiveRegion (Android seulement) : l'échec est annoncé, comme « Zone choisie. ».
+      if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(t.player.native.frameFailed);
+      return setFrame({ status: "failed" });
+    }
     const { frame: shot } = result;
     ownImages.current.add(shot.uri);
     const platform = media.context.platform;
@@ -435,6 +443,8 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
           height={stageHeight}
           revealed={revealed}
           preparingSince={since}
+          preparingProgress={preparingProgress ?? null}
+          currentTime={currentTime}
           scrubbing={scrubbing}
           onZone={chooseZone}
           onTapPaused={play}
@@ -473,7 +483,27 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
               </Text>
             ) : null}
             <SpotQuestionLimits question={question} style={styles.limits} />
-            {frameReady ? <SpotQuestion key={frameReady.key} question={question} photoShown /> : null}
+            {frameReady ? (
+              <SpotQuestion key={frameReady.key} question={question} photoShown />
+            ) : (
+              // L'image se prend (ou a échoué) : le même bloc, à la même place, dès la zone choisie — il se mesure, et la
+              // vidéo rétrécit d'un seul mouvement ; « Chercher cette pièce » grisé jusqu'à l'image. La pastille dit
+              // l'instant du lecteur (son brouillon n'existe pas encore).
+              <>
+                <View onLayout={(event) => question.measureAsk("context", event.nativeEvent.layout.height)}>
+                  <VideoContextLabel
+                    preview={{
+                      url: media.context.url,
+                      platform: media.context.platform,
+                      creatorHandle: media.context.creatorHandle,
+                      source: media.context.platform === "tiktok" ? "tiktok_player" : "instagram_player",
+                      momentSeconds: momentOfFrame(currentTime),
+                    }}
+                  />
+                </View>
+                <SpotQuestion key="pending" question={{ ...question, ask: { ...question.ask, canLaunch: false, frameHint: !isAdjustedCrop(state.zone?.crop ?? null) } }} photoShown={false} />
+              </>
+            )}
           </Animated.View>
         ) : (
           <>

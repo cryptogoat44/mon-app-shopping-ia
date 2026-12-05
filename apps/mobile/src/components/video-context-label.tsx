@@ -13,10 +13,13 @@ import { t } from "@/i18n";
 import { LinkIcon } from "@/components/icons";
 import { formatPlayerTime } from "@/lib/player-state";
 import { detachVideoFromDraft, draftVideo } from "@/lib/video-context";
+import type { DraftVideoContext } from "@/lib/spot-draft";
 import { themedStyles } from "@/theme/themed-styles";
 
-export function VideoContextLabel() {
-  const [video, setVideo] = useState(draftVideo);
+/** `preview` (lecteur de Spotto, build 7) : la pastille montrée pendant que l'image du moment est prise, avant que son
+ * brouillon existe — même texte, même place ; la croix attend le brouillon (inactive). Sans elle : le brouillon. */
+export function VideoContextLabel({ preview }: { preview?: DraftVideoContext } = {}) {
+  const [video, setVideo] = useState(() => preview ?? draftVideo());
   if (!video) return null;
   const name = t.spotter.platformName[video.platform];
   const base = video.creatorHandle ? t.videoLink.attached(video.creatorHandle) : t.videoLink.attachedPlatform(name);
@@ -34,6 +37,7 @@ export function VideoContextLabel() {
             void detachVideoFromDraft();
           }}
           hitSlop={12}
+          disabled={preview !== undefined}
           style={styles.cross}
           accessibilityRole="button"
           accessibilityLabel={t.videoLink.detach}

@@ -3,7 +3,9 @@
 // - en lecture : toute la vidéo est une surface « toucher = pause » ; la couche de tracé ne prend pas le doigt ;
 // - en pause (et une fois entourée) : la surface est la couche de tracé — un toucher relance la vidéo (onTap), une
 //   boucle choisit la zone, un trait refusé s'efface et la pastille dit de faire un tour complet ; la pastille
-//   « Entourez la pièce avec votre doigt » n'existe qu'en pause (TraceLayer active) ;
+//   « Entourez la pièce avec votre doigt » n'existe qu'en pause (TraceLayer active) ; pour VoiceOver, c'est un bouton
+//   « Vidéo, en pause à 0:03 » (un double-toucher relance la lecture ; une fois entourée, l'aide dit que la zone sera
+//   effacée) — « Utiliser toute l'image », dessous, remplace le tracé ;
 // - pendant le glissé de la barre : la couche est coupée (pastille masquée, aucun tracé) ;
 // - ouverture : l'attente (MediaPreparing) couvre le cadre, à la taille du média, puis s'efface en fondu dès que la
 //   première image est peinte : rien ne saute.
@@ -16,6 +18,7 @@ import { containBox, type Size } from "@/lib/crop-geometry";
 import type { PieceZone } from "@/lib/piece-trace";
 import type { ViewerPhase } from "@/lib/viewer-state";
 import { traceActive } from "@/lib/viewer-state";
+import { formatPlayerTime } from "@/lib/player-state";
 import { TraceLayer } from "@/components/trace-layer";
 import { MediaPreparing } from "@/components/media-preparing";
 import { themedStyles } from "@/theme/themed-styles";
@@ -35,8 +38,11 @@ export interface MediaStageProps {
   height: number;
   /** La première image est peinte : l'attente s'efface. */
   revealed: boolean;
-  /** L'attente : son avancement (null) et l'heure de son début. */
+  /** L'attente : l'heure de son début, et son avancement exact s'il est connu (sinon null : la ligne dérive). */
   preparingSince: number;
+  preparingProgress: number | null;
+  /** L'instant du lecteur (VoiceOver : « Vidéo, en pause à 0:03 »). */
+  currentTime: number;
   /** Glissé de la barre en cours : la couche de tracé est coupée. */
   scrubbing: boolean;
   onZone: (zone: PieceZone) => void;
@@ -62,6 +68,7 @@ export function MediaStage(p: MediaStageProps) {
   }, [p.revealed, veil]);
 
   const playing = p.phase === "playing";
+  const circled = p.phase === "circled";
   return (
     <View style={styles.stage} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
       <TraceLayer
@@ -72,6 +79,9 @@ export function MediaStage(p: MediaStageProps) {
         height={p.height}
         active={traceActive(p.phase) && p.revealed && !p.scrubbing}
         onTap={p.onTapPaused}
+        accessibilityRole="button"
+        accessibilityLabel={t.player.native.pausedAt(formatPlayerTime(p.currentTime))}
+        accessibilityHint={circled ? t.player.native.resumeClearsHint : t.player.native.playHint}
       >
         <VideoView
           player={p.player}
@@ -96,7 +106,7 @@ export function MediaStage(p: MediaStageProps) {
       </TraceLayer>
       {veilShown && box.width > 0 ? (
         <Animated.View pointerEvents="none" style={[styles.veil, { left: box.left, top: box.top, opacity: veil }]}>
-          <MediaPreparing kind="video" progress={null} since={p.preparingSince} width={box.width} height={box.height} />
+          <MediaPreparing kind="video" progress={p.preparingProgress} since={p.preparingSince} width={box.width} height={box.height} />
         </Animated.View>
       ) : null}
     </View>

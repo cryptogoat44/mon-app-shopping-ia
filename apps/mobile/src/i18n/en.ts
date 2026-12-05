@@ -439,6 +439,9 @@ export const en: Catalog = {
       videoPlaying: "Video playing",
       pauseHint: "Double-tap to pause it.",
       zoneChosen: "Area chosen.",
+      pausedAt: (time: string) => `Video, paused at ${time}`,
+      playHint: "Double-tap to play it.",
+      resumeClearsHint: "Double-tap to resume the video. The chosen area will be cleared.",
     },
   },
   videoLink: {

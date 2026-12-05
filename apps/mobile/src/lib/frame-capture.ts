@@ -63,10 +63,10 @@ function waitReady(player: VideoPlayer, timeoutMs: number): Promise<boolean> {
 }
 
 /** Une image à `seconds`, contrôlée ; null si rien ou si ce n'est pas l'image affichée. */
-async function matchingThumbnail(player: VideoPlayer, seconds: number, frameRate: number | null): Promise<VideoThumbnail | null> {
+async function matchingThumbnail(player: VideoPlayer, seconds: number, frameRate: number | null, duration: number | null): Promise<VideoThumbnail | null> {
   try {
     const thumb = await thumbnailAt(player, seconds);
-    if (thumb && frameMatches(seconds, thumb.actualTime, frameRate)) return thumb;
+    if (thumb && frameMatches(seconds, thumb.actualTime, frameRate, duration)) return thumb;
     thumb?.release();
     return null;
   } catch {
@@ -75,13 +75,13 @@ async function matchingThumbnail(player: VideoPlayer, seconds: number, frameRate
 }
 
 /** Le secours : un lecteur jamais affiché, son coupé, sur le même fichier ; toujours libéré. */
-async function spareThumbnail(localUri: string, seconds: number, frameRate: number | null): Promise<VideoThumbnail | null> {
+async function spareThumbnail(localUri: string, seconds: number, frameRate: number | null, duration: number | null): Promise<VideoThumbnail | null> {
   let spare: VideoPlayer | null = null;
   try {
     spare = createVideoPlayer({ uri: localUri });
     spare.muted = true;
     if (!(await waitReady(spare, SPARE_READY_MS))) return null;
-    return await matchingThumbnail(spare, seconds, frameRate);
+    return await matchingThumbnail(spare, seconds, frameRate, duration);
   } catch {
     return null;
   } finally {
@@ -98,10 +98,10 @@ export async function captureFrame(
 ): Promise<FrameCaptureResult> {
   const seconds = captureSeconds(currentTime, options.duration);
   let retried = false;
-  let thumb = await matchingThumbnail(player, seconds, options.frameRate);
+  let thumb = await matchingThumbnail(player, seconds, options.frameRate, options.duration);
   if (!thumb) {
     retried = true;
-    thumb = await spareThumbnail(options.localUri, seconds, options.frameRate);
+    thumb = await spareThumbnail(options.localUri, seconds, options.frameRate, options.duration);
   }
   if (!thumb) return { ok: false };
   try {

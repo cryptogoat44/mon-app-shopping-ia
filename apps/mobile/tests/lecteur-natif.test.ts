@@ -3,6 +3,9 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FRAME_RATE,
+  END_AUDIO_GAP_S,
+  LOADING_DRIFT_MS,
+  driftFraction,
   LAUNCH_TITLE_BLOCK,
   LOADING_LINE_MS,
   LOADING_SLOW_MS,
@@ -26,6 +29,8 @@ import { WHOLE_IMAGE_ZONE, type PieceZone } from "../src/lib/piece-trace";
 import { PHOTO_FIXED_HEIGHT, SMALL_SCREEN_EXTRA, photoFrameHeight, searchButtonVisible } from "../src/lib/words-outcome";
 import { CONTROLS_HEIGHT } from "../src/lib/player-state";
 import { NATIVE_VIEWER } from "../src/lib/player-flags";
+import { lightPalette, darkPalette } from "../src/theme/tokens";
+import { formatPlayerTime } from "../src/lib/player-state";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
@@ -278,7 +283,10 @@ describe("NativeSpot : un seul écran, des fichiers du téléphone, jamais d'ima
 
   it("l'image : générée sur le téléphone à l'instant du lecteur (bord 1 600), contrôlée, secours sur le même fichier, JPEG", () => {
     expect(capture).toContain("player.generateThumbnailsAsync(seconds, { maxWidth: SPOTTER_IMAGE_MAX_EDGE, maxHeight: SPOTTER_IMAGE_MAX_EDGE })");
-    expect(capture).toContain("frameMatches(seconds, thumb.actualTime, frameRate)");
+    expect(capture).toContain("frameMatches(seconds, thumb.actualTime, frameRate, duration)");
+    // La durée du lecteur arrive jusqu'au contrôle, pour le lecteur affiché comme pour le secours.
+    expect(capture).toContain("matchingThumbnail(player, seconds, options.frameRate, options.duration)");
+    expect(capture).toContain("spareThumbnail(options.localUri, seconds, options.frameRate, options.duration)");
     expect(capture).toContain("createVideoPlayer({ uri: localUri })");
     expect(capture).toContain("spare?.release();");
     expect(capture).toContain("SaveFormat.JPEG");
@@ -332,7 +340,7 @@ describe("l'attente d'ouverture : un composant à part, réutilisable", () => {
     expect(preparing).toContain('line.text === "still" ? t.player.moment.slow : kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo');
     // Pas de rond qui tourne.
     expect(preparing).not.toContain("ActivityIndicator");
-    expect(stage).toContain("<MediaPreparing kind=\"video\" progress={null} since={p.preparingSince}");
+    expect(stage).toContain("<MediaPreparing kind=\"video\" progress={p.preparingProgress} since={p.preparingSince}");
   });
 });
 
@@ -368,16 +376,23 @@ describe("rien ne monte le lecteur de Spotto dans l'app publiée", () => {
 
 describe("textes FR et EN (contrat § 5 : clés existantes d'abord)", () => {
   it("les nouvelles clés, mot pour mot, à égalité", () => {
-    expect(fr.player.native).toEqual({
+    const { pausedAt, ...strings } = fr.player.native;
+    expect(strings).toEqual({
       preparingPhotos: "Préparation des photos…",
       resume: "Reprendre la vidéo",
       frameFailed: "L'image n'a pas pu être prise. Réessayez.",
       videoPlaying: "Vidéo en lecture",
       pauseHint: "Touchez deux fois pour la mettre en pause.",
       zoneChosen: "Zone choisie.",
+      playHint: "Touchez deux fois pour la lire.",
+      resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
     });
+    expect(pausedAt("0:03")).toBe("Vidéo, en pause à 0:03");
+    expect(en.player.native.pausedAt("0:03")).toBe("Video, paused at 0:03");
+    expect(en.player.native.playHint).toBe("Double-tap to play it.");
+    expect(en.player.native.resumeClearsHint).toBe("Double-tap to resume the video. The chosen area will be cleared.");
     expect(Object.keys(en.player.native)).toEqual(Object.keys(fr.player.native));
-    for (const value of Object.values(en.player.native)) expect(value).toMatch(/^[A-Z]/);
+    for (const value of Object.values(en.player.native)) expect(typeof value === "function" ? value("0:03") : value).toMatch(/^[A-Z]/);
   });
 
   it("les clés existantes reprises : « Préparation de la vidéo… », « Encore un instant… », la pastille, « Utiliser toute l'image »", () => {
@@ -387,5 +402,89 @@ describe("textes FR et EN (contrat § 5 : clés existantes d'abord)", () => {
     expect(fr.targeting.wholeImage).toBe("Utiliser toute l'image");
     expect(spot).toContain("t.targeting.wholeImage");
     expect(spot).toContain("t.player.videoBy(platformName, handle)");
+  });
+});
+
+describe("corrections après relecture", () => {
+  it("fin de la vidéo : la dernière image, qui commence avant l'instant demandé (piste du son plus longue), est admise", () => {
+    // Durée 12,7 s (piste du son), instant demandé 12,699 (captureSeconds), dernière image 40 ms plus tôt.
+    expect(frameMatches(captureSeconds(12.7, 12.7), 12.659, 30, 12.7)).toBe(true);
+    expect(frameMatches(12.699, 12.699 - END_AUDIO_GAP_S, 30, 12.7)).toBe(true);
+  });
+  it("refusé : loin de la fin (ou durée inconnue), une image plus tôt reste une autre image ; une image plus tard, jamais", () => {
+    expect(frameMatches(5, 4.9, 30, 12.7)).toBe(false);
+    expect(frameMatches(12.699, 12.659, 30)).toBe(false);
+    expect(frameMatches(12.699, 12.659, 30, null)).toBe(false);
+    expect(frameMatches(12.699, 12.75, 30, 12.7)).toBe(false);
+    expect(frameMatches(12.699, 12.3, 30, 12.7)).toBe(false);
+  });
+  it("début de la vidéo : la première image qui commence un peu après 0 est admise ; au-delà d'une image, non", () => {
+    expect(frameMatches(0, 0.02, 30)).toBe(true);
+    expect(frameMatches(0, 0.05, 30)).toBe(false);
+    expect(frameMatches(0.5, 0.52, 30)).toBe(false);
+  });
+
+  it("la ligne de l'attente reprend où l'écran d'avant l'a laissée (même début), jamais à 0", () => {
+    expect(driftFraction(0)).toBe(0);
+    expect(driftFraction(LOADING_DRIFT_MS / 2)).toBeCloseTo(0.675, 6);
+    expect(driftFraction(LOADING_DRIFT_MS)).toBeCloseTo(0.9, 6);
+    expect(driftFraction(60_000)).toBeCloseTo(0.9, 6);
+    expect(driftFraction(3_000)).toBeGreaterThan(0.4);
+    expect(driftFraction(Number.NaN)).toBe(0);
+    expect(preparing).toContain("new Animated.Value(line.fraction ?? driftFraction(elapsed))");
+    expect(preparing).toContain("const left = Math.max(0, LOADING_DRIFT_MS - (Date.now() - start));");
+    // L'avancement exact de l'appelant (1 : téléchargement fini) passe jusqu'à l'attente ; plus de null en dur.
+    expect(stage).toContain('<MediaPreparing kind="video" progress={p.preparingProgress} since={p.preparingSince}');
+    expect(stage).not.toContain("progress={null}");
+    expect(spot).toContain("preparingProgress={preparingProgress ?? null}");
+  });
+
+  it("entourée : le bloc « question » est là dès la zone choisie, « Chercher cette pièce » grisé tant que l'image n'est pas prise", () => {
+    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf(") : (\n          <>\n            <View style={styles.controls}>"));
+    expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown />");
+    // Refusé : sans image, jamais lançable ; permis : l'image prête, le bloc tel quel.
+    expect(circledBranch).toMatch(/<SpotQuestion key="pending" question=\{\{ \.\.\.question, ask: \{ \.\.\.question\.ask, canLaunch: false,/);
+    expect(circledBranch).not.toMatch(/\{frameReady \? <SpotQuestion[^>]*\/> : null\}/);
+    // La pastille à sa place, mesurée comme celle du bloc, à l'instant du lecteur ; sa croix attend le brouillon.
+    expect(circledBranch).toContain('question.measureAsk("context", event.nativeEvent.layout.height)');
+    expect(circledBranch).toContain("momentSeconds: momentOfFrame(currentTime),");
+    const label = code("src/components/video-context-label.tsx");
+    expect(label).toContain("useState(() => preview ?? draftVideo())");
+    expect(label).toContain("disabled={preview !== undefined}");
+  });
+
+  it("VoiceOver : la vidéo en pause est un bouton « Vidéo, en pause à 0:03 » ; entourée, l'aide dit que la zone sera effacée", () => {
+    expect(stage).toContain('accessibilityRole="button"\n        accessibilityLabel={t.player.native.pausedAt(formatPlayerTime(p.currentTime))}');
+    expect(stage).toContain("accessibilityHint={circled ? t.player.native.resumeClearsHint : t.player.native.playHint}");
+    expect(fr.player.native.pausedAt(formatPlayerTime(3.9))).toBe("Vidéo, en pause à 0:03");
+    // Refusé ailleurs : sans ces props, la couche de tracé reste l'image « Zone analysée » et son aide (« Entourez la pièce »).
+    const layer = code("src/components/trace-layer.tsx");
+    expect(layer).toContain('accessibilityRole = "image",');
+    expect(layer).toContain("accessibilityLabel = t.crop.label,");
+    expect(layer).toContain("accessibilityHint={accessibilityHint ?? t.crop.hint(instruction, t.targeting.wholeImage)}");
+    expect(code("src/app/(app)/spot/lancer.tsx")).not.toMatch(/<TraceLayer[^>]*accessibilityRole/);
+  });
+
+  it("VoiceOver : l'échec de l'image est annoncé (accessibilityLiveRegion n'existe pas sur iPhone)", () => {
+    expect(spot).toMatch(
+      /if \(!result\.ok\) \{[\s\S]*?if \(Platform\.OS !== "web"\) AccessibilityInfo\.announceForAccessibility\(t\.player\.native\.frameFailed\);\s*return setFrame\(\{ status: "failed" \}\);/
+    );
+    // Une image prise : rien d'annoncé de plus.
+    expect(spot.match(/announceForAccessibility\(t\.player\.native\.frameFailed\)/g)).toHaveLength(1);
+  });
+
+  it("« Préparation de la vidéo… » sur la plinthe : le gris prévu pour elle (AA dans les deux thèmes), pas l'acier", () => {
+    expect(preparing).toContain("color: color.acierSurPlinthe");
+    expect(preparing).not.toMatch(/label: \{[^}]*color: color\.acier[,\s]/);
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    expect(ratio(lightPalette.acier, lightPalette.plinthe)).toBeLessThan(4.5);
+    for (const palette of [lightPalette, darkPalette]) expect(ratio(palette.acierSurPlinthe, palette.plinthe)).toBeGreaterThanOrEqual(4.5);
   });
 });

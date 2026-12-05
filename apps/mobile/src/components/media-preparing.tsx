@@ -11,14 +11,12 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Text, View } from "react-native";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { LOADING_SLOW_MS, loadingLine } from "@/lib/viewer-state";
+import { LOADING_DRIFT_MS, LOADING_SLOW_MS, driftFraction, loadingLine } from "@/lib/viewer-state";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Les fondus de la ligne (apparition, avancement exact). */
 const FADE_MS = 180;
-/** Sans avancement connu : vers 90 % en 10 s, comme l'attente du moment du build 6. */
-const DRIFT_MS = 10_000;
 const TICK_MS = 250;
 
 export interface MediaPreparingProps {
@@ -45,7 +43,8 @@ export function MediaPreparing({ kind, progress, since, width, height }: MediaPr
 
   const line = loadingLine(elapsed, progress);
   const opacity = useRef(new Animated.Value(line.visible ? 1 : 0)).current;
-  const fill = useRef(new Animated.Value(line.fraction ?? 0)).current;
+  // La ligne reprend là où l'écran d'avant l'a laissée (même `since`) : jamais de retour à 0 au relais.
+  const fill = useRef(new Animated.Value(line.fraction ?? driftFraction(elapsed))).current;
 
   useEffect(() => {
     if (!line.visible) return;
@@ -63,10 +62,12 @@ export function MediaPreparing({ kind, progress, since, width, height }: MediaPr
       return;
     }
     if (reduceMotion) return fill.setValue(0.3);
-    const drift = Animated.timing(fill, { toValue: 0.9, duration: DRIFT_MS, easing: Easing.out(Easing.quad), useNativeDriver: false });
+    // Le reste de la courbe depuis l'instant atteint (une courbe « out quad » reprise en son milieu reste la même).
+    const left = Math.max(0, LOADING_DRIFT_MS - (Date.now() - start));
+    const drift = Animated.timing(fill, { toValue: driftFraction(LOADING_DRIFT_MS), duration: left, easing: Easing.out(Easing.quad), useNativeDriver: false });
     drift.start();
     return () => drift.stop();
-  }, [exact, reduceMotion, fill]);
+  }, [exact, reduceMotion, fill, start]);
 
   const label = line.text === "still" ? t.player.moment.slow : kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo;
   const fillWidth = fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
@@ -95,7 +96,8 @@ export function MediaPreparing({ kind, progress, since, width, height }: MediaPr
 const styles = themedStyles(() => ({
   frame: { backgroundColor: color.plinthe, borderRadius: radius.piece, overflow: "hidden", justifyContent: "flex-end" },
   bottom: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm },
-  label: { fontSize: font.caption, color: color.acier, textAlign: "center", lineHeight: 18 },
+  // Texte sur la plinthe : le gris prévu pour elle (acier seul : 4,48:1 en clair, sous le seuil AA).
+  label: { fontSize: font.caption, color: color.acierSurPlinthe, textAlign: "center", lineHeight: 18 },
   track: { height: 2, borderRadius: 1, backgroundColor: color.filet, overflow: "hidden" },
   fill: { height: "100%", backgroundColor: color.encre },
 }));

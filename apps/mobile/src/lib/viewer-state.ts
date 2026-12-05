@@ -107,6 +107,17 @@ export function loadingLine(elapsedMs: number, progress: number | null): Loading
   return { visible: true, text: elapsedMs >= LOADING_SLOW_MS ? "still" : "preparing", fraction };
 }
 
+/** Sans avancement connu, la ligne dérive vers 90 % en 10 s (comme l'attente du moment du build 6), sans finir. */
+export const LOADING_DRIFT_MS = 10_000;
+const LOADING_DRIFT_TOP = 0.9;
+
+/** Où en est la ligne qui dérive à `elapsedMs` depuis le début de l'attente (courbe « out quad ») : un écran qui prend
+ * le relais avec le même début la reprend là, sans repartir de 0. */
+export function driftFraction(elapsedMs: number): number {
+  const x = Number.isFinite(elapsedMs) ? Math.min(1, Math.max(0, elapsedMs / LOADING_DRIFT_MS)) : 0;
+  return LOADING_DRIFT_TOP * (1 - (1 - x) * (1 - x));
+}
+
 /** Le repli est-il dû ? Une erreur du lecteur : tout de suite ; pas encore prête après 12 s (MEDIA_READY_TIMEOUT_MS) : délai. */
 export function fallbackDue(elapsedMs: number, status: "idle" | "loading" | "readyToPlay" | "error"): MediaFailure | null {
   if (status === "error") return "unreadable";
@@ -129,14 +140,29 @@ export function captureSeconds(currentTime: number, duration: number | null): nu
   return Math.min(t, Math.max(0, duration - 0.001));
 }
 
+/** Fin de la vidéo : la piste du son dépasse souvent la dernière image (une trame AAC ≈ 23 ms, parfois plus). La durée
+ * du lecteur est celle de la piste la plus longue : dans cet écart, l'image affichée est la DERNIÈRE image, qui commence
+ * plus tôt que l'instant demandé. */
+export const END_AUDIO_GAP_S = 0.25;
+
 /** L'image rendue est-elle celle de l'écran ? Le générateur réglé à tolérance zéro rend l'image AFFICHÉE à l'instant
  * demandé : celle qui commence au plus une image plus tôt, jamais une image plus tard. Au-delà : ce n'est pas la même
- * image (secours). */
-export function frameMatches(requested: number, actual: number | null | undefined, frameRate: number | null | undefined): boolean {
+ * image (secours). Deux bords où l'image affichée commence ailleurs (correction après relecture) :
+ * - la fin (`duration` connue, instant demandé à moins de END_AUDIO_GAP_S) : la dernière image, plus tôt, est admise ;
+ * - le début (instant demandé avant la fin de la première image) : la première image, si elle commence un peu après 0. */
+export function frameMatches(
+  requested: number,
+  actual: number | null | undefined,
+  frameRate: number | null | undefined,
+  duration?: number | null
+): boolean {
   if (typeof actual !== "number" || !Number.isFinite(actual) || !Number.isFinite(requested)) return false;
   const rate = typeof frameRate === "number" && Number.isFinite(frameRate) && frameRate > 0 ? frameRate : DEFAULT_FRAME_RATE;
   const frame = 1 / rate;
-  return actual <= requested + CLOCK_SLACK_S && actual >= requested - frame - CLOCK_SLACK_S;
+  const nearEnd = typeof duration === "number" && Number.isFinite(duration) && duration > 0 && requested >= duration - END_AUDIO_GAP_S;
+  const latest = Math.max(requested, requested < frame ? frame : 0) + CLOCK_SLACK_S;
+  const earliest = requested - frame - CLOCK_SLACK_S - (nearEnd ? END_AUDIO_GAP_S : 0);
+  return actual <= latest && actual >= earliest;
 }
 
 /** L'instant noté avec la recherche (« Associée à la vidéo · 0:03 ») : les secondes entières de l'image prise. */
