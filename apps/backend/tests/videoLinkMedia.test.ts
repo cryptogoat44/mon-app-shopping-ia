@@ -41,7 +41,7 @@ import { resetShortLinkCache } from "../src/lib/videoLinks.js";
 import { forwardableRange, readVideoWorkerConfig, type VideoWorkerConfigState, type VideoWorkerFetch } from "../src/lib/videoWorker.js";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
 import videoLinkAnalysisRoutes from "../src/routes/videoLinkAnalysis.js";
-import videoLinkMediaRoutes, { INSTAGRAM_BREAKER_FAILURES, mediaFailureReply, resetMediaBreakerForTests, type VideoLinkMediaOptions } from "../src/routes/videoLinkMedia.js";
+import videoLinkMediaRoutes, { INSTAGRAM_BREAKER_FAILURES, MAX_MEMBER_READS, mediaFailureReply, resetMediaBreakerForTests, type VideoLinkMediaOptions } from "../src/routes/videoLinkMedia.js";
 import { requestLogFields } from "../src/lib/logPrivacy.js";
 import { fakeSupabase } from "./fakeSupabase.js";
 
@@ -499,6 +499,36 @@ describe("GET /api/video-links/media/:mediaId", () => {
       expect(res.statusCode).toBe(502);
       expect(res.json()).toMatchObject({ error: "video_unavailable" });
     }
+  });
+
+  it(`au plus ${MAX_MEMBER_READS} lectures ouvertes à la fois par membre : la suivante 503 « video_busy » sans appel ; un autre membre lit ; les places sont rendues à la fin`, async () => {
+    const target = await buildApp();
+    const id = await ticket(target, ALICE);
+    const bobId = await ticket(target, BOB);
+    // Lectures lentes : le service vidéo envoie le fichier goutte à goutte, tant qu'on ne les libère pas.
+    const pending: ReadableStreamDefaultController<Uint8Array>[] = [];
+    readOverride = () =>
+      new Response(new ReadableStream<Uint8Array>({ start: (controller) => void pending.push(controller) }), {
+        status: 200,
+        headers: { "content-type": "video/mp4", "content-length": "4096", "accept-ranges": "bytes" },
+      });
+    const slow = Array.from({ length: MAX_MEMBER_READS }, () => readOf(target, id, { range: "bytes=0-" }));
+    while (pending.length < MAX_MEMBER_READS) await new Promise((resolve) => setTimeout(resolve, 5));
+    // Refusé : une lecture de plus du même membre, même ticket ou non.
+    const refused = await readOf(target, id);
+    expect(refused.statusCode).toBe(503);
+    expect(refused.json()).toMatchObject({ error: "video_busy" });
+    expect(reads).toHaveLength(MAX_MEMBER_READS);
+    // Permis : un autre membre n'est pas gêné.
+    readOverride = null;
+    expect((await readOf(target, bobId, { user: BOB })).statusCode).toBe(200);
+    for (const controller of pending) {
+      controller.enqueue(VIDEO_BYTES);
+      controller.close();
+    }
+    for (const res of await Promise.all(slow)) expect(res.statusCode).toBe(200);
+    // Les lectures finies rendent leurs places.
+    expect((await readOf(target, id)).statusCode).toBe(200);
   });
 
   it("une photo se lit avec son propre type", async () => {

@@ -11,7 +11,8 @@
 // - GET /api/video-links/media/:mediaId : même en-tête d'autorisation ; le
 //   fichier passe en flux du service vidéo au téléphone (requêtes partielles
 //   « Range » transmises), « Cache-Control: no-store ». Ce serveur ne garde
-//   rien : seuls existent les tampons du transit.
+//   rien : seuls existent les tampons du transit. 4 lectures à la fois par
+//   membre au plus (MAX_MEMBER_READS), au-delà « video_busy ».
 // - Deux demandes simultanées du même membre pour la même publication : un
 //   seul appel au service vidéo (singleFlight).
 // - Instagram (reels /reel/ et /tv/ seulement, jamais /p/) : chaque échec
@@ -63,6 +64,10 @@ import { consumeRateLimit } from "../plugins/rateLimit.js";
 export const MAX_PARALLEL_MEDIA = 4;
 /** Lecture d'un fichier : 2 minutes au plus (le fichier n'existe pas plus longtemps). */
 export const MEDIA_READ_DEADLINE_MS = 2 * 60 * 1000;
+/** Lectures ouvertes en même temps par un même membre, au plus (celles que
+ * l'app lance à la fois). Au-delà : 503 « video_busy » ; un seul membre ne peut
+ * pas prendre toutes les places de lecture du service vidéo. */
+export const MAX_MEMBER_READS = 4;
 /** Disjoncteur d'Instagram : après tant d'échecs du service de suite… */
 export const INSTAGRAM_BREAKER_FAILURES = 5;
 /** … plus aucun appel pendant ce temps. */
@@ -162,6 +167,8 @@ export default async function videoLinkMediaRoutes(fastify: FastifyInstance, opt
     fastify.log.warn({ problems: configState.problems }, MEDIA_CONFIG_WARNING);
   }
   let running = 0;
+  /** Lectures ouvertes, par membre (en mémoire ; rendues à la fermeture de la réponse). */
+  const openReads = new Map<string, number>();
 
   function workerReady(): VideoWorkerConfig | null {
     return configState.state === "ready" ? configState.config : null;
@@ -261,6 +268,15 @@ export default async function videoLinkMediaRoutes(fastify: FastifyInstance, opt
     const file = readMediaTicket(request.user!.id, request.params.mediaId);
     // Inconnu, expiré ou d'un autre membre : la même réponse.
     if (!file) return reply.code(404).send(NOT_FOUND);
+    const userId = request.user!.id;
+    const open = openReads.get(userId) ?? 0;
+    if (open >= MAX_MEMBER_READS) return reply.code(503).send(BUSY);
+    openReads.set(userId, open + 1);
+    reply.raw.once("close", () => {
+      const left = (openReads.get(userId) ?? 1) - 1;
+      if (left > 0) openReads.set(userId, left);
+      else openReads.delete(userId);
+    });
 
     const controller = new AbortController();
     const abort = () => controller.abort();
