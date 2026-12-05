@@ -45,8 +45,8 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     // Lot 4c : Instagram comme TikTok (false = la carte figée du lot 4b, sans script). Build 7 (lot 4) : coupé,
     // la carte d'Instagram telle quelle est le repli de la voie B (nos commandes ne déplaçaient pas l'image : capture 08).
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
-    // Build 7, lot « lecteur » : le lecteur de Spotto, éteint jusqu'au lot « branchement ».
-    expect(NATIVE_VIEWER).toBe(false);
+    // Build 7 : le lecteur de Spotto, allumé par le lot « branchement » (repli automatique sur le build 6).
+    expect(NATIVE_VIEWER).toBe(true);
     // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER).
     expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(7);
   });

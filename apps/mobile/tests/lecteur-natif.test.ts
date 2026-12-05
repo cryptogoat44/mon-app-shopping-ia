@@ -344,11 +344,11 @@ describe("l'attente d'ouverture : un composant à part, réutilisable", () => {
   });
 });
 
-describe("rien ne monte le lecteur de Spotto dans l'app publiée", () => {
+describe("le lecteur de Spotto n'est monté que par l'aiguillage du lot « branchement »", () => {
   // Lot « branchement » : spot/lecteur.tsx ne monte jamais NativeSpot lui-même ; seul l'aiguillage
   // (components/spot-viewer-gate.tsx) le fait, derrière NATIVE_VIEWER et la garde iPhone.
-  it("NATIVE_VIEWER est éteint ; spot/lecteur.tsx ne monte NativeSpot que par l'aiguillage, iPhone seulement", () => {
-    expect(NATIVE_VIEWER).toBe(false);
+  it("NATIVE_VIEWER est allumé (lot « branchement ») ; spot/lecteur.tsx ne monte NativeSpot que par l'aiguillage, iPhone seulement", () => {
+    expect(NATIVE_VIEWER).toBe(true);
     const screen = raw("src/app/(app)/spot/lecteur.tsx");
     expect(screen).not.toMatch(/native-spot|NativeSpot/);
     expect(screen).toContain('if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {');

@@ -33,6 +33,7 @@ import {
 import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type RemoteMedia, type SpotMediaContext } from "../src/lib/spot-media";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { JOURNEY_ENTRIES } from "../src/lib/journey-entries";
+import { NATIVE_VIEWER } from "../src/lib/player-flags";
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -347,7 +348,8 @@ describe("l'écran (tests qui lisent le source)", () => {
   const gate = read("src/components/spot-viewer-gate.tsx");
   const result = read("src/app/(app)/spot/result.tsx");
 
-  it("lecteur.tsx ne pose que l'aiguillage, iPhone seulement, derrière NATIVE_VIEWER", () => {
+  it("NATIVE_VIEWER est allumé ; lecteur.tsx ne pose que l'aiguillage, iPhone seulement", () => {
+    expect(NATIVE_VIEWER).toBe(true);
     const entry = screen.slice(screen.indexOf("export default function VideoScreen() {"), screen.indexOf("function SharedVideo("));
     expect(entry).toContain('if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {');
     // Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.
