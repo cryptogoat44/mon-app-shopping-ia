@@ -438,6 +438,8 @@ export const en: Catalog = {
     postPrivacy: (platform: string) => `Shown by ${platform}, nothing is downloaded. Only the image on your screen is sent, then deleted from your phone.`,
     postPlay: (platform: string) => `Show the ${platform} post`,
     postLineLead: (platform: string) => `When you press Play, the post loads from ${platform}, which receives your IP address and may use its own trackers. You can change this in `,
+    postOpening: "Opening the post…",
+    postHint: "The post then loads and your choice is remembered.",
   },
   videoLink: {
     fallbackTitle: "Spot this video",

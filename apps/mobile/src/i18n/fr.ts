@@ -458,6 +458,8 @@ export const fr = {
     postPrivacy: (platform: string) => `Publication affichée par ${platform}, sans téléchargement. Seule l'image de l'écran est envoyée, puis effacée de votre téléphone.`,
     postPlay: (platform: string) => `Afficher la publication ${platform}`,
     postLineLead: (platform: string) => `En touchant Lecture, la publication est chargée chez ${platform}, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans `,
+    postOpening: "Ouverture de la publication…",
+    postHint: "La publication est alors chargée et votre choix est retenu.",
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.

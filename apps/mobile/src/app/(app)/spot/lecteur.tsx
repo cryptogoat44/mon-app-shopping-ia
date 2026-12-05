@@ -1425,7 +1425,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     body = (
       <View style={styles.centered}>
         <ActivityIndicator color={color.encre} />
-        <Text style={[styles.body, styles.center]}>{t.player.opening}</Text>
+        <Text style={[styles.body, styles.center]}>{post ? t.player.postOpening : t.player.opening}</Text>
       </View>
     );
   } else if (stage.kind === "unknown") {
@@ -1660,7 +1660,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
           style={[styles.poster, { width: isEmbed ? embedWidth : layout.width, height: layout.height }]}
           accessibilityRole="button"
           accessibilityLabel={post ? t.player.postPlay(name) : t.player.firstPlay.play(name)}
-          accessibilityHint={t.player.firstPlay.hint}
+          accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}
         >
           <View style={styles.playDisc}>
             <PlayIcon size={28} fill={color.surNuit} />

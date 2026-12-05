@@ -98,10 +98,14 @@ describe("lien « /p/ » : des textes neutres (photo, carrousel ou vidéo)", () 
     expect(en.player.postBy("Instagram", "exemple")).toBe("Instagram post by @exemple");
     expect(en.player.postHelp).toBe("Show the piece, then tap “Spot this moment”.");
     expect(en.player.postPlay("Instagram")).toBe("Show the Instagram post");
-    for (const text of [fr.player.postTitle("I"), fr.player.postBy("I", "x"), fr.player.postHelp, fr.player.postPrivacy("I"), fr.player.postPlay("I"), fr.player.postLineLead("I")]) {
+    expect(fr.player.postOpening).toBe("Ouverture de la publication…");
+    expect(fr.player.postHint).toBe("La publication est alors chargée et votre choix est retenu.");
+    expect(en.player.postOpening).toBe("Opening the post…");
+    expect(en.player.postHint).toBe("The post then loads and your choice is remembered.");
+    for (const text of [fr.player.postTitle("I"), fr.player.postBy("I", "x"), fr.player.postHelp, fr.player.postPrivacy("I"), fr.player.postPlay("I"), fr.player.postLineLead("I"), fr.player.postOpening, fr.player.postHint]) {
       expect(text.toLowerCase()).not.toContain("vidéo");
     }
-    for (const text of [en.player.postTitle("I"), en.player.postBy("I", "x"), en.player.postHelp, en.player.postPrivacy("I"), en.player.postPlay("I"), en.player.postLineLead("I")]) {
+    for (const text of [en.player.postTitle("I"), en.player.postBy("I", "x"), en.player.postHelp, en.player.postPrivacy("I"), en.player.postPlay("I"), en.player.postLineLead("I"), en.player.postOpening, en.player.postHint]) {
       expect(text.toLowerCase()).not.toContain("video");
     }
   });
@@ -112,6 +116,15 @@ describe("lien « /p/ » : des textes neutres (photo, carrousel ou vidéo)", () 
       'const title = video.platform === "instagram" && isInstagramPost(video.canonicalUrl) ? t.player.postTitle(t.spotter.platformName[video.platform]) : t.player.frameTitle(t.spotter.platformName[video.platform]);'
     );
     expect(SCREEN).toContain("const lineLead = post ? t.player.postLineLead(name) : t.player.firstPlay.lineLead(name);");
+  });
+
+  it("écran d'ouverture et indice VoiceOver : permis « /p/ » → neutres ; refusé : « vidéo » sans condition", () => {
+    // Permis : « /p/ » prend les textes neutres, « /reel/ » et « /tv/ » gardent ceux d'aujourd'hui.
+    expect(SCREEN).toContain("{post ? t.player.postOpening : t.player.opening}");
+    expect(SCREEN).toContain("accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}");
+    // Refusé : le texte « vidéo » affiché ou lu sans tenir compte de « /p/ ».
+    expect(SCREEN).not.toContain("{t.player.opening}");
+    expect(SCREEN).not.toContain("accessibilityHint={t.player.firstPlay.hint}");
   });
 });
 
