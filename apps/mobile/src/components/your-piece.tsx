@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { color, font, radius } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { yourPieceView, type YourPieceImage } from "@/lib/your-piece";
 import { themedStyles } from "@/theme/themed-styles";
@@ -29,6 +29,9 @@ export interface YourPieceAction {
  * que dit l'action (jamais une recherche lancée d'un toucher). */
 export function YourPiece({ image, action, actionPlace = false }: { image: YourPieceImage; action?: YourPieceAction; actionPlace?: boolean }) {
   const [failed, setFailed] = useState(false);
+  // Comme « Ce n'est pas la bonne pièce ? » (lot « soulignés ») : passée sur deux lignes (320 points, grand texte), la
+  // ligne d'action prend le trait qui suit chaque ligne, jamais un trait unique sous le bloc.
+  const [twoLines, setTwoLines] = useState(false);
   if (failed) return null;
   const view = yourPieceView(image, THUMB_MAX.width, THUMB_MAX.height);
   const picture = (
@@ -62,7 +65,9 @@ export function YourPiece({ image, action, actionPlace = false }: { image: YourP
         {frame}
         <View style={styles.texts}>
           <Text style={styles.label}>{t.result.yourPiece}</Text>
-          <Text style={styles.action}>{action.label}</Text>
+          <Text style={twoLines ? styles.actionWrapped : styles.action} onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}>
+            {action.label}
+          </Text>
         </View>
       </Pressable>
     );
@@ -115,6 +120,8 @@ const styles = themedStyles(() => ({
   label: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
   // Le lien seul sur sa ligne : le style commun des liens (souligné fin), à la largeur de ses mots.
   action: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
+  // Passé sur deux lignes : le trait de chaque ligne (même taille, même hauteur de ligne, même couleur).
+  actionWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
   // Sa place vide pendant l'attente : la même hauteur (le trait du lien compris), sans trait.
   actionPlace: { fontSize: font.caption, lineHeight: 18 },
 }));

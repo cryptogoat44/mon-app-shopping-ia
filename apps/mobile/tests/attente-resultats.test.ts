@@ -22,6 +22,9 @@ import {
   WAITING_ENTRY,
   breathingAllowed,
   entryOverlayShown,
+  rememberWaitingLook,
+  restoreResultAnimation,
+  takeWaitingLook,
   fadeMs,
   heroPrefetchUri,
   holdBeforeOpen,
@@ -108,7 +111,7 @@ describe("le calque d'entrée des résultats ne reste jamais coincé (logique pu
     // Le calque est posé par l'écran au-dessus de la page (ResultScreen), hors de ResultPage, qui décide des états.
     const wrapper = result.slice(result.indexOf("export default function ResultScreen()"), result.indexOf("function ResultPage("));
     expect(wrapper).toContain("<ResultPage fromWaiting={look !== null} />");
-    expect(wrapper).toContain("{look ? <WaitingEntryOverlay look={look} /> : null}");
+    expect(wrapper).toContain("{look ? <WaitingEntryOverlay look={look} onRetired={() => setOverlayShown(false)} /> : null}");
     expect(wrapper).not.toMatch(/state\.kind|result\?*\.status|failurePage/);
     const overlay = waiting.slice(waiting.indexOf("export function WaitingEntryOverlay("));
     expect(overlay).toContain("const shown = entryOverlayShown({ fromWaiting: true, fadeEnded, guardPassed });");
@@ -172,7 +175,7 @@ describe("l'écran d'attente (source)", () => {
     for (const gone of ["<Image", "scanLine", "useScanLine", "WAITING_MAX_SCALE", "croppedView", "color.nuit", "holdLightStatusBar", "StatusBar"]) {
       expect(waiting, gone).not.toContain(gone);
     }
-    expect(waiting).toContain("<ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} />");
+    expect(waiting).toContain("<ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} />");
     expect(waiting).toContain("screen: { flex: 1, backgroundColor: color.porcelaine }");
   });
 
@@ -232,7 +235,7 @@ describe("l'écran d'attente (source)", () => {
 
   it("VoiceOver : le focus sur la phrase à l'apparition ; la phrase lente annoncée une fois (iPhone seulement, gardé pour le site)", () => {
     expect(waiting).toContain("AccessibilityInfo.setAccessibilityFocus(tag)");
-    expect(waiting).toContain('if (slow && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.analysis.slow, { queue: true });');
+    expect(waiting).toContain('if (slow && focused && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.analysis.slow, { queue: true });');
     expect(waiting).toContain('if (Platform.OS !== "ios") return;');
     expect(skeleton).toContain('<Text ref={sentenceRef} style={styles.name} accessibilityRole="header">');
   });
@@ -301,7 +304,8 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
     expect(button).toContain('accessibilityRole="button"');
     expect(button).toContain("accessibilityLabel={action.accessibilityLabel}");
     expect(button).toContain("onPress={action.onPress}");
-    expect(button).toContain("<Text style={styles.action}>{action.label}</Text>");
+    expect(button).toContain("<Text style={twoLines ? styles.actionWrapped : styles.action} onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}>");
+    expect(button).toContain("{action.label}");
     expect(styleOf(yourPiece, "button")).toContain("minHeight: 44");
     expect(styleOf(yourPiece, "action")).toContain("...lienSouligne");
     // Sans action : l'image d'avant, non touchable.
@@ -325,5 +329,61 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
     expect(en.result.circleAgain).toBe("Circle again");
     expect(fr.result.circleAgainLabel).toBe("Votre pièce, entourer à nouveau sur cette image");
     expect(en.result.circleAgainLabel).toBe("Your piece, circle again on this image");
+  });
+});
+
+describe("Corrections après relecture : l'attente cachée sous les résultats ne fait plus rien", () => {
+  const screen = waiting.slice(waiting.indexOf("export function SpotWaitingScreen("), waiting.indexOf("export function WaitingEntryOverlay("));
+  const look = { sentence: "Spotto parcourt les boutiques…", query: "", note: "10 à 20 s", thumbnail: "pending" as const };
+
+  it("ce que montrait l'attente : refusé quand elle est cachée (elle n'écrase pas celui d'une autre attente) ; permis devant", () => {
+    takeWaitingLook();
+    rememberWaitingLook(look, false);
+    expect(takeWaitingLook()).toBeNull();
+    rememberWaitingLook(look, true);
+    expect(takeWaitingLook()).toEqual(look);
+    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail }, focused);");
+  });
+
+  it("lu une seule fois : refusé une seconde lecture (retour ou avance du navigateur) ; permis la première", () => {
+    rememberWaitingLook(look, true);
+    expect(takeWaitingLook()).toEqual(look);
+    expect(takeWaitingLook()).toBeNull();
+    expect(waiting).toContain("return takeWaitingLook();");
+    expect(waiting).not.toMatch(/let lastLook|lastLook =/);
+  });
+
+  it("la phrase lente, son annonce et la respiration : refusées cachée, permises devant (useIsFocused)", () => {
+    expect(screen).toContain("const focused = useIsFocused();");
+    expect(screen).toContain("const slow = useSlow(slowAfterMs, focused);");
+    expect(waiting).toMatch(/function useSlow\(afterMs: number, active: boolean\): boolean \{[\s\S]*?if \(!active\) return;[\s\S]*?\}, \[afterMs, active\]\);/);
+    expect(screen).toContain("breathing={focused}");
+    // Le calque d'entrée reste fixe, lui.
+    expect(waiting.slice(waiting.indexOf("export function WaitingEntryOverlay("))).toContain("breathing={false}");
+  });
+});
+
+describe("Corrections après relecture : seule l'entrée des résultats est sans animation", () => {
+  it("refusé : reprendre l'animation tant que le calque est là, ou pour une autre ouverture ; permis : calque retiré", () => {
+    expect(restoreResultAnimation({ entree: WAITING_ENTRY, overlayShown: true })).toBe(false);
+    expect(restoreResultAnimation({ entree: undefined, overlayShown: false })).toBe(false);
+    expect(restoreResultAnimation({ entree: WAITING_ENTRY, overlayShown: false })).toBe(true);
+  });
+
+  it("le calque retiré le dit à l'écran Résultat, qui reprend l'animation normale (« Fermer », geste de retour)", () => {
+    const overlay = waiting.slice(waiting.indexOf("export function WaitingEntryOverlay("));
+    expect(overlay).toContain("if (!shown) onRetired?.();");
+    const wrapper = result.slice(result.indexOf("export default function ResultScreen()"), result.indexOf("function ResultPage("));
+    expect(wrapper).toContain("const [overlayShown, setOverlayShown] = useState(look !== null);");
+    expect(wrapper).toContain('if (restoreResultAnimation({ entree, overlayShown })) navigation.setOptions({ animation: "default" });');
+  });
+});
+
+describe("Corrections après relecture : « Entourer à nouveau » sur deux lignes", () => {
+  it("permis sur une ligne : le trait commun (lienSouligne) ; sur deux lignes : refusé le trait unique, le trait de chaque ligne", () => {
+    expect(styleOf(yourPiece, "action")).toContain("...lienSouligne");
+    expect(styleOf(yourPiece, "actionWrapped")).toContain("...lienDansUnePhrase");
+    expect(styleOf(yourPiece, "actionWrapped")).not.toContain("lienSouligne");
+    for (const same of ["fontSize: font.caption", "lineHeight: 18", "color: color.vert"]) expect(styleOf(yourPiece, "actionWrapped"), same).toContain(same);
   });
 });
