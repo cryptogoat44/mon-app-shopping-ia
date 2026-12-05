@@ -95,7 +95,7 @@ export const termsOfUseEn: LegalDocument = {
       title: "Intellectual property",
       blocks: [
         `The ${BRAND} name, the app, its design and its texts belong to the publisher. Images and names of suggested pieces belong to their owners (brands, retailers); they are displayed from their own websites.`,
-        `The TikTok or Instagram videos and photos that the iPhone app shows in its player and keeps on your phone for up to 30 days (“My videos”) belong to their authors. They only serve to let you look for a piece, for you alone: ${BRAND} offers no way to save them to your photos, send them or publish them, and the name of the account that published them and a link to open them on the platform stay displayed.`,
+        `The TikTok or Instagram videos and photos that the iPhone app shows in its player and keeps on your phone for up to 30 days (“My videos”) belong to their authors. They only serve to let you look for a piece, for you alone: ${BRAND} offers no way to save them to your photos, send them or publish them, and the name of the account that published them, when known, and a link to open them on the platform stay displayed.`,
       ],
     },
     {

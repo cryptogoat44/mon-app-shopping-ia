@@ -1144,14 +1144,14 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
   it("« Mes vidéos » — permis : jusqu'à 30 jours, cache hors iCloud, propre au compte, retraits et plafonds du code", () => {
     expect(frVideos).toContain("dans un dossier de cache de l'app, propre à votre compte et exclu des sauvegardes iCloud");
     expect(frVideos).toContain("Elles ne sont jamais envoyées à nos serveurs.");
-    expect(frVideos).toContain("Elles sont retirées au plus tard 30 jours après leur arrivée (les rouvrir ne prolonge pas ce délai)");
-    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos » (appui long sur la vidéo) ou « Retirer toutes les vidéos gardées » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez la dernière recherche faite sur l'une d'elles, quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
+    expect(frVideos).toContain("30 jours après leur arrivée, elles ne sont plus montrées ni utilisées (les rouvrir ne prolonge pas ce délai), et elles sont effacées du téléphone, avec ces informations, au lancement suivant de l'app, quand l'accueil s'affiche. Elles sont retirées plus tôt : ");
+    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos » (appui long sur la vidéo) ou « Retirer toutes les vidéos gardées » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez la seule recherche qui restait liée à l'une d'elles, quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
     expect(frVideos).toContain("L'app ne garde pas une publication de plus de 100 Mo, ni rien quand la place libre du téléphone descendrait sous 2 Go");
     expect(frVideos).toContain("au-delà de 40 publications ou de 400 Mo, celles que vous avez ouvertes il y a le plus longtemps partent d'abord ; et iOS peut vider ce dossier plus tôt quand la place manque.");
     expect(enVideos).toContain("in a cache folder of the app, specific to your account and excluded from iCloud backups");
     expect(enVideos).toContain("They are never sent to our servers.");
-    expect(enVideos).toContain("They are removed at the latest 30 days after they arrived (reopening them does not extend this period)");
-    expect(enVideos).toContain("when you tap “Remove from My videos” (long press on the video) or “Remove all kept videos” (Settings → Your data), when you erase your whole search history, when you erase the last search made on one of them, when you sign out or delete your account, and when another account signs in on this phone.");
+    expect(enVideos).toContain("30 days after they arrived, they are no longer shown or used (reopening them does not extend this period), and they are deleted from the phone, with this information, the next time the app is launched, when the home screen appears. They are removed earlier: ");
+    expect(enVideos).toContain("when you tap “Remove from My videos” (long press on the video) or “Remove all kept videos” (Settings → Your data), when you erase your whole search history, when you erase the only search still linked to one of them, when you sign out or delete your account, and when another account signs in on this phone.");
     expect(enVideos).toContain("The app does not keep a post of more than 100 MB, nor anything when the phone's free space would fall below 2 GB");
     expect(enVideos).toContain("beyond 40 posts or 400 MB, those you opened longest ago go first; and iOS may empty this folder earlier when space runs short.");
     expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une vidéo ou des photos gardées sur votre téléphone (app iPhone) : appui long sur elle dans « Mes vidéos », puis « Retirer de Mes vidéos » ; toutes à la fois : Réglages → Vos données (« Retirer toutes les vidéos gardées »).");
@@ -1197,6 +1197,53 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(enTerms).toContain("keeps on your phone for up to 30 days (“My videos”) belong to their authors. They only serve to let you look for a piece, for you alone");
     expect(frTerms).not.toMatch(/vous pouvez (les )?partager/);
     expect(enTerms).not.toMatch(/you (can|may) share them/);
+  });
+
+  // Corrections après relecture (lot 9) : effacement réel au 30e jour, image
+  // prise dans le lecteur de l'app, « la seule recherche qui restait liée »,
+  // nom du compte « quand il est connu ».
+  it("« Mes vidéos », après 30 jours — permis : plus montrées, effacées au lancement suivant ; refusé : un effacement promis au 30e jour", () => {
+    expect(frVideos).toContain("la publication sert alors le temps de votre visite et elle est effacée au lancement suivant de l'app, ou plus tôt si une autre publication non gardée la remplace ;");
+    expect(enVideos).toContain("the post is then used for your visit and is deleted the next time the app is launched, or earlier if another post that is not kept replaces it;");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("La vidéo ou les photos gardées dans « Mes vidéos » : sur votre téléphone seulement ; plus montrées ni utilisées après 30 jours, effacées au lancement suivant de l'app (voir");
+    expect(section(privacyPolicyEn, "How long")).toContain("The video or photos kept in “My videos”: on your phone only; no longer shown or used after 30 days, deleted the next time the app is launched (see");
+    expect(frAll).not.toContain("retirées au plus tard 30 jours");
+    expect(frAll).not.toContain("sur votre téléphone seulement, 30 jours au plus");
+    expect(frAll).not.toContain("le temps de votre visite, puis elle est effacée");
+    expect(enAll).not.toContain("removed at the latest 30 days");
+    expect(enAll).not.toContain("on your phone only, for 30 days at most");
+    expect(enAll).not.toContain("used for your visit, then deleted");
+    // Le code : l'expiration ne fait que cacher ; l'effacement vient du ménage, une fois par lancement, depuis l'accueil.
+    expect(code("src/lib/media-library.ts")).toContain("if (!enabled || !owner || sweptFor === owner) return;");
+    expect(code("src/components/my-videos-row.tsx")).toContain("const timer = setTimeout(() => void sweep(userId), SWEEP_DELAY_MS);");
+  });
+
+  it("effacer une recherche — permis : « la seule recherche qui restait liée » ; refusé : « la dernière recherche faite »", () => {
+    expect(section(privacyPolicy, "Combien de temps")).toContain("et effacer la seule recherche qui restait liée à l'une d'elles la retire aussi.");
+    expect(section(privacyPolicyEn, "How long")).toContain("and erasing the only search still linked to one of them removes it too.");
+    expect(frAll).not.toContain("la dernière recherche faite sur l'une d'elles");
+    expect(enAll).not.toContain("the last search made on one of them");
+    expect(code("src/lib/media-library-rules.ts")).toContain("if (moments.length === 0) removedEntryIds.push(entry.id);");
+  });
+
+  it("l'image prise dans le lecteur de l'app — permis : ses moments d'effacement réels ; refusé : le renvoi au lecteur officiel (lancement suivant)", () => {
+    expect(frVideos).toContain("L'image prise dans la vidéo reste ensuite sur votre téléphone, dans le cache de l'app, et en est effacée quand vous fermez les résultats, quand vous choisissez un autre moment ou commencez une autre recherche, ou quand vous quittez l'écran ; si l'app est fermée entre-temps, elle peut rester dans ce cache jusqu'à ce qu'iOS le vide.");
+    expect(enVideos).toContain("The image taken from the video then stays on your phone, in the app's cache, and is deleted from it when you close the results, when you choose another moment or start another search, or when you leave the screen; if the app is closed in the meantime, it may stay in this cache until iOS empties it.");
+    expect(frAll).not.toContain("effacée comme celle prise dans le lecteur officiel");
+    expect(enAll).not.toContain("deleted from it like the one taken in the official player");
+  });
+
+  it("conditions et notes Apple — permis : le nom du compte « quand il est connu » ; refusé : affiché sans réserve", () => {
+    const frTerms = section(termsOfUse, "Propriété intellectuelle");
+    const enTerms = section(termsOfUseEn, "Intellectual property");
+    expect(frTerms).toContain("et le nom du compte qui les a publiées, quand il est connu, ainsi qu'un lien pour les ouvrir sur la plateforme restent affichés.");
+    expect(enTerms).toContain("and the name of the account that published them, when known, and a link to open them on the platform stay displayed.");
+    expect(frTerms).not.toContain("le nom du compte qui les a publiées ainsi qu'un lien");
+    expect(enTerms).not.toContain("the name of the account that published them and a link");
+    const notes = code("app-store/NOTES-VALIDATION.md");
+    expect(notes).toContain("the creator's name when known and a link to the original stay visible.");
+    expect(notes).toContain("le nom du compte (quand il est connu) et « Open in Instagram / TikTok » restent affichés.");
+    expect(notes).not.toContain("the creator's name and a link to the original stay visible");
   });
 
   it("Réglages du lecteur : la règle dite est celle du téléphone (le relais du serveur peut charger une vidéo TikTok sans Lecture)", () => {
