@@ -186,14 +186,17 @@ describe("l'écran d'attente (source)", () => {
     expect(screen).toContain("<Animated.View style={[styles.screen, { opacity }]}>");
   });
 
-  it("props compatibles avec les deux écrans qui l'affichent (lancer, analysis) ; `onClose` accepté et ignoré", () => {
+  it("props compatibles avec les deux endroits qui l'affichent (le bloc « question » de lancer, analysis) ; `onClose` accepté et ignoré", () => {
     const props = waiting.slice(waiting.indexOf("export function SpotWaitingScreen("), waiting.indexOf("}) {", waiting.indexOf("export function SpotWaitingScreen(")));
     for (const prop of ["image: WaitingImage | null;", "title: string;", "query?: string;", "usual: string;", "slowAfterMs: number;", "onCancel: () => void;", "onClose?: () => void;"]) {
       expect(props, prop).toContain(prop);
     }
-    const lancer = read("src/app/(app)/spot/lancer.tsx");
-    const call = lancer.slice(lancer.indexOf("<SpotWaitingScreen"), lancer.indexOf("/>", lancer.indexOf("<SpotWaitingScreen")));
+    // Depuis le lot « socle », l'attente de « Chercher cette pièce » est rendue en un seul endroit : SpotQuestionWaiting.
+    const question = read("src/components/spot-question.tsx");
+    expect(question.indexOf("<SpotWaitingScreen")).toBeGreaterThan(-1);
+    const call = question.slice(question.indexOf("<SpotWaitingScreen"), question.indexOf("/>", question.indexOf("<SpotWaitingScreen")));
     for (const used of ["image=", "title=", "query=", "usual=", "slowAfterMs=", "onCancel=", "onClose="]) expect(call, used).toContain(used);
+    expect(read("src/app/(app)/spot/lancer.tsx")).not.toContain("<SpotWaitingScreen");
     expect(analysis).toContain("<SpotWaitingScreen");
   });
 
