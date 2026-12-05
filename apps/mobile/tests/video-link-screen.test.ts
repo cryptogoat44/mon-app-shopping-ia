@@ -259,7 +259,10 @@ describe("rien n'est écrit sur l'appareil ni dans le navigateur", () => {
   it("images des moments affichées sans cache ; image du brouillon gardée en mémoire seulement (attente, tracé)", () => {
     expect(code("src/components/video-link-analysis.tsx")).toContain('cachePolicy="none"');
     expect(code("src/components/video-link-analysis.tsx")).not.toMatch(/cachePolicy="(disk|memory-disk)"/);
-    expect(code("src/components/spot-waiting.tsx").match(/cachePolicy="memory"/g)).toHaveLength(2);
+    // Build 7 : l'attente ne montre plus l'image en grand ; seule la vignette « Votre pièce » (en mémoire seulement).
+    expect(code("src/components/spot-waiting.tsx")).not.toContain("<Image");
+    expect(code("src/components/your-piece.tsx").match(/cachePolicy="memory"/g)).toHaveLength(1);
+    expect(code("src/components/your-piece.tsx")).not.toMatch(/cachePolicy="(disk|memory-disk|none)"/);
     expect(code("src/components/piece-tracer.tsx")).toContain('cachePolicy="memory"');
   });
 

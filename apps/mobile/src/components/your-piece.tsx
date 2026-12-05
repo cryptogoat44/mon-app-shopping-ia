@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Animated, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { color, font, radius } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -29,14 +29,28 @@ export function YourPiece({ image }: { image: YourPieceImage }) {
       accessibilityIgnoresInvertColors
     />
   );
+  const frame = (
+    <View style={[styles.frame, view.frame]}>
+      {/* Le décalage est porté par une View : sur le web, expo-image ignore
+          un décalage négatif posé sur l'image (comme l'écran d'attente). */}
+      {view.image ? <View style={[styles.absolute, view.image]}>{picture}</View> : picture}
+    </View>
+  );
 
   return (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece">
-      <View style={[styles.frame, view.frame]}>
-        {/* Le décalage est porté par une View : sur le web, expo-image ignore
-            un décalage négatif posé sur l'image (comme l'écran d'attente). */}
-        {view.image ? <View style={[styles.absolute, view.image]}>{picture}</View> : picture}
-      </View>
+      {frame}
+      <Text style={styles.label}>{t.result.yourPiece}</Text>
+    </View>
+  );
+}
+
+/** La place de « Votre pièce » pendant l'attente, avant que la zone soit connue (vidéo, avant l'IA) : la forme de
+ * la vignette, sur plinthe, qui respire avec la grande forme (`opacity`), et « Votre pièce ». Aucun faux texte. */
+export function YourPiecePlace({ opacity }: { opacity: Animated.Value | number }) {
+  return (
+    <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece-place">
+      <Animated.View style={[styles.frame, THUMB_MAX, { opacity }]} />
       <Text style={styles.label}>{t.result.yourPiece}</Text>
     </View>
   );
