@@ -555,6 +555,99 @@ describe("retrouver, noter, retirer", () => {
   });
 });
 
+describe("corrections après relecture", () => {
+  const seances = (owner = USER) => [...disk.dirs].filter((d) => d.startsWith(`/cache/mes-videos/${owner}/seance-`));
+  const seanceFiles = (owner = USER) => [...disk.files.keys()].filter((f) => f.startsWith(`/cache/mes-videos/${owner}/seance-`));
+
+  it("séances : une seule à la fois (la précédente part) ; refusé : « Effacer l'historique » ou « tout retirer » qui laisse une séance sur le téléphone", async () => {
+    disk.free = MB;
+    const a = video(REEL, "https://scontent.cdninstagram.com/seance-a.mp4");
+    const b = video(TIKTOK, "https://scontent.cdninstagram.com/seance-b.mp4");
+    disk.remote.set(a.items[0]!.url, { bytes: mp4() });
+    disk.remote.set(b.items[0]!.url, { bytes: mp4() });
+    const first = await library.importMedia(USER, a);
+    expect(first.ok && first.media.entryId).toBeNull();
+    expect(seances()).toHaveLength(1);
+    const second = await library.importMedia(USER, b);
+    expect(second.ok && second.media.entryId).toBeNull();
+    // Permis : la séance servie reste tant que rien ne l'efface.
+    expect(seances()).toHaveLength(1);
+    expect(second.ok && disk.files.has(second.media.items[0]!.uri.replace("file://", ""))).toBe(true);
+    await library.removeAll(USER, "history");
+    expect(seances()).toEqual([]);
+    expect(seanceFiles()).toEqual([]);
+    const third = await library.importMedia(USER, a);
+    expect(third.ok && third.media.entryId).toBeNull();
+    await library.removeAll(USER, "all");
+    expect(seanceFiles()).toEqual([]);
+  });
+
+  it("le ménage efface les séances d'avant ; permis : il garde la seule séance servie", async () => {
+    disk.free = MB;
+    const remote = video(REEL, "https://scontent.cdninstagram.com/seance-menage.mp4");
+    disk.remote.set(remote.items[0]!.url, { bytes: mp4() });
+    const result = await library.importMedia(OTHER, remote);
+    const served = result.ok ? result.media.items[0]!.uri.replace("file://", "") : "";
+    disk.dirs.add(`/cache/mes-videos/${OTHER}/seance-ancienne`);
+    disk.files.set(`/cache/mes-videos/${OTHER}/seance-ancienne/video-1.mp4`, mp4(16));
+    await library.sweep(OTHER);
+    expect(seances(OTHER).some((d) => d.endsWith("seance-ancienne"))).toBe(false);
+    expect(disk.files.has(served)).toBe(true);
+  });
+
+  it("index.json disparu entre les deux temps du remplacement : index.tmp est repris, rien n'est perdu ; refusé : un index.tmp illisible est effacé", async () => {
+    const remote = video();
+    disk.remote.set(remote.items[0]!.url, { bytes: mp4() });
+    const kept = await library.importMedia(USER, remote);
+    const id = kept.ok ? kept.media.entryId : null;
+    const folder = `/cache/mes-videos/${USER}`;
+    disk.files.set(`${folder}/index.tmp`, disk.files.get(`${folder}/index.json`)!);
+    disk.files.delete(`${folder}/index.json`);
+    expect((await library.listKept(USER)).map((k) => k.id)).toEqual([id]);
+    expect(disk.files.has(`${folder}/index.json`)).toBe(true);
+    expect(disk.files.has(`${folder}/index.tmp`)).toBe(false);
+    expect(disk.dirs.has(`${folder}/${id}`)).toBe(true);
+    disk.files.delete(`${folder}/index.json`);
+    disk.files.set(`${folder}/index.tmp`, new TextEncoder().encode("{cassé"));
+    expect(await library.listKept(USER)).toEqual([]);
+    expect(disk.files.has(`${folder}/index.tmp`)).toBe(false);
+  });
+
+  it("permis : après un abandon, le même lien rouvert se retélécharge et s'ouvre (il ne rejoint pas le téléchargement abandonné)", async () => {
+    const remote = video(REEL, "https://scontent.cdninstagram.com/rejoindre.mp4");
+    disk.remote.set(remote.items[0]!.url, { bytes: mp4() });
+    const { makePoster } = await import("../src/lib/media-poster");
+    let releasePoster!: () => void;
+    const posterHeld = new Promise<void>((resolve) => (releasePoster = resolve));
+    vi.mocked(makePoster).mockImplementationOnce(async (_first, destination) => {
+      await posterHeld;
+      disk.files.set(destination.uri.replace("file://", ""), new Uint8Array(2048).fill(7));
+      return 2048;
+    });
+    const controller = new AbortController();
+    const abandoned = library.importMedia(USER, remote, { signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    controller.abort();
+    expect(await abandoned).toEqual({ ok: false, reason: "cancelled" });
+    const again = library.importMedia(USER, remote);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    releasePoster();
+    const result = await again;
+    expect(result.ok && typeof result.media.entryId).toBe("string");
+    expect(disk.downloads).toHaveLength(2);
+  });
+
+  it("refusé : un signal annulé pendant la recherche dans « Mes vidéos » ne lance aucun téléchargement", async () => {
+    const remote = video(REEL, "https://scontent.cdninstagram.com/annule-tot.mp4");
+    disk.remote.set(remote.items[0]!.url, { bytes: mp4() });
+    const controller = new AbortController();
+    const pending = library.importMedia(USER, remote, { signal: controller.signal });
+    controller.abort();
+    expect(await pending).toEqual({ ok: false, reason: "cancelled" });
+    expect(disk.downloads).toHaveLength(0);
+  });
+});
+
 describe("le site ne garde rien, ne télécharge rien", () => {
   it("chaque fonction répond « rien »", async () => {
     expect(await webLibrary.importMedia(USER, video())).toEqual({ ok: false, reason: "no_media" });

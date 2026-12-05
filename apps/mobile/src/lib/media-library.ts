@@ -75,8 +75,11 @@ const enabled = Platform.OS === "ios";
 
 // Une écriture à la fois (index et dossiers), dans l'ordre demandé.
 const serial = createSerialQueue();
-// Les sous-dossiers qu'un téléchargement ou une séance de cette visite utilise : le ménage n'y touche pas.
+// Les dossiers partiels des téléchargements en cours : ni le ménage ni « tout retirer » n'y touchent.
 const liveFolders = new Set<string>();
+// La seule séance gardée (la dernière publication servie sans être gardée) ;
+// la précédente est effacée dès qu'une nouvelle est créée.
+let currentSession: { owner: string; name: string } | null = null;
 // La dernière publication servie (celle qui est à l'écran) : jamais retirée pour faire de la place.
 let onScreen: string | null = null;
 // Le ménage : une fois par visite et par compte.
@@ -157,13 +160,39 @@ function readIndex(owner: string): LibraryIndex {
   } catch {
     raw = "";
   }
+  if (raw === null) {
+    const recovered = recoverIndex(folder, owner);
+    if (recovered) return recovered;
+  }
   const index = parseIndex(raw, owner);
   if (index) return index;
   for (const name of childNames(folder)) deleteChild(folder, name);
   return emptyIndex(owner);
 }
 
-/** Écriture atomique : index.tmp, puis remplacement d'index.json. */
+/** index.json manque mais index.tmp est là : l'app a été arrêtée entre les
+ * deux temps du remplacement (iOS efface index.json, puis déplace index.tmp).
+ * index.tmp, s'il est lisible et de ce compte, devient index.json ; sinon il
+ * est effacé. Sans cela, le ménage prendrait toutes les publications pour
+ * des dossiers sans entrée. */
+function recoverIndex(folder: Directory, owner: string): LibraryIndex | null {
+  try {
+    const temp = new File(folder, INDEX_TEMP_FILE);
+    if (!temp.exists) return null;
+    const raw = temp.textSync();
+    const index = raw ? parseIndex(raw, owner) : null;
+    if (!index) {
+      temp.delete();
+      return null;
+    }
+    temp.moveSync(new File(folder, INDEX_FILE), { overwrite: true });
+    return index;
+  } catch {
+    return null;
+  }
+}
+
+/** Écriture atomique : index.tmp, puis remplacement d'index.json (repris par recoverIndex si l'app s'arrête entre les deux). */
 function writeIndex(index: LibraryIndex): void {
   const folder = ownerDir(index.owner);
   if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
@@ -292,7 +321,7 @@ export async function listKept(userId: string | null | undefined): Promise<KeptM
 
 // ---- Télécharger ----
 
-type Flight = { promise: Promise<ImportMediaResult>; controller: AbortController; callers: number; progress: Set<(fraction: number | null) => void>; last: number | null | undefined };
+type Flight = { key: string; promise: Promise<ImportMediaResult>; controller: AbortController; callers: number; progress: Set<(fraction: number | null) => void>; last: number | null | undefined };
 const flights = new Map<string, Flight>();
 
 /** Télécharge TOUS les éléments d'une publication sur le téléphone, puis la
@@ -315,15 +344,19 @@ export async function importMedia(userId: string, remote: RemoteMedia, opts: Imp
     const kept = await findKept(userId, remote.context.url);
     if (kept) return { ok: true, media: kept };
   }
+  // Annulé pendant la recherche dans « Mes vidéos » : ne rejoint ni ne lance rien.
+  if (opts.signal?.aborted) return { ok: false, reason: "cancelled" };
   const flightKey = `${owner}|${link?.key ?? remote.context.url}`;
   let flight = flights.get(flightKey);
   if (!flight) {
     const controller = new AbortController();
-    const created: Flight = { controller, callers: 0, progress: new Set(), last: undefined, promise: Promise.resolve({ ok: false, reason: "cancelled" }) };
+    const created: Flight = { key: flightKey, controller, callers: 0, progress: new Set(), last: undefined, promise: Promise.resolve({ ok: false, reason: "cancelled" }) };
     created.promise = runImport(owner, remote, controller.signal, (fraction) => {
       created.last = fraction;
       for (const listener of created.progress) listener(fraction);
-    }).finally(() => flights.delete(flightKey));
+    }).finally(() => {
+      if (flights.get(flightKey) === created) flights.delete(flightKey);
+    });
     flights.set(flightKey, created);
     flight = created;
   }
@@ -348,8 +381,12 @@ function joinFlight(flight: Flight, opts: ImportMediaOptions): Promise<ImportMed
       settled = true;
       leave();
       flight.callers -= 1;
-      // Le dernier qui attendait s'en va : le téléchargement s'arrête.
-      if (flight.callers <= 0) flight.controller.abort();
+      // Le dernier qui attendait s'en va : le téléchargement s'arrête, et un
+      // nouvel import du même lien en lance un neuf au lieu de rejoindre celui-ci.
+      if (flight.callers <= 0) {
+        flight.controller.abort();
+        if (flights.get(flight.key) === flight) flights.delete(flight.key);
+      }
       resolve({ ok: false, reason: "cancelled" });
     };
     opts.signal?.addEventListener("abort", onAbort, { once: true });
@@ -512,11 +549,14 @@ async function settle(owner: string, remote: RemoteMedia, partialName: string, f
     if (evictedForSpace > 0) track("library_removed", { how: "space" });
     return { ok: true, media: { context: remote.context, items: localItems(new Directory(parent, id), files), origin: remote.origin, entryId: id } };
   }
-  // Pas gardée : elle sert pour la séance (dossier « seance-… », effacé au ménage de la prochaine visite).
+  // Pas gardée : elle sert pour la séance (dossier « seance-… »). Une seule
+  // séance à la fois : la précédente part ; « tout retirer » et le ménage de
+  // la visite suivante emportent celle-ci.
   const sessionName = randomName(SESSION_PREFIX);
   new Directory(parent, partialName).rename(sessionName);
-  liveFolders.add(sessionName);
   liveFolders.delete(partialName);
+  if (currentSession) deleteChild(ownerDir(currentSession.owner), currentSession.name);
+  currentSession = { owner, name: sessionName };
   if (plan.evict.length > 0) {
     writeIndex(dropEntries(index, plan.evict));
     notify();
@@ -574,8 +614,10 @@ export async function removeAll(userId: string, how: "all" | "history" = "all"):
   await serial(async () => {
     const folder = ownerDir(owner);
     const had = readIndex(owner).entries.length > 0;
-    // Les séances et téléchargements en cours de cette visite restent jusqu'à leur fin.
+    // Tout part, séance comprise (aucun des deux effacements ne se fait
+    // depuis le lecteur) ; seuls les téléchargements en cours restent.
     for (const name of childNames(folder)) if (!liveFolders.has(name)) deleteChild(folder, name);
+    if (currentSession?.owner === owner) currentSession = null;
     onScreen = null;
     if (had) track("library_removed", { how });
   });
@@ -612,6 +654,7 @@ export async function keepOnlyOwner(userId: string | null): Promise<void> {
     if (strangers.length > 0) {
       onScreen = null;
       if (!owner) liveFolders.clear();
+      if (currentSession && currentSession.owner !== owner) currentSession = null;
     }
   });
   notify();
@@ -631,7 +674,10 @@ export async function sweep(userId: string): Promise<void> {
       const folder = ownerDir(owner);
       if (!folder.exists) return;
       const index = readIndex(owner);
-      const plan = planSweep({ entries: index.entries, now: Date.now(), intact: (entry) => intact(owner, entry), folders: childNames(folder), liveFolders });
+      // Protégés : les téléchargements en cours et la seule séance servie.
+      const live = new Set(liveFolders);
+      if (currentSession?.owner === owner) live.add(currentSession.name);
+      const plan = planSweep({ entries: index.entries, now: Date.now(), intact: (entry) => intact(owner, entry), folders: childNames(folder), liveFolders: live });
       for (const name of plan.removedFolders) deleteChild(folder, name);
       if (plan.removedEntryIds.length > 0) {
         writeIndex(dropEntries(index, plan.removedEntryIds));
