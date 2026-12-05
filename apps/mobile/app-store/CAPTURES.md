@@ -48,7 +48,7 @@ La **première** capture compte le plus : c'est elle qu'on voit dans les résult
 - tout doit convenir à un public de **4 ans** : pas de maillot de bain, de lingerie ni de tenue suggestive, même si l'app est classée 13+ ;
 - du **vrai contenu**, celui du compte de démonstration, jamais de texte « [À compléter] » ;
 - évitez les visages de personnes qui n'ont pas donné leur accord, et les grands logos de marques en gros plan ;
-- ne montrez « Cette pièce dans d'autres boutiques » ou « Pas tout à fait ça ? » (voie C) **que si** la voie C est allumée le jour de l'envoi, ni « Trouver la pièce » (analyse d'un lien) si elle est coupée ; ne montrez le lecteur officiel TikTok / Instagram que s'il est dans le build envoyé, et alors sans la vidéo d'un créateur qui n'a pas donné son accord (c'est son contenu, sous la marque d'une autre société) ;
+- ne montrez « Cette pièce dans d'autres boutiques » ou « Pas tout à fait ça ? » (voie C) **que si** la voie C est allumée le jour de l'envoi, ni « Trouver la pièce » (analyse d'un lien) si elle est coupée ; ne montrez le lecteur officiel TikTok / Instagram que s'il est dans le build envoyé, et alors sans la vidéo d'un créateur qui n'a pas donné son accord (c'est son contenu, sous la marque d'une autre société) ; même règle pour le lecteur de Spotto et « Mes vidéos » (build 7) : seulement des publications dont vous avez l'accord ;
 - une barre d'état propre (heure, batterie pleine) : voir partie 4 ;
 - le **thème clair** pour toute la série (ou le sombre pour toute la série), pas un mélange.
 
