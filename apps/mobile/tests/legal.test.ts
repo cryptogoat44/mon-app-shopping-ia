@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, LEGAL_DOCUMENT_VERSIONS, VIDEO_LINK_CONSENT_VERSIONS } from "@monapp/shared-types";
 import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "../src/lib/legal";
 import { termsOfUse } from "../src/legal/conditions";
+import { termsOfUseEn } from "../src/legal/conditions.en";
 import { buildPrivacyPolicy, privacyPolicy } from "../src/legal/confidentialite";
 import { buildPrivacyPolicyEn, privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { PLACEHOLDER_PATTERN, type LegalDocument, type PrivacyExtra } from "../src/legal/types";
@@ -717,8 +718,8 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
   });
 
   it("lecteur : le premier appui sur le bouton de lecture vaut accord, rien n'est chargé avant ; vrai avec les deux écrans (PLAYER_CONSENT_BY_PLAY_BUTTON)", () => {
-    expect(section(privacyPolicy, VIDEOS)).toContain("Tant que vous ne l'avez pas donné pour une plateforme, l'app ne charge rien chez elle (ni image de la vidéo, ni lecteur) et, pour Instagram, notre serveur ne demande pas non plus le code d'affichage : l'app vous présente un bouton de lecture, avec une phrase qui dit ce qu'il implique, et votre premier appui sur ce bouton vaut accord.");
-    expect(section(privacyPolicyEn, VIDEOS_EN)).toContain("Until you have given it for a platform, the app loads nothing from it (neither an image of the video nor a player) and, for Instagram, our server does not ask for the embed code either: the app shows you a play button, with a sentence saying what it implies, and your first press on that button counts as agreement.");
+    expect(section(privacyPolicy, VIDEOS)).toContain("Tant que vous ne l'avez pas donné pour une plateforme, votre téléphone ne charge rien chez elle (ni image de la vidéo, ni lecteur, ni fichier de la publication) et, pour Instagram, notre serveur ne demande pas non plus le code d'affichage : l'app vous présente un bouton de lecture, avec une phrase qui dit ce qu'il implique, et votre premier appui sur ce bouton vaut accord.");
+    expect(section(privacyPolicyEn, VIDEOS_EN)).toContain("Until you have given it for a platform, your phone loads nothing from it (neither an image of the video, nor a player, nor a file of the post) and, for Instagram, our server does not ask for the embed code either: the app shows you a play button, with a sentence saying what it implies, and your first press on that button counts as agreement.");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("(votre premier appui sur le bouton de lecture que l'app vous présente vaut accord)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("(your first press on the play button the app shows you counts as agreement)");
     // Les deux écrans présentent un bouton de lecture et une phrase : le nouveau (firstPlay) et l'ancien (gate).
@@ -762,8 +763,8 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     expect(enText).not.toContain("our server prepares the image");
     expect(frText).not.toContain("seulement si elle est nette");
     // Le reste de la politique suit : Render, TikTok et Meta, base, transferts, durées.
-    expect(section(privacyPolicy, PROVIDERS)).toContain("le service vidéo ne reçoit, de notre serveur, que les adresses des vidéos à analyser, dont vous demandez l'image d'un moment (avec ce moment) ou dont l'app demande quelques images fixes.");
-    expect(section(privacyPolicyEn, PROVIDERS_EN)).toContain("the video service only receives, from our server, the addresses of the videos to analyze, whose image of a moment you request (with that moment) or for which the app requests a few still images.");
+    expect(section(privacyPolicy, PROVIDERS)).toContain("le service vidéo ne reçoit, de notre serveur, que les adresses des vidéos à analyser, dont vous demandez l'image d'un moment (avec ce moment) ou dont l'app demande quelques images fixes, et celles des publications dont l'app demande la vidéo ou les photos pour son lecteur.");
+    expect(section(privacyPolicyEn, PROVIDERS_EN)).toContain("the video service only receives, from our server, the addresses of the videos to analyze, whose image of a moment you request (with that moment) or for which the app requests a few still images, and those of the posts whose video or photos the app requests for its player.");
     expect(frText).not.toContain("le service vidéo ne reçoit que les adresses des vidéos à analyser, de notre serveur.");
     expect(section(privacyPolicy, PROVIDERS)).toContain("Il peut aussi leur demander la vidéo publique dont vous demandez l'image d'un moment");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Préparer, pour une vidéo TikTok ou Instagram, l'image du moment que vous choisissez avec « Spotter ce moment »");
@@ -1072,5 +1073,138 @@ describe("fiche App Store — l'ordre des propositions", () => {
   it("refusé : la règle absolue", () => {
     expect(fiche).not.toContain("Les propositions avec un prix passent en premier.");
     expect(fiche).not.toContain("Results with a price come first.");
+  });
+});
+
+// Build 7, voie B (lot « textes juridiques du build 7 ») : le lecteur de l'app (Instagram par le téléphone après
+// l'accord du lecteur ; TikTok et certains reels par le relais du serveur, interrupteurs ÉTEINTS par défaut, écrit
+// « peut », « selon un réglage ») ; « Mes vidéos » jusqu'à 30 jours sur le téléphone ; l'image cherchée prise sur le
+// téléphone. Sans nouvelle version : aucune donnée ni aucun destinataire nouveau chez nous.
+describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (build 7)", () => {
+  const section = (doc: LegalDocument, title: string) => {
+    const found = doc.sections.find((s) => s.title === title);
+    expect(found, title).toBeDefined();
+    return found!.blocks.flat().join("\n");
+  };
+  const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+  const frVideos = section(privacyPolicy, "Vidéos de votre téléphone, de TikTok et d'Instagram");
+  const enVideos = section(privacyPolicyEn, "Videos from your phone, TikTok and Instagram");
+  const frAll = JSON.stringify(privacyPolicy);
+  const enAll = JSON.stringify(privacyPolicyEn);
+
+  it("ni nouvelle version ni nouvelle acceptation ; l'en-tête des fichiers dit le lot", () => {
+    expect(LEGAL_DOCUMENT_VERSIONS.privacy_policy).toBe("projet-2026-11-05");
+    expect(ACCEPTED_CONSENT_VERSIONS.privacy_policy.at(-1)).toBe("projet-2026-11-05");
+    expect(CONSENT_VERSIONS.analyse_video_ia).toBe("analyse-video-ia-2026-11-15");
+    expect(code("src/legal/confidentialite.ts")).toContain("// Build 7, voie B (2026-12-05, lot « textes juridiques du build 7 »), toujours\n// SANS changer LEGAL_DOCUMENT_VERSIONS");
+    expect(code("src/legal/confidentialite.en.ts")).toContain("// Build 7, path B (2026-12-05, \"legal texts of build 7\" lot), still WITHOUT\n// changing LEGAL_DOCUMENT_VERSIONS");
+    expect(code("src/legal/conditions.ts")).toContain("// Build 7 (2026-12-05, lot « textes juridiques du build 7 »), SANS changer");
+    expect(code("src/legal/conditions.en.ts")).toContain("// Build 7 (2026-12-05, \"legal texts of build 7\" lot), WITHOUT changing");
+  });
+
+  it("Instagram par le téléphone — permis : sans cookie ni compte, Meta reçoit l'adresse IP, seulement après l'accord", () => {
+    expect(frVideos).toContain("Pour Instagram, c'est votre téléphone qui les demande : il lit, sans cookie ni compte et sans afficher de page web, la page publique d'intégration de la publication sur le site d'Instagram, puis télécharge ses fichiers chez l'hébergeur de médias de Meta ; Meta reçoit donc votre adresse IP");
+    expect(frVideos).toContain("Votre téléphone ne le fait qu'une fois votre accord donné pour Instagram (le même accord que pour son lecteur officiel, voir ci-dessous) ; tant que vous ne l'avez pas donné, il ne demande rien à Instagram.");
+    expect(enVideos).toContain("For Instagram, it is your phone that requests them: without cookies or an account and without showing a web page, it reads the post's public embed page on Instagram's website, then downloads its files from Meta's media host; Meta therefore receives your IP address");
+    expect(enVideos).toContain("Your phone only does this once you have given your agreement for Instagram (the same agreement as for its official player, see below); until you have given it, it requests nothing from Instagram.");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("le même accord que pour le lecteur officiel d'Instagram, donné et retiré de la même façon. Sans lui, votre téléphone ne demande rien à Instagram.");
+    expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("the same agreement as for Instagram's official player, given and withdrawn in the same way. Without it, your phone requests nothing from Instagram.");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("(et par Meta quand votre téléphone demande à Instagram une publication pour le lecteur de l'app)");
+    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("(and by Meta when your phone requests a post from Instagram for the app's player)");
+    // Le code qui rend ces phrases vraies : aucun cookie, l'agent de Safari seulement, rien hors de l'iPhone.
+    const fetcher = code("src/lib/instagram-fetch.ts");
+    expect(fetcher).toContain('credentials: "omit",');
+    expect(fetcher).toContain('headers: { Accept: "text/html", "User-Agent": INSTAGRAM_EMBED_USER_AGENT },');
+    expect(fetcher).toContain('if (Platform.OS !== "ios" || context.platform !== "instagram") return { ok: false, reason: "no_media" };');
+  });
+
+  it("relais du serveur — permis : une possibilité, en mémoire 2 minutes au plus, seul le nom du compte, 30 par heure", () => {
+    expect(frVideos).toContain("notre serveur peut, selon un réglage de notre serveur, aller chercher lui-même la vidéo ou les photos publiques");
+    expect(frVideos).toContain("elles restent en mémoire, jamais sur disque ni dans notre base de données, 2 minutes au plus");
+    expect(frVideos).toContain("de la publication, seul le nom du compte qui l'a publiée est repris, pour l'afficher. La musique d'une publication de photos n'est pas récupérée. Chaque membre peut ouvrir ainsi au plus 30 publications par heure.");
+    expect(enVideos).toContain("our server may, depending on a setting of our server, fetch the public video or photos itself");
+    expect(enVideos).toContain("they stay in memory, never on disk or in our database, for 2 minutes at most");
+    expect(enVideos).toContain("from the post, only the name of the account that published it is taken, to show it. The music of a photo post is not fetched. Each member can open at most 30 posts per hour in this way.");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("elles restent en mémoire de notre service vidéo 2 minutes au plus, puis sont effacées.");
+    expect(section(privacyPolicyEn, "How long")).toContain("they stay in our video service's memory for 2 minutes at most, then are deleted.");
+    const serverEnv = readFileSync(join(__dirname, "../../backend/src/env.ts"), "utf8");
+    for (const name of ["VIDEO_LINK_MEDIA_ENABLED", "VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED"]) {
+      expect(serverEnv, name).toMatch(new RegExp(`${name}: z\\s*\\.string\\(\\)\\s*\\.optional\\(\\)\\s*\\.transform\\(\\(value\\) => value === "true"\\)`));
+    }
+    expect(readFileSync(join(__dirname, "../../video-worker/src/contract.js"), "utf8")).toContain("storeTtlMs: 120_000,");
+    expect(readFileSync(join(__dirname, "../../backend/src/lib/rateLimits.ts"), "utf8")).toMatch(/videoLinkMedia: \{\s*max: 30,/);
+  });
+
+  it("relais du serveur — refusé : l'indicatif (toujours actif) ou une conservation", () => {
+    expect(frAll).not.toContain("notre serveur va chercher lui-même la vidéo");
+    expect(enAll).not.toContain("our server fetches the public video or photos itself");
+    expect(frVideos).not.toMatch(/relais[^.]*garde/);
+  });
+
+  it("« Mes vidéos » — permis : jusqu'à 30 jours, cache hors iCloud, propre au compte, retraits et plafonds du code", () => {
+    expect(frVideos).toContain("dans un dossier de cache de l'app, propre à votre compte et exclu des sauvegardes iCloud");
+    expect(frVideos).toContain("Elles ne sont jamais envoyées à nos serveurs.");
+    expect(frVideos).toContain("Elles sont retirées au plus tard 30 jours après leur arrivée (les rouvrir ne prolonge pas ce délai)");
+    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos » (appui long sur la vidéo) ou « Retirer toutes les vidéos gardées » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez la dernière recherche faite sur l'une d'elles, quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
+    expect(frVideos).toContain("L'app ne garde pas une publication de plus de 100 Mo, ni rien quand la place libre du téléphone descendrait sous 2 Go");
+    expect(frVideos).toContain("au-delà de 40 publications ou de 400 Mo, celles que vous avez ouvertes il y a le plus longtemps partent d'abord ; et iOS peut vider ce dossier plus tôt quand la place manque.");
+    expect(enVideos).toContain("in a cache folder of the app, specific to your account and excluded from iCloud backups");
+    expect(enVideos).toContain("They are never sent to our servers.");
+    expect(enVideos).toContain("They are removed at the latest 30 days after they arrived (reopening them does not extend this period)");
+    expect(enVideos).toContain("when you tap “Remove from My videos” (long press on the video) or “Remove all kept videos” (Settings → Your data), when you erase your whole search history, when you erase the last search made on one of them, when you sign out or delete your account, and when another account signs in on this phone.");
+    expect(enVideos).toContain("The app does not keep a post of more than 100 MB, nor anything when the phone's free space would fall below 2 GB");
+    expect(enVideos).toContain("beyond 40 posts or 400 MB, those you opened longest ago go first; and iOS may empty this folder earlier when space runs short.");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une vidéo ou des photos gardées sur votre téléphone (app iPhone) : appui long sur elle dans « Mes vidéos », puis « Retirer de Mes vidéos » ; toutes à la fois : Réglages → Vos données (« Retirer toutes les vidéos gardées »).");
+    expect(section(privacyPolicyEn, "Your rights")).toContain("Remove a video or photos kept on your phone (iPhone app): long press on it in “My videos”, then “Remove from My videos”; all at once: Settings → Your data (“Remove all kept videos”).");
+    // Les libellés cités sont ceux de l'app.
+    expect(fr.retrouverPieces.library.title).toBe("Mes vidéos");
+    expect(fr.retrouverPieces.library.removeAction).toBe("Retirer de Mes vidéos");
+    expect(fr.retrouverPieces.library.settingsEntry).toBe("Retirer toutes les vidéos gardées");
+    expect(en.retrouverPieces.library.title).toBe("My videos");
+    expect(en.retrouverPieces.library.removeAction).toBe("Remove from My videos");
+    expect(en.retrouverPieces.library.settingsEntry).toBe("Remove all kept videos");
+    // Les nombres du code (si l'un change, la phrase doit changer).
+    const rules = code("src/lib/media-library-rules.ts");
+    expect(rules).toContain("export const LIBRARY_TTL_MS = 30 * DAY_MS;");
+    expect(rules).toContain("export const LIBRARY_MAX_BYTES = 400 * MB;");
+    expect(rules).toContain("export const LIBRARY_MAX_ENTRIES = 40;");
+    expect(rules).toContain("export const ENTRY_MAX_BYTES = 100 * MB;");
+    expect(rules).toContain("export const MIN_FREE_BYTES = 2 * 1024 * MB;");
+    // Déconnexion (et suppression du compte, qui ferme la session) : tout est retiré.
+    expect(code("src/lib/auth-context.tsx")).toContain("await keepOnlyOwner(null).catch(() => {});");
+  });
+
+  it("« Mes vidéos » — refusé : une durée fixe promise, ou une copie sur nos serveurs ou dans iCloud", () => {
+    expect(frAll).not.toContain("gardées 30 jours sur votre téléphone");
+    expect(enAll).not.toContain("kept for 30 days on your phone");
+    expect(frVideos).not.toContain("sauvegardée dans iCloud");
+    expect(frAll).not.toContain("copie temporaire de la vidéo, effacée dès que vous quittez la recherche");
+    expect(enAll).not.toContain("temporary copy of the video, deleted as soon as you leave the search");
+  });
+
+  it("l'image cherchée — permis : prise sur le téléphone, aucune image demandée au serveur, comme une photo", () => {
+    expect(frVideos).toContain("L'image est prise sur votre téléphone, dans le fichier gardé sur votre téléphone, exactement à l'image affichée ; pour une photo, c'est la photo elle-même. Aucune image n'est alors demandée à notre serveur.");
+    expect(enVideos).toContain("The image is taken on your phone, from the file kept on your phone, exactly at the frame shown; for a photo, it is the photo itself. No image is then requested from our server.");
+    // Le repli reste décrit : le lecteur officiel, quand le lecteur de l'app ne peut pas afficher la publication.
+    expect(frVideos).toContain("Le lecteur officiel, dans l'app iPhone : quand le lecteur de Spotto ne peut pas afficher la publication, la vidéo peut être lue");
+    expect(enVideos).toContain("The official player, in the iPhone app: when Spotto's player cannot show the post, the video can be played");
+  });
+
+  it("conditions : les médias gardés restent à leurs auteurs, à usage privé ; refusé : une permission de les partager", () => {
+    const frTerms = section(termsOfUse, "Propriété intellectuelle");
+    const enTerms = section(termsOfUseEn, "Intellectual property");
+    expect(frTerms).toContain("garde jusqu'à 30 jours sur votre téléphone (« Mes vidéos ») appartiennent à leurs auteurs. Elles ne servent qu'à vous laisser chercher une pièce, pour vous seul");
+    expect(enTerms).toContain("keeps on your phone for up to 30 days (“My videos”) belong to their authors. They only serve to let you look for a piece, for you alone");
+    expect(frTerms).not.toMatch(/vous pouvez (les )?partager/);
+    expect(enTerms).not.toMatch(/you (can|may) share them/);
+  });
+
+  it("Réglages du lecteur : la règle dite est celle du téléphone (le relais du serveur peut charger une vidéo TikTok sans Lecture)", () => {
+    expect(fr.player.settings.none).toBe("Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.");
+    expect(en.player.settings.none).toBe("Your phone loads no video from TikTok or Instagram until you press Play.");
+    expect(fr.player.settings.withdrawnPlay).toBe("Accord retiré : votre téléphone ne chargera la prochaine vidéo chez TikTok ou Instagram que si vous touchez Lecture.");
+    expect(en.player.settings.withdrawnPlay).toBe("Consent withdrawn: your phone will only load the next video from TikTok or Instagram if you press Play.");
+    expect(fr.player.settings.on).not.toContain("dans leur lecteur officiel");
+    expect(en.player.settings.on).not.toContain("in their official player");
   });
 });

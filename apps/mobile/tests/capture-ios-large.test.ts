@@ -124,25 +124,24 @@ describe("à l'écran (source)", () => {
     expect(code("src/lib/use-spot-question.ts")).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
   });
 
-  // Build 7 : ces phrases de la politique décrivent encore la règle du build 6, devenue inerte. Elles ne sont PAS
-  // changées par le lot « l'attente » (un seul lot touche aux textes juridiques) : le lot « textes juridiques » les
-  // remplace et met ce test à sa nouvelle vérité (signalé dans retours6/rapports/attente.md).
-  it("le Swift ne connaît pas cette règle ; la politique la dit, FR et EN, avec les deux seuils du code (lot juridique du build 6)", () => {
+  // Build 7 (lot « textes juridiques du build 7 ») : la règle « capture large montrée d'abord » est éteinte
+  // (VISUAL_CAPTURE_WIDE_CHECK = false) ; la politique dit la nouvelle vérité, proposée mot pour mot par le lot « l'attente ».
+  it("le Swift ne connaît pas cette règle ; la politique dit que la recherche part d'elle-même, FR et EN (lot juridique du build 7)", () => {
     expect(code("src/legal/confidentialite.ts")).not.toContain("captureCaption");
     expect(code("plugins/recherche-image/SpottoRechercheImage.swift")).not.toContain("CAPTURE_SILHOUETTE_RATIO");
+    expect(code("src/lib/visual-search-link.ts")).toContain("export const VISUAL_CAPTURE_WIDE_CHECK = false;");
     const frPolicy = code("src/legal/confidentialite.ts").replace(/\s+/g, " ");
     const enPolicy = code("src/legal/confidentialite.en.ts").replace(/\s+/g, " ");
+    // Permis : la phrase vraie du build 7.
     expect(frPolicy).toContain(
-      "S'il est grand (au moins un cinquième de la surface de l'écran) ou au moins 2,4 fois plus haut que large (comme une silhouette en pied), l'app vous le montre d'abord sur l'écran où vous entourez la pièce, toute l'image déjà choisie : la recherche ne part que lorsque vous touchez « Chercher cette pièce »"
+      "Quand vous avez entouré une partie de la capture, iOS ne remet à ${BRAND} que le rectangle autour de cette partie, et, si votre limite de recherches le permet, la recherche part d'elle-même sur ce rectangle, sans vous redemander d'entourer la pièce (sauf s'il a exactement les proportions de l'écran : l'app vous demande alors d'entourer la pièce)."
     );
-    expect(frPolicy).toContain("Sinon, si votre limite de recherches le permet, la recherche part d'elle-même, sans vous redemander d'entourer la pièce.");
     expect(enPolicy).toContain(
-      "If it is large (at least a fifth of the screen's area) or at least 2.4 times taller than it is wide (like a full-length figure), the app first shows it to you on the screen where you circle the piece, with the whole image already selected: the search only starts when you tap “Search for this piece”"
+      "When you have circled part of the screenshot, iOS only hands ${BRAND} the rectangle around that part, and, if your search limit allows it, the search starts by itself on that rectangle, without asking you to circle the piece again (unless it has exactly the screen's proportions: the app then asks you to circle the piece)."
     );
-    expect(enPolicy).toContain("Otherwise, if your search limit allows it, the search starts by itself, without asking you to circle the piece again.");
-    expect(fr.launch.searchPiece).toBe("Chercher cette pièce");
-    expect(en.launch.searchPiece).toBe("Search for this piece");
-    // Refusé : l'ancienne promesse, fausse pour une capture large (et pour un partage reçu app ouverte).
+    // Refusé : la règle éteinte du build 6, et l'ancienne promesse du build 5 (fausse pour un partage reçu app ouverte).
+    expect(frPolicy).not.toContain("l'app vous le montre d'abord sur l'écran où vous entourez la pièce");
+    expect(enPolicy).not.toContain("the app first shows it to you on the screen where you circle the piece");
     expect(frPolicy).not.toContain("la recherche part dès l'ouverture de l'app");
     expect(enPolicy).not.toContain("the search starts as soon as the app opens");
   });
