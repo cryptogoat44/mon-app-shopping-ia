@@ -317,6 +317,9 @@ describe("NativeSpot : un seul écran, des fichiers du téléphone, jamais d'ima
     expect(spot).toContain("}, MEDIA_READY_TIMEOUT_MS);");
     expect(spot).toContain("fallbackDue(Date.now() - mountedAt,");
     expect(spot).toContain("localFileExists(picked.item.uri)");
+    // startAt : lu quand la vidéo est prête (dernière valeur reçue), saut exact, en pause.
+    expect(spot).toContain("const start = startSeconds(startRef.current?.seconds, known ?? null);");
+    expect(spot).toContain("if (start > 0) player.currentTime = start;");
     expect(spot).toMatch(/function Refused[\s\S]*?return <View style=\{styles\.screen\} \/>;/);
   });
 });
