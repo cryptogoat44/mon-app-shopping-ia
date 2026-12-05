@@ -139,8 +139,11 @@ export function eraseMessage(scope: HistoryEraseScope, result: EraseResult): str
   return result === "running" ? t.retrouverPieces.eraseRunning : t.retrouverPieces.eraseFailed;
 }
 
-/** Les deux phrases de la feuille (plus une, pendant une recherche dans l'historique, pour « tout »). */
-export function eraseSheetText(scope: HistoryEraseScope, searching: boolean): { title: string; body: string } {
-  if (scope === "one") return { title: t.retrouverPieces.eraseOneTitle, body: t.retrouverPieces.eraseOneBody };
-  return { title: t.retrouverPieces.eraseAllTitle, body: searching ? `${t.retrouverPieces.eraseAllBody} ${t.retrouverPieces.eraseAllWhileSearching}` : t.retrouverPieces.eraseAllBody };
+/** Les deux phrases de la feuille (plus une, pendant une recherche dans l'historique, pour « tout »).
+ * Build 7, lot « garder » : `keptMedia` (des vidéos ou photos sont gardées sur ce téléphone, « Mes
+ * vidéos ») ajoute la phrase qui dit qu'elles partent aussi — jamais quand rien n'est gardé. */
+export function eraseSheetText(scope: HistoryEraseScope, searching: boolean, keptMedia = false): { title: string; body: string } {
+  if (scope === "one") return { title: t.retrouverPieces.eraseOneTitle, body: keptMedia ? `${t.retrouverPieces.eraseOneBody} ${t.retrouverPieces.library.eraseOneKept}` : t.retrouverPieces.eraseOneBody };
+  const body = searching ? `${t.retrouverPieces.eraseAllBody} ${t.retrouverPieces.eraseAllWhileSearching}` : t.retrouverPieces.eraseAllBody;
+  return { title: t.retrouverPieces.eraseAllTitle, body: keptMedia ? `${body} ${t.retrouverPieces.library.eraseAllKept}` : body };
 }
