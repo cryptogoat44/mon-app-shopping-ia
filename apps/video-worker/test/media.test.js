@@ -4,6 +4,7 @@
 // un seul travail par publication, magasin plein, effacement, journal sans
 // adresse ni jeton, limiteur partagé avec /frames. Boucle locale seulement.
 import assert from "node:assert/strict";
+import net from "node:net";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { imageTypeOf, isMp4, MediaStore, mediaKey, tiktokMediaFrom } from "../src/media.js";
@@ -168,10 +169,27 @@ describe("Instagram (/reel/) : le chemin de l'image d'un reel, avec la règle «
     const { token, ...rest } = result.body;
     assert.deepEqual(rest, { kind: "video", contentType: "video/mp4", bytes: 2048, durationSeconds: 12.7, width: 720, height: 1280, creatorHandle: "compte.essai" });
     const download = service.records("yt-dlp").filter((entry) => entry.scenario === "scn_reel").at(-1).args;
-    assert.equal(download[download.indexOf("--format") + 1], "8/9");
+    // Un seul fichier par passage : le « / » de yt-dlp ne passerait pas au suivant sur un refus.
+    assert.equal(download[download.indexOf("--format") + 1], "8");
     assert.equal(download[download.indexOf("--max-filesize") + 1], String(40 * 1024 * 1024));
     const file = await service.read(token);
     assert.match(file.data.toString("latin1"), /format:8;/);
+  });
+
+  it("premier fichier refusé (403) ou introuvable (404) : second passage sur le fichier suivant, dimensions de celui-ci ; tous deux refusés : refus", async () => {
+    for (const code of ["scn_reel403", "scn_reel404"]) {
+      const result = await service.media(reel(code));
+      assert.equal(result.status, 200, code);
+      const { token, ...rest } = result.body;
+      assert.deepEqual(rest, { kind: "video", contentType: "video/mp4", bytes: 2048, durationSeconds: 12.7, width: 540, height: 960 });
+      const formats = service.records("yt-dlp").filter((entry) => entry.scenario === code && entry.args.includes("--output")).map((entry) => entry.args[entry.args.indexOf("--format") + 1]);
+      assert.deepEqual(formats, ["8", "9"]);
+      assert.match((await service.read(token)).data.toString("latin1"), /format:9;/);
+    }
+    const refused = await service.media(reel("scn_reelboth"));
+    assert.equal(refused.status, 451);
+    assert.deepEqual(refused.body, { error: "blocked" });
+    assert.equal(service.records("yt-dlp").filter((entry) => entry.scenario === "scn_reelboth" && entry.args.includes("--output")).length, 2);
   });
 
   it("pistes séparées seulement, vidéo trop longue, connexion exigée : refus, l'app passera au lecteur officiel", async () => {
@@ -236,6 +254,63 @@ describe("un seul travail par publication, magasin, effacement", () => {
     store.sweep();
     assert.equal(other[0], 0, "60 s sans lecture");
     store.clear();
+  });
+
+  it("une lecture ne prolonge jamais la vie du fichier : ouverte à 119,4 s, coupée à 120 s et le fichier effacé ; ouverte tôt, elle va jusqu'au bout", async () => {
+    let offset = 0;
+    const store = new MediaStore({ now: () => Date.now() + offset, ttlMs: 120_000, idleMs: 60_000, maxBytes: 96 * 1024 * 1024 });
+    const local = await startWorker({ store });
+    /** Une lecture qui ne lit rien (téléphone lent) : la connexion reste ouverte. */
+    const slowRead = (/** @type {string} */ token) =>
+      new Promise((resolve, reject) => {
+        const socket = net.connect(Number(new URL(local.base).port), "127.0.0.1", () => {
+          socket.write(`GET /media/${token} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${SECRET}\r\n\r\n`);
+          socket.pause();
+          setTimeout(() => resolve(socket), 200);
+        });
+        socket.on("error", () => undefined);
+        socket.once("error", reject);
+      });
+    // Plus grand que ce que la boucle locale garde en tampon (32 Mo en réception ici, 4 Mo en envoi).
+    const SIZE = 80 * 1024 * 1024;
+    const big = () => Buffer.alloc(SIZE, 7);
+    try {
+      // Refusé : ouverte 0,6 s avant la fin de sa vie, la lecture est coupée à 120 s et le fichier effacé.
+      const late = big();
+      const lateGroup = store.add("tiktok:late", { kind: "video", items: [{ data: late, contentType: "video/mp4", width: 1, height: 1 }], durationSeconds: 1, creatorHandle: null, stats: {} });
+      // D'autres membres demandent la même publication (store.join) à 59 s et à 110 s ; le dernier téléphone lit à 119,4 s.
+      offset = 59_000;
+      assert.ok(store.join("tiktok:late"));
+      offset = 110_000;
+      assert.ok(store.join("tiktok:late"));
+      offset = 119_400;
+      const cut = /** @type {net.Socket} */ (await slowRead(lateGroup.items[0].token));
+      await sleep(1_300);
+      assert.equal(late[0], 0, "effacé à 120 s malgré la lecture en cours");
+      assert.equal(store.count, 0);
+      // La lecture a été coupée vers 0,6 s (la fin de la vie du fichier), pas à son propre délai de 120 s.
+      const cutLog = local.logs.filter((entry) => entry.event === "media_read").at(-1);
+      assert.ok(cutLog && Number(cutLog.ms) < 1_000, "lecture coupée à la fin de la vie du fichier");
+      cut.destroy();
+
+      // Permis : ouverte tout de suite, la lecture lente n'est pas coupée et le fichier part en entier.
+      offset = 0;
+      const early = big();
+      const earlyGroup = store.add("tiktok:early", { kind: "video", items: [{ data: early, contentType: "video/mp4", width: 1, height: 1 }], durationSeconds: 1, creatorHandle: null, stats: {} });
+      const slow = /** @type {net.Socket} */ (await slowRead(earlyGroup.items[0].token));
+      await sleep(1_000);
+      assert.equal(early[0], 7, "rien n'est effacé sous une lecture dans sa vie");
+      let received = 0;
+      slow.on("data", (chunk) => (received += chunk.length));
+      slow.resume();
+      while (received < SIZE && !slow.destroyed) await sleep(20);
+      assert.ok(received > SIZE, "le fichier part en entier (plus les en-têtes)");
+      await sleep(50);
+      assert.equal(local.logs.filter((entry) => entry.event === "media_read").at(-1)?.complete, true);
+      slow.destroy();
+    } finally {
+      await local.stop();
+    }
   });
 
   it("une publication déjà en mémoire est resservie (une demande de plus), sans relancer le programme", async () => {

@@ -206,6 +206,23 @@ switch (scenario) {
       ],
     });
     break;
+  case "scn_reel403":
+  case "scn_reel404":
+  case "scn_reelboth": {
+    // Reel : le premier fichier est refusé (403) ou introuvable (404) par le serveur de fichiers ; le second passe (sauf « both »).
+    const first = scenario === "scn_reel404" ? "dl404" : "403";
+    const second = scenario === "scn_reelboth" ? "403" : "mp4";
+    out({
+      _type: "video",
+      id: scenario,
+      duration: 12.7,
+      formats: [
+        { format_id: "8", url: `${CDN}/v720.mp4?s=${first}`, ext: "mp4", protocol: "https", vcodec: "avc1.64001f", acodec: "mp4a.40.2", width: 720, height: 1280, tbr: 1400 },
+        { format_id: "9", url: `${CDN}/v540.mp4?s=${second}`, ext: "mp4", protocol: "https", vcodec: "avc1.64001e", acodec: "mp4a.40.2", width: 540, height: 960, tbr: 900 },
+      ],
+    });
+    break;
+  }
   case "scn_reel_mute":
     out({ _type: "video", id: "scn_reel_mute", duration: 12, formats: [{ format_id: "dash-1080v", url: `${CDN}/v1080.mp4?s=mp4`, ext: "mp4", protocol: "https", vcodec: "avc1.640028", acodec: "none", width: 1080, height: 1920 }] });
     break;

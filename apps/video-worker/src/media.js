@@ -33,6 +33,9 @@ const TOKEN = /^[0-9a-f]{32}$/;
 /** Erreurs passagères de yt-dlp (défi anti-robot) : un second essai, s'il reste le temps. */
 const RETRYABLE = new Set(["extractor_failed", "unknown_error", "ytdlp_bad_json"]);
 const RETRY_MIN_REMAINING_MS = 12_000;
+/** Instagram : refus ou absence du premier fichier → le suivant, s'il reste ce temps. */
+const SECOND_FILE = new Set(["media_forbidden", "media_not_found"]);
+const SECOND_FILE_MIN_REMAINING_MS = 8_000;
 const RETRY_PAUSE_MS = 800;
 
 /** Codes fixes de tiktok_post.py (ligne JSON) → code du contrat. */
@@ -226,6 +229,11 @@ export class MediaStore {
     this.#wipeIfIdle(entry.group);
   }
 
+  /** Temps de vie qui reste à une publication (une lecture n'a pas le droit de la prolonger). */
+  remainingMs(/** @type {MediaGroup} */ group) {
+    return Math.max(0, group.createdAt + this.ttlMs - this.now());
+  }
+
   /** Expire les publications trop vieilles ou sans lecture, et efface ce qui peut l'être. */
   sweep() {
     const now = this.now();
@@ -416,16 +424,30 @@ export async function fetchInstagramMedia(url, { env, signal, deadlineAt, comman
   const formats = choosePlayerFormats(info).filter((format) => isAcceptableMediaUrl(format.url));
   // Pistes séparées seulement (vidéo sans son) : refusé plutôt que fusionné.
   if (formats.length === 0) throw new WorkerError("unsupported", "no_player_format");
-  const chosen = formats[0];
-  stats.codec = chosen.codec;
+  // Un fichier à la fois : le « / » de yt-dlp ne passe au suivant que si le
+  // premier est absent de la liste, jamais s'il est refusé. Refus (403) ou
+  // fichier introuvable (404) : second essai sur le fichier suivant, s'il
+  // reste assez de temps. Les dimensions annoncées sont celles du fichier servi.
+  const tries = formats.slice(0, 2);
   const startedAt = Date.now();
+  /** @type {Buffer | undefined} */
   let data;
+  let chosen = tries[0];
   try {
-    data = await downloadMedia(url, { formatId: null, playlistIndex: null, playerFormats: formats.slice(0, 2).map((format) => format.formatId), maxBytes: LIMITS.maxRelayVideoBytes }, { env, signal, timeoutMs: Math.max(1000, remaining() - 300), command });
-  } catch (error) {
-    // --max-filesize ou plafond : le fichier dépasse 40 Mo.
-    if (error instanceof WorkerError && (error.detail === "media_empty" || error.detail === "media_too_large")) throw new WorkerError("unsupported", "media_too_large");
-    throw error;
+    for (let index = 0; ; index += 1) {
+      chosen = tries[index];
+      stats.codec = chosen.codec;
+      try {
+        data = await downloadMedia(url, { formatId: null, playlistIndex: null, playerFormats: [chosen.formatId], maxBytes: LIMITS.maxRelayVideoBytes }, { env, signal, timeoutMs: Math.max(1000, remaining() - 300), command });
+        break;
+      } catch (error) {
+        const next = index + 1 < tries.length && error instanceof WorkerError && SECOND_FILE.has(error.detail) && remaining() > SECOND_FILE_MIN_REMAINING_MS;
+        if (next) continue;
+        // --max-filesize ou plafond : le fichier dépasse 40 Mo.
+        if (error instanceof WorkerError && (error.detail === "media_empty" || error.detail === "media_too_large")) throw new WorkerError("unsupported", "media_too_large");
+        throw error;
+      }
+    }
   } finally {
     stats.downloadMs = Date.now() - startedAt;
   }

@@ -331,10 +331,12 @@ export function createWorker(options) {
     const startedAt = Date.now();
     const size = entry.item.data.length;
     let sent = { status: 0, start: 0, end: -1 };
-    // Silence ou durée de trop : la connexion est coupée (le fichier reste, le temps de sa vie).
+    // Silence ou durée de trop : la connexion est coupée. Une lecture ne
+    // dépasse jamais la vie de la publication (2 minutes après sa
+    // récupération) : coupée à ce moment, le fichier est effacé aussitôt.
     const idle = () => response.destroy();
     response.setTimeout(limits.readIdleMs, idle);
-    const tooLong = setTimeout(idle, limits.readDeadlineMs);
+    const tooLong = setTimeout(idle, Math.min(limits.readDeadlineMs, store.remainingMs(entry.group)));
     try {
       sent = serveRange(request, response, entry.item.data, { contentType: entry.item.contentType, headers: { "x-content-type-options": "nosniff" } });
       await finished(response).catch(() => undefined);

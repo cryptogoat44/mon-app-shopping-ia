@@ -344,14 +344,16 @@ export const DOWNLOAD_FALLBACK_FORMATS = "best[ext=mp4][vcodec^=avc][protocol=ht
  * @param {string | null} formatId
  * @param {number | null} [playlistIndex]
  * `playerFormats` (relais vers le lecteur, voie B) : les identifiants rangés
- * par choosePlayerFormats, essayés dans l'ordre, sans secours ; `maxBytes` :
+ * par choosePlayerFormats, sans secours (le « / » de yt-dlp ne passe au
+ * suivant que si le premier manque à la liste, pas s'il est refusé : le
+ * relais en donne un seul à la fois, media.js) ; `maxBytes` :
  * taille maximale du fichier (64 Mo par défaut).
  * @param {{ avoidFormat?: boolean, playerFormats?: string[], maxBytes?: number }} [options]
  */
 export function ytDlpDownloadArgs(url, formatId, playlistIndex = null, { avoidFormat = false, playerFormats, maxBytes = LIMITS.maxMediaBytes } = {}) {
   const known = formatId && FORMAT_ID.test(formatId) ? formatId : null;
   // Relais vers le lecteur (`playerFormats`, règle choosePlayerFormats) : ces
-  // fichiers-là seulement, dans l'ordre, jamais un secours sans son.
+  // fichiers-là seulement, jamais un secours sans son.
   const player = Array.isArray(playerFormats) ? playerFormats.filter((id) => FORMAT_ID.test(id)) : [];
   const selector = player.length > 0 ? player.join("/") : !known ? DOWNLOAD_FALLBACK_FORMATS : avoidFormat ? alternativeFormats(known) : `${known}/${DOWNLOAD_FALLBACK_FORMATS}`;
   const items = Number.isInteger(playlistIndex) && /** @type {number} */ (playlistIndex) >= 1 ? ["--playlist-items", String(playlistIndex)] : [];
