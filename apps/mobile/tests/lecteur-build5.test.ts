@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
+import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
 import { PLAYER_TIMINGS, formatPlayerTime } from "../src/lib/player-state";
 const PLAYER_TIMINGS_BACKSTOP = PLAYER_TIMINGS.primeBackstopMs;
 import { fr } from "../src/i18n/fr";
@@ -45,8 +45,10 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     // Lot 4c : Instagram comme TikTok (false = la carte figée du lot 4b, sans script). Build 7 (lot 4) : coupé,
     // la carte d'Instagram telle quelle est le repli de la voie B (nos commandes ne déplaçaient pas l'image : capture 08).
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
-    // Chacune a sa ligne d'explication en français.
-    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(6);
+    // Build 7, lot « lecteur » : le lecteur de Spotto, éteint jusqu'au lot « branchement ».
+    expect(NATIVE_VIEWER).toBe(false);
+    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER).
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(7);
   });
 });
 

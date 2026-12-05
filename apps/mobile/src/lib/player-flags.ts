@@ -29,3 +29,9 @@ export const PAUSED_SEEK_NUDGE = false;
  * lot 4b, sans script, car nos commandes déplaçaient la barre sans que l'image
  * suive (capture 08) ; c'est le repli de la voie B. `true` rend le build 6. */
 export const INSTAGRAM_OUR_CONTROLS = false;
+
+/** Build 7 (voie B) : le lecteur de Spotto — la vidéo jouée par l'app depuis un fichier du téléphone, entourée
+ * directement en pause, l'image cherchée prise sur le téléphone (components/native-spot.tsx). ÉTEINT : rien ne le
+ * monte dans l'app publiée tant que le lot « branchement » ne l'a pas allumé (seule la route d'essai de
+ * développement l'ouvre). `false` = l'écran du build 6, inchangé. */
+export const NATIVE_VIEWER = false;

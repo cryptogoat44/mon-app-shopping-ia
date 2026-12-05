@@ -460,6 +460,18 @@ export const fr = {
     postLineLead: (platform: string) => `En touchant Lecture, la publication est chargée chez ${platform}, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans `,
     postOpening: "Ouverture de la publication…",
     postHint: "La publication est alors chargée et votre choix est retenu.",
+    // Build 7, lot « lecteur » : le lecteur de Spotto (la vidéo lue par l'app, entourée directement en pause).
+    native: {
+      preparingPhotos: "Préparation des photos…",
+      resume: "Reprendre la vidéo",
+      frameFailed: "L'image n'a pas pu être prise. Réessayez.",
+      videoPlaying: "Vidéo en lecture",
+      pauseHint: "Touchez deux fois pour la mettre en pause.",
+      zoneChosen: "Zone choisie.",
+      pausedAt: (time: string) => `Vidéo, en pause à ${time}`,
+      playHint: "Touchez deux fois pour la lire.",
+      resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.

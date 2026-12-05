@@ -440,6 +440,18 @@ export const en: Catalog = {
     postLineLead: (platform: string) => `When you press Play, the post loads from ${platform}, which receives your IP address and may use its own trackers. You can change this in `,
     postOpening: "Opening the post…",
     postHint: "The post then loads and your choice is remembered.",
+    // Build 7, "player" lot: Spotto's own player (the video played by the app, circled directly while paused).
+    native: {
+      preparingPhotos: "Preparing the photos…",
+      resume: "Resume the video",
+      frameFailed: "The image couldn't be taken. Please try again.",
+      videoPlaying: "Video playing",
+      pauseHint: "Double-tap to pause it.",
+      zoneChosen: "Area chosen.",
+      pausedAt: (time: string) => `Video, paused at ${time}`,
+      playHint: "Double-tap to play it.",
+      resumeClearsHint: "Double-tap to resume the video. The chosen area will be cleared.",
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",

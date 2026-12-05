@@ -111,6 +111,11 @@ export interface TraceLayerProps {
   /** Un simple toucher (classifyStroke) : appelé, sans traînée ni message. Sans lui, un toucher est un
    * tracé refusé, comme avant le lot « socle ». */
   onTap?: () => void;
+  /** VoiceOver (lot « lecteur ») : un média qui n'est pas une image (la vidéo en pause, dont un double-toucher relance la
+   * lecture) dit ce qu'il est. Sans ces props : l'image « Zone analysée » et l'aide pour entourer, comme avant. */
+  accessibilityRole?: "image" | "button";
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
   /** Le média, dessiné sous la couche, à la taille du cadre (StyleSheet.absoluteFill, contain). */
   children: ReactNode;
 }
@@ -137,7 +142,19 @@ export interface TraceLayerProps {
 // suit la forme tracée (masque aux bords adoucis, dedans éclairé, bord
 // lumineux), jamais le rectangle envoyé, et la poudre retombe en souvenir. Le dessin ne
 // change rien à ce qui est envoyé : le tracé reste sur le téléphone.
-export function TraceLayer({ mediaSize: imageSize, zone, onChange, onDragChange, height, active = true, onTap, children }: TraceLayerProps) {
+export function TraceLayer({
+  mediaSize: imageSize,
+  zone,
+  onChange,
+  onDragChange,
+  height,
+  active = true,
+  onTap,
+  accessibilityRole = "image",
+  accessibilityLabel = t.crop.label,
+  accessibilityHint,
+  children,
+}: TraceLayerProps) {
   const [container, setContainer] = useState<Size>({ width: 0, height });
   // Tracé en cours, affiché pendant le geste.
   const [drawing, setDrawing] = useState<readonly TracePoint[] | null>(null);
@@ -448,13 +465,13 @@ export function TraceLayer({ mediaSize: imageSize, zone, onChange, onDragChange,
         // Inactive : le doigt (et VoiceOver) passe au média ou à l'écran dessous.
         pointerEvents={active ? undefined : "none"}
         accessible={active}
-        accessibilityRole="image"
+        accessibilityRole={accessibilityRole}
         // Site : l'état de la zone est dit dans le nom (un lecteur d'écran n'y
         // lit pas aria-valuetext sur une image, et l'aide n'y existe pas).
-        accessibilityLabel={Platform.OS === "web" ? `${t.crop.label}, ${value}` : t.crop.label}
+        accessibilityLabel={Platform.OS === "web" ? `${accessibilityLabel}, ${value}` : accessibilityLabel}
         // iPhone : VoiceOver lit l'état (aria-valuetext), puis l'aide.
         aria-valuetext={value}
-        accessibilityHint={t.crop.hint(instruction, t.targeting.wholeImage)}
+        accessibilityHint={accessibilityHint ?? t.crop.hint(instruction, t.targeting.wholeImage)}
       />
     </View>
   );
