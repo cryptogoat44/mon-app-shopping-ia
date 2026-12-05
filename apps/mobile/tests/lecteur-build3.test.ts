@@ -107,8 +107,12 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     expect(setting).not.toContain('if (!isPlayerAvailable() || state === "none") return null;');
     expect(setting).toContain('{state === "given" ? (');
     // Refusé : « Accord retiré » pour qui n'a jamais donné d'accord.
-    expect(read("src/i18n/fr.ts")).toContain(`none: "Aucune vidéo n'est chargée chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",`);
-    expect(read("src/i18n/en.ts")).toContain(`none: "No video is loaded from TikTok or Instagram until you press Play.",`);
+    // Build 7 (lot juridique) : avec le relais du serveur, une vidéo TikTok peut être chargée par NOTRE serveur sans
+    // Lecture ; la règle vraie est celle du téléphone (aucun contact du téléphone avec la plateforme avant Lecture).
+    expect(read("src/i18n/fr.ts")).toContain(`none: "Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",`);
+    expect(read("src/i18n/en.ts")).toContain(`none: "Your phone loads no video from TikTok or Instagram until you press Play.",`);
+    expect(read("src/i18n/fr.ts")).not.toContain(`none: "Aucune vidéo n'est chargée chez TikTok ou Instagram`);
+    expect(read("src/i18n/en.ts")).not.toContain(`none: "No video is loaded from TikTok or Instagram`);
   });
 });
 

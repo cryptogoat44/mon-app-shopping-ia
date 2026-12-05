@@ -2,6 +2,10 @@
 // (conditions.ts), itself a draft: both must be reviewed by a legal
 // professional. Same publisher variables, same version number
 // (LEGAL_DOCUMENT_VERSIONS): any change to one text must be made to the other.
+// Build 7 (2026-12-05, "legal texts of build 7" lot), WITHOUT changing
+// LEGAL_DOCUMENT_VERSIONS: TikTok or Instagram videos and photos shown and
+// kept on the phone ("My videos") belong to their authors and only serve to
+// look for a piece ("Intellectual property").
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { HOSTS_EN, PUBLISHER_EN } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -91,6 +95,7 @@ export const termsOfUseEn: LegalDocument = {
       title: "Intellectual property",
       blocks: [
         `The ${BRAND} name, the app, its design and its texts belong to the publisher. Images and names of suggested pieces belong to their owners (brands, retailers); they are displayed from their own websites.`,
+        `The TikTok or Instagram videos and photos that the iPhone app shows in its player and keeps on your phone for up to 30 days (“My videos”) belong to their authors. They only serve to let you look for a piece, for you alone: ${BRAND} offers no way to save them to your photos, send them or publish them, and the name of the account that published them, when known, and a link to open them on the platform stay displayed.`,
       ],
     },
     {
