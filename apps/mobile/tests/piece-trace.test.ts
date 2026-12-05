@@ -4,9 +4,12 @@ import { describe, expect, it } from "vitest";
 import { MIN_CROP, WHOLE_IMAGE, isAdjustedCrop, isDefaultCrop, type Size } from "../src/lib/crop-geometry";
 import {
   MAX_TRACE_POINTS,
+  TAP_MAX_MS,
+  TAP_MAX_TRAVEL,
   TRACE_START_MARGIN,
   TRACE_STEP,
   WHOLE_IMAGE_ZONE,
+  classifyStroke,
   extendTrace,
   framePoints,
   isFrameTrace,
@@ -593,8 +596,95 @@ describe("chemin lissé : courbes par les milieux, sans dépassement", () => {
   });
 });
 
+describe("le geste au lever du doigt (lot « socle » du build 7) : toucher, boucle retenue ou trait refusé", () => {
+  const point = (x: number, y: number) => ({ x: x / display.width, y: y / display.height });
+  // Un doigt posé en (100, 200) qui glisse de `travel` points vers la droite, rejoué comme le composant.
+  const slide = (travel: number) => replay([{ x: 100, y: 200 }, { x: 100 + travel / 2, y: 200 }, { x: 100 + travel, y: 200 }], display);
+
+  it("les deux seuils nommés : moins de 10 pt ET moins de 350 ms", () => {
+    expect(TAP_MAX_TRAVEL).toBe(10);
+    expect(TAP_MAX_MS).toBe(350);
+  });
+
+  it("toucher : un seul point, ou un doigt qui bouge à peine, levé vite ; refusé : trop long ou trop loin", () => {
+    expect(classifyStroke({ trace: [point(100, 200)], durationMs: 80, display })).toBe("tap");
+    expect(classifyStroke({ trace: slide(9), durationMs: 340, display })).toBe("tap");
+    // 11 pt : plus un toucher, et pas une boucle.
+    expect(classifyStroke({ trace: slide(11), durationMs: 340, display })).toBe("rejected");
+    // Doigt posé 360 ms sans bouger : plus un toucher.
+    expect(classifyStroke({ trace: [point(100, 200)], durationMs: 360, display })).toBe("rejected");
+    expect(classifyStroke({ trace: slide(9), durationMs: 360, display })).toBe("rejected");
+    // Pile sur les seuils : refusé (strictement en dessous pour un toucher).
+    expect(classifyStroke({ trace: [point(100, 200), point(110, 200)], durationMs: 100, display })).toBe("rejected");
+    expect(classifyStroke({ trace: [point(100, 200)], durationMs: TAP_MAX_MS, display })).toBe("rejected");
+  });
+
+  it("boucle : exactement ce que zoneFromTrace retient, même vite tracée ; refusé : un trait, même lent", () => {
+    const ring = loop(0.5, 0.5, 0.2, 0.1);
+    expect(zoneFromTrace(ring, display)).not.toBeNull();
+    expect(classifyStroke({ trace: ring, durationMs: 200, display })).toBe("loop");
+    expect(classifyStroke({ trace: ring, durationMs: 2000, display })).toBe("loop");
+    const line = [0, 1, 2, 3, 4, 5].map((index) => ({ x: 0.2 + index * 0.1, y: 0.5 }));
+    expect(zoneFromTrace(line, display)).toBeNull();
+    expect(classifyStroke({ trace: line, durationMs: 2000, display })).toBe("rejected");
+    // Une boucle trop petite (moins de 24 pt) n'est ni retenue, ni un toucher si elle dépasse 10 pt.
+    const tiny = loop(0.5, 0.5, 8 / display.width, 8 / display.height);
+    expect(zoneFromTrace(tiny, display)).toBeNull();
+    expect(classifyStroke({ trace: tiny, durationMs: 300, display })).toBe("rejected");
+  });
+
+  it("un toucher n'est jamais une boucle : aucune zone sous les seuils du toucher", () => {
+    for (const image of IMAGES) {
+      const small = replay(arc(image.width / 2, image.height / 2, 4.5, 4.5, 0, 360, 30), image);
+      expect(zoneFromTrace(small, image)).toBeNull();
+      expect(classifyStroke({ trace: small, durationMs: 200, display: image })).toBe("tap");
+    }
+  });
+});
+
+describe("la couche de tracé sortie de « Entourez la pièce » (lot « socle » du build 7)", () => {
+  const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const layer = strip(readFileSync(join(__dirname, "../src/components/trace-layer.tsx"), "utf8"));
+  const tracer = strip(readFileSync(join(__dirname, "../src/components/piece-tracer.tsx"), "utf8"));
+
+  it("PieceTracer = l'image + TraceLayer ; refusé : un second calque de geste ou un onTap qui changerait « Entourez la pièce »", () => {
+    expect(tracer).toContain("<TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height}>");
+    expect(tracer.indexOf("<Image")).toBeGreaterThan(tracer.indexOf("<TraceLayer"));
+    expect(tracer.indexOf("<Image")).toBeLessThan(tracer.indexOf("</TraceLayer>"));
+    expect(tracer).not.toMatch(/onTap|active=|PanResponder|react-native-svg/);
+    // L'image reste en mémoire seulement, dans le cadre, entière.
+    expect(tracer).toContain('cachePolicy="memory"');
+    expect(tracer).toContain('contentFit="contain"');
+    // La couche ne dessine plus aucune image elle-même : le média lui est donné.
+    expect(layer).not.toContain("expo-image");
+    expect(layer).toContain("{children}");
+  });
+
+  it("active : le geste n'est pris que couche active ; inactive, le doigt passe dessous, aucune consigne, le tracé en cours abandonné", () => {
+    expect(layer).toContain("onStartShouldSetPanResponder: () => latest.current.surface !== null && latest.current.active,");
+    expect(layer).toContain('pointerEvents={active ? undefined : "none"}');
+    expect(layer).toContain("const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;");
+    expect(layer).toContain("if (stroke.current) gesture.finish(false);");
+    expect(layer).toContain("active = true,");
+  });
+
+  it("onTap : un toucher appelé sans traînée ni message ; sans onTap, le toucher reste un tracé refusé (comme avant)", () => {
+    expect(layer).toContain("classifyStroke({ trace: current.trace, durationMs: Date.now() - current.startedAt, display: box })");
+    expect(layer).toContain('const crop = current && box && kind === "loop" ? zoneFromTrace(current.trace, box) : null;');
+    const tap = layer.slice(layer.indexOf('if (kind === "tap" && tap) {'), layer.indexOf("if (!current || current.trace.length <= 1)"));
+    expect(tap).toContain("glow.setValue(0);");
+    expect(tap).toContain("tap();");
+    expect(tap).toContain("return;");
+    expect(tap).not.toMatch(/setRejected|setFading\(current|onChange/);
+    // Le toucher est décidé APRÈS la zone retenue et AVANT le chemin du tracé refusé.
+    expect(layer.indexOf('if (kind === "tap" && tap) {')).toBeGreaterThan(layer.indexOf("latest.current.onChange({ crop, trace: current.trace })"));
+    expect(layer.indexOf('if (kind === "tap" && tap) {')).toBeLessThan(layer.indexOf("if (current && box && keep) setRejected(true);"));
+  });
+});
+
 describe("le dessin du tracé : poudre de lumière, la lumière suit la forme", () => {
-  const source = readFileSync(join(__dirname, "../src/components/piece-tracer.tsx"), "utf8");
+  // Lot « socle » du build 7 : le dessin a déménagé de piece-tracer.tsx dans la couche trace-layer.tsx.
+  const source = readFileSync(join(__dirname, "../src/components/trace-layer.tsx"), "utf8");
   // Le code seul, sans les commentaires (ils citent ce qui a été retiré).
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
