@@ -28,3 +28,9 @@ export const PAUSED_SEEK_NUDGE = false;
  * commandes (rien de tout cela n'a pu être essayé sur un vrai iPhone).
  * `false` rend directement la carte d'Instagram figée du lot 4b, sans script. */
 export const INSTAGRAM_OUR_CONTROLS = true;
+
+/** Build 7 (voie B) : le lecteur de Spotto — la vidéo jouée par l'app depuis un fichier du téléphone, entourée
+ * directement en pause, l'image cherchée prise sur le téléphone (components/native-spot.tsx). ÉTEINT : rien ne le
+ * monte dans l'app publiée tant que le lot « branchement » ne l'a pas allumé (seule la route d'essai de
+ * développement l'ouvre). `false` = l'écran du build 6, inchangé. */
+export const NATIVE_VIEWER = false;
