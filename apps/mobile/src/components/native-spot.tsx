@@ -137,6 +137,9 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
   const mountedAt = useRef(Date.now()).current;
   const since = useRef(preparingSince ?? mountedAt).current;
   const fail = useFailOnce(onFailure);
+  // L'instant d'ouverture est lu quand la vidéo est prête (la dernière valeur reçue, pas celle du premier affichage).
+  const startRef = useRef(startAt);
+  startRef.current = startAt;
 
   // Le lecteur : le fichier du téléphone, en pause, son coupé, sans couper la musique d'une autre app.
   const player = useVideoPlayer({ uri: item.uri }, (created) => {
@@ -192,7 +195,7 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
       const track = player.videoTrack;
       frameRate.current = track?.frameRate ?? null;
       if (track && track.size.width > 0 && track.size.height > 0) setTrackSize({ width: track.size.width, height: track.size.height });
-      const start = startSeconds(startAt?.seconds, known ?? null);
+      const start = startSeconds(startRef.current?.seconds, known ?? null);
       if (start > 0) player.currentTime = start;
       setCurrentTime(start);
       setTimeout(() => alive.current && setSettled(true), start > 0 ? START_SEEK_SETTLE_MS : 0);
