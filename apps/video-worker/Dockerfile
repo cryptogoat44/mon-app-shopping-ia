@@ -37,6 +37,10 @@ RUN ln -s /opt/yt-dlp/bin/yt-dlp /usr/local/bin/yt-dlp \
 WORKDIR /app
 COPY package.json ./
 COPY src ./src
+# Relais vers le lecteur de l'app (build 7) : tiktok_post.py doit trouver
+# yt-dlp en bibliothèque dans son environnement Python (sinon, la
+# construction échoue ici plutôt qu'à la première demande).
+RUN /opt/yt-dlp/bin/python3 -I -B /app/src/tiktok_post.py --self-check
 
 # Rien n'est écrit sur le disque : ni vidéo, ni image, ni cache (yt-dlp
 # --no-cache-dir, ffmpeg vers des tuyaux, Python sans fichiers .pyc).

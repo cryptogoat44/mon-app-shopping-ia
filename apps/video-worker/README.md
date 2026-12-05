@@ -183,6 +183,33 @@ constantes dans `src/contract.js`.
   - 2 demandes à la fois, plus une petite file de 2 (attente de 4 s au plus) ;
     au-delà, `busy`.
 
+- **Relayer la vidéo ou les photos vers le lecteur de l'app (build 7) :**
+  - `POST /media`, même secret, même corps `{"url", "platform"}` ;
+    adresses admises : TikTok `/@pseudo/video/…` ou `/@pseudo/photo/…`,
+    Instagram `/reel/…/` ou `/tv/…/` (jamais `/p/`) ;
+  - réponse 200, une vidéo :
+    `{"kind": "video", "token": "<32 hex>", "contentType": "video/mp4", "bytes": 4096, "durationSeconds": 12.7, "width": 1080, "height": 1920, "creatorHandle": "pseudo"}` ;
+  - ou des photos (publication TikTok de photos, sans la musique) :
+    `{"kind": "photos", "photos": [{"token", "contentType", "bytes", "width", "height"}], "creatorHandle": "pseudo"}` ;
+  - `width`, `height` et `durationSeconds` peuvent valoir `null` (inconnus) ;
+    `creatorHandle` manque si le nom du compte n'a pas une forme sûre ;
+  - puis `GET /media/<token>` (ou `HEAD`), même secret : le fichier, requêtes
+    partielles `Range` acceptées (206, 416), `Cache-Control: no-store` ;
+    jeton inconnu ou déjà effacé : 404 `{"error": "not_found"}` ;
+  - règle « lecteur » : un seul fichier MP4 AVEC le son, petit côté de
+    1 080 px au plus, H.264 ou H.265 à égalité (H.264 préféré à taille
+    égale), 40 Mo au plus (sinon le suivant) ; un refus 403/404 : second
+    essai sur le fichier suivant ;
+  - TikTok : `src/tiktok_post.py` (yt-dlp en bibliothèque, une seule
+    lecture de page, puis le fichier dans le même processus : mêmes
+    cookies) ; Instagram : le chemin de yt-dlp déjà utilisé par `/frames` ;
+  - rien sur le disque : le média vit en mémoire, effacé dès que chaque
+    demande l'a lu en entier d'un seul tenant, 60 s sans lecture, 120 s au
+    plus. Magasin : 96 Mo et 6 publications au plus (au-delà : `busy`) ;
+  - deux demandes pour la même publication : un seul téléchargement ;
+  - `/frames` et `/media` partagent les 2 places de travail (au plus 2
+    programmes yt-dlp à la fois) ; 20 s au plus par demande `/media`.
+
 ### Codes d'erreur
 
 Réponse : `{"error": "<code>"}`. Le code fait foi ; le statut HTTP sert de
@@ -332,6 +359,8 @@ Mettez yt-dlp à jour au moins une fois par mois, même sans panne.
 Les tests utilisent des faux yt-dlp et ffmpeg (`test/fakes/`). Ils n'appellent
 jamais TikTok, Instagram ni aucun autre site : seulement la boucle locale de
 la machine. Il faut Node 22 ou plus récent ; aucune dépendance à installer.
+Les essais de `src/tiktok_post.py` utilisent `python3` (avec un faux yt-dlp,
+`test/fakes/python/`) ; sans `python3`, ils sont sautés.
 
 ```sh
 cd apps/video-worker
@@ -341,6 +370,32 @@ npm test
 
 Si ffmpeg est installé sur la machine, un test de plus le fait tourner sur une
 vidéo de synthèse, fabriquée en mémoire. Sinon, ce test est ignoré.
+
+### Essai à la main de tiktok_post.py (sur une machine qui voit TikTok)
+
+Les tests n'utilisent qu'un faux yt-dlp. Pour un vrai essai, depuis un
+Python où yt-dlp est installé (dans l'image : `/opt/yt-dlp/bin/python3` ;
+sur un Mac, le Python de l'environnement où yt-dlp a été installé) :
+
+```sh
+cd apps/video-worker
+# une vidéo
+/opt/yt-dlp/bin/python3 -I -B src/tiktok_post.py "https://www.tiktok.com/@pseudo/video/<id>" > essai.mp4 3> essai.json; echo "code $?"
+# une publication de photos
+/opt/yt-dlp/bin/python3 -I -B src/tiktok_post.py "https://www.tiktok.com/@pseudo/photo/<id>" > essai-photos.bin 3> essai.json; echo "code $?"
+cat essai.json
+```
+
+- Les octets du média sortent sur la sortie standard (ici dans le fichier) ;
+  la ligne JSON (tailles, dimensions, codec, nombre d'essais, nom du compte)
+  sur le descripteur 3 (ou sur la sortie d'erreur s'il n'est pas ouvert).
+- `code 0` : réussite. Vidéo : `essai.mp4` se lit directement. Photos :
+  les photos sont mises bout à bout, dans l'ordre ; leurs tailles (`bytes`)
+  sont dans la ligne JSON (la première : `head -c <bytes> essai-photos.bin > 1.jpg`).
+- `code 2` : erreur fixe dans la ligne JSON (`{"error": "media_forbidden"}`,
+  `no_media`, `too_long`…). `code 1` : message `ERROR: …` de yt-dlp sur la
+  sortie d'erreur (privée, supprimée, IP bloquée…).
+- `--self-check` affiche seulement `ok <version de yt-dlp>`.
 
 ## Journal
 
@@ -355,6 +410,12 @@ Une ligne JSON par demande, avec seulement des compteurs et des codes :
   `moment`), `codec` ;
 - `duration` (par tranche : `0-15`, `15-30`…), `candidates`, `frames` ;
 - `active`, `queued`, `served`, `failed`.
+
+Relais (`event` `media` et `media_read`) : `result`, `detail`, `platform`,
+`kind`, `joined` (demande rattachée à un téléchargement en cours ou déjà en
+mémoire), `mediaKb`, `photos`, `codec`, `attempts`, `storeKb`, `storeCount` ;
+pour une lecture : `status`, `kb`, `range`, `complete`, `reading`. Jamais le
+jeton ni le nom du compte.
 
 Jamais l'adresse de la vidéo (ni son identifiant), jamais une image, jamais le
 secret, jamais la sortie brute de yt-dlp ou de ffmpeg.
@@ -418,6 +479,10 @@ secret, jamais la sortie brute de yt-dlp ou de ffmpeg.
   `blocked` / `media_forbidden`). Si yt-dlp est refusé à son tour, le journal
   montrera encore `media_forbidden` : il faudra alors essayer l'option
   `--impersonate` de yt-dlp (imitation d'un navigateur), ou un relais.
+- **Mémoire du relais (build 7), à mesurer :** au pire, 2 téléchargements de
+  40 Mo en cours, 2 processus Python/yt-dlp (≈ 60 à 80 Mo chacun, estimation),
+  plus le magasin (96 Mo au plus) et Node (≈ 60 Mo) : ≈ 400 Mo sur 512. Si le
+  service manque de mémoire, baisser `maxStoreBytes` dans `src/contract.js`.
 - **Le Dockerfile n'a pas pu être construit sur la machine de développement**
   (pas de Docker) : la première construction chez Render fait foi.
 - **Contrôle de santé** : Render ne propose peut-être pas de contrôle de santé

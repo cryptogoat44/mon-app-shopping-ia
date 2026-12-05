@@ -379,7 +379,8 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
   // coupés : ni l'adresse ni le secret ne sont lus). Un avertissement au plus ;
   // la clé d'Anthropic n'est réclamée que si l'analyse est allumée.
   const configState = options.workerConfig ?? readVideoWorkerConfig(env);
-  logVideoWorkerConfigState(configState, videoAiApiKey() !== null, fastify.log, videoLinkAnalysisEnabled());
+  // Seul le relais des médias allumé : sa ligne est écrite par routes/videoLinkMedia.ts.
+  if (videoLinkAnalysisEnabled() || videoLinkFrameEnabled()) logVideoWorkerConfigState(configState, videoAiApiKey() !== null, fastify.log, videoLinkAnalysisEnabled());
   const askMoments = options.askMoments ?? askVideoMoments;
   const askPieces = options.askPieces ?? askVideoPieces;
   let running = 0;
@@ -423,6 +424,9 @@ export default async function videoLinkAnalysisRoutes(fastify: FastifyInstance, 
     if (frameReady() && videoLinkFrameInstagramEnabled()) status.frameInstagram = true;
     // Retours du build 5 : la pellicule (routes/videoLinkFilmstrip.ts), interrupteur VIDEO_LINK_FILMSTRIP_ENABLED.
     if (frameReady() && env.VIDEO_LINK_FILMSTRIP_ENABLED === true) status.filmstrip = true;
+    // Build 7 : le relais vers le lecteur de l'app (routes/videoLinkMedia.ts), plateforme par plateforme.
+    if (configState.state === "ready" && env.VIDEO_LINK_MEDIA_ENABLED === true) status.media = true;
+    if (configState.state === "ready" && env.VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED === true) status.mediaInstagram = true;
     return reply.send(status);
   });
 

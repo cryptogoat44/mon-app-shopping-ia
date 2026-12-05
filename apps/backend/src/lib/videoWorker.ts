@@ -40,7 +40,8 @@ import { imageFormatOf } from "./imageSafety.js";
 
 /** Les variables lues (celles de src/env.ts). VIDEO_LINK_FRAME_ENABLED (image
  * du moment, retours du build 3) : absente, elle vaut « coupée ». */
-export type VideoWorkerEnvSource = Pick<typeof env, "VIDEO_LINK_ANALYSIS_ENABLED" | "VIDEO_WORKER_URL" | "VIDEO_WORKER_SECRET"> & Partial<Pick<typeof env, "VIDEO_LINK_FRAME_ENABLED">>;
+export type VideoWorkerEnvSource = Pick<typeof env, "VIDEO_LINK_ANALYSIS_ENABLED" | "VIDEO_WORKER_URL" | "VIDEO_WORKER_SECRET"> &
+  Partial<Pick<typeof env, "VIDEO_LINK_FRAME_ENABLED" | "VIDEO_LINK_MEDIA_ENABLED" | "VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED">>;
 
 export interface VideoWorkerConfig {
   /** Adresse du service, sans « / » final (ex. http://spotto-video:10000). */
@@ -120,11 +121,14 @@ function readWorkerSecret(raw: string | undefined, problems: string[]): string |
   return raw;
 }
 
-/** Réglages du service vidéo, vérifiés. Les deux interrupteurs qui s'en
- * servent (analyse des liens, image du moment) coupés : ni l'adresse ni le
- * secret ne sont lus. Chaque route vérifie ensuite SON interrupteur. */
+/** Réglages du service vidéo, vérifiés. Les interrupteurs qui s'en servent
+ * (analyse des liens, image du moment, relais des médias du build 7) tous
+ * coupés : ni l'adresse ni le secret ne sont lus. Chaque route vérifie
+ * ensuite SON interrupteur. */
 export function readVideoWorkerConfig(source: VideoWorkerEnvSource): VideoWorkerConfigState {
-  if (source.VIDEO_LINK_ANALYSIS_ENABLED !== true && source.VIDEO_LINK_FRAME_ENABLED !== true) return { state: "off" };
+  const anyOn =
+    source.VIDEO_LINK_ANALYSIS_ENABLED === true || source.VIDEO_LINK_FRAME_ENABLED === true || source.VIDEO_LINK_MEDIA_ENABLED === true || source.VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED === true;
+  if (!anyOn) return { state: "off" };
   const problems: string[] = [];
   const baseUrl = readWorkerUrl(source.VIDEO_WORKER_URL, problems);
   const secret = readWorkerSecret(source.VIDEO_WORKER_SECRET, problems);
@@ -140,6 +144,8 @@ export const CONFIG_WARNING = "Analyse des liens vidéo coupée : réglages inva
 /** Même ligne quand seule l'image du moment est allumée (l'analyse est
  * coupée) : elle nomme la fonction réellement coupée. */
 export const FRAME_CONFIG_WARNING = "Image du moment coupée : réglages du service vidéo invalides";
+/** Même ligne quand seul le relais des médias (build 7) est allumé. */
+export const MEDIA_CONFIG_WARNING = "Relais des médias coupé : réglages du service vidéo invalides";
 
 /** Une seule ligne de journal, au démarrage, quand un interrupteur est allumé
  * mais que le service vidéo ne peut pas marcher : les variables à corriger,
@@ -435,4 +441,184 @@ export async function fetchVideoFrames(config: VideoWorkerConfig, request: Video
   const parsed = framesResponseSchema(limits).safeParse(json);
   if (!parsed.success) throw new VideoWorkerError("invalid_response", status);
   return { durationSeconds: parsed.data.durationSeconds, frames: decodeFrames(parsed.data, status, limits) };
+}
+
+// ---- Relais vers le lecteur de l'app (build 7, voie B) ----
+//
+// Contrat (apps/video-worker/src/contract.js) :
+// - POST {VIDEO_WORKER_URL}/media, même secret, corps {"url", "platform"}
+//   (adresse canonique : TikTok vidéo ou photos, reel Instagram) ;
+// - 200 : {"kind": "video", "token", "contentType", "bytes",
+//   "durationSeconds", "width", "height", "creatorHandle"?} ou {"kind":
+//   "photos", "photos": [{"token", "contentType", "bytes", "width",
+//   "height"}], "creatorHandle"?} ; erreurs comme /frames ;
+// - GET (ou HEAD) {VIDEO_WORKER_URL}/media/{token}, même secret, « Range »
+//   transmis tel quel : 200, 206 ou 416 ; jeton inconnu ou effacé : 404.
+// Le service garde le fichier en mémoire 2 minutes au plus ; ici, rien n'est
+// gardé : le fichier passe en flux, seuls les tampons du transit existent.
+// Un ancien service vidéo, sans /media, répond 404 {"error": "bad_request"} :
+// « bad_request », donc « video_unavailable » pour l'app.
+
+/** Délai du POST /media (le service vidéo s'arrête à 20 s). */
+export const VIDEO_WORKER_MEDIA_TIMEOUT_MS = 25_000;
+/** Réponse du POST /media lue au plus (quelques Ko de JSON). */
+const MAX_MEDIA_JSON_BYTES = 64 * 1024;
+/** Plafonds relus (ceux du service vidéo, LIMITS de contract.js). */
+export const VIDEO_WORKER_MEDIA_MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+export const VIDEO_WORKER_MEDIA_MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+export const VIDEO_WORKER_MEDIA_MAX_PHOTOS = 35;
+export const VIDEO_WORKER_MEDIA_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+const WORKER_TOKEN = /^[0-9a-f]{32}$/;
+const HANDLE = /^[a-z0-9._]{1,30}$/;
+const MAX_MEDIA_EDGE = 8192;
+
+const dimension = z.number().int().min(1).max(MAX_MEDIA_EDGE).nullable();
+const mediaVideoSchema = z.object({
+  kind: z.literal("video"),
+  token: z.string().regex(WORKER_TOKEN),
+  contentType: z.literal("video/mp4"),
+  bytes: z.number().int().min(1).max(VIDEO_WORKER_MEDIA_MAX_VIDEO_BYTES),
+  durationSeconds: z.number().finite().positive().max(86_400).nullable(),
+  width: dimension,
+  height: dimension,
+  creatorHandle: z.string().optional(),
+});
+const mediaPhotoSchema = z.object({
+  token: z.string().regex(WORKER_TOKEN),
+  contentType: z.enum(VIDEO_WORKER_MEDIA_PHOTO_TYPES),
+  bytes: z.number().int().min(1).max(VIDEO_WORKER_MEDIA_MAX_PHOTO_BYTES),
+  width: dimension,
+  height: dimension,
+});
+const mediaPhotosSchema = z.object({
+  kind: z.literal("photos"),
+  photos: z.array(mediaPhotoSchema).min(1).max(VIDEO_WORKER_MEDIA_MAX_PHOTOS),
+  creatorHandle: z.string().optional(),
+});
+const mediaResponseSchema = z.discriminatedUnion("kind", [mediaVideoSchema, mediaPhotosSchema]);
+
+/** Un fichier gardé par le service vidéo : son jeton (jamais montré à l'app),
+ * son type et sa taille exacte. */
+export interface WorkerMediaFile {
+  token: string;
+  contentType: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+}
+
+export type WorkerMedia =
+  | { kind: "video"; file: WorkerMediaFile; durationSeconds: number | null; creatorHandle: string | null }
+  | { kind: "photos"; photos: WorkerMediaFile[]; creatorHandle: string | null };
+
+/** Demande au service vidéo de chercher la publication `request.url` et de la
+ * garder (en mémoire, 2 minutes au plus) le temps que le téléphone la lise.
+ * Relève VideoWorkerError en cas d'échec (jamais une autre erreur). */
+export async function startWorkerMedia(config: VideoWorkerConfig, request: { url: string; platform: VideoPlatform }, options: FetchFramesOptions = {}): Promise<WorkerMedia> {
+  const fetcher: VideoWorkerFetch = options.fetcher ?? ((url, init) => fetch(url, init));
+  const signal = AbortSignal.timeout(options.timeoutMs ?? VIDEO_WORKER_MEDIA_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetcher(`${config.baseUrl}/media`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { authorization: `Bearer ${config.secret}`, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ url: request.url, platform: request.platform }),
+      signal,
+    });
+  } catch {
+    throw new VideoWorkerError(signal.aborted ? "timeout" : "unreachable");
+  }
+  const status = response.status;
+  if (status < 200 || status >= 300) {
+    if (status < 400) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new VideoWorkerError("invalid_response", status);
+    }
+    let json: unknown;
+    try {
+      json = parseJson(await readCapped(response, MAX_ERROR_BYTES, signal));
+    } catch (error) {
+      if (error instanceof VideoWorkerError && error.kind === "timeout") throw error;
+      json = undefined;
+    }
+    // Un 404 sans code connu (ancien service, autre serveur sur le chemin) :
+    // « unavailable », jamais « not_found » (la publication existe peut-être).
+    const known = errorResponseSchema.safeParse(json);
+    const knownCode = known.success && (VIDEO_WORKER_ERROR_CODES as readonly string[]).includes(known.data.error);
+    throw new VideoWorkerError(status === 404 && !knownCode ? "unavailable" : errorCodeOf(json, status), status);
+  }
+  const parsed = mediaResponseSchema.safeParse(parseJson(await readCapped(response, options.maxResponseBytes ?? MAX_MEDIA_JSON_BYTES, signal)));
+  if (!parsed.success) throw new VideoWorkerError("invalid_response", status);
+  const body = parsed.data;
+  // Le nom du compte : seulement une forme sûre (sinon absent, jamais une erreur).
+  const creatorHandle = body.creatorHandle !== undefined && HANDLE.test(body.creatorHandle) ? body.creatorHandle : null;
+  if (body.kind === "video") {
+    const { token, contentType, bytes, width, height } = body;
+    return { kind: "video", file: { token, contentType, bytes, width, height }, durationSeconds: body.durationSeconds, creatorHandle };
+  }
+  return { kind: "photos", photos: body.photos.map(({ token, contentType, bytes, width, height }) => ({ token, contentType, bytes, width, height })), creatorHandle };
+}
+
+/** Une requête partielle acceptée telle quelle : « bytes=a-b », « bytes=a- »
+ * ou « bytes=-n » (une seule plage). Toute autre forme est ignorée. */
+const RANGE = /^bytes=(?:\d{1,12}-\d{0,12}|-\d{1,12})$/;
+export function forwardableRange(header: unknown): string | null {
+  return typeof header === "string" && RANGE.test(header.trim()) ? header.trim() : null;
+}
+
+/** Réponse du service vidéo pour un fichier, vérifiée : statut, type, tailles. */
+export interface WorkerMediaStream {
+  status: 200 | 206 | 416;
+  contentType: string | null;
+  contentLength: number | null;
+  contentRange: string | null;
+  body: ReadableStream<Uint8Array> | null;
+}
+
+/** Ouvre en flux le fichier `file` chez le service vidéo (GET ou HEAD),
+ * avec la requête partielle de l'app. Jeton inconnu ou effacé :
+ * VideoWorkerError « not_found » ; toute réponse hors contrat :
+ * « invalid_response ». Le corps n'est jamais lu ici : l'appelant le passe
+ * au téléphone (ou l'annule). */
+export async function openWorkerMedia(
+  config: VideoWorkerConfig,
+  file: Pick<WorkerMediaFile, "token" | "contentType" | "bytes">,
+  request: { method: "GET" | "HEAD"; range: string | null; signal: AbortSignal },
+  options: { fetcher?: VideoWorkerFetch } = {}
+): Promise<WorkerMediaStream> {
+  if (!WORKER_TOKEN.test(file.token)) throw new VideoWorkerError("invalid_response");
+  const fetcher: VideoWorkerFetch = options.fetcher ?? ((url, init) => fetch(url, init));
+  const headers: Record<string, string> = { authorization: `Bearer ${config.secret}` };
+  if (request.range) headers.range = request.range;
+  let response: Response;
+  try {
+    response = await fetcher(`${config.baseUrl}/media/${file.token}`, { method: request.method, redirect: "manual", headers, signal: request.signal });
+  } catch {
+    throw new VideoWorkerError(request.signal.aborted ? "timeout" : "unreachable");
+  }
+  const status = response.status;
+  const cancel = () => response.body?.cancel().catch(() => undefined);
+  if (status === 404) {
+    await cancel();
+    throw new VideoWorkerError("not_found", status);
+  }
+  if (status !== 200 && status !== 206 && status !== 416) {
+    await cancel();
+    throw new VideoWorkerError(status === 503 ? "busy" : "invalid_response", status);
+  }
+  const contentType = response.headers.get("content-type");
+  const lengthHeader = response.headers.get("content-length");
+  const contentLength = lengthHeader === null ? null : Number(lengthHeader);
+  const contentRange = response.headers.get("content-range");
+  const lengthOk = contentLength === null || (Number.isInteger(contentLength) && contentLength >= 0 && contentLength <= file.bytes);
+  const rangeOk = contentRange === null || new RegExp(`^bytes (?:\\d+-\\d+|\\*)/${file.bytes}$`).test(contentRange);
+  const typeOk = status === 416 || contentType === file.contentType;
+  if (!lengthOk || !rangeOk || !typeOk || (status === 200 && contentLength !== null && contentLength !== file.bytes && request.method === "GET")) {
+    await cancel();
+    throw new VideoWorkerError("invalid_response", status);
+  }
+  const withBody = request.method === "GET" && status !== 416;
+  if (!withBody) await cancel();
+  return { status, contentType: status === 416 ? null : contentType, contentLength, contentRange, body: withBody ? response.body : null };
 }
