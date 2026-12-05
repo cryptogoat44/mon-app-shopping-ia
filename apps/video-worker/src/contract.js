@@ -23,6 +23,17 @@
 //   l'image rendue a alors au plus ce grand côté et 2,5 Mo. Absent, invalide
 //   ou réglage éteint : 1 280 px et 1 Mo comme toujours (jamais d'erreur : un
 //   ancien serveur sans ce champ et un nouveau avec marchent pareil) ;
+// - relais vers le lecteur de l'app (voie B, build 7) : POST /media, même
+//   secret, même corps {"url", "platform"} (TikTok /video/ ou /photo/ ;
+//   Instagram /reel/ ou /tv/ seulement, jamais /p/) ; 200 : {"kind": "video",
+//   "token", "contentType", "bytes", "durationSeconds", "width", "height",
+//   "creatorHandle"?} ou {"kind": "photos", "photos": [{"token",
+//   "contentType", "bytes", "width", "height"}], "creatorHandle"?} ; puis
+//   GET (ou HEAD) /media/:token (32 caractères hexadécimaux), même secret,
+//   requêtes partielles « Range » acceptées, « Cache-Control: no-store ».
+//   Le média vit en mémoire seulement : effacé dès que chaque demande l'a lu
+//   en entier, 60 s sans lecture, 120 s au plus (LIMITS.storeTtlMs). Mêmes
+//   codes d'erreur ; jeton inconnu ou effacé : 404 {"error": "not_found"} ;
 // - erreur : {"error": code}, avec le statut HTTP de ERROR_STATUS ;
 // - GET /health, sans secret : {"status": "ok", "ytDlp", "ffmpeg"}.
 
@@ -116,4 +127,27 @@ export const LIMITS = Object.freeze({
   maxFfmpegOutputBytes: 48 * 1024 * 1024,
   /** Silence réseau toléré par yt-dlp et ffmpeg. */
   networkTimeoutSeconds: 8,
+
+  // ---- Relais vers le lecteur de l'app (voie B, build 7 : POST /media, GET /media/:token) ----
+  /** POST /media : toute la demande, attente comprise. */
+  mediaDeadlineMs: 20_000,
+  /** Vidéo relayée : 40 Mo au plus (le fichier suivant, plus petit, sinon). */
+  maxRelayVideoBytes: 40 * 1024 * 1024,
+  /** Publication de photos : 35 photos au plus, 4 Mo chacune, 40 Mo en tout. */
+  maxRelayPhotos: 35,
+  maxRelayPhotoBytes: 4 * 1024 * 1024,
+  maxRelayTotalBytes: 40 * 1024 * 1024,
+  /** Ligne JSON de tiktok_post.py (descripteur 3). */
+  maxRelayMetaBytes: 64 * 1024,
+  /** Magasin en mémoire : 96 Mo et 6 publications au plus (au-delà : busy). */
+  maxStoreBytes: 96 * 1024 * 1024,
+  maxStoreEntries: 6,
+  /** Un média est effacé 120 s après sa récupération au plus tard, 60 s
+   * sans aucune lecture, ou dès que chaque demande l'a lu en entier. */
+  storeTtlMs: 120_000,
+  storeIdleMs: 60_000,
+  /** GET /media/:token : lectures simultanées, silence et durée au plus. */
+  maxConcurrentReads: 12,
+  readIdleMs: 20_000,
+  readDeadlineMs: 120_000,
 });

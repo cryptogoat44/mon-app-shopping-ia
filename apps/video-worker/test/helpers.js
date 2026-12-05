@@ -22,7 +22,7 @@ export function instagram(/** @type {string} */ scenario) {
 }
 
 /**
- * @param {{ limits?: Record<string, number>, secret?: string | null, momentSharpSelection?: boolean, momentCalmSelection?: boolean, momentHighRes?: boolean }} [options]
+ * @param {{ limits?: Record<string, number>, secret?: string | null, momentSharpSelection?: boolean, momentCalmSelection?: boolean, momentHighRes?: boolean, store?: import("../src/media.js").MediaStore }} [options]
  */
 export async function startWorker(options = {}) {
   const recordDir = mkdtempSync(join(tmpdir(), "video-worker-test-"));
@@ -38,6 +38,8 @@ export async function startWorker(options = {}) {
     versions: { ytDlp: "2026.10.26", ffmpeg: "7.1.2-0+deb13u1" },
     logger,
     childEnv: { ...childEnvironment({ PATH: PATH_WITH_FAKES }), FAKE_RECORD_DIR: recordDir },
+    tools: { ytDlp: "yt-dlp", ffmpeg: "ffmpeg", tiktokPost: { command: join(FAKES_BIN, "tiktok-post"), args: [] } },
+    store: options.store,
     limits: options.limits,
     momentSharpSelection: options.momentSharpSelection,
     momentCalmSelection: options.momentCalmSelection,
@@ -51,7 +53,7 @@ export async function startWorker(options = {}) {
     logs,
     recordDir,
     /** Arguments reçus par les faux programmes, dans l'ordre d'appel. */
-    records(/** @type {"yt-dlp" | "ffmpeg"} */ tool) {
+    records(/** @type {"yt-dlp" | "ffmpeg" | "tiktok-post"} */ tool) {
       return readdirSync(recordDir)
         .filter((name) => name.startsWith(`${tool}-`))
         .sort()
@@ -69,6 +71,33 @@ export async function startWorker(options = {}) {
       const response = await fetch(`${base}/frames`, { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) });
       const text = await response.text();
       return { status: response.status, body: JSON.parse(text), headers: response.headers };
+    },
+    /**
+     * POST /media (relais vers le lecteur).
+     * @param {unknown} body
+     * @param {{ auth?: string | null }} [init]
+     */
+    async media(body, init = {}) {
+      /** @type {Record<string, string>} */
+      const headers = { "content-type": "application/json" };
+      const auth = init.auth === undefined ? `Bearer ${SECRET}` : init.auth;
+      if (auth !== null) headers.authorization = auth;
+      const response = await fetch(`${base}/media`, { method: "POST", headers, body: JSON.stringify(body) });
+      return { status: response.status, body: await response.json(), headers: response.headers };
+    },
+    /**
+     * GET /media/:token.
+     * @param {string} token
+     * @param {{ auth?: string | null, range?: string, method?: string }} [init]
+     */
+    async read(token, init = {}) {
+      /** @type {Record<string, string>} */
+      const headers = {};
+      const auth = init.auth === undefined ? `Bearer ${SECRET}` : init.auth;
+      if (auth !== null) headers.authorization = auth;
+      if (init.range) headers.range = init.range;
+      const response = await fetch(`${base}/media/${token}`, { method: init.method ?? "GET", headers });
+      return { status: response.status, data: Buffer.from(await response.arrayBuffer()), headers: response.headers };
     },
     async stop() {
       await worker.close(2_000);

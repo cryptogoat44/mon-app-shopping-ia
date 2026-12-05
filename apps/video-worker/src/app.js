@@ -1,5 +1,6 @@
-// Serveur HTTP du service vidéo : POST /frames (avec le secret) et GET
-// /health (sans secret). Contrat : contract.js et README.md.
+// Serveur HTTP du service vidéo : POST /frames, et le relais vers le lecteur
+// de l'app (voie B, build 7) POST /media et GET /media/:token, avec le secret ;
+// GET /health sans secret. Contrat : contract.js et README.md.
 import http from "node:http";
 import { finished } from "node:stream/promises";
 import { createAuthorizer } from "./config.js";
@@ -7,6 +8,8 @@ import { LIMITS, WorkerError } from "./contract.js";
 import { extractFrames } from "./job.js";
 import { Limiter } from "./limiter.js";
 import { createLogger, durationBucket } from "./log.js";
+import { fetchInstagramMedia, fetchTiktokMedia, MediaStore, mediaBody, mediaKey, TIKTOK_POST } from "./media.js";
+import { serveRange } from "./rangeServe.js";
 import { childEnvironment } from "./run.js";
 import { acceptedVideoUrl } from "./urls.js";
 
@@ -18,8 +21,9 @@ const JSON_TYPE = /^application\/json\s*(?:;.*)?$/i;
  * @property {{ ytDlp: string | null, ffmpeg: string | null }} [versions] Versions lues au démarrage.
  * @property {import("./log.js").Logger} [logger]
  * @property {Record<string, string>} [childEnv] Environnement des programmes.
- * @property {{ ytDlp: string, ffmpeg: string }} [tools] Noms des programmes (cherchés dans PATH).
- * @property {Partial<Pick<typeof LIMITS, "requestDeadlineMs" | "maxConcurrentJobs" | "maxQueuedJobs" | "maxQueueWaitMs">>} [limits] Tests seulement.
+ * @property {{ ytDlp: string, ffmpeg: string, tiktokPost?: { command: string, args: string[] } }} [tools] Noms des programmes (cherchés dans PATH) ; tiktokPost : le programme Python du relais (media.js).
+ * @property {Partial<Pick<typeof LIMITS, "requestDeadlineMs" | "maxConcurrentJobs" | "maxQueuedJobs" | "maxQueueWaitMs" | "mediaDeadlineMs" | "maxConcurrentReads" | "readIdleMs" | "readDeadlineMs">>} [limits] Tests seulement.
+ * @property {MediaStore} [store] Magasin du relais (tests seulement).
  * @property {boolean} [momentSharpSelection] Réglage MOMENT_SHARP_SELECTION (config.js) : règle v2 de l'image du moment ; faux par défaut.
  * @property {boolean} [momentCalmSelection] Réglage MOMENT_CALM_SELECTION (config.js) : avec la v2, règle v3 ; faux par défaut ici (config.js l'allume par défaut).
  * @property {boolean} [momentHighRes] Réglage MOMENT_HIGH_RES (config.js) : champ "maxEdge" lu ; faux par défaut.
@@ -32,8 +36,16 @@ export function createWorker(options) {
   const { secret, versions = { ytDlp: null, ffmpeg: null }, logger = createLogger(), childEnv = childEnvironment(process.env), tools = { ytDlp: "yt-dlp", ffmpeg: "ffmpeg" }, momentSharpSelection = false, momentCalmSelection = false, momentHighRes = false } = options;
   const limits = { ...LIMITS, ...options.limits };
   const authorize = createAuthorizer(secret);
+  // Un seul limiteur pour /frames et /media : au plus 2 travaux à la fois,
+  // donc au plus 2 processus yt-dlp en tout (chaque travail en lance un à la fois).
   const limiter = new Limiter({ maxActive: limits.maxConcurrentJobs, maxQueued: limits.maxQueuedJobs, maxWaitMs: limits.maxQueueWaitMs });
   const totals = { served: 0, failed: 0 };
+  const store = options.store ?? new MediaStore();
+  const tiktokPost = tools.tiktokPost ?? TIKTOK_POST;
+  /** Travaux « média » en cours, par publication : une demande simultanée les rejoint. */
+  /** @type {Map<string, Promise<import("./media.js").MediaGroup>>} */
+  const inflight = new Map();
+  let reading = 0;
   /** @type {Set<Promise<void>>} */
   const running = new Set();
   let shuttingDown = false;
@@ -66,6 +78,15 @@ export function createWorker(options) {
     if (path === "/frames") {
       if (request.method !== "POST") return send(response, 405, { error: "bad_request" }, { allow: "POST", close: true });
       return frames(request, response);
+    }
+    if (path === "/media") {
+      if (request.method !== "POST") return send(response, 405, { error: "bad_request" }, { allow: "POST", close: true });
+      return media(request, response);
+    }
+    const read = /^\/media\/([0-9a-f]{32})$/.exec(path);
+    if (read) {
+      if (request.method !== "GET" && request.method !== "HEAD") return send(response, 405, { error: "bad_request" }, { allow: "GET, HEAD", close: true });
+      return mediaRead(request, response, read[1]);
     }
     return send(response, 404, { error: "bad_request" }, { close: true });
   }
@@ -171,10 +192,166 @@ export function createWorker(options) {
     }
   }
 
+  /**
+   * POST /media : la publication est récupérée (ou rejointe), rangée en
+   * mémoire, et la réponse donne ses jetons, tailles et dimensions.
+   * @param {http.IncomingMessage} request @param {http.ServerResponse} response
+   */
+  async function media(request, response) {
+    const startedAt = Date.now();
+    const deadlineAt = startedAt + limits.mediaDeadlineMs;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort("deadline"), limits.mediaDeadlineMs);
+    const onClose = () => {
+      if (!response.writableFinished) controller.abort("client_gone");
+    };
+    response.on("close", onClose);
+    /** @type {Record<string, string | number | boolean | undefined>} */
+    const stats = {};
+    /** @type {string | undefined} */
+    let platform;
+    /** @type {string | undefined} */
+    let kind;
+    let joined = false;
+    let result = "ok";
+    let detail = "ok";
+    let status = 200;
+    /** @type {number | undefined} */
+    let mediaKb;
+    /** @type {number | undefined} */
+    let photos;
+    try {
+      if (shuttingDown) throw new WorkerError("busy", "shutting_down");
+      if (!authorize(request.headers.authorization)) throw new WorkerError("unauthorized");
+      const body = await readJsonBody(request, limits.maxBodyBytes, controller.signal);
+      const url = isRecord(body) && typeof body.url === "string" && body.url.length <= limits.maxUrlLength ? body.url : null;
+      const key = isRecord(body) ? mediaKey(url, body.platform) : null;
+      if (!url || !key || !isRecord(body)) throw new WorkerError("bad_request", "url_refused");
+      platform = String(body.platform);
+      let group = store.join(key);
+      joined = group !== null;
+      if (!group) {
+        const running = inflight.get(key);
+        if (running) {
+          joined = true;
+          group = await withSignal(running, controller.signal);
+          // Le travail rejoint compte une demande de plus.
+          if (group.wiped || group.expired) throw new WorkerError("unavailable", "joined_expired");
+          group.readers += 1;
+        } else {
+          const work = fetchAndStore(key, url, platform, deadlineAt, stats);
+          inflight.set(key, work);
+          work.finally(() => inflight.delete(key)).catch(() => undefined);
+          group = await withSignal(work, controller.signal);
+        }
+      }
+      kind = group.kind;
+      mediaKb = Math.round(group.bytes / 1024);
+      photos = group.kind === "photos" ? group.items.length : undefined;
+      if (controller.signal.aborted) throw new WorkerError("timeout", "deadline");
+      send(response, 200, mediaBody(group));
+      totals.served += 1;
+    } catch (error) {
+      const failure = toWorkerError(error, controller.signal);
+      result = failure.code;
+      detail = failure.detail;
+      status = failure.status;
+      totals.failed += 1;
+      send(response, failure.status, { error: failure.code }, { close: !request.complete });
+    } finally {
+      clearTimeout(deadline);
+      response.off("close", onClose);
+      // Des compteurs et des codes : jamais l'adresse, le jeton ni le nom du compte.
+      logger.info("media", {
+        result,
+        detail,
+        status,
+        platform,
+        kind,
+        joined,
+        ms: Date.now() - startedAt,
+        ytDlpMs: typeof stats.ytDlpMs === "number" ? stats.ytDlpMs : undefined,
+        downloadMs: typeof stats.downloadMs === "number" ? stats.downloadMs : undefined,
+        mediaKb,
+        photos,
+        codec: typeof stats.codec === "string" ? stats.codec : undefined,
+        attempts: typeof stats.attempts === "number" ? stats.attempts : undefined,
+        storeKb: Math.round(store.bytes / 1024),
+        storeCount: store.count,
+        active: limiter.active,
+        queued: limiter.queued,
+      });
+    }
+  }
+
+  /**
+   * Un travail « média » : une place du limiteur commun, la publication
+   * récupérée, puis rangée (magasin plein : busy, et tout est effacé).
+   * Le travail a son propre délai (celui de la première demande) : il n'est
+   * pas arrêté si elle raccroche, une autre demande l'a peut-être rejoint.
+   * @param {string} key @param {string} url @param {string} platform @param {number} deadlineAt
+   * @param {Record<string, string | number | boolean | undefined>} stats
+   */
+  async function fetchAndStore(key, url, platform, deadlineAt, stats) {
+    const signal = AbortSignal.timeout(Math.max(1, deadlineAt - Date.now()));
+    const release = await limiter.acquire(signal);
+    try {
+      const remaining = Math.max(1, deadlineAt - Date.now() - 300);
+      const startedAt = Date.now();
+      const fetched =
+        platform === "tiktok"
+          ? await fetchTiktokMedia(url, { env: childEnv, signal, timeoutMs: remaining, program: tiktokPost })
+          : await fetchInstagramMedia(url, { env: childEnv, signal, deadlineAt, command: tools.ytDlp, stats });
+      if (platform === "tiktok") stats.ytDlpMs = Date.now() - startedAt;
+      Object.assign(stats, fetched.stats);
+      try {
+        return store.add(key, fetched);
+      } catch (error) {
+        for (const item of fetched.items) item.data.fill(0);
+        throw error;
+      }
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * GET /media/:token : le fichier, servi depuis la mémoire, requêtes
+   * partielles admises ; inconnu, expiré ou effacé : 404.
+   * @param {http.IncomingMessage} request @param {http.ServerResponse} response @param {string} token
+   */
+  async function mediaRead(request, response, token) {
+    request.resume();
+    if (shuttingDown) return send(response, 503, { error: "busy" }, { close: true });
+    if (!authorize(request.headers.authorization)) return send(response, 401, { error: "unauthorized" }, { close: true });
+    if (reading >= limits.maxConcurrentReads) return send(response, 503, { error: "busy" });
+    const entry = store.open(token);
+    if (!entry) return send(response, 404, { error: "not_found" });
+    reading += 1;
+    const startedAt = Date.now();
+    const size = entry.item.data.length;
+    let sent = { status: 0, start: 0, end: -1 };
+    // Silence ou durée de trop : la connexion est coupée (le fichier reste, le temps de sa vie).
+    const idle = () => response.destroy();
+    response.setTimeout(limits.readIdleMs, idle);
+    const tooLong = setTimeout(idle, limits.readDeadlineMs);
+    try {
+      sent = serveRange(request, response, entry.item.data, { contentType: entry.item.contentType, headers: { "x-content-type-options": "nosniff" } });
+      await finished(response).catch(() => undefined);
+    } finally {
+      clearTimeout(tooLong);
+      reading -= 1;
+      const complete = request.method === "GET" && response.writableFinished && (sent.status === 200 || sent.status === 206) && sent.start === 0 && sent.end === size - 1;
+      store.close(entry, complete);
+      logger.info("media_read", { status: sent.status, kb: sent.end >= sent.start ? Math.round((sent.end - sent.start + 1) / 1024) : 0, range: sent.status === 206, complete, ms: Date.now() - startedAt, reading, storeCount: store.count });
+    }
+  }
+
   return {
     server,
     totals,
     limiter,
+    store,
     /** @param {number} port @param {string} [host] */
     listen(port, host = "0.0.0.0") {
       return new Promise((resolve, reject) => {
@@ -199,6 +376,7 @@ export function createWorker(options) {
       await Promise.race([Promise.allSettled([...running]), new Promise((resolve) => setTimeout(resolve, graceMs).unref())]);
       server.closeAllConnections();
       await closed;
+      store.clear();
     },
   };
 }
@@ -317,6 +495,31 @@ export function momentField(value, maxSeconds) {
  */
 export function maxEdgeField(value) {
   return typeof value === "number" && Number.isInteger(value) && value > LIMITS.maxFrameEdge && value <= LIMITS.maxMomentHighResEdge ? value : undefined;
+}
+
+/**
+ * Attend `promise`, ou l'annulation (« timeout », sans arrêter le travail rejoint).
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {AbortSignal} signal
+ * @returns {Promise<T>}
+ */
+function withSignal(promise, signal) {
+  if (signal.aborted) return Promise.reject(new WorkerError("timeout", "deadline"));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new WorkerError("timeout", "deadline"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
 }
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */

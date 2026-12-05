@@ -87,6 +87,15 @@ function sendMedia(json) {
   if (/[?&]s=dl404\b/.test(media)) fail("unable to download video data: HTTP Error 404: Not Found");
   if (/[?&]s=dlformat\b/.test(media)) fail("[TikTok] 7000000000000000001: Requested format is not available. Use --list-formats for a list of available formats");
   if (/[?&]s=dlflaky\b/.test(media) && calls === 1) fail("[TikTok] 7000000000000000001: Unable to extract universal data for rehydration");
+  // Relais vers le lecteur : un faux MP4 (boîte « ftyp ») qui nomme le format servi.
+  if (/[?&]s=mp4\b/.test(media)) {
+    const data = Buffer.alloc(2048, 0x2e);
+    data.writeUInt32BE(24, 0);
+    data.write("ftypisom", 4, "latin1");
+    data.write(`format:${format.format_id};`, 32, "latin1");
+    process.stdout.write(data);
+    process.exit(0);
+  }
   process.stdout.write(`fake-media:${media}`);
   process.exit(0);
 }
@@ -181,6 +190,27 @@ switch (scenario) {
     break;
   case "scn_login":
     fail("[Instagram] scn_login: Requested content is not available, rate-limit reached or login required. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (instagram) to provide account credentials");
+    break;
+  case "scn_reel":
+    // Reel : une piste vidéo seule en 1080 (sans son), un MP4 avec son en 720, une liste m3u8.
+    out({
+      _type: "video",
+      id: "scn_reel",
+      duration: 12.7,
+      channel: "Compte.Essai",
+      formats: [
+        { format_id: "dash-1080v", url: `${CDN}/v1080.mp4?s=mp4`, ext: "mp4", protocol: "https", vcodec: "avc1.640028", acodec: "none", width: 1080, height: 1920 },
+        { format_id: "hls-720", url: `${CDN}/v.m3u8`, ext: "mp4", protocol: "m3u8_native", vcodec: "avc1.64001f", acodec: "mp4a.40.2", width: 720, height: 1280 },
+        { format_id: "8", url: `${CDN}/v720.mp4?s=mp4`, ext: "mp4", protocol: "https", vcodec: "avc1.64001f", acodec: "mp4a.40.2", width: 720, height: 1280, tbr: 1400 },
+        { format_id: "9", url: `${CDN}/v540.mp4?s=mp4`, ext: "mp4", protocol: "https", vcodec: "avc1.64001e", acodec: "mp4a.40.2", width: 540, height: 960, tbr: 900 },
+      ],
+    });
+    break;
+  case "scn_reel_mute":
+    out({ _type: "video", id: "scn_reel_mute", duration: 12, formats: [{ format_id: "dash-1080v", url: `${CDN}/v1080.mp4?s=mp4`, ext: "mp4", protocol: "https", vcodec: "avc1.640028", acodec: "none", width: 1080, height: 1920 }] });
+    break;
+  case "scn_reel_long":
+    out({ _type: "video", id: "scn_reel_long", duration: 150, formats: [{ format_id: "8", url: `${CDN}/v720.mp4?s=mp4`, ext: "mp4", protocol: "https", vcodec: "avc1", acodec: "aac", width: 720, height: 1280 }] });
     break;
   case "scn_wall":
     fail("[Instagram] scn_wall: Main webpage is locked behind the login page. Use --cookies to authenticate");
