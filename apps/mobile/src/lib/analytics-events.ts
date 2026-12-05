@@ -280,6 +280,19 @@ export const ANALYTICS_EVENTS = {
   luxury_resale_shown: { sites_count: count },
   luxury_resale_opened: { sites_count: count },
   luxury_resale_site_opened: { position: count, sites_count: count },
+  // « Mes vidéos » (build 7, lot « garder », app iPhone ; rangés ici, avant
+  // les événements que leurs tests veulent en fin de catalogue) : une
+  // publication gardée sur le téléphone (kind : une vidéo, une photo,
+  // plusieurs éléments), ou pas gardée (trop lourde, ou téléphone qui manque
+  // de place) ; rouverte depuis les résultats (« Une autre pièce de cette
+  // vidéo ») ou depuis la rangée de l'accueil ; retirée (appui long,
+  // Réglages, effacement de l'historique, 30 jours passés, ou pour faire de
+  // la place). Jamais le lien, le pseudo, l'adresse d'un fichier, un
+  // identifiant de recherche, la pièce ni le nombre de publications gardées.
+  library_kept: { kind: oneOf(["video", "photo", "photos"]), link_platform: oneOf(["tiktok", "instagram"]) },
+  library_not_kept: { reason: oneOf(["too_big", "low_space"]) },
+  library_reopened: { from: oneOf(["result", "list"]), kind: oneOf(["video", "photo", "photos"]) },
+  library_removed: { how: oneOf(["one", "all", "history", "expired", "space"]) },
   // Parcours 3 (« Vous l'avez achetée ? », lib/purchase-question.ts) : un
   // retour de la boutique repéré, depuis l'écran Résultat (result, similar)
   // ou la fiche d'une Envie (wishlist, price_alert), question posée ou non,

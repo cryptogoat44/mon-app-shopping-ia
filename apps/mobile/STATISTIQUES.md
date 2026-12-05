@@ -663,6 +663,32 @@ photo, ni leur nombre. La galerie n'existe que si le serveur a allumé
 `MERCHANT_GALLERY_ENABLED` et que la boutique montre au moins une autre
 photo utilisable : aucun chiffre avant cela.
 
+## « Mes vidéos » : les publications gardées sur le téléphone (build 7)
+
+Les vidéos et photos importées de TikTok ou d'Instagram restent jusqu'à
+30 jours sur l'iPhone (jamais sur nos serveurs). Quatre événements, app
+iPhone seulement :
+
+- **`library_kept`** : une publication vient d'être gardée ; `kind` dit sa
+  sorte (`video` : une vidéo, `photo` : une seule photo, `photos` : plusieurs
+  éléments) et `link_platform` sa plateforme (`tiktok`, `instagram`).
+- **`library_not_kept`** : téléchargée, elle sert pour la recherche mais
+  n'est pas gardée ; `reason` : `too_big` (plus de 100 Mo, ou plus que les
+  400 Mo de « Mes vidéos ») ou `low_space` (le téléphone aurait moins de
+  2 Go libres).
+- **`library_reopened`** : rouverte depuis les résultats (`from` = `result`,
+  « Une autre pièce de cette vidéo ») ou depuis la rangée de l'accueil
+  (`from` = `list`), avec `kind`.
+- **`library_removed`** : retirée ; `how` : `one` (appui long), `all`
+  (Réglages), `history` (historique effacé, ou dernière recherche de la
+  publication supprimée), `expired` (30 jours passés), `space` (pour faire
+  de la place).
+
+Jamais le lien, le pseudo du créateur, l'adresse d'un fichier, un
+identifiant de recherche, la pièce ni le nombre de publications gardées.
+Rapport utile : `library_reopened` divisé par `library_kept` (combien de
+publications gardées servent vraiment une seconde fois).
+
 ## Les limites
 
 - **Un parcours n'a pas d'identifiant à lui** : les entonnoirs se font par
