@@ -9,10 +9,12 @@
 // - en lecture : un toucher la met en pause ;
 // - entourée : la zone choisie, la vidéo rétrécit, la question dessous ;
 // - toute lecture, tout saut efface la zone.
-// L'élément montré est un INDEX (`itemIndex`) : le lot « photos » y ajoutera le changement d'élément sans tout refaire.
-import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type LocalMediaItem, type MediaFailure } from "./spot-media";
+// L'élément montré est un INDEX (`itemIndex`) ; le lot « photos » y ajoute le changement d'élément, la forme de la page
+// selon la publication (une vidéo, une photo, plusieurs photos, une publication mêlée) et les éléments illisibles.
+import { MEDIA_MAX_ITEMS, MEDIA_READY_TIMEOUT_MS, type LocalMedia, type LocalMediaItem, type MediaFailure } from "./spot-media";
 import type { PieceZone } from "./piece-trace";
-import { CONTROLS_HEIGHT, playerLayout, videoAspect } from "./player-state";
+import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, SCRUB_ZONE_HEIGHT, playerLayout, videoAspect } from "./player-state";
+import { clampIndex, stepIndex } from "./carousel";
 import { SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT } from "./words-outcome";
 
 // ---- Ce qui est montré ----
@@ -23,17 +25,86 @@ export interface ViewerStartAt {
   seconds?: number;
 }
 
-/** L'élément à montrer. Ce lot ne sait montrer qu'UNE vidéo seule : une photo, ou une publication de plusieurs
- * éléments, est refusée (« unreadable ») — l'appelant replie sur le lecteur officiel ; le lot « photos » le remplacera. */
+/** L'élément d'ouverture (lot « photos ») : une vidéo, une photo, ou un élément d'une publication de plusieurs
+ * (photos, ou photos et vidéos mêlées), de 1 à MEDIA_MAX_ITEMS éléments. `startAt.itemIndex` hors de la liste est
+ * ramené dans la liste (jamais d'impasse). Refusé (« unreadable », l'appelant replie) : aucun élément, plus de
+ * MEDIA_MAX_ITEMS, ou aucun élément qui ait un fichier. Un élément sans fichier au milieu d'une publication n'empêche
+ * pas d'ouvrir : sa place montre la plinthe (unreadableItems). */
 export function pickItem(
   media: Pick<LocalMedia, "items">,
   startAt: ViewerStartAt | undefined
-): { ok: true; index: number; item: Extract<LocalMediaItem, { kind: "video" }> } | { ok: false; reason: MediaFailure } {
-  const index = startAt?.itemIndex ?? 0;
-  if (media.items.length !== 1 || index !== 0) return { ok: false, reason: "unreadable" };
-  const item = media.items[0];
-  if (!item || item.kind !== "video" || !item.uri) return { ok: false, reason: "unreadable" };
+): { ok: true; index: number; item: LocalMediaItem } | { ok: false; reason: MediaFailure } {
+  const count = media.items.length;
+  if (count === 0 || count > MEDIA_MAX_ITEMS) return { ok: false, reason: "unreadable" };
+  if (media.items.every((one) => !one || !one.uri)) return { ok: false, reason: "unreadable" };
+  const index = clampIndex(startAt?.itemIndex ?? 0, count);
+  const item = media.items[index]!;
   return { ok: true, index, item };
+}
+
+/** Les éléments illisibles d'emblée : sans fichier, ou dont le fichier n'est plus sur le téléphone. */
+export function unreadableItems(items: readonly LocalMediaItem[], exists: (uri: string) => boolean): Set<number> {
+  const bad = new Set<number>();
+  items.forEach((item, index) => {
+    if (!item.uri || !exists(item.uri)) bad.add(index);
+  });
+  return bad;
+}
+
+/** Plus AUCUN élément lisible : l'appelant replie (onFailure « unreadable »). */
+export const noneReadable = (bad: ReadonlySet<number>, count: number) => count > 0 && bad.size >= count;
+
+// ---- La forme de la page selon la publication (lot « photos », étude § 3.4) ----
+
+/** Hauteur de la bande de vignettes : celle de la zone de la barre (56). */
+export const STRIP_HEIGHT = SCRUB_ZONE_HEIGHT;
+/** Hauteur de la rangée « ‹ 3 / 8 › » : celle de la rangée de la barre (52). */
+export const STEPPER_HEIGHT = CONTROLS_ROW_HEIGHT;
+
+/** - « video » : une vidéo seule (lot « lecteur ») — la barre de lecture (108) ;
+ * - « photo » : une photo seule — ni bande ni compteur, l'écran « Entourez la pièce » sur la photo ;
+ * - « photos » : plusieurs photos — la bande (56) et « ‹ 3 / 8 › » (52) : 108, le gabarit de la barre ;
+ * - « mixed » : photos et vidéos (ou plusieurs vidéos) — la bande, puis la barre (108) pour une vidéo ou la rangée
+ *   (52) pour une photo ; la place la plus haute (56 + 108) est réservée dès l'ouverture : rien ne saute. */
+export type ViewerLayout = "video" | "photo" | "photos" | "mixed";
+
+export function viewerLayout(items: readonly Pick<LocalMediaItem, "kind">[]): ViewerLayout {
+  if (items.length <= 1) return items[0]?.kind === "photo" ? "photo" : "video";
+  return items.some((item) => item.kind === "video") ? "mixed" : "photos";
+}
+
+/** La place sous le média pour la barre, la bande et la rangée, selon la forme. */
+export function controlsHeight(layout: ViewerLayout): number {
+  switch (layout) {
+    case "video":
+      return CONTROLS_HEIGHT;
+    case "photo":
+      return 0;
+    case "photos":
+      return STRIP_HEIGHT + STEPPER_HEIGHT;
+    case "mixed":
+      return STRIP_HEIGHT + CONTROLS_HEIGHT;
+  }
+}
+
+/** Le format du cadre d'une publication de plusieurs éléments : le plus haut des formats connus (le cadre garde sa
+ * taille d'une photo à l'autre ; chaque élément y est montré en entier, à son format). Aucun connu : null (9:16). */
+export function galleryAspect(items: readonly Pick<LocalMediaItem, "width" | "height">[]): number | null {
+  let tallest: number | null = null;
+  for (const item of items) {
+    if (!item.width || !item.height || item.width <= 0 || item.height <= 0) continue;
+    const aspect = item.width / item.height;
+    if (tallest === null || aspect < tallest) tallest = aspect;
+  }
+  return tallest;
+}
+
+/** Élément suivant (+1) ou précédent (−1), sans sortir de la liste (rien ne boucle, rien ne se bloque). */
+export const stepItem = (index: number, delta: 1 | -1, count: number) => stepIndex(index, delta, count);
+
+/** Le compteur sous la photo : « 3 / 8 » (chiffres seulement, le même dans les deux langues). */
+export function positionText(index: number, count: number): string {
+  return `${clampIndex(index, count) + 1} / ${count}`;
 }
 
 /** L'instant d'ouverture, borné à [0, durée − 0,1] (jamais la toute fin, où le lecteur s'arrête) ; durée inconnue : tel quel (≥ 0). */
@@ -59,16 +130,28 @@ export type ViewerEvent =
   | { type: "pause" }
   | { type: "seek" }
   | { type: "zone"; zone: PieceZone }
-  | { type: "fail" };
+  | { type: "fail" }
+  // Lot « photos » : un autre élément de la publication est montré (photo : entourable aussitôt ; vidéo : ouverture) ;
+  // « Changer de photo » efface la zone sans changer d'élément.
+  | { type: "item"; kind: LocalMediaItem["kind"] }
+  | { type: "clear" };
 
 export const VIEWER_START: ViewerState = { phase: "opening", zone: null };
 
-/** Les transitions. Une lecture ou un saut efface toujours la zone ; on n'entoure qu'en pause ; un échec est final. */
+/** L'état de départ : une vidéo s'ouvre (« opening ») ; une photo est entourable tout de suite (« paused » : la couche
+ * de tracé est active, il n'y a pas de lecture). */
+export const viewerStart = (kind: LocalMediaItem["kind"]): ViewerState => (kind === "photo" ? { phase: "paused", zone: null } : VIEWER_START);
+
+/** Les transitions. Une lecture ou un saut efface toujours la zone ; on n'entoure qu'en pause ; un échec est final.
+ * Changer d'élément efface toujours la zone (revenir sur une photo ne la rappelle pas). */
 export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerState {
   if (state.phase === "failed") return state;
   if (event.type === "fail") return { phase: "failed", zone: null };
+  if (event.type === "item") return viewerStart(event.kind);
   if (state.phase === "opening") return event.type === "ready" ? { phase: "paused", zone: null } : state;
   switch (event.type) {
+    case "clear":
+      return state.phase === "circled" ? { phase: "paused", zone: null } : state;
     case "ready":
       return state;
     case "play":
@@ -175,8 +258,9 @@ export const OPEN_ACTIONS_HEIGHT = CONTROLS_HEIGHT + 4 + 36 + 8 + 44;
 
 /** Le cadre de la vidéo à l'ouverture, en lecture et en pause : la plus grande place au-dessus des commandes (comme le
  * lecteur du build 6), au format de la vidéo borné entre 9:16 et 1:1. */
-export function openFrame(safeWidth: number, safeHeight: number, aspect: number | null): { width: number; height: number } {
-  return playerLayout(safeWidth, safeHeight, OPEN_ACTIONS_HEIGHT, videoAspect(aspect ?? 0));
+export function openFrame(safeWidth: number, safeHeight: number, aspect: number | null, controls: number = CONTROLS_HEIGHT): { width: number; height: number } {
+  // Lot « photos » : `controls` = la place de la barre, de la bande et de la rangée selon la forme (controlsHeight).
+  return playerLayout(safeWidth, safeHeight, OPEN_ACTIONS_HEIGHT - CONTROLS_HEIGHT + Math.max(0, controls), videoAspect(aspect ?? 0));
 }
 
 /** Au-dessus de la photo de « Entourez la pièce », ce que cet écran n'a pas : le titre (34), 2, la consigne (18), 12.

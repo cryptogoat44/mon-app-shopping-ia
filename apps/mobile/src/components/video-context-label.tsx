@@ -16,9 +16,11 @@ import { detachVideoFromDraft, draftVideo } from "@/lib/video-context";
 import type { DraftVideoContext } from "@/lib/spot-draft";
 import { themedStyles } from "@/theme/themed-styles";
 
-/** `preview` (lecteur de Spotto, build 7) : la pastille montrée pendant que l'image du moment est prise, avant que son
+/** `label` (lecteur de Spotto, lot « photos ») : le texte à la place de « Associée à la vidéo … » quand la recherche
+ * part d'une photo (« Associée aux photos Instagram · 3 / 8 ») ; sans lui, rien ne change.
+ * `preview` (lecteur de Spotto, build 7) : la pastille montrée pendant que l'image du moment est prise, avant que son
  * brouillon existe — même texte, même place ; la croix attend le brouillon (inactive). Sans elle : le brouillon. */
-export function VideoContextLabel({ preview }: { preview?: DraftVideoContext } = {}) {
+export function VideoContextLabel({ preview, label: override }: { preview?: DraftVideoContext; label?: string } = {}) {
   const [video, setVideo] = useState(() => preview ?? draftVideo());
   if (!video) return null;
   const name = t.spotter.platformName[video.platform];
@@ -29,7 +31,7 @@ export function VideoContextLabel({ preview }: { preview?: DraftVideoContext } =
       <View style={styles.row}>
         <LinkIcon size={14} tint={color.acier} />
         <Text style={styles.label} numberOfLines={1}>
-          {label}
+          {override ?? label}
         </Text>
         <Pressable
           onPress={() => {

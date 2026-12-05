@@ -1,57 +1,75 @@
-// Le lecteur de Spotto (build 7, voie B, lot « lecteur ») : l'écran unique « regarder et entourer » (croquis circuit 1).
-// La vidéo est jouée par l'app elle-même, depuis un fichier DÉJÀ sur le téléphone (LocalMedia, lib/spot-media.ts) :
-// cet écran n'obtient ni ne télécharge rien. iPhone seulement (Platform.OS === "ios") : le site et Android gardent
-// l'écran du build 6 ; rien ne monte cet écran tant que NATIVE_VIEWER (lib/player-flags.ts) est éteint, sauf la route
-// d'essai de développement.
+// Le lecteur de Spotto (build 7, voie B, lots « lecteur » et « photos ») : l'écran unique « regarder et entourer »
+// (croquis circuits 1 et 2). La vidéo ou les photos sont montrées par l'app elle-même, depuis des fichiers DÉJÀ sur le
+// téléphone (LocalMedia, lib/spot-media.ts) : cet écran n'obtient ni ne télécharge rien. iPhone seulement
+// (Platform.OS === "ios") : le site et Android gardent l'écran du build 6 ; rien ne monte cet écran tant que
+// NATIVE_VIEWER (lib/player-flags.ts) est éteint, sauf la route d'essai de développement.
 //
-// 1. Ouverture : la page est déjà là (barre du haut, cadre au format de la vidéo, barre de lecture au repos, ligne du
-//    compte) ; l'attente (MediaPreparing) jusqu'à la première image ; la vidéo s'ouvre EN PAUSE à `startAt` (saut
-//    exact), son coupé, sans couper la musique d'une autre app.
-// 2. Lecture / pause : toucher la vidéo, ou Lecture ; la barre du build 6 (saut exact, mode « glissé » natif : l'image
-//    suit le doigt). Le son s'ouvre au premier Lecture.
-// 3. En pause, on entoure DIRECTEMENT sur la vidéo (TraceLayer du lot « socle ») : pas de second écran. Un toucher la
-//    relance ; une boucle choisit la zone.
-// 4. Entourée : en un seul mouvement (240 ms), la vidéo rétrécit et la barre cède la place à « Reprendre la vidéo » ·
-//    « Utiliser toute l'image », puis au bloc « question » du lot « socle » (pastille « Associée à la vidéo … · 0:03 »,
-//    « Plusieurs pièces dans la zone ? », le champ, « Chercher cette pièce » visible sans défiler).
-// 5. L'image cherchée est prise sur le téléphone, à l'image près, dès qu'une zone est retenue (lib/frame-capture.ts),
-//    en arrière-plan ; rien n'est envoyé avant le toucher de « Chercher cette pièce ». Jamais d'image demandée au
+// 1. Ouverture : la page est déjà là (barre du haut, cadre au format du média, barre de lecture au repos ou bande des
+//    photos, ligne du compte) ; l'attente (MediaPreparing) jusqu'à la première image ; la vidéo s'ouvre EN PAUSE à
+//    `startAt` (saut exact), son coupé, sans couper la musique d'une autre app ; une publication s'ouvre sur
+//    l'élément `startAt.itemIndex`.
+// 2. Vidéo — lecture / pause : toucher la vidéo, ou Lecture ; la barre du build 6 (saut exact, mode « glissé » natif :
+//    l'image suit le doigt). Le son s'ouvre au premier Lecture. En pause, on entoure DIRECTEMENT sur la vidéo.
+// 3. Photos (lot « photos ») : une photo est TOUJOURS entourable (un toucher court ne fait rien) ; on ne change jamais
+//    de photo en glissant dessus (ce geste est le tracé) : la bande de vignettes et « ‹ 3 / 8 › », sous la photo, le
+//    font (components/photo-strip.tsx), dans la place de la barre (108 pt). Une photo seule : ni bande ni compteur.
+//    Publication mêlée : la bande contient tout ; sous elle, la barre pour une vidéo, la rangée pour une photo (la
+//    place la plus haute est réservée dès l'ouverture). Changer d'élément efface la zone.
+// 4. Entourée : en un seul mouvement (240 ms), le média rétrécit et la barre (ou la bande) cède la place à « Reprendre
+//    la vidéo » (ou « ‹ Changer de photo ») · « Utiliser toute l'image », puis au bloc « question » du lot « socle »
+//    (pastille du lien, « Plusieurs pièces dans la zone ? », le champ, « Chercher cette pièce » visible sans défiler).
+// 5. L'image cherchée est prise sur le téléphone dès qu'une zone est retenue, en arrière-plan : l'image affichée de la
+//    vidéo (lib/frame-capture.ts), ou le fichier de la photo affichée réduit comme une photo importée
+//    (prepareSharedPhoto). Rien n'est envoyé avant le toucher de « Chercher cette pièce ». Jamais d'image demandée au
 //    serveur. « Chercher cette pièce » attend cette image (bouton grisé le temps de la prendre).
-// 6. Tout échec (fichier absent, erreur du lecteur, 12 s sans lecture possible, élément qui n'est pas une vidéo seule)
-//    appelle onFailure UNE SEULE fois, sans message à l'écran : c'est l'appelant qui replie sur le lecteur officiel.
-// Gestes : PanResponder et Animated seulement (barre, couche de tracé). Statistiques : aucune ici (onReady, onFrame :
-// le lot « branchement » les comptera) ; la recherche envoie les siennes comme « Entourez la pièce ».
+// 6. Tout échec qui ne laisse RIEN à montrer (fichier absent, erreur du lecteur, 12 s sans lecture possible, aucun
+//    élément lisible) appelle onFailure UNE SEULE fois, sans message à l'écran : c'est l'appelant qui replie sur le
+//    lecteur officiel. Dans une publication de plusieurs éléments, un élément illisible montre la plinthe à sa place
+//    et l'on passe au suivant.
+// Gestes : PanResponder et Animated seulement (barre, couche de tracé) ; la bande est une liste native. Statistiques :
+// aucune ici (onReady, onFrame : le lot « branchement » les comptera) ; la recherche envoie les siennes comme
+// « Entourez la pièce ».
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useVideoPlayer } from "expo-video";
+import { useVideoPlayer, type VideoThumbnail } from "expo-video";
 import { color, font, size as sizes, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { isAdjustedCrop, type Size } from "@/lib/crop-geometry";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
-import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type LocalMediaItem, type MediaFailure } from "@/lib/spot-media";
+import { CONTROLS_HEIGHT } from "@/lib/player-state";
+import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type MediaFailure } from "@/lib/spot-media";
 import {
-  VIEWER_START,
   circledHeight,
+  controlsHeight,
   fallbackDue,
+  galleryAspect,
   momentOfFrame,
+  noneReadable,
   openFrame,
   pickItem,
+  positionText,
   startSeconds,
+  stepItem,
+  unreadableItems,
+  viewerLayout,
   viewerReducer,
+  viewerStart,
   type ViewerStartAt,
 } from "@/lib/viewer-state";
-import { captureFrame, localFileExists } from "@/lib/frame-capture";
+import { captureFrame, localFileExists, videoPoster } from "@/lib/frame-capture";
+import { prepareSharedPhoto } from "@/lib/image-import";
 import { discardLocalFile } from "@/lib/video-frames";
 import { beginFromPhoto } from "@/lib/spot-flow";
 import { clearDraft, getDraft, type SpotDraft } from "@/lib/spot-draft";
 import { useSpotQuestion } from "@/lib/use-spot-question";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { PlayIcon, PlayerControls, type PlayerSound } from "@/components/player-controls";
+import { ChevronIcon, PlayIcon, PlayerControls, type PlayerSound } from "@/components/player-controls";
 import { MediaStage } from "@/components/media-stage";
+import { PhotoStepper, PhotoStrip } from "@/components/photo-strip";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { VideoContextLabel } from "@/components/video-context-label";
 import { themedStyles } from "@/theme/themed-styles";
@@ -64,15 +82,18 @@ const SEEK_SPACING_MS = 33;
 const REVEAL_FALLBACK_MS = 400;
 /** Ouverture à un autre instant que 0 : le temps que le saut exact soit peint avant de lever l'attente. */
 const START_SEEK_SETTLE_MS = 200;
+/** La vignette d'une vidéo dans la bande : petite (bord en pixels). */
+const POSTER_EDGE = 160;
 
 export interface NativeSpotProps {
-  /** Les fichiers du téléphone (jamais une adresse distante). Ce lot montre une vidéo seule. */
+  /** Les fichiers du téléphone (jamais une adresse distante) : une vidéo, une photo, ou une publication de 1 à 20
+   * éléments (photos, ou photos et vidéos mêlées), dans l'ordre de la publication. */
   media: LocalMedia;
   /** Où s'ouvrir, en pause : l'élément et l'instant exact (zone effacée). */
   startAt?: ViewerStartAt;
   /** Appelé une seule fois, sans rien afficher : l'appelant replie sur le lecteur officiel. */
   onFailure: (reason: MediaFailure) => void;
-  /** La vidéo est prête et sa première image peinte : en ms depuis l'apparition de l'écran. */
+  /** Le média est prêt et sa première image peinte : en ms depuis l'apparition de l'écran. */
   onReady?: (ms: number) => void;
   /** L'image cherchée : prise du premier coup, par le secours, ou pas du tout. */
   onFrame?: (result: "ok" | "retried" | "failed") => void;
@@ -99,9 +120,10 @@ function useFailOnce(onFailure: (reason: MediaFailure) => void) {
 
 export function NativeSpot(props: NativeSpotProps) {
   const picked = useMemo(() => pickItem(props.media, props.startAt), [props.media, props.startAt?.itemIndex]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fileThere = useMemo(() => picked.ok && localFileExists(picked.item.uri), [picked]);
-  if (!picked.ok || !fileThere) return <Refused reason={picked.ok ? "unreadable" : picked.reason} onFailure={props.onFailure} />;
-  return <VideoSpot {...props} item={picked.item} />;
+  // Les fichiers absents d'emblée (l'iPhone peut vider le cache s'il manque de place) : aucun lisible → repli.
+  const missing = useMemo(() => unreadableItems(props.media.items, localFileExists), [props.media]);
+  if (!picked.ok || noneReadable(missing, props.media.items.length)) return <Refused reason={picked.ok ? "unreadable" : picked.reason} onFailure={props.onFailure} />;
+  return <ViewerSpot {...props} startIndex={picked.index} missing={missing} />;
 }
 
 /** Rien à montrer : l'appelant replie aussitôt ; pas de message, une page vide de la couleur de l'écran. */
@@ -132,8 +154,21 @@ function useGlide(target: number, reduceMotion: boolean): number {
 }
 
 type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready"; draft: SpotDraft; key: number; size: Size };
+/** L'image prise, quel que soit l'élément : un JPEG du cache, sa taille, l'instant noté (vidéo seule) ou null. */
+type Shot = { ok: true; uri: string; width: number; height: number; momentSeconds: number | null; retried: boolean } | { ok: false };
 
-function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparingSince, preparingProgress, onBack }: NativeSpotProps & { item: Extract<LocalMediaItem, { kind: "video" }> }) {
+function ViewerSpot({
+  media,
+  startIndex,
+  missing,
+  startAt,
+  onFailure,
+  onReady,
+  onFrame,
+  preparingSince,
+  preparingProgress,
+  onBack,
+}: NativeSpotProps & { startIndex: number; missing: ReadonlySet<number> }) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -145,26 +180,51 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
   const startRef = useRef(startAt);
   startRef.current = startAt;
 
-  // Le lecteur : le fichier du téléphone, en pause, son coupé, sans couper la musique d'une autre app.
-  const player = useVideoPlayer({ uri: item.uri }, (created) => {
+  // ---- L'élément montré (lot « photos ») ----
+  const items = media.items;
+  const count = items.length;
+  const layout = viewerLayout(items);
+  const multi = count > 1;
+  const [index, setIndex] = useState(startIndex);
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const item = items[index]!;
+  const [unreadable, setUnreadable] = useState<ReadonlySet<number>>(missing);
+  const isBad = unreadable.has(index);
+  const videoItem = item.kind === "video" && !isBad ? item : null;
+  // L'élément d'ouverture garde l'attente de l'appelant ; un autre élément a la sienne, depuis son affichage.
+  const [moved, setMoved] = useState(false);
+  const itemShownAt = useRef(mountedAt);
+  const markUnreadable = useCallback((at: number) => setUnreadable((prev) => (prev.has(at) ? prev : new Set(prev).add(at))), []);
+
+  // Le lecteur : le fichier du téléphone (élément vidéo seulement), en pause, son coupé, sans couper la musique d'une
+  // autre app. Une photo : aucun fichier (`null`).
+  const player = useVideoPlayer(videoItem ? { uri: videoItem.uri } : null, (created) => {
     created.muted = true;
     created.loop = false;
     created.audioMixingMode = "mixWithOthers";
     created.timeUpdateEventInterval = 0.25;
   });
 
-  const [state, dispatch] = useReducer(viewerReducer, VIEWER_START);
+  const [state, dispatch] = useReducer(viewerReducer, items[startIndex]!.kind, viewerStart);
   const phaseRef = useRef(state.phase);
   phaseRef.current = state.phase;
-  const [duration, setDuration] = useState<number | null>(item.durationSeconds);
+  const [duration, setDuration] = useState<number | null>(item.kind === "video" ? item.durationSeconds : null);
   const [currentTime, setCurrentTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [sound, setSound] = useState<PlayerSound>("muted");
   const soundTouched = useRef(false);
   const [trackSize, setTrackSize] = useState<Size | null>(null);
   const frameRate = useRef<number | null>(null);
-  const [firstFrame, setFirstFrame] = useState(false);
-  const [settled, setSettled] = useState(false);
+  // Les signaux de la vidéo, notés avec l'index de l'élément : un signal d'un élément quitté ne compte jamais.
+  const [readyIndex, setReadyIndex] = useState<number | null>(null);
+  const readyIndexRef = useRef<number | null>(null);
+  const [firstFrame, setFirstFrame] = useState<number | null>(null);
+  const [settled, setSettled] = useState<number | null>(null);
+  const startUsed = useRef(false);
+  // Les photos décodées (leur taille réelle, en pixels).
+  const [photoLoaded, setPhotoLoaded] = useState<ReadonlyMap<number, Size>>(() => new Map());
+  const [shownOnce, setShownOnce] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [tracing, setTracing] = useState(false);
   const alive = useRef(true);
@@ -188,28 +248,41 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
     [player, fail]
   );
 
-  // Ouverture : prête → saut exact à l'instant voulu, en pause ; erreur → repli ; 12 s sans lecture possible → repli.
-  const readyOnce = useRef(false);
+  // Plus aucun élément lisible (une vidéo seule illisible, ou toutes les photos) : repli, une seule fois.
   useEffect(() => {
+    if (noneReadable(unreadable, count)) failNow("unreadable");
+  }, [unreadable, count, failNow]);
+
+  // Vidéo : prête → saut exact à l'instant voulu (élément d'ouverture seulement), en pause ; erreur → élément illisible.
+  useEffect(() => {
+    if (!videoItem) return;
+    const shown = index;
+    let readyOnce = false;
     function onReadyToPlay() {
-      if (readyOnce.current) return;
-      readyOnce.current = true;
-      const known = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : item.durationSeconds;
+      if (readyOnce || indexRef.current !== shown) return;
+      readyOnce = true;
+      const known = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : videoItem!.durationSeconds;
       setDuration(known ?? null);
       const track = player.videoTrack;
       frameRate.current = track?.frameRate ?? null;
       if (track && track.size.width > 0 && track.size.height > 0) setTrackSize({ width: track.size.width, height: track.size.height });
-      const start = startSeconds(startRef.current?.seconds, known ?? null);
+      const opening = shown === startIndex && !startUsed.current;
+      if (shown === startIndex) startUsed.current = true;
+      const start = opening ? startSeconds(startRef.current?.seconds, known ?? null) : 0;
       if (start > 0) player.currentTime = start;
       setCurrentTime(start);
-      setTimeout(() => alive.current && setSettled(true), start > 0 ? START_SEEK_SETTLE_MS : 0);
+      setTimeout(() => alive.current && setSettled(shown), start > 0 ? START_SEEK_SETTLE_MS : 0);
+      readyIndexRef.current = shown;
+      setReadyIndex(shown);
       dispatch({ type: "ready" });
     }
     const status = player.addListener("statusChange", ({ status: next }) => {
-      if (next === "error") failNow("unreadable");
+      if (indexRef.current !== shown) return;
+      if (next === "error") markUnreadable(shown);
       else if (next === "readyToPlay") onReadyToPlay();
     });
     const playingSub = player.addListener("playingChange", ({ isPlaying }) => {
+      if (indexRef.current !== shown) return;
       setPlaying(isPlaying);
       // Lecture lancée ou arrêtée par le système (app en arrière-plan, fin de la vidéo) : l'écran suit.
       if (!isPlaying && phaseRef.current === "playing") {
@@ -217,38 +290,52 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
         setCurrentTime(player.currentTime);
       }
     });
-    const timeSub = player.addListener("timeUpdate", ({ currentTime: now }) => setCurrentTime(now));
+    const timeSub = player.addListener("timeUpdate", ({ currentTime: now }) => indexRef.current === shown && setCurrentTime(now));
     if (player.status === "readyToPlay") onReadyToPlay();
-    else if (player.status === "error") failNow("unreadable");
-    const timer = setTimeout(() => {
-      const due = fallbackDue(Date.now() - mountedAt, readyOnce.current ? "readyToPlay" : player.status);
-      if (due) failNow(due);
-    }, MEDIA_READY_TIMEOUT_MS);
+    else if (player.status === "error") markUnreadable(shown);
     return () => {
       status.remove();
       playingSub.remove();
       timeSub.remove();
-      clearTimeout(timer);
     };
-    // Une fois par lecteur.
+    // Une fois par lecteur (un lecteur par élément vidéo).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
 
-  // L'attente s'efface à la première image peinte (ou peu après « prête », si elle n'est pas signalée).
-  const ready = state.phase !== "opening" && state.phase !== "failed";
-  const [revealTimeout, setRevealTimeout] = useState(false);
+  // L'attente s'efface à la première image peinte (vidéo ; ou peu après « prête », si elle n'est pas signalée), au
+  // décodage de la photo d'ouverture ; une photo suivante arrive en fondu, sans attente.
+  const videoReady = item.kind === "video" && readyIndex === index;
+  const [revealTimeout, setRevealTimeout] = useState<number | null>(null);
   useEffect(() => {
-    if (!ready) return;
-    const timer = setTimeout(() => setRevealTimeout(true), REVEAL_FALLBACK_MS);
+    if (!videoReady) return;
+    const shown = index;
+    const timer = setTimeout(() => setRevealTimeout(shown), REVEAL_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [ready]);
-  const revealed = ready && settled && (firstFrame || revealTimeout);
-  const reportedReady = useRef(false);
+  }, [videoReady, index]);
+  const currentReady = item.kind === "video" ? videoReady : photoLoaded.has(index);
+  const revealed =
+    isBad || (item.kind === "video" ? videoReady && settled === index && (firstFrame === index || revealTimeout === index) : photoLoaded.has(index) || shownOnce);
   useEffect(() => {
-    if (!revealed || reportedReady.current) return;
-    reportedReady.current = true;
+    if (!revealed || isBad || shownOnce) return;
+    setShownOnce(true);
     onReady?.(Date.now() - mountedAt);
-  }, [revealed, onReady, mountedAt]);
+  }, [revealed, isBad, shownOnce, onReady, mountedAt]);
+
+  // 12 s sans que l'élément montré soit prêt : une vidéo ou une photo seule → repli (« timeout ») ; dans une
+  // publication de plusieurs éléments, cet élément devient illisible (plinthe) et l'on peut passer au suivant.
+  useEffect(() => {
+    if (isBad || currentReady) return;
+    const shown = index;
+    const left = Math.max(0, MEDIA_READY_TIMEOUT_MS - (Date.now() - itemShownAt.current));
+    const timer = setTimeout(() => {
+      if (indexRef.current !== shown) return;
+      const due = fallbackDue(Date.now() - (shown === startIndex && !moved ? mountedAt : itemShownAt.current), readyIndexRef.current === shown ? "readyToPlay" : "loading");
+      if (!due) return;
+      if (multi) markUnreadable(shown);
+      else failNow(due);
+    }, left);
+    return () => clearTimeout(timer);
+  }, [index, isBad, currentReady, multi, moved, startIndex, mountedAt, markUnreadable, failNow]);
 
   // Écran quitté (résultats ouverts par-dessus, « Fermer ») : la vidéo s'arrête.
   useFocusEffect(
@@ -264,6 +351,41 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
     )
   );
 
+  // Les vignettes des vidéos d'une publication mêlée : prises sur le téléphone, une à la fois, une fois le premier
+  // élément montré (pour ne pas lui disputer le décodage) ; libérées avec l'écran.
+  const [posters, setPosters] = useState<ReadonlyMap<number, VideoThumbnail>>(() => new Map());
+  useEffect(() => {
+    if (layout !== "mixed" || !shownOnce) return;
+    let cancelled = false;
+    const made: VideoThumbnail[] = [];
+    void (async () => {
+      for (let at = 0; at < count; at += 1) {
+        const one = items[at]!;
+        if (one.kind !== "video" || missing.has(at)) continue;
+        const poster = await videoPoster(one.uri, POSTER_EDGE);
+        if (!poster) continue;
+        if (cancelled) {
+          poster.release();
+          return;
+        }
+        made.push(poster);
+        setPosters((prev) => new Map(prev).set(at, poster));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      for (const poster of made) {
+        try {
+          poster.release();
+        } catch {
+          // Déjà libérée.
+        }
+      }
+    };
+    // Une fois, quand le premier élément est montré.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownOnce]);
+
   // ---- L'image cherchée ----
   const [frame, setFrame] = useState<FrameState>({ status: "idle" });
   const frameRef = useRef<FrameState>(frame);
@@ -275,24 +397,40 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
     if (frameRef.current.status !== "idle") setFrame({ status: "idle" });
   }, []);
 
+  /** La photo affichée, réduite au bord SPOTTER_IMAGE_MAX_EDGE comme une photo importée (un nouveau JPEG du cache :
+   * le fichier gardé dans « Mes vidéos » n'est jamais envoyé ni effacé). */
+  const shootPhoto = useCallback(async (): Promise<Shot> => {
+    const known = photoLoaded.get(index) ?? (item.width && item.height ? { width: item.width, height: item.height } : null);
+    const prepared = await prepareSharedPhoto(item.uri, known?.width ?? null, known?.height ?? null);
+    return prepared.kind === "picked" ? { ok: true, uri: prepared.uri, width: prepared.width, height: prepared.height, momentSeconds: null, retried: false } : { ok: false };
+  }, [photoLoaded, index, item]);
+
   const ensureFrame = useCallback(async () => {
     const current = frameRef.current.status;
     if (current === "ready" || current === "capturing") return;
     const token = ++captureToken.current;
     setFrame({ status: "capturing" });
-    const result = await captureFrame(player, player.currentTime, { localUri: item.uri, duration, frameRate: frameRate.current });
+    let shot: Shot;
+    if (videoItem) {
+      const result = await captureFrame(player, player.currentTime, { localUri: videoItem.uri, duration, frameRate: frameRate.current });
+      // L'instant n'est noté que pour une vidéo seule : dans une publication, « 0:03 » ne dirait pas de quel élément.
+      shot = result.ok
+        ? { ok: true, uri: result.frame.uri, width: result.frame.width, height: result.frame.height, momentSeconds: multi ? null : momentOfFrame(result.frame.actualTime), retried: result.retried }
+        : { ok: false };
+    } else {
+      shot = await shootPhoto();
+    }
     if (token !== captureToken.current || !alive.current) {
-      // La vidéo est repartie entre-temps (ou l'écran est parti) : cette image ne sert pas.
-      if (result.ok) discardLocalFile(result.frame.uri);
+      // La vidéo est repartie, l'élément a changé (ou l'écran est parti) : cette image ne sert pas.
+      if (shot.ok) discardLocalFile(shot.uri);
       return;
     }
-    onFrame?.(result.ok ? (result.retried ? "retried" : "ok") : "failed");
-    if (!result.ok) {
+    onFrame?.(shot.ok ? (shot.retried ? "retried" : "ok") : "failed");
+    if (!shot.ok) {
       // VoiceOver n'entend pas accessibilityLiveRegion (Android seulement) : l'échec est annoncé, comme « Zone choisie. ».
       if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(t.player.native.frameFailed);
       return setFrame({ status: "failed" });
     }
-    const { frame: shot } = result;
     ownImages.current.add(shot.uri);
     const platform = media.context.platform;
     const draft = beginFromPhoto(
@@ -304,14 +442,14 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
           platform,
           creatorHandle: media.context.creatorHandle,
           source: platform === "tiktok" ? "tiktok_player" : "instagram_player",
-          momentSeconds: momentOfFrame(shot.actualTime),
+          momentSeconds: shot.momentSeconds,
         },
-        // L'image du moment n'est pas gardée : effacée à « Fermer », au prochain moment, ou quand l'écran part.
+        // L'image n'est pas gardée : effacée à « Fermer », au prochain moment, ou quand l'écran part.
         discardImageAfterSearch: true,
       }
     );
     setFrame({ status: "ready", draft, key: token, size: { width: shot.width, height: shot.height } });
-  }, [player, item.uri, duration, onFrame, media.context]);
+  }, [player, videoItem, duration, multi, shootPhoto, onFrame, media.context]);
 
   // L'écran part : l'image de la séance (si le brouillon en cours est le nôtre) est effacée avec lui.
   useEffect(
@@ -324,7 +462,7 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
 
   // ---- Les gestes ----
   const play = useCallback(() => {
-    if (phaseRef.current === "opening" || phaseRef.current === "failed") return;
+    if (!videoItem || phaseRef.current === "opening" || phaseRef.current === "failed") return;
     if (duration !== null && player.currentTime >= duration - 0.05) player.currentTime = 0;
     // Le son s'ouvre au premier Lecture (comme le lecteur du build 6), sauf si le membre a déjà choisi.
     if (!soundTouched.current) {
@@ -337,7 +475,7 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
     invalidateFrame();
     dispatch({ type: "play" });
     player.play();
-  }, [duration, player, invalidateFrame]);
+  }, [videoItem, duration, player, invalidateFrame]);
 
   const pause = useCallback(() => {
     player.pause();
@@ -381,6 +519,53 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
     [ensureFrame]
   );
 
+  /** Lot « photos » : un autre élément de la publication. La zone est effacée (revenir ne la rappelle pas) ; une
+   * vidéo quittée s'arrête (son lecteur est libéré) ; une nouvelle vidéo s'ouvre en pause, à 0, son coupé. */
+  const goTo = useCallback(
+    (next: number, announce = false) => {
+      const target = Math.min(Math.max(0, next), count - 1);
+      if (target === indexRef.current || phaseRef.current === "failed") return;
+      Keyboard.dismiss();
+      invalidateFrame();
+      try {
+        if (player.playing) player.pause();
+      } catch {
+        // Lecteur déjà libéré.
+      }
+      const kind = items[target]!.kind;
+      indexRef.current = target;
+      itemShownAt.current = Date.now();
+      setMoved(true);
+      setIndex(target);
+      const nextItem = items[target]!;
+      setDuration(nextItem.kind === "video" ? nextItem.durationSeconds : null);
+      setCurrentTime(0);
+      setPlaying(false);
+      setTrackSize(null);
+      frameRate.current = null;
+      // Une vidéo déjà vue a un nouveau lecteur : ses signaux d'avant ne comptent plus (l'attente et le délai reviennent).
+      readyIndexRef.current = null;
+      setReadyIndex(null);
+      setSettled(null);
+      setFirstFrame(null);
+      setRevealTimeout(null);
+      soundTouched.current = false;
+      setSound("muted");
+      dispatch({ type: "item", kind });
+      if (announce && Platform.OS !== "web") {
+        AccessibilityInfo.announceForAccessibility(kind === "video" ? t.player.photos.videoPosition(target + 1, count) : t.carousel.position(target + 1, count));
+      }
+    },
+    [count, items, player, invalidateFrame]
+  );
+
+  /** « ‹ Changer de photo » : la zone s'efface, la bande revient. */
+  const clearZone = useCallback(() => {
+    Keyboard.dismiss();
+    invalidateFrame();
+    dispatch({ type: "clear" });
+  }, [invalidateFrame]);
+
   // ---- Le bloc « question » (lot « socle ») : il ne connaît la zone qu'une fois l'image prise ----
   const frameReady = frame.status === "ready" ? frame : null;
   const question = useSpotQuestion({
@@ -395,8 +580,12 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
 
   // ---- Les hauteurs ----
   const available = windowHeight - insets.top - insets.bottom;
-  const mediaSize: Size | null = item.width && item.height ? { width: item.width, height: item.height } : trackSize;
-  const open = openFrame(windowWidth - insets.left - insets.right, available, mediaSize ? mediaSize.width / mediaSize.height : null);
+  const loadedSize = photoLoaded.get(index) ?? null;
+  const mediaSize: Size | null = item.width && item.height ? { width: item.width, height: item.height } : item.kind === "video" ? trackSize : loadedSize;
+  // Plusieurs éléments : le cadre prend le plus haut des formats, et garde sa taille d'une photo à l'autre.
+  const frameAspect = multi ? galleryAspect(items) : null;
+  const aspect = frameAspect ?? (mediaSize ? mediaSize.width / mediaSize.height : null);
+  const open = openFrame(windowWidth - insets.left - insets.right, available, aspect, controlsHeight(layout));
   const circled = state.phase === "circled";
   const target = circled ? circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available }) : open.height;
   const stageHeight = useGlide(target, reduceMotion);
@@ -414,6 +603,37 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
   const platformName = t.spotter.platformName[media.context.platform];
   const handle = media.context.creatorHandle;
   const paused = state.phase === "paused";
+  const wholeShown = paused && revealed && !isBad;
+  const isPhoto = item.kind === "photo";
+  const caption =
+    layout === "video"
+      ? handle
+        ? t.player.videoBy(platformName, handle)
+        : t.player.frameTitle(platformName)
+      : layout === "photo"
+        ? handle
+          ? t.player.photos.photoBy(platformName, handle)
+          : t.player.photos.photoTitle(platformName)
+        : layout === "photos"
+          ? handle
+            ? t.player.photos.photosBy(platformName, handle)
+            : t.player.photos.photosTitle(platformName)
+          : handle
+            ? t.player.photos.postBy(platformName, handle)
+            : t.player.photos.postTitle(platformName);
+  // La pastille du lien (« Associée aux photos Instagram · 3 / 8 ») ; une vidéo seule garde la sienne (« · 0:03 »).
+  const contextLabel =
+    layout === "video"
+      ? undefined
+      : layout === "photo"
+        ? t.player.photos.attachedPhoto(platformName)
+        : layout === "photos"
+          ? t.player.photos.attachedPhotos(platformName, positionText(index, count))
+          : t.player.photos.attachedPost(platformName, positionText(index, count));
+  // VoiceOver : dans une publication, une photo est « réglable » (balayer haut/bas = photo suivante/précédente).
+  const adjustable = multi && (isPhoto || isBad) && Platform.OS !== "web";
+  const zoneValue = !state.zone ? t.crop.none : state.zone.trace ? t.crop.value(Math.round(state.zone.crop.width * 100), Math.round(state.zone.crop.height * 100)) : t.crop.whole;
+  const stepLabel = item.kind === "video" ? t.player.photos.videoPosition(index + 1, count) : t.carousel.position(index + 1, count);
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.nav}>
@@ -435,24 +655,47 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
         scrollEventThrottle={32}
         onContentSizeChange={question.onContentSizeChange}
       >
-        <MediaStage
-          player={player}
-          mediaSize={mediaSize}
-          phase={state.phase}
-          zone={state.zone}
-          height={stageHeight}
-          revealed={revealed}
-          preparingSince={since}
-          preparingProgress={preparingProgress ?? null}
-          currentTime={currentTime}
-          scrubbing={scrubbing}
-          onZone={chooseZone}
-          onTapPaused={play}
-          onTapPlaying={pause}
-          onDragChange={setTracing}
-          onFirstFrame={() => setFirstFrame(true)}
-        />
-        {/* Champ touché (clavier ouvert) : un toucher sur la vidéo ferme seulement le clavier — ni lecture, ni tracé
+        <View
+          accessible={adjustable}
+          accessibilityRole={adjustable ? "adjustable" : undefined}
+          accessibilityLabel={adjustable ? stepLabel : undefined}
+          accessibilityValue={adjustable ? { text: zoneValue } : undefined}
+          accessibilityHint={adjustable ? t.crop.hint(t.targeting.instruction.finger, t.targeting.wholeImage) : undefined}
+          accessibilityActions={adjustable ? [{ name: "increment" }, { name: "decrement" }] : undefined}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === "increment") goTo(stepItem(index, 1, count), true);
+            else if (event.nativeEvent.actionName === "decrement") goTo(stepItem(index, -1, count), true);
+          }}
+        >
+          <MediaStage
+            player={player}
+            mediaSize={mediaSize}
+            phase={state.phase}
+            zone={state.zone}
+            height={stageHeight}
+            revealed={revealed}
+            preparingSince={moved ? itemShownAt.current : since}
+            preparingProgress={moved ? null : (preparingProgress ?? null)}
+            currentTime={currentTime}
+            scrubbing={scrubbing}
+            onZone={chooseZone}
+            // Une photo : un toucher court ne fait rien (le tracé seul compte).
+            onTapPaused={videoItem ? play : noop}
+            onTapPlaying={pause}
+            onDragChange={setTracing}
+            onFirstFrame={() => setFirstFrame(indexRef.current)}
+            photo={isPhoto && !isBad ? { uri: item.uri } : null}
+            onPhotoLoad={(size) => {
+              const shown = indexRef.current;
+              setPhotoLoaded((prev) => (prev.has(shown) ? prev : new Map(prev).set(shown, size)));
+            }}
+            onPhotoError={() => markUnreadable(indexRef.current)}
+            unreadable={isBad ? item.kind : null}
+            preparingKind={isPhoto ? "photos" : "video"}
+            boxHeight={multi ? stageHeight : undefined}
+          />
+        </View>
+        {/* Champ touché (clavier ouvert) : un toucher sur le média ferme seulement le clavier — ni lecture, ni tracé
             (comme sur « Entourez la pièce »). */}
         {circled && question.wordsFocused ? (
           <Pressable
@@ -469,10 +712,19 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
         {circled ? (
           <Animated.View style={{ opacity: panel }}>
             <View style={styles.zoneRow}>
-              <Pressable onPress={play} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
-                <PlayIcon size={14} fill={color.encre} />
-                <Text style={styles.link}>{t.player.native.resume}</Text>
-              </Pressable>
+              {videoItem ? (
+                <Pressable onPress={play} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
+                  <PlayIcon size={14} fill={color.encre} />
+                  <Text style={styles.link}>{t.player.native.resume}</Text>
+                </Pressable>
+              ) : multi ? (
+                <Pressable onPress={clearZone} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.photos.changePhoto}>
+                  <ChevronIcon back stroke={color.encre} />
+                  <Text style={styles.link}>{t.player.photos.changePhoto}</Text>
+                </Pressable>
+              ) : (
+                <View />
+              )}
               <Pressable onPress={() => chooseZone({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeRight} accessibilityRole="button">
                 <Text style={styles.link}>{t.targeting.wholeImage}</Text>
               </Pressable>
@@ -483,15 +735,25 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
               </Text>
             ) : null}
             <SpotQuestionLimits question={question} style={styles.limits} />
-            {frameReady ? (
+            {frameReady && contextLabel === undefined ? (
               <SpotQuestion key={frameReady.key} question={question} photoShown />
+            ) : frameReady ? (
+              // Photos : la même pastille, à la même place, avec son texte (« Associée aux photos Instagram · 3 / 8 ») et
+              // sa croix (le brouillon existe) ; le bloc dessous, tel quel.
+              <>
+                <View onLayout={(event) => question.measureAsk("context", event.nativeEvent.layout.height)}>
+                  <VideoContextLabel key={frameReady.key} label={contextLabel} />
+                </View>
+                <SpotQuestion key={frameReady.key} question={question} photoShown={false} />
+              </>
             ) : (
-              // L'image se prend (ou a échoué) : le même bloc, à la même place, dès la zone choisie — il se mesure, et la
-              // vidéo rétrécit d'un seul mouvement ; « Chercher cette pièce » grisé jusqu'à l'image. La pastille dit
+              // L'image se prend (ou a échoué) : le même bloc, à la même place, dès la zone choisie — il se mesure, et le
+              // média rétrécit d'un seul mouvement ; « Chercher cette pièce » grisé jusqu'à l'image. La pastille dit
               // l'instant du lecteur (son brouillon n'existe pas encore).
               <>
                 <View onLayout={(event) => question.measureAsk("context", event.nativeEvent.layout.height)}>
                   <VideoContextLabel
+                    label={contextLabel}
                     preview={{
                       url: media.context.url,
                       platform: media.context.platform,
@@ -507,35 +769,53 @@ function VideoSpot({ media, item, startAt, onFailure, onReady, onFrame, preparin
           </Animated.View>
         ) : (
           <>
-            <View style={styles.controls}>
-              <PlayerControls
-                duration={duration}
-                currentTime={currentTime}
-                playing={playing}
-                sound={sound}
-                onPlay={play}
-                onPause={pause}
-                onSeek={seek}
-                onSound={toggleSound}
-                onSettled={setCurrentTime}
-                step={PLAYER_STEP_SECONDS}
-                hint={t.player.scrub.hint}
-                locked={!revealed}
-                onDraggingChange={scrubbingChange}
-                seekSpacingMs={SEEK_SPACING_MS}
-              />
-            </View>
+            {multi ? (
+              <View style={styles.controls}>
+                <PhotoStrip items={items} index={index} unreadable={unreadable} posters={posters} onSelect={(at) => goTo(at)} onUnreadable={markUnreadable} />
+              </View>
+            ) : null}
+            {videoItem ? (
+              <View style={multi ? null : styles.controls}>
+                <PlayerControls
+                  key={index}
+                  duration={duration}
+                  currentTime={currentTime}
+                  playing={playing}
+                  sound={sound}
+                  onPlay={play}
+                  onPause={pause}
+                  onSeek={seek}
+                  onSound={toggleSound}
+                  onSettled={setCurrentTime}
+                  step={PLAYER_STEP_SECONDS}
+                  hint={t.player.scrub.hint}
+                  locked={!revealed}
+                  onDraggingChange={scrubbingChange}
+                  seekSpacingMs={SEEK_SPACING_MS}
+                />
+              </View>
+            ) : multi ? (
+              // Publication mêlée : la place de la barre (108) reste réservée sous la rangée — rien ne saute.
+              <View style={layout === "mixed" ? styles.reserved : null}>
+                <PhotoStepper index={index} count={count} onStep={(delta) => goTo(stepItem(index, delta, count))} photosOnly={layout === "photos"} />
+              </View>
+            ) : null}
             <View style={styles.captionRow}>
               <Text style={styles.caption} numberOfLines={1}>
-                {handle ? t.player.videoBy(platformName, handle) : t.player.frameTitle(platformName)}
+                {caption}
               </Text>
               <Pressable onPress={() => void Linking.openURL(media.context.url).catch(() => {})} hitSlop={8} style={styles.openLink} accessibilityRole="link">
                 <Text style={styles.link}>{t.player.openIn(platformName)}</Text>
               </Pressable>
             </View>
-            {/* En pause seulement ; sa place reste en lecture (rien ne saute). */}
-            <View style={[styles.wholeCenter, paused ? null : styles.hidden]} pointerEvents={paused ? "auto" : "none"} accessibilityElementsHidden={!paused} importantForAccessibility={paused ? "auto" : "no-hide-descendants"}>
-              <Pressable onPress={() => chooseZone({ ...WHOLE_IMAGE_ZONE })} disabled={!paused} style={styles.wholeButton} accessibilityRole="button">
+            {/* En pause seulement (une photo : toujours) ; sa place reste en lecture (rien ne saute). */}
+            <View
+              style={[styles.wholeCenter, wholeShown ? null : styles.hidden]}
+              pointerEvents={wholeShown ? "auto" : "none"}
+              accessibilityElementsHidden={!wholeShown}
+              importantForAccessibility={wholeShown ? "auto" : "no-hide-descendants"}
+            >
+              <Pressable onPress={() => chooseZone({ ...WHOLE_IMAGE_ZONE })} disabled={!wholeShown} style={styles.wholeButton} accessibilityRole="button">
                 <Text style={styles.link}>{t.targeting.wholeImage}</Text>
               </Pressable>
             </View>
@@ -559,6 +839,7 @@ const styles = themedStyles(() => ({
   navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   controls: { marginTop: space.sm },
+  reserved: { height: CONTROLS_HEIGHT },
   captionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: 36, marginTop: 4 },
   caption: { fontSize: font.caption, color: color.acier, flexShrink: 1 },
   openLink: { minHeight: 36, justifyContent: "center" },
@@ -573,6 +854,3 @@ const styles = themedStyles(() => ({
   limits: { marginTop: space.sm, marginBottom: 0 },
   shield: { position: "absolute", top: 0, left: space.md, right: space.md },
 }));
-
-
-

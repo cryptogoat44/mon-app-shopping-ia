@@ -138,7 +138,7 @@ function PauseIcon({ stroke }: { stroke: string }) {
   );
 }
 
-function ChevronIcon({ back, stroke }: { back: boolean; stroke: string }) {
+export function ChevronIcon({ back, stroke }: { back: boolean; stroke: string }) {
   return (
     <Svg width={ICON} height={ICON} viewBox="0 0 24 24">
       <Path d={back ? "M14.5 6l-6 6 6 6" : "M9.5 6l6 6-6 6"} stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />

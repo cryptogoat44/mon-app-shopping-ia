@@ -114,6 +114,25 @@ export async function captureFrame(
   }
 }
 
+/** Lot « photos » : la vignette d'une vidéo d'une publication mêlée, prise SUR LE TÉLÉPHONE (même moyen que l'image
+ * cherchée : un lecteur jamais affiché, son coupé, sur le fichier du téléphone), au début de la vidéo, petite
+ * (`maxEdge` px). L'appelant l'affiche (expo-image accepte la référence) puis la libère (`release()`). Ne lève jamais :
+ * null si elle n'a pas pu être prise (la vignette montre alors la plinthe et ▶). */
+export async function videoPoster(localUri: string, maxEdge: number): Promise<VideoThumbnail | null> {
+  let spare: VideoPlayer | null = null;
+  try {
+    spare = createVideoPlayer({ uri: localUri });
+    spare.muted = true;
+    if (!(await waitReady(spare, SPARE_READY_MS))) return null;
+    const [thumb] = await spare.generateThumbnailsAsync(0, { maxWidth: maxEdge, maxHeight: maxEdge });
+    return thumb ?? null;
+  } catch {
+    return null;
+  } finally {
+    spare?.release();
+  }
+}
+
 /** Le fichier du média est-il encore sur le téléphone ? (l'iPhone peut vider le cache s'il manque de place) */
 export function localFileExists(uri: string): boolean {
   try {

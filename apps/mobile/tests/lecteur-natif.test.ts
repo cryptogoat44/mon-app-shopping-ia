@@ -73,19 +73,26 @@ const video = (over: Partial<Extract<LocalMedia["items"][number], { kind: "video
 const photo: LocalMedia["items"][number] = { kind: "photo", uri: "file:///cache/medias/p.jpg", width: 1080, height: 1350, bytes: 600_000 };
 const zone: PieceZone = { crop: { x: 0.2, y: 0.3, width: 0.4, height: 0.5 }, trace: [{ x: 0.2, y: 0.3 }] };
 
-describe("l'élément montré : ce lot ne montre qu'une vidéo seule", () => {
+describe("l'élément montré (lot « photos » : une vidéo, une photo, ou un élément d'une publication)", () => {
   it("permis : une vidéo seule (index 0 par défaut ou donné)", () => {
     const one = pickItem({ items: [video()] }, undefined);
     expect(one.ok && one.index).toBe(0);
     expect(pickItem({ items: [video()] }, { itemIndex: 0, seconds: 3 }).ok).toBe(true);
   });
 
-  it("refusé (« unreadable », l'appelant replie) : une photo, plusieurs éléments, un autre index, un fichier vide", () => {
-    expect(pickItem({ items: [photo] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
-    expect(pickItem({ items: [video(), photo] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
-    expect(pickItem({ items: [video()] }, { itemIndex: 1 })).toEqual({ ok: false, reason: "unreadable" });
+  it("refusé (« unreadable », l'appelant replie) : aucun élément, un fichier vide seul, plus de 20 éléments, aucun fichier", () => {
     expect(pickItem({ items: [] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
     expect(pickItem({ items: [video({ uri: "" })] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
+    expect(pickItem({ items: Array.from({ length: 21 }, () => photo) }, undefined)).toEqual({ ok: false, reason: "unreadable" });
+    expect(pickItem({ items: [video({ uri: "" }), { ...photo, uri: "" }] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
+  });
+
+  it("permis (lot « photos », le refus provisoire du lot « lecteur » est retiré) : une photo, plusieurs éléments, l'index demandé, ramené dans la liste", () => {
+    expect(pickItem({ items: [photo] }, undefined)).toMatchObject({ ok: true, index: 0, item: photo });
+    expect(pickItem({ items: [video(), photo] }, { itemIndex: 1 })).toMatchObject({ ok: true, index: 1, item: photo });
+    expect(pickItem({ items: Array.from({ length: 20 }, () => photo) }, { itemIndex: 19 })).toMatchObject({ ok: true, index: 19 });
+    expect(pickItem({ items: [video()] }, { itemIndex: 1 })).toMatchObject({ ok: true, index: 0 });
+    expect(pickItem({ items: [video(), photo] }, { itemIndex: -3 })).toMatchObject({ ok: true, index: 0 });
   });
 });
 
@@ -254,7 +261,7 @@ describe("NativeSpot : un seul écran, des fichiers du téléphone, jamais d'ima
     expect(stage).toContain("allowsPictureInPicture={false}");
     expect(stage).toContain("fullscreenOptions={{ enable: false }}");
     expect(stage).toContain('contentFit="contain"');
-    expect(spot).toMatch(/useVideoPlayer\(\{ uri: item\.uri \}/);
+    expect(spot).toContain("useVideoPlayer(videoItem ? { uri: videoItem.uri } : null, (created) => {");
     expect(spot).toContain("created.muted = true;");
     expect(spot).toContain('created.audioMixingMode = "mixWithOthers";');
     // Le son ouvert au premier Lecture : la musique d'une autre app s'arrête alors.
@@ -262,10 +269,10 @@ describe("NativeSpot : un seul écran, des fichiers du téléphone, jamais d'ima
   });
 
   it("les gestes : la couche de tracé seulement en pause (et pas pendant le glissé de la barre) ; toucher = lecture en pause, pause en lecture", () => {
-    expect(stage).toContain("active={traceActive(p.phase) && p.revealed && !p.scrubbing}");
+    expect(stage).toContain("active={traceActive(p.phase) && p.revealed && !p.scrubbing && !unreadable}");
     expect(stage).toContain("onTap={p.onTapPaused}");
-    expect(stage).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*?onPress=\{p\.onTapPlaying\}/);
-    expect(spot).toContain("onTapPaused={play}");
+    expect(stage).toMatch(/\{playing && !p\.photo \? \(\s*<Pressable[\s\S]*?onPress=\{p\.onTapPlaying\}/);
+    expect(spot).toContain("onTapPaused={videoItem ? play : noop}");
     expect(spot).toContain("onTapPlaying={pause}");
     expect(spot).toContain("player.scrubbingModeOptions = { scrubbingModeEnabled: dragging };");
     expect(spot).toContain("seekSpacingMs={SEEK_SPACING_MS}");
@@ -291,7 +298,7 @@ describe("NativeSpot : un seul écran, des fichiers du téléphone, jamais d'ima
     expect(capture).toContain("spare?.release();");
     expect(capture).toContain("SaveFormat.JPEG");
     // L'instant lu sur le lecteur APRÈS la pause, jamais un temps estimé.
-    expect(spot).toContain("await captureFrame(player, player.currentTime, {");
+    expect(spot).toContain("await captureFrame(player, player.currentTime, { localUri: videoItem.uri, duration, frameRate: frameRate.current });");
     // Site : aucune image, et rien demandé à la place.
     expect(captureWeb).toContain("return { ok: false };");
   });
@@ -300,33 +307,38 @@ describe("NativeSpot : un seul écran, des fichiers du téléphone, jamais d'ima
     expect(spot).toMatch(/beginFromPhoto\(\s*shot\.uri,/);
     expect(spot).toContain("discardImageAfterSearch: true,");
     expect(spot).toContain('source: platform === "tiktok" ? "tiktok_player" : "instagram_player",');
-    expect(spot).toContain("momentSeconds: momentOfFrame(shot.actualTime),");
+    expect(spot).toContain("momentSeconds: multi ? null : momentOfFrame(result.frame.actualTime)");
+    expect(spot).toContain("momentSeconds: shot.momentSeconds,");
     expect(spot).toContain('zone: frameReady && state.phase === "circled" ? state.zone : null,');
     // Une image prise trop tard (la vidéo est repartie) est effacée.
-    expect(spot).toMatch(/token !== captureToken\.current \|\| !alive\.current\) \{\s*if \(result\.ok\) discardLocalFile\(result\.frame\.uri\);/);
+    expect(spot).toMatch(/token !== captureToken\.current \|\| !alive\.current\) \{\s*if \(shot\.ok\) discardLocalFile\(shot\.uri\);/);
     // Échec : le message sous la vidéo, la zone gardée.
     expect(spot).toContain('{frame.status === "failed" ? (');
     expect(spot).toContain("{t.player.native.frameFailed}");
   });
 
   it("entourée : « Reprendre la vidéo » · « Utiliser toute l'image », puis le bloc « question » du lot « socle », l'attente au même endroit que « Entourez la pièce »", () => {
-    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf(") : (", spot.indexOf("{circled ? (")));
+    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{multi ? (\n              <View style={styles.controls}>"));
     expect(circledBranch.indexOf("t.player.native.resume")).toBeGreaterThan(-1);
     expect(circledBranch.indexOf("t.targeting.wholeImage")).toBeGreaterThan(circledBranch.indexOf("t.player.native.resume"));
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown />");
     expect(circledBranch).not.toContain("<PlayerControls");
+    expect(circledBranch).not.toContain("<PhotoStrip");
     expect(spot).toContain('if (question.flow.phase.kind === "working") return <SpotQuestionWaiting question={question} />;');
     expect(spot).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
   });
 
   it("repli : onFailure une seule fois, sans message ; erreur, 12 s, fichier absent, élément refusé", () => {
     expect(spot).toMatch(/function useFailOnce[\s\S]*?if \(done\.current\) return;\s*done\.current = true;/);
-    expect(spot).toContain('if (next === "error") failNow("unreadable");');
-    expect(spot).toContain("}, MEDIA_READY_TIMEOUT_MS);");
-    expect(spot).toContain("fallbackDue(Date.now() - mountedAt,");
-    expect(spot).toContain("localFileExists(picked.item.uri)");
+    // Lot « photos » : une erreur rend l'élément illisible ; plus AUCUN élément lisible (une vidéo seule) → repli.
+    expect(spot).toContain('if (next === "error") markUnreadable(shown);');
+    expect(spot).toContain('if (noneReadable(unreadable, count)) failNow("unreadable");');
+    expect(spot).toContain("const left = Math.max(0, MEDIA_READY_TIMEOUT_MS - (Date.now() - itemShownAt.current));");
+    expect(spot).toContain("fallbackDue(Date.now() - (shown === startIndex && !moved ? mountedAt : itemShownAt.current),");
+    expect(spot).toMatch(/if \(multi\) markUnreadable\(shown\);\s*else failNow\(due\);/);
+    expect(spot).toContain("unreadableItems(props.media.items, localFileExists)");
     // startAt : lu quand la vidéo est prête (dernière valeur reçue), saut exact, en pause.
-    expect(spot).toContain("const start = startSeconds(startRef.current?.seconds, known ?? null);");
+    expect(spot).toContain("const start = opening ? startSeconds(startRef.current?.seconds, known ?? null) : 0;");
     expect(spot).toContain("if (start > 0) player.currentTime = start;");
     expect(spot).toMatch(/function Refused[\s\S]*?return <View style=\{styles\.screen\} \/>;/);
   });
@@ -340,7 +352,7 @@ describe("l'attente d'ouverture : un composant à part, réutilisable", () => {
     expect(preparing).toContain('line.text === "still" ? t.player.moment.slow : kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo');
     // Pas de rond qui tourne.
     expect(preparing).not.toContain("ActivityIndicator");
-    expect(stage).toContain("<MediaPreparing kind=\"video\" progress={p.preparingProgress} since={p.preparingSince}");
+    expect(stage).toContain('<MediaPreparing key={p.preparingSince} kind={p.preparingKind ?? "video"} progress={p.preparingProgress} since={p.preparingSince}');
   });
 });
 
@@ -434,13 +446,14 @@ describe("corrections après relecture", () => {
     expect(preparing).toContain("new Animated.Value(line.fraction ?? driftFraction(elapsed))");
     expect(preparing).toContain("const left = Math.max(0, LOADING_DRIFT_MS - (Date.now() - start));");
     // L'avancement exact de l'appelant (1 : téléchargement fini) passe jusqu'à l'attente ; plus de null en dur.
-    expect(stage).toContain('<MediaPreparing kind="video" progress={p.preparingProgress} since={p.preparingSince}');
+    expect(stage).toContain('<MediaPreparing key={p.preparingSince} kind={p.preparingKind ?? "video"} progress={p.preparingProgress} since={p.preparingSince}');
     expect(stage).not.toContain("progress={null}");
-    expect(spot).toContain("preparingProgress={preparingProgress ?? null}");
+    // L'élément d'ouverture garde l'avancement de l'appelant ; un autre élément a sa propre attente (lot « photos »).
+    expect(spot).toContain("preparingProgress={moved ? null : (preparingProgress ?? null)}");
   });
 
   it("entourée : le bloc « question » est là dès la zone choisie, « Chercher cette pièce » grisé tant que l'image n'est pas prise", () => {
-    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf(") : (\n          <>\n            <View style={styles.controls}>"));
+    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{multi ? (\n              <View style={styles.controls}>"));
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown />");
     // Refusé : sans image, jamais lançable ; permis : l'image prête, le bloc tel quel.
     expect(circledBranch).toMatch(/<SpotQuestion key="pending" question=\{\{ \.\.\.question, ask: \{ \.\.\.question\.ask, canLaunch: false,/);
@@ -454,8 +467,9 @@ describe("corrections après relecture", () => {
   });
 
   it("VoiceOver : la vidéo en pause est un bouton « Vidéo, en pause à 0:03 » ; entourée, l'aide dit que la zone sera effacée", () => {
-    expect(stage).toContain('accessibilityRole="button"\n        accessibilityLabel={t.player.native.pausedAt(formatPlayerTime(p.currentTime))}');
-    expect(stage).toContain("accessibilityHint={circled ? t.player.native.resumeClearsHint : t.player.native.playHint}");
+    expect(stage).toContain('accessibilityRole={isPhoto ? undefined : "button"}');
+    expect(stage).toContain("accessibilityLabel={isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}");
+    expect(stage).toContain("accessibilityHint={isPhoto ? undefined : circled ? t.player.native.resumeClearsHint : t.player.native.playHint}");
     expect(fr.player.native.pausedAt(formatPlayerTime(3.9))).toBe("Vidéo, en pause à 0:03");
     // Refusé ailleurs : sans ces props, la couche de tracé reste l'image « Zone analysée » et son aide (« Entourez la pièce »).
     const layer = code("src/components/trace-layer.tsx");
@@ -467,7 +481,7 @@ describe("corrections après relecture", () => {
 
   it("VoiceOver : l'échec de l'image est annoncé (accessibilityLiveRegion n'existe pas sur iPhone)", () => {
     expect(spot).toMatch(
-      /if \(!result\.ok\) \{[\s\S]*?if \(Platform\.OS !== "web"\) AccessibilityInfo\.announceForAccessibility\(t\.player\.native\.frameFailed\);\s*return setFrame\(\{ status: "failed" \}\);/
+      /if \(!shot\.ok\) \{[\s\S]*?if \(Platform\.OS !== "web"\) AccessibilityInfo\.announceForAccessibility\(t\.player\.native\.frameFailed\);\s*return setFrame\(\{ status: "failed" \}\);/
     );
     // Une image prise : rien d'annoncé de plus.
     expect(spot.match(/announceForAccessibility\(t\.player\.native\.frameFailed\)/g)).toHaveLength(1);
