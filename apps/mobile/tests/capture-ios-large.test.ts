@@ -3,7 +3,11 @@
 // pièce qu'on veut […] mais il y a plus que la pièce que j'ai entourée qui
 // apparaît […] dans la recherche qui est faite. » Son choix de la nuit du
 // 2 décembre : « rectangle serré ». Rectangle reçu serré : la recherche part
-// aussitôt (build 5) ; large : l'app le montre d'abord. Écran de référence :
+// aussitôt (build 5) ; large : l'app le montrait d'abord (build 6).
+// Retours du build 6 (5 décembre 2026) : « on doit réentourer une seconde fois,
+// mais ça ne le fait que de temps en temps » — c'était cette règle. Build 7 :
+// interrupteur ÉTEINT, toute capture entourée part aussitôt ; la règle reste
+// comme variante testée (wideCheck: true). Écran de référence :
 // 1 260 × 2 736 pixels (iPhone 16 Pro, 420 × 912 points × 3).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -55,22 +59,23 @@ describe("l'ouverture d'une capture (visualCaptureOpening)", () => {
   const open = (image: { width: number; height: number }, extra: { blocked?: boolean; wideCheck?: boolean; autoSearch?: boolean } = {}) =>
     visualCaptureOpening({ image, screen: SCREEN, screenPixels: PIXELS, blocked: false, ...extra });
 
-  it("interrupteur ALLUMÉ par le lot juridique du build 6 : par défaut, une capture large est montrée d'abord, une serrée part aussitôt", () => {
-    expect(VISUAL_CAPTURE_WIDE_CHECK).toBe(true);
+  it("interrupteur ÉTEINT au build 7 (retours du build 6) : par défaut, toute capture entourée part aussitôt, silhouette et grande zone comprises", () => {
+    expect(VISUAL_CAPTURE_WIDE_CHECK).toBe(false);
     expect(VISUAL_CAPTURE_AUTO_SEARCH).toBe(true);
-    // Refusé : une silhouette ou une grande part de l'écran qui part seule.
-    expect(open({ width: 215, height: 657 })).toEqual({ zone: "whole", auto: false, wide: true });
-    expect(open({ width: 900, height: 900 })).toEqual({ zone: "whole", auto: false, wide: true });
-    // Permis : une capture serrée part aussitôt.
+    // Refusé : redemander d'entourer une silhouette ou une grande part de l'écran (« réentourer une seconde fois »).
+    expect(open({ width: 215, height: 657 })).not.toHaveProperty("wide");
+    expect(open({ width: 215, height: 657 })).toEqual({ zone: "whole", auto: true });
+    expect(open({ width: 900, height: 900 })).toEqual({ zone: "whole", auto: true });
+    // Permis : une capture serrée part aussitôt, comme avant.
     expect(open({ width: 500, height: 420 })).toEqual({ zone: "whole", auto: true });
   });
 
-  it("interrupteur à faux (retour possible) : le build 5 à l'identique, même une silhouette part aussitôt", () => {
+  it("interrupteur à faux (la valeur du build 7) : le build 5 à l'identique, même une silhouette part aussitôt", () => {
     expect(open({ width: 215, height: 657 }, { wideCheck: false })).toEqual({ zone: "whole", auto: true });
     expect(open({ width: 900, height: 900 }, { wideCheck: false })).toEqual({ zone: "whole", auto: true });
   });
 
-  it("interrupteur allumé — refusé : une recherche qui part seule sur une capture large ; permis : montrée d'abord, toute l'image choisie", () => {
+  it("variante testée, interrupteur allumé (build 6) — refusé : une recherche qui part seule sur une capture large ; permis : montrée d'abord, toute l'image choisie", () => {
     expect(open({ width: 215, height: 657 }, { wideCheck: true })).toEqual({ zone: "whole", auto: false, wide: true });
     expect(open({ width: 900, height: 900 }, { wideCheck: true })).toEqual({ zone: "whole", auto: false, wide: true });
   });
@@ -91,7 +96,7 @@ describe("à l'écran (source)", () => {
   const home = code("src/app/(app)/(tabs)/index.tsx");
   const launch = code("src/app/(app)/spot/lancer.tsx");
 
-  it("l'accueil passe la taille de l'écran en pixels ; capture large : pas d'attente du compteur, rien ne part, zoneByCapture posé", () => {
+  it("l'accueil passe la taille de l'écran en pixels ; la branche « capture large » reste, gardée par l'interrupteur éteint (inerte au build 7)", () => {
     expect(home).toContain("const screenPixels = { width: screen.width * PixelRatio.get(), height: screen.height * PixelRatio.get() };");
     const large = home.indexOf("if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { auto: false, wide: true };");
     expect(large).toBeGreaterThan(-1);
@@ -111,6 +116,9 @@ describe("à l'écran (source)", () => {
     expect(launch).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
   });
 
+  // Build 7 : ces phrases de la politique décrivent encore la règle du build 6, devenue inerte. Elles ne sont PAS
+  // changées par le lot « l'attente » (un seul lot touche aux textes juridiques) : le lot « textes juridiques » les
+  // remplace et met ce test à sa nouvelle vérité (signalé dans retours6/rapports/attente.md).
   it("le Swift ne connaît pas cette règle ; la politique la dit, FR et EN, avec les deux seuils du code (lot juridique du build 6)", () => {
     expect(code("src/legal/confidentialite.ts")).not.toContain("captureCaption");
     expect(code("plugins/recherche-image/SpottoRechercheImage.swift")).not.toContain("CAPTURE_SILHOUETTE_RATIO");

@@ -112,16 +112,20 @@ export function visualCaptureStart(image: Size, screen: Size): "search" | "circl
 
 // ---- Retours du build 5 (2 décembre 2026, demande 3) : « il y a plus que la pièce que j'ai entourée » ----
 // iOS ne remet que le rectangle autour du tracé : sur une personne, il contient
-// souvent plus que la pièce. Rectangle SERRÉ : la recherche part aussitôt
-// (build 5). Rectangle LARGE (silhouette en pied, ou grande part de l'écran) :
-// « Entourez la pièce » s'ouvre sur l'image reçue, toute l'image déjà choisie,
-// « Chercher cette pièce » prêt — un toucher pour lancer, ou un tour de doigt
-// pour resserrer. Aucune recherche ne part d'elle-même sur une capture large.
+// souvent plus que la pièce. Le build 6 ouvrait « Entourez la pièce » sur un
+// rectangle LARGE (silhouette en pied, ou grande part de l'écran), toute l'image
+// déjà choisie, au lieu de chercher aussitôt.
+// ---- Retours du build 6 (5 décembre 2026) : « on doit réentourer une seconde fois, mais ça ne le fait que de temps
+// en temps » ---- C'était cette règle : une grande zone ou une silhouette basculait, une petite partait. Décision : la
+// recherche part TOUJOURS directement sur ce qui a été entouré dans la feuille d'iOS, comme au build 5.
 
-/** ALLUMÉ par le lot « textes juridiques du build 6 » (3 décembre 2026), avec la phrase de la politique de confidentialité
- * qui le dit (« S'il est grand […] l'app vous le montre d'abord »). À `false` : le build 5 exactement (toute capture
- * entourée part aussitôt), et cette phrase de la politique deviendrait fausse : la changer avec. */
-export const VISUAL_CAPTURE_WIDE_CHECK = true;
+/** ÉTEINT au build 7 (retours du build 6) : toute capture entourée part aussitôt, quelle que soit sa taille (si la
+ * limite de recherches le permet ; une image aux proportions exactes de l'écran, sans doute non entourée, ouvre
+ * toujours « Entourez la pièce »). Retour minimal par la constante : la règle « capture large montrée d'abord » et
+ * ses seuils restent ci-dessous comme variante testée (`wideCheck`), inerte. La phrase de la politique de
+ * confidentialité qui décrit la capture large montrée d'abord (src/legal/confidentialite.ts et .en.ts) est
+ * désormais fausse : le lot « textes juridiques » la remplace. */
+export const VISUAL_CAPTURE_WIDE_CHECK = false;
 /** Hauteur ÷ largeur à partir de laquelle l'image reçue est une silhouette debout (même seuil que la zone large). */
 export const CAPTURE_SILHOUETTE_RATIO = 2.4;
 /** Part des pixels de l'écran à partir de laquelle l'image reçue est large (repère : une veste seule ≈ 12 %, une
