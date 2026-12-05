@@ -451,6 +451,15 @@ export const fr = {
     filmstripHelp: "Faites défiler les images de la vidéo jusqu'à la pièce, puis touchez « Spotter ce moment ».",
     filmstripPrivacy: "Images tirées de la vidéo publique par notre serveur, qui la demande à Instagram sans votre identité et ne garde ni la vidéo ni les images.",
     filmstripImage: (time: string, total: string) => `Image de la vidéo à ${time} sur ${total}`,
+    // Build 7, lot « lecteur » : le lecteur de Spotto (la vidéo lue par l'app, entourée directement en pause).
+    native: {
+      preparingPhotos: "Préparation des photos…",
+      resume: "Reprendre la vidéo",
+      frameFailed: "L'image n'a pas pu être prise. Réessayez.",
+      videoPlaying: "Vidéo en lecture",
+      pauseHint: "Touchez deux fois pour la mettre en pause.",
+      zoneChosen: "Zone choisie.",
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.

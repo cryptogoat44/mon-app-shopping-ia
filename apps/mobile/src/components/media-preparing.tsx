@@ -1,0 +1,101 @@
+// L'attente d'ouverture du lecteur de Spotto (build 7, voie B, lot « lecteur » ; croquis circuit 5, écran 1) : le cadre
+// du média, déjà à sa place et à son format, sur la plinthe ; rien pendant la première seconde (rien ne clignote, pas
+// de rond qui tourne) ; puis une ligne fine en bas du cadre et « Préparation de la vidéo… » (ou « des photos… ») ; à
+// 3 s, « Encore un instant… ». La ligne est exacte quand l'avancement est connu (`progress`, 0..1), sinon elle avance
+// d'elle-même vers 90 % sans jamais finir. Logique : lib/viewer-state.ts (loadingLine).
+// Réutilisable : le lot « branchement » l'affiche pendant l'obtention et le téléchargement ; NativeSpot l'affiche
+// ensuite jusqu'à ce que la vidéo soit prête, au même endroit et à la même taille (rien ne saute). `since` (l'heure du
+// début de l'attente) fait continuer la ligne et ses textes d'un écran à l'autre.
+// Aucun délai de repli ici : c'est l'appelant qui replie (12 s, MEDIA_READY_TIMEOUT_MS).
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Text, View } from "react-native";
+import { color, font, radius, space } from "@/theme/tokens";
+import { t } from "@/i18n";
+import { LOADING_SLOW_MS, loadingLine } from "@/lib/viewer-state";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { themedStyles } from "@/theme/themed-styles";
+
+/** Les fondus de la ligne (apparition, avancement exact). */
+const FADE_MS = 180;
+/** Sans avancement connu : vers 90 % en 10 s, comme l'attente du moment du build 6. */
+const DRIFT_MS = 10_000;
+const TICK_MS = 250;
+
+export interface MediaPreparingProps {
+  kind: "video" | "photos";
+  /** Avancement exact du téléchargement (0..1), ou null s'il n'est pas connu. */
+  progress: number | null;
+  /** Début de l'attente (Date.now()). Par défaut : l'apparition de ce composant. */
+  since?: number;
+  /** Le cadre : celui que le média prendra (même taille, même place). */
+  width: number;
+  height: number;
+}
+
+export function MediaPreparing({ kind, progress, since, width, height }: MediaPreparingProps) {
+  const reduceMotion = useReduceMotion();
+  const start = useRef(since ?? Date.now()).current;
+  const [elapsed, setElapsed] = useState(() => Date.now() - start);
+  // L'horloge avance jusqu'au second texte, puis s'arrête (plus rien ne change).
+  useEffect(() => {
+    if (elapsed >= LOADING_SLOW_MS) return;
+    const timer = setInterval(() => setElapsed(Date.now() - start), TICK_MS);
+    return () => clearInterval(timer);
+  }, [elapsed >= LOADING_SLOW_MS, start]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const line = loadingLine(elapsed, progress);
+  const opacity = useRef(new Animated.Value(line.visible ? 1 : 0)).current;
+  const fill = useRef(new Animated.Value(line.fraction ?? 0)).current;
+
+  useEffect(() => {
+    if (!line.visible) return;
+    if (reduceMotion) opacity.setValue(1);
+    else Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: false }).start();
+  }, [line.visible, reduceMotion, opacity]);
+
+  // Exacte : elle suit l'avancement ; inconnue : elle dérive lentement (fixe sous « Réduire les animations »).
+  const exact = line.fraction;
+  useEffect(() => {
+    fill.stopAnimation();
+    if (exact !== null) {
+      if (reduceMotion) fill.setValue(exact);
+      else Animated.timing(fill, { toValue: exact, duration: FADE_MS, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+      return;
+    }
+    if (reduceMotion) return fill.setValue(0.3);
+    const drift = Animated.timing(fill, { toValue: 0.9, duration: DRIFT_MS, easing: Easing.out(Easing.quad), useNativeDriver: false });
+    drift.start();
+    return () => drift.stop();
+  }, [exact, reduceMotion, fill]);
+
+  const label = line.text === "still" ? t.player.moment.slow : kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo;
+  const fillWidth = fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
+  return (
+    <View
+      style={[styles.frame, { width, height }]}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo}
+      accessibilityValue={exact !== null ? { min: 0, max: 100, now: Math.round(exact * 100) } : undefined}
+    >
+      <Animated.View pointerEvents="none" style={[styles.bottom, { opacity }]}>
+        {line.visible ? (
+          <Text style={styles.label} numberOfLines={2} maxFontSizeMultiplier={1.6} accessibilityLiveRegion="polite">
+            {label}
+          </Text>
+        ) : null}
+        <View style={styles.track}>
+          <Animated.View style={[styles.fill, { width: fillWidth }]} />
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = themedStyles(() => ({
+  frame: { backgroundColor: color.plinthe, borderRadius: radius.piece, overflow: "hidden", justifyContent: "flex-end" },
+  bottom: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm },
+  label: { fontSize: font.caption, color: color.acier, textAlign: "center", lineHeight: 18 },
+  track: { height: 2, borderRadius: 1, backgroundColor: color.filet, overflow: "hidden" },
+  fill: { height: "100%", backgroundColor: color.encre },
+}));

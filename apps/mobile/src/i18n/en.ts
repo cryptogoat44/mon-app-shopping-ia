@@ -431,6 +431,15 @@ export const en: Catalog = {
     filmstripHelp: "Scroll through the video's images to the piece, then tap “Spot this moment”.",
     filmstripPrivacy: "Images taken from the public video by our server, which requests it from Instagram without your identity and keeps neither the video nor the images.",
     filmstripImage: (time: string, total: string) => `Video image at ${time} of ${total}`,
+    // Build 7, "player" lot: Spotto's own player (the video played by the app, circled directly while paused).
+    native: {
+      preparingPhotos: "Preparing the photos…",
+      resume: "Resume the video",
+      frameFailed: "The image couldn't be taken. Please try again.",
+      videoPlaying: "Video playing",
+      pauseHint: "Double-tap to pause it.",
+      zoneChosen: "Area chosen.",
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",
