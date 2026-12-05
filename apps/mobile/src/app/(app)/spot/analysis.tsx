@@ -10,6 +10,8 @@ import { checkSearch, identifyDraft, type IdentifyOutcome } from "@/lib/spot-ide
 import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "@/lib/spot-recovery";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { track } from "@/lib/analytics";
+import { waitBeforeResults } from "@/lib/use-spot-launch";
+import { WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { SpotWaitingScreen } from "@/components/spot-waiting";
 import { SearchRecoveryView } from "@/components/search-recovery";
 import { themedStyles } from "@/theme/themed-styles";
@@ -31,16 +33,25 @@ export default function AnalysisScreen() {
   const [unsettled, setUnsettled] = useState<{ searchId: string; state: UnsettledState } | null>(null);
 
   /** Une tâche à la fois (la précédente est abandonnée) : son issue ouvre le
-   * résultat, ou dit où en est la recherche. */
+   * résultat, ou dit où en est la recherche. Build 7 : le résultat s'ouvre après
+   * le squelette minimal et le préchargement de la grande image, sans animation
+   * (`entree: "attente"`) ; « Annuler » ou l'écran quitté pendant ce temps :
+   * rien ne s'ouvre. */
   function follow(task: (signal: AbortSignal) => Promise<IdentifyOutcome>) {
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
+    const startedAt = Date.now();
     setUnsettled(null);
-    void task(abort.signal).then((outcome) => {
+    void task(abort.signal).then(async (outcome) => {
       if (abort.signal.aborted || outcome.kind === "cancelled") return;
       if (outcome.kind === "unsettled") return setUnsettled({ searchId: outcome.searchId, state: outcome.state });
-      router.replace({ pathname: "/spot/result", params: outcome.searchId ? { searchId: outcome.searchId } : {} });
+      await waitBeforeResults(startedAt);
+      if (abort.signal.aborted || controller.current !== abort) return;
+      controller.current = null;
+      const params: Record<string, string> = { entree: WAITING_ENTRY };
+      if (outcome.searchId) params.searchId = outcome.searchId;
+      router.replace({ pathname: "/spot/result", params });
     });
   }
   const recheck = (searchId: string) => follow((signal) => checkSearch(searchId, signal));
@@ -114,7 +125,7 @@ export default function AnalysisScreen() {
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, backgroundColor: color.nuit },
+  screen: { flex: 1, backgroundColor: color.porcelaine },
   page: { flex: 1, backgroundColor: color.porcelaine },
   nav: { height: 47, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", paddingHorizontal: 12 },
   navClose: { minWidth: 44, height: 44, justifyContent: "center", alignItems: "flex-end" },

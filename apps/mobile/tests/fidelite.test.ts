@@ -223,7 +223,9 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
 
   it("grande image carrée ; refusé : carrée ailleurs (fiche d'une envie, Vault, look restent en 4:5)", () => {
     expect(screen).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{1\}/);
-    expect(styleOf(screen, "heroSkeleton")).toContain("aspectRatio: 1,");
+    // Build 7 : la place de la grande image pendant le chargement est celle du squelette des résultats (carrée).
+    expect(styleOf(code("components/results-skeleton.tsx"), "hero")).toContain("aspectRatio: 1,");
+    expect(screen).toContain("<ResultsSkeleton shapesOnly />");
     for (const path of ["components/product-frame.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx", "app/look.tsx"]) {
       expect(code(path), path).not.toContain("aspectRatio={1}");
     }

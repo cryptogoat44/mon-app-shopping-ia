@@ -225,7 +225,8 @@ describe("la place à 390 × 844 : « Voir chez … » entièrement au-dessus de
     // 50 de ses 58 points derrière la barre ; son haut (8 points) reste visible.
     expect(LOT12.actionsBottom - barTopInWindow).toBe(50);
     // Rien n'a été pris à la grande image pour cela (carrée, pleine largeur).
-    expect(screen).toContain("heroSkeleton: { width: \"100%\", aspectRatio: 1");
+    // Build 7 : la place de la grande image en chargement est le squelette des résultats, carré et pleine largeur.
+    expect(read("src/components/results-skeleton.tsx")).toMatch(/hero: \{\s+width: "100%",\s+aspectRatio: 1,/);
   });
 
   it("le bas de la page : la dernière ligne remonte au-dessus de la barre, avec 16 d'air ; jamais moins que les 48 d'avant", () => {

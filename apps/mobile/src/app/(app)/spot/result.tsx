@@ -56,7 +56,9 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { canSendToFriend, sendToFriend } from "@/lib/send-to-friend";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
-import { Skeleton } from "@/components/skeleton";
+import { ResultsSkeleton } from "@/components/results-skeleton";
+import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
+import { WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
@@ -144,7 +146,23 @@ const OTHERS_SHOWN_FIRST = 11;
 
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 
+/** Build 7 (l'attente, croquis 3) : venue de l'attente (`entree: "attente"`, ouverte sans animation), la page
+ * reçoit par-dessus elle le même squelette que l'attente, qui s'efface (components/spot-waiting.tsx,
+ * WaitingEntryOverlay) : un fondu enchaîné, rien ne saute. Le calque est indépendant de ce que montre la page
+ * (succès, rien trouvé, échec, chargement) et se retire toujours. Sans ce que montrait l'attente (page rechargée
+ * sur le site, adresse rouverte), aucun calque. */
 export default function ResultScreen() {
+  const { entree } = useLocalSearchParams<{ entree?: string }>();
+  const [look] = useState(() => (entree === WAITING_ENTRY ? currentWaitingLook() : null));
+  return (
+    <View style={styles.root}>
+      <ResultPage fromWaiting={look !== null} />
+      {look ? <WaitingEntryOverlay look={look} /> : null}
+    </View>
+  );
+}
+
+function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
   // matchId : proposition de la vignette touchée dans « Récemment spottées » (lib/recent-searches.ts).
@@ -408,6 +426,15 @@ export default function ResultScreen() {
 
   useEffect(() => {
     if (result?.status === "success") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  }, [result?.status]);
+
+  // Build 7 : venue de l'attente, VoiceOver dit le nombre de propositions, en file d'attente (une fois).
+  const arrivalAnnounced = useRef(false);
+  useEffect(() => {
+    if (!fromWaiting || arrivalAnnounced.current || result?.status !== "success") return;
+    arrivalAnnounced.current = true;
+    const shown = shownProposalCount(layout);
+    if (Platform.OS === "ios" && shown > 0) AccessibilityInfo.announceForAccessibilityWithOptions(t.result.count(shown, result.query), { queue: true });
   }, [result?.status]);
 
   // Une fois, au premier affichage : la copie du lancement est oubliée.
@@ -907,10 +934,9 @@ export default function ResultScreen() {
     return (
       <SafeAreaView style={styles.screen}>
         {nav}
+        {/* Build 7 : les formes seules (la place de la grande image, qui respire), jamais de fausses lignes de texte. */}
         <View style={styles.content} accessibilityLabel={t.result.loading}>
-          <Skeleton style={styles.heroSkeleton} />
-          <Skeleton style={{ width: "35%", height: 12, marginTop: space.md }} />
-          <Skeleton style={{ width: "80%", height: 22, marginTop: space.sm }} />
+          <ResultsSkeleton shapesOnly />
         </View>
         {tabBar}
       </SafeAreaView>
@@ -1582,6 +1608,7 @@ function FailureView({
 const NAV_TITLE_INSET = 76;
 
 const styles = themedStyles(() => ({
+  root: { flex: 1, backgroundColor: color.porcelaine },
   screen: { flex: 1, backgroundColor: color.porcelaine },
   nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
@@ -1594,7 +1621,6 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
-  heroSkeleton: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous" },
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
   rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },

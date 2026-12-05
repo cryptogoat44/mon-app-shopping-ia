@@ -3,6 +3,12 @@ import { AppNotices } from "@/components/app-notices";
 import { useSharedItemArrival } from "@/lib/use-shared-item";
 import { usePushNotifications } from "@/lib/use-push-notifications";
 import { useStatusesLoaded } from "@/lib/use-statuses-loaded";
+import { WAITING_ENTRY } from "@/lib/waiting-timeline";
+
+/** Le paramètre `entree` de l'adresse des résultats (« attente » quand ils s'ouvrent depuis l'attente). */
+function resultEntry(params: unknown): unknown {
+  return params && typeof params === "object" ? (params as { entree?: unknown }).entree : undefined;
+}
 
 export default function AppLayout() {
   // Partage reçu pendant qu'un autre écran est affiché : retour au Spotter, qui
@@ -43,6 +49,9 @@ export default function AppLayout() {
             iOS 26) ramènerait à Spotter pendant qu'on fait avancer la vidéo ou
             défiler les photos d'une publication. Retour par « ‹ » ou « Fermer ». */}
         <Stack.Screen name="spot/lecteur" options={{ gestureEnabled: false }} />
+        {/* Build 7 (l'attente) : venue de l'attente, la page de résultats s'ouvre sans animation, par-dessus le
+            même squelette, qui s'efface ensuite (calque d'entrée de spot/result.tsx). Toute autre ouverture : inchangée. */}
+        <Stack.Screen name="spot/result" options={({ route }) => (resultEntry(route.params) === WAITING_ENTRY ? { animation: "none" } : {})} />
       </Stack>
       {/* Messages discrets (information de mise à jour, demande « statistiques ») et réglage de la collecte. */}
       <AppNotices />
