@@ -98,6 +98,14 @@ describe("garde-fou de Render : VIDEO_LINK_FRAME_ENABLED (image du moment, retou
     }
   });
 
+  it("refusés : VIDEO_LINK_MEDIA_ENABLED et VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED (build 7, le relais vers le lecteur) non plus, sur aucun service", () => {
+    for (const name of ["VIDEO_LINK_MEDIA_ENABLED", "VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED"]) {
+      for (const service of ["spotto-api", "site"] as const) {
+        for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, name, value), `${name} ${service} ${value}`).toThrow(/refusée/);
+      }
+    }
+  });
+
   it("refusé : VIDEO_LINK_FRAME_INSTAGRAM_ENABLED (lot 4a, image du moment pour Instagram) non plus, sur aucun service", () => {
     for (const service of ["spotto-api", "site"] as const) {
       for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, "VIDEO_LINK_FRAME_INSTAGRAM_ENABLED", value), `${service} ${value}`).toThrow(/refusée/);
