@@ -383,7 +383,7 @@ export const fr = {
     },
     howItWorksSteps: (spot: string) => [
       `Partagez la vidéo TikTok ou Instagram vers ${BRAND}, ou collez son lien.`,
-      `Mettez-la en pause sur la pièce, touchez « ${spot} », puis entourez la pièce (si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen).`,
+      `Mettez-la en pause sur la pièce, puis entourez la pièce (touchez d'abord « ${spot} » si l'app vous le propose ; si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen).`,
       `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
     ],
     linkNotice: {
@@ -393,13 +393,13 @@ export const fr = {
     },
     settings: {
       title: `Vidéos lues dans ${BRAND}`,
-      on: "Vous avez accepté que les vidéos TikTok ou Instagram soient lues ici, dans leur lecteur officiel.",
+      on: "Vous avez accepté que votre téléphone charge les vidéos TikTok ou Instagram chez la plateforme, pour les lire ici.",
       withdraw: "Retirer mon accord",
       withdrawn: "Accord retiré : la question vous sera reposée à la prochaine vidéo.",
       // Retours du build 3 : le bouton Lecture vaut accord (spot-flags.ts PLAYER_CONSENT_BY_PLAY_BUTTON).
-      withdrawnPlay: "Accord retiré : la prochaine vidéo ne sera chargée que si vous touchez Lecture.",
+      withdrawnPlay: "Accord retiré : votre téléphone ne chargera la prochaine vidéo chez TikTok ou Instagram que si vous touchez Lecture.",
       // Aucun accord encore (première vidéo, ou après un retrait) : rien à retirer, la règle seulement.
-      none: "Aucune vidéo n'est chargée chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",
+      none: "Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",
     },
     // Retours du build 3 : notre barre de lecture sous la vidéo (TikTok), le bouton Lecture qui vaut accord,
     // et la phrase affichée quand l'image du moment vient de notre serveur.

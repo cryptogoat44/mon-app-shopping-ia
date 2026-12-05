@@ -363,7 +363,7 @@ export const en: Catalog = {
     },
     howItWorksSteps: (spot: string) => [
       `Share the TikTok or Instagram video to ${BRAND}, or paste its link.`,
-      `Pause it on the piece, tap “${spot}”, then circle the piece (if the video can't be played here, ${BRAND} offers another way).`,
+      `Pause it on the piece, then circle the piece (tap “${spot}” first if the app offers it; if the video can't be played here, ${BRAND} offers another way).`,
       `${BRAND} shows you where to buy it, in 10 to 20 seconds.`,
     ],
     linkNotice: {
@@ -373,13 +373,13 @@ export const en: Catalog = {
     },
     settings: {
       title: `Videos played in ${BRAND}`,
-      on: "You agreed to TikTok or Instagram videos being played here, in their official player.",
+      on: "You agreed to your phone loading TikTok or Instagram videos from the platform, to play them here.",
       withdraw: "Withdraw my consent",
       withdrawn: "Consent withdrawn: you'll be asked again with the next video.",
       // Build 3 feedback: the Play button is the consent (spot-flags.ts PLAYER_CONSENT_BY_PLAY_BUTTON).
-      withdrawnPlay: "Consent withdrawn: the next video will only load if you press Play.",
+      withdrawnPlay: "Consent withdrawn: your phone will only load the next video from TikTok or Instagram if you press Play.",
       // No consent yet (first video, or after withdrawing): nothing to withdraw, just the rule.
-      none: "No video is loaded from TikTok or Instagram until you press Play.",
+      none: "Your phone loads no video from TikTok or Instagram until you press Play.",
     },
     // Build 3 feedback: our playback bar under the video (TikTok), the Play button as consent,
     // and the line shown when the image of the moment comes from our server.
