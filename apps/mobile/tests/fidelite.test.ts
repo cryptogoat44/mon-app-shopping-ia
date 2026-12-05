@@ -223,7 +223,9 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
 
   it("grande image carrée ; refusé : carrée ailleurs (fiche d'une envie, Vault, look restent en 4:5)", () => {
     expect(screen).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{1\}/);
-    expect(styleOf(screen, "heroSkeleton")).toContain("aspectRatio: 1,");
+    // Build 7 : la place de la grande image pendant le chargement est celle du squelette des résultats (carrée).
+    expect(styleOf(code("components/results-skeleton.tsx"), "hero")).toContain("aspectRatio: 1,");
+    expect(screen).toContain("<ResultsSkeleton shapesOnly />");
     for (const path of ["components/product-frame.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx", "app/look.tsx"]) {
       expect(code(path), path).not.toContain("aspectRatio={1}");
     }
@@ -275,7 +277,8 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
 
   it("« Ce n'est pas la bonne pièce ? » en haut, à droite de « Votre pièce » (retours du build 5) ; plus sur la ligne du prix ; toutes les mentions gardées", () => {
     const row = screen.slice(screen.indexOf("<View style={[styles.contextRow"), screen.indexOf("<WordsOutcome"));
-    expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} /> : null}");
+    // Build 7 : « Votre pièce » touchable (« Entourer à nouveau »), à la même place.
+    expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} /> : null}");
     expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece)}");
     expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
     expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");

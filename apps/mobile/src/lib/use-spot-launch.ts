@@ -3,13 +3,17 @@
 // spot-launch.ts (testée).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
-import { t } from "../i18n";
+import { Image } from "expo-image";
+import { acceptLanguage, t } from "../i18n";
+import { getLastSpotResult } from "../api/spotSession";
 import { recordVideoAiChoice } from "./api";
 import { track } from "./analytics";
 import { closeSpotter } from "./spot-navigation";
 import { draftImageUri, getDraft, type SpotDraft } from "./spot-draft";
 import { checkVideoAi, identifyNextMoment, launchPhoto, launchVideo, photoCrop, recheckSearch, relaunchDraft, type LaunchOutcome, type VideoAiChoice, type VideoAiReadiness } from "./spot-launch";
 import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "./spot-recovery";
+import { searchCountryFrom } from "./foreign-shop";
+import { HERO_PREFETCH_MS, heroPrefetchUri, holdBeforeOpen, WAITING_ENTRY } from "./waiting-timeline";
 import { useForegroundReturn } from "./use-foreground-return";
 import type { CropRect } from "@monapp/shared-types";
 import type { AutoFailure } from "./video-auto";
@@ -56,6 +60,16 @@ function useVideoAiReadiness(active: boolean) {
   return { readiness, decide, ensure: () => pending.current ?? load() };
 }
 
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Avant d'ouvrir les résultats depuis l'attente (build 7) : au moins 500 ms de squelette depuis le toucher, et la
+ * grande image préchargée (500 ms au plus ; un échec ne retient rien). Les deux en même temps. */
+export async function waitBeforeResults(startedAt: number): Promise<void> {
+  const uri = heroPrefetchUri(getLastSpotResult(), searchCountryFrom(acceptLanguage()));
+  const prefetch = uri ? Image.prefetch(uri, "memory-disk").catch(() => false) : Promise.resolve(false);
+  await Promise.all([delay(holdBeforeOpen(Date.now() - startedAt)), Promise.race([prefetch, delay(HERO_PREFETCH_MS)])]);
+}
+
 function draftImage(draft: SpotDraft, crop = draft.crop): WaitingImage | null {
   const uri = draftImageUri(draft);
   return uri ? { source: { uri }, size: draft.imageSize, crop } : null;
@@ -68,7 +82,7 @@ function useLaunchRun(auto: boolean) {
   const router = useRouter();
   const [phase, setPhase] = useState<LaunchPhase>(auto ? { kind: "working" } : { kind: "ask" });
   const [waitingImage, setWaitingImage] = useState<WaitingImage | null>(null);
-  const run = useRef<{ id: number; controller: AbortController | null }>({ id: 0, controller: null });
+  const run = useRef<{ id: number; controller: AbortController | null; startedAt: number }>({ id: 0, controller: null, startedAt: Date.now() });
   const showingResult = useRef(false);
 
   useFocusEffect(
@@ -79,13 +93,20 @@ function useLaunchRun(auto: boolean) {
     }, [])
   );
   // Quitter l'écran abandonne la requête en cours ; son numéro reste dans le
-  // brouillon : relancée à l'identique, elle est relue, pas repayée.
-  useEffect(() => () => run.current.controller?.abort(), []);
+  // brouillon : relancée à l'identique, elle est relue, pas repayée. Le numéro
+  // change aussi : un résultat attendu (squelette, préchargement) ne s'ouvre plus.
+  useEffect(
+    () => () => {
+      run.current.controller?.abort();
+      run.current = { ...run.current, id: run.current.id + 1, controller: null };
+    },
+    []
+  );
 
   function begin(image: WaitingImage | null) {
     run.current.controller?.abort();
     const controller = new AbortController();
-    run.current = { id: run.current.id + 1, controller };
+    run.current = { id: run.current.id + 1, controller, startedAt: Date.now() };
     setWaitingImage(image);
     setPhase({ kind: "working" });
     return { id: run.current.id, signal: controller.signal };
@@ -93,15 +114,24 @@ function useLaunchRun(auto: boolean) {
   const isCurrent = (id: number) => id === run.current.id;
   function stop() {
     run.current.controller?.abort();
-    run.current = { id: run.current.id + 1, controller: null };
+    run.current = { ...run.current, id: run.current.id + 1, controller: null };
   }
   /** Fin d'un lancement : résultats, ou état de repli (sauf annulation). */
-  function settle(id: number, outcome: LaunchOutcome, onConsentRequired: () => void) {
+  /** Build 7 : les résultats s'ouvrent après le squelette minimal et le préchargement de la grande image, sans
+   * animation (`entree: "attente"`, app/(app)/_layout.tsx) ; le squelette reste affiché jusque-là, « Annuler »
+   * compris. Un « Annuler », un nouveau lancement ou l'écran quitté pendant ce temps : rien ne s'ouvre. Le numéro
+   * change avant d'ouvrir : jamais deux ouvertures pour un lancement. */
+  async function settle(id: number, outcome: LaunchOutcome, onConsentRequired: () => void) {
     if (!isCurrent(id) || outcome.kind === "cancelled") return;
     run.current.controller = null;
     if (outcome.kind === "result") {
+      await waitBeforeResults(run.current.startedAt);
+      if (!isCurrent(id)) return;
+      run.current = { ...run.current, id: run.current.id + 1, controller: null };
       showingResult.current = true;
-      router.push({ pathname: "/spot/result", params: outcome.searchId ? { searchId: outcome.searchId } : {} });
+      const params: Record<string, string> = { entree: WAITING_ENTRY };
+      if (outcome.searchId) params.searchId = outcome.searchId;
+      router.push({ pathname: "/spot/result", params });
     } else if (outcome.kind === "consent_required") onConsentRequired();
     else setPhase(outcome);
   }

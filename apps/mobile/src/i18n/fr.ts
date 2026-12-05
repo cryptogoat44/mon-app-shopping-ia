@@ -941,6 +941,9 @@ export const fr = {
     brandFirstExplanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle est proposée en premier dans l'ordre « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention. Dans « Cette pièce dans d'autres boutiques », les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
     // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
     morePiecesTitle: "Plus de propositions",
+    // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.
+    circleAgain: "Entourer à nouveau",
+    circleAgainLabel: "Votre pièce, entourer à nouveau sur cette image",
   },
   wishlistItem: {
     back: "Envies",

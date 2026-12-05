@@ -2,7 +2,7 @@ import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
@@ -56,7 +56,9 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { canSendToFriend, sendToFriend } from "@/lib/send-to-friend";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
-import { Skeleton } from "@/components/skeleton";
+import { ResultsSkeleton } from "@/components/results-skeleton";
+import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
+import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
@@ -144,7 +146,29 @@ const OTHERS_SHOWN_FIRST = 11;
 
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 
+/** Build 7 (l'attente, croquis 3) : venue de l'attente (`entree: "attente"`, ouverte sans animation), la page
+ * reçoit par-dessus elle le même squelette que l'attente, qui s'efface (components/spot-waiting.tsx,
+ * WaitingEntryOverlay) : un fondu enchaîné, rien ne saute. Le calque est indépendant de ce que montre la page
+ * (succès, rien trouvé, échec, chargement) et se retire toujours. Sans ce que montrait l'attente (page rechargée
+ * sur le site, adresse rouverte), aucun calque. Seule l'entrée est sans animation : le calque retiré, l'écran reprend
+ * l'animation normale (« Fermer » et le geste de retour glissent comme ailleurs). */
 export default function ResultScreen() {
+  const { entree } = useLocalSearchParams<{ entree?: string }>();
+  const navigation = useNavigation();
+  const [look] = useState(() => (entree === WAITING_ENTRY ? currentWaitingLook() : null));
+  const [overlayShown, setOverlayShown] = useState(look !== null);
+  useEffect(() => {
+    if (restoreResultAnimation({ entree, overlayShown })) navigation.setOptions({ animation: "default" });
+  }, [overlayShown]);
+  return (
+    <View style={styles.root}>
+      <ResultPage fromWaiting={look !== null} />
+      {look ? <WaitingEntryOverlay look={look} onRetired={() => setOverlayShown(false)} /> : null}
+    </View>
+  );
+}
+
+function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
   // matchId : proposition de la vignette touchée dans « Récemment spottées » (lib/recent-searches.ts).
@@ -408,6 +432,15 @@ export default function ResultScreen() {
 
   useEffect(() => {
     if (result?.status === "success") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  }, [result?.status]);
+
+  // Build 7 : venue de l'attente, VoiceOver dit le nombre de propositions, en file d'attente (une fois).
+  const arrivalAnnounced = useRef(false);
+  useEffect(() => {
+    if (!fromWaiting || arrivalAnnounced.current || result?.status !== "success") return;
+    arrivalAnnounced.current = true;
+    const shown = shownProposalCount(layout);
+    if (Platform.OS === "ios" && shown > 0) AccessibilityInfo.announceForAccessibilityWithOptions(t.result.count(shown, result.query), { queue: true });
   }, [result?.status]);
 
   // Une fois, au premier affichage : la copie du lancement est oubliée.
@@ -907,10 +940,9 @@ export default function ResultScreen() {
     return (
       <SafeAreaView style={styles.screen}>
         {nav}
+        {/* Build 7 : les formes seules (la place de la grande image, qui respire), jamais de fausses lignes de texte. */}
         <View style={styles.content} accessibilityLabel={t.result.loading}>
-          <Skeleton style={styles.heroSkeleton} />
-          <Skeleton style={{ width: "35%", height: 12, marginTop: space.md }} />
-          <Skeleton style={{ width: "80%", height: 22, marginTop: space.sm }} />
+          <ResultsSkeleton shapesOnly />
         </View>
         {tabBar}
       </SafeAreaView>
@@ -1012,6 +1044,11 @@ export default function ResultScreen() {
   const successList = successCorrections(corrections.context);
   // Trié par prix, pas de section « Sans prix » où descendre : les propositions sans prix sont en fin de liste.
   const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount);
+  // Build 7 : « Votre pièce » touchable, « Entourer à nouveau » : ouvre l'écran où l'on entoure, sur la même image
+  // (la même action que dans « Ce n'est pas la bonne pièce ? ») ; jamais une recherche d'un toucher.
+  const yourPieceAction = successList.includes("reframe")
+    ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
+    : undefined;
   const showBigCard = layout.bigCard !== null;
   const cheapest = priceMarks.cheapest;
   const priceList = layout.priceList ?? [];
@@ -1149,7 +1186,7 @@ export default function ResultScreen() {
             haut, à la même place dans les trois tris, visible sans défilement (seul, à gauche, sans « Votre pièce »). */}
         {yourPiece || sheetActions.length > 0 ? (
           <View style={[styles.contextRow, yourPiece ? null : styles.contextRowLinkOnly]}>
-            {yourPiece ? <YourPiece image={yourPiece} /> : null}
+            {yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} /> : null}
             {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece)} onPress={() => setCorrectionsOpen(true)} /> : null}
           </View>
         ) : null}
@@ -1582,6 +1619,7 @@ function FailureView({
 const NAV_TITLE_INSET = 76;
 
 const styles = themedStyles(() => ({
+  root: { flex: 1, backgroundColor: color.porcelaine },
   screen: { flex: 1, backgroundColor: color.porcelaine },
   nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
@@ -1594,7 +1632,6 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
-  heroSkeleton: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous" },
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
   rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },

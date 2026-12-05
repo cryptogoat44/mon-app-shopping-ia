@@ -124,12 +124,14 @@ describe("branchements (lecture du code)", () => {
     expect(inPlace).not.toContain("StatusBar");
   });
 
-  it("attente d'une recherche : heure claire seulement tant que l'écran a le focus, puis style du thème", () => {
+  it("attente d'une recherche (build 7) : la page de résultats sur la porcelaine du thème ; la barre d'état suit le thème", () => {
     const waiting = read("src/components/spot-waiting.tsx");
-    expect(waiting).toMatch(/setFocused\(true\);\s+const release = holdLightStatusBar\(\);\s+return \(\) => \{\s+setFocused\(false\);\s+release\(\);/);
-    expect(waiting).toContain('{focused ? <StatusBar style="light" /> : null}');
-    // Refusé : une barre claire posée sans condition de focus.
-    expect(waiting).not.toMatch(/^\s*<StatusBar style="light" \/>/m);
+    // Refusé : la barre forcée en clair, l'écran toujours sombre.
+    expect(waiting).not.toContain("holdLightStatusBar");
+    expect(waiting).not.toContain("StatusBar");
+    expect(waiting).not.toContain("color.nuit");
+    // Permis : le fond de l'app, dans le thème du membre.
+    expect(waiting).toContain("screen: { flex: 1, backgroundColor: color.porcelaine }");
   });
 });
 
