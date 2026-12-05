@@ -1460,6 +1460,30 @@ export async function fetchVideoLinkAnalysisStatus(signal?: AbortSignal): Promis
   return linkAnalysisStatus(await response.json().catch(() => null));
 }
 
+// ---- Build 7 (voie B, lot « branchement ») : le relais des médias vers le lecteur de Spotto ----
+// Lus seulement par lib/server-media.ts, qui vérifie tout et ne laisse jamais passer d'exception. L'adresse d'un
+// fichier et l'en-tête d'autorisation ne sont jamais écrits dans un journal, une statistique ni une erreur.
+
+/** Le statut des liens vidéo tel que le serveur l'envoie (lib/server-media.ts y lit `media` et `mediaInstagram`). */
+export async function readVideoLinkStatusBody(signal?: AbortSignal): Promise<unknown> {
+  const response = await authorizedFetch("/api/video-links/analyze/status", signal ? { signal } : undefined);
+  return response.json().catch(() => null);
+}
+
+/** POST /api/video-links/media { url } : la réponse brute (erreur du serveur : ApiError). */
+export async function requestVideoLinkMedia(url: string, signal?: AbortSignal): Promise<unknown> {
+  const response = await authorizedFetch("/api/video-links/media", { method: "POST", body: JSON.stringify({ url }), ...(signal ? { signal } : {}) });
+  return response.json().catch(() => null);
+}
+
+/** L'adresse d'un fichier du relais (GET /api/video-links/media/:mediaId) et l'en-tête qui l'ouvre ; null sans session. */
+export async function videoLinkMediaFile(mediaId: string): Promise<{ url: string; headers: Record<string, string> } | null> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return null;
+  return { url: `${apiUrl}/api/video-links/media/${encodeURIComponent(mediaId)}`, headers: { Authorization: `Bearer ${token}` } };
+}
+
 /** Délai de l'app pour l'image du moment : au-delà, l'instantané contrôlé prend le relais. */
 export const VIDEO_LINK_FRAME_TIMEOUT_MS = 30_000;
 
