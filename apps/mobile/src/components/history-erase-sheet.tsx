@@ -6,6 +6,9 @@ import { t } from "@/i18n";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
 import { useToast } from "@/lib/toast-context";
 import { deleteSearch, eraseMessage, eraseSheetText, useHistoryEraseAvailable, type EraseResult, type HistoryEraseScope } from "@/lib/history-erase";
+import { useAuth } from "@/lib/auth-context";
+import { forgetSearch, removeAll } from "@/lib/media-library";
+import { useKeptMedia } from "@/lib/use-media-library";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Effacer l'historique de ses recherches (lot « effacer l'historique ») : la
@@ -21,7 +24,9 @@ import { themedStyles } from "@/theme/themed-styles";
 
 export function HistoryEraseSheet({ scope, searching = false, onConfirm, onClose }: { scope: HistoryEraseScope; searching?: boolean; onConfirm: () => void; onClose: () => void }) {
   const reduceMotion = useReduceMotion();
-  const text = eraseSheetText(scope, searching);
+  // Build 7, lot « garder » : la feuille dit aussi que les vidéos gardées partent — seulement s'il y en a.
+  const kept = useKeptMedia().items.length > 0;
+  const text = eraseSheetText(scope, searching, kept);
   return (
     <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
@@ -62,11 +67,14 @@ export const HistoryEraseContext = createContext<HistoryEraseActions>({});
 export function useHistoryErase(history: { query: string | null; remove: (searchId: string) => Promise<EraseResult>; clearAll: () => Promise<EraseResult> }) {
   const available = useHistoryEraseAvailable();
   const { showToast } = useToast();
+  const userId = useAuth().session?.user.id ?? null;
   const [target, setTarget] = useState<HistoryEraseTarget | null>(null);
 
   async function confirm(current: HistoryEraseTarget) {
     setTarget(null);
     const result = current.scope === "one" ? await history.remove(current.searchId) : await history.clearAll();
+    // Build 7, lot « garder » : effacé sur le serveur, effacé sur le téléphone (« Mes vidéos »).
+    if (result === "done" && userId) await (current.scope === "one" ? forgetSearch(userId, current.searchId) : removeAll(userId, "history")).catch(() => {});
     showToast(eraseMessage(current.scope, result), result === "done" ? undefined : { durationMs: 4000 });
   }
 
@@ -88,12 +96,15 @@ export function useHistoryErase(history: { query: string | null; remove: (search
 export function EraseThisSearchLink({ searchId, onErased }: { searchId: string; onErased: () => void }) {
   const available = useHistoryEraseAvailable();
   const { showToast } = useToast();
+  const userId = useAuth().session?.user.id ?? null;
   const [asking, setAsking] = useState(false);
   if (!available) return null;
 
   async function confirm() {
     setAsking(false);
     const result = await deleteSearch(searchId);
+    // Build 7, lot « garder » : son moment part de « Mes vidéos » (et la publication, si c'était le dernier).
+    if (result === "done" && userId) await forgetSearch(userId, searchId).catch(() => {});
     showToast(eraseMessage("one", result), result === "done" ? undefined : { durationMs: 4000 });
     if (result === "done") onErased();
   }

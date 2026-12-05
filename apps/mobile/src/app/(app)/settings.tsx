@@ -40,6 +40,7 @@ import { settingsGroup, settingsGroupValues } from "@/components/settings-group"
 import { themedStyles } from "@/theme/themed-styles";
 import { useLookPagesStatus } from "@/lib/look-pages";
 import { HistoryEraseSetting } from "@/components/history-erase-setting";
+import { MediaLibrarySetting } from "@/components/media-library-setting";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 import {
   forgetSettingsPlace,
@@ -396,6 +397,8 @@ export default function SettingsScreen() {
             ) : null}
             {/* Lot « effacer l'historique » : caché tant que le serveur n'a pas la migration 0059 (filet compris). */}
             <HistoryEraseSetting />
+            {/* Build 7, lot « garder » : « Retirer toutes les vidéos gardées », seulement s'il y en a (filet compris). */}
+            <MediaLibrarySetting />
             <View style={group.divider} />
             {!choosingExport ? (
               <Pressable accessibilityRole="button" onPress={() => setChoosingExport(true)} style={group.linkRow}>

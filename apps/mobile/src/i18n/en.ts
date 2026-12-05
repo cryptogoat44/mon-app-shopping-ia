@@ -915,6 +915,31 @@ export const en: Catalog = {
     eraseRunning: "This search is in progress: try again in a moment.",
     eraseSettingsEntry: "Erase search history",
     eraseResultEntry: "Remove this search",
+    library: {
+      title: "My videos",
+      pieces: (count: number) => (count === 1 ? "1 piece" : `${count} pieces`),
+      posterLabel: (kind: "video" | "photo" | "photos", platform: string, handle: string | null, count: number) =>
+        `${platform} ${kind === "video" ? "video" : kind === "photo" ? "photo" : "photos"}${handle ? ` by @${handle}` : ""}${count > 0 ? `, ${count === 1 ? "1 piece searched" : `${count} pieces searched`}` : ""}`,
+      reopenHint: `Reopens the post in ${BRAND}, even offline.`,
+      removeAction: "Remove from My videos",
+      removeTitle: (kind: "video" | "photo" | "photos") => (kind === "video" ? "Remove this video?" : kind === "photo" ? "Remove this photo?" : "Remove these photos?"),
+      removeBody: (_kind: "video" | "photo" | "photos", date: string) => `Kept on this phone until ${date}. Your searches stay in your history.`,
+      cancel: "Cancel",
+      removedOne: "Removed from My videos.",
+      settingsEntry: "Remove all kept videos",
+      settingsHint: (count: number, megabytes: number) =>
+        count === 1 ? `1 post · ${megabytes} MB, kept on this phone only, for up to 30 days.` : `${count} posts · ${megabytes} MB, kept on this phone only, for up to 30 days.`,
+      removeAllTitle: "Remove all kept videos?",
+      removeAllBody: "Kept videos and photos are removed from this phone. Your history doesn't change.",
+      removeAllConfirm: "Remove",
+      removedAll: "Kept videos removed.",
+      another: (kind: "video" | "photo" | "photos") =>
+        kind === "video" ? "Another piece from this video\u00a0›" : kind === "photo" ? "Another piece from this photo\u00a0›" : "Another piece from these photos\u00a0›",
+      anotherLabel: (kind: "video" | "photo" | "photos") =>
+        kind === "video" ? "Another piece from this video" : kind === "photo" ? "Another piece from this photo" : "Another piece from these photos",
+      eraseAllKept: "Videos and photos kept on this phone are removed too.",
+      eraseOneKept: "If it was the last search made on a video kept on this phone, the video is removed too.",
+    },
   },
   sendPiece: {
     title: "Send to…",

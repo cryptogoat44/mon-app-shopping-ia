@@ -9,6 +9,7 @@ import { sessionRejectedBySupabase } from "./session-check";
 import { flushPendingForget, forgetPushToken, queueForgetPushToken } from "./push";
 import { sessionUserChanged } from "./pending-video-link";
 import { pendingVideoLinks } from "./pending-video-link-store";
+import { keepOnlyOwner } from "./media-library";
 import { supabase } from "./supabase";
 
 interface AuthContextValue {
@@ -135,6 +136,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!sessionResolved) return;
     const current = userId ?? null;
     if (sessionUserChanged(previousUserRef.current, current)) void pendingVideoLinks.clear();
+    // Build 7, lot « garder » : « Mes vidéos » n'appartient qu'au compte connecté — les dossiers de tout
+    // autre compte (tous, si personne : déconnexion, session fermée ailleurs) sont effacés du téléphone.
+    void keepOnlyOwner(current).catch(() => {});
     previousUserRef.current = current;
   }, [userId, sessionResolved]);
 
@@ -182,6 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await forgetPushToken().catch(() => {});
     // Revue de sécurité : le lien de vidéo en attente ne passe jamais au compte suivant.
     await pendingVideoLinks.clear();
+    // Build 7, lot « garder » (décision B du fondateur) : se déconnecter retire les vidéos et photos gardées sur ce téléphone.
+    await keepOnlyOwner(null).catch(() => {});
     // Lot « durcissement des alertes » : CET appareil seulement (« local »).
     // Avant, la portée par défaut de la bibliothèque (« global ») fermait
     // aussi les sessions des autres appareils, qui restaient enregistrés.

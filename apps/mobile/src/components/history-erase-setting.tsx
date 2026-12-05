@@ -3,6 +3,8 @@ import { Pressable, Text, View } from "react-native";
 import { t } from "@/i18n";
 import { useToast } from "@/lib/toast-context";
 import { deleteAllSearches, eraseMessage, useHistoryEraseAvailable } from "@/lib/history-erase";
+import { useAuth } from "@/lib/auth-context";
+import { removeAll } from "@/lib/media-library";
 import { settingsGroup } from "@/components/settings-group";
 import { HistoryEraseSheet } from "@/components/history-erase-sheet";
 
@@ -14,6 +16,7 @@ import { HistoryEraseSheet } from "@/components/history-erase-sheet";
 export function HistoryEraseSetting() {
   const available = useHistoryEraseAvailable();
   const { showToast } = useToast();
+  const userId = useAuth().session?.user.id ?? null;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!available) return null;
@@ -22,6 +25,8 @@ export function HistoryEraseSetting() {
     setAsking(false);
     setBusy(true);
     const result = await deleteAllSearches();
+    // Build 7, lot « garder » (décision B du fondateur) : l'historique effacé emporte « Mes vidéos ».
+    if (result === "done" && userId) await removeAll(userId, "history").catch(() => {});
     setBusy(false);
     showToast(eraseMessage("all", result), result === "done" ? undefined : { durationMs: 4000 });
   }
