@@ -90,28 +90,38 @@ function relayFile(raw: unknown, types: readonly string[]): RelayFile | null {
 }
 
 /** La réponse 200 du relais, lue sans confiance aveugle : une vidéo, ou des photos (1 à 20 ; au-delà, `too_large`,
- * le lecteur de Spotto n'en montre pas plus), et le nom du compte s'il a une forme sûre. */
+ * le lecteur de Spotto n'en montre pas plus), le nom du compte s'il a une forme sûre, et l'adresse canonique du lien
+ * (`canonicalUrl`, ajout de la relecture finale) si c'est bien celle d'une publication de cette plateforme, sinon null. */
 export type RelayAnswer =
-  | { ok: true; kind: "video"; file: RelayFile; durationSeconds: number | null; creatorHandle: string | null }
-  | { ok: true; kind: "photos"; files: RelayFile[]; creatorHandle: string | null }
+  | { ok: true; kind: "video"; file: RelayFile; durationSeconds: number | null; creatorHandle: string | null; canonicalUrl: string | null }
+  | { ok: true; kind: "photos"; files: RelayFile[]; creatorHandle: string | null; canonicalUrl: string | null }
   | { ok: false; reason: MediaFailure };
 
-export function readRelayAnswer(body: unknown): RelayAnswer {
+/** L'adresse canonique annoncée par le relais, gardée seulement si elle se relit comme une publication de la plateforme
+ * demandée (jamais une autre plateforme, un profil ou un lien court) ; sinon null. */
+function relayCanonical(raw: unknown, platform: VideoPlatform | undefined): string | null {
+  if (typeof raw !== "string" || !platform) return null;
+  const link = normalizeVideoLink(raw);
+  return link !== null && link.platform === platform ? link.canonicalUrl : null;
+}
+
+export function readRelayAnswer(body: unknown, platform?: VideoPlatform): RelayAnswer {
   if (typeof body !== "object" || body === null) return { ok: false, reason: "no_media" };
   const record = body as Record<string, unknown>;
   const handle = typeof record.creatorHandle === "string" && HANDLE.test(record.creatorHandle) ? record.creatorHandle : null;
+  const canonicalUrl = relayCanonical(record.canonicalUrl, platform);
   if (record.kind === "video") {
     const file = relayFile(record, VIDEO_TYPES);
     const duration = record.durationSeconds ?? null;
     if (!file || !(duration === null || (typeof duration === "number" && Number.isFinite(duration) && duration > 0))) return { ok: false, reason: "no_media" };
-    return { ok: true, kind: "video", file, durationSeconds: duration, creatorHandle: handle };
+    return { ok: true, kind: "video", file, durationSeconds: duration, creatorHandle: handle, canonicalUrl };
   }
   if (record.kind === "photos") {
     if (!Array.isArray(record.photos) || record.photos.length === 0) return { ok: false, reason: "no_media" };
     if (record.photos.length > MEDIA_MAX_ITEMS) return { ok: false, reason: "too_large" };
     const files = record.photos.map((photo) => relayFile(photo, PHOTO_TYPES));
     if (files.some((file) => file === null)) return { ok: false, reason: "no_media" };
-    return { ok: true, kind: "photos", files: files as RelayFile[], creatorHandle: handle };
+    return { ok: true, kind: "photos", files: files as RelayFile[], creatorHandle: handle, canonicalUrl };
   }
   return { ok: false, reason: "no_media" };
 }
@@ -142,7 +152,7 @@ export async function fetchServerMedia(context: SpotMediaContext, opts: { signal
     return { ok: false, reason: relayFailure(error, opts.signal?.aborted === true) };
   }
   if (opts.signal?.aborted) return { ok: false, reason: "cancelled" };
-  const answer = readRelayAnswer(body);
+  const answer = readRelayAnswer(body, context.platform);
   if (!answer.ok) return answer;
   try {
     const files = answer.kind === "video" ? [answer.file] : answer.files;
@@ -157,7 +167,10 @@ export async function fetchServerMedia(context: SpotMediaContext, opts: { signal
       );
     }
     const platform: VideoPlatform = context.platform;
-    return { ok: true, media: { context: { url: context.url, platform, creatorHandle: context.creatorHandle ?? answer.creatorHandle }, items, origin: "server" } };
+    // L'adresse canonique du relais (un lien court TikTok résolu) : la publication est gardée, retrouvée et notée
+    // sous la même clé que son lien complet (« Mes vidéos », « Une autre pièce de cette vidéo »).
+    const url = answer.canonicalUrl ?? context.url;
+    return { ok: true, media: { context: { url, platform, creatorHandle: context.creatorHandle ?? answer.creatorHandle }, items, origin: "server" } };
   } catch {
     return { ok: false, reason: "no_media" };
   }

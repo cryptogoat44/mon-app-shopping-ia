@@ -277,7 +277,24 @@ describe("POST /api/video-links/media : réponses", () => {
     expect(body.mediaId).toMatch(/^[0-9a-f]{32}$/);
     expect(body.mediaId).not.toBe(TOKEN_A);
     expect(res.body).not.toContain(TOKEN_A);
-    expect(body).toEqual({ kind: "video", mediaId: body.mediaId, contentType: "video/mp4", bytes: 4096, durationSeconds: 12.7, width: 1080, height: 1920, creatorHandle: "scout2015" });
+    expect(body).toEqual({ kind: "video", mediaId: body.mediaId, contentType: "video/mp4", bytes: 4096, durationSeconds: 12.7, width: 1080, height: 1920, creatorHandle: "scout2015", canonicalUrl: TIKTOK });
+  });
+
+  it("relecture finale : l'adresse canonique du lien admis — un lien court TikTok résolu (permis), jamais le texte reçu (refusé)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "https://vm.tiktok.com/ZMabcdEFG/") return new Response(null, { status: 301, headers: { location: `${TIKTOK_PHOTO}?_r=1&_t=8abc` } });
+        throw new Error("aucun autre appel sortant attendu");
+      })
+    );
+    postReply = () => jsonResponse(200, PHOTOS_BODY);
+    const target = await buildApp();
+    const short = (await mediaOf(target, { url: "https://vm.tiktok.com/ZMabcdEFG/" })).json() as Extract<VideoLinkMediaResponse, { kind: "photos" }>;
+    expect(short.canonicalUrl).toBe(TIKTOK_PHOTO);
+    postReply = () => jsonResponse(200, VIDEO_BODY);
+    const tracked = (await mediaOf(target, { url: `${TIKTOK}?is_from_webapp=1&sender=x` })).json() as VideoLinkMediaResponse;
+    expect(tracked.canonicalUrl).toBe(TIKTOK);
   });
 
   it("photos : une entrée par photo, dans l'ordre, chacune son ticket ; dimension inconnue → null", async () => {

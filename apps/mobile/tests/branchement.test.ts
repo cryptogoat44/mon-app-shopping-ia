@@ -106,6 +106,23 @@ describe("le client du relais (lib/server-media.ts)", () => {
     expect(known.ok && known.media.context.creatorHandle).toBe("connu");
   });
 
+  it("relecture finale : un lien court TikTok → la publication prend l'adresse canonique du relais (permis)", async () => {
+    const short: SpotMediaContext = { url: "https://vm.tiktok.com/ZMexemple1/", platform: "tiktok", creatorHandle: null };
+    api.requestVideoLinkMedia.mockResolvedValueOnce({ kind: "photos", photos: [photo(1)], canonicalUrl: "https://www.tiktok.com/@compte.exemple/photo/7400000000000000002" });
+    const result = await fetchServerMedia(short);
+    expect(api.requestVideoLinkMedia).toHaveBeenCalledWith(short.url, undefined);
+    expect(result.ok && result.media.context.url).toBe("https://www.tiktok.com/@compte.exemple/photo/7400000000000000002");
+  });
+
+  it("relecture finale : une adresse canonique d'une autre plateforme, d'un profil ou d'un lien court est ignorée (refusé)", async () => {
+    for (const canonicalUrl of ["https://www.instagram.com/reel/CodeExemple1/", "https://www.tiktok.com/@compte.exemple", "https://vm.tiktok.com/ZMautre1/", 42]) {
+      api.requestVideoLinkMedia.mockResolvedValueOnce(videoAnswer({ canonicalUrl }));
+      const result = await fetchServerMedia(TIKTOK);
+      expect(result.ok && result.media.context.url, String(canonicalUrl)).toBe(TIKTOK.url);
+    }
+    expect(readRelayAnswer(videoAnswer({ canonicalUrl: TIKTOK.url }))).toMatchObject({ ok: true, canonicalUrl: null });
+  });
+
   it("refusé : chaque code d'erreur → un échec, jamais d'exception, jamais de message", async () => {
     const cases: [number, string, string][] = [
       [503, "media_disabled", "no_media"],

@@ -144,10 +144,12 @@ function publicFile(userId: string, file: WorkerMediaFile): VideoLinkMediaFile {
   return { mediaId: issueMediaTicket(userId, file), contentType: file.contentType, bytes: file.bytes, width: file.width, height: file.height };
 }
 
-function responseFor(userId: string, media: WorkerMedia): VideoLinkMediaResponse {
+/** `canonicalUrl` : l'adresse canonique du lien admis (un lien court déjà résolu), pour que l'app range la
+ * publication sous la même clé que le lien complet (« Mes vidéos », « Une autre pièce »). */
+function responseFor(userId: string, media: WorkerMedia, canonicalUrl: string): VideoLinkMediaResponse {
   const handle = media.creatorHandle !== null ? { creatorHandle: media.creatorHandle } : {};
-  if (media.kind === "video") return { kind: "video", ...publicFile(userId, media.file), durationSeconds: media.durationSeconds, ...handle };
-  return { kind: "photos", photos: media.photos.map((file) => publicFile(userId, file)), ...handle };
+  if (media.kind === "video") return { kind: "video", ...publicFile(userId, media.file), durationSeconds: media.durationSeconds, ...handle, canonicalUrl };
+  return { kind: "photos", photos: media.photos.map((file) => publicFile(userId, file)), ...handle, canonicalUrl };
 }
 
 export interface VideoLinkMediaOptions {
@@ -240,7 +242,7 @@ export default async function videoLinkMediaRoutes(fastify: FastifyInstance, opt
           { platform, kind: media.kind, photos: media.kind === "photos" ? media.photos.length : undefined, kb: Math.round((media.kind === "video" ? media.file.bytes : media.photos.reduce((sum, file) => sum + file.bytes, 0)) / 1024), joined, ms: Date.now() - startedAt },
           "Média d'une publication prêt"
         );
-        return reply.send(responseFor(userId, media));
+        return reply.send(responseFor(userId, media, link.canonicalUrl));
       } catch (error) {
         if (error instanceof MediaStop) return reply.code(error.status).send(error.body);
         if (error instanceof VideoWorkerError && platform) {

@@ -2806,18 +2806,22 @@ export interface VideoLinkMediaFile {
 /** Réponse 200 : une vidéo (un seul MP4 avec le son) ou les photos d'une
  * publication de photos TikTok (dans l'ordre, sans la musique).
  * `creatorHandle` : le nom du compte, seulement s'il a une forme sûre ;
- * rien d'autre n'est repris de la publication. */
+ * rien d'autre n'est repris de la publication. `canonicalUrl` (ajout,
+ * relecture finale du build 7) : l'adresse canonique du lien admis (un lien
+ * court TikTok résolu) — l'app range la publication sous cette clé. */
 export type VideoLinkMediaResponse =
   | (VideoLinkMediaFile & {
       kind: "video";
       /** Durée en secondes ; null si inconnue. */
       durationSeconds: number | null;
       creatorHandle?: string;
+      canonicalUrl?: string;
     })
   | {
       kind: "photos";
       photos: VideoLinkMediaFile[];
       creatorHandle?: string;
+      canonicalUrl?: string;
     };
 
 /** Codes d'erreur du relais (champ « error »). Chacun mène au lecteur
