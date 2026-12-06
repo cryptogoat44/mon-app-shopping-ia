@@ -603,6 +603,20 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(gate).toContain("{reserved === null ? (");
   });
 
+  it("relecture finale : « Pièces déjà repérées dans cette vidéo » revient sous le lecteur de Spotto (comme au build 6)", () => {
+    // Permis : la lecture du serveur, en parallèle, échec → rien ; la liste du build 6, sous le pli de NativeSpot.
+    expect(gate).toContain("void lookupVideoLink(url)\n      .catch(() => null)");
+    expect(gate).toContain("belowFold={lookup ? <VideoProducts products={lookup.products} videoUrl={lookup.link?.canonicalUrl ?? context.url} showEmpty={Boolean(lookup.memoryAvailable && lookup.link)} /> : null}");
+    const native = read("src/components/native-spot.tsx");
+    expect(native.indexOf("{belowFold}")).toBeGreaterThan(native.indexOf("<Text style={styles.link}>{t.player.openIn(platformName)}</Text>"));
+    // Refusé : jamais dans l'attente (rien ne saute quand le lecteur arrive), jamais une fois la zone entourée.
+    const waiting = gate.slice(gate.indexOf("function ViewerWaiting("));
+    expect(waiting).not.toContain("VideoProducts");
+    const circledBranch = native.slice(native.indexOf("{circled ? (\n          <Animated.View"), native.indexOf(") : (\n          <>\n            {multi ? ("));
+    expect(circledBranch.length).toBeGreaterThan(0);
+    expect(circledBranch).not.toContain("belowFold");
+  });
+
   it("relecture finale : carrousel en largeur — l'attente prend le cadre fixe du lecteur, le voile centré comme MediaStage", () => {
     // Permis : plusieurs éléments → hauteur fixe open.height, le premier élément centré (comme boxHeight/offsetTop).
     expect(gate).toContain('const fixedBox = layout === "photos" || layout === "mixed";');

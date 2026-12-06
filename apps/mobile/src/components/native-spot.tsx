@@ -29,7 +29,7 @@
 // Gestes : PanResponder et Animated seulement (barre, couche de tracé) ; la bande est une liste native. Statistiques :
 // aucune ici (onReady, onFrame : le lot « branchement » les comptera) ; la recherche envoie les siennes comme
 // « Entourez la pièce ».
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -109,6 +109,9 @@ export interface NativeSpotProps {
   preparingProgress?: number | null;
   /** « ‹ Retour » ; par défaut, l'écran d'avant. */
   onBack?: () => void;
+  /** Sous le pli, après la ligne du compte, tant que rien n'est entouré (relecture finale : « Pièces déjà repérées
+   * dans cette vidéo », comme sous le lecteur du build 6). */
+  belowFold?: ReactNode;
 }
 
 /** Appelle `onFailure` une seule fois, quoi qu'il arrive ensuite. */
@@ -175,6 +178,7 @@ function ViewerSpot({
   preparingSince,
   preparingProgress,
   onBack,
+  belowFold,
 }: NativeSpotProps & { startIndex: number; missing: ReadonlySet<number> }) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -847,6 +851,7 @@ function ViewerSpot({
                 <Text style={styles.link}>{t.targeting.wholeImage}</Text>
               </Pressable>
             </View>
+            {belowFold}
           </>
         )}
       </ScrollView>

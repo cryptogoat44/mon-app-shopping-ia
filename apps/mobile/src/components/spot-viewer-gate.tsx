@@ -22,11 +22,12 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from "rea
 import { Linking, Pressable, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { normalizeVideoLink } from "@monapp/shared-types";
+import { normalizeVideoLink, type VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
+import { lookupVideoLink } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { containBox, type Size } from "@/lib/crop-geometry";
 import { acquireMedia, mediaShape, waitingKind } from "@/lib/media-acquire";
@@ -44,6 +45,7 @@ import { controlsHeight, galleryAspect, momentToKeep, openFrame, viewerLayout, t
 import { MediaPreparing } from "@/components/media-preparing";
 import { NativeSpot } from "@/components/native-spot";
 import { PlayerControls } from "@/components/player-controls";
+import { VideoProducts } from "@/components/video-products";
 import { themedStyles } from "@/theme/themed-styles";
 
 export interface SpotViewerGateProps {
@@ -180,6 +182,24 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // « Pièces déjà repérées dans cette vidéo » (la mémoire collective, comme sous le lecteur du build 6) : la même
+  // lecture gratuite de notre serveur, en parallèle de l'ouverture ; montrée sous le pli du lecteur seulement (jamais
+  // dans l'attente : rien ne saute). Échec ou hors ligne : rien.
+  const [lookup, setLookup] = useState<VideoLookupResponse | null>(null);
+  useEffect(() => {
+    let current = true;
+    void lookupVideoLink(url)
+      .catch(() => null)
+      .then((response) => {
+        if (current) setLookup(response);
+      });
+    return () => {
+      current = false;
+    };
+    // Une fois par visite (un autre lien ouvre un nouvel écran).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // La trace du moment : une recherche montrée depuis ce lecteur est notée pour « Une autre pièce de cette vidéo »
   // (seulement pour une publication gardée ; aucune recherche n'est modifiée) : l'élément de la publication et, pour un
   // élément vidéo, l'instant exact de l'image cherchée (onShot), pas la seconde arrondie de la pastille. La publication
@@ -232,6 +252,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
         onFrame={onFrame}
         onShot={onShot}
         {...(state.wait ? { preparingSince: state.wait.since, preparingProgress: 1 } : {})}
+        belowFold={lookup ? <VideoProducts products={lookup.products} videoUrl={lookup.link?.canonicalUrl ?? context.url} showEmpty={Boolean(lookup.memoryAvailable && lookup.link)} /> : null}
       />
     );
   }
