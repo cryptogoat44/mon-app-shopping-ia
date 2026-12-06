@@ -165,6 +165,13 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
   }
 }
 
+/** Relecture finale : l'image prise sur cet écran est-elle toujours celle qui sera cherchée ? Seulement si le brouillon
+ * en cours porte encore cette image. Un autre lecteur ouvert par-dessus (« Une autre pièce de cette vidéo ») a pu le
+ * remplacer, et effacer l'image : alors la zone s'efface et l'on entoure à nouveau (une image neuve est prise). */
+export function frameStillCurrent(frameImage: string | null, draftImage: string | null | undefined): boolean {
+  return frameImage !== null && draftImage === frameImage;
+}
+
 /** La couche de tracé prend le doigt : en pause et une fois entourée (retracer remplace la zone). */
 export const traceActive = (phase: ViewerPhase) => phase === "paused" || phase === "circled";
 

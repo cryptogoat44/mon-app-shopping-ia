@@ -46,6 +46,7 @@ import {
   circledHeight,
   controlsHeight,
   fallbackDue,
+  frameStillCurrent,
   galleryAspect,
   momentOfFrame,
   noneReadable,
@@ -411,9 +412,22 @@ function ViewerSpot({
     return prepared.kind === "picked" ? { ok: true, uri: prepared.uri, width: prepared.width, height: prepared.height, momentSeconds: null, actualTime: null, retried: false } : { ok: false };
   }, [photoLoaded, index, item]);
 
+  // Retour sur cet écran (un autre lecteur ouvert par-dessus a pu remplacer le brouillon et effacer son image) : une
+  // image qui n'est plus celle du brouillon en cours ne sera pas cherchée ; la zone s'efface, on entoure à nouveau.
+  useFocusEffect(
+    useCallback(() => {
+      const kept = frameRef.current;
+      if (kept.status !== "ready" || frameStillCurrent(kept.draft.localImageUri, getDraft()?.localImageUri)) return;
+      invalidateFrame();
+      dispatch({ type: "clear" });
+    }, [invalidateFrame])
+  );
+
   const ensureFrame = useCallback(async () => {
-    const current = frameRef.current.status;
-    if (current === "ready" || current === "capturing") return;
+    const kept = frameRef.current;
+    if (kept.status === "capturing") return;
+    // Déjà prise et toujours celle du brouillon en cours : rien à refaire ; sinon une image neuve.
+    if (kept.status === "ready" && frameStillCurrent(kept.draft.localImageUri, getDraft()?.localImageUri)) return;
     const token = ++captureToken.current;
     setFrame({ status: "capturing" });
     let shot: Shot;

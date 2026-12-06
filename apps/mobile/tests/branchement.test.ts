@@ -34,7 +34,7 @@ import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type RemoteMedia, type SpotMed
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { JOURNEY_ENTRIES } from "../src/lib/journey-entries";
 import { NATIVE_VIEWER } from "../src/lib/player-flags";
-import { momentToKeep } from "../src/lib/viewer-state";
+import { frameStillCurrent, momentToKeep } from "../src/lib/viewer-state";
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -544,6 +544,20 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(momentToKeep({ itemIndex: 1, seconds: 2.533 }, null)).toEqual({ itemIndex: 1, seconds: 2.533 });
     // Refusé : sans image prise dans ce lecteur, rien n'est inventé (élément 0, sans instant).
     expect(momentToKeep(null, null)).toEqual({ itemIndex: 0, seconds: null });
+  });
+
+  it("relecture finale : l'image prise n'est cherchée que si elle est encore celle du brouillon en cours", () => {
+    // Permis : le brouillon porte toujours l'image de cet écran.
+    expect(frameStillCurrent("file:///cache/snap/a.jpg", "file:///cache/snap/a.jpg")).toBe(true);
+    // Refusé : un autre lecteur l'a remplacée (puis effacée), ou il n'y a plus de brouillon.
+    expect(frameStillCurrent("file:///cache/snap/a.jpg", "file:///cache/snap/b.jpg")).toBe(false);
+    expect(frameStillCurrent("file:///cache/snap/a.jpg", null)).toBe(false);
+    expect(frameStillCurrent(null, null)).toBe(false);
+    const native = read("src/components/native-spot.tsx");
+    // Au retour sur l'écran : la zone s'efface ; en entourant à nouveau : une image neuve.
+    expect(native).toContain("if (kept.status !== \"ready\" || frameStillCurrent(kept.draft.localImageUri, getDraft()?.localImageUri)) return;\n      invalidateFrame();\n      dispatch({ type: \"clear\" });");
+    expect(native).toContain("if (kept.status === \"ready\" && frameStillCurrent(kept.draft.localImageUri, getDraft()?.localImageUri)) return;");
+    expect(native).not.toContain('if (current === "ready" || current === "capturing") return;');
   });
 
   it("« Une autre pièce » rouvre NativeSpot sur l'élément et l'instant notés", () => {
