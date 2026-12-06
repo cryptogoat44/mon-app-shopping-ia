@@ -704,7 +704,8 @@ describe("branchements de ce lot", () => {
     for (const file of ["app/(app)/spot/result.tsx", "app/(app)/spot/lecteur.tsx"]) {
       expect(source(file)).not.toMatch(/media-library|MyVideosRow/);
     }
-    expect(source("app/(app)/spot/result.tsx")).toContain('import { openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";');
+    // Retours du build 7 : le bouton seul (résultat rouvert sans vignette) vient du même fichier, avec ses textes et son toucher.
+    expect(source("app/(app)/spot/result.tsx")).toContain('import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";');
     const link = source("components/another-piece-link.tsx");
     expect(link).toContain("if (!target) return null;");
     expect(link).toContain("...lienSouligne");

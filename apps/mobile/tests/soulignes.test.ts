@@ -99,6 +99,7 @@ function styles(): { id: string; definition: string }[] {
 const LIENS_DANS_UNE_PHRASE: Record<string, string> = {
   "components/mention-text.tsx:link": "« @pseudo » imbriqué dans le texte d'un commentaire ou d'un message",
   "components/spot-corrections.tsx:linkLabelWrapped": "« Ce n'est pas la bonne pièce ? » de la ligne du prix, seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
+  "components/another-piece-link.tsx:labelWrapped": "« Une autre pièce de cette vidéo › », seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
   "components/your-piece.tsx:actionWrapped": "« Entourer à nouveau » sous « Votre pièce », seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
   "app/(app)/spot/lecteur.tsx:consentLink": "« Réglages » imbriqué dans la phrase sous le lecteur (« … dans Réglages. »)",
 };
