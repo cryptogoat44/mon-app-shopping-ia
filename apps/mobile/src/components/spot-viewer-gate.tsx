@@ -31,7 +31,7 @@ import { lookupVideoLink } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { containBox, type Size } from "@/lib/crop-geometry";
 import { acquireMedia, mediaShape, waitingKind } from "@/lib/media-acquire";
-import { findKept, mediaForSearch, recordMoment } from "@/lib/media-library";
+import { findKept, mediaForSearch, recordMoment, remove } from "@/lib/media-library";
 import { readPlayerConsent } from "@/lib/player-access";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import type { PlayerPlatform } from "@/lib/player-link";
@@ -57,8 +57,9 @@ export interface SpotViewerGateProps {
   /** Le corps du build 6 (SharedVideo), inchangé. `onConsentPlay` : seulement pour son écran d'accord, quand le
    * « Lecture » de l'accord doit lancer l'obtention par le téléphone au lieu de charger la carte d'Instagram.
    * `consentJustGiven` : repli après ce « Lecture » ; le lecteur officiel démarre alors comme au build 6 après ce
-   * toucher (la vidéo joue, sans s'ouvrir en pause). */
-  renderBuild6: (options: { onConsentPlay?: () => void; consentJustGiven?: boolean }) => ReactElement;
+   * toucher (la vidéo joue, sans s'ouvrir en pause). `downloaded` : repli APRÈS le téléchargement (le lecteur de
+   * Spotto n'a pas pu montrer des fichiers déjà sur le téléphone) — la phrase « sans téléchargement » serait fausse. */
+  renderBuild6: (options: { onConsentPlay?: () => void; consentJustGiven?: boolean; downloaded?: boolean }) => ReactElement;
 }
 
 /** `layout` : la forme de la publication une fois ses éléments connus (null avant) — la page d'attente prend alors la
@@ -89,6 +90,8 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   const alive = useRef(true);
   /** Le « Lecture » de l'accord a été touché pendant cette visite (repli : la vidéo joue, comme au build 6). */
   const consentJustGiven = useRef(false);
+  /** Le repli vient après le téléchargement (NativeSpot avait des fichiers du téléphone et n'a pas pu les montrer). */
+  const downloaded = useRef(false);
   /** Le temps d'ouverture (viewer_opened.ready_ms) : depuis l'ouverture du lien par cet écran (ou depuis le « Lecture »
    * de l'accord : le temps de lire l'écran d'accord n'est pas une attente) jusqu'à la première image peinte, obtention
    * et téléchargement compris. `shownAt` : quand NativeSpot prend la place (son onReady compte depuis là). */
@@ -99,10 +102,17 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     (reason: MediaFailure | null) => {
       if (!alive.current || stateRef.current.kind === "fallback") return;
       controller.current?.abort();
+      // Le lecteur de Spotto n'a pas pu montrer des fichiers déjà sur le téléphone : une publication qu'il ne sait pas
+      // montrer n'est pas gardée (sinon chaque toucher dans « Mes vidéos » échouerait de même, 30 jours durant).
+      const shown = stateRef.current.kind === "ready" ? stateRef.current.media : null;
+      if (shown) {
+        downloaded.current = true;
+        if (shown.entryId && userId) void remove(userId, shown.entryId).catch(() => {});
+      }
       if (reason && FALLBACK_REASONS.includes(reason)) track("viewer_fallback", { link_platform: platform, reason });
       setState({ kind: "fallback" });
     },
-    [platform]
+    [platform, userId]
   );
 
   const acquire = useCallback(async (relay?: RelaySwitches) => {
@@ -234,7 +244,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   );
   const onFrame = useCallback((result: "ok" | "retried" | "failed") => track("viewer_frame", { result }), []);
 
-  if (state.kind === "fallback") return renderBuild6(consentJustGiven.current ? { consentJustGiven: true } : {});
+  if (state.kind === "fallback") return renderBuild6({ ...(consentJustGiven.current ? { consentJustGiven: true } : {}), ...(downloaded.current ? { downloaded: true } : {}) });
   if (state.kind === "consent") {
     return renderBuild6({
       onConsentPlay: () => {

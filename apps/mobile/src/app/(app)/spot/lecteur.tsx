@@ -255,7 +255,7 @@ export default function VideoScreen() {
   // inchangé. Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.
   if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {
     const search = typeof params.search === "string" && params.search.length > 0 ? params.search : null;
-    return <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay, consentJustGiven }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} />} />;
+    return <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay, consentJustGiven, downloaded }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} downloaded={downloaded} />} />;
   }
   // Un lien par ouverture de l'écran : un autre lien ouvre un nouvel écran.
   return <SharedVideo key={url} url={url} platform={platform} />;
@@ -263,8 +263,10 @@ export default function VideoScreen() {
 
 /** `onConsentPlay` (build 7, lot « branchement », seulement depuis SpotViewerGate) : le « Lecture » de l'accord, une fois
  * l'accord retenu, lance l'obtention par le téléphone au lieu de charger le lecteur officiel. `consentJustGiven` : repli
- * juste après ce « Lecture » ; la première décision vaut ce toucher (la vidéo joue, comme au build 6). Absents : le build 6. */
-function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGiven }: { url: string; platform: PlayerPlatform | null; onConsentPlay?: () => void; consentJustGiven?: boolean }) {
+ * juste après ce « Lecture » ; la première décision vaut ce toucher (la vidéo joue, comme au build 6). `downloaded` :
+ * repli après un téléchargement (relecture finale) — la phrase « …sans téléchargement » n'est pas affichée, elle serait
+ * fausse. Absents : le build 6. */
+function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGiven, downloaded }: { url: string; platform: PlayerPlatform | null; onConsentPlay?: () => void; consentJustGiven?: boolean; downloaded?: boolean }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
@@ -1868,7 +1870,7 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
         {/* L'image sera demandée à notre serveur (TikTok, ou Instagram adopté avec `frameInstagram` (lot 4c) ;
             interrupteur allumé, temps du lecteur connu : comme shouldAskServer) : la phrase le dit ; sinon (temps
             pas encore arrivé, repli sans temps, carte d'Instagram figée) celle d'avant. */}
-        <Text style={styles.privacy}>{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>
+        {downloaded && !privacyAsksServer ? null : <Text style={styles.privacy}>{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>}
         {errorLine}
         {memory}
       </View>

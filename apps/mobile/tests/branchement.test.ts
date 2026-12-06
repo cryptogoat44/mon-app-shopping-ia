@@ -473,8 +473,8 @@ describe("l'écran (tests qui lisent le source)", () => {
   });
 
   it("le repli garde SharedVideo, le corps du build 6 ; aucune autre porte que le « Lecture » de l'accord", () => {
-    expect(screen).toContain("renderBuild6={({ onConsentPlay, consentJustGiven }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} />}");
-    expect(gate).toContain('if (state.kind === "fallback") return renderBuild6(consentJustGiven.current ? { consentJustGiven: true } : {});');
+    expect(screen).toContain("renderBuild6={({ onConsentPlay, consentJustGiven, downloaded }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} downloaded={downloaded} />}");
+    expect(gate).toContain('if (state.kind === "fallback") return renderBuild6({ ...(consentJustGiven.current ? { consentJustGiven: true } : {}), ...(downloaded.current ? { downloaded: true } : {}) });');
     // onConsentPlay n'est lu qu'après l'accord retenu (grantPlayerConsent), dans les deux gestes d'accord.
     const uses = screen.split("onConsentPlay").length - 1;
     expect(uses).toBe(10);
@@ -506,6 +506,18 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(gate).toContain('if (!alive.current || stateRef.current.kind === "fallback") return;');
     expect(gate).toContain('if (reason && FALLBACK_REASONS.includes(reason)) track("viewer_fallback", { link_platform: platform, reason });');
     expect(gate).not.toMatch(/ErrorMessage|showToast|Alert\./);
+  });
+
+  it("relecture finale : repli après un téléchargement — la publication n'est plus gardée, et rien ne dit « sans téléchargement »", () => {
+    // Permis : NativeSpot avait des fichiers du téléphone (état « ready ») → l'entrée de « Mes vidéos » est retirée.
+    expect(gate).toContain('const shown = stateRef.current.kind === "ready" ? stateRef.current.media : null;\n      if (shown) {\n        downloaded.current = true;\n        if (shown.entryId && userId) void remove(userId, shown.entryId).catch(() => {});\n      }');
+    // La phrase « …sans téléchargement » (vidéo ou publication) n'est pas affichée dans ce repli ; celle qui dit que notre
+    // serveur demande la vidéo reste vraie et reste affichée.
+    expect(screen).toContain("{downloaded && !privacyAsksServer ? null : <Text style={styles.privacy}>{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>}");
+    // Refusé : sans téléchargement (repli pendant l'obtention, ou le build 6 seul), rien ne change — la phrase reste.
+    expect(screen).toContain("return <SharedVideo key={url} url={url} platform={platform} />;");
+    const before = gate.slice(gate.indexOf("const acquire = useCallback("), gate.indexOf("// L'ouverture : le moment"));
+    expect(before).not.toContain("downloaded.current = true");
   });
 
   it("une seule ligne sous « Votre pièce » : « Une autre pièce » si gardée, sinon « Entourer à nouveau », jamais les deux", () => {
