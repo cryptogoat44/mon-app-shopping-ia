@@ -299,7 +299,9 @@ export const ANALYTICS_EVENTS = {
   // officiel a pris le relais (reason : rien à obtenir, injoignable, trop lourd, illisible, délai) ; l'image cherchée
   // prise sur le téléphone (du premier coup, par le secours, ou pas). Jamais le lien, le pseudo, l'adresse d'un fichier
   // ni un temps exact.
-  viewer_opened: { link_platform: PLAYER_PLATFORM, media: oneOf(["video", "photos", "mixed"]), from: oneOf(["phone", "server", "kept"]) },
+  // ready_ms : le temps d'ouverture, de l'ouverture du lien par l'écran (ou du « Lecture » de l'accord) à la première
+  // image peinte, obtention et téléchargement compris (arrondi comme les autres durées).
+  viewer_opened: { link_platform: PLAYER_PLATFORM, media: oneOf(["video", "photos", "mixed"]), from: oneOf(["phone", "server", "kept"]), ready_ms: duration },
   viewer_fallback: { link_platform: PLAYER_PLATFORM, reason: oneOf(["no_media", "unreachable", "too_large", "unreadable", "timeout"]) },
   viewer_frame: { result: oneOf(["ok", "retried", "failed"]) },
   // Parcours 3 (« Vous l'avez achetée ? », lib/purchase-question.ts) : un

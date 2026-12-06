@@ -84,6 +84,11 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   const alive = useRef(true);
   /** Le « Lecture » de l'accord a été touché pendant cette visite (repli : la vidéo joue, comme au build 6). */
   const consentJustGiven = useRef(false);
+  /** Le temps d'ouverture (viewer_opened.ready_ms) : depuis l'ouverture du lien par cet écran (ou depuis le « Lecture »
+   * de l'accord : le temps de lire l'écran d'accord n'est pas une attente) jusqu'à la première image peinte, obtention
+   * et téléchargement compris. `shownAt` : quand NativeSpot prend la place (son onReady compte depuis là). */
+  const openedAt = useRef(Date.now());
+  const shownAt = useRef<number | null>(null);
 
   const fallBack = useCallback(
     (reason: MediaFailure | null) => {
@@ -119,6 +124,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     });
     if (!alive.current || run.signal.aborted) return;
     if (!result.ok) return fallBack(result.reason);
+    shownAt.current = Date.now();
     setState((current) => ({ kind: "ready", media: result.media, wait: current.kind === "acquiring" ? { ...current.wait, progress: 1 } : { ...wait, progress: 1 } }));
   }, [userId, context, fallBack]);
 
@@ -130,11 +136,17 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
       if (search) {
         const found = await mediaForSearch(userId, search);
         if (!alive.current) return;
-        if (found) return setState({ kind: "ready", media: found.media, startAt: { itemIndex: found.itemIndex, ...(found.seconds !== null ? { seconds: found.seconds } : {}) }, wait: null });
+        if (found) {
+          shownAt.current = Date.now();
+          return setState({ kind: "ready", media: found.media, startAt: { itemIndex: found.itemIndex, ...(found.seconds !== null ? { seconds: found.seconds } : {}) }, wait: null });
+        }
       }
       const kept = await findKept(userId, context.url);
       if (!alive.current) return;
-      if (kept) return setState({ kind: "ready", media: kept, wait: null });
+      if (kept) {
+        shownAt.current = Date.now();
+        return setState({ kind: "ready", media: kept, wait: null });
+      }
       // Le téléphone ne contacte Instagram qu'avec l'accord du build 6 (la même règle que pour sa carte).
       if (platform === "instagram" && PLAYER_CONSENT_GATE) {
         const consent = await readPlayerConsent();
@@ -182,11 +194,15 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   }, [userId, entryId, mediaUrl]);
 
   const reportedOpen = useRef(false);
-  const onReady = useCallback(() => {
-    if (reportedOpen.current || !readyMedia) return;
-    reportedOpen.current = true;
-    track("viewer_opened", { link_platform: platform, media: mediaShape(readyMedia.items), from: readyMedia.origin });
-  }, [platform, readyMedia]);
+  const onReady = useCallback(
+    (ms: number) => {
+      if (reportedOpen.current || !readyMedia) return;
+      reportedOpen.current = true;
+      const before = shownAt.current !== null ? Math.max(0, shownAt.current - openedAt.current) : 0;
+      track("viewer_opened", { link_platform: platform, media: mediaShape(readyMedia.items), from: readyMedia.origin, ready_ms: before + ms });
+    },
+    [platform, readyMedia]
+  );
   const onFrame = useCallback((result: "ok" | "retried" | "failed") => track("viewer_frame", { result }), []);
 
   if (state.kind === "fallback") return renderBuild6(consentJustGiven.current ? { consentJustGiven: true } : {});
@@ -194,6 +210,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     return renderBuild6({
       onConsentPlay: () => {
         consentJustGiven.current = true;
+        openedAt.current = Date.now();
         void acquire();
       },
     });

@@ -465,7 +465,7 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(opening.indexOf("void acquire();")).toBeGreaterThan(opening.indexOf('if (!consent.instagram)'));
     // Gardée : ouverte AVANT la question de l'accord (aucun contact avec la plateforme).
     expect(opening.indexOf("findKept(userId, context.url)")).toBeLessThan(consentAt);
-    expect(gate).toContain("onConsentPlay: () => {\n        consentJustGiven.current = true;\n        void acquire();\n      },");
+    expect(gate).toContain("onConsentPlay: () => {\n        consentJustGiven.current = true;\n        openedAt.current = Date.now();\n        void acquire();\n      },");
     // Le téléphone ne contacte Instagram que par l'enchaînement (jamais directement depuis l'écran).
     expect(gate).not.toMatch(/fetchInstagramMedia|instagram-fetch/);
   });
@@ -555,7 +555,7 @@ describe("l'écran (tests qui lisent le source)", () => {
 
 describe("statistiques", () => {
   it("catalogue fermé : les trois événements du lecteur, jamais d'adresse ni de pseudo", () => {
-    expect(Object.keys(ANALYTICS_EVENTS.viewer_opened)).toEqual(["link_platform", "media", "from"]);
+    expect(Object.keys(ANALYTICS_EVENTS.viewer_opened)).toEqual(["link_platform", "media", "from", "ready_ms"]);
     expect(sanitizeProps("viewer_opened", { link_platform: "instagram", media: "video", from: "phone", url: REEL.url, handle: "compte.exemple" })).toEqual({ link_platform: "instagram", media: "video", from: "phone" });
     expect(sanitizeProps("viewer_fallback", { link_platform: "tiktok", reason: "timeout" })).toEqual({ link_platform: "tiktok", reason: "timeout" });
     expect(sanitizeProps("viewer_fallback", { link_platform: "tiktok", reason: "cancelled" })).toEqual({ link_platform: "tiktok" });
@@ -563,5 +563,18 @@ describe("statistiques", () => {
     expect(JOURNEY_ENTRIES).toContain("link_kept");
     const doc = read("STATISTIQUES.md");
     for (const name of ["viewer_opened", "viewer_fallback", "viewer_frame", "link_kept"]) expect(doc).toContain(`\`${name}\``);
+  });
+
+  it("viewer_opened.ready_ms : le temps d'ouverture, arrondi comme les autres durées (permis) ; jamais un texte (refusé)", () => {
+    expect(ANALYTICS_EVENTS.viewer_opened.ready_ms).toEqual({ kind: "duration" });
+    expect(sanitizeProps("viewer_opened", { link_platform: "tiktok", media: "photos", from: "server", ready_ms: 4321 })).toEqual({ link_platform: "tiktok", media: "photos", from: "server", ready_ms: 4300 });
+    expect(sanitizeProps("viewer_opened", { link_platform: "tiktok", media: "photos", from: "server", ready_ms: "4321" })).toEqual({ link_platform: "tiktok", media: "photos", from: "server" });
+    // Mesuré depuis l'ouverture du lien (ou le « Lecture » de l'accord), obtention et téléchargement compris, plus le
+    // onReady de NativeSpot (compté depuis qu'il prend la place).
+    const gate = read("src/components/spot-viewer-gate.tsx");
+    expect(gate).toContain("const openedAt = useRef(Date.now());");
+    expect(gate).toContain("const before = shownAt.current !== null ? Math.max(0, shownAt.current - openedAt.current) : 0;");
+    expect(gate).toContain("from: readyMedia.origin, ready_ms: before + ms });");
+    expect(read("STATISTIQUES.md")).toContain("`ready_ms` (nouveau)");
   });
 });

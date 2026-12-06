@@ -700,7 +700,12 @@ le lecteur officiel du build 6 prend le relais tout seul. Trois événements :
   `link_platform` (`tiktok`, `instagram`), `media` (`video` : une ou des
   vidéos, `photos`, `mixed` : photos et vidéo mêlées) et `from` (`phone` : lue
   par le téléphone chez Instagram, `server` : relayée par notre serveur,
-  `kept` : rouverte depuis « Mes vidéos »).
+  `kept` : rouverte depuis « Mes vidéos »), et `ready_ms` (nouveau) = le
+  temps d'ouverture, en millisecondes arrondies à 100 ms : de l'ouverture du
+  lien par l'écran (ou du toucher de « Lecture » de l'accord, pour ne pas
+  compter le temps de lire cet écran) à la première image peinte, obtention et
+  téléchargement compris ; pour `from` = `kept`, il n'y a pas de
+  téléchargement (seule la lecture du fichier sur le téléphone).
 - **`viewer_fallback`** : le lecteur officiel a pris le relais ;
   `link_platform` et `reason` (`no_media` : rien à obtenir, `unreachable` :
   injoignable, `too_large` : trop lourde, `unreadable` : fichier illisible ou
@@ -710,9 +715,11 @@ le lecteur officiel du build 6 prend le relais tout seul. Trois événements :
 - **`viewer_frame`** : l'image cherchée, prise sur le téléphone : `result` =
   `ok` (du premier coup), `retried` (par le secours), `failed`.
 
-Jamais le lien, le pseudo, l'adresse d'un fichier ni un temps exact. Rapport
-utile : `viewer_fallback` divisé par (`viewer_opened` + `viewer_fallback`),
-par plateforme et par raison.
+Jamais le lien, le pseudo, l'adresse d'un fichier ni un instant de la vidéo.
+Rapport utile : `viewer_fallback` divisé par (`viewer_opened` +
+`viewer_fallback`), par plateforme et par raison. Temps d'ouverture :
+`viewer_opened`, **Property value** → `ready_ms`, **Median**, ventilé par
+`from` (le reproche du build 6 : une préparation trop longue).
 
 ## Les limites
 
