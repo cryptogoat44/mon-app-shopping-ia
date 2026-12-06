@@ -274,3 +274,11 @@ export function circledHeight(input: { questionPhotoHeight: number; openHeight: 
   const extra = LAUNCH_TITLE_BLOCK + (input.available < SMALL_SCREEN_HEIGHT ? SMALL_SCREEN_EXTRA : 0);
   return Math.max(0, Math.min(input.openHeight, Math.round(input.questionPhotoHeight + extra)));
 }
+
+/** Le moment noté pour une recherche : la dernière image prise dans ce lecteur (l'élément, et l'instant exact pour un
+ * élément vidéo) si elle est bien celle de la recherche (une vidéo seule : même seconde que la pastille ; une photo ou
+ * un élément d'une publication : la pastille ne porte pas d'instant), sinon la seconde de la pastille, élément 0. */
+export function momentToKeep(shot: { itemIndex: number; seconds: number | null } | null, momentSeconds: number | null): { itemIndex: number; seconds: number | null } {
+  if (shot && (momentSeconds === null || (shot.seconds !== null && momentOfFrame(shot.seconds) === momentSeconds))) return shot;
+  return { itemIndex: 0, seconds: momentSeconds };
+}

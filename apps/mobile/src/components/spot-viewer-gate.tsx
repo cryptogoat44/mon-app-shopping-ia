@@ -40,7 +40,7 @@ import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { onSearchShown } from "@/lib/spot-identify";
 import type { LocalMedia, MediaFailure, SpotMediaContext } from "@/lib/spot-media";
 import { closeSpotter } from "@/lib/spot-navigation";
-import { momentOfFrame, openFrame, type ViewerStartAt } from "@/lib/viewer-state";
+import { momentToKeep, openFrame, type ViewerStartAt } from "@/lib/viewer-state";
 import { MediaPreparing } from "@/components/media-preparing";
 import { NativeSpot } from "@/components/native-spot";
 import { PlayerControls } from "@/components/player-controls";
@@ -162,11 +162,12 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   }, []);
 
   // La trace du moment : une recherche montrée depuis ce lecteur est notée pour « Une autre pièce de cette vidéo »
-  // (seulement pour une publication gardée ; aucune recherche n'est modifiée). L'instant exact de l'image cherchée
-  // (onShot), pas la seconde arrondie de la pastille : la publication se rouvre sur l'image entourée.
-  const lastShot = useRef<number | null>(null);
-  const onShot = useCallback((seconds: number) => {
-    lastShot.current = seconds;
+  // (seulement pour une publication gardée ; aucune recherche n'est modifiée) : l'élément de la publication et, pour un
+  // élément vidéo, l'instant exact de l'image cherchée (onShot), pas la seconde arrondie de la pastille. La publication
+  // se rouvre sur cet élément, à cette image.
+  const lastShot = useRef<{ itemIndex: number; seconds: number | null } | null>(null);
+  const onShot = useCallback((shot: { itemIndex: number; seconds: number | null }) => {
+    lastShot.current = shot;
   }, []);
   const readyMedia = state.kind === "ready" ? state.media : null;
   const entryId = readyMedia?.entryId ?? null;
@@ -176,9 +177,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     return onSearchShown((draft, shown) => {
       const video = draft.video;
       if (!video || video.url !== mediaUrl || !shown.id) return;
-      const shot = lastShot.current;
-      const seconds = shot !== null && momentOfFrame(shot) === video.momentSeconds ? shot : video.momentSeconds;
-      void recordMoment(userId, entryId, { searchId: shown.id, seconds });
+      void recordMoment(userId, entryId, { searchId: shown.id, ...momentToKeep(lastShot.current, video.momentSeconds) });
     });
   }, [userId, entryId, mediaUrl]);
 

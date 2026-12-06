@@ -228,7 +228,7 @@ describe("robustesse : jamais d'impasse, jamais de message d'erreur", () => {
 describe("l'image cherchée = le fichier de la photo affichée", () => {
   it("source : réduite au bord 1 600 par le chemin d'une photo importée (un nouveau JPEG, effacé après) ; jamais d'image demandée au serveur ; pas d'instant", () => {
     expect(spot).toContain("const prepared = await prepareSharedPhoto(item.uri, known?.width ?? null, known?.height ?? null);");
-    expect(spot).toContain("momentSeconds: null, retried: false");
+    expect(spot).toContain("momentSeconds: null, actualTime: null, retried: false");
     expect(spot).toContain("discardImageAfterSearch: true,");
     expect(spot).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"|\btrack\(/);
     expect(strip).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"|\btrack\(|https?:\/\//);
@@ -309,10 +309,12 @@ describe("état « entourée » et textes", () => {
 });
 
 describe("rien ne change pour l'app publiée ni pour les props du lecteur", () => {
-  it("les props de NativeSpot restent celles du lot « lecteur », dans le même ordre", () => {
+  it("les props de NativeSpot restent celles du lot « lecteur », dans le même ordre, plus `onShot` (lot « branchement »), facultative", () => {
     const props = spot.slice(spot.indexOf("export interface NativeSpotProps {"), spot.indexOf("}\n", spot.indexOf("export interface NativeSpotProps {")));
     const names = [...props.matchAll(/^\s{2}(\w+)\??:/gm)].map((match) => match[1]);
-    expect(names).toEqual(["media", "startAt", "onFailure", "onReady", "onFrame", "preparingSince", "preparingProgress", "onBack"]);
+    expect(names).toEqual(["media", "startAt", "onFailure", "onReady", "onFrame", "onShot", "preparingSince", "preparingProgress", "onBack"]);
+    // Facultative : un appelant qui ne la donne pas (route d'essai) reste valable ; elle dit l'élément et l'instant.
+    expect(props).toContain("  onShot?: (shot: { itemIndex: number; seconds: number | null }) => void;");
   });
 
   it("la route d'essai accepte une publication fabriquée (plusieurs fichiers du dossier « Documents »), développement seulement", () => {

@@ -34,6 +34,7 @@ import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type RemoteMedia, type SpotMed
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { JOURNEY_ENTRIES } from "../src/lib/journey-entries";
 import { NATIVE_VIEWER } from "../src/lib/player-flags";
+import { momentToKeep } from "../src/lib/viewer-state";
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -493,16 +494,35 @@ describe("l'écran (tests qui lisent le source)", () => {
   it("la trace du moment : seulement une recherche montrée depuis ce lecteur, sur une publication gardée", () => {
     expect(gate).toContain("if (!userId || !entryId || !mediaUrl) return;");
     expect(gate).toContain("if (!video || video.url !== mediaUrl || !shown.id) return;");
-    expect(gate).toContain("void recordMoment(userId, entryId, { searchId: shown.id, seconds });");
+    expect(gate).toContain("void recordMoment(userId, entryId, { searchId: shown.id, ...momentToKeep(lastShot.current, video.momentSeconds) });");
   });
 
-  it("la trace du moment : l'instant exact de l'image cherchée (onShot), la seconde arrondie seulement à défaut", () => {
-    // Permis : l'instant exact quand il correspond à la pastille de la recherche ; refusé : jamais la seconde arrondie
-    // quand l'instant exact est connu.
-    expect(gate).toContain("const seconds = shot !== null && momentOfFrame(shot) === video.momentSeconds ? shot : video.momentSeconds;");
+  it("la trace du moment : l'élément et l'instant exact de l'image cherchée (onShot), la seconde arrondie seulement à défaut", () => {
     expect(gate).toContain("onShot={onShot}");
     const native = read("src/components/native-spot.tsx");
-    expect(native).toContain("    onShot?.(shot.actualTime);\n    setFrame({ status: \"ready\", draft,");
+    // NativeSpot dit l'élément de l'image prise et, pour un élément vidéo (même dans une publication), l'instant exact.
+    expect(native).toContain("    onShot?.({ itemIndex: shotIndex, seconds: shot.actualTime });\n    setFrame({ status: \"ready\", draft,");
+    expect(native).toContain("const shotIndex = indexRef.current;");
+    expect(native).toContain("momentSeconds: multi ? null : momentOfFrame(result.frame.actualTime), actualTime: result.frame.actualTime, retried: result.retried }");
+    expect(native).toContain("momentSeconds: null, actualTime: null, retried: false }");
+  });
+
+  it("momentToKeep : vidéo seule — l'instant exact s'il est celui de la pastille (permis), sinon la seconde arrondie (refusé)", () => {
+    expect(momentToKeep({ itemIndex: 0, seconds: 3.967 }, 3)).toEqual({ itemIndex: 0, seconds: 3.967 });
+    expect(momentToKeep({ itemIndex: 0, seconds: 7.2 }, 3)).toEqual({ itemIndex: 0, seconds: 3 });
+    expect(momentToKeep(null, 3)).toEqual({ itemIndex: 0, seconds: 3 });
+  });
+
+  it("momentToKeep : photo ou élément d'une publication — l'élément pris est gardé (plus toujours 0), avec l'instant d'une vidéo", () => {
+    // Permis : la 4e photo ; la vidéo 2e élément d'une publication mêlée, à son instant exact.
+    expect(momentToKeep({ itemIndex: 3, seconds: null }, null)).toEqual({ itemIndex: 3, seconds: null });
+    expect(momentToKeep({ itemIndex: 1, seconds: 2.533 }, null)).toEqual({ itemIndex: 1, seconds: 2.533 });
+    // Refusé : sans image prise dans ce lecteur, rien n'est inventé (élément 0, sans instant).
+    expect(momentToKeep(null, null)).toEqual({ itemIndex: 0, seconds: null });
+  });
+
+  it("« Une autre pièce » rouvre NativeSpot sur l'élément et l'instant notés", () => {
+    expect(gate).toContain("startAt: { itemIndex: found.itemIndex, ...(found.seconds !== null ? { seconds: found.seconds } : {}) }");
   });
 
   it("repli après le « Lecture » de l'accord : la vidéo joue comme au build 6 ; sans ce toucher, rien ne change", () => {

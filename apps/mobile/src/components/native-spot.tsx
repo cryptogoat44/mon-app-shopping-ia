@@ -97,8 +97,9 @@ export interface NativeSpotProps {
   onReady?: (ms: number) => void;
   /** L'image cherchée : prise du premier coup, par le secours, ou pas du tout. */
   onFrame?: (result: "ok" | "retried" | "failed") => void;
-  /** L'instant exact (en s) de l'image prise pour la recherche (lot « branchement » : la trace du moment). */
-  onShot?: (seconds: number) => void;
+  /** L'image prise pour la recherche (lot « branchement » : la trace du moment) : l'élément de la publication, et pour
+   * un élément vidéo l'instant exact (en s) de l'image prise ; null pour une photo. */
+  onShot?: (shot: { itemIndex: number; seconds: number | null }) => void;
   /** Début de l'attente (Date.now()) quand l'appelant a déjà montré « Préparation de la vidéo… » : elle continue. */
   preparingSince?: number;
   /** Son avancement exact quand l'appelant le connaît (1 : le téléchargement est fini) : la ligne reste où elle était,
@@ -156,8 +157,9 @@ function useGlide(target: number, reduceMotion: boolean): number {
 }
 
 type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready"; draft: SpotDraft; key: number; size: Size };
-/** L'image prise, quel que soit l'élément : un JPEG du cache, sa taille, l'instant noté (vidéo seule) ou null. */
-type Shot = { ok: true; uri: string; width: number; height: number; momentSeconds: number | null; retried: boolean } | { ok: false };
+/** L'image prise, quel que soit l'élément : un JPEG du cache, sa taille, l'instant noté (vidéo seule) ou null, et
+ * l'instant exact de l'image dans la vidéo (tout élément vidéo, même dans une publication) ou null (photo). */
+type Shot = { ok: true; uri: string; width: number; height: number; momentSeconds: number | null; actualTime: number | null; retried: boolean } | { ok: false };
 
 function ViewerSpot({
   media,
@@ -405,7 +407,7 @@ function ViewerSpot({
   const shootPhoto = useCallback(async (): Promise<Shot> => {
     const known = photoLoaded.get(index) ?? (item.width && item.height ? { width: item.width, height: item.height } : null);
     const prepared = await prepareSharedPhoto(item.uri, known?.width ?? null, known?.height ?? null);
-    return prepared.kind === "picked" ? { ok: true, uri: prepared.uri, width: prepared.width, height: prepared.height, momentSeconds: null, retried: false } : { ok: false };
+    return prepared.kind === "picked" ? { ok: true, uri: prepared.uri, width: prepared.width, height: prepared.height, momentSeconds: null, actualTime: null, retried: false } : { ok: false };
   }, [photoLoaded, index, item]);
 
   const ensureFrame = useCallback(async () => {
@@ -414,11 +416,12 @@ function ViewerSpot({
     const token = ++captureToken.current;
     setFrame({ status: "capturing" });
     let shot: Shot;
+    const shotIndex = indexRef.current;
     if (videoItem) {
       const result = await captureFrame(player, player.currentTime, { localUri: videoItem.uri, duration, frameRate: frameRate.current });
       // L'instant n'est noté que pour une vidéo seule : dans une publication, « 0:03 » ne dirait pas de quel élément.
       shot = result.ok
-        ? { ok: true, uri: result.frame.uri, width: result.frame.width, height: result.frame.height, momentSeconds: multi ? null : momentOfFrame(result.frame.actualTime), retried: result.retried }
+        ? { ok: true, uri: result.frame.uri, width: result.frame.width, height: result.frame.height, momentSeconds: multi ? null : momentOfFrame(result.frame.actualTime), actualTime: result.frame.actualTime, retried: result.retried }
         : { ok: false };
     } else {
       shot = await shootPhoto();
@@ -451,7 +454,7 @@ function ViewerSpot({
         discardImageAfterSearch: true,
       }
     );
-    onShot?.(shot.actualTime);
+    onShot?.({ itemIndex: shotIndex, seconds: shot.actualTime });
     setFrame({ status: "ready", draft, key: token, size: { width: shot.width, height: shot.height } });
   }, [player, videoItem, duration, multi, shootPhoto, onFrame, onShot, media.context]);
 
