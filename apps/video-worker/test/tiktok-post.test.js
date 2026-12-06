@@ -74,6 +74,8 @@ describe("tiktok_post.py : règles pures", { skip: !PYTHON && "python3 absent" }
       ]
     );
     for (const name of ["sans_imagePost", "images_vides", "taille_absente", "adresses_http", "image_texte", "pas_un_objet"]) assert.equal(shapes[name], "no_media", name);
+    // Relecture finale : 20 photos au plus, le plafond du lecteur de l'app (permis : 20 ; refusé : 21, avant tout téléchargement).
+    assert.equal(shapes.vingt, 20);
     assert.equal(shapes.trop, "too_many_photos");
   });
 

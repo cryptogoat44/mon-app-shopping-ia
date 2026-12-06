@@ -316,7 +316,7 @@ def _meta_stream():
 
 
 def _arguments(argv):
-    limits = {"max_video_bytes": 40 * 1024 * 1024, "max_photo_bytes": 4 * 1024 * 1024, "max_photos": 35, "max_total_bytes": 40 * 1024 * 1024, "max_seconds": 90}
+    limits = {"max_video_bytes": 40 * 1024 * 1024, "max_photo_bytes": 4 * 1024 * 1024, "max_photos": 20, "max_total_bytes": 40 * 1024 * 1024, "max_seconds": 90}
     url = None
     rest = list(argv)
     while rest:

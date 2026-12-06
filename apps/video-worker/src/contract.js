@@ -133,8 +133,9 @@ export const LIMITS = Object.freeze({
   mediaDeadlineMs: 20_000,
   /** Vidéo relayée : 40 Mo au plus (le fichier suivant, plus petit, sinon). */
   maxRelayVideoBytes: 40 * 1024 * 1024,
-  /** Publication de photos : 35 photos au plus, 4 Mo chacune, 40 Mo en tout. */
-  maxRelayPhotos: 35,
+  /** Publication de photos : 20 photos au plus (le plafond du lecteur de l'app, MEDIA_MAX_ITEMS : au-delà, rien
+   * n'est téléchargé pour rien), 4 Mo chacune, 40 Mo en tout. */
+  maxRelayPhotos: 20,
   maxRelayPhotoBytes: 4 * 1024 * 1024,
   maxRelayTotalBytes: 40 * 1024 * 1024,
   /** Ligne JSON de tiktok_post.py (descripteur 3). */

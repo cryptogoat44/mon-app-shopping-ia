@@ -88,7 +88,8 @@ def main():
         "taille_absente": _stop(lambda: tiktok_post.photos_from_item(item([image(1), {"imageURL": {"urlList": [f"{CDN}/x.jpeg"]}}]), 35)),
         "adresses_http": _stop(lambda: tiktok_post.photos_from_item(item([image(1, urls=["http://v16.example-cdn.test/x.jpeg"])]), 35)),
         "image_texte": _stop(lambda: tiktok_post.photos_from_item(item(["pas une image"]), 35)),
-        "trop": _stop(lambda: tiktok_post.photos_from_item(item([image(i) for i in range(36)]), 35)),
+        "vingt": len(tiktok_post.photos_from_item(item([image(i) for i in range(20)]), 20)),
+        "trop": _stop(lambda: tiktok_post.photos_from_item(item([image(i) for i in range(21)]), 20)),
         "pas_un_objet": _stop(lambda: tiktok_post.photos_from_item(["liste"], 35)),
     }
     results["handle"] = [tiktok_post.handle_of(value) for value in ["Compte.Essai", "a b", "x" * 31, None, 12]]

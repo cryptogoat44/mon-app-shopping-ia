@@ -73,7 +73,7 @@ describe("POST /media puis GET /media/:token : TikTok", () => {
     assert.match(token, /^[0-9a-f]{32}$/);
     assert.deepEqual(rest, { kind: "video", contentType: "video/mp4", bytes: 4096, durationSeconds: 12.7, width: 1080, height: 1920, creatorHandle: "compte.essai" });
     const args = service.records("tiktok-post").at(-1).args;
-    assert.deepEqual(args.slice(0, -1), ["--max-video-bytes", "41943040", "--max-photo-bytes", "4194304", "--max-photos", "35", "--max-total-bytes", "41943040", "--max-seconds", "90"]);
+    assert.deepEqual(args.slice(0, -1), ["--max-video-bytes", "41943040", "--max-photo-bytes", "4194304", "--max-photos", "20", "--max-total-bytes", "41943040", "--max-seconds", "90"]);
 
     const part = await service.read(token, { range: "bytes=0-99" });
     assert.equal(part.status, 206);
