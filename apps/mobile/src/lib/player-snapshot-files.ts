@@ -4,7 +4,11 @@
 // Le brouillon qui en utilise un vit en mémoire seulement : au lancement de
 // l'app, aucun n'est donc en cours, et tout ce qui reste dans ce dossier (app
 // fermée en plein parcours, recherche abandonnée) est effacé (revue de
-// sécurité, règle n° 4). Version site : player-snapshot-files.web.ts.
+// sécurité, règle n° 4). Build 7 : l'image prise dans le lecteur de Spotto
+// (l'image de la vidéo, ou la photo réduite) y est rangée aussi
+// (intoSnapshotFolder), pour être effacée de la même façon au lancement
+// suivant si l'app a été fermée avant « Fermer ». Version site :
+// player-snapshot-files.web.ts.
 import { Platform } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
 
@@ -26,5 +30,28 @@ export function clearPlayerSnapshots(): void {
     }
   } catch {
     // Dossier indisponible : rien à effacer.
+  }
+}
+
+/** Build 7 : range l'image prise dans le lecteur de Spotto (un JPEG du cache
+ * d'expo-image-manipulator) dans ce dossier, effacé à chaque lancement. Rend
+ * sa nouvelle adresse ; si elle n'a pas pu y être rangée, elle est effacée et
+ * rien n'est rendu (null) : une image qui survivrait à l'app n'est jamais
+ * utilisée. */
+export async function intoSnapshotFolder(uri: string): Promise<string | null> {
+  let file: File | null = null;
+  try {
+    file = new File(uri);
+    const folder = new Directory(Paths.cache, PLAYER_SNAPSHOT_FOLDER);
+    folder.create({ idempotent: true, intermediates: true });
+    await file.move(folder);
+    return file.uri;
+  } catch {
+    try {
+      if (file?.exists) file.delete();
+    } catch {
+      // Déjà effacée par le système.
+    }
+    return null;
   }
 }

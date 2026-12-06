@@ -1226,11 +1226,16 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(code("src/lib/media-library-rules.ts")).toContain("if (moments.length === 0) removedEntryIds.push(entry.id);");
   });
 
-  it("l'image prise dans le lecteur de l'app — permis : ses moments d'effacement réels ; refusé : le renvoi au lecteur officiel (lancement suivant)", () => {
-    expect(frVideos).toContain("L'image prise dans la vidéo reste ensuite sur votre téléphone, dans le cache de l'app, et en est effacée quand vous fermez les résultats, quand vous choisissez un autre moment ou commencez une autre recherche, ou quand vous quittez l'écran ; si l'app est fermée entre-temps, elle peut rester dans ce cache jusqu'à ce qu'iOS le vide.");
-    expect(enVideos).toContain("The image taken from the video then stays on your phone, in the app's cache, and is deleted from it when you close the results, when you choose another moment or start another search, or when you leave the screen; if the app is closed in the meantime, it may stay in this cache until iOS empties it.");
+  it("l'image prise dans le lecteur de l'app — permis : ses moments d'effacement réels, lancement suivant compris ; refusé : « jusqu'à ce qu'iOS le vide », le renvoi au lecteur officiel", () => {
+    expect(frVideos).toContain("L'image prise reste ensuite sur votre téléphone, dans le cache de l'app, et en est effacée quand vous fermez les résultats, quand vous choisissez un autre moment ou commencez une autre recherche, ou quand vous quittez l'écran ; si l'app est fermée entre-temps, elle est effacée à son lancement suivant.");
+    expect(enVideos).toContain("The image taken then stays on your phone, in the app's cache, and is deleted from it when you close the results, when you choose another moment or start another search, or when you leave the screen; if the app is closed in the meantime, it is deleted the next time the app starts.");
     expect(frAll).not.toContain("effacée comme celle prise dans le lecteur officiel");
     expect(enAll).not.toContain("deleted from it like the one taken in the official player");
+    expect(frAll).not.toContain("jusqu'à ce qu'iOS le vide");
+    expect(enAll).not.toContain("until iOS empties it");
+    // Vrai du code : l'image est rangée dans le dossier que le lancement vide.
+    expect(code("src/components/native-spot.tsx")).toContain("const moved = await intoSnapshotFolder(shot.uri);");
+    expect(code("src/app/_layout.tsx")).toContain("useEffect(clearPlayerSnapshots, [])");
   });
 
   it("conditions et notes Apple — permis : le nom du compte « quand il est connu » ; refusé : affiché sans réserve", () => {

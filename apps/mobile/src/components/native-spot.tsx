@@ -63,6 +63,7 @@ import {
 import { captureFrame, localFileExists, videoPoster } from "@/lib/frame-capture";
 import { prepareSharedPhoto } from "@/lib/image-import";
 import { discardLocalFile } from "@/lib/video-frames";
+import { intoSnapshotFolder } from "@/lib/player-snapshot-files";
 import { beginFromPhoto } from "@/lib/spot-flow";
 import { clearDraft, getDraft, type SpotDraft } from "@/lib/spot-draft";
 import { useSpotQuestion } from "@/lib/use-spot-question";
@@ -425,6 +426,12 @@ function ViewerSpot({
         : { ok: false };
     } else {
       shot = await shootPhoto();
+    }
+    // L'image rejoint le dossier effacé à chaque lancement (lib/player-snapshot-files.ts) : app fermée avant
+    // « Fermer », elle ne reste pas sur le téléphone. Pas rangée : elle est effacée, et ne sert pas.
+    if (shot.ok) {
+      const moved = await intoSnapshotFolder(shot.uri);
+      shot = moved ? { ...shot, uri: moved } : { ok: false };
     }
     if (token !== captureToken.current || !alive.current) {
       // La vidéo est repartie, l'élément a changé (ou l'écran est parti) : cette image ne sert pas.
