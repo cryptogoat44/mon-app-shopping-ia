@@ -452,6 +452,23 @@ export const en: Catalog = {
       playHint: "Double-tap to play it.",
       resumeClearsHint: "Double-tap to resume the video. The chosen area will be cleared.",
     },
+    // Build 7, "photos" lot: the same page for one photo, several photos, and a mixed post.
+    photos: {
+      changePhoto: "Change photo",
+      photosBy: (platform: string, handle: string) => `${platform} photos by @${handle}`,
+      photosTitle: (platform: string) => `${platform} photos`,
+      photoBy: (platform: string, handle: string) => `${platform} photo by @${handle}`,
+      photoTitle: (platform: string) => `${platform} photo`,
+      postBy: (platform: string, handle: string) => `${platform} post by @${handle}`,
+      postTitle: (platform: string) => `${platform} post`,
+      attachedPhotos: (platform: string, position: string) => `Linked to the ${platform} photos · ${position}`,
+      attachedPhoto: (platform: string) => `Linked to the ${platform} photo`,
+      attachedPost: (platform: string, position: string) => `Linked to the ${platform} post · ${position}`,
+      videoPosition: (i: number, n: number) => `Video ${i} of ${n}`,
+      previous: "Previous item",
+      next: "Next item",
+      sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this post.",
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",

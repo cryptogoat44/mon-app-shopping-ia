@@ -472,6 +472,23 @@ export const fr = {
       playHint: "Touchez deux fois pour la lire.",
       resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
     },
+    // Build 7, lot « photos » : la même page pour une photo, plusieurs photos, et une publication mêlée.
+    photos: {
+      changePhoto: "Changer de photo",
+      photosBy: (platform: string, handle: string) => `Photos ${platform} de @${handle}`,
+      photosTitle: (platform: string) => `Photos ${platform}`,
+      photoBy: (platform: string, handle: string) => `Photo ${platform} de @${handle}`,
+      photoTitle: (platform: string) => `Photo ${platform}`,
+      postBy: (platform: string, handle: string) => `Publication ${platform} de @${handle}`,
+      postTitle: (platform: string) => `Publication ${platform}`,
+      attachedPhotos: (platform: string, position: string) => `Associée aux photos ${platform} · ${position}`,
+      attachedPhoto: (platform: string) => `Associée à la photo ${platform}`,
+      attachedPost: (platform: string, position: string) => `Associée à la publication ${platform} · ${position}`,
+      videoPosition: (i: number, n: number) => `Vidéo ${i} sur ${n}`,
+      previous: "Élément précédent",
+      next: "Élément suivant",
+      sharedAnonymously: "Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.",
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
