@@ -602,6 +602,18 @@ describe("l'écran (tests qui lisent le source)", () => {
     // Refusé : la barre de lecture au repos sous des photos connues.
     expect(gate).toContain("{reserved === null ? (");
   });
+
+  it("relecture finale : carrousel en largeur — l'attente prend le cadre fixe du lecteur, le voile centré comme MediaStage", () => {
+    // Permis : plusieurs éléments → hauteur fixe open.height, le premier élément centré (comme boxHeight/offsetTop).
+    expect(gate).toContain('const fixedBox = layout === "photos" || layout === "mixed";');
+    expect(gate).toContain("const stageHeight = fixedBox ? open.height : frameHeight;");
+    expect(gate).toContain("const offsetTop = fixedBox ? Math.max(0, (open.height - frameHeight) / 2) : 0;");
+    expect(gate).toContain("top: box.top + offsetTop");
+    expect(read("src/components/media-stage.tsx")).toContain("const offsetTop = p.boxHeight !== undefined ? Math.max(0, (p.boxHeight - frameHeight) / 2) : 0;");
+    // Refusé : une vidéo ou une photo seule garde le cadre au format du média (aucune place vide).
+    expect(gate).toContain("const shownAspect = fixedBox ? (wait?.itemAspect ?? null) : (wait?.aspect ?? null);");
+    expect(gate).not.toContain("[styles.stage, { height: frameHeight }]");
+  });
 });
 
 describe("statistiques", () => {

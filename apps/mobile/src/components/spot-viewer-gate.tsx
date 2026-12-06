@@ -61,7 +61,7 @@ export interface SpotViewerGateProps {
 
 /** `layout` : la forme de la publication une fois ses éléments connus (null avant) — la page d'attente prend alors la
  * même ligne du compte, la même place sous le média et le même cadre que le lecteur : rien ne saute. */
-type Wait = { since: number; progress: number | null; kind: "video" | "photos"; aspect: number | null; layout: ViewerLayout | null };
+type Wait = { since: number; progress: number | null; kind: "video" | "photos"; aspect: number | null; itemAspect: number | null; layout: ViewerLayout | null };
 type GateState =
   /** Les lectures locales (« Mes vidéos », accord) : quelques millisecondes, la page seule. */
   | { kind: "checking" }
@@ -108,7 +108,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     controller.current?.abort();
     controller.current = run;
     const since = Date.now();
-    const wait: Wait = { since, progress: null, kind: waitingKind(null, context.url), aspect: null, layout: null };
+    const wait: Wait = { since, progress: null, kind: waitingKind(null, context.url), aspect: null, itemAspect: null, layout: null };
     setState({ kind: "acquiring", wait });
     const update = (patch: Partial<Wait>) => {
       if (!alive.current || run.signal.aborted) return;
@@ -124,7 +124,9 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
         const layout = viewerLayout(remote.items);
         // Plusieurs éléments : le cadre du lecteur prend le plus haut des formats (galleryAspect), comme ici.
         const aspect = remote.items.length > 1 ? galleryAspect(remote.items) : first && first.width && first.height ? first.width / first.height : null;
-        update({ kind: waitingKind(remote, context.url), aspect, layout });
+        // Le format du premier élément, qui s'ouvre centré dans ce cadre (le voile d'attente prend sa place).
+        const itemAspect = first && first.width && first.height ? first.width / first.height : null;
+        update({ kind: waitingKind(remote, context.url), aspect, itemAspect, layout });
       },
     });
     if (!alive.current || run.signal.aborted) return;
@@ -274,8 +276,14 @@ function ViewerWaiting({ context, wait }: { context: SpotMediaContext; wait: Wai
   const reserved = layout && layout !== "video" ? controlsHeight(layout) : null;
   const open = openFrame(windowWidth - insets.left - insets.right, available, wait?.aspect ?? null, controlsHeight(layout ?? "video"));
   // Le même cadre que le lecteur (components/media-stage.tsx) : la plus grande place, au format du média (9:16 avant).
-  const size: Size = wait?.aspect ? { width: wait.aspect, height: 1 } : { width: 9, height: 16 };
+  // Plusieurs éléments : le cadre de hauteur fixe du lecteur (boxHeight = open.height), le premier élément centré
+  // dedans ; une publication en largeur (1,91:1, 16:9) ne fait donc pas descendre la bande quand le lecteur arrive.
+  const fixedBox = layout === "photos" || layout === "mixed";
+  const shownAspect = fixedBox ? (wait?.itemAspect ?? null) : (wait?.aspect ?? null);
+  const size: Size = shownAspect ? { width: shownAspect, height: 1 } : { width: 9, height: 16 };
   const frameHeight = stageWidth ? Math.min(open.height, (stageWidth * size.height) / size.width) : open.height;
+  const stageHeight = fixedBox ? open.height : frameHeight;
+  const offsetTop = fixedBox ? Math.max(0, (open.height - frameHeight) / 2) : 0;
   const box = containBox({ width: stageWidth, height: frameHeight }, size);
   return (
     <SafeAreaView style={styles.screen}>
@@ -289,9 +297,9 @@ function ViewerWaiting({ context, wait }: { context: SpotMediaContext; wait: Wai
       </View>
       {wait ? (
         <View style={styles.content}>
-          <View style={[styles.stage, { height: frameHeight }]} onLayout={(event: LayoutChangeEvent) => setStageWidth(event.nativeEvent.layout.width)}>
+          <View style={[styles.stage, { height: stageHeight }]} onLayout={(event: LayoutChangeEvent) => setStageWidth(event.nativeEvent.layout.width)}>
             {box.width > 0 ? (
-              <View style={{ position: "absolute", left: box.left, top: box.top }}>
+              <View style={{ position: "absolute", left: box.left, top: box.top + offsetTop }}>
                 <MediaPreparing kind={wait.kind} progress={wait.progress} since={wait.since} width={box.width} height={box.height} />
               </View>
             ) : null}
