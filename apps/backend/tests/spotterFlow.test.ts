@@ -54,6 +54,7 @@ import { writeCache } from "../src/lib/searchCache.js";
 import { assertNoUserImage } from "../src/lib/aiSwitches.js";
 import { VOIE_C_BUDGET } from "../src/lib/deadline.js";
 import { parisDayStart } from "../src/lib/matchFeedback.js";
+import { waitForPrepareCleanups } from "../src/routes/searches.js";
 import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
 
 const searchMock = vi.mocked(searchProductsByImageUrl);
@@ -147,6 +148,8 @@ describe("Spotter en deux temps : préparer puis lancer", () => {
       payload: sourceUrl ? { sourceUrl } : {},
     });
     expect(res.statusCode).toBe(200);
+    // Les nettoyages de la base partent juste après la réponse (lot 8.2).
+    await waitForPrepareCleanups();
     return res.json();
   }
 
