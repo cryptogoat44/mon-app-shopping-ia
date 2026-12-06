@@ -429,6 +429,14 @@ describe("petites règles de l'écran", () => {
     expect(waitingKind(null, REEL.url)).toBe("video");
     expect(waitingKind(null, POST.url)).toBe("photos");
     expect(waitingKind({ items: phoneRemote().items }, POST.url)).toBe("video");
+    // Intégration : un lien de photos TikTok attend « des photos » (permis) ; une vidéo TikTok, « la vidéo » (refusé).
+    expect(waitingKind(null, "https://www.tiktok.com/@exemple/photo/7300000000000000001")).toBe("photos");
+    expect(waitingKind(null, "https://www.tiktok.com/@exemple/video/7300000000000000001")).toBe("video");
+    // Éléments connus : la sorte de l'élément qui s'ouvre (le premier), que le lecteur continue.
+    const photo = { kind: "photo" as const, url: "https://scontent.cdninstagram.com/a.jpg", width: 1080, height: 1350 };
+    const clip = { kind: "video" as const, url: "https://scontent.cdninstagram.com/b.mp4", width: 640, height: 800, durationSeconds: 5 };
+    expect(waitingKind({ items: [photo, clip] }, POST.url)).toBe("photos");
+    expect(waitingKind({ items: [clip, photo] }, POST.url)).toBe("video");
   });
 });
 
@@ -545,11 +553,23 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(gate).toContain("relay: relay ?? fetchRelaySwitches(run.signal),");
   });
 
-  it("la légende de l'attente : « Publication » pour un /p/ ou des photos, « Vidéo » sinon (comme au build 6)", () => {
+  it("la légende de l'attente : avant les éléments, « Publication » pour un /p/ ou des photos, « Vidéo » sinon (comme au build 6)", () => {
     expect(gate).toContain('const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));');
-    expect(gate).toContain("t.player.postBy(platformName, context.creatorHandle)");
-    expect(gate).toContain("t.player.videoBy(platformName, context.creatorHandle)");
+    expect(gate).toContain(': layout === "mixed" || (layout === null && post)');
+    expect(gate).toContain("t.player.postBy(platformName, handle)");
+    expect(gate).toContain("t.player.videoBy(platformName, handle)");
     expect(gate).not.toContain("{context.creatorHandle ? t.player.videoBy(");
+  });
+
+  it("intégration, photos : les éléments connus, l'attente prend la ligne, la place et le cadre du lecteur (rien ne saute)", () => {
+    // Permis : la ligne du lecteur pour des photos, une photo ; la place de la bande (aucune pour une photo seule).
+    expect(gate).toContain("t.player.photos.photosBy(platformName, handle)");
+    expect(gate).toContain("t.player.photos.photoBy(platformName, handle)");
+    expect(gate).toContain('const reserved = layout && layout !== "video" ? controlsHeight(layout) : null;');
+    expect(gate).toContain("openFrame(windowWidth - insets.left - insets.right, available, wait?.aspect ?? null, controlsHeight(layout ?? \"video\"))");
+    expect(gate).toContain("const aspect = remote.items.length > 1 ? galleryAspect(remote.items) : first && first.width && first.height ? first.width / first.height : null;");
+    // Refusé : la barre de lecture au repos sous des photos connues.
+    expect(gate).toContain("{reserved === null ? (");
   });
 });
 

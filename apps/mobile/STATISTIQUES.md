@@ -708,8 +708,8 @@ le lecteur officiel du build 6 prend le relais tout seul. Trois événements :
   téléchargement (seule la lecture du fichier sur le téléphone).
 - **`viewer_fallback`** : le lecteur officiel a pris le relais ;
   `link_platform` et `reason` (`no_media` : rien à obtenir, `unreachable` :
-  injoignable, `too_large` : trop lourde, `unreadable` : fichier illisible ou
-  publication que ce lecteur ne sait pas encore montrer, `timeout` : 12 s,
+  injoignable, `too_large` : trop lourde, `unreadable` : aucun fichier lisible
+  (vidéo, photo, ou aucun élément d'une publication), `timeout` : 12 s,
   ou 20 s pour un téléchargement déjà au-delà de la moitié). Une annulation
   (écran quitté) n'est jamais comptée.
 - **`viewer_frame`** : l'image cherchée, prise sur le téléphone : `result` =

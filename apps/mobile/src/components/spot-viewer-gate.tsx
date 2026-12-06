@@ -40,7 +40,7 @@ import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { onSearchShown } from "@/lib/spot-identify";
 import type { LocalMedia, MediaFailure, SpotMediaContext } from "@/lib/spot-media";
 import { closeSpotter } from "@/lib/spot-navigation";
-import { momentToKeep, openFrame, type ViewerStartAt } from "@/lib/viewer-state";
+import { controlsHeight, galleryAspect, momentToKeep, openFrame, viewerLayout, type ViewerLayout, type ViewerStartAt } from "@/lib/viewer-state";
 import { MediaPreparing } from "@/components/media-preparing";
 import { NativeSpot } from "@/components/native-spot";
 import { PlayerControls } from "@/components/player-controls";
@@ -59,7 +59,9 @@ export interface SpotViewerGateProps {
   renderBuild6: (options: { onConsentPlay?: () => void; consentJustGiven?: boolean }) => ReactElement;
 }
 
-type Wait = { since: number; progress: number | null; kind: "video" | "photos"; aspect: number | null };
+/** `layout` : la forme de la publication une fois ses éléments connus (null avant) — la page d'attente prend alors la
+ * même ligne du compte, la même place sous le média et le même cadre que le lecteur : rien ne saute. */
+type Wait = { since: number; progress: number | null; kind: "video" | "photos"; aspect: number | null; layout: ViewerLayout | null };
 type GateState =
   /** Les lectures locales (« Mes vidéos », accord) : quelques millisecondes, la page seule. */
   | { kind: "checking" }
@@ -106,7 +108,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     controller.current?.abort();
     controller.current = run;
     const since = Date.now();
-    const wait: Wait = { since, progress: null, kind: waitingKind(null, context.url), aspect: null };
+    const wait: Wait = { since, progress: null, kind: waitingKind(null, context.url), aspect: null, layout: null };
     setState({ kind: "acquiring", wait });
     const update = (patch: Partial<Wait>) => {
       if (!alive.current || run.signal.aborted) return;
@@ -119,7 +121,10 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
       onProgress: (progress) => update({ progress }),
       onRemote: (remote) => {
         const first = remote.items[0];
-        update({ kind: waitingKind(remote, context.url), aspect: first && first.width && first.height ? first.width / first.height : null });
+        const layout = viewerLayout(remote.items);
+        // Plusieurs éléments : le cadre du lecteur prend le plus haut des formats (galleryAspect), comme ici.
+        const aspect = remote.items.length > 1 ? galleryAspect(remote.items) : first && first.width && first.height ? first.width / first.height : null;
+        update({ kind: waitingKind(remote, context.url), aspect, layout });
       },
     });
     if (!alive.current || run.signal.aborted) return;
@@ -241,17 +246,33 @@ function ViewerWaiting({ context, wait }: { context: SpotMediaContext; wait: Wai
   const insets = useSafeAreaInsets();
   const [stageWidth, setStageWidth] = useState(0);
   const platformName = t.spotter.platformName[context.platform];
-  // Une publication de photos (un `/p/` d'Instagram, ou des photos connues) : « Publication Instagram », comme au build 6.
+  const handle = context.creatorHandle;
+  const layout = wait?.layout ?? null;
+  // Les éléments connus : la ligne du lecteur (« Photos Instagram de @… », « Photo … », « Publication … » pour un
+  // mélange, « Vidéo … »). Avant : une publication de photos supposée (un `/p/` d'Instagram, un lien de photos
+  // TikTok) dit « Publication Instagram », comme au build 6.
   const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));
-  const caption = post
-    ? context.creatorHandle
-      ? t.player.postBy(platformName, context.creatorHandle)
-      : t.player.postTitle(platformName)
-    : context.creatorHandle
-      ? t.player.videoBy(platformName, context.creatorHandle)
-      : t.player.frameTitle(platformName);
+  const caption =
+    layout === "photos"
+      ? handle
+        ? t.player.photos.photosBy(platformName, handle)
+        : t.player.photos.photosTitle(platformName)
+      : layout === "photo"
+        ? handle
+          ? t.player.photos.photoBy(platformName, handle)
+          : t.player.photos.photoTitle(platformName)
+        : layout === "mixed" || (layout === null && post)
+          ? handle
+            ? t.player.postBy(platformName, handle)
+            : t.player.postTitle(platformName)
+          : handle
+            ? t.player.videoBy(platformName, handle)
+            : t.player.frameTitle(platformName);
   const available = windowHeight - insets.top - insets.bottom;
-  const open = openFrame(windowWidth - insets.left - insets.right, available, wait?.aspect ?? null);
+  // La place sous le média : la barre au repos pour une vidéo (ou tant que la forme n'est pas connue), sinon la place
+  // vide de la bande et de la rangée des photos (aucune pour une photo seule), à la hauteur du lecteur.
+  const reserved = layout && layout !== "video" ? controlsHeight(layout) : null;
+  const open = openFrame(windowWidth - insets.left - insets.right, available, wait?.aspect ?? null, controlsHeight(layout ?? "video"));
   // Le même cadre que le lecteur (components/media-stage.tsx) : la plus grande place, au format du média (9:16 avant).
   const size: Size = wait?.aspect ? { width: wait.aspect, height: 1 } : { width: 9, height: 16 };
   const frameHeight = stageWidth ? Math.min(open.height, (stageWidth * size.height) / size.width) : open.height;
@@ -275,9 +296,13 @@ function ViewerWaiting({ context, wait }: { context: SpotMediaContext; wait: Wai
               </View>
             ) : null}
           </View>
-          <View style={styles.controls} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <PlayerControls duration={null} currentTime={0} playing={false} sound="muted" onPlay={noop} onPause={noop} onSeek={noop} onSound={noop} step={PLAYER_STEP_SECONDS} hint={t.player.scrub.hint} locked />
-          </View>
+          {reserved === null ? (
+            <View style={styles.controls} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <PlayerControls duration={null} currentTime={0} playing={false} sound="muted" onPlay={noop} onPause={noop} onSeek={noop} onSound={noop} step={PLAYER_STEP_SECONDS} hint={t.player.scrub.hint} locked />
+            </View>
+          ) : reserved > 0 ? (
+            <View style={[styles.controls, { height: reserved }]} />
+          ) : null}
           <View style={styles.captionRow}>
             <Text style={styles.caption} numberOfLines={1}>
               {caption}

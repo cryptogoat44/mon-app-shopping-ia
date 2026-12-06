@@ -44,12 +44,14 @@ export function mediaShape(items: readonly Pick<LocalMediaItem, "kind">[]): "vid
   return "mixed";
 }
 
-/** « Préparation de la vidéo… » ou « …des photos… » : la sorte connue ; avant, d'après le lien (un `/p/` d'Instagram
- * est le plus souvent une publication de photos). */
+/** « Préparation de la vidéo… » ou « …des photos… » : la sorte connue, celle de l'élément qui s'ouvre (le premier :
+ * le lecteur continue la même attente) ; avant, d'après le lien (un `/p/` d'Instagram est le plus souvent une
+ * publication de photos ; un lien de photos TikTok en est une). */
 export function waitingKind(remote: Pick<RemoteMedia, "items"> | null, url: string): "video" | "photos" {
-  if (remote) return remote.items.every((item) => item.kind === "video") ? "video" : "photos";
+  if (remote) return remote.items[0]?.kind === "photo" ? "photos" : "video";
   const link = normalizeVideoLink(url);
-  return link?.platform === "instagram" && /\/p\//.test(link.canonicalUrl) ? "photos" : "video";
+  if (link?.platform === "instagram" && /\/p\//.test(link.canonicalUrl)) return "photos";
+  return link?.platform === "tiktok" && /\/photo\//.test(link.canonicalUrl) ? "photos" : "video";
 }
 
 export type AcquireResult = { ok: true; media: LocalMedia } | { ok: false; reason: MediaFailure };
