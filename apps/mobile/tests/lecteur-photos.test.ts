@@ -309,12 +309,13 @@ describe("état « entourée » et textes", () => {
 });
 
 describe("rien ne change pour l'app publiée ni pour les props du lecteur", () => {
-  it("les props de NativeSpot restent celles du lot « lecteur », dans le même ordre, plus `onShot` (lot « branchement »), facultative", () => {
+  it("les props de NativeSpot restent celles du lot « lecteur », dans le même ordre, plus `onShot` (lot « branchement ») et `belowFold` (relecture finale), facultatives", () => {
     const props = spot.slice(spot.indexOf("export interface NativeSpotProps {"), spot.indexOf("}\n", spot.indexOf("export interface NativeSpotProps {")));
     const names = [...props.matchAll(/^\s{2}(\w+)\??:/gm)].map((match) => match[1]);
-    expect(names).toEqual(["media", "startAt", "onFailure", "onReady", "onFrame", "onShot", "preparingSince", "preparingProgress", "onBack"]);
-    // Facultative : un appelant qui ne la donne pas (route d'essai) reste valable ; elle dit l'élément et l'instant.
+    expect(names).toEqual(["media", "startAt", "onFailure", "onReady", "onFrame", "onShot", "preparingSince", "preparingProgress", "onBack", "belowFold"]);
+    // Facultatives : un appelant qui ne les donne pas (route d'essai) reste valable ; onShot dit l'élément et l'instant.
     expect(props).toContain("  onShot?: (shot: { itemIndex: number; seconds: number | null }) => void;");
+    expect(props).toContain("  belowFold?: ReactNode;");
   });
 
   it("la route d'essai accepte une publication fabriquée (plusieurs fichiers du dossier « Documents »), développement seulement", () => {
