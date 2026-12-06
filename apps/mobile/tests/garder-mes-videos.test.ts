@@ -736,6 +736,11 @@ describe("textes FR et EN", () => {
     expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.library.eraseAllKept);
     expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.eraseAllKept);
     expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.eraseOneKept);
+    // Mot pour mot, aligné sur la politique (« la seule recherche qui restait liée »), FR et EN ; plus « la dernière
+    // recherche faite » (refusé : faux quand une recherche plus ancienne reste liée).
+    expect(fr.retrouverPieces.library.eraseOneKept).toBe("Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.");
+    expect(en.retrouverPieces.library.eraseOneKept).toBe("If it was the only search still linked to a video kept on this phone, the video is removed too.");
+    expect(fr.retrouverPieces.library.eraseOneKept).not.toContain("la dernière recherche faite");
     expect(eraseSheetText("all", true, true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
   });
 });

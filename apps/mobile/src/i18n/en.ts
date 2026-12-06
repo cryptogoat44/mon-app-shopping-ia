@@ -970,7 +970,7 @@ export const en: Catalog = {
       anotherLabel: (kind: "video" | "photo" | "photos") =>
         kind === "video" ? "Another piece from this video" : kind === "photo" ? "Another piece from this photo" : "Another piece from these photos",
       eraseAllKept: "Videos and photos kept on this phone are removed too.",
-      eraseOneKept: "If it was the last search made on a video kept on this phone, the video is removed too.",
+      eraseOneKept: "If it was the only search still linked to a video kept on this phone, the video is removed too.",
     },
   },
   sendPiece: {

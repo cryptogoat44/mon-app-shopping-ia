@@ -1086,7 +1086,7 @@ export const fr = {
         kind === "video" ? "Une autre pièce de cette vidéo" : kind === "photo" ? "Une autre pièce de cette photo" : "Une autre pièce de ces photos",
       // Ajoutées aux feuilles « Effacer l'historique », seulement quand quelque chose est gardé.
       eraseAllKept: "Les vidéos et photos gardées sur ce téléphone sont aussi retirées.",
-      eraseOneKept: "Si c'était la dernière recherche faite sur une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
+      eraseOneKept: "Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
     },
   },
   // Lot 5 : envoyer une envie à une personne sur Spotto.
