@@ -584,6 +584,23 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(gate).toContain("relay: relay ?? fetchRelaySwitches(run.signal),");
   });
 
+  it("relecture finale : TikTok, pendant la lecture du statut du relais, l'ouverture du build 6 (jamais une page vide)", () => {
+    const from = gate.indexOf("// L'ouverture : le moment");
+    const opening = gate.slice(from, gate.indexOf("// La trace du moment", from));
+    const tiktok = opening.slice(opening.indexOf('if (platform === "tiktok") {'));
+    // Permis : l'état « relais » est posé AVANT l'aller-retour, et rend le rond et « Ouverture de la vidéo… ».
+    expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeGreaterThan(-1);
+    expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeLessThan(tiktok.indexOf("await fetchRelaySwitches(read.signal)"));
+    expect(gate).toContain('if (state.kind === "checking" && state.relay) return <ViewerOpening />;');
+    const body = gate.slice(gate.indexOf("function ViewerOpening()"), gate.indexOf("function ViewerWaiting("));
+    expect(body).toContain("<ActivityIndicator color={color.encre} />");
+    expect(body).toContain("{t.player.opening}");
+    // Le même corps que le build 6.
+    expect(screen).toContain("<ActivityIndicator color={color.encre} />\n        <Text style={[styles.body, styles.center]}>{post ? t.player.postOpening : t.player.opening}</Text>");
+    // Refusé : les lectures locales (quelques millisecondes) restent la page seule, sans rond.
+    expect(opening.slice(0, opening.indexOf('if (platform === "tiktok") {'))).not.toContain("relay: true");
+  });
+
   it("la légende de l'attente : avant les éléments, « Publication » pour un /p/ ou des photos, « Vidéo » sinon (comme au build 6)", () => {
     expect(gate).toContain('const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));');
     expect(gate).toContain(': layout === "mixed" || (layout === null && post)');

@@ -19,7 +19,7 @@
 // La trace du moment : une recherche montrée depuis ce lecteur est notée dans « Mes vidéos » (recordMoment), pour
 // « Une autre pièce de cette vidéo » ; aucune recherche n'est modifiée.
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { Linking, Pressable, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { normalizeVideoLink, type VideoLookupResponse } from "@monapp/shared-types";
@@ -65,8 +65,9 @@ export interface SpotViewerGateProps {
  * même ligne du compte, la même place sous le média et le même cadre que le lecteur : rien ne saute. */
 type Wait = { since: number; progress: number | null; kind: "video" | "photos"; aspect: number | null; itemAspect: number | null; layout: ViewerLayout | null };
 type GateState =
-  /** Les lectures locales (« Mes vidéos », accord) : quelques millisecondes, la page seule. */
-  | { kind: "checking" }
+  /** Les lectures locales (« Mes vidéos », accord) : quelques millisecondes, la page seule. `relay` : TikTok, le
+   * statut du relais est lu sur notre serveur (jusqu'à 4 s) — l'ouverture du build 6 s'affiche déjà. */
+  | { kind: "checking"; relay?: true }
   /** Instagram sans l'accord du build 6 : son écran d'accord (le corps du build 6), dont « Lecture » lance l'obtention. */
   | { kind: "consent" }
   | { kind: "acquiring"; wait: Wait }
@@ -167,6 +168,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
       if (platform === "tiktok") {
         const read = new AbortController();
         controller.current = read;
+        setState({ kind: "checking", relay: true });
         const relay = await fetchRelaySwitches(read.signal);
         if (!alive.current || read.signal.aborted) return;
         if (!relay.tiktok) return setState({ kind: "fallback" });
@@ -256,7 +258,33 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
       />
     );
   }
+  if (state.kind === "checking" && state.relay) return <ViewerOpening />;
   return <ViewerWaiting context={context} wait={state.kind === "acquiring" ? state.wait : null} />;
+}
+
+/** TikTok, pendant la lecture du statut du relais (un aller-retour avec notre serveur) : exactement l'ouverture du
+ * build 6 (le rond et « Ouverture de la vidéo… », comme SharedVideo) — relais éteint, le build 6 la continue sans que
+ * rien ne change ; allumé, la page d'attente du lecteur prend la suite. Jamais une page vide. */
+function ViewerOpening() {
+  const router = useRouter();
+  return (
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.nav}>
+        <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
+          <Text style={styles.navLabel}>‹ {t.common.back}</Text>
+        </Pressable>
+        <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
+          <Text style={styles.navLabel}>{t.spotter.close}</Text>
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={styles.openingScroll}>
+        <View style={styles.opening}>
+          <ActivityIndicator color={color.encre} />
+          <Text style={styles.openingText}>{t.player.opening}</Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
 
 /** La page déjà dessinée pendant l'obtention (croquis 5, écran 1) : la même que le lecteur à l'ouverture — « ‹ Retour »
@@ -362,4 +390,8 @@ const styles = themedStyles(() => ({
   caption: { fontSize: font.caption, color: color.acier, flexShrink: 1 },
   openLink: { minHeight: 36, justifyContent: "center" },
   link: { ...lienSouligne, fontSize: font.caption, color: color.vert },
+  // L'ouverture du build 6 (app/(app)/spot/lecteur.tsx : scroll, centered, body, center), à l'identique.
+  openingScroll: { flexGrow: 1, paddingBottom: space.xxl },
+  opening: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
+  openingText: { fontSize: font.secondary, color: color.acier, lineHeight: 21, textAlign: "center" },
 }));
