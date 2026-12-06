@@ -1241,13 +1241,20 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
   it("conditions et notes Apple — permis : le nom du compte « quand il est connu » ; refusé : affiché sans réserve", () => {
     const frTerms = section(termsOfUse, "Propriété intellectuelle");
     const enTerms = section(termsOfUseEn, "Intellectual property");
-    expect(frTerms).toContain("et le nom du compte qui les a publiées, quand il est connu, ainsi qu'un lien pour les ouvrir sur la plateforme restent affichés.");
-    expect(enTerms).toContain("and the name of the account that published them, when known, and a link to open them on the platform stay displayed.");
+    // Relecture finale : « pendant que vous regardez la publication » — une fois la pièce entourée, le lien « Ouvrir dans… »
+    // laisse la place à la recherche (components/native-spot.tsx) ; refusé : affiché sans réserve de moment.
+    expect(frTerms).toContain("et le nom du compte qui les a publiées, quand il est connu, ainsi qu'un lien pour les ouvrir sur la plateforme restent affichés pendant que vous regardez la publication.");
+    expect(enTerms).toContain("and the name of the account that published them, when known, and a link to open them on the platform stay displayed while you watch the post.");
+    expect(frTerms).not.toContain("sur la plateforme restent affichés.");
+    expect(enTerms).not.toContain("on the platform stay displayed.");
     expect(frTerms).not.toContain("le nom du compte qui les a publiées ainsi qu'un lien");
     expect(enTerms).not.toContain("the name of the account that published them and a link");
     const notes = code("app-store/NOTES-VALIDATION.md");
-    expect(notes).toContain("the creator's name when known and a link to the original stay visible.");
-    expect(notes).toContain("le nom du compte (quand il est connu) et « Open in Instagram / TikTok » restent affichés.");
+    expect(notes).toContain("the creator's name when known and a link to the original stay visible while the post is viewed.");
+    expect(notes).toContain("le nom du compte (quand il est connu) et « Open in Instagram / TikTok » restent affichés pendant que l'on regarde la publication");
+    expect(notes).not.toContain("a link to the original stay visible.");
+    // Vrai du code : le lien « Ouvrir dans… » est sur la ligne du compte, avant d'entourer.
+    expect(code("src/components/native-spot.tsx")).toContain("<Text style={styles.link}>{t.player.openIn(platformName)}</Text>");
     expect(notes).not.toContain("the creator's name and a link to the original stay visible");
   });
 

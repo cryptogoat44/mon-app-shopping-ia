@@ -101,7 +101,7 @@ export const termsOfUse: LegalDocument = {
       title: "Propriété intellectuelle",
       blocks: [
         `Le nom ${BRAND}, l'application, son design et ses textes appartiennent à l'éditeur. Les images et noms des pièces proposées appartiennent à leurs titulaires (marques, marchands) ; elles sont affichées depuis leurs propres sites.`,
-        `Les vidéos et photos de TikTok ou d'Instagram que l'app iPhone affiche dans son lecteur et garde jusqu'à 30 jours sur votre téléphone (« Mes vidéos ») appartiennent à leurs auteurs. Elles ne servent qu'à vous laisser chercher une pièce, pour vous seul : ${BRAND} ne propose ni de les enregistrer dans vos photos, ni de les envoyer, ni de les publier, et le nom du compte qui les a publiées, quand il est connu, ainsi qu'un lien pour les ouvrir sur la plateforme restent affichés.`,
+        `Les vidéos et photos de TikTok ou d'Instagram que l'app iPhone affiche dans son lecteur et garde jusqu'à 30 jours sur votre téléphone (« Mes vidéos ») appartiennent à leurs auteurs. Elles ne servent qu'à vous laisser chercher une pièce, pour vous seul : ${BRAND} ne propose ni de les enregistrer dans vos photos, ni de les envoyer, ni de les publier, et le nom du compte qui les a publiées, quand il est connu, ainsi qu'un lien pour les ouvrir sur la plateforme restent affichés pendant que vous regardez la publication.`,
       ],
     },
     {
