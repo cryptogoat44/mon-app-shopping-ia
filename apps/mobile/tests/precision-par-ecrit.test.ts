@@ -88,6 +88,8 @@ describe("le champ des mots sur « Entourez la pièce » : toujours là sur une 
 describe("le champ à l'écran (source)", () => {
   const views = code("src/components/spot-launch-views.tsx");
   const launch = code("src/app/(app)/spot/lancer.tsx");
+  // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
+  const question = code("src/lib/use-spot-question.ts");
   const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
   const words = views.slice(views.indexOf("function PhotoWords("), views.indexOf("export interface AskProps {"));
 
@@ -113,6 +115,7 @@ describe("le champ à l'écran (source)", () => {
     expect(views).not.toContain("spot-name-piece");
     expect(views).not.toContain("nameLink");
     expect(launch).not.toContain("openWords");
+    expect(question).not.toContain("openWords");
   });
 
   it("la note : celle de l'avocat, mot pour mot, tant que le serveur n'annonce pas la recherche avec les mots ; refusé : la nouvelle note sans l'annonce", () => {
@@ -122,7 +125,7 @@ describe("le champ à l'écran (source)", () => {
     expect(views).toContain("if (prompt.shopsNote && prompt.aiNote) return t.launch.photoWordsAiShopNote;");
     expect(views).toContain("return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;");
     expect(words).toContain("{prompt.noteShown ? <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text> : null}");
-    expect(launch).toContain("shopsNote: limits.wordsShop");
+    expect(question).toContain("shopsNote: limits.wordsShop");
     expect(code("src/lib/use-search-limits.ts")).toContain("wordsShop: status?.wordsShop === true");
     expect(fr.launch.photoWordsNote).toBe(
       "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
@@ -137,8 +140,8 @@ describe("le champ à l'écran (source)", () => {
   });
 
   it("jamais sur le cadre de l'IA ; le bouton n'est jamais bloqué par la zone large", () => {
-    expect(launch).toContain("const memberZone = !zoneFromAi && zone !== null && zone.trace !== null;");
-    expect(launch).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+    expect(question).toContain("const memberZone = !zoneFromAi && zone !== null && zone.trace !== null;");
+    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
   });
 
   it("textes FR et EN, en « vous », courts", () => {
@@ -350,7 +353,7 @@ describe("les mots vers les boutiques : seulement quand la note l'a annoncé", (
   it("le drapeau est posé au lancement depuis la note affichée, effacé par « Entourer une autre pièce », passé à runSearch", () => {
     const launch = code("src/lib/spot-launch.ts");
     expect(launch).toContain("wordsShopAnnounced: typed !== null && shopsNoteShown");
-    const screen = code("src/app/(app)/spot/lancer.tsx");
+    const screen = code("src/lib/use-spot-question.ts");
     expect(screen).toContain('const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;');
     expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("wordsShopAnnounced: false");
     expect(code("src/lib/spot-identify.ts")).toContain("shopWords: shopWordsAllowed(draft)");
@@ -416,7 +419,7 @@ describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, phot
   });
 
   it("à l'écran : la hauteur animée d'un seul mouvement (Animated) quand le niveau change, et un défilement de secours vers le bouton", () => {
-    const launch = code("src/app/(app)/spot/lancer.tsx");
+    const launch = code("src/lib/use-spot-question.ts");
     expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
     expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotion.current;");
     expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");

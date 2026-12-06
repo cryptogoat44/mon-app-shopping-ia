@@ -116,6 +116,10 @@ export interface PlayerControlsProps {
   /** Retours du build 5, la pellicule : les instants des images (dans l'ordre) ; crans, pas d'image en image,
    * ni Lecture ni son. */
   stops?: readonly number[];
+  /** Build 7 (lecteur de Spotto) : écart minimal entre deux positions demandées pendant le glissé, en ms. Sans lui :
+   * 250 ms, la barre du lecteur officiel telle quelle. Le lecteur de Spotto (saut exact, mode « glissé » natif) suit
+   * le doigt image par image avec ≈ 33 ms. */
+  seekSpacingMs?: number;
 }
 
 export function PlayIcon({ size = ICON, fill }: { size?: number; fill: string }) {
@@ -134,7 +138,7 @@ function PauseIcon({ stroke }: { stroke: string }) {
   );
 }
 
-function ChevronIcon({ back, stroke }: { back: boolean; stroke: string }) {
+export function ChevronIcon({ back, stroke }: { back: boolean; stroke: string }) {
   return (
     <Svg width={ICON} height={ICON} viewBox="0 0 24 24">
       <Path d={back ? "M14.5 6l-6 6 6 6" : "M9.5 6l6 6-6 6"} stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -219,8 +223,9 @@ export function PlayerControls(p: PlayerControlsProps) {
   const enabled = fraction !== null && !p.idle && !p.locked;
 
   // Le PanResponder est créé une fois : il lit l'état du moment ici.
-  const live = useRef({ duration: p.duration, trackWidth, enabled, step: p.step, stops: p.stops, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange });
-  live.current = { duration: p.duration, trackWidth, enabled, step: p.step, stops: p.stops, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange };
+  const seekSpacing = p.seekSpacingMs ?? SEEK_THROTTLE_MS;
+  const live = useRef({ duration: p.duration, trackWidth, enabled, step: p.step, stops: p.stops, seekSpacing, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange });
+  live.current = { duration: p.duration, trackWidth, enabled, step: p.step, stops: p.stops, seekSpacing, onSeek: p.onSeek, onSettled: p.onSettled, onScrubbed: p.onScrubbed, onDraggingChange: p.onDraggingChange };
   /** La pellicule : un instant ramené à l'image la plus proche (sans `stops` : tel quel). */
   const snap = (seconds: number) => (live.current.stops ? snapToStop(live.current.stops, seconds) : seconds);
   // Trait encore sans largeur : il ne prend pas le doigt (un toucher ramènerait sinon à 0:00).
@@ -290,7 +295,7 @@ export function PlayerControls(p: PlayerControlsProps) {
   }
 
   /** Position demandée au lecteur : tout de suite si l'écart est passé (ou `force`), sinon à la fin de l'écart (la dernière gagne). */
-  function seekTo(target: number, force: boolean, spacing = SEEK_THROTTLE_MS) {
+  function seekTo(target: number, force: boolean, spacing = live.current.seekSpacing) {
     const { duration } = live.current;
     if (duration === null || duration <= 0) return;
     pendingSeek.current = target;

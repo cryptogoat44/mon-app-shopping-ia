@@ -13,10 +13,15 @@ import { t } from "@/i18n";
 import { LinkIcon } from "@/components/icons";
 import { formatPlayerTime } from "@/lib/player-state";
 import { detachVideoFromDraft, draftVideo } from "@/lib/video-context";
+import type { DraftVideoContext } from "@/lib/spot-draft";
 import { themedStyles } from "@/theme/themed-styles";
 
-export function VideoContextLabel() {
-  const [video, setVideo] = useState(draftVideo);
+/** `label` (lecteur de Spotto, lot « photos ») : le texte à la place de « Associée à la vidéo … » quand la recherche
+ * part d'une photo (« Associée aux photos Instagram · 3 / 8 ») ; sans lui, rien ne change.
+ * `preview` (lecteur de Spotto, build 7) : la pastille montrée pendant que l'image du moment est prise, avant que son
+ * brouillon existe — même texte, même place ; la croix attend le brouillon (inactive). Sans elle : le brouillon. */
+export function VideoContextLabel({ preview, label: override }: { preview?: DraftVideoContext; label?: string } = {}) {
+  const [video, setVideo] = useState(() => preview ?? draftVideo());
   if (!video) return null;
   const name = t.spotter.platformName[video.platform];
   const base = video.creatorHandle ? t.videoLink.attached(video.creatorHandle) : t.videoLink.attachedPlatform(name);
@@ -26,7 +31,7 @@ export function VideoContextLabel() {
       <View style={styles.row}>
         <LinkIcon size={14} tint={color.acier} />
         <Text style={styles.label} numberOfLines={1}>
-          {label}
+          {override ?? label}
         </Text>
         <Pressable
           onPress={() => {
@@ -34,6 +39,7 @@ export function VideoContextLabel() {
             void detachVideoFromDraft();
           }}
           hitSlop={12}
+          disabled={preview !== undefined}
           style={styles.cross}
           accessibilityRole="button"
           accessibilityLabel={t.videoLink.detach}
@@ -41,7 +47,8 @@ export function VideoContextLabel() {
           <Text style={styles.crossLabel}>×</Text>
         </Pressable>
       </View>
-      <Text style={styles.note}>{t.videoLink.sharedAnonymously}</Text>
+      {/* Photos (lot « photos ») : « …de cette publication », jamais « vidéo ». */}
+      <Text style={styles.note}>{override !== undefined ? t.player.photos.sharedAnonymously : <>{t.videoLink.sharedAnonymously}</>}</Text>
     </View>
   );
 }

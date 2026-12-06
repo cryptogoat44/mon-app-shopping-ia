@@ -1,6 +1,7 @@
 // Lecteur intégré (mission « liens vidéo ») : messages de la page hôte,
 // commandes du lecteur TikTok, accord préalable, taille du lecteur. Logique
 // pure, testée. Imports relatifs : fichier testé par vitest.
+import { normalizeVideoLink } from "@monapp/shared-types";
 import type { FrameSample } from "./frame-sample";
 import { HOST_MESSAGE_SOURCE } from "./player-host-page";
 import { PLAYER_PLATFORM_LIST, type PlayerPlatform } from "./player-link";
@@ -579,3 +580,36 @@ export function embedHeight(reported: number | null, maxHeight: number): { heigh
   if (reported === null) return { height: maxHeight, scroll: false };
   return { height: Math.min(maxHeight, Math.max(200, Math.ceil(reported))), scroll: reported > maxHeight };
 }
+
+// ---- Build 7, lot 4 : le repli d'Instagram (sa carte officielle) ----
+
+/** La place laissée à la carte d'Instagram, fixée une fois sa taille connue, pour une taille d'écran. */
+export interface CardRoom {
+  room: number;
+  screen: string;
+}
+
+/** Captures 01-02 : un avis sous la carte rétrécissait la carte et coupait ses points. La place de la carte
+ * est donc fixée dès que la carte a dit sa taille et que la zone d'actions est mesurée ; ensuite, la zone
+ * d'actions ne la recalcule plus (seul un autre écran, rotation ou fenêtre, la refait). Rend la nouvelle
+ * valeur à garder, ou `frozen` telle quelle. */
+export function freezeCardRoom(frozen: CardRoom | null, input: { screen: string; available: number; reported: number | null; measured: boolean }): CardRoom | null {
+  if (frozen !== null && frozen.screen === input.screen) return frozen;
+  if (input.reported === null || !input.measured) return null;
+  return { room: input.available, screen: input.screen };
+}
+
+/** La place de la carte : celle fixée pour cet écran, sinon la place disponible. */
+export function cardRoomFor(frozen: CardRoom | null, screen: string, available: number): number {
+  return frozen !== null && frozen.screen === screen ? frozen.room : available;
+}
+
+/** Un lien Instagram « /p/ » : photo, carrousel ou vidéo, on ne sait pas → textes neutres (« Publication
+ * Instagram ») ; « /reel/ » et « /tv/ » restent des vidéos. */
+export function isInstagramPost(url: string | null | undefined): boolean {
+  const link = normalizeVideoLink(url);
+  return link !== null && link.platform === "instagram" && link.canonicalUrl.startsWith("https://www.instagram.com/p/");
+}
+
+/** L'avis « Ce lien s'ouvre dans Instagram », posé sur le bas de la carte, s'efface seul après ce délai. */
+export const LEAVE_NOTICE_MS = 4_000;

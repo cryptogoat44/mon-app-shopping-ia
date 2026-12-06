@@ -78,8 +78,10 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
 
   it("la première fois : bouton de lecture avec libellé et indice, phrase-lien vers Réglages (« Réglages » souligné), « Spotter » grisé, « Trouver la pièce » utilisable", () => {
     const branch = firstPlayBranch();
-    expect(branch).toContain("accessibilityLabel={t.player.firstPlay.play(name)}");
-    expect(branch).toContain("accessibilityHint={t.player.firstPlay.hint}");
+    // Build 7 (lot 4) : un lien Instagram « /p/ » a son libellé neutre (« Afficher la publication Instagram »).
+    expect(branch).toContain("accessibilityLabel={post ? t.player.postPlay(name) : t.player.firstPlay.play(name)}");
+    // Correction après relecture : l'indice VoiceOver est neutre lui aussi pour « /p/ ».
+    expect(branch).toContain("accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}");
     expect(branch).toContain('onPress={() => router.push("/settings")}');
     expect(branch).toContain('accessibilityRole="link"');
     expect(branch).toContain("<Text style={styles.consentLink}>{t.player.firstPlay.lineLink}</Text>");
@@ -105,8 +107,12 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     expect(setting).not.toContain('if (!isPlayerAvailable() || state === "none") return null;');
     expect(setting).toContain('{state === "given" ? (');
     // Refusé : « Accord retiré » pour qui n'a jamais donné d'accord.
-    expect(read("src/i18n/fr.ts")).toContain(`none: "Aucune vidéo n'est chargée chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",`);
-    expect(read("src/i18n/en.ts")).toContain(`none: "No video is loaded from TikTok or Instagram until you press Play.",`);
+    // Build 7 (lot juridique) : avec le relais du serveur, une vidéo TikTok peut être chargée par NOTRE serveur sans
+    // Lecture ; la règle vraie est celle du téléphone (aucun contact du téléphone avec la plateforme avant Lecture).
+    expect(read("src/i18n/fr.ts")).toContain(`none: "Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",`);
+    expect(read("src/i18n/en.ts")).toContain(`none: "Your phone loads no video from TikTok or Instagram until you press Play.",`);
+    expect(read("src/i18n/fr.ts")).not.toContain(`none: "Aucune vidéo n'est chargée chez TikTok ou Instagram`);
+    expect(read("src/i18n/en.ts")).not.toContain(`none: "No video is loaded from TikTok or Instagram`);
   });
 });
 
@@ -154,7 +160,8 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
   it("phrase de confidentialité : celle du serveur seulement quand il sera vraiment demandé (TikTok, temps du lecteur arrivé) ; sinon celle d'avant", () => {
     const branch = playerBranch();
     // Permis : interrupteur allumé, lecteur TikTok (ou Instagram adopté, lot 4c), une durée arrivée (comme la demande au serveur).
-    expect(branch).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+    // Build 7 (lot 4) : lien Instagram « /p/ » sans image du serveur : la phrase neutre (« Publication affichée par… »).
+    expect(branch).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}");
     expect(branch).toContain("const privacyAsksServer = progress !== null && (isTikTokPlayer || hasOurControls) && platform !== null && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: 0 });");
     // Refusé : la phrase du serveur pour toute vidéo TikTok, temps arrivé ou non (repli sans temps, « Spotter » trop tôt).
     expect(branch).not.toContain('{frameEnabled && platform === "tiktok" ? t.player.privacyFrame(name)');

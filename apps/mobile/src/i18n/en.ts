@@ -363,7 +363,7 @@ export const en: Catalog = {
     },
     howItWorksSteps: (spot: string) => [
       `Share the TikTok or Instagram video to ${BRAND}, or paste its link.`,
-      `Pause it on the piece, tap “${spot}”, then circle the piece (if the video can't be played here, ${BRAND} offers another way).`,
+      `Pause it on the piece, then circle the piece (tap “${spot}” first if the app offers it; if the video can't be played here, ${BRAND} offers another way).`,
       `${BRAND} shows you where to buy it, in 10 to 20 seconds.`,
     ],
     linkNotice: {
@@ -373,13 +373,13 @@ export const en: Catalog = {
     },
     settings: {
       title: `Videos played in ${BRAND}`,
-      on: "You agreed to TikTok or Instagram videos being played here, in their official player.",
+      on: "You agreed to your phone loading TikTok or Instagram videos from the platform, to play them here.",
       withdraw: "Withdraw my consent",
       withdrawn: "Consent withdrawn: you'll be asked again with the next video.",
       // Build 3 feedback: the Play button is the consent (spot-flags.ts PLAYER_CONSENT_BY_PLAY_BUTTON).
-      withdrawnPlay: "Consent withdrawn: the next video will only load if you press Play.",
+      withdrawnPlay: "Consent withdrawn: your phone will only load the next video from TikTok or Instagram if you press Play.",
       // No consent yet (first video, or after withdrawing): nothing to withdraw, just the rule.
-      none: "No video is loaded from TikTok or Instagram until you press Play.",
+      none: "Your phone loads no video from TikTok or Instagram until you press Play.",
     },
     // Build 3 feedback: our playback bar under the video (TikTok), the Play button as consent,
     // and the line shown when the image of the moment comes from our server.
@@ -431,6 +431,44 @@ export const en: Catalog = {
     filmstripHelp: "Scroll through the video's images to the piece, then tap “Spot this moment”.",
     filmstripPrivacy: "Images taken from the public video by our server, which requests it from Instagram without your identity and keeps neither the video nor the images.",
     filmstripImage: (time: string, total: string) => `Video image at ${time} of ${total}`,
+    // Build 7 (batch 4): an Instagram "/p/" link may be a photo, a carousel or a video: neutral texts.
+    postTitle: (platform: string) => `${platform} post`,
+    postBy: (platform: string, handle: string) => `${platform} post by @${handle}`,
+    postHelp: "Show the piece, then tap “Spot this moment”.",
+    postPrivacy: (platform: string) => `Shown by ${platform}, nothing is downloaded. Only the image on your screen is sent, then deleted from your phone.`,
+    postPlay: (platform: string) => `Show the ${platform} post`,
+    postLineLead: (platform: string) => `When you press Play, the post loads from ${platform}, which receives your IP address and may use its own trackers. You can change this in `,
+    postOpening: "Opening the post…",
+    postHint: "The post then loads and your choice is remembered.",
+    // Build 7, "player" lot: Spotto's own player (the video played by the app, circled directly while paused).
+    native: {
+      preparingPhotos: "Preparing the photos…",
+      resume: "Resume the video",
+      frameFailed: "The image couldn't be taken. Please try again.",
+      videoPlaying: "Video playing",
+      pauseHint: "Double-tap to pause it.",
+      zoneChosen: "Area chosen.",
+      pausedAt: (time: string) => `Video, paused at ${time}`,
+      playHint: "Double-tap to play it.",
+      resumeClearsHint: "Double-tap to resume the video. The chosen area will be cleared.",
+    },
+    // Build 7, "photos" lot: the same page for one photo, several photos, and a mixed post.
+    photos: {
+      changePhoto: "Change photo",
+      photosBy: (platform: string, handle: string) => `${platform} photos by @${handle}`,
+      photosTitle: (platform: string) => `${platform} photos`,
+      photoBy: (platform: string, handle: string) => `${platform} photo by @${handle}`,
+      photoTitle: (platform: string) => `${platform} photo`,
+      postBy: (platform: string, handle: string) => `${platform} post by @${handle}`,
+      postTitle: (platform: string) => `${platform} post`,
+      attachedPhotos: (platform: string, position: string) => `Linked to the ${platform} photos · ${position}`,
+      attachedPhoto: (platform: string) => `Linked to the ${platform} photo`,
+      attachedPost: (platform: string, position: string) => `Linked to the ${platform} post · ${position}`,
+      videoPosition: (i: number, n: number) => `Video ${i} of ${n}`,
+      previous: "Previous item",
+      next: "Next item",
+      sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this post.",
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",
@@ -841,6 +879,9 @@ export const en: Catalog = {
     brandFirstExplanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it is shown first in the “Relevance” order: the same rule for every brand, and none pays for it. This is not always possible, even when a shop carries the label. In “This piece at other shops”, other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
     // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
     morePiecesTitle: "More suggestions",
+    // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.
+    circleAgain: "Circle again",
+    circleAgainLabel: "Your piece, circle again on this image",
   },
   wishlistItem: {
     back: "Wishlist",
@@ -906,6 +947,31 @@ export const en: Catalog = {
     eraseRunning: "This search is in progress: try again in a moment.",
     eraseSettingsEntry: "Erase search history",
     eraseResultEntry: "Remove this search",
+    library: {
+      title: "My videos",
+      pieces: (count: number) => (count === 1 ? "1 piece" : `${count} pieces`),
+      posterLabel: (kind: "video" | "photo" | "photos", platform: string, handle: string | null, count: number) =>
+        `${platform} ${kind === "video" ? "video" : kind === "photo" ? "photo" : "photos"}${handle ? ` by @${handle}` : ""}${count > 0 ? `, ${count === 1 ? "1 piece searched" : `${count} pieces searched`}` : ""}`,
+      reopenHint: `Reopens the post in ${BRAND}, even offline.`,
+      removeAction: "Remove from My videos",
+      removeTitle: (kind: "video" | "photo" | "photos") => (kind === "video" ? "Remove this video?" : kind === "photo" ? "Remove this photo?" : "Remove these photos?"),
+      removeBody: (_kind: "video" | "photo" | "photos", date: string) => `Kept on this phone until ${date}. Your searches stay in your history.`,
+      cancel: "Cancel",
+      removedOne: "Removed from My videos.",
+      settingsEntry: "Remove all kept videos",
+      settingsHint: (count: number, megabytes: number) =>
+        count === 1 ? `1 post · ${megabytes} MB, kept on this phone only, for up to 30 days.` : `${count} posts · ${megabytes} MB, kept on this phone only, for up to 30 days.`,
+      removeAllTitle: "Remove all kept videos?",
+      removeAllBody: "Kept videos and photos are removed from this phone. Your history doesn't change.",
+      removeAllConfirm: "Remove",
+      removedAll: "Kept videos removed.",
+      another: (kind: "video" | "photo" | "photos") =>
+        kind === "video" ? "Another piece from this video\u00a0›" : kind === "photo" ? "Another piece from this photo\u00a0›" : "Another piece from these photos\u00a0›",
+      anotherLabel: (kind: "video" | "photo" | "photos") =>
+        kind === "video" ? "Another piece from this video" : kind === "photo" ? "Another piece from this photo" : "Another piece from these photos",
+      eraseAllKept: "Videos and photos kept on this phone are removed too.",
+      eraseOneKept: "If it was the only search still linked to a video kept on this phone, the video is removed too.",
+    },
   },
   sendPiece: {
     title: "Send to…",

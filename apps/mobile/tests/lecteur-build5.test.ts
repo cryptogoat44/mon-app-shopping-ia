@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
+import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
 import { PLAYER_TIMINGS, formatPlayerTime } from "../src/lib/player-state";
 const PLAYER_TIMINGS_BACKSTOP = PLAYER_TIMINGS.primeBackstopMs;
 import { fr } from "../src/i18n/fr";
@@ -42,10 +42,13 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     expect(PLAYER_STEP_SECONDS).toBe(0.1);
     expect(VIDEO_TAP_TOGGLES).toBe(true);
     expect(PAUSED_SEEK_NUDGE).toBe(false);
-    // Lot 4c : Instagram comme TikTok (false = la carte figée du lot 4b, sans script).
-    expect(INSTAGRAM_OUR_CONTROLS).toBe(true);
-    // Chacune a sa ligne d'explication en français.
-    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(6);
+    // Lot 4c : Instagram comme TikTok (false = la carte figée du lot 4b, sans script). Build 7 (lot 4) : coupé,
+    // la carte d'Instagram telle quelle est le repli de la voie B (nos commandes ne déplaçaient pas l'image : capture 08).
+    expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
+    // Build 7 : le lecteur de Spotto, allumé par le lot « branchement » (repli automatique sur le build 6).
+    expect(NATIVE_VIEWER).toBe(true);
+    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER).
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(7);
   });
 });
 
@@ -376,7 +379,8 @@ describe("Instagram : sa carte, figée (lot 4b ; lot 4c : le repli)", () => {
     expect(branch).toContain("scrollable={false}");
     expect(branch).not.toContain("embedBox.scroll");
     expect(branch).not.toMatch(/scrollable=\{isEmbed/);
-    expect(branch).toContain("{igCard ? <Text style={styles.help}>{t.player.instagramHelp}</Text> : null}");
+    // Build 7 (lot 4) : lien « /p/ » → la marche à suivre neutre ; « /reel/ » et « /tv/ » → celle d'avant.
+    expect(branch).toContain("{igCard ? <Text style={styles.help}>{post ? t.player.postHelp : t.player.instagramHelp}</Text> : null}");
     expect(branch.indexOf("{igCard ? <Text style={styles.help}>")).toBeLessThan(branch.indexOf("{igCard ? captureLink : null}"));
   });
 });
@@ -618,10 +622,11 @@ describe("lot 4c — nos commandes pour Instagram adopté, jamais sur la carte f
 
   it("le nom lu dans la page : permis sur la ligne sous la vidéo ; refusé dans pendingVideoLinks.hold et le contexte du spot", () => {
     expect(screen).toContain("const shownHandle = handle ?? pageHandle;");
-    expect(screen).toContain("const videoLabel = shownHandle ? t.player.videoBy(name, shownHandle) : t.player.frameTitle(name);");
+    // Build 7 (lot 4) : lien « /p/ » → « Publication Instagram (de @…) » ; sinon « Vidéo Instagram (de @…) ».
+    expect(screen).toContain("const videoLabel = post ? (shownHandle ? t.player.postBy(name, shownHandle) : t.player.postTitle(name)) : shownHandle ? t.player.videoBy(name, shownHandle) : t.player.frameTitle(name);");
     // pageHandle n'est lu QUE pour la ligne sous la vidéo : sa déclaration et shownHandle, rien d'autre.
     expect(screen.match(/\bpageHandle\b/g)).toHaveLength(2);
-    expect(screen.match(/\bshownHandle\b/g)).toHaveLength(3);
+    expect(screen.match(/\bshownHandle\b/g)).toHaveLength(5);
     const hold = screen.split("\n").find((l) => l.includes("pendingVideoLinks.hold(")) ?? "";
     expect(hold).toContain("creatorHandle: handle });");
     expect(hold).not.toMatch(/pageHandle|shownHandle/);
@@ -635,7 +640,7 @@ describe("lot 4c — nos commandes pour Instagram adopté, jamais sur la carte f
     expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: false, lastTime: 3 })).toBe(false);
     expect(shouldAskServer({ platform: "instagram", frame: true, lastTime: 3 })).toBe(false);
     expect(spotFn()).toContain("shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: at })");
-    expect(playerBranch()).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : t.player.privacy(name)}");
+    expect(playerBranch()).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}");
   });
 });
 

@@ -71,6 +71,7 @@ vous verrez dans PostHog.
     | --- | --- |
     | `link_paste` | collé (ou tapé) un lien TikTok ou Instagram dans le Spotter |
     | `link_share` | partagé un lien depuis TikTok ou Instagram (feuille de partage de l'iPhone) |
+    | `link_kept` | rouvert une publication gardée dans « Mes vidéos » (rangée de l'accueil, ou « Une autre pièce de cette vidéo » sous les résultats ; app iPhone, build 7) |
     | `video_library` | choisi une vidéo dans sa photothèque (app iPhone) |
     | `video_file` | choisi un fichier vidéo (site) |
     | `video_latest` | lancé la dernière vidéo de sa galerie, proposée sur l'accueil (app iPhone) |
@@ -662,6 +663,63 @@ propriété : ni la pièce, ni la boutique, ni le prix, ni l'adresse d'une
 photo, ni leur nombre. La galerie n'existe que si le serveur a allumé
 `MERCHANT_GALLERY_ENABLED` et que la boutique montre au moins une autre
 photo utilisable : aucun chiffre avant cela.
+
+## « Mes vidéos » : les publications gardées sur le téléphone (build 7)
+
+Les vidéos et photos importées de TikTok ou d'Instagram restent jusqu'à
+30 jours sur l'iPhone (jamais sur nos serveurs). Quatre événements, app
+iPhone seulement :
+
+- **`library_kept`** : une publication vient d'être gardée ; `kind` dit sa
+  sorte (`video` : une vidéo, `photo` : une seule photo, `photos` : plusieurs
+  éléments) et `link_platform` sa plateforme (`tiktok`, `instagram`).
+- **`library_not_kept`** : téléchargée, elle sert pour la recherche mais
+  n'est pas gardée ; `reason` : `too_big` (plus de 100 Mo, ou plus que les
+  400 Mo de « Mes vidéos ») ou `low_space` (le téléphone aurait moins de
+  2 Go libres).
+- **`library_reopened`** : rouverte depuis les résultats (`from` = `result`,
+  « Une autre pièce de cette vidéo ») ou depuis la rangée de l'accueil
+  (`from` = `list`), avec `kind`.
+- **`library_removed`** : retirée ; `how` : `one` (appui long), `all`
+  (Réglages), `history` (historique effacé, ou dernière recherche de la
+  publication supprimée), `expired` (30 jours passés), `space` (pour faire
+  de la place).
+
+Jamais le lien, le pseudo du créateur, l'adresse d'un fichier, un
+identifiant de recherche, la pièce ni le nombre de publications gardées.
+Rapport utile : `library_reopened` divisé par `library_kept` (combien de
+publications gardées servent vraiment une seconde fois).
+
+## Le lecteur de Spotto (build 7)
+
+Dans l'app iPhone, une publication TikTok ou Instagram s'ouvre dans le
+lecteur de Spotto (la vidéo ou les photos copiées sur le téléphone) ; sinon
+le lecteur officiel du build 6 prend le relais tout seul. Trois événements :
+
+- **`viewer_opened`** : la publication est affichée (première image peinte) ;
+  `link_platform` (`tiktok`, `instagram`), `media` (`video` : une ou des
+  vidéos, `photos`, `mixed` : photos et vidéo mêlées) et `from` (`phone` : lue
+  par le téléphone chez Instagram, `server` : relayée par notre serveur,
+  `kept` : rouverte depuis « Mes vidéos »), et `ready_ms` (nouveau) = le
+  temps d'ouverture, en millisecondes arrondies à 100 ms : de l'ouverture du
+  lien par l'écran (ou du toucher de « Lecture » de l'accord, pour ne pas
+  compter le temps de lire cet écran) à la première image peinte, obtention et
+  téléchargement compris ; pour `from` = `kept`, il n'y a pas de
+  téléchargement (seule la lecture du fichier sur le téléphone).
+- **`viewer_fallback`** : le lecteur officiel a pris le relais ;
+  `link_platform` et `reason` (`no_media` : rien à obtenir, `unreachable` :
+  injoignable, `too_large` : trop lourde, `unreadable` : aucun fichier lisible
+  (vidéo, photo, ou aucun élément d'une publication), `timeout` : 12 s,
+  ou 20 s pour un téléchargement déjà au-delà de la moitié). Une annulation
+  (écran quitté) n'est jamais comptée.
+- **`viewer_frame`** : l'image cherchée, prise sur le téléphone : `result` =
+  `ok` (du premier coup), `retried` (par le secours), `failed`.
+
+Jamais le lien, le pseudo, l'adresse d'un fichier ni un instant de la vidéo.
+Rapport utile : `viewer_fallback` divisé par (`viewer_opened` +
+`viewer_fallback`), par plateforme et par raison. Temps d'ouverture :
+`viewer_opened`, **Property value** → `ready_ms`, **Median**, ventilé par
+`from` (le reproche du build 6 : une préparation trop longue).
 
 ## Les limites
 

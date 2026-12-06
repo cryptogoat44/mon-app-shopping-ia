@@ -37,6 +37,7 @@ import tryonRoutes from "./routes/tryon.js";
 import videoLinksRoutes from "./routes/videoLinks.js";
 import videoLinkAnalysisRoutes from "./routes/videoLinkAnalysis.js";
 import videoLinkFilmstripRoutes from "./routes/videoLinkFilmstrip.js";
+import videoLinkMediaRoutes from "./routes/videoLinkMedia.js";
 import looksRoutes from "./routes/looks.js";
 import { flushAfterResponse } from "./lib/wishAlertsSend.js";
 import { MULTIPART_LIMITS, isTooManyPartsError } from "./lib/multipartErrors.js";
@@ -202,6 +203,10 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // La pellicule (retours du build 5, lot « lecteur Instagram »), coupée par
   // défaut : VIDEO_LINK_FILMSTRIP_ENABLED (routes/videoLinkFilmstrip.ts).
   await fastify.register(videoLinkFilmstripRoutes);
+  // Le relais vers le lecteur de l'app (build 7, voie B), coupé par défaut,
+  // plateforme par plateforme : VIDEO_LINK_MEDIA_ENABLED et
+  // VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED (routes/videoLinkMedia.ts).
+  await fastify.register(videoLinkMediaRoutes);
   // La page look (lot « page look », migration 0057) : création coupée par
   // défaut (LOOK_PAGES_ENABLED) ; la seule route sans compte d'un visiteur
   // est GET /api/looks/public/:token (routes/looks.ts).

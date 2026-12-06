@@ -375,6 +375,14 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Ce lien n'est pas celui d'une vidéo admise.": "This link isn't an accepted video.",
   "Cette vidéo n'a pas pu être récupérée. Faites une capture de la vidéo au bon moment.": "This video couldn't be retrieved. Take a screenshot of the video at the right moment.",
   "Les vidéos sont très demandées en ce moment. Réessayez dans un instant, ou faites une capture de la vidéo.": "Videos are in high demand right now. Try again in a moment, or take a screenshot of the video.",
+  // Le relais vers le lecteur de l'app (build 7, routes/videoLinkMedia.ts).
+  "Vous avez ouvert beaucoup de vidéos en peu de temps. Réessayez dans un moment.": "You've opened a lot of videos in a short time. Please try again in a moment.",
+  "Cette publication ne peut pas être ouverte ici en ce moment.": "This post can't be opened here right now.",
+  "Ce lien n'est pas celui d'une publication admise.": "This link isn't an accepted post.",
+  "Cette publication est privée.": "This post is private.",
+  "Cette publication n'existe plus, ou ce fichier n'est plus disponible.": "This post no longer exists, or this file is no longer available.",
+  "Cette publication n'a pas pu être récupérée.": "This post couldn't be retrieved.",
+  "Les publications sont très demandées en ce moment. Réessayez dans un instant.": "Posts are in high demand right now. Please try again in a moment.",
 };
 
 /** Message dans la langue voulue. Un message inconnu (par exemple un texte

@@ -228,6 +228,33 @@ export function zoneFromTrace(trace: readonly TracePoint[], display: Size): Crop
   return { x, y, width: cropWidth, height: cropHeight };
 }
 
+/** Un simple toucher (lot « socle » du build 7) : le doigt s'éloigne de son
+ * point de départ de moins de ces points écran… */
+export const TAP_MAX_TRAVEL = 10;
+/** … et se lève avant ces millisecondes. */
+export const TAP_MAX_MS = 350;
+
+/** Ce qu'un geste sur la couche de tracé a voulu dire. */
+export type StrokeKind = "tap" | "loop" | "rejected";
+
+/** Le geste au lever du doigt : un simple toucher (peu de déplacement ET
+ * court), une boucle retenue (exactement ce que zoneFromTrace retient, mêmes
+ * règles de taille, d'aire et d'épaisseur), sinon un trait refusé. Un toucher
+ * n'est jamais une boucle : une boucle mesure au moins MIN_TRACE_SIDE.
+ * `travel` : le plus grand éloignement du doigt depuis son départ, en points
+ * écran, relevé par la couche de tracé sur le doigt lui-même. Il faut le
+ * donner : les points du tracé sont ramenés au bord de l'image, si bien qu'un
+ * glissé rapide vers l'extérieur, parti du bord ou de la marge, n'y laisse
+ * presque aucun déplacement, quelle que soit sa longueur. Sans lui (tests), le
+ * déplacement est lu sur les points du tracé. */
+export function classifyStroke({ trace, durationMs, display, travel: fingerTravel }: { trace: readonly TracePoint[]; durationMs: number; display: Size; travel?: number }): StrokeKind {
+  const start = trace[0];
+  const traceTravel = start ? Math.max(0, ...trace.map((point) => Math.hypot((point.x - start.x) * display.width, (point.y - start.y) * display.height))) : 0;
+  const travel = fingerTravel ?? traceTravel;
+  if (travel < TAP_MAX_TRAVEL && durationMs < TAP_MAX_MS) return "tap";
+  return zoneFromTrace(trace, display) ? "loop" : "rejected";
+}
+
 /** « Lancer » attend une zone choisie (entourée, ou l'image entière) : le
  * résultat en dépend. */
 export function zoneReady(zone: PieceZone | null): zone is PieceZone {

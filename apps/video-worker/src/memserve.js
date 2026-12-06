@@ -10,8 +10,7 @@
 // le serveur est fermé (connexions comprises) dès la fin de l'extraction.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-
-const RANGE = /^bytes=(\d*)-(\d*)$/;
+import { serveRange } from "./rangeServe.js";
 
 /**
  * @param {Buffer} data Le fichier, en mémoire (jamais copié).
@@ -24,31 +23,7 @@ export async function serveInMemory(data) {
       response.writeHead(404, { "content-length": "0" }).end();
       return;
     }
-    const size = data.length;
-    let start = 0;
-    let end = size - 1;
-    let partial = false;
-    const range = typeof request.headers.range === "string" ? RANGE.exec(request.headers.range.trim()) : null;
-    if (range && (range[1] !== "" || range[2] !== "")) {
-      if (range[1] === "") {
-        // « bytes=-N » : les N derniers octets.
-        start = Math.max(0, size - Number(range[2]));
-      } else {
-        start = Number(range[1]);
-        if (range[2] !== "") end = Math.min(Number(range[2]), size - 1);
-      }
-      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= size || start > end) {
-        response.writeHead(416, { "content-range": `bytes */${size}`, "content-length": "0" }).end();
-        return;
-      }
-      partial = true;
-    }
-    /** @type {Record<string, string>} */
-    const headers = { "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": String(end - start + 1), "cache-control": "no-store" };
-    if (partial) headers["content-range"] = `bytes ${start}-${end}/${size}`;
-    response.writeHead(partial ? 206 : 200, headers);
-    if (request.method === "HEAD") response.end();
-    else response.end(data.subarray(start, end + 1));
+    serveRange(request, response, data, { contentType: "video/mp4" });
   });
   server.on("clientError", (_error, socket) => socket.destroy());
   await new Promise((resolve, reject) => {

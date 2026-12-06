@@ -10,6 +10,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
+import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { ScreenshotHelp } from "@/components/screenshot-help";
@@ -489,6 +490,8 @@ export default function SpotterScreen() {
       {helps.includes("latestVideoQuestion") && latestVideo.state.kind === "ask" ? <LatestVideoQuestion onAnswer={latestVideo.choose} saving={latestVideo.saving} failed={latestVideo.failed} /> : null}
       {latestVideo.note ? <LatestVideoNote message={latestVideo.note} /> : null}
       {helps.includes("howItWorks") ? <HowItWorksCard /> : null}
+      {/* Build 7, lot « garder » : « Mes vidéos », seulement quand une publication est gardée sur ce téléphone (et le ménage, une fois par visite). */}
+      <MyVideosRow />
       <HistoryHeader history={history} />
     </View>
   );

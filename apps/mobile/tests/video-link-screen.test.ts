@@ -222,7 +222,8 @@ describe("écran « vidéo partagée » : l'analyse d'abord, quand le serveur l'
   });
 
   it("lancement automatique d'un lien : les mots partent de la description gardée dans le brouillon, pas de l'adresse (le lancement ne les efface pas)", () => {
-    const launch = code("src/app/(app)/spot/lancer.tsx");
+    // Lot « socle » du build 7 : les mots et le lancement de « Entourez la pièce » vivent dans le bloc partagé.
+    const launch = code("src/lib/use-spot-question.ts");
     expect(launch).toContain("const [query, setQuery] = useState(() => initialQuery(params.query, media));");
     expect(launch).toContain('if (typeof param === "string") return param;');
     expect(launch).toContain('return media.source === "photo" ? (media.draft?.words ?? "") : "";');
@@ -236,7 +237,9 @@ describe("écran « vidéo partagée » : l'analyse d'abord, quand le serveur l'
   });
 
   it("lancement automatique une seule fois : « auto » retiré de l'adresse juste après (site : « Précédent » puis « Suivant » ne relance rien)", () => {
-    const launch = code("src/app/(app)/spot/lancer.tsx");
+    // Lot « socle » du build 7 : le lancement et le retrait de « auto » vivent dans le bloc partagé, dans cet ordre.
+    const launch = code("src/lib/use-spot-question.ts");
+    expect(code("src/app/(app)/spot/lancer.tsx")).not.toContain("router.setParams({ auto");
     const flowAt = launch.indexOf("const flow = useSpotLaunch(");
     const clearAt = launch.indexOf("if (params.auto !== undefined) router.setParams({ auto: undefined });");
     // Après useSpotLaunch : son effet de lancement passe d'abord (effets dans l'ordre de déclaration).
@@ -259,7 +262,10 @@ describe("rien n'est écrit sur l'appareil ni dans le navigateur", () => {
   it("images des moments affichées sans cache ; image du brouillon gardée en mémoire seulement (attente, tracé)", () => {
     expect(code("src/components/video-link-analysis.tsx")).toContain('cachePolicy="none"');
     expect(code("src/components/video-link-analysis.tsx")).not.toMatch(/cachePolicy="(disk|memory-disk)"/);
-    expect(code("src/components/spot-waiting.tsx").match(/cachePolicy="memory"/g)).toHaveLength(2);
+    // Build 7 : l'attente ne montre plus l'image en grand ; seule la vignette « Votre pièce » (en mémoire seulement).
+    expect(code("src/components/spot-waiting.tsx")).not.toContain("<Image");
+    expect(code("src/components/your-piece.tsx").match(/cachePolicy="memory"/g)).toHaveLength(1);
+    expect(code("src/components/your-piece.tsx")).not.toMatch(/cachePolicy="(disk|memory-disk|none)"/);
     expect(code("src/components/piece-tracer.tsx")).toContain('cachePolicy="memory"');
   });
 

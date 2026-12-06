@@ -2702,6 +2702,17 @@ export interface VideoLinkAnalysisStatus {
    * /api/video-links/filmstrip possible ; Instagram seulement avec
    * `frameInstagram`). Une app plus ancienne l'ignore. */
   filmstrip?: true;
+  /** Le relais vers le lecteur de l'app (build 7, voie B, champ additif) :
+   * présent, et seulement à `true`, quand l'interrupteur
+   * VIDEO_LINK_MEDIA_ENABLED est allumé et le service vidéo bien réglé
+   * (POST /api/video-links/media possible pour TikTok : vidéos et photos).
+   * Indépendant de `enabled`, `frame` et `filmstrip`. Une app plus ancienne l'ignore. */
+  media?: true;
+  /** Le même relais pour les reels Instagram (/reel/ et /tv/, jamais /p/) :
+   * présent, et seulement à `true`, quand l'interrupteur
+   * VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED est allumé et le service vidéo bien
+   * réglé (indépendant de `media`). */
+  mediaInstagram?: true;
 }
 
 /** POST /api/video-links/frame (retours du build 3) : l'image nette d'un
@@ -2768,6 +2779,63 @@ export type VideoLinkFrameErrorCode =
 /** Codes d'erreur de la pellicule (retours du build 5) : ceux de l'image du
  * moment, et « video_filmstrip_disabled » (VIDEO_LINK_FILMSTRIP_ENABLED coupé). */
 export type VideoLinkFilmstripErrorCode = Exclude<VideoLinkFrameErrorCode, "video_frame_disabled" | "invalid_moment"> | "video_filmstrip_disabled";
+
+/** POST /api/video-links/media (build 7, voie B) : notre serveur va chercher
+ * la vidéo (ou les photos) d'une publication publique et la relaie au
+ * téléphone, sans rien garder (2 minutes en mémoire au plus). Liens admis :
+ * TikTok (vidéo ou photos, lien court compris) avec `media`, reels
+ * Instagram (/reel/, /tv/) avec `mediaInstagram` (voir VideoLinkAnalysisStatus). */
+export interface VideoLinkMediaRequest {
+  url: string;
+}
+
+/** Un fichier à lire tout de suite par GET /api/video-links/media/:mediaId,
+ * avec le même en-tête d'autorisation que le POST. Le ticket `mediaId` ne
+ * vaut que pour ce membre et 2 minutes ; il n'est jamais gardé ni journalisé. */
+export interface VideoLinkMediaFile {
+  mediaId: string;
+  /** « video/mp4 », ou pour une photo « image/jpeg », « image/png », « image/webp ». */
+  contentType: string;
+  /** Taille exacte du fichier, en octets. */
+  bytes: number;
+  /** Dimensions en pixels ; null si inconnues. */
+  width: number | null;
+  height: number | null;
+}
+
+/** Réponse 200 : une vidéo (un seul MP4 avec le son) ou les photos d'une
+ * publication de photos TikTok (dans l'ordre, sans la musique).
+ * `creatorHandle` : le nom du compte, seulement s'il a une forme sûre ;
+ * rien d'autre n'est repris de la publication. `canonicalUrl` (ajout,
+ * relecture finale du build 7) : l'adresse canonique du lien admis (un lien
+ * court TikTok résolu) — l'app range la publication sous cette clé. */
+export type VideoLinkMediaResponse =
+  | (VideoLinkMediaFile & {
+      kind: "video";
+      /** Durée en secondes ; null si inconnue. */
+      durationSeconds: number | null;
+      creatorHandle?: string;
+      canonicalUrl?: string;
+    })
+  | {
+      kind: "photos";
+      photos: VideoLinkMediaFile[];
+      creatorHandle?: string;
+      canonicalUrl?: string;
+    };
+
+/** Codes d'erreur du relais (champ « error »). Chacun mène au lecteur
+ * officiel de la plateforme, jamais à une impasse. « media_disabled » (503) :
+ * interrupteur éteint pour cette plateforme ou service vidéo non réglé.
+ * Un ticket inconnu, expiré ou d'un autre membre : 404 « video_not_found ». */
+export type VideoLinkMediaErrorCode =
+  | "media_disabled"
+  | "invalid_link"
+  | "video_private"
+  | "video_not_found"
+  | "video_unavailable"
+  | "video_busy"
+  | "rate_limited";
 
 /** Codes d'erreur de l'analyse d'un lien (champ « error »). Toute erreur
  * « vidéo indisponible » ramène le membre à la capture d'écran. */

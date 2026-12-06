@@ -40,7 +40,7 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
   {
     name: "WordsOutcome juste après « Votre pièce », au-dessus de la grande carte",
     present: (s) => {
-      const at = s.indexOf("{yourPiece ? <YourPiece image={yourPiece} /> : null}");
+      const at = s.indexOf("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}");
       const block = s.indexOf("<WordsOutcome", at);
       const bigCard = s.indexOf("{showBigCard ? (", at);
       return (

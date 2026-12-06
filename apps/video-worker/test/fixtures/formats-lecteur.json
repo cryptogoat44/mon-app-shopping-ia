@@ -1,0 +1,65 @@
+{
+  "_note": "Cas de la règle « lecteur » (relais vers le lecteur de l'app), essayés à l'identique par choosePlayerFormats (ytdlp.js) et choose_player_formats (tiktok_post.py). Formes relevées par les sondes du 5 décembre 2026 ; aucune adresse réelle.",
+  "maxFileBytes": 41943040,
+  "cases": [
+    {
+      "name": "TikTok : H.264 en 576 × 1024 seulement, H.265 jusqu'à 1080p, le 1080p H.265 d'abord",
+      "formats": [
+        { "format_id": "audio", "url": "https://v16.example-cdn.test/a.mp3", "ext": "mp3", "vcodec": "none", "acodec": "mp3" },
+        { "format_id": "h264_540p_1-0", "url": "https://v16.example-cdn.test/1.mp4", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "width": 576, "height": 1024, "filesize": 3516173, "tbr": 700 },
+        { "format_id": "h264_540p_1-1", "url": "https://v19.example-cdn.test/1.mp4", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "width": 576, "height": 1024, "filesize": 3516173, "tbr": 700 },
+        { "format_id": "bytevc1_540p_2", "url": "https://v16.example-cdn.test/2.mp4", "ext": "mp4", "vcodec": "h265", "acodec": "aac", "width": 576, "height": 1024, "filesize": 1883154, "tbr": 380 },
+        { "format_id": "bytevc1_720p_3", "url": "https://v16.example-cdn.test/3.mp4", "ext": "mp4", "vcodec": "h265", "acodec": "aac", "width": 720, "height": 1280, "filesize": 2339506, "tbr": 470 },
+        { "format_id": "bytevc1_1080p_4", "url": "https://v16.example-cdn.test/4.mp4", "ext": "mp4", "vcodec": "h265", "acodec": "aac", "width": 1080, "height": 1920, "filesize": 3433702, "tbr": 690 },
+        { "format_id": "play", "url": "https://v16.example-cdn.test/p.mp4", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "width": 576, "height": 1024 },
+        { "format_id": "download", "url": "https://v16.example-cdn.test/d.mp4", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "format_note": "watermarked" }
+      ],
+      "expect": ["bytevc1_1080p_4", "bytevc1_720p_3", "h264_540p_1-0", "h264_540p_1-1", "play", "bytevc1_540p_2"]
+    },
+    {
+      "name": "fichier annoncé de plus de 40 Mo : le suivant, plus petit",
+      "formats": [
+        { "format_id": "big", "url": "https://v16.example-cdn.test/b.mp4", "ext": "mp4", "vcodec": "h265", "acodec": "aac", "width": 1080, "height": 1920, "filesize": 52428800 },
+        { "format_id": "approx", "url": "https://v16.example-cdn.test/c.mp4", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "width": 1080, "height": 1920, "filesize_approx": 45000000 },
+        { "format_id": "ok720", "url": "https://v16.example-cdn.test/o.mp4", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "width": 720, "height": 1280, "filesize": 9000000 }
+      ],
+      "expect": ["ok720"]
+    },
+    {
+      "name": "à taille égale le H.264 ; un son connu avant un son inconnu",
+      "formats": [
+        { "format_id": "hevc720", "url": "https://v16.example-cdn.test/h.mp4", "ext": "mp4", "vcodec": "hvc1.1.6.L120", "acodec": "aac", "width": 720, "height": 1280, "tbr": 2000 },
+        { "format_id": "avc720-unknown", "url": "https://v16.example-cdn.test/u.mp4", "ext": "mp4", "vcodec": "avc1.64001f", "width": 720, "height": 1280, "tbr": 1500 },
+        { "format_id": "avc720", "url": "https://v16.example-cdn.test/a.mp4", "ext": "mp4", "vcodec": "avc1.64001f", "acodec": "mp4a.40.2", "width": 720, "height": 1280, "tbr": 1200 }
+      ],
+      "expect": ["avc720", "avc720-unknown", "hevc720"]
+    },
+    {
+      "name": "écartés : sans son, liste m3u8, fragments, DRM, http, webm, VP9, codec maison, plus de 1 080 px, identifiant douteux",
+      "formats": [
+        { "format_id": "mute", "url": "https://v16.example-cdn.test/m.mp4", "ext": "mp4", "vcodec": "h265", "acodec": "none", "width": 1080, "height": 1920 },
+        { "format_id": "hls", "url": "https://v16.example-cdn.test/v.m3u8", "ext": "mp4", "protocol": "m3u8_native", "vcodec": "avc1", "acodec": "aac", "width": 720, "height": 1280 },
+        { "format_id": "frag", "url": "https://v16.example-cdn.test/f.mp4", "ext": "mp4", "vcodec": "avc1", "acodec": "aac", "width": 720, "height": 1280, "fragments": [] },
+        { "format_id": "drm", "url": "https://v16.example-cdn.test/d.mp4", "ext": "mp4", "vcodec": "avc1", "acodec": "aac", "width": 720, "height": 1280, "has_drm": true },
+        { "format_id": "plain", "url": "http://v16.example-cdn.test/p.mp4", "ext": "mp4", "vcodec": "avc1", "acodec": "aac", "width": 720, "height": 1280 },
+        { "format_id": "webm", "url": "https://v16.example-cdn.test/w.webm", "ext": "webm", "vcodec": "vp9", "acodec": "opus", "width": 720, "height": 1280 },
+        { "format_id": "vp9", "url": "https://v16.example-cdn.test/9.mp4", "ext": "mp4", "vcodec": "vp09.00.40.08", "acodec": "aac", "width": 720, "height": 1280 },
+        { "format_id": "bytevc2_1080p", "url": "https://v16.example-cdn.test/2.mp4", "ext": "mp4", "vcodec": "bytevc2", "acodec": "aac", "width": 1080, "height": 1920, "format_note": "UNPLAYABLE" },
+        { "format_id": "huge", "url": "https://v16.example-cdn.test/h.mp4", "ext": "mp4", "vcodec": "avc1", "acodec": "aac", "width": 1440, "height": 2560 },
+        { "format_id": "drôle id", "url": "https://v16.example-cdn.test/x.mp4", "ext": "mp4", "vcodec": "avc1", "acodec": "aac", "width": 720, "height": 1280 },
+        { "format_id": "seul", "url": "https://v16.example-cdn.test/s.mp4", "ext": "mp4", "vcodec": "avc1", "acodec": "aac", "width": 480, "height": 854 }
+      ],
+      "expect": ["seul"]
+    },
+    {
+      "name": "Instagram : la piste vidéo seule en 1080 est écartée, le MP4 avec son en 720 d'abord",
+      "formats": [
+        { "format_id": "dash-1080v", "url": "https://i.example-cdn.test/v.mp4", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "width": 1080, "height": 1920 },
+        { "format_id": "8", "url": "https://i.example-cdn.test/8.mp4", "ext": "mp4", "vcodec": "avc1.64001f", "acodec": "mp4a.40.2", "width": 720, "height": 1280 },
+        { "format_id": "9", "url": "https://i.example-cdn.test/9.mp4", "ext": "mp4", "vcodec": "avc1.64001e", "acodec": "mp4a.40.2", "width": 540, "height": 960 },
+        { "format_id": "nodim", "url": "https://i.example-cdn.test/n.mp4", "ext": "mp4", "vcodec": "avc1", "acodec": "aac" }
+      ],
+      "expect": ["8", "9", "nodim"]
+    }
+  ]
+}

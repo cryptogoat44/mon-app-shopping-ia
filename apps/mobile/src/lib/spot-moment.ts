@@ -38,12 +38,18 @@ export type SpotImageChoice =
   | { source: "snapshot"; uri: string; width: number; height: number }
   | { source: "none"; reason: "snapshot_failed" | "snapshot_blurry" };
 
-/** L'image du serveur d'abord ; sinon l'instantané net ; sinon le secours. Un
- * instantané présent alors que le serveur a répondu est à effacer par
- * l'appelant (discardLocalFile). */
-export function chooseSpotImage(input: { server: ServerFrame | null; snapshot: SnapshotFrame | null; snapshotError: SnapshotError | null }): SpotImageChoice {
-  if (input.server) return { source: "server", image: input.server.image, width: input.server.width, height: input.server.height, timeSeconds: input.server.timeSeconds ?? null };
-  if (input.snapshot) return { source: "snapshot", uri: input.snapshot.uri, width: input.snapshot.width, height: input.snapshot.height };
+/** TikTok : l'image du serveur d'abord ; sinon l'instantané net ; sinon le secours.
+ * Instagram (build 7, lot 4 : le repli de la voie B) : l'instantané de l'écran
+ * d'abord, ce que le membre voit (la carte d'Instagram ne suit pas toujours nos
+ * sauts : captures 06-07) ; l'image du serveur seulement si l'instantané est
+ * inutilisable. Un instantané présent alors que l'image du serveur est choisie
+ * est à effacer par l'appelant (discardLocalFile). */
+export function chooseSpotImage(input: { platform?: PlayerPlatform; server: ServerFrame | null; snapshot: SnapshotFrame | null; snapshotError: SnapshotError | null }): SpotImageChoice {
+  const fromServer = (server: ServerFrame): SpotImageChoice => ({ source: "server", image: server.image, width: server.width, height: server.height, timeSeconds: server.timeSeconds ?? null });
+  const fromSnapshot = (snapshot: SnapshotFrame): SpotImageChoice => ({ source: "snapshot", uri: snapshot.uri, width: snapshot.width, height: snapshot.height });
+  if (input.platform === "instagram" && input.snapshot) return fromSnapshot(input.snapshot);
+  if (input.server) return fromServer(input.server);
+  if (input.snapshot) return fromSnapshot(input.snapshot);
   return { source: "none", reason: input.snapshotError === "blurry_frame" ? "snapshot_blurry" : "snapshot_failed" };
 }
 

@@ -341,7 +341,7 @@ describe("les textes et l'accessibilité", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />");
     expect(sortBar).toBeGreaterThan(-1);
-    expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} />"));
+    expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} />"));
     // Refusé : plus de rendu séparé sous la barre.
     expect(screen).not.toContain("<InStockOnlyToggle");
     expect(screen).toContain("changeView({ ...view, withPriceOnly: false, inStockOnly: false })");

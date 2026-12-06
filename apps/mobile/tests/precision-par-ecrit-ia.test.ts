@@ -104,7 +104,9 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
   });
 
   it("l'écran : « Non merci » et « Accepter » lancent aussitôt (sans, puis avec l'IA) ; « Chercher cette pièce » reste, jamais bloqué", () => {
-    const screen = code("src/app/(app)/spot/lancer.tsx");
+    // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
+    const screen = code("src/lib/use-spot-question.ts");
+    expect(code("src/app/(app)/spot/lancer.tsx")).not.toContain("launchPhotoWith");
     expect(screen).toContain("stillAsking.current() && flow.launchPhotoWith(granted)");
     expect(screen).toContain("stillAsking.current() && flow.launchPhotoWith(false)");
     // Lu au retour de l'enregistrement, pas au toucher : écran quitté entre-temps → aucune recherche.
@@ -129,7 +131,7 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
   });
 
   it("la demande d'accord : l'écran descend jusqu'à elle ; la touche du clavier ferme le clavier au lieu de lancer sans IA ; VoiceOver l'annonce", () => {
-    const screen = code("src/app/(app)/spot/lancer.tsx");
+    const screen = code("src/lib/use-spot-question.ts");
     expect(screen).toContain("const consentShown = namedPieceConsentShown(namedPieceState);");
     expect(screen).toContain("requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }))");
     const views = code("src/components/spot-launch-views.tsx");

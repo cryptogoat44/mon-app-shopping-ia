@@ -77,6 +77,9 @@ export function classifyYtDlpError(stderr) {
  * @property {Record<string, unknown>[]} formats
  * @property {number | null} playlistIndex Carrousel : numéro (à partir de 1)
  *   de l'entrée choisie, pour ne télécharger qu'elle ; null hors carrousel.
+ * @property {string | null} [creator] Nom du compte (relais vers le lecteur
+ *   seulement) : « channel » (Instagram) ou « uploader » (TikTok), s'il a une
+ *   forme sûre ; jamais un autre champ de la publication.
  */
 
 /**
@@ -93,14 +96,22 @@ export function videoInfoFrom(json) {
   if (json._type === "playlist" || Array.isArray(json.entries)) {
     const all = Array.isArray(json.entries) ? json.entries : [];
     const withVideo = all.find((entry) => isRecord(entry) && (Array.isArray(entry.formats) ? entry.formats : [entry]).some((format) => isRecord(format) && hasVideo(format)));
-    if (!withVideo) return { durationSeconds: null, isLive: false, formats: [], playlistIndex: null };
+    if (!withVideo) return { durationSeconds: null, isLive: false, formats: [], playlistIndex: null, creator: null };
     info = withVideo;
     const declared = withVideo.playlist_index;
     playlistIndex = Number.isInteger(declared) && declared >= 1 && declared <= 1000 ? declared : all.indexOf(withVideo) + 1;
   }
   const duration = typeof info.duration === "number" && Number.isFinite(info.duration) && info.duration > 0 ? info.duration : null;
   const formats = Array.isArray(info.formats) ? info.formats.filter(isRecord) : typeof info.url === "string" ? [info] : [];
-  return { durationSeconds: duration, isLive: info.is_live === true || info.live_status === "is_live" || info.live_status === "is_upcoming", formats, playlistIndex };
+  return { durationSeconds: duration, isLive: info.is_live === true || info.live_status === "is_live" || info.live_status === "is_upcoming", formats, playlistIndex, creator: creatorOf(info) };
+}
+
+const HANDLE = /^[A-Za-z0-9._]{1,30}$/;
+
+/** Le nom du compte d'une publication, en minuscules, s'il a une forme sûre. */
+function creatorOf(/** @type {Record<string, any>} */ info) {
+  for (const value of [info.channel, info.uploader]) if (typeof value === "string" && HANDLE.test(value)) return value.toLowerCase();
+  return null;
 }
 
 /**
@@ -211,6 +222,73 @@ export function chooseFormat(info, { highRes = false } = {}) {
   };
 }
 
+/** Relais vers le lecteur de l'app (voie B, build 7) : fichier de 40 Mo au plus. */
+export const PLAYER_MAX_FILE_BYTES = 40 * 1024 * 1024;
+
+/**
+ * @typedef {object} PlayerFormat
+ * @property {string} url
+ * @property {string} formatId
+ * @property {number | null} width
+ * @property {number | null} height
+ * @property {"h264" | "hevc" | "unknown"} codec
+ */
+
+/**
+ * Règle « lecteur » (relais vers le lecteur de l'app, voie B) — à côté de
+ * chooseFormat, qui ne change pas (images du moment). Les fichiers possibles,
+ * le meilleur d'abord :
+ * - MP4 en UN seul fichier https (jamais m3u8, fragments ni DRM), AVEC son
+ *   (une piste annoncée « none » est écartée ; un son inconnu est admis
+ *   après un son connu), jamais le fichier « watermarked » ni le codec maison
+ *   illisible de TikTok ;
+ * - H.264 ou H.265 (l'iPhone lit les deux ; sur TikTok le H.264 n'existe
+ *   qu'en 576 × 1024) ; un autre codec (VP9, AV1…) est écarté ;
+ * - le plus grand petit côté jusqu'à 1 080 px ; à taille égale le H.264 ;
+ * - fichier annoncé de 40 Mo au plus (sinon le suivant, plus petit).
+ * La même règle existe en Python (tiktok_post.py, choose_player_formats) :
+ * les deux sont essayées sur les mêmes cas (test/fixtures/formats-lecteur.json).
+ * @param {VideoInfo} info
+ * @returns {PlayerFormat[]}
+ */
+export function choosePlayerFormats(info) {
+  const usable = info.formats.filter((format) => {
+    if (typeof format.url !== "string" || !format.url.startsWith("https://")) return false;
+    if (typeof format.format_id !== "string" || !FORMAT_ID.test(format.format_id)) return false;
+    if (!hasVideo(format) || format.acodec === "none" || format.has_drm === true || Array.isArray(format.fragments)) return false;
+    if (UNPLAYABLE.test(String(format.vcodec ?? "")) || format.format_note === "UNPLAYABLE" || format.format_note === "watermarked" || format.format_id === "download") return false;
+    const protocol = typeof format.protocol === "string" ? format.protocol : "https";
+    if (protocol !== "https") return false;
+    const ext = typeof format.ext === "string" ? format.ext : "mp4";
+    if (ext !== "mp4") return false;
+    if (codecOf(format) === "other") return false;
+    const width = dimension(format.width);
+    const height = dimension(format.height);
+    if (width && height && Math.min(width, height) > MAX_SHORT_SIDE) return false;
+    const size = typeof format.filesize === "number" ? format.filesize : typeof format.filesize_approx === "number" ? format.filesize_approx : null;
+    return !(size !== null && Number.isFinite(size) && size > PLAYER_MAX_FILE_BYTES);
+  });
+  const rank = (/** @type {Record<string, unknown>} */ format) => {
+    const width = dimension(format.width);
+    const height = dimension(format.height);
+    const short = width && height ? Math.min(width, height) : 0;
+    const codecRank = { h264: 0, hevc: 1, unknown: 2, other: 3 }[codecOf(format)];
+    const audioKnown = typeof format.acodec === "string" && format.acodec !== "" ? 0 : 1;
+    const bitrate = typeof format.tbr === "number" && Number.isFinite(format.tbr) ? format.tbr : 0;
+    return [-short, codecRank, audioKnown, -bitrate];
+  };
+  return [...usable]
+    .map((format, index) => ({ format, index, rank: rank(format) }))
+    .sort((a, b) => compareRanks(a.rank, b.rank) || a.index - b.index)
+    .map(({ format }) => ({
+      url: /** @type {string} */ (format.url),
+      formatId: /** @type {string} */ (format.format_id),
+      width: dimension(format.width),
+      height: dimension(format.height),
+      codec: /** @type {"h264" | "hevc" | "unknown"} */ (codecOf(format)),
+    }));
+}
+
 /** @param {number[]} a @param {number[]} b */
 function compareRanks(a, b) {
   for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] - b[i];
@@ -265,11 +343,19 @@ export const DOWNLOAD_FALLBACK_FORMATS = "best[ext=mp4][vcodec^=avc][protocol=ht
  * @param {string} url Adresse acceptée (urls.js).
  * @param {string | null} formatId
  * @param {number | null} [playlistIndex]
- * @param {{ avoidFormat?: boolean }} [options]
+ * `playerFormats` (relais vers le lecteur, voie B) : les identifiants rangés
+ * par choosePlayerFormats, sans secours (le « / » de yt-dlp ne passe au
+ * suivant que si le premier manque à la liste, pas s'il est refusé : le
+ * relais en donne un seul à la fois, media.js) ; `maxBytes` :
+ * taille maximale du fichier (64 Mo par défaut).
+ * @param {{ avoidFormat?: boolean, playerFormats?: string[], maxBytes?: number }} [options]
  */
-export function ytDlpDownloadArgs(url, formatId, playlistIndex = null, { avoidFormat = false } = {}) {
+export function ytDlpDownloadArgs(url, formatId, playlistIndex = null, { avoidFormat = false, playerFormats, maxBytes = LIMITS.maxMediaBytes } = {}) {
   const known = formatId && FORMAT_ID.test(formatId) ? formatId : null;
-  const selector = !known ? DOWNLOAD_FALLBACK_FORMATS : avoidFormat ? alternativeFormats(known) : `${known}/${DOWNLOAD_FALLBACK_FORMATS}`;
+  // Relais vers le lecteur (`playerFormats`, règle choosePlayerFormats) : ces
+  // fichiers-là seulement, jamais un secours sans son.
+  const player = Array.isArray(playerFormats) ? playerFormats.filter((id) => FORMAT_ID.test(id)) : [];
+  const selector = player.length > 0 ? player.join("/") : !known ? DOWNLOAD_FALLBACK_FORMATS : avoidFormat ? alternativeFormats(known) : `${known}/${DOWNLOAD_FALLBACK_FORMATS}`;
   const items = Number.isInteger(playlistIndex) && /** @type {number} */ (playlistIndex) >= 1 ? ["--playlist-items", String(playlistIndex)] : [];
   return [
     "--ignore-config",
@@ -285,7 +371,7 @@ export function ytDlpDownloadArgs(url, formatId, playlistIndex = null, { avoidFo
     "--extractor-retries",
     "1",
     "--max-filesize",
-    String(LIMITS.maxMediaBytes),
+    String(maxBytes),
     ...items,
     "--format",
     selector,
@@ -308,12 +394,12 @@ function alternativeFormats(/** @type {string} */ formatId) {
  * Télécharge le fichier vidéo en mémoire (jamais sur le disque). Le tampon
  * rendu appartient à l'appelant, qui l'efface (fill(0)) après usage.
  * @param {string} url
- * @param {{ formatId: string | null, playlistIndex: number | null, avoidFormat?: boolean }} choice
+ * @param {{ formatId: string | null, playlistIndex: number | null, avoidFormat?: boolean, playerFormats?: string[], maxBytes?: number }} choice
  * @param {{ env: Record<string, string>, signal: AbortSignal, timeoutMs: number, command?: string }} options
  * @returns {Promise<Buffer>}
  */
-export async function downloadMedia(url, { formatId, playlistIndex, avoidFormat = false }, { env, signal, timeoutMs, command = "yt-dlp" }) {
-  const result = await runProgram(command, ytDlpDownloadArgs(url, formatId, playlistIndex, { avoidFormat }), { env, signal, timeoutMs, maxStdoutBytes: LIMITS.maxMediaBytes });
+export async function downloadMedia(url, { formatId, playlistIndex, avoidFormat = false, playerFormats, maxBytes = LIMITS.maxMediaBytes }, { env, signal, timeoutMs, command = "yt-dlp" }) {
+  const result = await runProgram(command, ytDlpDownloadArgs(url, formatId, playlistIndex, { avoidFormat, playerFormats, maxBytes }), { env, signal, timeoutMs, maxStdoutBytes: maxBytes });
   let kept = false;
   try {
     if (result.stopReason === "aborted") throw new WorkerError("timeout", "deadline");

@@ -121,10 +121,15 @@ describe("module natif de l'instantané : takeSnapshot, et rien d'autre", () => 
     expect(readdirSync(join(MOBILE, "modules"))).toEqual(["spotto-player-snapshot"]);
   });
 
-  it("aucun fichier de l'app n'appelle une autre capture ni ne télécharge un média", () => {
+  it("aucun fichier de l'app n'appelle une autre capture ; un seul télécharge un média (voie B, build 7)", () => {
     const forbidden = /ReplayKit|RPScreenRecorder|captureScreen|createPDF|captureWebView|downloadFileAsync|downloadAsync|createDownloadResumable|XMLHttpRequest/;
+    // Build 7 (voie B, décision du fondateur du 5 décembre) : le média d'une publication est téléchargé
+    // sur le téléphone — par media-library.ts SEUL (lot « garder »), qui reste soumis à tout le reste de la règle.
+    const downloader = join(MOBILE, "src", "lib", "media-library.ts");
     const code = [...files(join(MOBILE, "src"), /\.(ts|tsx)$/), ...files(join(MOBILE, "plugins"), /\.(js|swift)$/), join(MOBILE, "app.json"), join(MOBILE, "package.json")];
-    expect(code.filter((path) => forbidden.test(read(path)))).toEqual([]);
+    expect(code.filter((path) => path !== downloader && forbidden.test(read(path)))).toEqual([]);
+    expect(read(downloader)).toContain("File.downloadFileAsync(");
+    expect(read(downloader).replace(/File\.downloadFileAsync\(/g, "")).not.toMatch(forbidden);
     // Le module natif n'est appelé que par son pont.
     expect(code.filter((path) => read(path).includes("SpottoPlayerSnapshot")).map((path) => relative(MOBILE, path))).toEqual([join("src", "lib", "player-snapshot.ts")]);
   });

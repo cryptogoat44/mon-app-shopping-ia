@@ -12,6 +12,9 @@ export const JOURNEY_ENTRIES = [
   "link_paste",
   // Lien reçu par la feuille de partage d'iOS.
   "link_share",
+  // Build 7 (lot « branchement ») : publication rouverte depuis « Mes vidéos » (la rangée de l'accueil, ou « Une autre
+  // pièce de cette vidéo » sous les résultats), app iPhone.
+  "link_kept",
   // Vidéo : photothèque (app iPhone), fichier (site), dernière vidéo de la
   // galerie proposée sur l'accueil (app iPhone), feuille de partage d'iOS
   // (les sources de spot-video.ts).

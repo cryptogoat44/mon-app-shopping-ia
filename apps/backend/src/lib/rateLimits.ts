@@ -255,6 +255,16 @@ export const RATE_LIMITS = {
     windowMs: HOUR,
     message: "Vous avez demandé beaucoup d'images de vidéos en peu de temps. Réessayez dans un moment.",
   },
+  // Le relais vers le lecteur de l'app (build 7, route POST
+  // /api/video-links/media, interrupteurs VIDEO_LINK_MEDIA_ENABLED et
+  // VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED) : une demande par publication ouverte
+  // dans le lecteur. Par membre, refus compris ; la publication demandée
+  // compte aussi dans le plafond commun ci-dessous.
+  videoLinkMedia: {
+    max: 30,
+    windowMs: HOUR,
+    message: "Vous avez ouvert beaucoup de vidéos en peu de temps. Réessayez dans un moment.",
+  },
   // - plafond commun des vidéos demandées au service vidéo, compté juste
   //   avant chaque demande (au-delà : 503 « video_busy », l'app propose la
   //   capture d'écran). Ménage les adresses de Render auprès de TikTok et

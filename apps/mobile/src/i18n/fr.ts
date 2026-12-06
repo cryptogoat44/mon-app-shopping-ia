@@ -383,7 +383,7 @@ export const fr = {
     },
     howItWorksSteps: (spot: string) => [
       `Partagez la vidéo TikTok ou Instagram vers ${BRAND}, ou collez son lien.`,
-      `Mettez-la en pause sur la pièce, touchez « ${spot} », puis entourez la pièce (si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen).`,
+      `Mettez-la en pause sur la pièce, puis entourez la pièce (touchez d'abord « ${spot} » si l'app vous le propose ; si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen).`,
       `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
     ],
     linkNotice: {
@@ -393,13 +393,13 @@ export const fr = {
     },
     settings: {
       title: `Vidéos lues dans ${BRAND}`,
-      on: "Vous avez accepté que les vidéos TikTok ou Instagram soient lues ici, dans leur lecteur officiel.",
+      on: "Vous avez accepté que votre téléphone charge les vidéos TikTok ou Instagram chez la plateforme, pour les lire ici.",
       withdraw: "Retirer mon accord",
       withdrawn: "Accord retiré : la question vous sera reposée à la prochaine vidéo.",
       // Retours du build 3 : le bouton Lecture vaut accord (spot-flags.ts PLAYER_CONSENT_BY_PLAY_BUTTON).
-      withdrawnPlay: "Accord retiré : la prochaine vidéo ne sera chargée que si vous touchez Lecture.",
+      withdrawnPlay: "Accord retiré : votre téléphone ne chargera la prochaine vidéo chez TikTok ou Instagram que si vous touchez Lecture.",
       // Aucun accord encore (première vidéo, ou après un retrait) : rien à retirer, la règle seulement.
-      none: "Aucune vidéo n'est chargée chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",
+      none: "Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",
     },
     // Retours du build 3 : notre barre de lecture sous la vidéo (TikTok), le bouton Lecture qui vaut accord,
     // et la phrase affichée quand l'image du moment vient de notre serveur.
@@ -451,6 +451,44 @@ export const fr = {
     filmstripHelp: "Faites défiler les images de la vidéo jusqu'à la pièce, puis touchez « Spotter ce moment ».",
     filmstripPrivacy: "Images tirées de la vidéo publique par notre serveur, qui la demande à Instagram sans votre identité et ne garde ni la vidéo ni les images.",
     filmstripImage: (time: string, total: string) => `Image de la vidéo à ${time} sur ${total}`,
+    // Build 7 (lot 4) : un lien Instagram « /p/ » peut être une photo, un carrousel ou une vidéo : textes neutres.
+    postTitle: (platform: string) => `Publication ${platform}`,
+    postBy: (platform: string, handle: string) => `Publication ${platform} de @${handle}`,
+    postHelp: "Affichez la pièce, puis touchez « Spotter ce moment ».",
+    postPrivacy: (platform: string) => `Publication affichée par ${platform}, sans téléchargement. Seule l'image de l'écran est envoyée, puis effacée de votre téléphone.`,
+    postPlay: (platform: string) => `Afficher la publication ${platform}`,
+    postLineLead: (platform: string) => `En touchant Lecture, la publication est chargée chez ${platform}, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans `,
+    postOpening: "Ouverture de la publication…",
+    postHint: "La publication est alors chargée et votre choix est retenu.",
+    // Build 7, lot « lecteur » : le lecteur de Spotto (la vidéo lue par l'app, entourée directement en pause).
+    native: {
+      preparingPhotos: "Préparation des photos…",
+      resume: "Reprendre la vidéo",
+      frameFailed: "L'image n'a pas pu être prise. Réessayez.",
+      videoPlaying: "Vidéo en lecture",
+      pauseHint: "Touchez deux fois pour la mettre en pause.",
+      zoneChosen: "Zone choisie.",
+      pausedAt: (time: string) => `Vidéo, en pause à ${time}`,
+      playHint: "Touchez deux fois pour la lire.",
+      resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
+    },
+    // Build 7, lot « photos » : la même page pour une photo, plusieurs photos, et une publication mêlée.
+    photos: {
+      changePhoto: "Changer de photo",
+      photosBy: (platform: string, handle: string) => `Photos ${platform} de @${handle}`,
+      photosTitle: (platform: string) => `Photos ${platform}`,
+      photoBy: (platform: string, handle: string) => `Photo ${platform} de @${handle}`,
+      photoTitle: (platform: string) => `Photo ${platform}`,
+      postBy: (platform: string, handle: string) => `Publication ${platform} de @${handle}`,
+      postTitle: (platform: string) => `Publication ${platform}`,
+      attachedPhotos: (platform: string, position: string) => `Associée aux photos ${platform} · ${position}`,
+      attachedPhoto: (platform: string) => `Associée à la photo ${platform}`,
+      attachedPost: (platform: string, position: string) => `Associée à la publication ${platform} · ${position}`,
+      videoPosition: (i: number, n: number) => `Vidéo ${i} sur ${n}`,
+      previous: "Élément précédent",
+      next: "Élément suivant",
+      sharedAnonymously: "Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.",
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
@@ -932,6 +970,9 @@ export const fr = {
     brandFirstExplanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle est proposée en premier dans l'ordre « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention. Dans « Cette pièce dans d'autres boutiques », les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
     // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
     morePiecesTitle: "Plus de propositions",
+    // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.
+    circleAgain: "Entourer à nouveau",
+    circleAgainLabel: "Votre pièce, entourer à nouveau sur cette image",
   },
   wishlistItem: {
     back: "Envies",
@@ -1007,6 +1048,46 @@ export const fr = {
     eraseSettingsEntry: "Effacer l'historique des recherches",
     // Écran du résultat (posé par l'assemblage, dans le fichier d'un autre lot).
     eraseResultEntry: "Supprimer cette recherche",
+    // « Mes vidéos » (build 7, lot « garder », app iPhone seulement) : les
+    // vidéos et photos importées de TikTok ou d'Instagram, gardées sur le
+    // téléphone jusqu'à 30 jours (jamais sur nos serveurs, jamais dans la
+    // sauvegarde iCloud). La rangée de l'accueil, la feuille de l'appui long,
+    // la ligne de Réglages, le lien des résultats (posé par le lot
+    // « branchement ») et la phrase ajoutée aux feuilles d'effacement quand
+    // quelque chose est gardé. Rien de tout cela ne s'affiche tant que rien n'est gardé.
+    library: {
+      title: "Mes vidéos",
+      // Sous chaque affiche, après le nom de la plateforme : combien de pièces y ont été cherchées.
+      pieces: (count: number) => (count === 1 ? "1 pièce" : `${count} pièces`),
+      // Lu par VoiceOver sur une affiche.
+      posterLabel: (kind: "video" | "photo" | "photos", platform: string, handle: string | null, count: number) =>
+        `${kind === "video" ? "Vidéo" : kind === "photo" ? "Photo" : "Photos"} ${platform}${handle ? ` de @${handle}` : ""}${count > 0 ? `, ${count === 1 ? "1 pièce cherchée" : `${count} pièces cherchées`}` : ""}`,
+      reopenHint: `Rouvre la publication dans ${BRAND}, même sans réseau.`,
+      removeAction: "Retirer de Mes vidéos",
+      removeTitle: (kind: "video" | "photo" | "photos") => (kind === "video" ? "Retirer cette vidéo ?" : kind === "photo" ? "Retirer cette photo ?" : "Retirer ces photos ?"),
+      removeBody: (kind: "video" | "photo" | "photos", date: string) =>
+        `${kind === "photos" ? "Gardées" : "Gardée"} sur ce téléphone jusqu'au ${date}. Vos recherches restent dans votre historique.`,
+      cancel: "Annuler",
+      removedOne: "Retirée de Mes vidéos.",
+      // Réglages → Vos données (visible seulement s'il y a quelque chose de gardé).
+      settingsEntry: "Retirer toutes les vidéos gardées",
+      settingsHint: (count: number, megabytes: number) =>
+        count === 1
+          ? `1 publication · ${megabytes} Mo, gardée sur ce téléphone seulement, jusqu'à 30 jours.`
+          : `${count} publications · ${megabytes} Mo, gardées sur ce téléphone seulement, jusqu'à 30 jours.`,
+      removeAllTitle: "Retirer toutes les vidéos gardées ?",
+      removeAllBody: "Les vidéos et photos gardées sont retirées de ce téléphone. Votre historique ne change pas.",
+      removeAllConfirm: "Retirer",
+      removedAll: "Vidéos gardées retirées.",
+      // Résultats, sous « Votre pièce » : rouvre la même publication, au même moment.
+      another: (kind: "video" | "photo" | "photos") =>
+        kind === "video" ? "Une autre pièce de cette vidéo\u00a0›" : kind === "photo" ? "Une autre pièce de cette photo\u00a0›" : "Une autre pièce de ces photos\u00a0›",
+      anotherLabel: (kind: "video" | "photo" | "photos") =>
+        kind === "video" ? "Une autre pièce de cette vidéo" : kind === "photo" ? "Une autre pièce de cette photo" : "Une autre pièce de ces photos",
+      // Ajoutées aux feuilles « Effacer l'historique », seulement quand quelque chose est gardé.
+      eraseAllKept: "Les vidéos et photos gardées sur ce téléphone sont aussi retirées.",
+      eraseOneKept: "Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
+    },
   },
   // Lot 5 : envoyer une envie à une personne sur Spotto.
   sendPiece: {
