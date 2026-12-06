@@ -396,17 +396,23 @@ export function itemTooLarge(bytes: number | null | undefined): boolean {
   return typeof bytes === "number" && bytes > MEDIA_ITEM_MAX_BYTES;
 }
 
-/** L'avancement d'un téléchargement : chaque élément compte pour sa part ;
- * null tant qu'un élément en cours n'a pas de taille connue. */
+/** L'avancement d'un téléchargement : chaque élément compte pour sa part ; un élément pas encore commencé (rien
+ * d'écrit, taille inconnue : 4 à la fois au plus) compte pour 0. null tant que rien n'est connu (aucun élément fini,
+ * aucune taille), ou qu'un élément en cours écrit sans taille connue. */
 export function overallProgress(items: readonly { done: boolean; written: number; total: number | null }[]): number | null {
   if (items.length === 0) return null;
   let sum = 0;
+  let known = false;
   for (const item of items) {
-    if (item.done) sum += 1;
-    else if (item.total !== null && item.total > 0) sum += Math.min(1, Math.max(0, item.written / item.total));
-    else if (item.written > 0 || item.total === null) return null;
+    if (item.done) {
+      sum += 1;
+      known = true;
+    } else if (item.total !== null && item.total > 0) {
+      sum += Math.min(1, Math.max(0, item.written / item.total));
+      known = true;
+    } else if (item.written > 0) return null;
   }
-  return Math.min(1, sum / items.length);
+  return known ? Math.min(1, sum / items.length) : null;
 }
 
 // ---- Les mots ----

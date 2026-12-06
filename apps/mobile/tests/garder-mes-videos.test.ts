@@ -380,7 +380,15 @@ describe("règles : ce qui peut être téléchargé", () => {
   it("l'avancement : exact quand chaque taille est connue, null sinon", () => {
     expect(overallProgress([{ done: true, written: 10, total: 10 }, { done: false, written: 5, total: 10 }])).toBe(0.75);
     expect(overallProgress([{ done: false, written: 5, total: null }])).toBeNull();
-    expect(overallProgress([{ done: false, written: 0, total: null }, { done: true, written: 1, total: 1 }])).toBeNull();
+    // Relecture finale : un élément pas encore commencé compte pour 0 (4 téléchargements à la fois) — permis :
+    // 8 éléments, 4 finis, 4 pas commencés → 0,5 ; un seul fini sur deux → 0,5.
+    expect(overallProgress([{ done: false, written: 0, total: null }, { done: true, written: 1, total: 1 }])).toBe(0.5);
+    const notStarted = { done: false, written: 0, total: null };
+    const finished = { done: true, written: 10, total: 10 };
+    expect(overallProgress([finished, finished, finished, finished, notStarted, notStarted, notStarted, notStarted])).toBe(0.5);
+    // Refusé : rien de connu (aucun fini, aucune taille) → null, la ligne avance d'elle-même.
+    expect(overallProgress([notStarted, notStarted])).toBeNull();
+    expect(overallProgress([finished, { done: false, written: 3, total: null }, notStarted])).toBeNull();
   });
 
   it("la sorte : une vidéo seule, une photo, plusieurs éléments", () => {
