@@ -13,6 +13,9 @@ export interface UploadWatch {
   onSending: () => void;
   /** La photo est entièrement partie. */
   onUploaded: () => void;
+  /** L'envoi a fini sans réponse réussie (coupure, délai, abandon, réponse en erreur). Avant « sent », l'étape revient
+   * à « none » : « Envoi de la photo… » ne reste pas affiché pendant la relecture de la reprise (lib/spot-identify.ts). */
+  onFailed: () => void;
 }
 
 let state: { run: number; step: UploadStep } = { run: 0, step: "none" };
@@ -25,20 +28,26 @@ function show(step: UploadStep): void {
 }
 
 /** Un lancement commence (lib/api.ts, runSearch) : l'étape repart de « none », et seuls les signaux de CE lancement
- * comptent ensuite (un envoi plus ancien, abandonné, ne peut plus rien écrire). */
+ * comptent ensuite (un envoi plus ancien, abandonné, ne peut plus rien écrire). « Photo envoyée » reste jusqu'au
+ * lancement suivant, même si la réponse manque ensuite : le serveur a la photo. */
 export function beginUploadSteps(): UploadWatch {
   const run = state.run + 1;
   state = { run, step: state.step };
   show("none");
-  let sent = false;
+  let ended = false;
   return {
     onSending: () => {
-      if (state.run === run && !sent) show("sending");
+      if (state.run === run && !ended) show("sending");
     },
     onUploaded: () => {
-      if (state.run !== run || sent) return;
-      sent = true;
+      if (state.run !== run || ended) return;
+      ended = true;
       show("sent");
+    },
+    onFailed: () => {
+      if (state.run !== run || ended) return;
+      ended = true;
+      show("none");
     },
   };
 }

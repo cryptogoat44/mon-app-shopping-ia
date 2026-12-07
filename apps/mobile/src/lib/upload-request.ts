@@ -78,9 +78,9 @@ function safely(callback: () => void): void {
 }
 
 /** fetch(url, init), envoyé par XMLHttpRequest, qui signale l'envoi de la photo à `watch` : `onSending` au premier
- * événement de progression utilisable, `onUploaded` une fois quand loaded >= total. Un événement sans total connu
- * (total <= 0) ne dit rien : aucune étape ne peut rester bloquée. Plus rien n'est signalé une fois la requête finie
- * ou abandonnée. */
+ * événement de progression utilisable, `onUploaded` une fois quand loaded >= total, `onFailed` si elle finit avant
+ * sans réponse réussie. Un événement sans total connu (total <= 0) ne dit rien : aucune étape ne peut rester bloquée.
+ * Plus rien n'est signalé une fois la requête finie ou abandonnée. */
 export async function fetchWithUploadSteps(url: string, init: RequestInit, watch: UploadWatch, ports: UploadPorts): Promise<Response> {
   const signal = init.signal ?? null;
   // Comme fetch : le corps d'abord (sa lecture peut échouer, la même erreur remonte), puis l'abandon déjà demandé.
@@ -94,10 +94,13 @@ export async function fetchWithUploadSteps(url: string, init: RequestInit, watch
     let sending = false;
     let uploaded = false;
 
-    const finish = (settle: () => void) => {
+    // Fini sans réponse réussie (coupure, délai, abandon, réponse en erreur) avant que la photo soit entièrement partie :
+    // `onFailed`, l'étape revient à « none » (jamais « Envoi de la photo… » pendant la relecture de la reprise).
+    const finish = (settle: () => void, answered = false) => {
       if (finished) return;
       finished = true;
       signal?.removeEventListener("abort", onAbort);
+      if (!answered && !uploaded) safely(watch.onFailed);
       settle();
     };
     function onAbort() {
@@ -142,7 +145,7 @@ export async function fetchWithUploadSteps(url: string, init: RequestInit, watch
       } catch {
         return failed();
       }
-      finish(() => resolve(response));
+      finish(() => resolve(response), response.ok);
     });
     xhr.addEventListener("error", failed);
     xhr.addEventListener("timeout", failed);

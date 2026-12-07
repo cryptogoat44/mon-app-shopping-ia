@@ -313,7 +313,7 @@ describe("ce que rend le chemin par XMLHttpRequest : exactement ce que rend auth
 
   it("délai de l'app (app-timeout.ts) : abandonnée, la requête compte comme un échec (« failed »), comme par fetch", async () => {
     const controller = new AbortController();
-    const run = authorizedFetch("/api/searches/s1/run?v=2", { method: "POST", body: new FormData(), signal: controller.signal }, { onSending: () => {}, onUploaded: () => {} }).catch((error: unknown) => error);
+    const run = authorizedFetch("/api/searches/s1/run?v=2", { method: "POST", body: new FormData(), signal: controller.signal }, { onSending: () => {}, onUploaded: () => {}, onFailed: () => {} }).catch((error: unknown) => error);
     await sentXhr();
     abortForTimeout(controller);
     await run;
@@ -323,7 +323,7 @@ describe("ce que rend le chemin par XMLHttpRequest : exactement ce que rend auth
   it("déjà abandonnée avant de partir : rien n'est envoyé, rien ne compte (comme fetch)", async () => {
     const controller = new AbortController();
     controller.abort();
-    const error = await authorizedFetch("/api/searches/s1/run?v=2", { method: "POST", body: new FormData(), signal: controller.signal }, { onSending: () => {}, onUploaded: () => {} }).catch((e: unknown) => e);
+    const error = await authorizedFetch("/api/searches/s1/run?v=2", { method: "POST", body: new FormData(), signal: controller.signal }, { onSending: () => {}, onUploaded: () => {}, onFailed: () => {} }).catch((e: unknown) => e);
     expect(FakeXhr.all).toHaveLength(0);
     expect(outcomes).toEqual([]);
     expect(error).toEqual(new Error("fetch failed: The operation was aborted."));
@@ -413,7 +413,10 @@ describe("l'envoi de la photo, tel que l'attente le montre", () => {
     expect(currentUploadStep()).toBe("none");
     current.onSending();
     expect(currentUploadStep()).toBe("sending");
+    stale.onFailed();
+    expect(currentUploadStep()).toBe("sending");
     current.onUploaded();
+    current.onFailed();
     current.onSending();
     expect(currentUploadStep()).toBe("sent");
   });
@@ -460,6 +463,46 @@ describe("l'envoi de la photo, tel que l'attente le montre", () => {
     // Celle qui était là avant (son numéro plus ancien encore) suit, elle aussi, le lancement en cours.
     expect(uploadStepSince(since - 1)).toBe("sent");
   });
+
+  // Relecture finale du build 8 : l'envoi coupé après un premier événement laissait « Envoi de la photo… » à l'écran
+  // pendant toute la relecture de la reprise (lib/spot-identify.ts, recoverSearch : 6 s hors ligne, jusqu'à 36 s).
+  const cuts: [string, (xhr: FakeXhr, controller: AbortController) => void][] = [
+    ["coupure du réseau", (xhr) => xhr.fail("The network connection was lost.")],
+    ["délai du système", (xhr) => xhr.fail("The request timed out.", "timeout")],
+    ["réponse en erreur (502)", (xhr) => xhr.respond(502, "<html>Bad Gateway</html>", "content-type: text/html\r\n")],
+    ["« Annuler »", (_xhr, controller) => controller.abort()],
+  ];
+  async function cutAfter(loaded: number, cut: (xhr: FakeXhr, controller: AbortController) => void): Promise<{ since: number; before: string; error: unknown }> {
+    const since = currentUploadRun();
+    const controller = new AbortController();
+    const run = runSearch("s1", { crop: null, imageUri: "file:///photo.jpg" }, controller.signal).catch((error: unknown) => error);
+    const xhr = await sentXhr();
+    xhr.progress(loaded, 500_000);
+    const before = uploadStepSince(since);
+    cut(xhr, controller);
+    return { since, before, error: await run };
+  }
+
+  it("refusé : « Envoi de la photo… » qui reste après un envoi coupé avant la fin — l'étape revient à « none » pendant la relecture", async () => {
+    for (const [name, cut] of cuts) {
+      FakeXhr.all = [];
+      const { since, before, error } = await cutAfter(1_000, cut);
+      expect(before, name).toBe("sending");
+      expect(uploadStepSince(since), name).toBe("none");
+      expect(currentUploadStep(), name).toBe("none");
+      if (name !== "« Annuler »") expect(launchOutcomeUnknown(error), name).toBe(true);
+    }
+  });
+
+  it("permis : « Photo envoyée » atteint, puis la réponse manque ou est en erreur — l'étape reste « sent » (le serveur a la photo)", async () => {
+    for (const [name, cut] of cuts) {
+      FakeXhr.all = [];
+      const { since, before, error } = await cutAfter(500_000, cut);
+      expect(before, name).toBe("sent");
+      expect(uploadStepSince(since), name).toBe("sent");
+      if (name !== "« Annuler »") expect(launchOutcomeUnknown(error), name).toBe(true);
+    }
+  });
 });
 
 describe("fetchWithUploadSteps, seul (faux XMLHttpRequest et ports injectés)", () => {
@@ -470,7 +513,7 @@ describe("fetchWithUploadSteps, seul (faux XMLHttpRequest et ports injectés)", 
     abortError: () => new Error("fetch failed: The operation was aborted."),
     ...overrides,
   });
-  const watch = () => ({ onSending: vi.fn(), onUploaded: vi.fn() });
+  const watch = () => ({ onSending: vi.fn(), onUploaded: vi.fn(), onFailed: vi.fn() });
 
   it("la réponse : une Response au statut, au corps et aux en-têtes du serveur ; une réponse 4xx n'est pas une erreur ici (authorizedFetch en fait l'ApiError)", async () => {
     const pending = fetchWithUploadSteps("https://api.exemple.test/x", { method: "POST", headers: { Authorization: "Bearer t" }, body: "corps" }, watch(), ports());
@@ -559,7 +602,7 @@ describe("fetchWithUploadSteps, seul (faux XMLHttpRequest et ports injectés)", 
   });
 
   it("après la réponse, plus rien n'est signalé ; un écran qui lève une erreur ne casse jamais la recherche", async () => {
-    const w = { onSending: vi.fn(() => { throw new Error("écran"); }), onUploaded: vi.fn() };
+    const w = { onSending: vi.fn(() => { throw new Error("écran"); }), onUploaded: vi.fn(), onFailed: vi.fn() };
     const pending = fetchWithUploadSteps("u", {}, w, ports());
     await flush();
     const xhr = last();
@@ -569,6 +612,34 @@ describe("fetchWithUploadSteps, seul (faux XMLHttpRequest et ports injectés)", 
     xhr.progress(10, 10);
     expect(w.onSending).toHaveBeenCalledTimes(1);
     expect(w.onUploaded).not.toHaveBeenCalled();
+    // Une réponse réussie n'est pas un échec de l'envoi.
+    expect(w.onFailed).not.toHaveBeenCalled();
+  });
+
+  it("« onFailed » une fois, à la fin sans réponse réussie et avant « onUploaded » ; refusé : après « onUploaded », ou après une réponse réussie", async () => {
+    const failed = watch();
+    let pending = fetchWithUploadSteps("u", {}, failed, ports()).catch(() => {});
+    await flush();
+    last().progress(1, 10);
+    last().fail("The network connection was lost.");
+    last().fail("The network connection was lost.");
+    await pending;
+    expect(failed.onFailed).toHaveBeenCalledTimes(1);
+    const sent = watch();
+    pending = fetchWithUploadSteps("u", {}, sent, ports()).catch(() => {});
+    await flush();
+    last().progress(10, 10);
+    last().respond(502, "");
+    await pending;
+    expect(sent.onUploaded).toHaveBeenCalledTimes(1);
+    expect(sent.onFailed).not.toHaveBeenCalled();
+    const answered = watch();
+    pending = fetchWithUploadSteps("u", {}, answered, ports()).catch(() => {});
+    await flush();
+    last().progress(1, 10);
+    last().respond(200, {});
+    await pending;
+    expect(answered.onFailed).not.toHaveBeenCalled();
   });
 
   it("le site : TypeError quand le réseau manque, AbortError à l'abandon, le FormData envoyé tel quel", async () => {
