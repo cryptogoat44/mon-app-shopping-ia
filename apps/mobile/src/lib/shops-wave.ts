@@ -52,3 +52,26 @@ export function shopsArrivalAnnouncement(state: { wasAwaited: boolean; awaited: 
   if (!state.wasAwaited || state.awaited || state.verdictShown || !state.focused) return null;
   return state.count > 0 ? "count" : null;
 }
+
+/** Temps 2 et 3, la grande carte en « Pertinence » : « Le moins cher » ne peut paraître qu'à l'arrivée des boutiques, sur
+ * la rangée des mentions sous le prix. Cette rangée est donc réservée dès que les boutiques sont attendues, même vide, à
+ * la place et au décalage qu'elle a avec la pastille, puis gardée toute la visite (comme la ligne grise, qui ne
+ * redescend jamais) : rien ne descend quand la pastille arrive, rien ne remonte si elle va sur une autre proposition.
+ * En tri par prix, la pastille n'est jamais sur cette rangée (le surtitre le dit) : rien à réserver. */
+export function marksRowReserved(state: { reservedBefore: boolean; awaited: boolean; priceSort: boolean }): boolean {
+  return state.reservedBefore || (state.awaited && !state.priceSort);
+}
+
+/** Zone d'une mention (style `marks` de spot/result.tsx, lib/price-row.ts). */
+const MARKS_ZONE = 32;
+/** « Le moins cher » : une ligne de texte de 12 points, comptée large (15 points au texte normal), et 2 points de marge
+ * en haut et en bas (style `badge` de components/proposal-card.tsx). */
+const BADGE_LINE = 15;
+const BADGE_PADDING = 4;
+
+/** Hauteur de la rangée réservée : sa zone de 32 points, ou, au très grand texte, la pastille elle-même (arrondie
+ * au-dessus) — la pastille qui arrive n'y fait jamais rien grandir. */
+export function reservedMarksHeight(fontScale: number): number {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  return Math.max(MARKS_ZONE, Math.ceil(BADGE_LINE * scale) + BADGE_PADDING);
+}

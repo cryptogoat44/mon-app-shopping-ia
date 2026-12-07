@@ -20,7 +20,7 @@ import { createOfferQueue, offerForCountry, offersOfSearch, shownPrice, shownSto
 import { openMerchantLink } from "@/lib/merchant-links";
 import { chooseInitialResult, hdRereadDue, pieceTitle, withHdImages, withoutTextPrompt, withTextSearch, type InitialResultState } from "@/lib/spot-result";
 import { afterShops, requestShops, shopsPending, type ShopsOutcome } from "@/lib/spot-shops";
-import { priceMarksHeld, shopsArrivalAnnouncement } from "@/lib/shops-wave";
+import { marksRowReserved, priceMarksHeld, reservedMarksHeight, shopsArrivalAnnouncement } from "@/lib/shops-wave";
 import { allPieces, merchantContextFor, merchantMarkFor, opensOfferPage, rowHasMarksAt } from "@/lib/result-sections";
 import {
   bestProposalIndex,
@@ -322,6 +322,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // (elles pourraient le démentir) ; la ligne grise dit alors « Recherche dans d'autres boutiques… ».
   const stockOnly = { inStockOnly: view.inStockOnly === true };
   const shopsAwaited = shopsPending(result);
+  // Build 8 (temps 3) : la rangée des mentions de la grande carte, réservée pendant l'attente des boutiques (même vide, au
+  // décalage de « Le moins cher ») puis gardée toute la visite : la pastille qui arrive ne fait rien descendre.
+  const [marksKeptBefore, setMarksKeptBefore] = useState(false);
+  const marksKept = marksRowReserved({ reservedBefore: marksKeptBefore, awaited: shopsAwaited, priceSort: priceSort !== null });
+  useEffect(() => {
+    if (marksKept) setMarksKeptBefore(true);
+  }, [marksKept]);
   const priceMarks = priceMarksHeld(result)
     ? { summary: null, cheapest: null, mostExpensive: null }
     : {
@@ -1283,9 +1290,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             )}
             <ForeignShopNote piece={piece} />
             {/* Rien à dire (ni pastille, ni mention, ni stock) : pas de rangée, sa marge négative ne tire pas le bouton sur le prix.
-                « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus). */}
-            {cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (
-              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge) }]}>
+                « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus).
+                Build 8 (temps 3) : boutiques attendues, la rangée est là même vide, à la hauteur et au décalage qu'elle a avec
+                « Le moins cher », jusqu'à la sortie de l'écran (marksKept) : rien ne descend quand la pastille arrive. */}
+            {marksKept || cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (
+              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>
                 {cheapestBadge ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
                 <OfferMarkNote piece={piece} />

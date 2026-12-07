@@ -228,7 +228,7 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
         expect(marksPullUp(scale, badge)).toBeGreaterThanOrEqual(0);
       }
     }
-    expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge) }");
+    expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }");
   });
 
   it("« Envoyer à un ami » et « Plus disponible ? » restent visibles, à leur place", () => {

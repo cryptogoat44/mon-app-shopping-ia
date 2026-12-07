@@ -9,10 +9,13 @@ import {
   INFO_LINE_MIN_LINES,
   infoLineContent,
   infoLineFadeKey,
+  marksRowReserved,
   priceMarksHeld,
   reservedInfoHeight,
+  reservedMarksHeight,
   shopsArrivalAnnouncement,
 } from "../src/lib/shops-wave";
+import { marksPullUp } from "../src/lib/price-row";
 import { toSpotResult } from "../src/lib/spot-result";
 import { afterShops } from "../src/lib/spot-shops";
 import { fadeMs, REDUCED_FADE_MS } from "../src/lib/waiting-timeline";
@@ -147,6 +150,54 @@ describe("temps 3 : les autres boutiques arrivent", () => {
   });
 });
 
+// Relecture du lot : au temps 3, « Le moins cher » arrivait sur la grande carte dans une rangée qui n'existait pas encore
+// (aucune autre mention) : le bouton « Voir chez … » et tout le bas descendaient de 18 points.
+describe("temps 3 : la rangée des mentions de la grande carte, où arrive « Le moins cher »", () => {
+  /** Une visite : la rangée réservée à chaque image, comme l'écran la garde (marksKeptBefore ne repasse jamais à faux). */
+  function visit(frames: { awaited: boolean; priceSort: boolean }[]): boolean[] {
+    let before = false;
+    return frames.map((frame) => (before = marksRowReserved({ reservedBefore: before, ...frame })));
+  }
+  /** Hauteur que la rangée ajoute sous le prix (spot/result.tsx : zone `marks`, marges -pull en haut et -8 en bas) ; la
+   * pastille : une ligne de 12 points (au plus 1,2 fois sa taille sur l'iPhone comme sur le site) et 2 points de marge. */
+  function addedHeight(scale: number, row: { shown: boolean; kept: boolean; badge: boolean }): number {
+    if (!row.shown) return 0;
+    const content = row.badge ? 12 * 1.2 * scale + 4 : 0;
+    const zone = row.kept ? reservedMarksHeight(scale) : 32;
+    return Math.max(zone, content) - marksPullUp(scale, row.badge || row.kept) - 8;
+  }
+  const SCALES = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.35, 2.76, 3.1];
+
+  it("refusé : la rangée qui paraît avec la pastille (18 points de plus sous le prix) ou disparaît quand elle va ailleurs ; permis : réservée dès le temps 2, gardée toute la visite", () => {
+    // Le défaut relevé : sans réservation, la rangée naissait avec la pastille.
+    expect(addedHeight(1, { shown: true, kept: false, badge: true }) - addedHeight(1, { shown: false, kept: false, badge: false })).toBe(18);
+    // Boutiques attendues, puis arrivées : la rangée reste, quelle que soit la suite.
+    expect(visit([{ awaited: true, priceSort: false }, { awaited: true, priceSort: false }, { awaited: false, priceSort: false }, { awaited: false, priceSort: false }])).toEqual([true, true, true, true]);
+    expect(marksRowReserved({ reservedBefore: true, awaited: false, priceSort: true })).toBe(true);
+    for (const scale of SCALES) {
+      const waiting = addedHeight(scale, { shown: true, kept: true, badge: false });
+      // La pastille arrive sur la grande carte, ou va sur une autre proposition : rien ne bouge, à toute taille du texte.
+      expect(addedHeight(scale, { shown: true, kept: true, badge: true }), `${scale}`).toBe(waiting);
+      expect(addedHeight(scale, { shown: true, kept: true, badge: false }), `${scale}`).toBe(waiting);
+    }
+    // Au texte normal, la place exacte de la rangée avec « Le moins cher » : 18 points.
+    expect(addedHeight(1, { shown: true, kept: true, badge: false })).toBe(18);
+  });
+
+  it("permis : en tri par prix, rien n'est réservé (« Le moins cher » est dans le surtitre) ; sans boutiques attendues (ancien serveur, historique), la rangée comme avant", () => {
+    expect(visit([{ awaited: true, priceSort: true }, { awaited: false, priceSort: true }])).toEqual([false, false]);
+    expect(visit([{ awaited: false, priceSort: false }, { awaited: false, priceSort: false }])).toEqual([false, false]);
+    // Le tri par prix quitté pendant l'attente : réservée dès ce geste.
+    expect(visit([{ awaited: true, priceSort: true }, { awaited: true, priceSort: false }, { awaited: false, priceSort: false }])).toEqual([false, true, true]);
+    // La zone de 32 points au texte normal ; au très grand texte, la pastille entière ; valeurs illisibles : 32.
+    expect(reservedMarksHeight(1)).toBe(32);
+    expect(reservedMarksHeight(1.3)).toBe(32);
+    expect(reservedMarksHeight(3.1)).toBe(51);
+    expect(reservedMarksHeight(Number.NaN)).toBe(32);
+    expect(reservedMarksHeight(0)).toBe(32);
+  });
+});
+
 describe("l'écran Résultat (source)", () => {
   it("les marques de prix tenues pendant l'attente des boutiques, en un seul endroit (ligne grise, « Le moins cher », « Le plus cher »)", () => {
     expect(screen).toContain("const shopsAwaited = shopsPending(result);");
@@ -154,6 +205,21 @@ describe("l'écran Résultat (source)", () => {
     expect(screen).toContain("const cheapest = priceMarks.cheapest;");
     expect(screen).toContain("const cheapestBadge = !priceSort && bigIndex === cheapest;");
     expect(screen).toContain("const lowest = priceMarks.summary ? priceMarks.summary.cheapest.piece : null;");
+  });
+
+  it("la rangée des mentions de la grande carte : réservée tant que les boutiques sont attendues (hors tri par prix), jamais retirée pendant la visite", () => {
+    expect(screen).toContain("const [marksKeptBefore, setMarksKeptBefore] = useState(false);");
+    expect(screen).toContain("const marksKept = marksRowReserved({ reservedBefore: marksKeptBefore, awaited: shopsAwaited, priceSort: priceSort !== null });");
+    expect(screen).toContain("if (marksKept) setMarksKeptBefore(true);");
+    // Refusé : la rangée qui repart pendant la visite.
+    expect(screen).not.toContain("setMarksKeptBefore(false)");
+    // Avant tout retour anticipé de l'écran (règle des crochets de React).
+    expect(screen.indexOf("const [marksKeptBefore, setMarksKeptBefore] = useState(false);")).toBeLessThan(screen.indexOf('if (state.kind === "loading") {'));
+    // La rangée existe, même vide, avec le décalage et la hauteur qu'elle a avec « Le moins cher ».
+    expect(screen).toContain("{marksKept || cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (");
+    expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>");
+    // La pastille elle-même ne change pas : seulement en « Pertinence », seulement sur la moins chère.
+    expect(screen).toContain("{cheapestBadge ? <CheapestBadge inline /> : null}");
   });
 
   it("la ligne grise reçoit l'attente des boutiques ; le nombre du titre suit la même liste, dans la même image", () => {

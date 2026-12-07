@@ -66,7 +66,9 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
     // Retours du build 5 : le stock lu sur la page et « Prix lu sur le site » sont aussi des mentions de la rangée.
-    expect(screen).toContain('{cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (\n              <View');
+    // Build 8 (temps 3) : seule exception, la rangée réservée pendant l'attente des boutiques (marksKept), là où
+    // « Le moins cher » peut arriver ; elle garde sa zone de 32 points (18 de plus sous le prix), jamais une marge qui tire.
+    expect(screen).toContain('{marksKept || cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (\n              <View');
   });
 });
 
@@ -119,7 +121,8 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(screen).not.toContain("marksUnderLink");
     expect(screen).not.toContain("setMarksRight");
     expect(read("src/lib/text-fit.ts")).not.toContain("marksUnderLink");
-    expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge) }]}>");
+    // Build 8 (temps 3) : boutiques attendues, la rangée réservée prend déjà le décalage de « Le moins cher » (marksKept).
+    expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>");
     expect(style(screen, "marks")).toContain("marginVertical: -8");
     expect(marksPullUp(1, false)).toBe(8);
     expect(marksPullUp(1, true)).toBe(6);
