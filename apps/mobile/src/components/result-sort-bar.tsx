@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { color, font, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { ResultSort, ResultView } from "@/lib/result-sort";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { infoLineContent, infoLineFadeKey, INFO_FADE_MS, reservedInfoHeight } from "@/lib/shops-wave";
+import { fadeMs } from "@/lib/waiting-timeline";
 import { CheckIcon, ChevronIcon } from "@/components/icons";
+import { FadeSwap } from "@/components/fade-swap";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Tri des résultats (2026-11-08, lib/result-sort.ts) : « Pertinence »,
@@ -91,17 +94,39 @@ export function ResultSortBar({
 /** La ligne grise sous les pastilles : le verdict seul, ou le résumé des prix. Elle défile avec la page. La zone
  * annoncée (site et Android, sans couper) est TOUJOURS là, autour des deux : quand les boutiques arrivent avec un
  * verdict, son changement est annoncé (une zone ajoutée déjà remplie ne l'est pas). Correctif du lot « finitions de
- * l'œil ». collapsable={false} : jamais aplatie sur l'iPhone, elle reste le repère du tri par prix (lib/result-scroll.ts). */
-export function ResultInfoLine({ summary, verdict = null }: { summary: string | null; verdict?: ReactNode }) {
+ * l'œil ». collapsable={false} : jamais aplatie sur l'iPhone, elle reste le repère du tri par prix (lib/result-scroll.ts).
+ * Build 8 (l'attente qui se remplit, lib/shops-wave.ts) : boutiques attendues (`shopsAwaited`), elle dit « Recherche
+ * dans d'autres boutiques… » ; elle garde au moins deux lignes de hauteur, comme le squelette de l'attente, et ne
+ * redescend jamais pendant la visite ; à l'arrivée des boutiques, un seul fondu (240 ms) vers le verdict ou le résumé. */
+export function ResultInfoLine({ summary, verdict = null, shopsAwaited = false }: { summary: string | null; verdict?: ReactNode; shopsAwaited?: boolean }) {
+  const { fontScale } = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
+  const [tallest, setTallest] = useState(0);
+  const content = infoLineContent({ awaited: shopsAwaited, verdict: Boolean(verdict), summary });
   return (
     <View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">
-      {verdict ? (
-        verdict
-      ) : (
-        <Text style={styles.summary} testID="price-summary">
-          {summary ?? ""}
-        </Text>
-      )}
+      <View
+        style={{ minHeight: reservedInfoHeight(fontScale, tallest) }}
+        onLayout={(event) => {
+          const height = event.nativeEvent.layout.height;
+          setTallest((previous) => (height > previous ? height : previous));
+        }}
+        testID="info-line-place"
+      >
+        <FadeSwap swapKey={infoLineFadeKey(shopsAwaited)} durationMs={fadeMs(INFO_FADE_MS, reduceMotion)}>
+          {content === "awaited" ? (
+            <Text style={styles.summary} testID="shops-awaited">
+              {t.result.shopsPending}
+            </Text>
+          ) : verdict ? (
+            verdict
+          ) : (
+            <Text style={styles.summary} testID="price-summary">
+              {summary ?? ""}
+            </Text>
+          )}
+        </FadeSwap>
+      </View>
     </View>
   );
 }

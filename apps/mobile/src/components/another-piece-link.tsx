@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
 import { color, font } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth-context";
@@ -70,6 +70,21 @@ export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: A
   router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });
 }
 
+/** Le bouton seul (texte et toucher), pour une recherche dont la publication est gardée. Retours du build 7 : posé
+ * seul dans la rangée de « Votre pièce » quand la vignette n'existe plus (résultat rouvert depuis l'historique : l'image
+ * cherchée a été effacée après la recherche), pour que « Une autre pièce de cette vidéo › » reste là. */
+export function AnotherPieceButton({ target, onPress, style }: { target: AnotherPieceTarget; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+  // Passé sur deux lignes (petit écran, grand texte, à côté de « Ce n'est pas la bonne pièce ? »), le trait suit chaque ligne.
+  const [twoLines, setTwoLines] = useState(false);
+  return (
+    <Pressable onPress={onPress} style={[styles.link, style]} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.library.anotherLabel(target.kind)} testID="une-autre-piece">
+      <Text style={twoLines ? styles.labelWrapped : styles.label} onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}>
+        {t.retrouverPieces.library.another(target.kind)}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string | null | undefined; style?: StyleProp<ViewStyle>; onOpen?: (target: AnotherPieceTarget) => void }) {
   const router = useRouter();
   const target = useAnotherPieceTarget(searchId);
@@ -81,15 +96,12 @@ export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string
     onOpen(current);
   }
 
-  return (
-    <Pressable onPress={() => open(target)} style={[styles.link, style]} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.library.anotherLabel(target.kind)} testID="une-autre-piece">
-      <Text style={styles.label}>{t.retrouverPieces.library.another(target.kind)}</Text>
-    </Pressable>
-  );
+  return <AnotherPieceButton target={target} onPress={() => open(target)} style={style} />;
 }
 
 const styles = themedStyles(() => ({
   // Mêmes mesures que « Ce n'est pas la bonne pièce ? » (components/spot-corrections.tsx), qu'il remplace pour ces recherches.
   link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
   label: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
+  labelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
 }));

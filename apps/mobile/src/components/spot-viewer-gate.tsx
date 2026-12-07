@@ -6,12 +6,15 @@
 // Le chemin (contrat-media.md § 1, croquis circuits 1, 4 et 5) :
 //  1. « Une autre pièce de cette vidéo » (paramètre `search`) : la publication gardée et le moment de cette
 //     recherche (mediaForSearch) → le lecteur, en pause à ce moment, zone effacée, sans réseau ;
-//  2. déjà gardée dans « Mes vidéos » (findKept) → le lecteur tout de suite, sans attente ni réseau ;
+//  2. déjà gardée dans « Mes vidéos » (findKept) → le lecteur tout de suite, sans attente ni réseau ; un lien court
+//     TikTok (build 8) y est aussi cherché sous son adresse complète, rendue par la lecture gratuite de notre serveur
+//     pendant la lecture du statut du relais : déjà gardée, la publication s'ouvre sans appel au relais ;
 //  3. sinon l'obtention (lib/media-acquire.ts), la page déjà dessinée et « Préparation de la vidéo… »
-//     (MediaPreparing), avancement exact quand il est connu. L'accord du build 6 reste la règle : le TÉLÉPHONE ne
-//     contacte Instagram qu'après l'accord donné par le premier « Lecture » (« …qui reçoit votre adresse IP… ») ;
-//     sans lui, l'écran d'accord du build 6 s'affiche, et c'est son « Lecture » qui lance l'obtention. TikTok ne
-//     passe que par NOTRE serveur (le relais) : il part sans cet accord ;
+//     (MediaPreparing), avancement exact quand il est connu ; un lien court TikTok reste neutre (« Ouverture de la
+//     publication… », « Publication TikTok ») jusqu'à la réponse du relais, puis la forme réelle. L'accord du build 6
+//     reste la règle : le TÉLÉPHONE ne contacte Instagram qu'après l'accord donné par le premier « Lecture » (« …qui
+//     reçoit votre adresse IP… ») ; sans lui, l'écran d'accord du build 6 s'affiche, et c'est son « Lecture » qui
+//     lance l'obtention. TikTok ne passe que par NOTRE serveur (le relais) : il part sans cet accord ;
 //  4. tout échec (obtention, téléchargement, délai, ou NativeSpot lui-même) → le corps du build 6, inchangé, sans
 //     message ; une fois replié, on y reste pour cette visite. Le corps du build 6 ne charge rien tant que le
 //     lecteur de Spotto est à l'essai (il n'est pas monté) : quand on y replie, il démarre comme au build 6.
@@ -30,7 +33,7 @@ import { track } from "@/lib/analytics";
 import { lookupVideoLink } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { containBox, type Size } from "@/lib/crop-geometry";
-import { acquireMedia, mediaShape, waitingKind } from "@/lib/media-acquire";
+import { acquireMedia, isTiktokShortLink, mediaShape, shortLinkFullUrl, waitingKind } from "@/lib/media-acquire";
 import { findKept, mediaForSearch, recordMoment, remove } from "@/lib/media-library";
 import { readPlayerConsent } from "@/lib/player-access";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
@@ -63,8 +66,9 @@ export interface SpotViewerGateProps {
 }
 
 /** `layout` : la forme de la publication une fois ses éléments connus (null avant) — la page d'attente prend alors la
- * même ligne du compte, la même place sous le média et le même cadre que le lecteur : rien ne saute. */
-type Wait = { since: number; progress: number | null; kind: "video" | "photos"; aspect: number | null; itemAspect: number | null; layout: ViewerLayout | null };
+ * même ligne du compte, la même place sous le média et le même cadre que le lecteur : rien ne saute. `kind` : `post`
+ * tant qu'un lien court TikTok n'a pas dit ce qu'il désigne. `handle` : le compte, connu du lien ou de la réponse. */
+type Wait = { since: number; progress: number | null; kind: "video" | "photos" | "post"; aspect: number | null; itemAspect: number | null; layout: ViewerLayout | null; handle: string | null };
 type GateState =
   /** Les lectures locales (« Mes vidéos », accord) : quelques millisecondes, la page seule. `relay` : TikTok, le
    * statut du relais est lu sur notre serveur (jusqu'à 4 s) — l'ouverture du build 6 s'affiche déjà. */
@@ -83,6 +87,8 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   const userId = session?.user.id ?? null;
   const link = normalizeVideoLink(url);
   const context = useRef<SpotMediaContext>({ url: link?.canonicalUrl ?? url, platform, creatorHandle: link?.creatorHandle ?? null }).current;
+  /** Un lien court TikTok : la publication (vidéo ou photos ?) n'est connue qu'à la réponse de notre serveur. */
+  const shortLink = platform === "tiktok" && isTiktokShortLink(url);
   const [state, setState] = useState<GateState>({ kind: "checking" });
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -121,7 +127,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     controller.current?.abort();
     controller.current = run;
     const since = Date.now();
-    const wait: Wait = { since, progress: null, kind: waitingKind(null, context.url), aspect: null, itemAspect: null, layout: null };
+    const wait: Wait = { since, progress: null, kind: waitingKind(null, context.url), aspect: null, itemAspect: null, layout: null, handle: context.creatorHandle };
     setState({ kind: "acquiring", wait });
     const update = (patch: Partial<Wait>) => {
       if (!alive.current || run.signal.aborted) return;
@@ -139,7 +145,7 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
         const aspect = remote.items.length > 1 ? galleryAspect(remote.items) : first && first.width && first.height ? first.width / first.height : null;
         // Le format du premier élément, qui s'ouvre centré dans ce cadre (le voile d'attente prend sa place).
         const itemAspect = first && first.width && first.height ? first.width / first.height : null;
-        update({ kind: waitingKind(remote, context.url), aspect, itemAspect, layout });
+        update({ kind: waitingKind(remote, context.url), aspect, itemAspect, layout, handle: remote.context.creatorHandle });
       },
     });
     if (!alive.current || run.signal.aborted) return;
@@ -147,6 +153,11 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
     shownAt.current = Date.now();
     setState((current) => ({ kind: "ready", media: result.media, wait: current.kind === "acquiring" ? { ...current.wait, progress: 1 } : { ...wait, progress: 1 } }));
   }, [userId, context, fallBack]);
+
+  // La lecture gratuite de notre serveur (lookupVideoLink), une seule fois par visite : « Pièces déjà repérées dans
+  // cette vidéo » sous le lecteur et, pour un lien court TikTok, son adresse complète (« Mes vidéos »).
+  const lookupRead = useRef<Promise<VideoLookupResponse | null> | null>(null);
+  const readLookup = () => (lookupRead.current ??= lookupVideoLink(url).catch(() => null));
 
   // L'ouverture : le moment d'une recherche, puis « Mes vidéos », puis l'accord (Instagram), puis l'obtention.
   useEffect(() => {
@@ -175,12 +186,20 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
       }
       // TikTok ne passe que par notre relais : éteint, le lecteur officiel tout de suite, comme au build 6 (ni page
       // d'attente, ni statistique de repli) ; la page d'attente ne s'affiche que si le relais est vraiment appelé.
+      // Lien court : pendant la lecture du statut, son adresse complète (lecture gratuite, au plus le même délai) ;
+      // déjà gardée sous cette adresse, la publication s'ouvre sans appel au relais, comme un lien complet.
       if (platform === "tiktok") {
         const read = new AbortController();
         controller.current = read;
         setState({ kind: "checking", relay: true });
-        const relay = await fetchRelaySwitches(read.signal);
+        const [relay, fullUrl] = await Promise.all([fetchRelaySwitches(read.signal), shortLink ? shortLinkFullUrl(readLookup()) : null]);
         if (!alive.current || read.signal.aborted) return;
+        const keptFull = fullUrl ? await findKept(userId, fullUrl) : null;
+        if (!alive.current || read.signal.aborted) return;
+        if (keptFull) {
+          shownAt.current = Date.now();
+          return setState({ kind: "ready", media: keptFull, wait: null });
+        }
         if (!relay.tiktok) return setState({ kind: "fallback" });
         return void acquire(relay);
       }
@@ -200,11 +219,9 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
   const [lookup, setLookup] = useState<VideoLookupResponse | null>(null);
   useEffect(() => {
     let current = true;
-    void lookupVideoLink(url)
-      .catch(() => null)
-      .then((response) => {
-        if (current) setLookup(response);
-      });
+    void readLookup().then((response) => {
+      if (current) setLookup(response);
+    });
     return () => {
       current = false;
     };
@@ -268,14 +285,16 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
       />
     );
   }
-  if (state.kind === "checking" && state.relay) return <ViewerOpening />;
+  // Relecture finale du build 8 : un lien complet de photos (/photo/) dit aussi « publication », comme le lecteur du build 6.
+  if (state.kind === "checking" && state.relay) return <ViewerOpening post={shortLink || waitingKind(null, context.url) === "photos"} />;
   return <ViewerWaiting context={context} wait={state.kind === "acquiring" ? state.wait : null} />;
 }
 
 /** TikTok, pendant la lecture du statut du relais (un aller-retour avec notre serveur) : exactement l'ouverture du
  * build 6 (le rond et « Ouverture de la vidéo… », comme SharedVideo) — relais éteint, le build 6 la continue sans que
- * rien ne change ; allumé, la page d'attente du lecteur prend la suite. Jamais une page vide. */
-function ViewerOpening() {
+ * rien ne change ; allumé, la page d'attente du lecteur prend la suite. Jamais une page vide. Lien court TikTok
+ * (`post`) : « Ouverture de la publication… », neutre, comme le build 6 pour une publication. */
+function ViewerOpening({ post }: { post: boolean }) {
   const router = useRouter();
   return (
     <SafeAreaView style={styles.screen}>
@@ -290,7 +309,7 @@ function ViewerOpening() {
       <ScrollView contentContainerStyle={styles.openingScroll}>
         <View style={styles.opening}>
           <ActivityIndicator color={color.encre} />
-          <Text style={styles.openingText}>{t.player.opening}</Text>
+          <Text style={styles.openingText}>{post ? t.player.postOpening : t.player.opening}</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -307,12 +326,12 @@ function ViewerWaiting({ context, wait }: { context: SpotMediaContext; wait: Wai
   const insets = useSafeAreaInsets();
   const [stageWidth, setStageWidth] = useState(0);
   const platformName = t.spotter.platformName[context.platform];
-  const handle = context.creatorHandle;
+  const handle = wait?.handle ?? context.creatorHandle;
   const layout = wait?.layout ?? null;
   // Les éléments connus : la ligne du lecteur (« Photos Instagram de @… », « Photo … », « Publication … » pour un
   // mélange, « Vidéo … »). Avant : une publication de photos supposée (un `/p/` d'Instagram, un lien de photos
-  // TikTok) dit « Publication Instagram », comme au build 6.
-  const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));
+  // TikTok) dit « Publication Instagram », comme au build 6 ; un lien court TikTok, « Publication TikTok » (neutre).
+  const post = wait?.kind === "photos" || wait?.kind === "post" || (context.platform === "instagram" && isInstagramPost(context.url));
   const caption =
     layout === "photos"
       ? handle

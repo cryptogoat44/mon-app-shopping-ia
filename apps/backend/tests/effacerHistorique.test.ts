@@ -23,7 +23,7 @@ vi.mock("../src/lib/searchCapacity.js", async (importOriginal) => {
   return { ...original, reserveSearch: vi.fn(), releaseReservation: vi.fn(), searchCapacityBeforeComplementAi: vi.fn() };
 });
 
-import searchesRoutes from "../src/routes/searches.js";
+import searchesRoutes, { waitForPrepareCleanups } from "../src/routes/searches.js";
 import { serpApiTextProvider } from "../src/services/serpapi.js";
 import { reserveSearch } from "../src/lib/searchCapacity.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
@@ -315,6 +315,8 @@ describe("limites de recherche : effacer ne rend jamais de recherches gratuites"
     const target = await buildApp(fake.db);
     // (La réponse elle-même dépend de colonnes que la fausse base ne remplit pas : seul l'effet compte ici.)
     await target.inject({ method: "POST", url: "/api/searches/prepare", headers: { "x-compte": ALICE }, payload: {} });
+    // Le nettoyage part juste après la réponse (lot 8.2) : on l'attend.
+    await waitForPrepareCleanups();
     expect(rowOf(fake, gone.id)).toBeUndefined();
     expect(rowOf(fake, keptOne.id)).toBeDefined();
     expect(ids(fake, "product_matches")).toContain(keptOne.matchIds[0]);

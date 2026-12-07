@@ -157,7 +157,8 @@ describe("l'app dit au serveur qu'elle comprend la part du mois (v=2)", () => {
   const api = readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8");
 
   it("sur les lancements (photo, vos mots, vidéo, lien) et sur le compteur", () => {
-    expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: \"POST\", body: formData, signal })");
+    // Build 8 (l'attente, 1 bis) : le lancement porte aussi le suivi de l'envoi de la photo (lib/upload-request.ts).
+    expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: \"POST\", body: formData, signal }, params.imageUri ? uploadSteps : undefined)");
     expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/text?${SPEAKS}`, { method: \"POST\", body: JSON.stringify(payload), signal })");
     expect(api).toContain("authorizedFetch(`/api/video-moments?${SPEAKS}`, { method: \"POST\", body: formData, signal })");
     expect(api).toContain("authorizedFetch(`/api/video-links/analyze?${SPEAKS}`, { method: \"POST\", body: JSON.stringify(request), signal })");

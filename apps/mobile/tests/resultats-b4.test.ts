@@ -48,7 +48,7 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
       '<View collapsable={false} testID="verdict-place" style={styles.verdictPlace} />',
       '<View collapsable={false} testID="words-line">',
       "<ResultSortBar\n",
-      "<ResultInfoLine summary={summaryText} verdict={verdictNode} />",
+      "<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />",
     ];
     let from = -1;
     for (const marker of order) {
@@ -228,7 +228,7 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
         expect(marksPullUp(scale, badge)).toBeGreaterThanOrEqual(0);
       }
     }
-    expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge) }");
+    expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }");
   });
 
   it("« Envoyer à un ami » et « Plus disponible ? » restent visibles, à leur place", () => {

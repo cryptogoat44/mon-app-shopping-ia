@@ -175,7 +175,8 @@ describe("l'écran d'attente (source)", () => {
     for (const gone of ["<Image", "scanLine", "useScanLine", "WAITING_MAX_SCALE", "croppedView", "color.nuit", "holdLightStatusBar", "StatusBar"]) {
       expect(waiting, gone).not.toContain(gone);
     }
-    expect(waiting).toContain("<ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} />");
+    // Build 8 (1 bis) : l'étape de l'envoi de la photo passe aussi au squelette (lib/upload-steps.ts).
+    expect(waiting).toContain("<ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} />");
     expect(waiting).toContain("screen: { flex: 1, backgroundColor: color.porcelaine }");
   });
 
@@ -347,7 +348,8 @@ describe("Corrections après relecture : l'attente cachée sous les résultats n
     expect(takeWaitingLook()).toBeNull();
     rememberWaitingLook(look, true);
     expect(takeWaitingLook()).toEqual(look);
-    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail }, focused);");
+    // Build 8 (1 bis) : l'étape de l'envoi de la photo fait partie de ce que reprend le calque d'entrée.
+    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload }, focused);");
   });
 
   it("lu une seule fois : refusé une seconde lecture (retour ou avance du navigateur) ; permis la première", () => {

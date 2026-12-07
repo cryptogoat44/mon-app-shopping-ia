@@ -137,6 +137,9 @@ import { parseFilmstrip } from "./filmstrip";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { readShopOffer } from "./shop-offer";
+import { fetchWithUploadSteps, uploadStepsAvailable } from "./upload-request";
+import { uploadPorts } from "./upload-body";
+import { beginUploadSteps, type UploadWatch } from "./upload-steps";
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
@@ -148,8 +151,11 @@ export { ApiError };
 
 /** Appel au serveur avec la session de la personne (jeton, langue de l'app,
  * numéro de build sur iPhone). Réponse en erreur : ApiError. Exporté pour les
- * modules qui gardent leurs propres appels dans un fichier à part. */
-export async function authorizedFetch(path: string, init?: RequestInit): Promise<Response> {
+ * modules qui gardent leurs propres appels dans un fichier à part. `upload`
+ * (build 8, le lancement d'une recherche avec sa photo seulement) : envoyé par
+ * lib/upload-request.ts, qui suit l'envoi de la photo ; tout le reste
+ * (en-têtes, mesure, erreurs, mise à jour obligatoire) est commun. */
+export async function authorizedFetch(path: string, init?: RequestInit, upload?: UploadWatch): Promise<Response> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
 
@@ -183,7 +189,7 @@ export async function authorizedFetch(path: string, init?: RequestInit): Promise
   const settled = init?.signal?.aborted ? () => {} : serverRequestStarted();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, request);
+    response = await (upload && uploadStepsAvailable() ? fetchWithUploadSteps(`${apiUrl}${path}`, request, upload, uploadPorts) : fetch(`${apiUrl}${path}`, request));
   } catch (error) {
     const signal = init?.signal;
     settled(signal?.aborted && !wasTimedOut(signal) ? "cancelled" : "failed");
@@ -283,6 +289,9 @@ export async function runSearch(
   const launchedBy = analyticsAccount();
   const sameAccount = () => launchedBy !== null && analyticsAccount() === launchedBy;
   searchLaunched();
+  // Build 8 (l'attente, 1 bis) : l'envoi de la photo, suivi pendant l'attente (« Envoi de la photo… », puis « Photo
+  // envoyée ✓ »). Sans photo jointe, rien n'est suivi : la ligne n'apparaît pas.
+  const uploadSteps = beginUploadSteps();
   const formData = new FormData();
   if (params.crop) formData.append("crop", JSON.stringify(params.crop));
   if (params.imageUri) await appendImageFile(formData, "file", params.imageUri);
@@ -300,7 +309,7 @@ export async function runSearch(
   // l'ancienne zone par défaut (lots « premier essai » et « entourer la pièce ») ;
   // la zone trouvée par l'IA compte toujours, même si c'est l'image entière.
   track("spot_launched", { zone_adjusted: params.zoneByAi === true || isAdjustedCrop(params.crop), image_imported: params.imageUri !== null });
-  const response = await authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: "POST", body: formData, signal });
+  const response = await authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: "POST", body: formData, signal }, params.imageUri ? uploadSteps : undefined);
   const search: ProductSearch = await response.json();
   const waitMs = waitSince(startedAt);
   if (search.complement?.pending) {

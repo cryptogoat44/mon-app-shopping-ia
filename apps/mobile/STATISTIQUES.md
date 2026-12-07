@@ -709,9 +709,12 @@ le lecteur officiel du build 6 prend le relais tout seul. Trois événements :
 - **`viewer_fallback`** : le lecteur officiel a pris le relais ;
   `link_platform` et `reason` (`no_media` : rien à obtenir, `unreachable` :
   injoignable, `too_large` : trop lourde, `unreadable` : aucun fichier lisible
-  (vidéo, photo, ou aucun élément d'une publication), `timeout` : 12 s,
-  ou 20 s pour un téléchargement déjà au-delà de la moitié). Une annulation
-  (écran quitté) n'est jamais comptée.
+  (vidéo, photo, ou aucun élément d'une publication), `timeout` : délai
+  dépassé — notre serveur (relais) sans réponse en 22 s ; ou le
+  téléchargement pas au-delà de la moitié en 12 s, 20 s au plus au-delà
+  (comptés depuis le début du téléchargement pour une publication relayée,
+  depuis l'ouverture pour Instagram lu par le téléphone) ; ou 35 s en tout,
+  build 8). Une annulation (écran quitté) n'est jamais comptée.
 - **`viewer_frame`** : l'image cherchée, prise sur le téléphone : `result` =
   `ok` (du premier coup), `retried` (par le secours), `failed`.
 

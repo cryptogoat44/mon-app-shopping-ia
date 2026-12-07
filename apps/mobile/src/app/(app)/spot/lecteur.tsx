@@ -75,7 +75,7 @@ import * as Haptics from "expo-haptics";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { WebView } from "react-native-webview";
-import type { VideoLink, VideoLinkFilmstripResponse, VideoLookupResponse } from "@monapp/shared-types";
+import { parseVideoLink, type VideoLink, type VideoLinkFilmstripResponse, type VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
@@ -385,6 +385,10 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const name = platform ? t.spotter.platformName[platform] : "";
   // Build 7 (lot 4) : lien Instagram « /p/ » (photo, carrousel ou vidéo) → textes neutres.
   const post = platform === "instagram" && isInstagramPost(link?.canonicalUrl ?? url);
+  // Retours du build 7 : l'ouverture d'un lien court TikTok (vidéo ou photos, on ne sait pas encore) ou d'une publication
+  // TikTok de photos dit « Ouverture de la publication… », comme l'attente du lecteur de Spotto juste avant : jamais
+  // « vidéo » puis « publication » sur la même page. Seule cette phrase d'ouverture change.
+  const neutralOpening = post || (platform === "tiktok" && (parseVideoLink(url)?.kind === "tiktok_short" || /\/photo\/\d/.test(url)));
   const openUrl = platform ? videoOpenUrl(url, platform, link) : null;
   const isTikTokPlayer = stage.kind === "player" && platform === "tiktok";
   // Lot 4c : nos commandes (barre, pas, toucher, carte du moment) pour TikTok (mode « ours ») ET pour
@@ -1444,7 +1448,7 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     body = (
       <View style={styles.centered}>
         <ActivityIndicator color={color.encre} />
-        <Text style={[styles.body, styles.center]}>{post ? t.player.postOpening : t.player.opening}</Text>
+        <Text style={[styles.body, styles.center]}>{neutralOpening ? t.player.postOpening : t.player.opening}</Text>
       </View>
     );
   } else if (stage.kind === "unknown") {

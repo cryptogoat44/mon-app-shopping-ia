@@ -638,6 +638,9 @@ export const en: Catalog = {
     usual: "This usually takes 10 to 20 seconds.",
     slow: "This is taking longer than usual: the service may be restarting. Thank you for your patience.",
     cancel: "Cancel",
+    uploadSending: "Sending the photo…",
+    uploadSent: "Photo sent",
+    uploadComparing: "Comparing with online stores…",
   },
   searchRecovery: {
     notStartedTitle: "Your search didn't go out",

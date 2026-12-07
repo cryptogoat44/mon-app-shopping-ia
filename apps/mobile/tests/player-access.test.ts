@@ -127,9 +127,23 @@ describe("module natif de l'instantané : takeSnapshot, et rien d'autre", () => 
     // sur le téléphone — par media-library.ts SEUL (lot « garder »), qui reste soumis à tout le reste de la règle.
     const downloader = join(MOBILE, "src", "lib", "media-library.ts");
     const code = [...files(join(MOBILE, "src"), /\.(ts|tsx)$/), ...files(join(MOBILE, "plugins"), /\.(js|swift)$/), join(MOBILE, "app.json"), join(MOBILE, "package.json")];
-    expect(code.filter((path) => path !== downloader && forbidden.test(read(path)))).toEqual([]);
+    // Build 8 (lot « attente », 1 bis) : le lancement d'une recherche part par XMLHttpRequest pour suivre l'envoi de la
+    // photo — upload-request.ts SEUL (avec ses deux fichiers de plateforme, qui le construisent), qui ne télécharge
+    // rien : il envoie la requête à notre serveur et lit sa réponse en texte. Il reste soumis à tout le reste de la règle.
+    const uploader = join(MOBILE, "src", "lib", "upload-request.ts");
+    const uploaderPorts = [join(MOBILE, "src", "lib", "upload-body.ts"), join(MOBILE, "src", "lib", "upload-body.web.ts")];
+    const sendsOnly = [uploader, ...uploaderPorts];
+    expect(code.filter((path) => path !== downloader && !sendsOnly.includes(path) && forbidden.test(read(path)))).toEqual([]);
     expect(read(downloader)).toContain("File.downloadFileAsync(");
     expect(read(downloader).replace(/File\.downloadFileAsync\(/g, "")).not.toMatch(forbidden);
+    for (const path of sendsOnly) expect(read(path).replace(/XMLHttpRequest/g, ""), path).not.toMatch(forbidden);
+    // Refusé : une réponse lue autrement qu'en texte (un média téléchargé) ; permis : le texte de la réponse seulement.
+    expect(read(uploader)).not.toMatch(/responseType|\.response\b|"blob"|"arraybuffer"|downloadProgress|onprogress/);
+    expect(read(uploader)).toContain("xhr.responseText");
+    for (const path of uploaderPorts) expect(read(path)).toContain("createXhr: () => new XMLHttpRequest()");
+    // Un seul appelant : authorizedFetch (api.ts), vers notre serveur.
+    expect(code.filter((path) => read(path).includes("fetchWithUploadSteps(")).map((path) => relative(MOBILE, path)).sort()).toEqual([join("src", "lib", "api.ts"), join("src", "lib", "upload-request.ts")].sort());
+    expect(read(join(MOBILE, "src", "lib", "api.ts"))).toContain("fetchWithUploadSteps(`${apiUrl}${path}`, request, upload, uploadPorts)");
     // Le module natif n'est appelé que par son pont.
     expect(code.filter((path) => read(path).includes("SpottoPlayerSnapshot")).map((path) => relative(MOBILE, path))).toEqual([join("src", "lib", "player-snapshot.ts")]);
   });

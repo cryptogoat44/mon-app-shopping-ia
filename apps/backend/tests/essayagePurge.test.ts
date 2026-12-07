@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Essayage virtuel : la purge des données de plus de 12 mois tourne QUEL QUE
 // SOIT l'interrupteur de l'essayage (lib/tryon/purge.ts), au passage de la
 // route des recherches, à côté des autres purges : la durée promise tient
-// même fonction éteinte après usage. Sans base ni réseau : une fausse base
+// même fonction éteinte après usage. Depuis le lot 8.2, les purges partent
+// juste après la réponse de la préparation : les essais les attendent
+// (waitForPrepareCleanups). Sans base ni réseau : une fausse base
 // en mémoire (tests/fakeSupabase.ts) dont les fonctions notent leurs appels ;
 // aucun appel sortant (safeFetch simulé). Le comportement de tryon_purge
 // lui-même : banc Postgres local et essayageBase.test.ts.
@@ -16,7 +18,7 @@ vi.mock("../src/lib/searchCache.js", async (importOriginal) => {
 });
 
 import { env } from "../src/env.js";
-import searchesRoutes from "../src/routes/searches.js";
+import searchesRoutes, { waitForPrepareCleanups } from "../src/routes/searches.js";
 import { safeFetch } from "../src/lib/safeFetch.js";
 import { purgeTryonHistory, TRYON_RETENTION_MONTHS } from "../src/lib/tryon/purge.js";
 import { resetTryonSchemaProbe } from "../src/lib/tryon/schema.js";
@@ -135,6 +137,7 @@ describe("route des recherches : la purge de l'essayage part avec les autres, es
     const { fake, purges } = database({ migrated: true });
     const target = await searchesApp(fake);
     const response = await target.inject({ method: "POST", url: "/api/searches/prepare", payload: {} });
+    await waitForPrepareCleanups();
     expect(response.statusCode).toBe(200);
     expect(fake.table("feature_flags")).toEqual([]);
     expect(purges()).toEqual([{ fn: "tryon_purge", args: { p_months: 12 } }]);
@@ -145,6 +148,7 @@ describe("route des recherches : la purge de l'essayage part avec les autres, es
     const { fake, purges } = database({ migrated: false });
     const target = await searchesApp(fake);
     const response = await target.inject({ method: "POST", url: "/api/searches/prepare", payload: {} });
+    await waitForPrepareCleanups();
     expect(response.statusCode).toBe(200);
     expect(purges()).toEqual([]);
   });
@@ -153,6 +157,7 @@ describe("route des recherches : la purge de l'essayage part avec les autres, es
     const { fake, purges } = database({ migrated: true, purge: "throws" });
     const target = await searchesApp(fake);
     const response = await target.inject({ method: "POST", url: "/api/searches/prepare", payload: {} });
+    await waitForPrepareCleanups();
     expect(response.statusCode).toBe(200);
     expect(purges()).toHaveLength(1);
     expect(fake.table("product_searches")).toHaveLength(1);

@@ -279,7 +279,8 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     const row = screen.slice(screen.indexOf("<View style={[styles.contextRow"), screen.indexOf("<WordsOutcome"));
     // Build 7 : « Votre pièce » touchable (« Entourer à nouveau »), à la même place.
     expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}");
-    expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece)}");
+    // Retours du build 7 : à droite aussi de « Une autre pièce de cette vidéo › » posé seul (résultat rouvert).
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece || anotherTarget)}");
     expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
     expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");
     // Refusé : un lien entre le titre et le bouton de la grande carte.
