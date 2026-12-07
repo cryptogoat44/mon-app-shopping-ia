@@ -733,8 +733,8 @@ describe("l'écran (tests qui lisent le source)", () => {
     expect(body).toContain("<ActivityIndicator color={color.encre} />");
     // Build 8 : un lien court TikTok dit « Ouverture de la publication… » (neutre), comme le build 6 pour une publication.
     expect(body).toContain("{post ? t.player.postOpening : t.player.opening}");
-    // Le même corps que le build 6.
-    expect(screen).toContain("<ActivityIndicator color={color.encre} />\n        <Text style={[styles.body, styles.center]}>{post ? t.player.postOpening : t.player.opening}</Text>");
+    // Le même corps que le build 6, dont la phrase d'ouverture est neutre pour le même lien court (retours du build 7).
+    expect(screen).toContain("<ActivityIndicator color={color.encre} />\n        <Text style={[styles.body, styles.center]}>{neutralOpening ? t.player.postOpening : t.player.opening}</Text>");
     // Refusé : les lectures locales (quelques millisecondes) restent la page seule, sans rond.
     expect(opening.slice(0, opening.indexOf('if (platform === "tiktok") {'))).not.toContain("relay: true");
   });
@@ -934,5 +934,20 @@ describe("retours du build 7 : « Une autre pièce de cette vidéo › » aussi 
     expect(link).toContain("{t.retrouverPieces.library.another(target.kind)}");
     expect(link).toContain("style={twoLines ? styles.labelWrapped : styles.label}");
     expect(link).toContain("return <AnotherPieceButton target={target} onPress={() => open(target)} style={style} />;");
+  });
+});
+
+describe("retours du build 7 : l'ouverture du lecteur du build 6 ne dit pas « vidéo » pour un lien court TikTok ni une publication de photos", () => {
+  const screen = readFileSync(join(__dirname, "../src/app/(app)/spot/lecteur.tsx"), "utf8");
+
+  it("permis : lien court TikTok et /photo/ → « Ouverture de la publication… », comme l'attente du lecteur de Spotto juste avant", () => {
+    expect(screen).toContain('const neutralOpening = post || (platform === "tiktok" && (parseVideoLink(url)?.kind === "tiktok_short" || /\\/photo\\/\\d/.test(url)));');
+    expect(screen).toContain("{neutralOpening ? t.player.postOpening : t.player.opening}");
+  });
+
+  it("refusé : la phrase d'ouverture qui ne regarde que les /p/ d'Instagram ; le reste de l'écran garde `post` (Instagram /p/ seulement)", () => {
+    expect(screen).not.toContain("{post ? t.player.postOpening : t.player.opening}");
+    expect(screen).toContain('const post = platform === "instagram" && isInstagramPost(link?.canonicalUrl ?? url);');
+    expect(screen).toContain("accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}");
   });
 });
