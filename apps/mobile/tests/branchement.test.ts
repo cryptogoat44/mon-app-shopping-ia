@@ -684,3 +684,29 @@ describe("statistiques", () => {
     expect(read("STATISTIQUES.md")).toContain("`ready_ms` (nouveau)");
   });
 });
+
+describe("retours du build 7 : « Une autre pièce de cette vidéo › » aussi sur un résultat rouvert depuis l'historique", () => {
+  const screen = readFileSync(join(__dirname, "../src/app/(app)/spot/result.tsx"), "utf8");
+  const row = screen.slice(screen.indexOf("{yourPiece || anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+  const link = readFileSync(join(__dirname, "../src/components/another-piece-link.tsx"), "utf8");
+
+  it("permis : sans vignette « Votre pièce » (image effacée après la recherche), le lien est posé seul dans la rangée", () => {
+    expect(row).toContain("{!yourPiece && anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}");
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece || anotherTarget)}");
+  });
+
+  it("refusé : la rangée qui n'existe que s'il y a la vignette ou « Ce n'est pas la bonne pièce ? » (le lien disparaissait)", () => {
+    expect(screen).not.toContain("{yourPiece || sheetActions.length > 0 ? (");
+    // Jamais deux lignes : avec la vignette, le lien reste la ligne d'action de « Votre pièce » (lot « branchement »).
+    expect(row.match(/AnotherPieceButton/g)?.length).toBe(1);
+    expect(row).toContain("{!yourPiece && anotherTarget ?");
+  });
+
+  it("le bouton seul : même texte, même nom VoiceOver et même toucher que la ligne d'action ; un trait par ligne sur deux lignes", () => {
+    expect(link).toContain("export function AnotherPieceButton(");
+    expect(link).toContain("accessibilityLabel={t.retrouverPieces.library.anotherLabel(target.kind)}");
+    expect(link).toContain("{t.retrouverPieces.library.another(target.kind)}");
+    expect(link).toContain("style={twoLines ? styles.labelWrapped : styles.label}");
+    expect(link).toContain("return <AnotherPieceButton target={target} onPress={() => open(target)} style={style} />;");
+  });
+});

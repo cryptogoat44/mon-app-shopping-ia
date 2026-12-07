@@ -77,7 +77,7 @@ import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from 
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
-import { openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
+import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
 import { NATIVE_VIEWER } from "@/lib/player-flags";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
@@ -1195,10 +1195,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
         {/* Retours du build 5 : « Ce n'est pas la bonne pièce ? » parle de l'image montrée à Spotto ; il est à sa droite, en
             haut, à la même place dans les trois tris, visible sans défilement (seul, à gauche, sans « Votre pièce »). */}
-        {yourPiece || sheetActions.length > 0 ? (
+        {/* Retours du build 7 : rouvert depuis l'historique, plus de vignette (l'image cherchée est effacée après la
+            recherche) ; « Une autre pièce de cette vidéo › » reste là, seul, à la place de « Votre pièce ». */}
+        {yourPiece || anotherTarget || sheetActions.length > 0 ? (
           <View style={[styles.contextRow, yourPiece ? null : styles.contextRowLinkOnly]}>
             {yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}
-            {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece)} onPress={() => setCorrectionsOpen(true)} /> : null}
+            {!yourPiece && anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}
+            {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece || anotherTarget)} onPress={() => setCorrectionsOpen(true)} /> : null}
           </View>
         ) : null}
         {/* Précision par écrit (lot 7A) : ce que les mots ont donné, au-dessus de la grande carte. */}
