@@ -50,7 +50,22 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
   it("13/18 acier, la coche à l'encre, des jetons seulement ; la dernière ligne de la page (elle ne déplace rien)", () => {
     expect(styleOf(skeleton, "upload")).toBe(" fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs ");
     expect(styleOf(skeleton, "uploadCheck")).toBe(" color: color.encre ");
-    expect(skeleton).toMatch(/\{note \? <FadingText text=\{note\} style=\{styles\.note\} \/> : null\}\s+<UploadLine step=\{upload\} \/>\s+<\/ScrollView>/);
+    expect(skeleton).toMatch(/<UploadLine step=\{upload\} \/>\s+\)\}\s+<\/ScrollView>/);
+  });
+
+  // Relecture finale du build 8 : la ligne de durée change de texte au milieu de son fondu (« C'est plus long que
+  // d'habitude… », à 20 s pour une photo, 45 s pour une vidéo) et peut prendre une ligne de plus ; la ligne des étapes,
+  // dessous mais hors de ce fondu, sautait alors en pleine vue (même sous « Réduire les animations »).
+  it("refusé : la ligne des étapes hors du fondu de la ligne de durée ; permis : dedans, juste dessous", () => {
+    const fading = skeleton.slice(skeleton.indexOf("function FadingText("), skeleton.indexOf("function UploadLine("));
+    // Refusé : la ligne de durée seule dans son fondu, la ligne des étapes à côté.
+    expect(fading).not.toContain("<Animated.Text");
+    expect(skeleton).not.toMatch(/<FadingText[^>]*\/>/);
+    expect(skeleton).not.toMatch(/<\/FadingText>\s*\)?\s*(: null\})?\s*<UploadLine/);
+    // Permis : le texte et ce qui est dessous partagent une seule opacité, et le texte ne change que quand elle est à 0.
+    expect(fading).toMatch(/<Animated\.View style=\{\{ opacity \}\}>\s+<Text style=\{style\} accessibilityLiveRegion="polite">\s+\{shown\}\s+<\/Text>\s+\{children\}\s+<\/Animated\.View>/);
+    expect(fading).toMatch(/Animated\.timing\(opacity, \{ toValue: 0, duration: half, useNativeDriver: true \}\);\s+fade\.start\(\(\) => \{\s+setShown\(text\);/);
+    expect(skeleton).toMatch(/\{note \? \(\s+<FadingText text=\{note\} style=\{styles\.note\}>\s+<UploadLine step=\{upload\} \/>\s+<\/FadingText>\s+\) : \(\s+<UploadLine step=\{upload\} \/>\s+\)\}/);
   });
 
   it("la coche reste avec « envoyée » et la ligne ne se coupe qu'avant le « · » (320 points, grand texte)", () => {

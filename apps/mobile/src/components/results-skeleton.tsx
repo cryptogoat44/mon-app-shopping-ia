@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { getActiveScheme } from "@/theme/tokens";
@@ -58,8 +58,9 @@ export function useBreath(active: boolean): Animated.Value {
 }
 
 /** Un texte qui change (durée habituelle → « C'est plus long que d'habitude… ») : l'ancien laisse place au
- * nouveau par un fondu, jamais un saut. */
-function FadingText({ text, style }: { text: string; style: object }) {
+ * nouveau par un fondu, jamais un saut. Ce qui est dessous (`children` : la ligne des étapes de l'envoi) est dans le
+ * même fondu : si le nouveau texte prend une ligne de plus, cela ne bouge que pendant que tout est invisible. */
+function FadingText({ text, style, children }: { text: string; style: object; children?: ReactNode }) {
   const [shown, setShown] = useState(text);
   const opacity = useRef(new Animated.Value(1)).current;
   const reduceMotion = useReduceMotion();
@@ -74,15 +75,19 @@ function FadingText({ text, style }: { text: string; style: object }) {
     return () => fade.stop();
   }, [text]);
   return (
-    <Animated.Text style={[style, { opacity }]} accessibilityLiveRegion="polite">
-      {shown}
-    </Animated.Text>
+    <Animated.View style={{ opacity }}>
+      <Text style={style} accessibilityLiveRegion="polite">
+        {shown}
+      </Text>
+      {children}
+    </Animated.View>
   );
 }
 
 /** Build 8 (1 bis, lib/upload-steps.ts) : les étapes vraies de l'envoi, sous la ligne de durée — « Envoi de la photo… »,
  * puis « Photo envoyée ✓ · Comparaison avec les sites en ligne… » (la coche à l'encre), en fondu ; rien tant qu'aucune
- * progression n'est arrivée. Ni pourcentage, ni barre. Elle est la dernière ligne de la page : elle ne déplace rien. */
+ * progression n'est arrivée. Ni pourcentage, ni barre. Elle est la dernière ligne de la page : elle ne déplace rien ;
+ * rendue dans le fondu de la ligne de durée (FadingText), elle ne bouge que quand elle est invisible. */
 function UploadLine({ step }: { step: UploadStep }) {
   const reduceMotion = useReduceMotion();
   return (
@@ -193,8 +198,14 @@ export function ResultsSkeleton({
           </Text>
         ) : null}
         {query.trim() ? <Text style={styles.query}>{t.common.quoted(query.trim())}</Text> : null}
-        {note ? <FadingText text={note} style={styles.note} /> : null}
-        <UploadLine step={upload} />
+        {/* La ligne des étapes, sous la ligne de durée et dans son fondu : elle ne bouge jamais en pleine vue. */}
+        {note ? (
+          <FadingText text={note} style={styles.note}>
+            <UploadLine step={upload} />
+          </FadingText>
+        ) : (
+          <UploadLine step={upload} />
+        )}
       </ScrollView>
     </>
   );
