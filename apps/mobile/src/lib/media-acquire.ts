@@ -21,8 +21,8 @@
 // d'adresse de média ni d'en-tête dans un journal, une statistique ou une erreur.
 import { findKept, importMedia } from "./media-library";
 import { fetchInstagramMedia } from "./instagram-fetch";
-import { fetchServerMedia, relayAccepts, type RelaySwitches } from "./server-media";
-import { normalizeVideoLink } from "@monapp/shared-types";
+import { RELAY_STATUS_TIMEOUT_MS, fetchServerMedia, relayAccepts, type RelaySwitches } from "./server-media";
+import { normalizeVideoLink, parseVideoLink } from "@monapp/shared-types";
 import { MEDIA_READY_TIMEOUT_MS, type LocalMedia, type LocalMediaItem, type MediaFailure, type RemoteMedia, type SpotMediaContext } from "./spot-media";
 
 /** Le plus long que l'on attende un téléchargement déjà au-delà de la moitié à 12 s. */
@@ -70,14 +70,38 @@ export function mediaShape(items: readonly Pick<LocalMediaItem, "kind">[]): "vid
   return "mixed";
 }
 
+/** Un lien court TikTok (vm.tiktok.com, vt.tiktok.com, tiktok.com/t/…) : le téléphone ne sait pas quelle publication
+ * il désigne, ni si c'est une vidéo ou des photos ; notre serveur le résout. */
+export const isTiktokShortLink = (url: string) => parseVideoLink(url)?.kind === "tiktok_short";
+
 /** « Préparation de la vidéo… » ou « …des photos… » : la sorte connue, celle de l'élément qui s'ouvre (le premier :
  * le lecteur continue la même attente) ; avant, d'après le lien (un `/p/` d'Instagram est le plus souvent une
- * publication de photos ; un lien de photos TikTok en est une). */
-export function waitingKind(remote: Pick<RemoteMedia, "items"> | null, url: string): "video" | "photos" {
+ * publication de photos ; un lien de photos TikTok en est une). Un lien court TikTok reste neutre (`post` :
+ * « Ouverture de la publication… ») tant que le relais n'a pas dit ce qu'il désigne. */
+export function waitingKind(remote: Pick<RemoteMedia, "items"> | null, url: string): "video" | "photos" | "post" {
   if (remote) return remote.items[0]?.kind === "photo" ? "photos" : "video";
+  if (isTiktokShortLink(url)) return "post";
   const link = normalizeVideoLink(url);
   if (link?.platform === "instagram" && /\/p\//.test(link.canonicalUrl)) return "photos";
   return link?.platform === "tiktok" && /\/photo\//.test(link.canonicalUrl) ? "photos" : "video";
+}
+
+/** Lien court TikTok : l'adresse complète de la publication, telle que la lecture gratuite de notre serveur
+ * (lookupVideoLink, déjà lancée pour « Pièces déjà repérées ») l'a résolue — pour chercher dans « Mes vidéos » avant
+ * tout appel au relais. Attendue au plus le temps du statut du relais (4 s, lu en même temps) ; null si elle ne répond
+ * pas à temps, échoue ou ne rend pas une publication TikTok (le relais prend alors la suite). Ne lève jamais. */
+export async function shortLinkFullUrl(lookup: Promise<{ link: { canonicalUrl: string } | null } | null>, timeoutMs = RELAY_STATUS_TIMEOUT_MS): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  try {
+    const response = await Promise.race([lookup.catch(() => null), late]);
+    const link = normalizeVideoLink(response?.link?.canonicalUrl);
+    return link?.platform === "tiktok" ? link.canonicalUrl : null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export type AcquireResult = { ok: true; media: LocalMedia } | { ok: false; reason: MediaFailure };

@@ -1,12 +1,13 @@
 // L'attente d'ouverture du lecteur de Spotto (build 7, voie B, lot « lecteur » ; croquis circuit 5, écran 1) : le cadre
 // du média, déjà à sa place et à son format, sur la plinthe ; rien pendant la première seconde (rien ne clignote, pas
-// de rond qui tourne) ; puis une ligne fine en bas du cadre et « Préparation de la vidéo… » (ou « des photos… ») ; à
-// 3 s, « Encore un instant… ». La ligne est exacte quand l'avancement est connu (`progress`, 0..1), sinon elle avance
+// de rond qui tourne) ; puis une ligne fine en bas du cadre et « Préparation de la vidéo… » (ou « des photos… » ; ou,
+// tant que la sorte n'est pas connue — lien court TikTok —, « Ouverture de la publication… ») ; à 3 s, « Encore un
+// instant… ». La ligne est exacte quand l'avancement est connu (`progress`, 0..1), sinon elle avance
 // d'elle-même vers 90 % sans jamais finir. Logique : lib/viewer-state.ts (loadingLine).
 // Réutilisable : le lot « branchement » l'affiche pendant l'obtention et le téléchargement ; NativeSpot l'affiche
 // ensuite jusqu'à ce que la vidéo soit prête, au même endroit et à la même taille (rien ne saute). `since` (l'heure du
 // début de l'attente) fait continuer la ligne et ses textes d'un écran à l'autre.
-// Aucun délai de repli ici : c'est l'appelant qui replie (12 s, MEDIA_READY_TIMEOUT_MS).
+// Aucun délai de repli ici : c'est l'appelant qui replie (ses délais : lib/media-acquire.ts, NativeSpot).
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Text, View } from "react-native";
 import { color, font, radius, space } from "@/theme/tokens";
@@ -20,7 +21,8 @@ const FADE_MS = 180;
 const TICK_MS = 250;
 
 export interface MediaPreparingProps {
-  kind: "video" | "photos";
+  /** `post` : la sorte n'est pas encore connue (lien court TikTok, avant la réponse du relais) — texte neutre. */
+  kind: "video" | "photos" | "post";
   /** Avancement exact du téléchargement (0..1), ou null s'il n'est pas connu. */
   progress: number | null;
   /** Début de l'attente (Date.now()). Par défaut : l'apparition de ce composant. */
@@ -69,14 +71,15 @@ export function MediaPreparing({ kind, progress, since, width, height }: MediaPr
     return () => drift.stop();
   }, [exact, reduceMotion, fill, start]);
 
-  const label = line.text === "still" ? t.player.moment.slow : kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo;
+  const preparingText = kind === "photos" ? t.player.native.preparingPhotos : kind === "post" ? t.player.postOpening : t.player.preparingVideo;
+  const label = line.text === "still" ? t.player.moment.slow : preparingText;
   const fillWidth = fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   return (
     <View
       style={[styles.frame, { width, height }]}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo}
+      accessibilityLabel={preparingText}
       accessibilityValue={exact !== null ? { min: 0, max: 100, now: Math.round(exact * 100) } : undefined}
     >
       <Animated.View pointerEvents="none" style={[styles.bottom, { opacity }]}>

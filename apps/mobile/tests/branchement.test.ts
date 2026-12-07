@@ -26,10 +26,12 @@ import {
   RELAY_ANSWER_TIMEOUT_MS,
   RELAY_SECOND_PATH_MS,
   acquireTimeCheck,
+  isTiktokShortLink,
   mediaShape,
   nextTimeCheck,
   relaySecondPathAllowed,
   runAcquire,
+  shortLinkFullUrl,
   waitingKind,
   type AcquirePorts,
 } from "../src/lib/media-acquire";
@@ -38,6 +40,9 @@ import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { JOURNEY_ENTRIES } from "../src/lib/journey-entries";
 import { NATIVE_VIEWER } from "../src/lib/player-flags";
 import { frameStillCurrent, momentToKeep } from "../src/lib/viewer-state";
+import { libraryKey } from "../src/lib/media-library-rules";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -722,11 +727,12 @@ describe("l'écran (tests qui lisent le source)", () => {
     const tiktok = opening.slice(opening.indexOf('if (platform === "tiktok") {'));
     // Permis : l'état « relais » est posé AVANT l'aller-retour, et rend le rond et « Ouverture de la vidéo… ».
     expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeGreaterThan(-1);
-    expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeLessThan(tiktok.indexOf("await fetchRelaySwitches(read.signal)"));
-    expect(gate).toContain('if (state.kind === "checking" && state.relay) return <ViewerOpening />;');
-    const body = gate.slice(gate.indexOf("function ViewerOpening()"), gate.indexOf("function ViewerWaiting("));
+    expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeLessThan(tiktok.indexOf("await Promise.all([fetchRelaySwitches(read.signal)"));
+    expect(gate).toContain('if (state.kind === "checking" && state.relay) return <ViewerOpening post={shortLink} />;');
+    const body = gate.slice(gate.indexOf("function ViewerOpening("), gate.indexOf("function ViewerWaiting("));
     expect(body).toContain("<ActivityIndicator color={color.encre} />");
-    expect(body).toContain("{t.player.opening}");
+    // Build 8 : un lien court TikTok dit « Ouverture de la publication… » (neutre), comme le build 6 pour une publication.
+    expect(body).toContain("{post ? t.player.postOpening : t.player.opening}");
     // Le même corps que le build 6.
     expect(screen).toContain("<ActivityIndicator color={color.encre} />\n        <Text style={[styles.body, styles.center]}>{post ? t.player.postOpening : t.player.opening}</Text>");
     // Refusé : les lectures locales (quelques millisecondes) restent la page seule, sans rond.
@@ -734,7 +740,7 @@ describe("l'écran (tests qui lisent le source)", () => {
   });
 
   it("la légende de l'attente : avant les éléments, « Publication » pour un /p/ ou des photos, « Vidéo » sinon (comme au build 6)", () => {
-    expect(gate).toContain('const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));');
+    expect(gate).toContain('const post = wait?.kind === "photos" || wait?.kind === "post" || (context.platform === "instagram" && isInstagramPost(context.url));');
     expect(gate).toContain(': layout === "mixed" || (layout === null && post)');
     expect(gate).toContain("t.player.postBy(platformName, handle)");
     expect(gate).toContain("t.player.videoBy(platformName, handle)");
@@ -754,7 +760,10 @@ describe("l'écran (tests qui lisent le source)", () => {
 
   it("relecture finale : « Pièces déjà repérées dans cette vidéo » revient sous le lecteur de Spotto (comme au build 6)", () => {
     // Permis : la lecture du serveur, en parallèle, échec → rien ; la liste du build 6, sous le pli de NativeSpot.
-    expect(gate).toContain("void lookupVideoLink(url)\n      .catch(() => null)");
+    // Une seule lecture par visite (build 8 : partagée avec l'adresse complète d'un lien court TikTok).
+    expect(gate).toContain("const readLookup = () => (lookupRead.current ??= lookupVideoLink(url).catch(() => null));");
+    expect(gate.split("lookupVideoLink(").length - 1).toBe(1);
+    expect(gate).toContain("void readLookup().then((response) => {\n      if (current) setLookup(response);");
     expect(gate).toContain("belowFold={lookup ? <VideoProducts products={lookup.products} videoUrl={lookup.link?.canonicalUrl ?? context.url} showEmpty={Boolean(lookup.memoryAvailable && lookup.link)} /> : null}");
     const native = read("src/components/native-spot.tsx");
     expect(native.indexOf("{belowFold}")).toBeGreaterThan(native.indexOf("<Text style={styles.link}>{t.player.openIn(platformName)}</Text>"));
@@ -776,6 +785,103 @@ describe("l'écran (tests qui lisent le source)", () => {
     // Refusé : une vidéo ou une photo seule garde le cadre au format du média (aucune place vide).
     expect(gate).toContain("const shownAspect = fixedBox ? (wait?.itemAspect ?? null) : (wait?.aspect ?? null);");
     expect(gate).not.toContain("[styles.stage, { height: frameHeight }]");
+  });
+});
+
+describe("le lien court TikTok (build 8, lot « relais »)", () => {
+  afterEach(() => vi.useRealTimers());
+  const SHORT = "https://vm.tiktok.com/ZMexemple1/";
+  const SHORT_CONTEXT: SpotMediaContext = { url: SHORT, platform: "tiktok", creatorHandle: null };
+  const FULL_PHOTO = "https://www.tiktok.com/@compte.exemple/photo/7400000000000000002";
+  const FULL = "https://www.tiktok.com/@compte.exemple/video/7400000000000000003";
+  const gate = read("src/components/spot-viewer-gate.tsx");
+  const from = gate.indexOf("// L'ouverture : le moment");
+  const opening = gate.slice(from, gate.indexOf("// La trace du moment", from));
+  const tiktok = opening.slice(opening.indexOf('if (platform === "tiktok") {'));
+
+  it("reconnu : vm., vt. et tiktok.com/t/ (permis) ; un lien complet ou Instagram ne l'est pas (refusé)", () => {
+    expect(isTiktokShortLink(SHORT)).toBe(true);
+    expect(isTiktokShortLink("https://vt.tiktok.com/ZSexemple2/")).toBe(true);
+    expect(isTiktokShortLink("https://www.tiktok.com/t/ZTexemple3/")).toBe(true);
+    expect(isTiktokShortLink(TIKTOK.url)).toBe(false);
+    expect(isTiktokShortLink(FULL_PHOTO)).toBe(false);
+    expect(isTiktokShortLink(REEL.url)).toBe(false);
+    expect(gate).toContain('const shortLink = platform === "tiktok" && isTiktokShortLink(url);');
+  });
+
+  it("l'attente reste neutre tant que le relais n'a pas répondu, puis prend la forme réelle (photos ou vidéo)", () => {
+    // Avant la réponse : « Ouverture de la publication… » (ni « vidéo », ni « photos »).
+    expect(waitingKind(null, SHORT)).toBe("post");
+    expect(waitingKind(null, "https://www.tiktok.com/t/ZTexemple3/")).toBe("post");
+    // Refusé : un lien complet garde sa sorte (une vidéo, des photos), comme avant.
+    expect(waitingKind(null, TIKTOK.url)).toBe("video");
+    expect(waitingKind(null, FULL_PHOTO)).toBe("photos");
+    // Dès la réponse : la forme réelle.
+    const photoItem = { kind: "photo" as const, url: OUR_FILE, width: 1440, height: 1920, headers: AUTH };
+    expect(waitingKind({ items: [photoItem, photoItem] }, SHORT)).toBe("photos");
+    expect(waitingKind({ items: serverRemote(SHORT_CONTEXT).items }, SHORT)).toBe("video");
+    // L'écran : la sorte d'abord d'après le lien, puis celle de la réponse (et le compte qu'elle nomme).
+    expect(gate).toContain("kind: waitingKind(null, context.url), aspect: null, itemAspect: null, layout: null, handle: context.creatorHandle };");
+    expect(gate).toContain("update({ kind: waitingKind(remote, context.url), aspect, itemAspect, layout, handle: remote.context.creatorHandle });");
+    expect(gate).toContain("const handle = wait?.handle ?? context.creatorHandle;");
+    expect(gate).toContain("<MediaPreparing kind={wait.kind} ");
+  });
+
+  it("les textes neutres existent déjà, FR et EN : « Ouverture de la publication… », « Publication TikTok »", () => {
+    expect(fr.player.postOpening).toBe("Ouverture de la publication…");
+    expect(en.player.postOpening).toBe("Opening the post…");
+    expect(fr.player.postTitle("TikTok")).toBe("Publication TikTok");
+    expect(en.player.postTitle("TikTok")).toBe("TikTok post");
+    // La légende « Publication TikTok » tant que la forme n'est pas connue ; ensuite la ligne du lecteur.
+    expect(gate).toContain(': layout === "mixed" || (layout === null && post)');
+  });
+
+  it("l'adresse complète, par la lecture gratuite déjà lancée : une publication TikTok seulement (permis), sinon null (refusé)", async () => {
+    expect(await shortLinkFullUrl(Promise.resolve({ link: { canonicalUrl: FULL } }))).toBe(FULL);
+    expect(await shortLinkFullUrl(Promise.resolve({ link: null }))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.resolve(null))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.resolve({ link: { canonicalUrl: REEL.url } }))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.resolve({ link: { canonicalUrl: "https://vm.tiktok.com/ZMautre1/" } }))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.reject(new Error("hors ligne")))).toBeNull();
+  });
+
+  it("l'adresse complète est attendue au plus 4 s (le délai du statut, lu en même temps) : plus tard, null — le relais prend la suite", async () => {
+    vi.useFakeTimers();
+    const answer = (ms: number) => new Promise<{ link: { canonicalUrl: string } }>((resolve) => setTimeout(() => resolve({ link: { canonicalUrl: FULL } }), ms));
+    const onTime = shortLinkFullUrl(answer(3_900));
+    const late = shortLinkFullUrl(answer(4_100));
+    await vi.advanceTimersByTimeAsync(4_200);
+    expect(await onTime).toBe(FULL);
+    expect(await late).toBeNull();
+  });
+
+  it("« Mes vidéos » trouvé sous l'adresse complète → la publication s'ouvre sans aucun appel au relais, même relais éteint", () => {
+    // Lue en même temps que le statut du relais ; un lien complet n'attend rien de plus (null).
+    expect(tiktok).toContain("const [relay, fullUrl] = await Promise.all([fetchRelaySwitches(read.signal), shortLink ? shortLinkFullUrl(readLookup()) : null]);");
+    expect(tiktok).toContain("const keptFull = fullUrl ? await findKept(userId, fullUrl) : null;");
+    expect(tiktok).toContain('if (keptFull) {\n          shownAt.current = Date.now();\n          return setState({ kind: "ready", media: keptFull, wait: null });\n        }');
+    // Permis : ouverte AVANT la décision du relais (éteint → build 6) et avant l'obtention (le seul chemin vers le relais).
+    const keptAt = tiktok.indexOf("if (keptFull) {");
+    expect(keptAt).toBeGreaterThan(-1);
+    expect(keptAt).toBeLessThan(tiktok.indexOf("if (!relay.tiktok)"));
+    expect(keptAt).toBeLessThan(tiktok.indexOf("return void acquire(relay);"));
+    expect(gate).not.toMatch(/fetchServerMedia|requestVideoLinkMedia/);
+    // La clé de « Mes vidéos » est l'identifiant de la publication : gardée sous l'adresse du relais (/photo/), elle est
+    // retrouvée sous une autre forme de la même publication (m.tiktok.com/v/…, /video/). Refusé : le lien court n'a pas de clé.
+    expect(libraryKey("https://m.tiktok.com/v/7400000000000000002.html")!.key).toBe(libraryKey(FULL_PHOTO)!.key);
+    expect(libraryKey(SHORT)).toBeNull();
+  });
+
+  it("sous l'adresse complète rendue par le relais aussi : importMedia cherche « Mes vidéos » avant tout téléchargement", async () => {
+    const fake = ports({ fetchServerMedia: vi.fn(async () => ({ ok: true as const, media: serverRemote({ ...SHORT_CONTEXT, url: FULL_PHOTO }) })) });
+    const result = await runAcquire(fake, "u10", SHORT_CONTEXT, { relay: ON });
+    expect(result.ok).toBe(true);
+    expect((fake.importMedia.mock.calls[0]![1] as RemoteMedia).context.url).toBe(FULL_PHOTO);
+    const library = read("src/lib/media-library.ts");
+    const importBody = library.slice(library.indexOf("export async function importMedia("));
+    const keptAt = importBody.indexOf("const kept = await findKept(userId, remote.context.url);");
+    expect(keptAt).toBeGreaterThan(-1);
+    expect(keptAt).toBeLessThan(importBody.indexOf("runImport("));
   });
 });
 
