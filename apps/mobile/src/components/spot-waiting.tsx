@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View, findNodeHandle, type Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useIsFocused } from "expo-router";
@@ -9,6 +9,7 @@ import type { ImageSize } from "@/lib/spot-draft";
 import type { FramePreview } from "@/lib/video-timeline";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
 import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
+import { clearUploadSteps, currentUploadStep, onUploadStepChange } from "@/lib/upload-steps";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -85,6 +86,10 @@ export function SpotWaitingScreen({
   const sentence = useRef<Text | null>(null);
   const thumbnail = waitingThumbnail(image);
   const note = slow ? t.analysis.slow : usual;
+  // Build 8 (1 bis) : l'envoi de la photo (lib/upload-steps.ts). Une attente qui paraît ne montre jamais l'étape d'un
+  // lancement d'avant (avant que le téléphone puisse recevoir le moindre événement de l'envoi en cours).
+  const upload = useSyncExternalStore(onUploadStepChange, currentUploadStep, currentUploadStep);
+  useLayoutEffect(() => clearUploadSteps(), []);
   useFocusOnSentence(sentence);
 
   useEffect(() => {
@@ -98,15 +103,23 @@ export function SpotWaitingScreen({
     if (slow && focused && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.analysis.slow, { queue: true });
   }, [slow, focused]);
 
+  // « Photo envoyée » : annoncé une fois par VoiceOver, en file d'attente, sans l'autre phrase.
+  const sentAnnounced = useRef(false);
+  useEffect(() => {
+    if (upload !== "sent" || !focused || sentAnnounced.current) return;
+    sentAnnounced.current = true;
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.analysis.uploadSent, { queue: true });
+  }, [upload, focused]);
+
   // Ce que montre l'attente, pour le calque d'entrée des résultats.
   useEffect(() => {
-    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail }, focused);
+    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload }, focused);
   });
 
   return (
     <Animated.View style={[styles.screen, { opacity }]}>
       <SafeAreaView style={styles.fill}>
-        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} />
+        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} />
       </SafeAreaView>
     </Animated.View>
   );
@@ -155,7 +168,7 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
     >
       <SafeAreaView style={styles.fill}>
         <View style={styles.fill} pointerEvents="none">
-          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} onCancel={noop} breathing={false} />
+          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} onCancel={noop} breathing={false} upload={look.upload} />
         </View>
       </SafeAreaView>
     </Animated.View>

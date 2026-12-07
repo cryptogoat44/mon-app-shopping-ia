@@ -6,10 +6,12 @@ import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { usePreferences } from "@/lib/preferences-context";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
-import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, NOTE_FADE_MS, THUMB_FADE_MS } from "@/lib/waiting-timeline";
+import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, NOTE_FADE_MS, THUMB_FADE_MS, UPLOAD_FADE_MS } from "@/lib/waiting-timeline";
+import type { UploadStep } from "@/lib/upload-steps";
 import type { YourPieceImage } from "@/lib/your-piece";
 import { ResultInfoLine, ResultSortBar } from "@/components/result-sort-bar";
 import { YourPiece, YourPiecePlace } from "@/components/your-piece";
+import { FadeSwap } from "@/components/fade-swap";
 import { themedStyles } from "@/theme/themed-styles";
 
 // L'attente d'une recherche (build 7, croquis 3 validé par le fondateur, étude transition-et-capture.md A.2) : la
@@ -78,6 +80,30 @@ function FadingText({ text, style }: { text: string; style: object }) {
   );
 }
 
+/** Build 8 (1 bis, lib/upload-steps.ts) : les étapes vraies de l'envoi, sous la ligne de durée — « Envoi de la photo… »,
+ * puis « Photo envoyée ✓ · Comparaison avec les sites en ligne… » (la coche à l'encre), en fondu ; rien tant qu'aucune
+ * progression n'est arrivée. Ni pourcentage, ni barre. Elle est la dernière ligne de la page : elle ne déplace rien. */
+function UploadLine({ step }: { step: UploadStep }) {
+  const reduceMotion = useReduceMotion();
+  return (
+    <FadeSwap swapKey={step} durationMs={fadeMs(UPLOAD_FADE_MS, reduceMotion)}>
+      {step === "sending" ? (
+        <Text style={styles.upload} testID="attente-envoi">
+          {t.analysis.uploadSending}
+        </Text>
+      ) : step === "sent" ? (
+        // Espaces insécables : la coche reste avec « envoyée », et la ligne ne se coupe qu'avant le « · ».
+        <Text style={styles.upload} accessibilityLabel={`${t.analysis.uploadSent}. ${t.analysis.uploadComparing}`} testID="attente-envoyee">
+          {t.analysis.uploadSent}
+          {NBSP}
+          <Text style={styles.uploadCheck}>✓</Text>
+          {` ·${NBSP}${t.analysis.uploadComparing}`}
+        </Text>
+      ) : null}
+    </FadeSwap>
+  );
+}
+
 /** La vignette nette, qui paraît en fondu quand elle remplace sa place (vidéo : la zone vient d'être trouvée). */
 function ThumbnailFadeIn({ image, fade }: { image: YourPieceImage; fade: boolean }) {
   const opacity = useRef(new Animated.Value(fade ? 0 : 1)).current;
@@ -104,6 +130,7 @@ export function ResultsSkeleton({
   breathing = true,
   shapesOnly = false,
   sentenceRef,
+  upload = "none",
 }: {
   /** La phrase d'attente, en Bodoni, à la place du nom de la pièce (« Spotto parcourt les boutiques… »). */
   sentence?: string | null;
@@ -121,6 +148,8 @@ export function ResultsSkeleton({
   shapesOnly?: boolean;
   /** La phrase, pour y porter le focus de VoiceOver à l'apparition. */
   sentenceRef?: RefObject<Text | null>;
+  /** Build 8 (1 bis) : l'étape de l'envoi de la photo, sous la ligne de durée (« none » : rien). */
+  upload?: UploadStep;
 }) {
   const breath = useBreath(breathing);
   const { resultView: view } = usePreferences();
@@ -165,6 +194,7 @@ export function ResultsSkeleton({
         ) : null}
         {query.trim() ? <Text style={styles.query}>{t.common.quoted(query.trim())}</Text> : null}
         {note ? <FadingText text={note} style={styles.note} /> : null}
+        <UploadLine step={upload} />
       </ScrollView>
     </>
   );
@@ -194,4 +224,7 @@ const styles = themedStyles(() => ({
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   query: { fontSize: font.secondary, lineHeight: 20, color: color.acier, marginTop: space.xs },
   note: { fontSize: font.secondary, lineHeight: 20, color: color.acier, marginTop: space.xs },
+  // La ligne discrète des étapes de l'envoi : 13/18, acier, comme la ligne grise des résultats ; la coche à l'encre.
+  upload: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
+  uploadCheck: { color: color.encre },
 }));
