@@ -349,7 +349,10 @@ describe("l'attente d'ouverture : un composant à part, réutilisable", () => {
     expect(preparing).toContain("export function MediaPreparing({ kind, progress, since, width, height }: MediaPreparingProps)");
     expect(preparing).toContain("loadingLine(elapsed, progress)");
     expect(preparing).toContain("useRef(since ?? Date.now())");
-    expect(preparing).toContain('line.text === "still" ? t.player.moment.slow : kind === "photos" ? t.player.native.preparingPhotos : t.player.preparingVideo');
+    // Build 8 (lot « relais ») : la sorte pas encore connue (lien court TikTok) dit « Ouverture de la publication… ».
+    expect(preparing).toContain('const preparingText = kind === "photos" ? t.player.native.preparingPhotos : kind === "post" ? t.player.postOpening : t.player.preparingVideo;');
+    expect(preparing).toContain('const label = line.text === "still" ? t.player.moment.slow : preparingText;');
+    expect(preparing).toContain("accessibilityLabel={preparingText}");
     // Pas de rond qui tourne.
     expect(preparing).not.toContain("ActivityIndicator");
     expect(stage).toContain('<MediaPreparing key={p.preparingSince} kind={p.preparingKind ?? "video"} progress={p.preparingProgress} since={p.preparingSince}');

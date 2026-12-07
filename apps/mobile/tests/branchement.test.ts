@@ -22,11 +22,16 @@ import { ApiError } from "../src/lib/api-error";
 import { RELAY_OFF, fetchRelaySwitches, fetchServerMedia, readRelayAnswer, relayAccepts, relayFailure, relaySwitches } from "../src/lib/server-media";
 import {
   MEDIA_HARD_TIMEOUT_MS,
+  MEDIA_TOTAL_TIMEOUT_MS,
+  RELAY_ANSWER_TIMEOUT_MS,
   RELAY_SECOND_PATH_MS,
+  acquireTimeCheck,
+  isTiktokShortLink,
   mediaShape,
   nextTimeCheck,
   relaySecondPathAllowed,
   runAcquire,
+  shortLinkFullUrl,
   waitingKind,
   type AcquirePorts,
 } from "../src/lib/media-acquire";
@@ -35,6 +40,9 @@ import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { JOURNEY_ENTRIES } from "../src/lib/journey-entries";
 import { NATIVE_VIEWER } from "../src/lib/player-flags";
 import { frameStillCurrent, momentToKeep } from "../src/lib/viewer-state";
+import { libraryKey } from "../src/lib/media-library-rules";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -324,7 +332,7 @@ describe("l'enchaînement (lib/media-acquire.ts)", () => {
   });
 });
 
-describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
+describe("le temps : 12 s, la moitié, 20 s, 5 s ; la réponse du relais 22 s ; plafond 35 s", () => {
   afterEach(() => vi.useRealTimers());
 
   it("règle pure aux bornes", () => {
@@ -383,7 +391,7 @@ describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
     expect(finish).not.toBeNull();
   });
 
-  it("refusé : un téléchargement du téléphone mort à 80 % ne repousse pas le repli ; le relais qui traîne → timeout à 12 s", async () => {
+  it("second chemin d'Instagram : le relais qui traîne a le même délai de réponse que TikTok (22 s depuis la demande), puis timeout", async () => {
     vi.useFakeTimers();
     const progress = vi.fn();
     const fake = ports({
@@ -399,11 +407,41 @@ describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
     expect(fake.fetchServerMedia).toHaveBeenCalledTimes(1);
     // La ligne d'avancement ne reste pas figée à 80 % pendant la demande au relais.
     expect(progress).toHaveBeenLastCalledWith(null);
+    // Permis : à 12 s, la réponse du relais est encore attendue (elle a son propre délai).
     await vi.advanceTimersByTimeAsync(8_000);
+    expect(settled).toBeNull();
+    // Refusé : 22 s après la demande (partie à 4 s), le repli.
+    await vi.advanceTimersByTimeAsync(13_800);
+    expect(settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
     expect(settled).toEqual({ ok: false, reason: "timeout" });
   });
 
-  it("permis : le téléchargement par le relais au-delà de la moitié à 12 s est laissé finir", async () => {
+  it("refusé : un téléchargement du téléphone mort à 80 % ne repousse pas le repli du téléchargement par le relais", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, _r: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        if (++calls === 1) {
+          opts.onProgress?.(0.8);
+          return new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "unreachable" }), 4_000));
+        }
+        // Le téléchargement par le relais ne dit jamais sa taille : il n'a pas « dépassé la moitié ».
+        return new Promise(() => {});
+      }),
+      fetchServerMedia: vi.fn((context: SpotMediaContext) => new Promise((resolve) => setTimeout(() => resolve({ ok: true, media: serverRemote(context) }), 2_000))),
+    });
+    let settled: unknown = null;
+    void runAcquire(fake, "u9", REEL, { relay: ON }).then((result) => (settled = result));
+    // Téléphone en échec à 4 s, réponse du relais à 6 s : la règle des 12 s part de 6 s → repli à 18 s, pas à 26 s.
+    await vi.advanceTimersByTimeAsync(17_900);
+    expect(fake.importMedia).toHaveBeenCalledTimes(2);
+    expect(settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(settled).toEqual({ ok: false, reason: "timeout" });
+  });
+
+  it("permis : le téléchargement par le relais au-delà de la moitié, 12 s après son début, est laissé finir", async () => {
     vi.useFakeTimers();
     let calls = 0;
     const fake = ports({
@@ -418,6 +456,93 @@ describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
     await vi.advanceTimersByTimeAsync(15_100);
     expect(settled).not.toBeNull();
     expect(settled!.ok).toBe(true);
+  });
+
+  it("règle pure : la réponse du relais (22 s depuis la demande), les fichiers depuis leur début, le plafond de 35 s", () => {
+    expect(RELAY_ANSWER_TIMEOUT_MS).toBe(22_000);
+    expect(MEDIA_TOTAL_TIMEOUT_MS).toBe(35_000);
+    // La réponse : attendue jusqu'à 22 s après la demande (permis à 21 999 ms, refusé à 22 000 ms), quel que soit l'avancement.
+    expect(acquireTimeCheck(21_999, 0, { waiting: "answer", since: 0 }, null)).toEqual({ checkInMs: 1 });
+    expect(acquireTimeCheck(22_000, 0, { waiting: "answer", since: 0 }, 0.9)).toEqual({ expire: true });
+    expect(acquireTimeCheck(26_000, 0, { waiting: "answer", since: 4_000 }, null)).toEqual({ expire: true });
+    // Les fichiers : la règle 12 s / moitié / 20 s depuis le début de leur téléchargement (ici 11 s).
+    expect(acquireTimeCheck(22_999, 0, { waiting: "media", since: 11_000 }, null)).toEqual({ checkInMs: 1 });
+    expect(acquireTimeCheck(23_000, 0, { waiting: "media", since: 11_000 }, 0.5)).toEqual({ expire: true });
+    expect(acquireTimeCheck(23_000, 0, { waiting: "media", since: 11_000 }, 0.51)).toEqual({ checkInMs: 8_000 });
+    // Le chemin du téléphone (depuis le début de l'attente) : la règle d'avant, inchangée.
+    expect(acquireTimeCheck(12_000, 0, { waiting: "media", since: 0 }, null)).toEqual(nextTimeCheck(12_000, null));
+    expect(acquireTimeCheck(15_000, 0, { waiting: "media", since: 0 }, 0.6)).toEqual(nextTimeCheck(15_000, 0.6));
+    // Le plafond : jamais plus de 35 s depuis le début de l'attente.
+    expect(acquireTimeCheck(32_000, 0, { waiting: "media", since: 20_000 }, 0.9)).toEqual({ checkInMs: 3_000 });
+    expect(acquireTimeCheck(35_000, 0, { waiting: "media", since: 20_000 }, 0.9)).toEqual({ expire: true });
+    expect(acquireTimeCheck(34_999, 0, { waiting: "answer", since: 14_000 }, null)).toEqual({ checkInMs: 1 });
+  });
+
+  /** TikTok : la réponse du relais arrive à `answerAt` ; son téléchargement dit `progress`, puis finit après `downloadMs` (ou jamais). */
+  const tiktokRun = (user: string, answerAt: number, progress: number | null, downloadMs: number | null) => {
+    const fake = ports({
+      fetchServerMedia: vi.fn((context: SpotMediaContext) => new Promise((resolve) => setTimeout(() => resolve({ ok: true, media: serverRemote(context) }), answerAt))),
+      importMedia: vi.fn((_u: string, remote: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        opts.onProgress?.(progress);
+        return new Promise((resolve) => {
+          if (downloadMs !== null) setTimeout(() => resolve({ ok: true, media: { ...LOCAL_VIDEO, context: remote.context, origin: remote.origin } }), downloadMs);
+        });
+      }),
+    });
+    const state: { settled: AcquireResultLike | null } = { settled: null };
+    void runAcquire(fake, user, TIKTOK, { relay: ON }).then((result) => (state.settled = result));
+    return { fake, state };
+  };
+
+  it("permis : TikTok, réponse du relais à 11 s puis téléchargement de 2 s → ouvert (les 12 s partent du téléchargement)", async () => {
+    vi.useFakeTimers();
+    const { state } = tiktokRun("t1", 11_000, 0.3, 2_000);
+    await vi.advanceTimersByTimeAsync(12_500);
+    expect(state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(state.settled).toMatchObject({ ok: true, media: { origin: "server" } });
+  });
+
+  it("refusé : TikTok, réponse du relais à 23 s → timeout à 22 s, la demande est coupée, rien n'est téléchargé", async () => {
+    vi.useFakeTimers();
+    const { fake, state } = tiktokRun("t2", 23_000, 0.3, 1_000);
+    await vi.advanceTimersByTimeAsync(21_900);
+    expect(state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(state.settled).toEqual({ ok: false, reason: "timeout" });
+    const relaySignal = (fake.fetchServerMedia.mock.calls[0]![1] as { signal: AbortSignal }).signal;
+    expect(relaySignal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fake.importMedia).not.toHaveBeenCalled();
+  });
+
+  it("TikTok, téléchargement commencé puis lent : la règle 12 s / moitié / 20 s compte depuis le début du téléchargement", async () => {
+    vi.useFakeTimers();
+    // Refusé : réponse à 5 s, téléchargement à 30 % → repli à 17 s (pas à 12 s).
+    const slow = tiktokRun("t3", 5_000, 0.3, null);
+    await vi.advanceTimersByTimeAsync(16_900);
+    expect(slow.state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(slow.state.settled).toEqual({ ok: false, reason: "timeout" });
+    // Permis : au-delà de la moitié à 17 s, il finit à 24 s (19 s après son début).
+    const halfway = tiktokRun("t4", 5_000, 0.6, 19_000);
+    await vi.advanceTimersByTimeAsync(24_100);
+    expect(halfway.state.settled).toMatchObject({ ok: true });
+    // Refusé : au-delà de la moitié mais pas fini 20 s après son début → repli à 25 s.
+    const stuck = tiktokRun("t5", 5_000, 0.6, null);
+    await vi.advanceTimersByTimeAsync(24_900);
+    expect(stuck.state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(stuck.state.settled).toEqual({ ok: false, reason: "timeout" });
+  });
+
+  it("refusé : le plafond — réponse à 20 s, téléchargement au-delà de la moitié qui ne finit pas → timeout à 35 s, pas à 40 s", async () => {
+    vi.useFakeTimers();
+    const { state } = tiktokRun("t6", 20_000, 0.9, null);
+    await vi.advanceTimersByTimeAsync(34_900);
+    expect(state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(state.settled).toEqual({ ok: false, reason: "timeout" });
   });
 
   it("le second chemin d'Instagram : tenté sous 5 s, jamais après", async () => {
@@ -602,11 +727,12 @@ describe("l'écran (tests qui lisent le source)", () => {
     const tiktok = opening.slice(opening.indexOf('if (platform === "tiktok") {'));
     // Permis : l'état « relais » est posé AVANT l'aller-retour, et rend le rond et « Ouverture de la vidéo… ».
     expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeGreaterThan(-1);
-    expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeLessThan(tiktok.indexOf("await fetchRelaySwitches(read.signal)"));
-    expect(gate).toContain('if (state.kind === "checking" && state.relay) return <ViewerOpening />;');
-    const body = gate.slice(gate.indexOf("function ViewerOpening()"), gate.indexOf("function ViewerWaiting("));
+    expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeLessThan(tiktok.indexOf("await Promise.all([fetchRelaySwitches(read.signal)"));
+    expect(gate).toContain('if (state.kind === "checking" && state.relay) return <ViewerOpening post={shortLink} />;');
+    const body = gate.slice(gate.indexOf("function ViewerOpening("), gate.indexOf("function ViewerWaiting("));
     expect(body).toContain("<ActivityIndicator color={color.encre} />");
-    expect(body).toContain("{t.player.opening}");
+    // Build 8 : un lien court TikTok dit « Ouverture de la publication… » (neutre), comme le build 6 pour une publication.
+    expect(body).toContain("{post ? t.player.postOpening : t.player.opening}");
     // Le même corps que le build 6.
     expect(screen).toContain("<ActivityIndicator color={color.encre} />\n        <Text style={[styles.body, styles.center]}>{post ? t.player.postOpening : t.player.opening}</Text>");
     // Refusé : les lectures locales (quelques millisecondes) restent la page seule, sans rond.
@@ -614,7 +740,7 @@ describe("l'écran (tests qui lisent le source)", () => {
   });
 
   it("la légende de l'attente : avant les éléments, « Publication » pour un /p/ ou des photos, « Vidéo » sinon (comme au build 6)", () => {
-    expect(gate).toContain('const post = wait?.kind === "photos" || (context.platform === "instagram" && isInstagramPost(context.url));');
+    expect(gate).toContain('const post = wait?.kind === "photos" || wait?.kind === "post" || (context.platform === "instagram" && isInstagramPost(context.url));');
     expect(gate).toContain(': layout === "mixed" || (layout === null && post)');
     expect(gate).toContain("t.player.postBy(platformName, handle)");
     expect(gate).toContain("t.player.videoBy(platformName, handle)");
@@ -634,7 +760,10 @@ describe("l'écran (tests qui lisent le source)", () => {
 
   it("relecture finale : « Pièces déjà repérées dans cette vidéo » revient sous le lecteur de Spotto (comme au build 6)", () => {
     // Permis : la lecture du serveur, en parallèle, échec → rien ; la liste du build 6, sous le pli de NativeSpot.
-    expect(gate).toContain("void lookupVideoLink(url)\n      .catch(() => null)");
+    // Une seule lecture par visite (build 8 : partagée avec l'adresse complète d'un lien court TikTok).
+    expect(gate).toContain("const readLookup = () => (lookupRead.current ??= lookupVideoLink(url).catch(() => null));");
+    expect(gate.split("lookupVideoLink(").length - 1).toBe(1);
+    expect(gate).toContain("void readLookup().then((response) => {\n      if (current) setLookup(response);");
     expect(gate).toContain("belowFold={lookup ? <VideoProducts products={lookup.products} videoUrl={lookup.link?.canonicalUrl ?? context.url} showEmpty={Boolean(lookup.memoryAvailable && lookup.link)} /> : null}");
     const native = read("src/components/native-spot.tsx");
     expect(native.indexOf("{belowFold}")).toBeGreaterThan(native.indexOf("<Text style={styles.link}>{t.player.openIn(platformName)}</Text>"));
@@ -656,6 +785,103 @@ describe("l'écran (tests qui lisent le source)", () => {
     // Refusé : une vidéo ou une photo seule garde le cadre au format du média (aucune place vide).
     expect(gate).toContain("const shownAspect = fixedBox ? (wait?.itemAspect ?? null) : (wait?.aspect ?? null);");
     expect(gate).not.toContain("[styles.stage, { height: frameHeight }]");
+  });
+});
+
+describe("le lien court TikTok (build 8, lot « relais »)", () => {
+  afterEach(() => vi.useRealTimers());
+  const SHORT = "https://vm.tiktok.com/ZMexemple1/";
+  const SHORT_CONTEXT: SpotMediaContext = { url: SHORT, platform: "tiktok", creatorHandle: null };
+  const FULL_PHOTO = "https://www.tiktok.com/@compte.exemple/photo/7400000000000000002";
+  const FULL = "https://www.tiktok.com/@compte.exemple/video/7400000000000000003";
+  const gate = read("src/components/spot-viewer-gate.tsx");
+  const from = gate.indexOf("// L'ouverture : le moment");
+  const opening = gate.slice(from, gate.indexOf("// La trace du moment", from));
+  const tiktok = opening.slice(opening.indexOf('if (platform === "tiktok") {'));
+
+  it("reconnu : vm., vt. et tiktok.com/t/ (permis) ; un lien complet ou Instagram ne l'est pas (refusé)", () => {
+    expect(isTiktokShortLink(SHORT)).toBe(true);
+    expect(isTiktokShortLink("https://vt.tiktok.com/ZSexemple2/")).toBe(true);
+    expect(isTiktokShortLink("https://www.tiktok.com/t/ZTexemple3/")).toBe(true);
+    expect(isTiktokShortLink(TIKTOK.url)).toBe(false);
+    expect(isTiktokShortLink(FULL_PHOTO)).toBe(false);
+    expect(isTiktokShortLink(REEL.url)).toBe(false);
+    expect(gate).toContain('const shortLink = platform === "tiktok" && isTiktokShortLink(url);');
+  });
+
+  it("l'attente reste neutre tant que le relais n'a pas répondu, puis prend la forme réelle (photos ou vidéo)", () => {
+    // Avant la réponse : « Ouverture de la publication… » (ni « vidéo », ni « photos »).
+    expect(waitingKind(null, SHORT)).toBe("post");
+    expect(waitingKind(null, "https://www.tiktok.com/t/ZTexemple3/")).toBe("post");
+    // Refusé : un lien complet garde sa sorte (une vidéo, des photos), comme avant.
+    expect(waitingKind(null, TIKTOK.url)).toBe("video");
+    expect(waitingKind(null, FULL_PHOTO)).toBe("photos");
+    // Dès la réponse : la forme réelle.
+    const photoItem = { kind: "photo" as const, url: OUR_FILE, width: 1440, height: 1920, headers: AUTH };
+    expect(waitingKind({ items: [photoItem, photoItem] }, SHORT)).toBe("photos");
+    expect(waitingKind({ items: serverRemote(SHORT_CONTEXT).items }, SHORT)).toBe("video");
+    // L'écran : la sorte d'abord d'après le lien, puis celle de la réponse (et le compte qu'elle nomme).
+    expect(gate).toContain("kind: waitingKind(null, context.url), aspect: null, itemAspect: null, layout: null, handle: context.creatorHandle };");
+    expect(gate).toContain("update({ kind: waitingKind(remote, context.url), aspect, itemAspect, layout, handle: remote.context.creatorHandle });");
+    expect(gate).toContain("const handle = wait?.handle ?? context.creatorHandle;");
+    expect(gate).toContain("<MediaPreparing kind={wait.kind} ");
+  });
+
+  it("les textes neutres existent déjà, FR et EN : « Ouverture de la publication… », « Publication TikTok »", () => {
+    expect(fr.player.postOpening).toBe("Ouverture de la publication…");
+    expect(en.player.postOpening).toBe("Opening the post…");
+    expect(fr.player.postTitle("TikTok")).toBe("Publication TikTok");
+    expect(en.player.postTitle("TikTok")).toBe("TikTok post");
+    // La légende « Publication TikTok » tant que la forme n'est pas connue ; ensuite la ligne du lecteur.
+    expect(gate).toContain(': layout === "mixed" || (layout === null && post)');
+  });
+
+  it("l'adresse complète, par la lecture gratuite déjà lancée : une publication TikTok seulement (permis), sinon null (refusé)", async () => {
+    expect(await shortLinkFullUrl(Promise.resolve({ link: { canonicalUrl: FULL } }))).toBe(FULL);
+    expect(await shortLinkFullUrl(Promise.resolve({ link: null }))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.resolve(null))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.resolve({ link: { canonicalUrl: REEL.url } }))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.resolve({ link: { canonicalUrl: "https://vm.tiktok.com/ZMautre1/" } }))).toBeNull();
+    expect(await shortLinkFullUrl(Promise.reject(new Error("hors ligne")))).toBeNull();
+  });
+
+  it("l'adresse complète est attendue au plus 4 s (le délai du statut, lu en même temps) : plus tard, null — le relais prend la suite", async () => {
+    vi.useFakeTimers();
+    const answer = (ms: number) => new Promise<{ link: { canonicalUrl: string } }>((resolve) => setTimeout(() => resolve({ link: { canonicalUrl: FULL } }), ms));
+    const onTime = shortLinkFullUrl(answer(3_900));
+    const late = shortLinkFullUrl(answer(4_100));
+    await vi.advanceTimersByTimeAsync(4_200);
+    expect(await onTime).toBe(FULL);
+    expect(await late).toBeNull();
+  });
+
+  it("« Mes vidéos » trouvé sous l'adresse complète → la publication s'ouvre sans aucun appel au relais, même relais éteint", () => {
+    // Lue en même temps que le statut du relais ; un lien complet n'attend rien de plus (null).
+    expect(tiktok).toContain("const [relay, fullUrl] = await Promise.all([fetchRelaySwitches(read.signal), shortLink ? shortLinkFullUrl(readLookup()) : null]);");
+    expect(tiktok).toContain("const keptFull = fullUrl ? await findKept(userId, fullUrl) : null;");
+    expect(tiktok).toContain('if (keptFull) {\n          shownAt.current = Date.now();\n          return setState({ kind: "ready", media: keptFull, wait: null });\n        }');
+    // Permis : ouverte AVANT la décision du relais (éteint → build 6) et avant l'obtention (le seul chemin vers le relais).
+    const keptAt = tiktok.indexOf("if (keptFull) {");
+    expect(keptAt).toBeGreaterThan(-1);
+    expect(keptAt).toBeLessThan(tiktok.indexOf("if (!relay.tiktok)"));
+    expect(keptAt).toBeLessThan(tiktok.indexOf("return void acquire(relay);"));
+    expect(gate).not.toMatch(/fetchServerMedia|requestVideoLinkMedia/);
+    // La clé de « Mes vidéos » est l'identifiant de la publication : gardée sous l'adresse du relais (/photo/), elle est
+    // retrouvée sous une autre forme de la même publication (m.tiktok.com/v/…, /video/). Refusé : le lien court n'a pas de clé.
+    expect(libraryKey("https://m.tiktok.com/v/7400000000000000002.html")!.key).toBe(libraryKey(FULL_PHOTO)!.key);
+    expect(libraryKey(SHORT)).toBeNull();
+  });
+
+  it("sous l'adresse complète rendue par le relais aussi : importMedia cherche « Mes vidéos » avant tout téléchargement", async () => {
+    const fake = ports({ fetchServerMedia: vi.fn(async () => ({ ok: true as const, media: serverRemote({ ...SHORT_CONTEXT, url: FULL_PHOTO }) })) });
+    const result = await runAcquire(fake, "u10", SHORT_CONTEXT, { relay: ON });
+    expect(result.ok).toBe(true);
+    expect((fake.importMedia.mock.calls[0]![1] as RemoteMedia).context.url).toBe(FULL_PHOTO);
+    const library = read("src/lib/media-library.ts");
+    const importBody = library.slice(library.indexOf("export async function importMedia("));
+    const keptAt = importBody.indexOf("const kept = await findKept(userId, remote.context.url);");
+    expect(keptAt).toBeGreaterThan(-1);
+    expect(keptAt).toBeLessThan(importBody.indexOf("runImport("));
   });
 });
 
