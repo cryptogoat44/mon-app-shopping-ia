@@ -285,7 +285,8 @@ export function SpotViewerGate({ url, platform, search, renderBuild6 }: SpotView
       />
     );
   }
-  if (state.kind === "checking" && state.relay) return <ViewerOpening post={shortLink} />;
+  // Relecture finale du build 8 : un lien complet de photos (/photo/) dit aussi « publication », comme le lecteur du build 6.
+  if (state.kind === "checking" && state.relay) return <ViewerOpening post={shortLink || waitingKind(null, context.url) === "photos"} />;
   return <ViewerWaiting context={context} wait={state.kind === "acquiring" ? state.wait : null} />;
 }
 

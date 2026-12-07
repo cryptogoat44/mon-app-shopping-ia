@@ -728,7 +728,9 @@ describe("l'écran (tests qui lisent le source)", () => {
     // Permis : l'état « relais » est posé AVANT l'aller-retour, et rend le rond et « Ouverture de la vidéo… ».
     expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeGreaterThan(-1);
     expect(tiktok.indexOf('setState({ kind: "checking", relay: true });')).toBeLessThan(tiktok.indexOf("await Promise.all([fetchRelaySwitches(read.signal)"));
-    expect(gate).toContain('if (state.kind === "checking" && state.relay) return <ViewerOpening post={shortLink} />;');
+    // Relecture finale du build 8 : un lien complet de photos (/photo/) aussi (refusé : `post={shortLink}` seul).
+    expect(gate).toContain('if (state.kind === "checking" && state.relay) return <ViewerOpening post={shortLink || waitingKind(null, context.url) === "photos"} />;');
+    expect(gate).not.toContain("<ViewerOpening post={shortLink} />");
     const body = gate.slice(gate.indexOf("function ViewerOpening("), gate.indexOf("function ViewerWaiting("));
     expect(body).toContain("<ActivityIndicator color={color.encre} />");
     // Build 8 : un lien court TikTok dit « Ouverture de la publication… » (neutre), comme le build 6 pour une publication.
@@ -949,5 +951,13 @@ describe("retours du build 7 : l'ouverture du lecteur du build 6 ne dit pas « v
     expect(screen).not.toContain("{post ? t.player.postOpening : t.player.opening}");
     expect(screen).toContain('const post = platform === "instagram" && isInstagramPost(link?.canonicalUrl ?? url);');
     expect(screen).toContain("accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}");
+  });
+});
+
+describe("relecture finale du build 8 : l'ouverture du lecteur de Spotto pour un lien complet de photos TikTok", () => {
+  it("permis : /photo/ → l'attente est « photos », donc le rond dit « Ouverture de la publication… » ; refusé : /video/ reste « vidéo »", async () => {
+    const { waitingKind } = await import("../src/lib/media-acquire");
+    expect(waitingKind(null, "https://www.tiktok.com/@exemple/photo/7400000000000000000")).toBe("photos");
+    expect(waitingKind(null, "https://www.tiktok.com/@exemple/video/7400000000000000000")).not.toBe("photos");
   });
 });
