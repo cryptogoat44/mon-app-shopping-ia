@@ -48,7 +48,7 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
       '<View collapsable={false} testID="verdict-place" style={styles.verdictPlace} />',
       '<View collapsable={false} testID="words-line">',
       "<ResultSortBar\n",
-      "<ResultInfoLine summary={summaryText} verdict={verdictNode} />",
+      "<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />",
     ];
     let from = -1;
     for (const marker of order) {

@@ -36,8 +36,11 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
 
   it("verdict présent : lui seul à l'œil, le résumé des prix reste lu par VoiceOver (nom de la pastille du tri)", () => {
     // Retours du build 4 : la ligne grise est son propre élément (ResultInfoLine), sous la rangée de pastilles collée.
-    const info = bar.slice(bar.indexOf("{verdict ? ("), bar.indexOf("</View>\n  );\n}", bar.indexOf("{verdict ? (")));
-    expect(info).toMatch(/\{verdict \? \(\s*verdict\s*\) : \(\s*<Text style=\{styles\.summary\}/);
+    // Build 8 (l'attente qui se remplit) : avant, quand les boutiques sont attendues, « Recherche dans d'autres boutiques… » ;
+    // puis le verdict seul, sinon le résumé, comme avant.
+    const info = bar.slice(bar.indexOf("verdict ? ("), bar.indexOf("</View>\n  );\n}", bar.indexOf("verdict ? (")));
+    expect(info).toMatch(/^verdict \? \(\s*verdict\s*\) : \(\s*<Text style=\{styles\.summary\}/);
+    expect(bar).toMatch(/\{content === "awaited" \? \(\s*<Text style=\{styles\.summary\} testID="shops-awaited">\s*\{t\.result\.shopsPending\}\s*<\/Text>\s*\) : verdict \? \(/);
     expect(bar).toContain("<SortMenuButton view={view} onChange={onChange} hiddenSummary={verdict ? summary : null} />");
     expect(bar).toContain("accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}");
   });
@@ -48,7 +51,7 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(bar.indexOf('testID="price-summary"')).toBeGreaterThan(bar.indexOf(") : ("));
     expect(screen.match(/<VerdictLine /g)).toHaveLength(1);
     expect(screen).toContain("const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;");
-    expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} />");
+    expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
   });
 
   it("le « ⓘ » est lié au dernier mot par une espace insécable ; les mots du verdict ne changent pas", () => {
