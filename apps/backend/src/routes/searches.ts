@@ -1421,6 +1421,77 @@ async function markInterrupted(fastify: FastifyInstance, row: SearchRow): Promis
   return parseSearchRow(current);
 }
 
+// ---- Nettoyages de la base, après la réponse de la préparation (lot 8.2) ----
+
+const prepareCleanupsInFlight = new Set<Promise<void>>();
+
+/** Les six nettoyages de la base, une seule fois par préparation, une fois la
+ * réponse partie : « finish » (réponse envoyée) ou, si la connexion est coupée
+ * avant, « close » ; déjà coupée (le membre a annulé pendant la création) :
+ * tout de suite, car aucun des deux ne viendra plus. Jamais attendus par la
+ * requête ; aucune erreur ne remonte au membre ni ne fait tomber le processus
+ * (tout finit au journal). */
+function cleanUpAfterResponse(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, userId: string): void {
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    const task = runPrepareCleanups(fastify, request.log, userId).catch((purgeError: unknown) => {
+      request.log.error({ purgeError }, PREPARE_CLEANUP_FAILED);
+    });
+    prepareCleanupsInFlight.add(task);
+    void task.finally(() => prepareCleanupsInFlight.delete(task));
+  };
+  if (reply.raw.destroyed) return start();
+  reply.raw.once("finish", start);
+  reply.raw.once("close", start);
+}
+
+const PREPARE_CLEANUP_FAILED = "Échec d'un nettoyage de la base après la préparation";
+
+/** Conservation de l'historique : 12 mois (lib/searchRetention.ts). Un échec
+ * est journalisé sans rien changer pour le membre ; le nettoyage sera refait
+ * à la recherche suivante. Cache de la voie C : ses entrées expirées (24 h)
+ * sont supprimées ici aussi, QUEL QUE SOIT l'interrupteur, pour que la durée
+ * tienne même quand plus rien n'y écrit (table absente avant 0028 : ignoré
+ * sans bruit). D'abord, et hors du try : il ne lève jamais d'erreur, et un
+ * échec de l'historique ne le saute donc jamais. Images analysées restées
+ * plus d'une heure (lot garde-fous) : même principe, en même temps que le
+ * cache ; ne lève jamais d'erreur non plus. Alertes prix et stock (lot 2) :
+ * alertes et signalements « Plus disponible » de plus de 30 jours, par lots
+ * bornés ; sans 0036, rien. Essayage virtuel : ses données de plus de 12 mois,
+ * même fonction éteinte (TRYON_ENABLED ou drapeau) ; sans 0042, rien.
+ * Les quatre en même temps ; si l'un échouait quand même, les autres vont au
+ * bout (allSettled). Puis les deux qui peuvent lever une erreur. */
+async function runPrepareCleanups(fastify: FastifyInstance, log: FastifyRequest["log"], userId: string): Promise<void> {
+  const quiet = await Promise.allSettled([
+    purgeExpiredCache(fastify.supabaseAdmin, log),
+    purgeStaleAnalysisImages(fastify.supabaseAdmin.storage.from(ANALYSIS_BUCKET), log),
+    purgeWishAlerts(fastify, log),
+    purgeTryonHistory(fastify, log),
+  ]);
+  for (const outcome of quiet) {
+    if (outcome.status === "rejected") log.error({ purgeError: outcome.reason }, PREPARE_CLEANUP_FAILED);
+  }
+  try {
+    await purgeExpiredSearches(fastify, userId);
+  } catch (purgeError) {
+    log.error({ purgeError }, "Échec de la suppression des recherches de plus de 12 mois");
+  }
+  // Effacer l'historique (0059) : les recherches effacées d'un mois précédent,
+  // sans pièce gardée, partent pour de bon ; sans 0059, rien. Même principe.
+  try {
+    await purgeErasedSearches(fastify, userId);
+  } catch {
+    log.error("Échec de la suppression des recherches effacées des mois précédents");
+  }
+}
+
+/** Tests seulement : attend la fin des nettoyages lancés après une préparation. */
+export async function waitForPrepareCleanups(): Promise<void> {
+  while (prepareCleanupsInFlight.size > 0) await Promise.allSettled([...prepareCleanupsInFlight]);
+}
+
 const RECENT_SEARCHES_DEFAULT_LIMIT = 6;
 const RECENT_SEARCHES_MAX_LIMIT = 20;
 
@@ -1572,37 +1643,9 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
 
-    // Conservation de l'historique : 12 mois (lib/searchRetention.ts). Un
-    // échec est journalisé sans bloquer la recherche demandée ; le nettoyage
-    // sera refait à la recherche suivante. Cache de la voie C : ses entrées
-    // expirées (24 h) sont supprimées ici aussi, QUEL QUE SOIT l'interrupteur,
-    // pour que la durée tienne même quand plus rien n'y écrit (table absente
-    // avant 0028 : ignoré sans bruit). D'abord, et hors du try : il ne lève
-    // jamais d'erreur, et un échec de l'historique ne le saute donc jamais.
-    // Images analysées restées plus d'une heure (lot garde-fous) : même
-    // principe, en même temps que le cache ; ne lève jamais d'erreur non plus.
-    // Alertes prix et stock (lot 2) : alertes et signalements « Plus
-    // disponible » de plus de 30 jours, par lots bornés ; sans 0036, rien.
-    // Essayage virtuel : ses données de plus de 12 mois, même fonction
-    // éteinte (TRYON_ENABLED ou drapeau) ; sans 0042, rien.
-    await Promise.all([
-      purgeExpiredCache(fastify.supabaseAdmin, request.log),
-      purgeStaleAnalysisImages(fastify.supabaseAdmin.storage.from(ANALYSIS_BUCKET), request.log),
-      purgeWishAlerts(fastify, request.log),
-      purgeTryonHistory(fastify, request.log),
-    ]);
-    try {
-      await purgeExpiredSearches(fastify, userId);
-    } catch (purgeError) {
-      request.log.error({ purgeError }, "Échec de la suppression des recherches de plus de 12 mois");
-    }
-    // Effacer l'historique (0059) : les recherches effacées d'un mois précédent,
-    // sans pièce gardée, partent pour de bon ; sans 0059, rien. Même principe.
-    try {
-      await purgeErasedSearches(fastify, userId);
-    } catch {
-      request.log.error("Échec de la suppression des recherches effacées des mois précédents");
-    }
+    // Les six nettoyages de la base partent APRÈS l'envoi de la réponse
+    // (lot 8.2 : le membre ne les attend plus pour lancer sa recherche).
+    cleanUpAfterResponse(fastify, request, reply, userId);
 
     const row = parseSearchRow(inserted);
     if (!row) {

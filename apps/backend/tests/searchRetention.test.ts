@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
 import { purgeExpiredSearches, retentionCutoff } from "../src/lib/searchRetention.js";
+import { waitForPrepareCleanups } from "../src/routes/searches.js";
 
 // Conservation de l'historique des recherches : 12 mois (décision du
-// fondateur, 2026-09-25), nettoyé à chaque nouvelle recherche.
+// fondateur, 2026-09-25), nettoyé à chaque nouvelle recherche, juste après la
+// réponse de la préparation (lot 8.2) : les essais attendent ce nettoyage.
 
 const MONTH_MS = 30.5 * 24 * 3600 * 1000;
 const monthsAgo = (months: number) => new Date(Date.now() - months * MONTH_MS).toISOString();
@@ -68,6 +70,7 @@ describe("conservation de l'historique des recherches", () => {
 
     const res = await app.inject({ method: "POST", url: "/api/searches/prepare", headers: authHeaders(user.token), payload: {} });
     expect(res.statusCode).toBe(200);
+    await waitForPrepareCleanups();
 
     expect(await exists("product_searches", expired.searchId)).toBe(false);
     expect(await exists("product_matches", expired.matchId)).toBe(false);
