@@ -45,7 +45,7 @@ import { forgetShopsRequests } from "../src/lib/spot-shops";
 import { launchOutcomeUnknown } from "../src/lib/spot-recovery";
 import { fetchWithUploadSteps, uploadStepsAvailable, UPLOAD_STEPS_ENABLED, type UploadPorts } from "../src/lib/upload-request";
 import { uploadPorts as webPorts } from "../src/lib/upload-body.web";
-import { __resetUploadSteps, beginUploadSteps, clearUploadSteps, currentUploadStep, onUploadStepChange } from "../src/lib/upload-steps";
+import { __resetUploadSteps, beginUploadSteps, currentUploadRun, currentUploadStep, onUploadStepChange, uploadStepSince } from "../src/lib/upload-steps";
 
 const MOBILE = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(MOBILE, path), "utf8");
@@ -418,15 +418,47 @@ describe("l'envoi de la photo, tel que l'attente le montre", () => {
     expect(currentUploadStep()).toBe("sent");
   });
 
-  it("une attente qui paraît efface l'étape d'avant ; le lancement en cours continue d'écrire", () => {
-    const watch = beginUploadSteps();
-    watch.onUploaded();
-    clearUploadSteps();
-    expect(currentUploadStep()).toBe("none");
-    const next = beginUploadSteps();
-    clearUploadSteps();
-    next.onSending();
-    expect(currentUploadStep()).toBe("sending");
+  // Relecture du lot : la 2e recherche d'une ouverture disait « Photo envoyée » dès la première image de l'attente (l'étape
+  // de la 1re, restée « sent »), et n'annonçait jamais la vraie. Une attente lit le numéro du dernier lancement à son
+  // premier rendu (currentUploadRun) et ne montre que l'étape d'un lancement commencé après (uploadStepSince).
+  it("refusé : une attente qui paraît après une recherche ne montre jamais son « Photo envoyée », même avant le lancement suivant", async () => {
+    const first = runSearch("s1", { crop: null, imageUri: "file:///photo.jpg" });
+    const a = await sentXhr();
+    a.progress(400_000, 400_000);
+    a.respond(200, SEARCH);
+    await first;
+    expect(currentUploadStep()).toBe("sent");
+    // La 2e attente paraît : rien n'est encore parti pour elle (la préparation passe avant le lancement).
+    const since = currentUploadRun();
+    expect(uploadStepSince(since)).toBe("none");
+    // Un signal tardif de l'envoi d'avant n'y change rien.
+    a.progress(400_000, 400_000);
+    expect(uploadStepSince(since)).toBe("none");
+  });
+
+  it("permis : le lancement commencé après l'apparition de l'attente s'y montre — « Envoi de la photo… », puis « Photo envoyée », une fois", async () => {
+    const first = runSearch("s1", { crop: null, imageUri: "file:///photo.jpg" });
+    const a = await sentXhr();
+    a.progress(400_000, 400_000);
+    a.respond(200, SEARCH);
+    await first;
+    const since = currentUploadRun();
+    const shown: string[] = [];
+    const unsubscribe = onUploadStepChange(() => shown.push(uploadStepSince(since)));
+    const second = runSearch("s1", { crop: null, imageUri: "file:///photo.jpg" });
+    await vi.waitFor(() => expect(FakeXhr.all[1]?.sent).toBe(true));
+    const b = FakeXhr.all[1]!;
+    expect(uploadStepSince(since)).toBe("none");
+    b.progress(100_000, 400_000);
+    expect(uploadStepSince(since)).toBe("sending");
+    b.progress(400_000, 400_000);
+    expect(uploadStepSince(since)).toBe("sent");
+    b.respond(200, SEARCH);
+    await second;
+    unsubscribe();
+    expect(shown).toEqual(["none", "sending", "sent"]);
+    // Celle qui était là avant (son numéro plus ancien encore) suit, elle aussi, le lancement en cours.
+    expect(uploadStepSince(since - 1)).toBe("sent");
   });
 });
 

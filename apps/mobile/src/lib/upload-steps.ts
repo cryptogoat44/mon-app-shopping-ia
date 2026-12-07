@@ -43,14 +43,20 @@ export function beginUploadSteps(): UploadWatch {
   };
 }
 
-/** Une attente paraît (components/spot-waiting.tsx) : elle ne montre jamais l'étape d'un lancement d'avant. Le
- * lancement en cours, lui, continue d'écrire (son numéro ne change pas). */
-export function clearUploadSteps(): void {
-  show("none");
-}
-
 export function currentUploadStep(): UploadStep {
   return state.step;
+}
+
+/** Le numéro du dernier lancement commencé. Une attente le lit à son premier rendu (components/spot-waiting.tsx). */
+export function currentUploadRun(): number {
+  return state.run;
+}
+
+/** L'étape que montre une attente apparue quand `since` était le dernier lancement : seulement celle d'un lancement
+ * commencé APRÈS (le sien). Dès sa première image, jamais l'étape d'une recherche d'avant (restée « sent ») : ni à
+ * l'écran, ni annoncée par VoiceOver, ni passée au calque d'entrée — sans rien effacer ni attendre un effet. */
+export function uploadStepSince(since: number): UploadStep {
+  return state.run > since ? state.step : "none";
 }
 
 /** S'abonner aux changements (useSyncExternalStore) ; rend de quoi se désabonner. */

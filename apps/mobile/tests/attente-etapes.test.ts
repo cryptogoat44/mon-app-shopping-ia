@@ -76,10 +76,23 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
 describe("l'attente : ce qu'elle lit, ce qu'elle annonce, ce qu'elle passe au calque d'entrée", () => {
   const screen = waiting.slice(waiting.indexOf("export function SpotWaitingScreen("), waiting.indexOf("export function WaitingEntryOverlay("));
 
-  it("elle suit l'envoi en cours, et efface en paraissant l'étape d'un lancement d'avant (avant tout événement de l'envoi)", () => {
-    expect(screen).toContain("const upload = useSyncExternalStore(onUploadStepChange, currentUploadStep, currentUploadStep);");
-    expect(screen).toContain("useLayoutEffect(() => clearUploadSteps(), []);");
+  // Relecture du lot : l'étape était remise à « none » par un effet, APRÈS le premier rendu ; la 2e attente d'une
+  // ouverture montrait et annonçait donc « Photo envoyée » de la recherche d'avant (et jamais le sien).
+  it("refusé : l'étape brute du téléphone (celle d'une recherche d'avant) lue au premier rendu, ou effacée après coup par un effet", () => {
+    expect(screen).not.toContain("currentUploadStep");
+    expect(screen).not.toContain("clearUploadSteps");
+    expect(waiting).not.toContain("useLayoutEffect");
+  });
+
+  it("permis : dès son premier rendu, seulement l'étape d'un lancement commencé après elle ; écran, annonce et calque lisent cette valeur-là", () => {
+    expect(screen).toContain("const [since] = useState(currentUploadRun);");
+    expect(screen).toContain("const readUpload = () => uploadStepSince(since);");
+    expect(screen).toContain("const upload = useSyncExternalStore(onUploadStepChange, readUpload, readUpload);");
+    // Une seule valeur, `upload`, pour les trois : le squelette, l'annonce de VoiceOver, le calque d'entrée.
+    expect(screen.match(/useSyncExternalStore\(/g)).toHaveLength(1);
     expect(screen).toContain("upload={upload} />");
+    expect(screen).toContain("}, [upload, focused]);");
+    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload }, focused);");
   });
 
   it("« Photo envoyée » annoncé une fois, en file d'attente, sans l'autre phrase ; seulement devant, seulement sur iPhone", () => {

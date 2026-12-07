@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View, findNodeHandle, type Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useIsFocused } from "expo-router";
@@ -9,7 +9,7 @@ import type { ImageSize } from "@/lib/spot-draft";
 import type { FramePreview } from "@/lib/video-timeline";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
 import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
-import { clearUploadSteps, currentUploadStep, onUploadStepChange } from "@/lib/upload-steps";
+import { currentUploadRun, onUploadStepChange, uploadStepSince } from "@/lib/upload-steps";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -86,10 +86,12 @@ export function SpotWaitingScreen({
   const sentence = useRef<Text | null>(null);
   const thumbnail = waitingThumbnail(image);
   const note = slow ? t.analysis.slow : usual;
-  // Build 8 (1 bis) : l'envoi de la photo (lib/upload-steps.ts). Une attente qui paraît ne montre jamais l'étape d'un
-  // lancement d'avant (avant que le téléphone puisse recevoir le moindre événement de l'envoi en cours).
-  const upload = useSyncExternalStore(onUploadStepChange, currentUploadStep, currentUploadStep);
-  useLayoutEffect(() => clearUploadSteps(), []);
+  // Build 8 (1 bis) : l'envoi de la photo (lib/upload-steps.ts). Seule l'étape d'un lancement commencé après le premier
+  // rendu de cette attente compte (`since`, lu à ce rendu) : dès sa première image, jamais « Photo envoyée » d'une
+  // recherche d'avant — ni à l'écran, ni annoncé, ni passé au calque d'entrée ; le vrai « sent » reste à annoncer.
+  const [since] = useState(currentUploadRun);
+  const readUpload = () => uploadStepSince(since);
+  const upload = useSyncExternalStore(onUploadStepChange, readUpload, readUpload);
   useFocusOnSentence(sentence);
 
   useEffect(() => {
