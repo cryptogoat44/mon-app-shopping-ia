@@ -5,9 +5,15 @@
 //      en cas d'échec (sauf une annulation), et seulement si le relais Instagram est allumé, qu'il accepte ce lien
 //      (un reel) et que moins de 5 s se sont écoulées : notre serveur (fetchServerMedia), puis le téléchargement ;
 //   3. TikTok : notre serveur, puis le téléchargement ; relais éteint → `no_media` tout de suite, sans appel ;
-//   4. le temps : repli à 12 s (MEDIA_READY_TIMEOUT_MS) si le téléchargement n'a pas commencé ou n'a pas dépassé la
-//      moitié ; au-delà de la moitié, on le laisse finir jusqu'à 20 s au plus. Passé le délai, tout est annulé (les
-//      fichiers partiels sont effacés par importMedia) et l'échec rendu est `timeout` ;
+//   4. le temps (build 8, lot « relais ») :
+//      - les fichiers : repli 12 s (MEDIA_READY_TIMEOUT_MS) après le début de leur téléchargement s'il n'a pas dépassé
+//        la moitié ; au-delà de la moitié, on le laisse finir jusqu'à 20 s au plus. Le chemin du téléphone (Instagram)
+//        compte, comme avant, depuis le début de l'attente (lecture de la page comprise) ;
+//      - la réponse du relais (TikTok, second chemin d'Instagram) a son propre délai, 22 s depuis la demande : le
+//        service vidéo se laisse 20 s pour aller chercher la publication ; les 12 s ne partent qu'ensuite ;
+//      - un plafond de 35 s depuis le début de l'attente borne le tout.
+//      Passé un délai, tout est annulé (les fichiers partiels sont effacés par importMedia) et l'échec rendu est
+//      `timeout` ;
 //   5. une seule obtention à la fois par lien : un second écran du même lien se joint à celle qui court (même
 //      résultat) ; l'annulation (écran quitté, « Fermer », « ‹ Retour ») libère cet écran, et coupe tout proprement
 //      quand le dernier qui l'attendait est parti.
@@ -25,6 +31,11 @@ export const MEDIA_HARD_TIMEOUT_MS = 20_000;
 export const MEDIA_PAST_HALF = 0.5;
 /** Le second chemin d'Instagram (le relais) n'est tenté que s'il s'est écoulé moins que ce temps. */
 export const RELAY_SECOND_PATH_MS = 5_000;
+/** La réponse du relais a son propre délai, compté depuis la demande : les 20 s que le service vidéo se laisse pour
+ * aller chercher la publication, plus le transit (le serveur lui en laisse 25). */
+export const RELAY_ANSWER_TIMEOUT_MS = 22_000;
+/** Le plafond de toute l'obtention, depuis le début de l'attente (réponse du relais et téléchargement compris). */
+export const MEDIA_TOTAL_TIMEOUT_MS = 35_000;
 
 /** Que faire à cet instant : se replier maintenant, ou revérifier dans tant de ms. Pure. */
 export function nextTimeCheck(elapsedMs: number, progress: number | null): { expire: true } | { checkInMs: number } {
@@ -32,6 +43,21 @@ export function nextTimeCheck(elapsedMs: number, progress: number | null): { exp
   if (elapsedMs >= MEDIA_HARD_TIMEOUT_MS) return { expire: true };
   if (progress !== null && progress > MEDIA_PAST_HALF) return { checkInMs: MEDIA_HARD_TIMEOUT_MS - elapsedMs };
   return { expire: true };
+}
+
+/** Ce que l'obtention attend, depuis `since` : la réponse du relais (son propre délai), ou les fichiers (la règle
+ * 12 s / moitié / 20 s de nextTimeCheck). */
+export type AcquireClock = { waiting: "answer" | "media"; since: number };
+
+/** Que faire à cet instant, toutes règles comprises : la réponse du relais (22 s depuis la demande), les fichiers
+ * (nextTimeCheck depuis `clock.since`) et le plafond de 35 s depuis le début de l'attente. Pure. */
+export function acquireTimeCheck(now: number, startedAt: number, clock: AcquireClock, progress: number | null): { expire: true } | { checkInMs: number } {
+  const left = MEDIA_TOTAL_TIMEOUT_MS - (now - startedAt);
+  if (left <= 0) return { expire: true };
+  const waited = now - clock.since;
+  const plan: { expire: true } | { checkInMs: number } =
+    clock.waiting === "media" ? nextTimeCheck(waited, progress) : waited >= RELAY_ANSWER_TIMEOUT_MS ? { expire: true } : { checkInMs: RELAY_ANSWER_TIMEOUT_MS - waited };
+  return "expire" in plan ? plan : { checkInMs: Math.min(plan.checkInMs, left) };
 }
 
 /** Le relais d'Instagram, en second chemin, a-t-il encore le temps d'être tenté ? Pure. */
@@ -64,7 +90,7 @@ export interface AcquireOptions {
   onRemote?: (remote: RemoteMedia) => void;
   /** Les interrupteurs du relais (ou leur lecture en cours : Instagram commence par le téléphone sans l'attendre). */
   relay: RelaySwitches | Promise<RelaySwitches>;
-  /** Début de l'attente (Date.now()) : les délais comptent depuis là. Défaut : l'appel. */
+  /** Début de l'attente (Date.now()) : le plafond et le chemin du téléphone comptent depuis là. Défaut : l'appel. */
   startedAt?: number;
 }
 
@@ -158,6 +184,13 @@ function startRun(
 ): SharedRun {
   const inner = new AbortController();
   let progress: number | null = null;
+  // Le chemin du téléphone (Instagram) : la règle des fichiers depuis le début de l'attente, comme avant.
+  let clock: AcquireClock = { waiting: "media", since: startedAt };
+  let rearm = () => {};
+  const setClock = (next: AcquireClock) => {
+    clock = next;
+    rearm();
+  };
   const run: SharedRun = { promise: Promise.resolve({ ok: false, reason: "cancelled" }), inner, callers: 0, progress: new Set(), remote: new Set(), lastProgress: null, lastRemote: null };
   const setProgress = (fraction: number | null) => {
     progress = fraction;
@@ -172,6 +205,16 @@ function startRun(
     return ports.importMedia(userId, remote, { signal: inner.signal, onProgress: setProgress });
   };
   const elapsed = () => Date.now() - startedAt;
+  // Notre serveur : sa réponse a son propre délai ; la règle des fichiers ne part qu'au début de leur téléchargement.
+  const viaRelay = async (): Promise<AcquireResult> => {
+    setClock({ waiting: "answer", since: Date.now() });
+    const server = await ports.fetchServerMedia(context, { signal: inner.signal });
+    // Une réponse arrivée après le délai (ou l'écran quitté) ne lance aucun téléchargement.
+    if (inner.signal.aborted) return { ok: false, reason: "cancelled" };
+    if (!server.ok) return server;
+    setClock({ waiting: "media", since: Date.now() });
+    return download(server.media);
+  };
 
   const chain = async (): Promise<AcquireResult> => {
     if (context.platform === "instagram") {
@@ -184,14 +227,12 @@ function startRun(
       if (!relayAccepts(context, relay) || !relaySecondPathAllowed(elapsed())) return first;
       // Le téléchargement du téléphone a échoué : son avancement ne compte plus (ni pour le délai, ni à l'écran).
       setProgress(null);
-      const server = await ports.fetchServerMedia(context, { signal: inner.signal });
-      return server.ok ? download(server.media) : server;
+      return viaRelay();
     }
     const relay = await relaySwitches;
     if (inner.signal.aborted) return { ok: false, reason: "cancelled" };
     if (!relayAccepts(context, relay)) return { ok: false, reason: "no_media" };
-    const server = await ports.fetchServerMedia(context, { signal: inner.signal });
-    return server.ok ? download(server.media) : server;
+    return viaRelay();
   };
 
   run.promise = new Promise<AcquireResult>((resolve) => {
@@ -207,10 +248,13 @@ function startRun(
       resolve(result);
     }
     function check() {
-      const plan = nextTimeCheck(elapsed(), progress);
+      if (settled) return;
+      if (timer) clearTimeout(timer);
+      const plan = acquireTimeCheck(Date.now(), startedAt, clock, progress);
       if ("expire" in plan) return finish({ ok: false, reason: "timeout" });
       timer = setTimeout(check, plan.checkInMs);
     }
+    rearm = check;
     // Coupée quand tous les écrans qui l'attendaient sont partis.
     inner.signal.addEventListener("abort", () => finish({ ok: false, reason: "cancelled" }), { once: true });
     check();

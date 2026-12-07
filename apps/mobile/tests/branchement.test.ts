@@ -22,7 +22,10 @@ import { ApiError } from "../src/lib/api-error";
 import { RELAY_OFF, fetchRelaySwitches, fetchServerMedia, readRelayAnswer, relayAccepts, relayFailure, relaySwitches } from "../src/lib/server-media";
 import {
   MEDIA_HARD_TIMEOUT_MS,
+  MEDIA_TOTAL_TIMEOUT_MS,
+  RELAY_ANSWER_TIMEOUT_MS,
   RELAY_SECOND_PATH_MS,
+  acquireTimeCheck,
   mediaShape,
   nextTimeCheck,
   relaySecondPathAllowed,
@@ -324,7 +327,7 @@ describe("l'enchaînement (lib/media-acquire.ts)", () => {
   });
 });
 
-describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
+describe("le temps : 12 s, la moitié, 20 s, 5 s ; la réponse du relais 22 s ; plafond 35 s", () => {
   afterEach(() => vi.useRealTimers());
 
   it("règle pure aux bornes", () => {
@@ -383,7 +386,7 @@ describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
     expect(finish).not.toBeNull();
   });
 
-  it("refusé : un téléchargement du téléphone mort à 80 % ne repousse pas le repli ; le relais qui traîne → timeout à 12 s", async () => {
+  it("second chemin d'Instagram : le relais qui traîne a le même délai de réponse que TikTok (22 s depuis la demande), puis timeout", async () => {
     vi.useFakeTimers();
     const progress = vi.fn();
     const fake = ports({
@@ -399,11 +402,41 @@ describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
     expect(fake.fetchServerMedia).toHaveBeenCalledTimes(1);
     // La ligne d'avancement ne reste pas figée à 80 % pendant la demande au relais.
     expect(progress).toHaveBeenLastCalledWith(null);
+    // Permis : à 12 s, la réponse du relais est encore attendue (elle a son propre délai).
     await vi.advanceTimersByTimeAsync(8_000);
+    expect(settled).toBeNull();
+    // Refusé : 22 s après la demande (partie à 4 s), le repli.
+    await vi.advanceTimersByTimeAsync(13_800);
+    expect(settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
     expect(settled).toEqual({ ok: false, reason: "timeout" });
   });
 
-  it("permis : le téléchargement par le relais au-delà de la moitié à 12 s est laissé finir", async () => {
+  it("refusé : un téléchargement du téléphone mort à 80 % ne repousse pas le repli du téléchargement par le relais", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const fake = ports({
+      importMedia: vi.fn((_u: string, _r: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        if (++calls === 1) {
+          opts.onProgress?.(0.8);
+          return new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "unreachable" }), 4_000));
+        }
+        // Le téléchargement par le relais ne dit jamais sa taille : il n'a pas « dépassé la moitié ».
+        return new Promise(() => {});
+      }),
+      fetchServerMedia: vi.fn((context: SpotMediaContext) => new Promise((resolve) => setTimeout(() => resolve({ ok: true, media: serverRemote(context) }), 2_000))),
+    });
+    let settled: unknown = null;
+    void runAcquire(fake, "u9", REEL, { relay: ON }).then((result) => (settled = result));
+    // Téléphone en échec à 4 s, réponse du relais à 6 s : la règle des 12 s part de 6 s → repli à 18 s, pas à 26 s.
+    await vi.advanceTimersByTimeAsync(17_900);
+    expect(fake.importMedia).toHaveBeenCalledTimes(2);
+    expect(settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(settled).toEqual({ ok: false, reason: "timeout" });
+  });
+
+  it("permis : le téléchargement par le relais au-delà de la moitié, 12 s après son début, est laissé finir", async () => {
     vi.useFakeTimers();
     let calls = 0;
     const fake = ports({
@@ -418,6 +451,93 @@ describe("le temps : 12 s, la moitié, 20 s, 5 s", () => {
     await vi.advanceTimersByTimeAsync(15_100);
     expect(settled).not.toBeNull();
     expect(settled!.ok).toBe(true);
+  });
+
+  it("règle pure : la réponse du relais (22 s depuis la demande), les fichiers depuis leur début, le plafond de 35 s", () => {
+    expect(RELAY_ANSWER_TIMEOUT_MS).toBe(22_000);
+    expect(MEDIA_TOTAL_TIMEOUT_MS).toBe(35_000);
+    // La réponse : attendue jusqu'à 22 s après la demande (permis à 21 999 ms, refusé à 22 000 ms), quel que soit l'avancement.
+    expect(acquireTimeCheck(21_999, 0, { waiting: "answer", since: 0 }, null)).toEqual({ checkInMs: 1 });
+    expect(acquireTimeCheck(22_000, 0, { waiting: "answer", since: 0 }, 0.9)).toEqual({ expire: true });
+    expect(acquireTimeCheck(26_000, 0, { waiting: "answer", since: 4_000 }, null)).toEqual({ expire: true });
+    // Les fichiers : la règle 12 s / moitié / 20 s depuis le début de leur téléchargement (ici 11 s).
+    expect(acquireTimeCheck(22_999, 0, { waiting: "media", since: 11_000 }, null)).toEqual({ checkInMs: 1 });
+    expect(acquireTimeCheck(23_000, 0, { waiting: "media", since: 11_000 }, 0.5)).toEqual({ expire: true });
+    expect(acquireTimeCheck(23_000, 0, { waiting: "media", since: 11_000 }, 0.51)).toEqual({ checkInMs: 8_000 });
+    // Le chemin du téléphone (depuis le début de l'attente) : la règle d'avant, inchangée.
+    expect(acquireTimeCheck(12_000, 0, { waiting: "media", since: 0 }, null)).toEqual(nextTimeCheck(12_000, null));
+    expect(acquireTimeCheck(15_000, 0, { waiting: "media", since: 0 }, 0.6)).toEqual(nextTimeCheck(15_000, 0.6));
+    // Le plafond : jamais plus de 35 s depuis le début de l'attente.
+    expect(acquireTimeCheck(32_000, 0, { waiting: "media", since: 20_000 }, 0.9)).toEqual({ checkInMs: 3_000 });
+    expect(acquireTimeCheck(35_000, 0, { waiting: "media", since: 20_000 }, 0.9)).toEqual({ expire: true });
+    expect(acquireTimeCheck(34_999, 0, { waiting: "answer", since: 14_000 }, null)).toEqual({ checkInMs: 1 });
+  });
+
+  /** TikTok : la réponse du relais arrive à `answerAt` ; son téléchargement dit `progress`, puis finit après `downloadMs` (ou jamais). */
+  const tiktokRun = (user: string, answerAt: number, progress: number | null, downloadMs: number | null) => {
+    const fake = ports({
+      fetchServerMedia: vi.fn((context: SpotMediaContext) => new Promise((resolve) => setTimeout(() => resolve({ ok: true, media: serverRemote(context) }), answerAt))),
+      importMedia: vi.fn((_u: string, remote: RemoteMedia, opts: { onProgress?: (f: number | null) => void }) => {
+        opts.onProgress?.(progress);
+        return new Promise((resolve) => {
+          if (downloadMs !== null) setTimeout(() => resolve({ ok: true, media: { ...LOCAL_VIDEO, context: remote.context, origin: remote.origin } }), downloadMs);
+        });
+      }),
+    });
+    const state: { settled: AcquireResultLike | null } = { settled: null };
+    void runAcquire(fake, user, TIKTOK, { relay: ON }).then((result) => (state.settled = result));
+    return { fake, state };
+  };
+
+  it("permis : TikTok, réponse du relais à 11 s puis téléchargement de 2 s → ouvert (les 12 s partent du téléchargement)", async () => {
+    vi.useFakeTimers();
+    const { state } = tiktokRun("t1", 11_000, 0.3, 2_000);
+    await vi.advanceTimersByTimeAsync(12_500);
+    expect(state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(state.settled).toMatchObject({ ok: true, media: { origin: "server" } });
+  });
+
+  it("refusé : TikTok, réponse du relais à 23 s → timeout à 22 s, la demande est coupée, rien n'est téléchargé", async () => {
+    vi.useFakeTimers();
+    const { fake, state } = tiktokRun("t2", 23_000, 0.3, 1_000);
+    await vi.advanceTimersByTimeAsync(21_900);
+    expect(state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(state.settled).toEqual({ ok: false, reason: "timeout" });
+    const relaySignal = (fake.fetchServerMedia.mock.calls[0]![1] as { signal: AbortSignal }).signal;
+    expect(relaySignal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fake.importMedia).not.toHaveBeenCalled();
+  });
+
+  it("TikTok, téléchargement commencé puis lent : la règle 12 s / moitié / 20 s compte depuis le début du téléchargement", async () => {
+    vi.useFakeTimers();
+    // Refusé : réponse à 5 s, téléchargement à 30 % → repli à 17 s (pas à 12 s).
+    const slow = tiktokRun("t3", 5_000, 0.3, null);
+    await vi.advanceTimersByTimeAsync(16_900);
+    expect(slow.state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(slow.state.settled).toEqual({ ok: false, reason: "timeout" });
+    // Permis : au-delà de la moitié à 17 s, il finit à 24 s (19 s après son début).
+    const halfway = tiktokRun("t4", 5_000, 0.6, 19_000);
+    await vi.advanceTimersByTimeAsync(24_100);
+    expect(halfway.state.settled).toMatchObject({ ok: true });
+    // Refusé : au-delà de la moitié mais pas fini 20 s après son début → repli à 25 s.
+    const stuck = tiktokRun("t5", 5_000, 0.6, null);
+    await vi.advanceTimersByTimeAsync(24_900);
+    expect(stuck.state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(stuck.state.settled).toEqual({ ok: false, reason: "timeout" });
+  });
+
+  it("refusé : le plafond — réponse à 20 s, téléchargement au-delà de la moitié qui ne finit pas → timeout à 35 s, pas à 40 s", async () => {
+    vi.useFakeTimers();
+    const { state } = tiktokRun("t6", 20_000, 0.9, null);
+    await vi.advanceTimersByTimeAsync(34_900);
+    expect(state.settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(state.settled).toEqual({ ok: false, reason: "timeout" });
   });
 
   it("le second chemin d'Instagram : tenté sous 5 s, jamais après", async () => {
