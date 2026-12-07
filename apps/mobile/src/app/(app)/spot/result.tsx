@@ -20,6 +20,7 @@ import { createOfferQueue, offerForCountry, offersOfSearch, shownPrice, shownSto
 import { openMerchantLink } from "@/lib/merchant-links";
 import { chooseInitialResult, hdRereadDue, pieceTitle, withHdImages, withoutTextPrompt, withTextSearch, type InitialResultState } from "@/lib/spot-result";
 import { afterShops, requestShops, shopsPending, type ShopsOutcome } from "@/lib/spot-shops";
+import { marksRowReserved, priceMarksHeld, reservedMarksHeight, shopsArrivalAnnouncement } from "@/lib/shops-wave";
 import { allPieces, merchantContextFor, merchantMarkFor, opensOfferPage, rowHasMarksAt } from "@/lib/result-sections";
 import {
   bestProposalIndex,
@@ -317,12 +318,24 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // comprises. Tri par prix : la grande carte est celle du tri (layout.bigCard).
   const layout = resultLayout(result ?? NO_LISTS, view, { selectedIndex, pickedInPriceList, country: startOptions.country });
   // « Le moins cher », « Le plus cher » et « N offres · à partir de » : sur tous les prix affichés, lus par nous compris.
+  // Build 8 (l'attente qui se remplit, lib/shops-wave.ts) : rien de cela tant que les autres boutiques sont attendues
+  // (elles pourraient le démentir) ; la ligne grise dit alors « Recherche dans d'autres boutiques… ».
   const stockOnly = { inStockOnly: view.inStockOnly === true };
-  const priceMarks = {
-    summary: priceSummary(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
-    cheapest: cheapestIndex(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
-    mostExpensive: mostExpensiveIndex(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
-  };
+  const shopsAwaited = shopsPending(result);
+  // Build 8 (temps 3) : la rangée des mentions de la grande carte, réservée pendant l'attente des boutiques (même vide, au
+  // décalage de « Le moins cher ») puis gardée toute la visite : la pastille qui arrive ne fait rien descendre.
+  const [marksKeptBefore, setMarksKeptBefore] = useState(false);
+  const marksKept = marksRowReserved({ reservedBefore: marksKeptBefore, awaited: shopsAwaited, priceSort: priceSort !== null });
+  useEffect(() => {
+    if (marksKept) setMarksKeptBefore(true);
+  }, [marksKept]);
+  const priceMarks = priceMarksHeld(result)
+    ? { summary: null, cheapest: null, mostExpensive: null }
+    : {
+        summary: priceSummary(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
+        cheapest: cheapestIndex(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
+        mostExpensive: mostExpensiveIndex(marksResult ?? NO_LISTS, startOptions.country, stockOnly),
+      };
   const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;
   const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;
   const lookAllowed = lookShareAllowed(lookStatus, piece, result);
@@ -447,6 +460,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     const shown = shownProposalCount(layout);
     if (Platform.OS === "ios" && shown > 0) AccessibilityInfo.announceForAccessibilityWithOptions(t.result.count(shown, result.query), { queue: true });
   }, [result?.status]);
+
+  // Build 8 (temps 3) : les boutiques arrivées, une annonce en file d'attente — la phrase du verdict s'annonce elle-même
+  // en paraissant (components/verdict-line.tsx) ; sans verdict, le nouveau nombre de propositions. Écran devant seulement.
+  const shopsWereAwaited = useRef(shopsAwaited);
+  const resultNavigation = useNavigation();
+  useEffect(() => {
+    const wasAwaited = shopsWereAwaited.current;
+    shopsWereAwaited.current = shopsAwaited;
+    const shown = shownProposalCount(layout);
+    const announce = shopsArrivalAnnouncement({ wasAwaited, awaited: shopsAwaited, verdictShown: verdictLineShown(result?.verdict), count: shown, focused: resultNavigation.isFocused() });
+    if (announce === "count" && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.result.count(shown, result?.query), { queue: true });
+  }, [shopsAwaited]);
 
   // Une fois, au premier affichage : la copie du lancement est oubliée.
   useEffect(() => {
@@ -1187,7 +1212,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           verdict={verdictNode}
           onLayout={heroReveal.onStickyLayout}
         />
-        <ResultInfoLine summary={summaryText} verdict={verdictNode} />
+        <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
         {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
         {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. */}
         {layout.emptyWithStockFilter ? <FiltersEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} /> : null}
@@ -1268,9 +1293,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             )}
             <ForeignShopNote piece={piece} />
             {/* Rien à dire (ni pastille, ni mention, ni stock) : pas de rangée, sa marge négative ne tire pas le bouton sur le prix.
-                « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus). */}
-            {cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (
-              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge) }]}>
+                « Le moins cher » est sur la rangée des mentions (correctif du lot « finitions de l'œil » : pas de ligne de plus).
+                Build 8 (temps 3) : boutiques attendues, la rangée est là même vide, à la hauteur et au décalage qu'elle a avec
+                « Le moins cher », jusqu'à la sortie de l'écran (marksKept) : rien ne descend quand la pastille arrive. */}
+            {marksKept || cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (
+              <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>
                 {cheapestBadge ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
                 <OfferMarkNote piece={piece} />

@@ -9,6 +9,7 @@ import { allPieces } from "./result-sections";
 import { NO_CHOICE, startIndexOf } from "./price-first";
 import type { ImageSize } from "./spot-draft";
 import type { YourPieceImage } from "./your-piece";
+import type { UploadStep } from "./upload-steps";
 
 /** Le squelette reste au moins ce temps depuis le toucher : une réponse rapide ne fait jamais clignoter la page. */
 export const SKELETON_MIN_MS = 500;
@@ -30,6 +31,8 @@ export const OVERLAY_FADE_MS = 240;
 export const THUMB_FADE_MS = 240;
 /** La ligne de durée devient la phrase « C'est plus long que d'habitude… » en fondu. */
 export const NOTE_FADE_MS = 300;
+/** Build 8 (1 bis) : la ligne des étapes de l'envoi (« Envoi de la photo… », « Photo envoyée ✓ · … ») change en fondu. */
+export const UPLOAD_FADE_MS = 180;
 /** « Réduire les animations » : aucun mouvement ; les fondus restent, raccourcis à ce temps. */
 export const REDUCED_FADE_MS = 150;
 /** Délai de garde : passé ce temps, le calque d'entrée est retiré quoi qu'il arrive (fondu jamais terminé, animation
@@ -102,6 +105,8 @@ export interface WaitingLook {
   query: string;
   note: string;
   thumbnail: YourPieceImage | "pending";
+  /** Build 8 (1 bis) : l'étape de l'envoi de la photo montrée sous la ligne de durée (absente : aucune). */
+  upload?: UploadStep;
 }
 let lastLook: WaitingLook | null = null;
 

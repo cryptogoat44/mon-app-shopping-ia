@@ -677,6 +677,10 @@ export const fr = {
     usual: "Cela prend en général 10 à 20 secondes.",
     slow: "C'est plus long que d'habitude : le service redémarre peut-être. Merci de patienter.",
     cancel: "Annuler",
+    // Build 8 (l'attente, 1 bis) : les étapes vraies de l'envoi de la photo, sous la ligne de durée (lib/upload-steps.ts).
+    uploadSending: "Envoi de la photo…",
+    uploadSent: "Photo envoyée",
+    uploadComparing: "Comparaison avec les sites en ligne…",
   },
   // Recherche coupée (réseau perdu, retour sur une autre app, « Annuler ») :
   // le serveur va au bout, l'app relit la recherche au lieu de la repayer.

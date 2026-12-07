@@ -200,12 +200,13 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     // Retours du build 4 : la phrase est préparée une fois (verdictNode) et posée par la ligne grise, juste sous la rangée
     // de pastilles (collée en haut), deux enfants de la page.
     expect(screen).toContain("const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;");
-    const infoLine = screen.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} />");
+    const infoLine = screen.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
     expect(infoLine).toBeGreaterThan(screen.indexOf("<ResultSortBar"));
     expect(infoLine).toBeLessThan(screen.indexOf("{showBigCard ? ("));
     const bar = read("src/components/result-sort-bar.tsx");
-    expect(bar.indexOf("{verdict ? (")).toBeGreaterThan(bar.indexOf("<SortMenuButton"));
-    expect(bar.indexOf("{verdict ? (")).toBeGreaterThan(bar.indexOf("export function ResultInfoLine("));
+    // Build 8 : la ligne grise dit d'abord « Recherche dans d'autres boutiques… » quand les boutiques sont attendues, puis le verdict.
+    expect(bar.indexOf(") : verdict ? (")).toBeGreaterThan(bar.indexOf("<SortMenuButton"));
+    expect(bar.indexOf(") : verdict ? (")).toBeGreaterThan(bar.indexOf("export function ResultInfoLine("));
     const component = read("src/components/verdict-line.tsx");
     expect(component).toContain("if (!verdict || !sentence) return null;");
     expect(component).toContain('accessibilityRole="button"');
@@ -228,7 +229,7 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     // sous les pastilles ; la boîte reste le repère, la phrase arrivée grandit sous lui).
     const firstChild = afterScrollOpen.replace(/^\s*\{\/\*[\s\S]*?\*\/\}\s*/, "");
     expect(firstChild.startsWith('<View collapsable={false} testID="verdict-place" style={styles.verdictPlace} />')).toBe(true);
-    expect(firstChild.indexOf("<ResultSortBar")).toBeLessThan(firstChild.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} />"));
+    expect(firstChild.indexOf("<ResultSortBar")).toBeLessThan(firstChild.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />"));
     // Vide, elle a une hauteur (au moins 1) : iOS et Android la prennent pour repère dès le haut de la liste.
     expect(screen).toMatch(/\n  verdictPlace: \{ minHeight: 1 \},\n/);
   });

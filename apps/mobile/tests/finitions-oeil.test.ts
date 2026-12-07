@@ -36,8 +36,11 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
 
   it("verdict présent : lui seul à l'œil, le résumé des prix reste lu par VoiceOver (nom de la pastille du tri)", () => {
     // Retours du build 4 : la ligne grise est son propre élément (ResultInfoLine), sous la rangée de pastilles collée.
-    const info = bar.slice(bar.indexOf("{verdict ? ("), bar.indexOf("</View>\n  );\n}", bar.indexOf("{verdict ? (")));
-    expect(info).toMatch(/\{verdict \? \(\s*verdict\s*\) : \(\s*<Text style=\{styles\.summary\}/);
+    // Build 8 (l'attente qui se remplit) : avant, quand les boutiques sont attendues, « Recherche dans d'autres boutiques… » ;
+    // puis le verdict seul, sinon le résumé, comme avant.
+    const info = bar.slice(bar.indexOf("verdict ? ("), bar.indexOf("</View>\n  );\n}", bar.indexOf("verdict ? (")));
+    expect(info).toMatch(/^verdict \? \(\s*verdict\s*\) : \(\s*<Text style=\{styles\.summary\}/);
+    expect(bar).toMatch(/\{content === "awaited" \? \(\s*<Text style=\{styles\.summary\} testID="shops-awaited">\s*\{t\.result\.shopsPending\}\s*<\/Text>\s*\) : verdict \? \(/);
     expect(bar).toContain("<SortMenuButton view={view} onChange={onChange} hiddenSummary={verdict ? summary : null} />");
     expect(bar).toContain("accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}");
   });
@@ -48,7 +51,7 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(bar.indexOf('testID="price-summary"')).toBeGreaterThan(bar.indexOf(") : ("));
     expect(screen.match(/<VerdictLine /g)).toHaveLength(1);
     expect(screen).toContain("const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;");
-    expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} />");
+    expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
   });
 
   it("le « ⓘ » est lié au dernier mot par une espace insécable ; les mots du verdict ne changent pas", () => {
@@ -63,7 +66,9 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
     // Retours du build 5 : le stock lu sur la page et « Prix lu sur le site » sont aussi des mentions de la rangée.
-    expect(screen).toContain('{cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (\n              <View');
+    // Build 8 (temps 3) : seule exception, la rangée réservée pendant l'attente des boutiques (marksKept), là où
+    // « Le moins cher » peut arriver ; elle garde sa zone de 32 points (18 de plus sous le prix), jamais une marge qui tire.
+    expect(screen).toContain('{marksKept || cheapestBadge || piece.offerMark || shownStock(piece) !== null || shownPrice(piece)?.read ? (\n              <View');
   });
 });
 
@@ -116,7 +121,8 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(screen).not.toContain("marksUnderLink");
     expect(screen).not.toContain("setMarksRight");
     expect(read("src/lib/text-fit.ts")).not.toContain("marksUnderLink");
-    expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge) }]}>");
+    // Build 8 (temps 3) : boutiques attendues, la rangée réservée prend déjà le décalage de « Le moins cher » (marksKept).
+    expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>");
     expect(style(screen, "marks")).toContain("marginVertical: -8");
     expect(marksPullUp(1, false)).toBe(8);
     expect(marksPullUp(1, true)).toBe(6);
