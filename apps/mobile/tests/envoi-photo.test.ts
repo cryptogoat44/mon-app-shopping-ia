@@ -488,6 +488,19 @@ describe("fetchWithUploadSteps, seul (faux XMLHttpRequest et ports injectés)", 
     expect(FakeXhr.nativeAborts).toEqual([]);
   });
 
+  it("le type du corps donné par la plateforme remplace celui de l'appelant (comme le fetch d'Expo) ; sans lui, celui de l'appelant reste", async () => {
+    let pending = fetchWithUploadSteps("u", { headers: { "Content-Type": "application/json" } }, watch(), ports({ encode: async () => ({ body: null, contentType: "multipart/form-data; boundary=b" }) }));
+    await flush();
+    expect(last().headers).toEqual({ "content-type": "multipart/form-data; boundary=b" });
+    last().respond(200, {});
+    await pending;
+    pending = fetchWithUploadSteps("u", { headers: { "Content-Type": "application/json" } }, watch(), ports());
+    await flush();
+    expect(last().headers).toEqual({ "content-type": "application/json" });
+    last().respond(200, {});
+    await pending;
+  });
+
   it("une réponse sans statut HTTP (0) est une coupure, comme pour fetch", async () => {
     const pending = fetchWithUploadSteps("u", {}, watch(), ports()).catch((error: unknown) => error);
     await flush();

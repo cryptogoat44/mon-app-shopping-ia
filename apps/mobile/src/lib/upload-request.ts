@@ -118,7 +118,8 @@ export async function fetchWithUploadSteps(url: string, init: RequestInit, watch
     }
 
     xhr.open(init.method ?? "GET", url);
-    for (const [name, value] of headerEntries(init.headers)) xhr.setRequestHeader(name, value);
+    // Comme le fetch d'Expo pour un FormData : son type (avec la frontière) remplace un type donné par l'appelant.
+    for (const [name, value] of headerEntries(init.headers)) if (!(encoded.contentType && name.toLowerCase() === "content-type")) xhr.setRequestHeader(name, value);
     if (encoded.contentType) xhr.setRequestHeader("Content-Type", encoded.contentType);
 
     xhr.upload.addEventListener("progress", (event: ProgressEvent) => {
@@ -133,11 +134,15 @@ export async function fetchWithUploadSteps(url: string, init: RequestInit, watch
     });
     xhr.addEventListener("load", () => {
       const status = xhr.status;
-      // Aucun statut HTTP (réponse sans en-tête) : fetch échouerait comme sans réseau.
+      // Aucun statut HTTP (réponse sans en-tête), ou réponse illisible : fetch échouerait comme sans réseau.
       if (!(status >= 200 && status <= 599)) return failed();
-      finish(() =>
-        resolve(new Response(NULL_BODY_STATUS.has(status) ? null : readText(xhr), { status, statusText: xhr.statusText ?? "", headers: responseHeaders(xhr.getAllResponseHeaders()) }))
-      );
+      let response: Response;
+      try {
+        response = new Response(NULL_BODY_STATUS.has(status) ? null : readText(xhr), { status, statusText: xhr.statusText ?? "", headers: responseHeaders(xhr.getAllResponseHeaders()) });
+      } catch {
+        return failed();
+      }
+      finish(() => resolve(response));
     });
     xhr.addEventListener("error", failed);
     xhr.addEventListener("timeout", failed);
