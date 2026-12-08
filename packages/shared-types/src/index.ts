@@ -2523,6 +2523,68 @@ export interface VideoConfirmRequest {
   productKey: string;
 }
 
+// ---- Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis une vidéo ----
+// Routes additives (GET /api/video-links/pieces, GET /api/video-links/piece,
+// POST /api/video-links/attest), derrière l'interrupteur du serveur
+// VIDEO_FOUND_PIECES_ENABLED (éteint par défaut : 404 « found_pieces_off »).
+// Jamais aucun identifiant de membre, de spot, de recherche ni de résultat ;
+// jamais la certitude du lien entre la pièce et la vidéo.
+
+/** Une pièce trouvée depuis une vidéo par d'autres membres, sans leur nom. */
+export interface VideoFoundPiece {
+  /** Clé « même page » de la pièce (64 caractères hexadécimaux) : ouvre sa page. */
+  productKey: string;
+  productName: string;
+  brand: string | null;
+  imageUrl: string;
+  priceMin: number | null;
+  currency: string | null;
+  merchantName: string | null;
+  /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
+  merchantUrl: string;
+  isAffiliate: boolean;
+  /** Membres distincts qui l'ont trouvée depuis cette vidéo. */
+  finders: number;
+  /** « C'est bien cette pièce » de membres qui ne l'ont pas apportée eux-mêmes. */
+  confirmations: number;
+}
+
+/** GET /api/video-links/pieces?url= ; lien non reconnu : `link` null, liste vide. */
+export interface VideoFoundPiecesResponse {
+  link: VideoLink | null;
+  pieces: VideoFoundPiece[];
+}
+
+/** Une boutique de la recherche précédente (prix relevés ce jour-là, jamais relus). */
+export interface VideoPieceOffer {
+  productName: string;
+  brand: string | null;
+  imageUrl: string;
+  priceValue: number | null;
+  currency: string | null;
+  merchantName: string | null;
+  merchantUrl: string;
+  isAffiliate: boolean;
+  inStock?: boolean | null;
+}
+
+/** GET /api/video-links/piece?url=&key= : la pièce, et tous les résultats déjà trouvés pour elle. */
+export interface VideoFoundPieceDetail {
+  piece: VideoFoundPiece;
+  /** Les autres boutiques de la même recherche, dans son ordre (sans les résultats trouvés avec des mots tapés). */
+  offers: VideoPieceOffer[];
+  /** Jour de la recherche d'origine (AAAA-MM-JJ, UTC) : « prix relevés le … ». */
+  notedOn: string;
+}
+
+/** POST /api/video-links/attest : « C'est bien cette pièce » sur ses propres résultats. */
+export interface VideoPieceAttestRequest {
+  url: string;
+  searchId: string;
+}
+
+export type VideoPieceAttestResponse = { attested: true } | { attested: false; reason: "not_needed" };
+
 // ---- Essayage virtuel photo (lot « essayage virtuel », novembre 2026) ----
 // Fonction éteinte par défaut (TRYON_ENABLED et feature_flags.tryon). TYPES
 // SEULEMENT dans ce fichier : il est importé par l'app iPhone, et l'app

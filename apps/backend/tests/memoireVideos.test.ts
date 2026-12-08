@@ -213,3 +213,116 @@ describe.skipIf(!migrated)("mémoire collective des vidéos sur la base (0038 et
     expect(source).toEqual({ spot_count: 3 });
   });
 });
+
+// Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis une
+// vidéo (GET /api/video-links/pieces, GET /api/video-links/piece, POST
+// /api/video-links/attest) sur les vraies tables de 0038 et 0039, interrupteur
+// VIDEO_FOUND_PIECES_ENABLED allumé pour ce bloc seulement. Règles : lien
+// certain (notre lecteur) montré dès le premier membre ; lien probable caché
+// jusqu'à l'attestation ; aucun identifiant ni pseudo ; « Effacer » une
+// recherche retire sa pièce ; lookup garde la règle des deux membres.
+const REEL_CODE = `Essai${Date.now().toString(36)}`;
+const REEL_URL = `https://www.instagram.com/reel/${REEL_CODE}/`;
+const reelShop = (piece: string) => `https://boutique-pieces-${REEL_CODE.toLowerCase()}.example/${piece}`;
+
+describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (build 9, sans migration)", () => {
+  let app: FastifyInstance;
+  let alice: TestUser;
+  let bob: TestUser;
+  let carol: TestUser;
+  const before = env.VIDEO_FOUND_PIECES_ENABLED;
+
+  /** Une recherche terminée de `who` ; `words` : les pièces trouvées avec des mots tapés (origine « words »). */
+  async function searchOf(who: TestUser, pieces: string[], words: string[] = []): Promise<string> {
+    const { data: search, error } = await app.supabaseAdmin
+      .from("product_searches")
+      .insert({ user_id: who.id, source_platform: "photo", method: "manual_screenshot", status: "completed" })
+      .select("id")
+      .single();
+    if (error) throw error;
+    const rows = [...pieces.map((piece) => ({ piece, origin: "lens" })), ...words.map((piece) => ({ piece, origin: "words" }))];
+    const { error: matchError } = await app.supabaseAdmin.from("product_matches").insert(
+      rows.map(({ piece, origin }, index) => ({
+        search_id: search!.id,
+        rank: index + 1,
+        product_name: `${piece} (pièce d'essai)`,
+        image_url: `https://images.example/${piece}.jpg`,
+        merchant_url: reelShop(piece),
+        merchant_name: `Boutique ${piece}`,
+        price_min: 89,
+        price_max: 89,
+        currency: "EUR",
+        origin,
+      }))
+    );
+    if (matchError) throw matchError;
+    return search!.id as string;
+  }
+  const post = (who: TestUser, url: string, payload: object) => app.inject({ method: "POST", url, headers: authHeaders(who.token), payload });
+  const get = (who: TestUser, url: string) => app.inject({ method: "GET", url, headers: authHeaders(who.token) });
+  const pieces = async (who: TestUser) => {
+    const res = await get(who, `/api/video-links/pieces?url=${encodeURIComponent(REEL_URL)}`);
+    expect(res.statusCode).toBe(200);
+    return res.json() as { link: unknown; pieces: { productKey: string; productName: string; finders: number; confirmations: number }[] };
+  };
+  const names = (body: Awaited<ReturnType<typeof pieces>>) => body.pieces.map((piece) => piece.productName.split(" ")[0]);
+  let aliceSearch = "";
+
+  beforeAll(async () => {
+    env.VIDEO_FOUND_PIECES_ENABLED = true;
+    app = await buildTestApp();
+    alice = await createTestUser(app, "piecesa");
+    bob = await createTestUser(app, "piecesb");
+    carol = await createTestUser(app, "piecesc");
+  });
+
+  afterAll(async () => {
+    env.VIDEO_FOUND_PIECES_ENABLED = before;
+    for (const user of [alice, bob, carol]) await deleteTestUser(app, user.id);
+    await app.supabaseAdmin.from("video_sources").delete().eq("platform", "instagram").eq("video_key", REEL_CODE);
+    await app.close();
+  });
+
+  it("lien certain : la pièce d'Alice (notre lecteur) est montrée à Bob dès le premier membre ; lookup garde la règle des deux membres", async () => {
+    aliceSearch = await searchOf(alice, ["sac", "sac-bis"], ["mots"]);
+    expect((await post(alice, "/api/video-links/spots", { url: REEL_URL, searchId: aliceSearch, source: "instagram_player", momentSeconds: 4 })).statusCode).toBe(200);
+    const body = await pieces(bob);
+    expect(names(body)).toEqual(["sac"]);
+    expect(body.pieces[0]).toMatchObject({ finders: 1, confirmations: 0 });
+    const lookup = await get(bob, `/api/video-links/lookup?url=${encodeURIComponent(REEL_URL)}`);
+    expect((lookup.json() as VideoLookupResponse).products).toEqual([]);
+  });
+
+  it("la page de la pièce : les autres boutiques de la recherche, jamais celles trouvées avec des mots ; « prix relevés le » = jour de la recherche", async () => {
+    const key = (await pieces(bob)).pieces[0]!.productKey;
+    const res = await get(bob, `/api/video-links/piece?url=${encodeURIComponent(REEL_URL)}&key=${key}`);
+    expect(res.statusCode).toBe(200);
+    const detail = res.json() as { offers: { merchantName: string }[]; notedOn: string };
+    expect(detail.offers.map((offer) => offer.merchantName)).toEqual(["Boutique sac-bis"]);
+    expect(detail.notedOn).toBe(new Date().toISOString().slice(0, 10));
+    expect(res.body).not.toContain("mots");
+  });
+
+  it("lien probable : la jupe de Carol (capture) est cachée ; attestée par Carol, elle apparaît ; la recherche de quelqu'un d'autre est refusée", async () => {
+    const carolSearch = await searchOf(carol, ["jupe"]);
+    expect((await post(carol, "/api/video-links/spots", { url: REEL_URL, searchId: carolSearch, source: "visual_intelligence" })).statusCode).toBe(200);
+    expect(names(await pieces(bob))).toEqual(["sac"]);
+    expect((await post(bob, "/api/video-links/attest", { url: REEL_URL, searchId: carolSearch })).statusCode).toBe(404);
+    expect((await post(carol, "/api/video-links/attest", { url: REEL_URL, searchId: carolSearch })).json()).toEqual({ attested: true });
+    expect((await pieces(bob)).pieces.map((piece) => piece.productName.split(" ")[0]).sort()).toEqual(["jupe", "sac"]);
+    // Recherche partie de notre lecteur : rien à attester.
+    expect((await post(alice, "/api/video-links/attest", { url: REEL_URL, searchId: aliceSearch })).json()).toEqual({ attested: false, reason: "not_needed" });
+  });
+
+  it("ce que voit un membre ne contient ni identifiant ni pseudo", async () => {
+    const text = JSON.stringify(await pieces(bob));
+    expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    for (const user of [alice, bob, carol]) expect(text).not.toContain(user.username);
+  });
+
+  it("« Effacer » la recherche d'Alice retire sa pièce de la liste", async () => {
+    const erase = await app.inject({ method: "DELETE", url: `/api/searches/${aliceSearch}`, headers: authHeaders(alice.token) });
+    expect(erase.statusCode).toBe(204);
+    expect(names(await pieces(bob))).toEqual(["jupe"]);
+  });
+});

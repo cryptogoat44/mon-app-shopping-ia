@@ -208,6 +208,21 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis
+  // une vidéo, pour la carte « À voir dans Instagram » et la page d'une pièce
+  // (GET /api/video-links/pieces, GET /api/video-links/piece, POST
+  // /api/video-links/attest, lib/videoFoundPieces.ts : lecture des tables de
+  // 0038 et 0039, aucune migration). Une pièce trouvée depuis notre lecteur
+  // y est montrée aux autres membres dès le premier membre, sans son nom.
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume ; éteint, les
+  // trois routes répondent 404 « found_pieces_off » et l'app ne montre pas la
+  // liste. Allumé par le fondateur, à la main, dans Render, avant l'envoi à
+  // Apple, quand le build 9 est assemblé ; ensuite, il ne sert qu'à couper.
+  // Hors de la liste des variables modifiables par les outils (render-guard).
+  VIDEO_FOUND_PIECES_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // La page look (lot « page look », migration 0057, décisions du fondateur
   // du 23 novembre 2026) : « Partager le look » crée un lien vers une page
   // visible sans compte. COUPÉE par défaut : seule la valeur exacte "true"
