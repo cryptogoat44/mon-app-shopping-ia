@@ -200,6 +200,7 @@ export interface FrameRequest {
 
 export interface FrameCapturer {
   capture(request: FrameRequest): Promise<CaptureFrameResult>;
+  /** L'image rendue par la DERNIÈRE prise part à la recherche (une prise en cours est annulée). */
   searched(uri: string): void;
   clear(): void;
   close(): void;
@@ -278,6 +279,8 @@ export function createFrameCapturer(deps: FrameCapturerDeps): FrameCapturer {
       return finish("needs_screenshot");
     },
     searched(uri) {
+      // L'image part à la recherche : une prise encore en cours est dépassée (son image ne sera pas posée).
+      generation += 1;
       keeper.searched(uri);
     },
     clear() {

@@ -294,6 +294,31 @@ describe("l'enchaînement des méthodes", () => {
     expect(disk.files.size).toBe(0);
   });
 
+  // Contrat de l'écran : ne marquer comme cherchée que l'image rendue par la DERNIÈRE prise (une prise plus récente a
+  // donné cette image au module natif comme `replaces`, qu'il efface dès que la nouvelle est écrite).
+  it("l'image posée part à la recherche pendant qu'une prise est en cours : la prise est annulée, son image effacée, le JS n'efface jamais l'image cherchée", async () => {
+    const disk = fakeDisk();
+    const capturer = createFrameCapturer(deps(disk).value);
+    const posed = await capturer.capture(request([method("redraw", disk, ["ok"]).capture]));
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const waiting: PlayerCapture = {
+      method: "redraw",
+      async capture() {
+        await gate;
+        return { ok: true, uri: disk.write(), width: 1, height: 1 };
+      },
+    };
+    const late = capturer.capture(request([waiting]));
+    capturer.searched((posed as { uri: string }).uri);
+    release();
+    expect(await late).toEqual({ error: "cancelled" });
+    expect(disk.discard).toHaveBeenCalledWith("file:///cache/lecteur-instantane/lecteur-instantane-2.jpg");
+    expect(disk.discard).not.toHaveBeenCalledWith((posed as { uri: string }).uri);
+    capturer.clear();
+    expect(disk.discard).not.toHaveBeenCalledWith((posed as { uri: string }).uri);
+  });
+
   it("au plus UNE image posée non cherchée sur le disque, à chaque instant d'une séance de glissés ; l'image cherchée reste jusqu'à « Fermer »", async () => {
     const disk = fakeDisk();
     const capturer = createFrameCapturer(deps(disk).value);

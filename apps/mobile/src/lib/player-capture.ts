@@ -17,7 +17,9 @@
 //   frameScript={joinFrameScripts(…, canvasFrameScript(origine))} et
 //   captureChannel={canal}) ; sans lui, le canevas n'est pas essayé.
 // Ordre, contrôles, effacement : lib/player-capture-rules.ts. Puis :
-//   markSearched(uri)   l'image part à la recherche (gardée jusqu'à « Fermer ») ;
+//   markSearched(uri)   l'image rendue par le DERNIER captureFrame part à la
+//                       recherche (gardée jusqu'à « Fermer » ; une prise en
+//                       cours est annulée) ;
 //   clearPosedImage()   lecture reprise, sortie de l'écran ;
 //   closeCaptures()     « Fermer ».
 //
