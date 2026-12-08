@@ -18,10 +18,13 @@
 // résultat, avant que la personne choisisse l'app. Au lancement et à chaque
 // retour au premier plan, toute capture du groupe d'apps de plus de
 // 10 minutes est donc effacée (sauf celle en cours d'ouverture). Build 9 : un
-// lien dont la capture n'existe pas (déjà effacée, ou lien forgé par une
-// autre app) le dit au Spotter (« Cette capture n'est plus disponible… »),
-// mais seulement si rien d'autre ne l'attend : un élément qui attendait le
-// Spotter n'est jamais remplacé (ni sa copie effacée) par un tel lien.
+// lien reçu d'iOS dont la capture n'existe pas (déjà effacée, ou lien forgé
+// par une autre app) le dit au Spotter (« Cette capture n'est plus
+// disponible… »), mais seulement si rien d'autre ne l'attend : un élément qui
+// attendait le Spotter n'est jamais remplacé (ni sa copie effacée) par un tel
+// lien. Un lien relu dans le fichier d'attente (capture sans doute déjà
+// prise) reste sans un mot, comme avant ; ce fichier est effacé dès que la
+// même capture arrive par le lien.
 // L'image préparée d'une capture est rangée dans « recherche-image/ » du
 // cache, vidé à chaque lancement.
 import { useEffect } from "react";
@@ -160,6 +163,20 @@ function clearStaleCaptures(opening: Iterable<string>): void {
   }
 }
 
+/** Build 9 (lot 7a) : la capture `id` est arrivée par le lien d'iOS : le fichier d'attente qui la désigne n'a plus
+ * d'usage, il est effacé (sinon un lancement suivant, dans les 10 minutes, le relirait pour une capture déjà prise). */
+function forgetPendingVisualSearch(id: string): void {
+  try {
+    const container = Paths.appleSharedContainers[APP_GROUP];
+    if (!container) return;
+    const file = new File(container, PENDING_VISUAL_SEARCH_FILE);
+    if (!file.exists) return;
+    if (visualSearchCaptureId(file.textSync()) === id) file.delete();
+  } catch {
+    // Illisible : relu (puis effacé) au prochain retour dans l'app ; une capture déjà prise y est passée sous silence.
+  }
+}
+
 /** Lien d'ouverture noté par le Swift, lu une seule fois (le fichier est effacé aussitôt). */
 function takePendingVisualSearchUrl(): string | null {
   try {
@@ -179,12 +196,15 @@ function takePendingVisualSearchUrl(): string | null {
 // Une capture après l'autre.
 let queue: Promise<void> = Promise.resolve();
 
-async function receive(id: string): Promise<void> {
+/** `direct` : le lien vient d'iOS à l'instant (lancement ou lien reçu app ouverte) ; faux : relu dans le fichier
+ * d'attente, qui peut désigner une capture déjà prise. */
+async function receive(id: string, direct: boolean): Promise<void> {
   const taken = await takeCapture(id);
-  // Build 9 (lot 7a) : capture absente (effacée entre-temps, ou lien forgé) — le Spotter le dit, au lieu du silence
-  // d'avant ; mais un élément qui l'attend déjà reste en place (jamais remplacé par un lien qu'une autre app peut fabriquer).
+  // Build 9 (lot 7a) : capture absente (effacée entre-temps, ou lien forgé) d'un lien reçu en direct — le Spotter le
+  // dit, au lieu du silence d'avant ; mais un élément qui l'attend déjà reste en place (jamais remplacé par un lien
+  // qu'une autre app peut fabriquer). Relue dans le fichier d'attente : le silence d'avant (déjà prise, sans doute).
   if (taken === "missing") {
-    if (!peekSharedItem()) receiveSharedItem({ kind: "refused", reason: "captureGone", origin: "visual_intelligence" });
+    if (direct && !peekSharedItem()) receiveSharedItem({ kind: "refused", reason: "captureGone", origin: "visual_intelligence" });
     return;
   }
   const item: SharedItem = taken.uri
@@ -219,21 +239,24 @@ export function startVisualSearchIntake(): () => void {
   if (Platform.OS !== "ios") return () => {};
   clearOldCopies();
   const seen = new Set<string>();
-  const read = (url: string | null) => {
+  const read = (url: string | null, direct: boolean) => {
     const id = url ? visualSearchCaptureId(url) : null;
+    if (!id) return;
+    // Arrivée par le lien d'iOS : le fichier d'attente qui la désigne est effacé.
+    if (direct) forgetPendingVisualSearch(id);
     // Chaque capture n'est lue qu'une fois (lien d'iOS et fichier d'attente, quel que soit l'ordre).
-    if (!id || seen.has(id)) return;
+    if (seen.has(id)) return;
     seen.add(id);
-    queue = queue.then(() => receive(id)).catch(() => undefined);
+    queue = queue.then(() => receive(id, direct)).catch(() => undefined);
   };
-  read(Linking.getLinkingURL());
-  read(takePendingVisualSearchUrl());
+  read(Linking.getLinkingURL(), true);
+  read(takePendingVisualSearchUrl(), false);
   // Après la lecture des liens : la capture qu'on ouvre n'est jamais effacée ici.
   clearStaleCaptures(seen);
-  const links = Linking.addEventListener("url", ({ url }) => read(url));
+  const links = Linking.addEventListener("url", ({ url }) => read(url, true));
   const returns = AppState.addEventListener("change", (state) => {
     if (state !== "active") return;
-    read(takePendingVisualSearchUrl());
+    read(takePendingVisualSearchUrl(), false);
     clearStaleCaptures(seen);
   });
   return () => {

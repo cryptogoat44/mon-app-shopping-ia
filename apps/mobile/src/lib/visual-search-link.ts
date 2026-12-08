@@ -68,7 +68,7 @@ export interface VisualCaptureInfo {
   /** Taille de l'image reçue d'iOS, en pixels, AVANT sa réduction à 1 600 px. */
   width: number;
   height: number;
-  /** Rang de l'appel d'iOS qui a donné cette capture, parmi ceux de moins de 2 minutes sans ouverture (1 au premier). */
+  /** Rang de l'appel d'iOS qui a donné cette capture, parmi ceux des 2 dernières minutes (1 au premier). */
   call: number;
   /** Nombre d'appels d'iOS connus au toucher de la ligne (au moins `call`). */
   calls: number;
@@ -207,27 +207,41 @@ export function visualCaptureLooksWide(image: Size, screenPixels?: Size | null):
 // pièce » actif, avec une phrase franche. Toute autre image part directement, même grande (lot 7b : la règle de taille,
 // d'après les mesures du fondateur).
 
-/** Ce qu'iOS a envoyé, d'après les proportions : `full_screen` (celles de l'écran, à 2 % près : personne n'a entouré),
- * `part` (le reste : une zone entourée, quelle que soit sa taille), `unknown` (taille illisible). */
+/** Ce qu'iOS a envoyé : `full_screen` (les proportions de l'écran, à 2 % près, et — taille d'origine connue — au moins
+ * 90 % de chacun de ses côtés : personne n'a entouré), `part` (le reste : une zone entourée, quelle que soit sa
+ * taille), `unknown` (taille illisible). */
 export type VisualCaptureShape = "full_screen" | "part" | "unknown";
 /** Le cas où « Entourez la pièce » s'ouvre avec la phrase franche. */
 export type VisualCaptureSent = Extract<VisualCaptureShape, "full_screen">;
 
+/** Part de chaque côté de l'écran (en pixels, orientation comprise) que la taille d'origine notée par le Swift doit
+ * couvrir pour compter comme « tout l'écran » : un manteau en pied entouré (600 × 1 300 sur 1 260 × 2 736) a presque
+ * les proportions de l'écran, pas sa taille — il part directement. */
+export const FULL_SCREEN_MIN_SIDE_SHARE = 0.9;
+
 /** Classe l'image reçue (sa taille d'origine si le Swift l'a notée, sinon l'image elle-même : mêmes proportions). Un
- * écran tenu en large compte comme en haut. */
-export function visualCaptureShape(image: Size, screen: Size): VisualCaptureShape {
+ * écran tenu en large compte comme en haut. `measured` : la taille d'origine (petit fichier du Swift) et l'écran en
+ * pixels ; tous deux connus, « tout l'écran » exige aussi 90 % de chaque côté ; sinon, les proportions seules. */
+export function visualCaptureShape(image: Size, screen: Size, measured?: { original?: Size | null; screenPixels?: Size | null }): VisualCaptureShape {
   const picture = ratioOf(image);
   const display = ratioOf(screen);
   if (picture === null || display === null) return "unknown";
-  return Math.abs(picture - display) <= display * SCREEN_RATIO_TOLERANCE ? "full_screen" : "part";
+  if (Math.abs(picture - display) > display * SCREEN_RATIO_TOLERANCE) return "part";
+  const original = sizeOf(measured?.original);
+  const pixels = sizeOf(measured?.screenPixels);
+  if (!original || !pixels) return "full_screen";
+  const short = Math.min(original.width, original.height) >= FULL_SCREEN_MIN_SIDE_SHARE * Math.min(pixels.width, pixels.height);
+  const long = Math.max(original.width, original.height) >= FULL_SCREEN_MIN_SIDE_SHARE * Math.max(pixels.width, pixels.height);
+  return short && long ? "full_screen" : "part";
 }
 
 /** Comment ouvrir une capture de la recherche d'image d'iOS :
- * - `zone: "none"` : l'écran d'aujourd'hui (rien de choisi : on entoure) — taille illisible, ou compteur épuisé ;
+ * - `zone: "none"` : rien de choisi, on entoure — seulement pour une taille illisible ;
  * - `zone: "whole"` : toute l'image est la zone ; `auto` lance la recherche aussitôt.
  * Build 9 (lot 7a) : tout l'écran (`sent`) → `{ zone: "whole", auto: false, wide: true, sent }`, jamais de
  * lancement, quel que soit le compteur (l'écran le lit lui-même et grise « Chercher cette pièce » s'il est épuisé).
- * Une zone entourée (`part`) : compteur épuisé ou Spotter en pause (`blocked`) → l'écran d'aujourd'hui avec son avis ;
+ * Une zone entourée (`part`) : compteur épuisé ou Spotter en pause (`blocked`) → `{ zone: "whole", auto: false }`,
+ * toute l'image reste choisie (jamais à réentourer plus tard ; l'écran grise « Chercher cette pièce » avec son avis) ;
  * constante à faux → jamais de lancement automatique. Retours du build 5 (`wideCheck`, par défaut
  * VISUAL_CAPTURE_WIDE_CHECK) : capture large → `{ zone: "whole", auto: false, wide: true }`. `original` : la taille
  * d'origine notée par le Swift (inconnue : l'image elle-même). */
@@ -241,10 +255,10 @@ export function visualCaptureOpening(input: {
   wideCheck?: boolean;
   original?: Size | null;
 }): { zone: "none" | "whole"; auto: boolean; wide?: true; sent?: VisualCaptureSent } {
-  const shape = visualCaptureShape(sizeOf(input.original) ?? input.image, input.screen);
+  const shape = visualCaptureShape(sizeOf(input.original) ?? input.image, input.screen, { original: input.original, screenPixels: input.screenPixels });
   if (shape === "unknown") return { zone: "none", auto: false };
   if (shape === "full_screen") return { zone: "whole", auto: false, wide: true, sent: shape };
-  if (input.blocked) return { zone: "none", auto: false };
+  if (input.blocked) return { zone: "whole", auto: false };
   if ((input.wideCheck ?? VISUAL_CAPTURE_WIDE_CHECK) && visualCaptureLooksWide(input.image, input.screenPixels)) return { zone: "whole", auto: false, wide: true };
   return { zone: "whole", auto: input.autoSearch ?? VISUAL_CAPTURE_AUTO_SEARCH };
 }

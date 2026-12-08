@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  FULL_SCREEN_MIN_SIDE_SHARE,
   SCREEN_RATIO_TOLERANCE,
   VISUAL_CAPTURE_OUTCOMES,
   VISUAL_CAPTURE_SHAPES,
@@ -77,6 +78,25 @@ describe("ce qu'iOS a envoyé, d'après les proportions (visualCaptureShape) : l
     expect(visualCaptureShape({ width: 1200, height: 300 }, SCREEN)).toBe("part");
   });
 
+  // Relecture du lot 7a : un manteau en pied entouré a presque les proportions de l'écran. Avec le petit fichier du
+  // Swift, « tout l'écran » exige aussi la taille : au moins 90 % de chaque côté de l'écran en pixels.
+  it("refusé : un manteau en pied entouré (600 × 1 300 sur 1 260 × 2 736) compté « tout l'écran » ; permis : la capture entière", () => {
+    expect(FULL_SCREEN_MIN_SIDE_SHARE).toBe(0.9);
+    const measured = (original: { width: number; height: number }) => ({ original, screenPixels: PIXELS });
+    const coat = { width: 600, height: 1300 };
+    // Proportions seules (sans petit fichier) : la règle d'avant, faute de mieux.
+    expect(visualCaptureShape(coat, SCREEN)).toBe("full_screen");
+    // Avec la taille d'origine : une partie, la recherche part directement.
+    expect(visualCaptureShape(coat, SCREEN, measured(coat))).toBe("part");
+    expect(visualCaptureShape({ width: 1260, height: 2736 }, SCREEN, measured({ width: 1260, height: 2736 }))).toBe("full_screen");
+    // 90 % de chaque côté, juste dessus et juste dessous ; orientation comprise.
+    expect(visualCaptureShape({ width: 1134, height: 2463 }, SCREEN, measured({ width: 1134, height: 2463 }))).toBe("full_screen");
+    expect(visualCaptureShape({ width: 1120, height: 2432 }, SCREEN, measured({ width: 1120, height: 2432 }))).toBe("part");
+    expect(visualCaptureShape({ width: 2736, height: 1260 }, SCREEN, measured({ width: 2736, height: 1260 }))).toBe("full_screen");
+    // Écran en pixels inconnu : les proportions seules.
+    expect(visualCaptureShape(coat, SCREEN, { original: coat, screenPixels: null })).toBe("full_screen");
+  });
+
   it("taille inconnue ou illisible → inconnue (la règle des 2 % d'avant : « entourer », rien de choisi)", () => {
     for (const image of [{}, { width: 0, height: 657 }, { width: Number.NaN, height: 657 }, { width: null, height: 10 }]) {
       expect(visualCaptureShape(image, SCREEN)).toBe("unknown");
@@ -105,8 +125,17 @@ describe("l'ouverture (visualCaptureOpening) : on n'entoure jamais deux fois", (
     expect(open({ width: 420, height: 1280 })).toEqual({ zone: "whole", auto: true });
     expect(open({ width: 1260, height: 2574 })).toEqual({ zone: "whole", auto: true });
     expect(open({ width: 1260, height: 2240 })).toEqual({ zone: "whole", auto: true });
-    expect(open({ width: 420, height: 1280 }, { blocked: true })).toEqual({ zone: "none", auto: false });
+    // Relecture du lot 7a : compteur épuisé ou Spotter en pause → toute l'image reste choisie (jamais à réentourer ;
+    // l'écran grise « Chercher cette pièce » avec son avis).
+    expect(open({ width: 420, height: 1280 }, { blocked: true })).toEqual({ zone: "whole", auto: false });
     expect(open({}, { blocked: false })).toEqual({ zone: "none", auto: false });
+  });
+
+  it("le manteau en pied, avec son petit fichier : il part directement (jamais un second tracé) ; bloqué, toute l'image reste choisie", () => {
+    const coat = { width: 600, height: 1300 };
+    expect(open(coat, { original: coat })).toEqual({ zone: "whole", auto: true });
+    expect(open(coat, { original: coat, blocked: true })).toEqual({ zone: "whole", auto: false });
+    expect(open({ width: 1260, height: 2736 }, { original: { width: 1260, height: 2736 } })).toMatchObject({ sent: "full_screen", auto: false });
   });
 
   it("la taille d'origine notée par le Swift l'emporte sur l'image ; inconnue (ancien Swift) → l'image elle-même", () => {
@@ -342,6 +371,8 @@ describe("le Spotter : ce qu'iOS a envoyé part avec le brouillon, et l'issue es
     expect(home).toContain("report(decided.outcome, shape);");
     expect(home).toContain('const outcome = item.reason === "captureGone" ? "missing" : "unreadable";');
     expect(home).toContain('if (item.origin === "visual_intelligence") {');
-    expect(home).toContain('return { start: { auto: opening.auto }, outcome: opening.auto ? "searched" : "circle_whole" };');
+    expect(home).toContain('return { start: { auto: opening.auto }, outcome: blocked ? "blocked" : opening.auto ? "searched" : "circle_whole" };');
+    expect(home).toContain("const opening = visualCaptureOpening({ image: picked, original, screen, screenPixels, blocked });");
+    expect(home).toContain("const shape = visualCaptureShape(capture ?? picked, screen, { original: capture, screenPixels });");
   });
 });

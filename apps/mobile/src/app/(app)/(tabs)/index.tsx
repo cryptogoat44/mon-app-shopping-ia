@@ -74,8 +74,9 @@ type Size = { width: number; height: number };
  * franche —
  * rien ne part tout seul, donc nul besoin d'attendre le compteur (l'écran le lit lui-même et grise « Chercher cette
  * pièce » s'il est épuisé). Taille illisible : l'écran d'aujourd'hui, rien de choisi. Une zone entourée : le compteur est
- * relu AVANT de décider (à l'ouverture à froid, il n'est pas encore connu) ; épuisé ou en pause, l'écran d'aujourd'hui
- * avec son avis ; lecture en échec ou trop lente, on lance (le serveur reste le garde-fou). */
+ * relu AVANT de décider (à l'ouverture à froid, il n'est pas encore connu) ; épuisé ou en pause, toute l'image reste
+ * choisie et l'écran grise « Chercher cette pièce » avec son avis (jamais à réentourer) ; lecture en échec ou trop
+ * lente, on lance (le serveur reste le garde-fou). */
 async function decideVisualCapture(
   picked: Size,
   original: VisualCaptureInfo | null,
@@ -89,9 +90,10 @@ async function decideVisualCapture(
   // compteur : l'écran le lit lui-même et grise « Chercher cette pièce » s'il est épuisé.
   if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { start: { auto: false, wide: true }, outcome: "circle_whole" };
   const status = await settleWithin(fetchSearchCapacity(), CAPACITY_WAIT_MS, null);
-  const opening = visualCaptureOpening({ image: picked, original, screen, blocked: blocksLaunch(limitsNotice(status, Date.now())) });
-  if (opening.zone !== "whole") return { outcome: "blocked" };
-  return { start: { auto: opening.auto }, outcome: opening.auto ? "searched" : "circle_whole" };
+  const blocked = blocksLaunch(limitsNotice(status, Date.now()));
+  const opening = visualCaptureOpening({ image: picked, original, screen, screenPixels, blocked });
+  if (opening.zone !== "whole") return { outcome: "circle_unknown" };
+  return { start: { auto: opening.auto }, outcome: blocked ? "blocked" : opening.auto ? "searched" : "circle_whole" };
 }
 
 // Site : le navigateur « ancre » la liste sur la roue du pied et la fait descendre
@@ -229,7 +231,7 @@ function useSpotterEntries(reveal: () => void) {
       report("unreadable", "unknown");
       return {};
     }
-    const shape = visualCaptureShape(capture ?? picked, screen);
+    const shape = visualCaptureShape(capture ?? picked, screen, { original: capture, screenPixels });
     const facts: VisualCaptureFacts = {
       sent: shape === "full_screen" ? shape : null,
       original: capture ? { width: capture.width, height: capture.height } : null,

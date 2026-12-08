@@ -7,7 +7,8 @@
 //   2. L'image est rangée, en JPEG de 1 600 px au plus (qualité 0,8), dans le
 //      dossier du groupe d'apps, avec à côté un petit fichier `<id>.json` :
 //      sa taille d'origine en pixels, le rang de cet appel d'iOS et le nombre
-//      d'appels, le NOMBRE d'étiquettes reçues et l'heure — des nombres
+//      d'appels (pris dès l'arrivée de l'appel, sous verrou), le NOMBRE
+//      d'étiquettes reçues et l'heure — des nombres
 //      seulement, jamais les étiquettes elles-mêmes ni l'image. AUCUN appel
 //      réseau ici : iOS attend une réponse rapide.
 //   3. Un seul résultat est rendu par appel : la vignette de l'image reçue
@@ -66,14 +67,15 @@ struct SpottoCaptureInfo: Codable {
   let width: Int
   /// Hauteur de l'image reçue d'iOS, en pixels, AVANT la réduction à 1 600 px.
   let height: Int
-  /// Rang de cet appel d'iOS parmi ceux de moins de 2 minutes sans ouverture de l'app (1 au premier).
+  /// Rang de cet appel d'iOS parmi ceux des 2 dernières minutes (chacun à moins de 2 minutes du précédent ; 1 au
+  /// premier), pris dès l'arrivée de l'appel.
   let call: Int
   /// Nombre d'appels d'iOS connus : le rang de cet appel quand il est écrit, puis, au toucher de la ligne, le rang du
   /// dernier appel.
   let calls: Int
   /// Nombre d'étiquettes reçues d'iOS (le nombre seulement).
   let labelsCount: Int
-  /// Heure de l'appel d'iOS, en millisecondes depuis le 1er janvier 1970.
+  /// Heure de l'arrivée de l'appel d'iOS, en millisecondes depuis le 1er janvier 1970.
   let at: Int64
 }
 
@@ -92,6 +94,11 @@ enum SpottoCaptures {
   static let keptCaptures = 3
   /// Au-delà (en secondes), une capture est effacée au prochain appel d'iOS.
   static let keptSeconds: TimeInterval = 120
+  /// Un appel d'iOS à la fois pour prendre son rang et son heure : deux appels presque simultanés ne notent jamais le
+  /// même rang.
+  static let callLock = NSLock()
+  /// Le dernier appel d'iOS vu par ce processus (rang, heure), lu et écrit seulement sous `callLock`.
+  nonisolated(unsafe) static var lastSeenCall: (call: Int, at: Date)? = nil
 
   static var appGroup: String? { Bundle.main.object(forInfoDictionaryKey: "SpottoAppGroup") as? String }
   static var scheme: String? { Bundle.main.object(forInfoDictionaryKey: "SpottoScheme") as? String }
@@ -208,10 +215,27 @@ enum SpottoCaptures {
     return max(0, min(previous.call, 999))
   }
 
+  /// Rang et heure d'un nouvel appel d'iOS, pris dès son arrivée (avant
+  /// l'encodage de l'image), sous verrou : le rang suit le dernier appel de
+  /// moins de 2 minutes (vu par ce processus, ou noté dans le dossier).
+  static func beginCall() -> (call: Int, at: Date) {
+    callLock.lock()
+    defer { callLock.unlock() }
+    let now = Date()
+    var previous = lastCall(now: now)
+    if let seen = lastSeenCall, isRecent(seen.at, now: now) {
+      previous = max(previous, seen.call)
+    }
+    let call = min(previous, 999) + 1
+    lastSeenCall = (call: call, at: now)
+    return (call: call, at: now)
+  }
+
   /// Range l'image de la capture (JPEG, 1 600 px au plus) et son petit
   /// fichier ; rend son identifiant. `labelsCount` : le nombre d'étiquettes
-  /// reçues d'iOS (jamais les mots).
-  static func save(_ pixelBuffer: CVReadOnlyPixelBuffer, labelsCount: Int) -> String? {
+  /// reçues d'iOS (jamais les mots) ; `call` et `at` : le rang et l'heure de
+  /// l'appel, pris à son arrivée (beginCall).
+  static func save(_ pixelBuffer: CVReadOnlyPixelBuffer, labelsCount: Int, call: Int, at: Date) -> String? {
     // CVReadOnlyPixelBuffer (iOS 26) ne prête son contenu qu'à l'intérieur de
     // withUnsafeBuffer : l'image est donc lue ET encodée en JPEG dans ce bloc,
     // et rien qui pointe vers le tampon n'en sort (seulement les octets du JPEG
@@ -231,8 +255,6 @@ enum SpottoCaptures {
       return (data: data, width: Int(extent.width.rounded()), height: Int(extent.height.rounded()))
     }
     guard let encoded else { return nil }
-    let now = Date()
-    let call = lastCall(now: now) + 1
     let id = UUID().uuidString.lowercased()
     guard let url = fileURL(id) else { return nil }
     do {
@@ -247,7 +269,7 @@ enum SpottoCaptures {
       call: call,
       calls: call,
       labelsCount: max(0, labelsCount),
-      at: Int64((now.timeIntervalSince1970 * 1000).rounded())
+      at: Int64((at.timeIntervalSince1970 * 1000).rounded())
     )
     if let infoFile = infoURL(id), let infoData = try? JSONEncoder().encode(info) {
       try? infoData.write(to: infoFile, options: .atomic)
@@ -261,7 +283,11 @@ enum SpottoCaptures {
   /// fichiers est remise à maintenant (le ménage de 10 minutes de l'app ne
   /// l'efface pas avant qu'elle la lise).
   static func prepareOpening(_ id: String) {
-    let total = storedCaptures().compactMap { readInfo($0.id)?.call }.max()
+    var known = storedCaptures().compactMap { readInfo($0.id)?.call }
+    if let seen = lastSeenRecentCall() {
+      known.append(seen)
+    }
+    let total = known.max()
     if let file = infoURL(id), let current = readInfo(id), let total, total > current.calls {
       let updated = SpottoCaptureInfo(
         width: current.width,
@@ -279,6 +305,14 @@ enum SpottoCaptures {
     for url in [fileURL(id), infoURL(id)].compactMap({ $0 }) where FileManager.default.fileExists(atPath: url.path) {
       try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
     }
+  }
+
+  /// Rang du dernier appel d'iOS vu par ce processus, s'il a moins de 2 minutes.
+  static func lastSeenRecentCall() -> Int? {
+    callLock.lock()
+    defer { callLock.unlock() }
+    guard let seen = lastSeenCall, isRecent(seen.at, now: Date()) else { return nil }
+    return seen.call
   }
 
   /// Efface toutes les captures, sauf celle de la ligne touchée (que l'app va lire puis effacer).
@@ -350,8 +384,12 @@ struct SpottoCaptureEntityQuery: EntityQuery {
 @available(iOS 26.0, *)
 struct SpottoVisualSearchQuery: IntentValueQuery {
   func values(for input: SemanticContentDescriptor) async throws -> [SpottoCaptureEntity] {
+    // Rang et heure pris dès l'arrivée de l'appel, avant l'encodage de l'image (sous verrou).
+    let started = SpottoCaptures.beginCall()
     // Des étiquettes d'iOS, seul leur nombre est noté : les mots ne sont jamais écrits.
-    guard let pixelBuffer = input.pixelBuffer, let id = SpottoCaptures.save(pixelBuffer, labelsCount: input.labels.count) else {
+    guard let pixelBuffer = input.pixelBuffer,
+          let id = SpottoCaptures.save(pixelBuffer, labelsCount: input.labels.count, call: started.call, at: started.at)
+    else {
       return []
     }
     return [SpottoCaptureEntity(id: id)]

@@ -139,20 +139,47 @@ describe("revue de sécurité : une capture ne reste pas (écrite avant tout cho
     const fields = [...info.matchAll(/let (\w+): ([\w[\]?]+)/g)].map((match) => `${match[1]}: ${match[2]}`);
     expect(fields).toEqual(["width: Int", "height: Int", "call: Int", "calls: Int", "labelsCount: Int", "at: Int64"]);
     // Les étiquettes d'iOS ne servent qu'à être comptées : jamais lues autrement, jamais écrites.
-    expect(code).toContain("SpottoCaptures.save(pixelBuffer, labelsCount: input.labels.count)");
+    expect(code).toContain("let id = SpottoCaptures.save(pixelBuffer, labelsCount: input.labels.count, call: started.call, at: started.at)");
     expect(code.match(/\.labels\b(?!\.count)/g)).toBeNull();
     // Deux écritures seulement : à l'appel d'iOS, puis au toucher (le nombre d'appels connus).
     expect(code.match(/JSONEncoder\(\)\.encode\(/g)).toHaveLength(2);
     const save = body("save");
-    expect(save).toContain("let call = lastCall(now: now) + 1");
     expect(save).toContain("call: call,\n      calls: call,");
+    expect(save).toContain("at: Int64((at.timeIntervalSince1970 * 1000).rounded())");
+    expect(save).not.toContain("lastCall(");
     expect(save).toContain("if let infoFile = infoURL(id), let infoData = try? JSONEncoder().encode(info) {");
-    expect(body("prepareOpening")).toContain("let total = storedCaptures().compactMap { readInfo($0.id)?.call }.max()");
+    expect(body("prepareOpening")).toContain("var known = storedCaptures().compactMap { readInfo($0.id)?.call }");
+    expect(body("prepareOpening")).toContain("if let seen = lastSeenRecentCall() {");
     expect(body("prepareOpening")).toContain("calls: total,");
     // Le rang d'un appel suit celui de la capture la plus récente de moins de 2 minutes ; sinon, un nouveau parcours.
     expect(body("lastCall")).toContain("guard let latest = storedCaptures().first, isRecent(latest.date, now: now),");
     expect(body("infoURL")).toContain('directory.appendingPathComponent("\\(id.lowercased()).json")');
     expect(body("infoURL")).toContain("guard UUID(uuidString: id) != nil, let directory else { return nil }");
+  });
+
+  // Relecture du lot 7a : deux appels d'iOS presque simultanés notaient tous deux le rang 1 (rang et heure pris après
+  // l'encodage, sans verrou).
+  it("build 9 : le rang et l'heure d'un appel sont pris dès son arrivée dans values(), AVANT l'encodage, sous un verrou statique", () => {
+    expect(code).toContain("static let callLock = NSLock()");
+    expect(code).toContain("nonisolated(unsafe) static var lastSeenCall: (call: Int, at: Date)? = nil");
+    const begin = body("beginCall");
+    expect(begin.indexOf("callLock.lock()")).toBeGreaterThan(-1);
+    expect(begin.indexOf("defer { callLock.unlock() }")).toBe(begin.indexOf("callLock.lock()") + "callLock.lock()\n    ".length);
+    expect(begin).toContain("var previous = lastCall(now: now)");
+    expect(begin).toContain("if let seen = lastSeenCall, isRecent(seen.at, now: now) {");
+    expect(begin).toContain("lastSeenCall = (call: call, at: now)");
+    const recent = body("lastSeenRecentCall");
+    expect(recent).toContain("callLock.lock()");
+    expect(recent).toContain("defer { callLock.unlock() }");
+    // Toute lecture ou écriture de lastSeenCall se fait dans ces deux fonctions, sous le verrou.
+    const uses = [...code.matchAll(/lastSeenCall\b/g)].map((match) => match.index ?? -1);
+    const inside = (at: number, name: string) => at > code.indexOf(`static func ${name}(`) && at < code.indexOf("static func", code.indexOf(`static func ${name}(`) + 1);
+    expect(uses.filter((at) => !inside(at, "beginCall") && !inside(at, "lastSeenRecentCall"))).toHaveLength(1); // la déclaration
+    const values = code.slice(code.indexOf("func values(for input: SemanticContentDescriptor)"));
+    expect(values.indexOf("let started = SpottoCaptures.beginCall()")).toBeGreaterThan(-1);
+    expect(values.indexOf("let started = SpottoCaptures.beginCall()")).toBeLessThan(values.indexOf("SpottoCaptures.save("));
+    // Le verrou n'est jamais pris directement dans une fonction async (seulement dans les fonctions synchrones ci-dessus).
+    expect(values.slice(0, values.indexOf("return [SpottoCaptureEntity(id: id)]"))).not.toContain("callLock");
   });
 
   it("build 9 : la ligne d'iOS garde sa vignette (lue dans le fichier de cette capture) et gagne seulement le sous-titre « … cherchera exactement cette image »", () => {

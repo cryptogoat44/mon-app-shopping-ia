@@ -85,8 +85,9 @@ describe("l'ouverture d'une capture (visualCaptureOpening)", () => {
     expect(open({ width: 1200, height: 300 }, { wideCheck: true })).toEqual({ zone: "whole", auto: true });
   });
 
-  it("compteur épuisé → l'écran où l'on entoure ; capture entière (proportions de l'écran) → entourer, toute l'image choisie (build 9) ; constante de départ à faux → jamais seule", () => {
-    expect(open({ width: 215, height: 657 }, { wideCheck: true, blocked: true })).toEqual({ zone: "none", auto: false });
+  it("compteur épuisé → l'écran où l'on entoure, toute l'image choisie ; capture entière (proportions de l'écran) → entourer, toute l'image choisie (build 9) ; constante de départ à faux → jamais seule", () => {
+    // Relecture du lot 7a : bloqué, toute l'image reste choisie (jamais à réentourer), sans départ.
+    expect(open({ width: 215, height: 657 }, { wideCheck: true, blocked: true })).toEqual({ zone: "whole", auto: false });
     // Build 9 (lot 7a) : jamais de départ seul, mais toute l'image déjà choisie et la phrase « iOS a envoyé tout l'écran… ».
     expect(open({ width: 1260, height: 2736 }, { wideCheck: true })).toEqual({ zone: "whole", auto: false, wide: true, sent: "full_screen" });
     expect(open({ width: 500, height: 420 }, { wideCheck: true, autoSearch: false })).toEqual({ zone: "whole", auto: false });
@@ -129,19 +130,33 @@ describe("à l'écran (source)", () => {
 
   // Build 7 (lot « textes juridiques du build 7 ») : la règle « capture large montrée d'abord » est éteinte
   // (VISUAL_CAPTURE_WIDE_CHECK = false) ; la politique dit la nouvelle vérité, proposée mot pour mot par le lot « l'attente ».
-  it("le Swift ne connaît pas cette règle ; la politique dit que la recherche part d'elle-même, FR et EN (lot juridique du build 7)", () => {
+  it("le Swift ne connaît pas cette règle ; la politique dit que la recherche part d'elle-même, FR et EN (build 9, lot 7a)", () => {
     expect(code("src/legal/confidentialite.ts")).not.toContain("captureCaption");
     expect(code("plugins/recherche-image/SpottoRechercheImage.swift")).not.toContain("CAPTURE_SILHOUETTE_RATIO");
     expect(code("src/lib/visual-search-link.ts")).toContain("export const VISUAL_CAPTURE_WIDE_CHECK = false;");
     const frPolicy = code("src/legal/confidentialite.ts").replace(/\s+/g, " ");
     const enPolicy = code("src/legal/confidentialite.en.ts").replace(/\s+/g, " ");
-    // Permis : la phrase vraie du build 7.
+    // Permis : la phrase vraie du build 9 (lot 7a) — l'image de la proposition d'iOS part d'elle-même ; une capture aux
+    // dimensions de tout l'écran s'ouvre avec toute l'image déjà choisie ; au plus 3 copies de moins de 2 minutes.
     expect(frPolicy).toContain(
-      "Quand vous avez entouré une partie de la capture, iOS ne remet à ${BRAND} que le rectangle autour de cette partie, et, si votre limite de recherches le permet, la recherche part d'elle-même sur ce rectangle, sans vous redemander d'entourer la pièce (sauf s'il a exactement les proportions de l'écran : l'app vous demande alors d'entourer la pièce)."
+      "Quand vous avez entouré une partie de la capture, iOS remet à ${BRAND} l'image qu'il montre dans sa proposition, en général le rectangle autour de cette partie, et, si votre limite de recherches le permet, la recherche part d'elle-même sur cette image, sans vous redemander d'entourer la pièce. Si l'image reçue a les dimensions de tout l'écran, l'écran où vous entourez la pièce s'ouvre avec toute l'image déjà choisie : vous pouvez entourer la pièce, ou chercher toute l'image."
     );
     expect(enPolicy).toContain(
-      "When you have circled part of the screenshot, iOS only hands ${BRAND} the rectangle around that part, and, if your search limit allows it, the search starts by itself on that rectangle, without asking you to circle the piece again (unless it has exactly the screen's proportions: the app then asks you to circle the piece)."
+      "When you have circled part of the screenshot, iOS hands ${BRAND} the image it shows in its suggestion, usually the rectangle around that part, and, if your search limit allows it, the search starts by itself on that image, without asking you to circle the piece again. If the image received has the dimensions of the whole screen, the screen where you circle the piece opens with the whole image already chosen: you can circle the piece, or search the whole image."
     );
+    expect(frPolicy).toContain(
+      "Elle garde au plus les 3 copies les plus récentes de moins de 2 minutes ; quand vous touchez la proposition de ${BRAND}, les autres sont effacées, et toute copie restante l'est au plus tard 10 minutes après la prochaine ouverture de l'app."
+    );
+    expect(enPolicy).toContain(
+      "It keeps at most the 3 most recent copies less than 2 minutes old; when you tap ${BRAND}'s suggestion, the others are deleted, and any remaining copy is deleted at the latest 10 minutes after the app is next opened."
+    );
+    // Refusé (build 9) : les phrases devenues fausses.
+    expect(frPolicy).not.toContain("Cette copie est effacée dès la recherche d'image suivante");
+    expect(enPolicy).not.toContain("This copy is deleted at the next image search");
+    expect(frPolicy).not.toContain("l'app vous demande alors d'entourer la pièce");
+    expect(enPolicy).not.toContain("the app then asks you to circle the piece");
+    expect(frPolicy).not.toContain("iOS ne remet à ${BRAND} que le rectangle");
+    expect(enPolicy).not.toContain("iOS only hands ${BRAND} the rectangle");
     // Refusé : la règle éteinte du build 6, et l'ancienne promesse du build 5 (fausse pour un partage reçu app ouverte).
     expect(frPolicy).not.toContain("l'app vous le montre d'abord sur l'écran où vous entourez la pièce");
     expect(enPolicy).not.toContain("the app first shows it to you on the screen where you circle the piece");

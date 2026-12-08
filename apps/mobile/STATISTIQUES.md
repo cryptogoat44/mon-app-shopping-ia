@@ -750,11 +750,13 @@ de l'app) :
 - `width_pct`, `height_pct` = la taille d'origine de l'image reçue, en
   pourcentage de la largeur et de la hauteur de l'écran (en pixels), arrondie
   à 5 (100 et 95 : presque tout l'écran).
-- `calls` = combien de fois iOS avait appelé Spotto (en moins de 2 minutes,
-  pour cette recherche d'image) quand le membre a touché la ligne de Spotto
-  (plafonné à 20). Un nombre plus grand que 1 veut dire qu'iOS a proposé
-  plusieurs images (par exemple l'écran entier, puis la zone entourée) :
-  Spotto ouvre exactement celle de la ligne touchée.
+- `calls` = combien d'appels d'iOS à Spotto pendant les 2 dernières minutes
+  (chacun à moins de 2 minutes du précédent), comptés quand le membre a
+  touché la ligne de Spotto (plafonné à 20). Ce n'est pas forcément une seule
+  recherche d'image : deux recherches à moins de 2 minutes d'écart
+  s'additionnent. Un nombre plus grand que 1 veut souvent dire qu'iOS a
+  proposé plusieurs images (par exemple l'écran entier, puis la zone
+  entourée) : Spotto ouvre exactement celle de la ligne touchée.
 - `since_call_ms` = du dernier appel d'iOS à la prise par le Spotter
   (arrondi à 100 ms, 10 minutes au plus).
 - `labels_count` = combien de mots iOS a joints (le nombre seulement, plafonné

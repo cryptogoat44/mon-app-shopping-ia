@@ -278,6 +278,38 @@ describe("capture reçue : copiée dans le cache, fichier du groupe d'apps effac
     stop();
   });
 
+  // Relecture du lot 7a : le fichier d'attente d'une capture déjà prise par le lien restait ; un lancement suivant, dans
+  // les 10 minutes, disait à tort « Cette capture n'est plus disponible » (et comptait un faux « missing »).
+  it("build 9 : lien relu dans le fichier d'attente pour une capture absente (déjà prise) : le silence d'avant, rien n'est mis en attente", async () => {
+    disk.texts.set(`${disk.GROUP}${PENDING_VISUAL_SEARCH_FILE}`, { content: opening(ID), at: Date.now() });
+    const stop = startVisualSearchIntake();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(peekSharedItem()).toBeNull();
+    expect(disk.texts.has(`${disk.GROUP}${PENDING_VISUAL_SEARCH_FILE}`)).toBe(false);
+    // Même chose au retour au premier plan.
+    disk.texts.set(`${disk.GROUP}${PENDING_VISUAL_SEARCH_FILE}`, { content: opening("0a0b0c0d-0000-4000-8000-000000000000"), at: Date.now() });
+    appState.change("active");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(peekSharedItem()).toBeNull();
+    stop();
+  });
+
+  it("build 9 : la capture arrive par le lien d'iOS : le fichier d'attente qui la désigne est effacé ; celui d'une autre capture reste", async () => {
+    disk.files.set(inGroup(ID), 120_000);
+    const stop = startVisualSearchIntake();
+    const pending = `${disk.GROUP}${PENDING_VISUAL_SEARCH_FILE}`;
+    disk.texts.set(pending, { content: opening(ID), at: Date.now() });
+    linking.open(opening(ID));
+    expect(disk.texts.has(pending)).toBe(false);
+    await vi.waitFor(() => expect(peekSharedItem()).toMatchObject({ kind: "image", uri: inCache(ID) }));
+    takeSharedItem();
+    const OTHER = "11111111-2222-4333-8444-555555555555";
+    disk.texts.set(pending, { content: opening(OTHER), at: Date.now() });
+    linking.open(opening(ID));
+    expect(disk.texts.has(pending)).toBe(true);
+    stop();
+  });
+
   it("build 9 : image absente mais petit fichier présent : refus « plus disponible », et le petit fichier ne reste pas", async () => {
     disk.texts.set(infoInGroup(ID), { content: JSON.stringify(INFO), at: Date.now() });
     const stop = startVisualSearchIntake();
