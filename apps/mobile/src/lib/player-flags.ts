@@ -36,3 +36,25 @@ export const INSTAGRAM_OUR_CONTROLS = false;
  * télécharger, afficher), et tout échec rend l'écran du build 6, inchangé. Le site et Android ne le voient jamais.
  * `false` = l'écran du build 6 partout, inchangé. */
 export const NATIVE_VIEWER = true;
+
+// ---- Build 9, lot « Instagram prévisible » : tout est ÉTEINT tant que le build 9 n'est pas assemblé ----
+
+/** La pré-lecture des oui/non d'une publication Instagram (lib/instagram-precheck.ts) et la carte « À voir dans
+ * Instagram » avec les pièces déjà trouvées depuis la vidéo (components/instagram-precheck-gate.tsx), pour un lien
+ * Instagram dans l'app iPhone. Allumée par le lot « branchement » du build 9. `false` : l'écran du build 8, inchangé. */
+export const INSTAGRAM_ELSEWHERE_CARD = false;
+
+/** « La pièce entourée vient bien de cette vidéo ? » et « C'est bien cette pièce » sous « Votre pièce », sur les
+ * résultats d'une recherche associée à une vidéo par une capture (lien probable : components/video-attest-line.tsx).
+ * Allumée par le lot « branchement », avec VIDEO_FOUND_PIECES_ENABLED sur le serveur. `false` : la ligne n'existe pas. */
+export const PROBABLE_PIECE_ATTEST = false;
+
+/** Allumée seulement si la sonde E2 (Mac du fondateur) confirme qu'une vidéo sans fichier avec une musique du catalogue
+ * est bien refusée pour sa musique : la carte dit alors « Sa musique est réservée à l'application Instagram. ».
+ * `false` : « Instagram ne la laisse lire que dans son application. » (toujours vrai). */
+export const IG_MUSIC_REASON_CONFIRMED = false;
+
+/** Allumée seulement si la sonde montre le cas « lisible sans son » (`should_mute_audio`) : la ligne « Le son de cette
+ * vidéo est réservé à Instagram. » sous la vidéo (montée par le lot du lecteur Instagram ; ici, la clé et la constante
+ * seulement). `false` : aucune ligne. */
+export const IG_MUTED_LINE_CONFIRMED = false;
