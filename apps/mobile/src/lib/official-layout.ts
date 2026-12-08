@@ -1,0 +1,68 @@
+// Build 9, lot « TikTok officiel » : la géométrie de l'écran du lecteur officiel (components/official-spot.tsx), celle
+// des croquis v3 validés par le fondateur le 8 décembre 2026 (gen.js, `frameV3`, `carrousel`, `ligne44`, `ttOverlay`).
+// Logique pure, testée. Imports relatifs : fichier testé par vitest.
+//
+// Sous la vidéo : 4 pt, notre barre et sa rangée (108), puis UNE ligne de 44 pt (« Vidéo TikTok de @compte » /
+// « Ouvrir dans TikTok » à gauche, « Toute l'image » à droite). La vidéo prend tout le reste, au format 9:16 :
+// 316 × 563 pt sur un iPhone de 390 × 844, 251 × 447 sur l'iPhone SE. Des photos : le cadre prend aussi la place de la
+// barre (56), « ‹ 3 / 8 › » à la place de la rangée : 348 × 619.
+import type { CropRect } from "@monapp/shared-types";
+import { CONTROLS_HEIGHT, SCRUB_ZONE_HEIGHT, type FrameRect } from "./player-state";
+import { positionText } from "./viewer-state";
+
+/** La barre du haut (« ‹ Retour / Fermer »). */
+export const OFFICIAL_NAV_HEIGHT = 44;
+/** L'écart entre la vidéo et notre barre. */
+export const OFFICIAL_GAP = 4;
+/** La ligne sous la rangée : l'attribution sur deux lignes, « Toute l'image ». */
+export const OFFICIAL_LINE_HEIGHT = 44;
+/** Sous la vidéo : 4 + 108 + 44 = 156. */
+export const OFFICIAL_BELOW_VIDEO = OFFICIAL_GAP + CONTROLS_HEIGHT + OFFICIAL_LINE_HEIGHT;
+/** Des photos : le cadre prend aussi la place de la barre (la rangée « ‹ 3 / 8 › » reste). */
+export const OFFICIAL_PHOTO_EXTRA = SCRUB_ZONE_HEIGHT;
+/** Les marges de l'écran, de chaque côté. */
+export const OFFICIAL_SIDE_GUTTER = 16;
+/** Plancher de lisibilité (comme le lecteur du build 6) : en dessous seulement, l'écran défile. */
+export const OFFICIAL_MIN_HEIGHT = 240;
+const PORTRAIT = 9 / 16;
+
+export type OfficialKind = "video" | "photos";
+
+/** Le cadre du lecteur officiel : hauteur = hauteur sûre − 44 − 156 (+ 56 pour des photos) ; largeur = 9/16 de la
+ * hauteur, arrondie vers le bas ; bornée par la largeur sûre moins les marges (alors la hauteur suit). Jamais sous le
+ * plancher quand la largeur le permet. `safeWidth`, `safeHeight` : l'écran sans les encarts du système. */
+export function officialFrame(safeWidth: number, safeHeight: number, kind: OfficialKind): { width: number; height: number } {
+  const maxWidth = Math.max(0, safeWidth - 2 * OFFICIAL_SIDE_GUTTER);
+  const maxByWidth = Math.floor(maxWidth / PORTRAIT);
+  const wanted = safeHeight - OFFICIAL_NAV_HEIGHT - OFFICIAL_BELOW_VIDEO + (kind === "photos" ? OFFICIAL_PHOTO_EXTRA : 0);
+  // Bornée par maxByWidth, la largeur (9/16 de la hauteur, vers le bas) ne dépasse jamais la largeur sûre.
+  const height = Math.max(0, Math.min(maxByWidth, Math.max(wanted, Math.min(OFFICIAL_MIN_HEIGHT, maxByWidth))));
+  return { width: Math.floor(height * PORTRAIT), height };
+}
+
+/** Le lecteur de TikTok est rendu plus grand puis réduit à l'écran, dans notre page hôte (lib/player-host-page.ts,
+ * tiktokScaleRule) : sa colonne, son en-tête et son logo deux fois plus petits, tous visibles. RÉGLAGE (pas un
+ * interrupteur) : 1 si le prototype sur l'iPhone montre que TikTok met mal en page ou que l'image se dégrade. */
+export const TIKTOK_PLAYER_SCALE = 0.5;
+
+const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
+
+/** « Toute l'image » d'une vidéo ou de photos TikTok : la zone sans la colonne de droite ni l'en-tête de l'auteur,
+ * que TikTok dessine PAR-DESSUS l'image. À l'échelle 1, c'est la zone d'examen BLANK_ZONE (gauche 6 %, haut 15 %,
+ * droite 80 %, bas 85 %) ; réduite, ses marges le sont d'autant (0,5 : 3 %, 7,5 %, 90 %, 92,5 %). */
+export function tiktokWholeZone(scale: number): FrameRect {
+  const s = Number.isFinite(scale) && scale > 0 ? Math.min(1, scale) : 1;
+  return { left: round4(0.06 * s), top: round4(0.15 * s), right: round4(1 - 0.2 * s), bottom: round4(1 - 0.15 * s) };
+}
+
+/** La même zone, en rectangle de recherche (proportions de l'image entière). */
+export function tiktokWholeCrop(scale: number): CropRect {
+  const zone = tiktokWholeZone(scale);
+  return { x: zone.left, y: zone.top, width: round4(zone.right - zone.left), height: round4(zone.bottom - zone.top) };
+}
+
+/** Le compteur des photos : « 3 / 8 » quand le nombre est connu, sinon « 3 » (jamais un total deviné). */
+export function photoPositionText(index: number, count: number | null): string {
+  if (count === null || !Number.isFinite(count) || count < 1) return String(Math.max(0, Math.floor(Number.isFinite(index) ? index : 0)) + 1);
+  return positionText(index, count);
+}
