@@ -111,6 +111,7 @@ import {
   LIBRARY_TTL_MS,
   MOMENT_IMAGES_MAX_BYTES,
   MOMENT_IMAGE_MAX_BYTES,
+  MOMENT_MIN_FREE_BYTES,
   TRACE_MAX_ENTRIES,
   TRACE_MAX_MOMENTS,
   TRACE_TTL_MS,
@@ -125,6 +126,7 @@ import {
   parseTraceIndex,
   planTraceSweep,
   pruneTraces,
+  playerLinkParam,
   removeTraceEntry,
   samePlayerBelow,
   serializeIndex,
@@ -406,19 +408,37 @@ describe("la trace d'une recherche montrée (traceInputFromShown)", () => {
 });
 
 describe("jamais deux vues web empilées (samePlayerBelow)", () => {
-  const route = (name: string, url?: string) => ({ name, params: url ? { url } : {} });
+  const route = (name: string, url?: string, lien?: string) => ({ name, params: url ? (lien !== undefined ? { url, lien } : { url }) : {} });
+  const SHORT = "https://vm.tiktok.com/ZMabcdef/";
+  const SHARE = "https://www.instagram.com/share/reel/BAbCdEf123/";
 
   it("permis : le lecteur du même lien juste sous les résultats est repris (même lien écrit autrement)", () => {
     const state = { index: 2, routes: [route("(tabs)"), route("spot/lecteur", `${TIKTOK}?is_from_webapp=1`), route("spot/result")] };
-    expect(samePlayerBelow(state, TIKTOK)).toBe(`${TIKTOK}?is_from_webapp=1`);
+    expect(samePlayerBelow(state, TIKTOK)).toEqual({ url: `${TIKTOK}?is_from_webapp=1` });
   });
 
-  it("refusé : un autre lien, un lecteur du même lien plus bas qu'un autre lecteur, aucun lecteur, un lien court non résolu", () => {
+  it("permis : un lecteur ouvert par un lien court TikTok ou un lien /share/ d'Instagram, qui porte son lien résolu — son url et son lien lui sont repassés", () => {
+    expect(samePlayerBelow({ routes: [route("(tabs)"), route("spot/lecteur", SHORT, linkOf(TIKTOK).url), route("spot/result")] }, TIKTOK)).toEqual({ url: SHORT, lien: linkOf(TIKTOK).url });
+    expect(samePlayerBelow({ routes: [route("spot/lecteur", SHARE, linkOf(REEL).url), route("spot/result")] }, REEL)).toEqual({ url: SHARE, lien: linkOf(REEL).url });
+  });
+
+  it("refusé : un autre lien, un lecteur du même lien plus bas qu'un autre lecteur, aucun lecteur, un lien court pas encore résolu", () => {
     expect(samePlayerBelow({ routes: [route("(tabs)"), route("spot/lecteur", REEL), route("spot/result")] }, TIKTOK)).toBeNull();
     expect(samePlayerBelow({ routes: [route("spot/lecteur", TIKTOK), route("spot/result"), route("spot/lecteur", REEL), route("spot/result")] }, TIKTOK)).toBeNull();
     expect(samePlayerBelow({ routes: [route("(tabs)"), route("spot/result")] }, TIKTOK)).toBeNull();
-    expect(samePlayerBelow({ routes: [route("spot/lecteur", "https://vm.tiktok.com/ZMabcdef/"), route("spot/result")] }, TIKTOK)).toBeNull();
+    expect(samePlayerBelow({ routes: [route("spot/lecteur", SHORT), route("spot/result")] }, TIKTOK)).toBeNull();
+    expect(samePlayerBelow({ routes: [route("spot/lecteur", SHORT, "pas une adresse"), route("spot/result")] }, TIKTOK)).toBeNull();
+    expect(samePlayerBelow({ routes: [route("spot/lecteur", SHORT, linkOf(REEL).url), route("spot/result")] }, TIKTOK)).toBeNull();
     expect(samePlayerBelow(null, TIKTOK)).toBeNull();
+  });
+
+  it("le lien que le lecteur pose dans la pile : l'adresse publique du lien résolu ; refusé : pas encore résolu, lien court, déjà posé", () => {
+    expect(playerLinkParam(`${TIKTOK}?is_from_webapp=1`, undefined)).toBe(linkOf(TIKTOK).url);
+    expect(playerLinkParam(REEL, linkOf(TIKTOK).url)).toBe(linkOf(REEL).url);
+    expect(playerLinkParam(null, undefined)).toBeNull();
+    expect(playerLinkParam(SHORT, undefined)).toBeNull();
+    expect(playerLinkParam(SHARE, undefined)).toBeNull();
+    expect(playerLinkParam(TIKTOK, linkOf(TIKTOK).url)).toBeNull();
   });
 });
 
@@ -458,7 +478,9 @@ describe("le magasin des traces (MOMENT_TRACES allumé)", () => {
     expect(disk.copies[0]!.to.startsWith(`${traceFolder(USER)}/moment-`)).toBe(true);
     const trace = await library.traceForSearch(USER, "s1");
     expect(trace).toMatchObject({ url: linkOf(TIKTOK).url, platform: "tiktok", kind: "video", seconds: 3.3, itemIndex: 0, creatorHandle: "exemple" });
-    expect(trace!.image).toEqual({ uri: `file://${disk.copies[0]!.to}`, width: 1170, height: 2080 });
+    // Sans `opened` (le lien des résultats) : aucune image, aucune copie de plus.
+    expect(trace!.image).toBeNull();
+    expect(disk.copies).toHaveLength(1);
     expect(await library.anotherPieceFor(USER, "s1")).toEqual({ url: linkOf(TIKTOK).url, platform: "tiktok", kind: "video" });
     const [kept] = await library.listKept(USER);
     expect(kept).toMatchObject({ posterUri: `file://${disk.copies[0]!.to}`, pieces: 1, lastSearchId: "s1" });
@@ -466,11 +488,11 @@ describe("le magasin des traces (MOMENT_TRACES allumé)", () => {
     expect([...disk.files.keys()].filter((path) => path.startsWith(traceFolder(USER))).map((path) => path.slice(traceFolder(USER).length + 1)).sort()).toEqual([disk.copies[0]!.to.slice(traceFolder(USER).length + 1), "index.json"].sort());
   });
 
-  it("refusé : une copie trop lourde, un téléphone presque plein, une image disparue — la trace est gardée, sans image", async () => {
+  it("refusé : une copie trop lourde, un téléphone presque plein (100 Mo libres), une image disparue — la trace est gardée, sans image", async () => {
     putFile("/cache/lecteur-instantane/lourde.jpg", new Uint8Array(MOMENT_IMAGE_MAX_BYTES + 1));
     await library.recordTrace(USER, { url: TIKTOK, searchId: "lourde", imageUri: "file:///cache/lecteur-instantane/lourde.jpg" });
     await library.recordTrace(USER, { url: TIKTOK, searchId: "absente", imageUri: "file:///cache/lecteur-instantane/absente.jpg" });
-    disk.free = 2 * 1024 * MB;
+    disk.free = 100 * MB;
     await library.recordTrace(USER, { url: TIKTOK, searchId: "plein", imageUri: `file://${POSED}` });
     expect(disk.copies).toHaveLength(0);
     expect(readTraceFile(USER).entries[0]!.moments.map((m) => [m.searchId, m.image])).toEqual([
@@ -478,7 +500,35 @@ describe("le magasin des traces (MOMENT_TRACES allumé)", () => {
       ["absente", null],
       ["plein", null],
     ]);
-    expect((await library.traceForSearch(USER, "plein"))?.image).toBeNull();
+    expect((await library.traceForSearch(USER, "plein", { opened: true }))?.image).toBeNull();
+  });
+
+  it("permis : 300 Mo libres suffisent pour la copie du moment (le seuil de 2 Go des vidéos des builds 7-8 ne s'applique pas)", async () => {
+    expect(MOMENT_MIN_FREE_BYTES).toBe(200 * MB);
+    disk.free = 300 * MB;
+    await library.recordTrace(USER, { url: TIKTOK, searchId: "s1", imageUri: `file://${POSED}`, imageSize: { width: 1170, height: 2080 } });
+    expect(disk.copies).toHaveLength(1);
+    expect(readTraceFile(USER).entries[0]!.moments[0]!.image).toMatchObject({ bytes: 3000 });
+  });
+
+  it("le lecteur qui rouvre reçoit une copie JETABLE (lecteur-instantane/) : l'effacer ne touche pas le fichier gardé ; refusé : sans `opened`, aucune image", async () => {
+    await library.recordTrace(USER, { url: TIKTOK, searchId: "s1", imageUri: `file://${POSED}`, imageSize: { width: 1170, height: 2080 } });
+    const kept = disk.copies[0]!.to;
+    expect((await library.traceForSearch(USER, "s1"))?.image).toBeNull();
+    const opened = await library.traceForSearch(USER, "s1", { opened: true });
+    const uri = opened!.image!.uri;
+    expect(uri).toMatch(/^file:\/\/\/cache\/lecteur-instantane\/lecteur-instantane-[a-z0-9]+\.jpg$/);
+    expect(uri).not.toBe(`file://${kept}`);
+    expect(opened!.image).toMatchObject({ width: 1170, height: 2080 });
+    expect(disk.files.get(uri.slice("file://".length))?.length).toBe(3000);
+    // Le lecteur l'efface (« Fermer », brouillon abandonné, image suivante) : le fichier gardé reste, l'affiche aussi.
+    disk.files.delete(uri.slice("file://".length));
+    expect(disk.files.has(kept)).toBe(true);
+    expect((await library.listKept(USER))[0]!.posterUri).toBe(`file://${kept}`);
+    // La réouverture suivante a encore son image (une nouvelle copie jetable).
+    const again = await library.traceForSearch(USER, "s1", { opened: true });
+    expect(again!.image!.uri).not.toBe(uri);
+    expect(disk.files.has(again!.image!.uri.slice("file://".length))).toBe(true);
   });
 
   it("refusé : un lien non reconnu, une recherche sans numéro — rien n'est écrit", async () => {
@@ -580,12 +630,31 @@ describe("le magasin des traces (MOMENT_TRACES allumé)", () => {
     expect([...disk.files.keys()].filter((path) => path.startsWith(traceFolder(USER)))).toEqual([]);
   });
 
-  it("l'image donnée au lancement (saveMomentImage) : rendue une fois ; refusé : au-delà de 10 minutes", () => {
-    library.saveMomentImage("file:///cache/lecteur-instantane/donnee.jpg", { seconds: 2.5, itemIndex: 1 });
-    expect(library.takeSavedMomentImage()).toEqual({ uri: "file:///cache/lecteur-instantane/donnee.jpg", seconds: 2.5, itemIndex: 1 });
-    expect(library.takeSavedMomentImage()).toBeNull();
-    library.saveMomentImage("file:///cache/lecteur-instantane/donnee.jpg");
-    expect(library.takeSavedMomentImage(NOW + library.SAVED_MOMENT_MAX_AGE_MS + 1)).toBeNull();
+  it("l'image donnée au lancement (saveMomentImage) : rendue une fois, à SA recherche ; refusé : au-delà de 10 minutes, sans numéro de recherche", () => {
+    library.saveMomentImage("file:///cache/lecteur-instantane/donnee.jpg", { searchId: "s1", seconds: 2.5, itemIndex: 1 });
+    expect(library.takeSavedMomentImage("s1")).toEqual({ uri: "file:///cache/lecteur-instantane/donnee.jpg", seconds: 2.5, itemIndex: 1 });
+    expect(library.takeSavedMomentImage("s1")).toBeNull();
+    library.saveMomentImage("file:///cache/lecteur-instantane/donnee.jpg", { searchId: "s2" });
+    expect(library.takeSavedMomentImage("s2", NOW + library.SAVED_MOMENT_MAX_AGE_MS + 1)).toBeNull();
+    library.saveMomentImage("file:///cache/lecteur-instantane/donnee.jpg", { searchId: "" });
+    expect(library.takeSavedMomentImage("")).toBeNull();
+  });
+
+  it("une image gardée pour une recherche abandonnée (« Annuler ») n'est jamais prise par la suivante ; la déconnexion et « Effacer l'historique » vident la case", async () => {
+    // Recherche A : image et 12,3 s donnés au lancement, puis « Annuler » (jamais montrée). Recherche B, à 41 s, sans image donnée.
+    library.saveMomentImage("file:///cache/lecteur-instantane/image-a.jpg", { searchId: "a", seconds: 12.3 });
+    expect(library.takeSavedMomentImage("b")).toBeNull();
+    const draftB = { localImageUri: `file://${POSED}`, imageSize: null, video: { url: TIKTOK, creatorHandle: null, source: "tiktok_player", momentSeconds: 41 } };
+    expect(traceInputFromShown(draftB, { id: "b" }, { url: TIKTOK, saved: library.takeSavedMomentImage("b") })).toMatchObject({ seconds: 41, imageUri: `file://${POSED}` });
+    // La case a été vidée : même la recherche A ne la retrouverait plus.
+    expect(library.takeSavedMomentImage("a")).toBeNull();
+    library.saveMomentImage("file:///cache/lecteur-instantane/image-c.jpg", { searchId: "c" });
+    await library.keepOnlyOwner(null);
+    expect(library.takeSavedMomentImage("c")).toBeNull();
+    await library.keepOnlyOwner(USER);
+    library.saveMomentImage("file:///cache/lecteur-instantane/image-d.jpg", { searchId: "d" });
+    await library.removeAll(USER, "history");
+    expect(library.takeSavedMomentImage("d")).toBeNull();
   });
 
   it("le chemin des builds 7-8 ne rouvre ni ne note plus rien (le lot « branchement » le retire)", async () => {
@@ -606,7 +675,7 @@ describe("branchements du lot", () => {
 
   it("« Une autre pièce » : retour au lecteur du même lien (dismissTo) seulement avec les traces ; sinon un lecteur s'ouvre, comme avant", () => {
     const link = source("components/another-piece-link.tsx");
-    expect(link).toContain('if (MOMENT_TRACES && target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { url: target.playerBelow, search: target.searchId } });');
+    expect(link).toContain('if (MOMENT_TRACES && target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });');
     expect(link).toContain('router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });');
     expect(link.match(/dismissTo\(/g)).toHaveLength(1);
     expect(link).toContain("samePlayerBelow(navigation.getState(), found.target.url)");
@@ -626,7 +695,11 @@ describe("branchements du lot", () => {
   it("la trace est notée par le lecteur, sans réseau : abonnement aux recherches montrées, règle pure, recordTrace", () => {
     const hook = source("lib/use-moment-trace.ts");
     expect(hook).toContain("return onSearchShown((draft, shown) => {");
-    expect(hook).toContain("traceInputFromShown(draft, shown, { url, shot, saved: takeSavedMomentImage() })");
+    expect(hook).toContain("traceInputFromShown(draft, shown, { url, shot, saved: takeSavedMomentImage(shown.id) })");
+    // Le lien résolu (jamais le paramètre brut) : il est aussi posé dans les paramètres de la route du lecteur.
+    expect(hook).toContain("export function useMomentTraceRecorder(resolvedUrl: string | null, lastShot?: () => TraceShot | null): void {");
+    expect(hook).toContain("const next = MOMENT_TRACES ? playerLinkParam(resolvedUrl, lien) : null;");
+    expect(hook).toContain("if (next) navigation.setParams({ lien: next });");
     expect(hook).toContain("if (input) void recordTrace(userId, input);");
     expect(hook).not.toMatch(/fetch\(|from "\.\/api"|expo-file-system/);
   });
@@ -655,7 +728,7 @@ describe("branchements du lot", () => {
     const web = await import("../src/lib/media-library.web");
     expect(await web.traceForSearch(USER, "s1")).toBeNull();
     expect(await web.anotherPieceFor(USER, "s1")).toBeNull();
-    expect(web.takeSavedMomentImage()).toBeNull();
+    expect(web.takeSavedMomentImage("s1")).toBeNull();
     expect(source("lib/media-library.web.ts")).not.toMatch(/expo-file-system|fetch\(/);
   });
 });

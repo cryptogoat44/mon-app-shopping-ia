@@ -52,8 +52,16 @@ export async function anotherPieceFor(_userId: string, _searchId: string): Promi
 
 export const SAVED_MOMENT_MAX_AGE_MS = 10 * 60 * 1000;
 
-export function saveMomentImage(_uri: string, _moment: { seconds?: number | null; itemIndex?: number; width?: number | null; height?: number | null } = {}): void {}
+export interface SavedMomentImage {
+  uri: string;
+  seconds?: number | null;
+  itemIndex?: number;
+  width?: number | null;
+  height?: number | null;
+}
 
-export function takeSavedMomentImage(_now: number = Date.now()): { uri: string; seconds?: number | null; itemIndex?: number; width?: number | null; height?: number | null } | null {
+export function saveMomentImage(_uri: string, _moment: Omit<SavedMomentImage, "uri"> & { searchId: string }): void {}
+
+export function takeSavedMomentImage(_searchId: string, _now: number = Date.now()): SavedMomentImage | null {
   return null;
 }

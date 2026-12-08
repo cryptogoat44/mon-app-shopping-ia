@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth-context";
 import { anotherPieceFor, subscribeLibrary } from "@/lib/media-library";
-import { samePlayerBelow, type LibraryKind } from "@/lib/media-library-rules";
+import { samePlayerBelow, type LibraryKind, type PlayerBelowParams } from "@/lib/media-library-rules";
 import { MOMENT_TRACES } from "@/lib/player-flags";
 import type { VideoPlatform } from "@monapp/shared-types";
 import { themedStyles } from "@/theme/themed-styles";
@@ -28,15 +28,18 @@ import { themedStyles } from "@/theme/themed-styles";
 // l'historique, sur le même téléphone. Le toucher rouvre le lecteur officiel en pause à l'instant gardé, zone effacée ;
 // le lecteur montre aussitôt la copie du moment (entourable tout de suite) pendant que la vidéo se charge. Jamais deux
 // vues web empilées : si le lecteur du même lien est juste dessous dans la pile, on y revient (router.dismissTo, avec la
-// recherche en paramètre) au lieu d'en ouvrir un second.
+// recherche en paramètre) au lieu d'en ouvrir un second. Le lecteur est reconnu par le lien résolu qu'il a posé dans
+// ses paramètres (`lien`, lib/use-moment-trace.ts), aussi ouvert par un lien court TikTok ou un lien /share/ d'Instagram ;
+// dismissTo remplace tous ses paramètres : `url` et `lien` lui sont repassés tels quels (l'écran n'est pas remonté).
 
 export interface AnotherPieceTarget {
   url: string;
   searchId: string;
   kind: LibraryKind;
   platform: VideoPlatform;
-  /** Build 9 (traces) : le paramètre `url` du lecteur du même lien juste dessous dans la pile (on y revient), sinon null. */
-  playerBelow?: string | null;
+  /** Build 9 (traces) : les paramètres `url` et `lien` du lecteur du même lien juste dessous dans la pile (on y revient),
+   * sinon null. */
+  playerBelow?: PlayerBelowParams | null;
 }
 
 /** La publication gardée d'une recherche, relue à chaque changement de la bibliothèque ; `pending` tant que la
@@ -81,7 +84,7 @@ export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: A
   track("library_reopened", { from: "result", kind: target.kind });
   track("journey_started", { entry: "link_kept", link_platform: target.platform });
   // Build 9 (traces) : le lecteur du même lien est juste dessous — on y revient, sans monter une seconde vue web.
-  if (MOMENT_TRACES && target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { url: target.playerBelow, search: target.searchId } });
+  if (MOMENT_TRACES && target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });
   router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });
 }
 

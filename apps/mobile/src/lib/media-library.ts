@@ -31,12 +31,13 @@ import { Directory, File, Paths } from "expo-file-system";
 import type { VideoPlatform } from "@monapp/shared-types";
 import type { LocalMedia, LocalMediaItem, MediaFailure, RemoteMedia } from "./spot-media";
 import { MOMENT_TRACES } from "./player-flags";
+import { PLAYER_SNAPSHOT_FOLDER } from "./player-snapshot-files";
 import {
   DOWNLOAD_CONCURRENCY,
   ENTRY_PREFIX,
   INDEX_FILE,
-  MIN_FREE_BYTES,
   MOMENT_IMAGE_MAX_BYTES,
+  MOMENT_MIN_FREE_BYTES,
   MOMENT_IMAGE_PREFIX,
   TRACE_FOLDER,
   addTraceMoment,
@@ -839,9 +840,15 @@ function migrateLegacy(owner: string): void {
   migratedFor = owner;
 }
 
+/** Assez de place pour copier `bytes` : le téléphone garderait au moins MOMENT_MIN_FREE_BYTES (200 Mo) libres. */
+function roomForMomentCopy(bytes: number): boolean {
+  const free = freeBytes();
+  return typeof free === "number" && Number.isFinite(free) && free - bytes >= MOMENT_MIN_FREE_BYTES;
+}
+
 /** La copie du moment, faite TOUT DE SUITE (l'image cherchée peut être effacée à « Fermer ») dans le dossier du
  * compte : une copie, jamais un déplacement (l'image reste au lecteur). Pas de copie si l'image manque, dépasse 20 Mo,
- * ou si le téléphone garderait moins de 2 Go libres : la trace est gardée sans image. */
+ * ou si le téléphone garderait moins de 200 Mo libres : la trace est gardée sans image. */
 function copyMomentImage(owner: string, uri: string | null | undefined, size: { width: number; height: number } | null | undefined): TraceImage | null {
   if (!uri) return null;
   const folder = traceDir(owner);
@@ -851,8 +858,7 @@ function copyMomentImage(owner: string, uri: string | null | undefined, size: { 
     if (!source.exists) return null;
     const bytes = source.size;
     if (!(bytes > 0) || bytes > MOMENT_IMAGE_MAX_BYTES) return null;
-    const free = freeBytes();
-    if (typeof free !== "number" || !Number.isFinite(free) || free - bytes < MIN_FREE_BYTES) return null;
+    if (!roomForMomentCopy(bytes)) return null;
     if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
     name = `${randomName(MOMENT_IMAGE_PREFIX)}.${momentExtension(source.name)}`;
     source.copySync(new File(folder, name));
@@ -905,9 +911,36 @@ export async function recordTrace(userId: string, input: TraceInput): Promise<vo
   }
 }
 
-/** « Une autre pièce de cette vidéo » : la trace d'une recherche (moins de 30 jours) — lien, instant, élément, et la
- * copie du moment si elle est encore là, entière. `opened` : la publication est rouverte (la plus récente de « Mes
- * vidéos »). null : aucune trace (autre téléphone, réinstallation, effacée, expirée, site). */
+/** Pour le lecteur qui rouvre : une copie JETABLE de la copie gardée du moment, rangée avec les images posées du
+ * lecteur (`lecteur-instantane/`, nommée comme elles) — effacée comme toute image posée (« Fermer », image suivante,
+ * brouillon abandonné) et, sinon, au lancement suivant (lib/player-snapshot-files.ts). L'adresse du fichier gardé
+ * n'est jamais donnée : l'effacer (ou la déplacer) ne touche ni l'affiche de « Mes vidéos » ni la réouverture
+ * suivante. null : copie impossible (place, fichier) — le lecteur s'ouvre alors sans image, comme un lien partagé. */
+function disposableMomentCopy(folder: Directory, image: TraceImage): MomentTrace["image"] {
+  let copy: File | null = null;
+  try {
+    if (!roomForMomentCopy(image.bytes)) return null;
+    const target = new Directory(Paths.cache, PLAYER_SNAPSHOT_FOLDER);
+    if (!target.exists) target.create({ intermediates: true, idempotent: true });
+    copy = new File(target, `${randomName(`${PLAYER_SNAPSHOT_FOLDER}-`)}.${momentExtension(image.name)}`);
+    new File(folder, image.name).copySync(copy);
+    if (copy.size !== image.bytes) throw new Error("copy_incomplete");
+    return { uri: copy.uri, width: image.width, height: image.height };
+  } catch {
+    try {
+      if (copy?.exists) copy.delete();
+    } catch {
+      // Déjà effacée.
+    }
+    return null;
+  }
+}
+
+/** « Une autre pièce de cette vidéo » : la trace d'une recherche (moins de 30 jours) — lien, instant, élément. `opened`
+ * (le lecteur qui rouvre, useTraceStart) : la publication devient la plus récente de « Mes vidéos », et `image` est une
+ * copie jetable du moment (disposableMomentCopy) si la copie gardée est encore là, entière ; sans `opened`, `image`
+ * est toujours null (rien à effacer, aucune copie faite). null : aucune trace (autre téléphone, réinstallation,
+ * effacée, expirée, site). */
 export async function traceForSearch(userId: string, searchId: string, options: { opened?: boolean } = {}): Promise<MomentTrace | null> {
   const owner = ownerFolder(userId);
   if (!enabled || !MOMENT_TRACES || !owner || !searchId) return null;
@@ -919,7 +952,7 @@ export async function traceForSearch(userId: string, searchId: string, options: 
       if (!found) return null;
       if (options.opened && mayWriteFor(owner)) writeTraceIndex(touchTrace(index, found.entry.key, Date.now()));
       const folder = traceDir(owner);
-      const image = found.moment.image && sizeOf(folder, found.moment.image.name) === found.moment.image.bytes ? found.moment.image : null;
+      const kept = options.opened && found.moment.image && sizeOf(folder, found.moment.image.name) === found.moment.image.bytes ? found.moment.image : null;
       return {
         url: found.entry.url,
         platform: found.entry.platform,
@@ -928,7 +961,7 @@ export async function traceForSearch(userId: string, searchId: string, options: 
         searchId,
         seconds: found.moment.seconds,
         itemIndex: found.moment.itemIndex,
-        image: image ? { uri: new File(folder, image.name).uri, width: image.width, height: image.height } : null,
+        image: kept ? disposableMomentCopy(folder, kept) : null,
       };
     });
   } catch {
@@ -970,6 +1003,7 @@ async function removeTrace(userId: string, key: string): Promise<void> {
 async function removeAllTraces(userId: string, how: "all" | "history"): Promise<void> {
   const owner = ownerFolder(userId);
   if (!enabled || !owner) return;
+  savedMoment = null;
   await serial(async () => {
     const folder = traceDir(owner);
     const had = readTraceIndex(owner).entries.length > 0;
@@ -1004,6 +1038,7 @@ async function forgetTrace(userId: string, searchId: string): Promise<void> {
 async function keepOnlyTraceOwner(userId: string | null): Promise<void> {
   const owner = ownerFolder(userId);
   traceOwner = owner;
+  if (!owner) savedMoment = null;
   await serial(async () => {
     for (const root of [traceRoot(), rootDir()]) {
       for (const name of strangerFolders(childNames(root), owner)) deleteChild(root, name);
@@ -1062,20 +1097,32 @@ export async function anotherPieceFor(userId: string, searchId: string): Promise
 
 /** Le lecteur peut dire, au lancement de la recherche, quelle image garder comme copie du moment (l'image posée sur
  * laquelle la personne a entouré) et à quel instant (lot « capture » : PlayerCapture). Sans cet appel, la trace prend
- * l'image cherchée du brouillon (la même image entière, jamais recadrée). Une seule à la fois ; oubliée au bout de
- * SAVED_MOMENT_MAX_AGE_MS. Rien n'est copié ici : la copie se fait quand la recherche est montrée (recordTrace). */
+ * l'image cherchée du brouillon (la même image entière, jamais recadrée). Liée à SA recherche (`searchId`, rendu par
+ * freshSearchId au lancement) : seule la recherche montrée qui porte ce numéro la prend ; une recherche annulée ou
+ * jamais montrée ne la laisse jamais à la suivante. Une seule à la fois ; oubliée au bout de SAVED_MOMENT_MAX_AGE_MS,
+ * à la déconnexion et par « Effacer l'historique » / « Vider Mes vidéos ». Rien n'est copié ici : la copie se fait
+ * quand la recherche est montrée (recordTrace). */
 export const SAVED_MOMENT_MAX_AGE_MS = 10 * 60 * 1000;
-let savedMoment: { uri: string; seconds?: number | null; itemIndex?: number; width?: number | null; height?: number | null; at: number } | null = null;
+export interface SavedMomentImage {
+  uri: string;
+  seconds?: number | null;
+  itemIndex?: number;
+  width?: number | null;
+  height?: number | null;
+}
+let savedMoment: (SavedMomentImage & { searchId: string; at: number }) | null = null;
 
-export function saveMomentImage(uri: string, moment: { seconds?: number | null; itemIndex?: number; width?: number | null; height?: number | null } = {}): void {
-  savedMoment = typeof uri === "string" && uri.length > 0 ? { uri, ...moment, at: Date.now() } : null;
+export function saveMomentImage(uri: string, moment: Omit<SavedMomentImage, "uri"> & { searchId: string }): void {
+  const valid = typeof uri === "string" && uri.length > 0 && typeof moment?.searchId === "string" && moment.searchId.length > 0;
+  savedMoment = valid ? { ...moment, uri, at: Date.now() } : null;
 }
 
-/** Rend (et oublie) l'image donnée au lancement, si elle est récente. */
-export function takeSavedMomentImage(now: number = Date.now()): { uri: string; seconds?: number | null; itemIndex?: number; width?: number | null; height?: number | null } | null {
+/** Rend l'image donnée au lancement de la recherche `searchId`, si elle est récente ; sinon null. La case est vidée
+ * dans tous les cas (une image d'une autre recherche ne sert plus à rien). */
+export function takeSavedMomentImage(searchId: string, now: number = Date.now()): SavedMomentImage | null {
   const saved = savedMoment;
   savedMoment = null;
-  if (!saved || now - saved.at > SAVED_MOMENT_MAX_AGE_MS) return null;
-  const { at: _at, ...moment } = saved;
+  if (!saved || saved.searchId !== searchId || now - saved.at > SAVED_MOMENT_MAX_AGE_MS) return null;
+  const { at: _at, searchId: _searchId, ...moment } = saved;
   return moment;
 }

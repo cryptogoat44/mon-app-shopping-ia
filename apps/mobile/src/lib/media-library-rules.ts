@@ -531,6 +531,11 @@ export const TRACE_MAX_MOMENTS = 50;
 export const MOMENT_IMAGE_MAX_BYTES = 20 * MB;
 /** Au-delà, les images des moments les plus anciens partent d'abord (leurs traces restent). */
 export const MOMENT_IMAGES_MAX_BYTES = 200 * MB;
+/** Aucune copie du moment (2 à 4 Mo) si le téléphone garderait moins de place libre que ceci. Propre aux copies :
+ * MIN_FREE_BYTES (2 Go) était fait pour garder des vidéos de plusieurs dizaines de Mo, et la place libre lue sur iOS
+ * (Paths.availableDiskSpace) ne compte pas l'espace qu'iOS peut libérer lui-même : souvent sous 2 Go sur un iPhone
+ * bien rempli, alors que Réglages affiche bien plus. */
+export const MOMENT_MIN_FREE_BYTES = 200 * MB;
 /** Le nom de fichier d'une copie du moment. */
 export const MOMENT_IMAGE_PREFIX = "moment-";
 /** Les sources d'une recherche lancée depuis un lecteur (les seules qui laissent une trace). */
@@ -970,7 +975,8 @@ export function traceView(entry: TraceEntry, imageUri: (image: TraceImage) => st
 }
 
 /** Ce que le lecteur rouvre pour « Une autre pièce de cette vidéo » : le lien, l'instant, l'élément et la copie du
- * moment (entourable tout de suite, pendant que le lecteur officiel se charge), si elle est encore sur le téléphone. */
+ * moment (entourable tout de suite, pendant que le lecteur officiel se charge), si elle est encore sur le téléphone —
+ * une copie jetable faite pour le lecteur (traceForSearch avec `opened`), jamais le fichier gardé lui-même. */
 export interface MomentTrace {
   url: string;
   platform: VideoPlatform;
@@ -1038,10 +1044,19 @@ export function traceInputFromShown(
   };
 }
 
+/** Les paramètres à repasser au lecteur du même lien pour y revenir (router.dismissTo remplace TOUS ses paramètres) :
+ * son `url` tel quel (l'écran n'est pas remonté) et son `lien` résolu s'il l'a posé. */
+export interface PlayerBelowParams {
+  url: string;
+  lien?: string;
+}
+
 /** Jamais deux vues web empilées (plan du build 9, 2.3) : le lecteur le plus proche sous l'écran affiché, dans la pile
- * de l'app. S'il montre le même lien, son paramètre `url` (on y revient, router.dismissTo) ; sinon null (un nouveau
- * lecteur s'ouvre ; un lecteur d'un autre lien, plus bas, n'est jamais visé : dismissTo s'arrêterait au plus proche). */
-export function samePlayerBelow(state: { index?: number; routes: readonly { name: string; params?: object }[] } | null | undefined, url: string): string | null {
+ * de l'app. S'il montre le même lien, ses paramètres (on y revient, router.dismissTo) ; sinon null (un nouveau lecteur
+ * s'ouvre ; un lecteur d'un autre lien, plus bas, n'est jamais visé : dismissTo s'arrêterait au plus proche). Le lien
+ * comparé : le `lien` résolu que le lecteur a posé dans la pile (playerLinkParam), sinon son `url` — un lien court
+ * TikTok (vm., vt., tiktok.com/t/) ou un lien /share/ d'Instagram n'est comparable qu'une fois résolu. */
+export function samePlayerBelow(state: { index?: number; routes: readonly { name: string; params?: object }[] } | null | undefined, url: string): PlayerBelowParams | null {
   if (!state || !Array.isArray(state.routes)) return null;
   const target = libraryKey(url);
   if (!target) return null;
@@ -1049,9 +1064,22 @@ export function samePlayerBelow(state: { index?: number; routes: readonly { name
   for (let i = top - 1; i >= 0; i--) {
     const route = state.routes[i];
     if (!route || route.name !== PLAYER_ROUTE) continue;
-    const below = (route.params as { url?: unknown } | undefined)?.url;
-    if (typeof below !== "string") return null;
-    return libraryKey(below.trim())?.key === target.key ? below : null;
+    const params = route.params as { url?: unknown; lien?: unknown } | undefined;
+    const opened = params?.url;
+    if (typeof opened !== "string") return null;
+    const lien = typeof params?.lien === "string" && libraryKey(params.lien.trim()) ? params.lien : null;
+    if (libraryKey((lien ?? opened).trim())?.key !== target.key) return null;
+    return lien ? { url: opened, lien } : { url: opened };
   }
   return null;
+}
+
+/** Le `lien` que le lecteur pose dans ses paramètres de route (lib/use-moment-trace.ts) une fois son lien résolu,
+ * pour que samePlayerBelow le reconnaisse même ouvert par un lien court : l'adresse publique, ou null (lien pas encore
+ * résolu, adresse inconnue, ou déjà posé). */
+export function playerLinkParam(resolvedUrl: string | null | undefined, current: unknown): string | null {
+  if (typeof resolvedUrl !== "string") return null;
+  const link = libraryKey(resolvedUrl.trim());
+  if (!link) return null;
+  return current === link.url ? null : link.url;
 }
