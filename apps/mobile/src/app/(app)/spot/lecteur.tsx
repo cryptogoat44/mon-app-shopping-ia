@@ -87,6 +87,7 @@ import { ScreenshotHelp } from "@/components/screenshot-help";
 import { ConsentView } from "@/components/spot-launch-views";
 import { VideoFallback } from "@/components/video-fallback";
 import { SpotViewerGate } from "@/components/spot-viewer-gate";
+import { OfficialTikTokEntry } from "@/components/official-spot";
 import { LinkAskView, LinkFailureView, LinkMomentsView, LinkWaitingView } from "@/components/video-link-analysis";
 import { VideoProducts } from "@/components/video-products";
 import { track } from "@/lib/analytics";
@@ -99,7 +100,7 @@ import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries"
 import { detectLink } from "@/lib/link-detection";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
 import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerStaysOffered, retryOffered, type FallbackReason } from "@/lib/player-decision";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
+import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, OFFICIAL_TIKTOK_SPOT, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
 import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { snapshotAvailable, snapshotPlayer, type PlayerSnapshot } from "@/lib/player-snapshot";
@@ -250,6 +251,12 @@ export default function VideoScreen() {
   const url = typeof params.url === "string" ? params.url.trim() : "";
   const detection = detectLink(url);
   const platform = detection.kind === "supported" && isPlayerPlatform(detection.platform) ? detection.platform : null;
+  // Build 9 (lot « TikTok officiel ») : derrière OFFICIAL_TIKTOK_SPOT (ÉTEINT), dans l'app iPhone, un lien TikTok
+  // s'ouvre dans le lecteur officiel piloté (components/official-spot.tsx) ; tout repli rend l'écran du build 8 ci-dessous.
+  const [officialFailed, setOfficialFailed] = useState(false);
+  if (OFFICIAL_TIKTOK_SPOT && Platform.OS === "ios" && platform === "tiktok" && !officialFailed && !params.search) {
+    return <OfficialTikTokEntry key={url} url={url} onFallback={() => setOfficialFailed(true)} />;
+  }
   // Build 7 (voie B, lot « branchement ») : le lecteur de Spotto, app iPhone seulement, constante allumée, lien d'une
   // publication TikTok ou Instagram (components/spot-viewer-gate.tsx). Tout échec y rend le corps du build 6 ci-dessous,
   // inchangé. Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.

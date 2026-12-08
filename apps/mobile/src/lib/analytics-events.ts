@@ -176,7 +176,8 @@ export const ANALYTICS_EVENTS = {
   // Lot « lecteur intégré » (app iPhone) : la plateforme et l'origine du lien
   // (collé ou partagé) — jamais le lien, la vidéo ni l'image. L'événement de
   // la capture (« player_capture ») est parti avec le module natif de capture
-  // (lot « nettoyage avant le premier build »).
+  // (lot « nettoyage avant le premier build ») ; le build 9 le reprend sous
+  // une autre forme (en bas du catalogue).
   // Mesure du parcours : link_platform, la même plateforme, la seule des deux
   // qui arrive chez PostHog (voir l'en-tête) ; « platform » reste, inchangée,
   // pour les séries existantes.
@@ -320,6 +321,15 @@ export const ANALYTICS_EVENTS = {
     since_call_ms: duration,
     labels_count: count,
   },
+  // Build 9, lot « TikTok officiel » (derrière OFFICIAL_TIKTOK_SPOT, éteint ; rangé ici, avant les événements que
+  // leurs tests veulent en fin de catalogue) : le lecteur officiel de TikTok piloté
+  // par notre écran. Une erreur du lecteur (son code officiel) ; l'image posée sur le lecteur en pause, prise sur le
+  // téléphone (la méthode, et ce qu'elle a donné) ; un agrandissement ×2 (deux touchers, ou un pincement). Le nom
+  // « player_capture » revient avec une autre forme que l'ancien événement du même nom (retiré au premier build) :
+  // ses propriétés sont nouvelles. Jamais d'adresse, d'identifiant de vidéo, d'instant ni de compte.
+  player_error: { link_platform: PLAYER_PLATFORM, code: oneOf(["1001", "2001", "3001", "3002"]) },
+  player_capture: { link_platform: PLAYER_PLATFORM, method: oneOf(["snapshot", "redraw", "canvas"]), result: oneOf(["ok", "blank", "blurry", "failed"]) },
+  player_zoom: { gesture: oneOf(["double_tap", "pinch"]) },
   // Parcours 3 (« Vous l'avez achetée ? », lib/purchase-question.ts) : un
   // retour de la boutique repéré, depuis l'écran Résultat (result, similar)
   // ou la fiche d'une Envie (wishlist, price_alert), question posée ou non,

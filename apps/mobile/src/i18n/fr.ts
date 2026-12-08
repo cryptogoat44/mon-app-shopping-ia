@@ -491,6 +491,17 @@ export const fr = {
       next: "Élément suivant",
       sharedAnonymously: "Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.",
     },
+    // Build 9, lot « TikTok officiel » : le lecteur officiel de TikTok, piloté par notre écran (zoom ×2, erreurs).
+    official: {
+      wholeImageShort: "Toute l'image",
+      zoomPill: "×2 · touchez deux fois pour revenir",
+      photoPosition: (i: number, n: number) => `Photo ${i} sur ${n}`,
+      photoPositionUnknown: (i: number) => `Photo ${i}`,
+      gone: "Cette publication TikTok n'est plus disponible ici.",
+      busy: "TikTok ne répond pas pour le moment.",
+      tapPlay: "Touchez Lecture pour lancer la vidéo.",
+      screenshotInstead: "Faire une capture à la place",
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.

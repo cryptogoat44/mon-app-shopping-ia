@@ -109,8 +109,12 @@ export interface TraceLayerProps {
    * tracé en cours est abandonné. Vrai par défaut. */
   active?: boolean;
   /** Un simple toucher (classifyStroke) : appelé, sans traînée ni message. Sans lui, un toucher est un
-   * tracé refusé, comme avant le lot « socle ». */
-  onTap?: () => void;
+   * tracé refusé, comme avant le lot « socle ». Build 9 : avec la place du toucher, en points, dans le cadre de
+   * l'image (deux touchers agrandissent l'image au point touché, components/zoom-trace.tsx). */
+  onTap?: (point: { x: number; y: number }) => void;
+  /** Build 9 (components/zoom-trace.tsx) : un second doigt posé pendant un tracé laisse la main au pincement (le tracé
+   * en cours est abandonné). Absent : le tracé ne se laisse jamais prendre sur iPhone, comme avant. */
+  yieldToPinch?: boolean;
   /** VoiceOver (lot « lecteur ») : un média qui n'est pas une image (la vidéo en pause, dont un double-toucher relance la
    * lecture) dit ce qu'il est. Sans ces props : l'image « Zone analysée » et l'aide pour entourer, comme avant. */
   accessibilityRole?: "image" | "button";
@@ -150,6 +154,7 @@ export function TraceLayer({
   height,
   active = true,
   onTap,
+  yieldToPinch = false,
   accessibilityRole = "image",
   accessibilityLabel = t.crop.label,
   accessibilityHint,
@@ -185,8 +190,8 @@ export function TraceLayer({
 
   // Les gestionnaires de geste sont créés une fois ; ils lisent les valeurs
   // à jour via ces références.
-  const latest = useRef({ imageBox, surface, onChange, onDragChange, duration, active, onTap });
-  latest.current = { imageBox, surface, onChange, onDragChange, duration, active, onTap };
+  const latest = useRef({ imageBox, surface, onChange, onDragChange, duration, active, onTap, yieldToPinch });
+  latest.current = { imageBox, surface, onChange, onDragChange, duration, active, onTap, yieldToPinch };
   // `travel` : le plus grand éloignement du doigt depuis son départ, en points écran, sans le ramener au bord de l'image
   // (classifyStroke : un glissé vers l'extérieur n'est pas un toucher).
   const stroke = useRef<{ start: { x: number; y: number }; startedAt: number; trace: readonly TracePoint[]; travel: number } | null>(null);
@@ -233,7 +238,8 @@ export function TraceLayer({
       if (kind === "tap" && tap) {
         glow.setValue(0);
         setFading(null);
-        tap();
+        // Build 9 : la place du toucher, dans le cadre de l'image (un toucher n'est décidé qu'avec un tracé et l'image).
+        tap(current && box ? { x: current.start.x - box.left, y: current.start.y - box.top } : { x: 0, y: 0 });
         return;
       }
       // Refusé ou interrompu : la traînée s'efface en fondu, la zone d'avant reste.
@@ -256,7 +262,7 @@ export function TraceLayer({
       // défilement commencé ailleurs continue.
       onStartShouldSetPanResponder: () => latest.current.surface !== null && latest.current.active,
       onMoveShouldSetPanResponder: () => false,
-      onPanResponderTerminationRequest: yieldsGesture,
+      onPanResponderTerminationRequest: (event) => yieldsGesture(event) || (latest.current.yieldToPinch && event.nativeEvent.touches.length >= 2),
       onPanResponderGrant: (event) => {
         const box = latest.current.imageBox;
         const surface = latest.current.surface;

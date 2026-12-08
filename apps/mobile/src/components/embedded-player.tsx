@@ -44,6 +44,9 @@ export interface EmbeddedPlayerProps {
   onCrash: () => void;
   /** Lot 4c, Instagram seulement : script injecté dans tous les cadres (lib/player-host-page.ts, instagramFrameScript). */
   frameScript?: string;
+  /** Build 9 (components/official-stage.tsx) : nos couches couvrent le lecteur ; VoiceOver ne doit atteindre aucun
+   * bouton de la plateforme (il les activerait sans passer par notre écran). Absent : le rendu d'avant. */
+  hiddenFromAccessibility?: boolean;
 }
 
 export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
@@ -64,7 +67,12 @@ export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
   }
 
   return (
-    <View ref={p.frameRef} collapsable={false} style={[styles.frame, { width: p.width, height: p.height }]}>
+    <View
+      ref={p.frameRef}
+      collapsable={false}
+      style={[styles.frame, { width: p.width, height: p.height }]}
+      {...(p.hiddenFromAccessibility ? { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const } : null)}
+    >
       <WebView
         ref={p.webRef}
         source={{ html: p.html, baseUrl: p.baseUrl }}
