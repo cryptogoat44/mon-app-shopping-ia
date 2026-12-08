@@ -213,7 +213,7 @@ const SPOT_ROWS = z.array(z.object({ id: z.guid(), user_id: z.guid(), source: z.
 const ITEM_ROWS = z.array(z.object({ video_spot_id: z.guid(), product_match_id: z.guid(), product_key: z.string().regex(/^[0-9a-f]{64}$/) }));
 const CONFIRMATION_ROWS = z.array(z.object({ user_id: z.guid(), product_key: z.string().regex(/^[0-9a-f]{64}$/) }));
 const USER_ROWS = z.array(z.object({ user_id: z.guid() }));
-const RANK_ROWS = z.array(z.object({ id: z.guid(), rank: z.number().int().nullable() }));
+const RANK_ROWS = z.array(z.object({ id: z.guid(), rank: z.number().int().nullable(), origin: z.string().nullable().optional() }));
 // numeric : un nombre, ou un texte selon le pilote de la base.
 const PRICE = z.union([z.string(), z.number()]).nullable();
 const MATCH_ROWS = z.array(
@@ -269,12 +269,13 @@ async function sourceIdOf(fastify: Server, link: VideoLink): Promise<string | nu
   return rows[0]?.id ?? null;
 }
 
-/** Les rangs des résultats, par identifiant. */
+/** Le rang de chaque résultat, par identifiant, SAUF ceux trouvés avec les mots tapés d'une personne (origine
+ * « words ») : absents de la table, ils ne sont jamais montrés aux autres, ni attestés. */
 async function ranksOf(fastify: Server, matchIds: readonly string[]): Promise<Map<string, number | null>> {
   const ranks = new Map<string, number | null>();
   for (const part of chunks([...new Set(matchIds)])) {
-    const rows = parseDbRows(RANK_ROWS, await fastify.supabaseAdmin.from("product_matches").select("id, rank").in("id", part), "Pièces trouvées : rangs");
-    for (const row of rows) ranks.set(row.id, row.rank);
+    const rows = parseDbRows(RANK_ROWS, await fastify.supabaseAdmin.from("product_matches").select("id, rank, origin").in("id", part), "Pièces trouvées : rangs");
+    for (const row of rows) if (row.origin !== "words") ranks.set(row.id, row.rank);
   }
   return ranks;
 }
@@ -316,7 +317,8 @@ async function readGroups(fastify: Server, link: VideoLink): Promise<FoundGroup[
   );
   return foundPieces({
     spots: kept.map((spot) => ({ id: spot.id, userId: spot.user_id, source: spot.source, searchId: spot.search_id, createdAt: spot.created_at })),
-    items: items.map((item) => ({ spotId: item.video_spot_id, productKey: item.product_key, productMatchId: item.product_match_id, rank: ranks.get(item.product_match_id) ?? null })),
+    // Un résultat trouvé avec des mots tapés (ou disparu) ne compte pas.
+    items: items.filter((item) => ranks.has(item.product_match_id)).map((item) => ({ spotId: item.video_spot_id, productKey: item.product_key, productMatchId: item.product_match_id, rank: ranks.get(item.product_match_id) ?? null })),
     confirmations: confirmations.filter((row) => !suspended.has(row.user_id)).map((row) => ({ userId: row.user_id, productKey: row.product_key })),
   });
 }
@@ -440,7 +442,9 @@ export async function attestVideoPiece(fastify: FastifyInstance, userId: string,
     fastify,
     items.map((item) => item.product_match_id)
   );
-  const best = [...items].sort((a, b) => {
+  const counted = items.filter((item) => ranks.has(item.product_match_id));
+  if (counted.length === 0) return "spot_not_found";
+  const best = [...counted].sort((a, b) => {
     const rankA = ranks.get(a.product_match_id) ?? null;
     const rankB = ranks.get(b.product_match_id) ?? null;
     if (rankA !== rankB) return rankA === null ? 1 : rankB === null ? -1 : rankA - rankB;

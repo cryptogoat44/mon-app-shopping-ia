@@ -315,6 +315,16 @@ describe("GET /api/video-links/pieces", () => {
     expect(pieces.map((piece) => [piece.productName, piece.finders])).toEqual([["Pièce sac", 2]]);
   });
 
+  it("refusé : un résultat trouvé avec les mots tapés d'une personne n'est jamais montré aux autres", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", [{ page: "mots", origin: "words" }]);
+    expect((await piecesOf(target)).json().pieces).toEqual([]);
+    // Même trouvé aussi par un autre membre, depuis notre lecteur : seule la page trouvée par l'image apparaît.
+    spotted(CAROL, "instagram_player", ["sac", { page: "mots", origin: "words" }]);
+    const pieces = (await piecesOf(target)).json().pieces as VideoFoundPiecesResponse["pieces"];
+    expect(pieces.map((piece) => piece.productName)).toEqual(["Pièce sac"]);
+  });
+
   it("compte suspendu : ses spots et ses confirmations ne comptent plus", async () => {
     const target = await buildApp();
     spotted(ALICE, "instagram_player", ["sac"]);
@@ -415,6 +425,13 @@ describe("POST /api/video-links/attest", () => {
     expect(rpcCalls.filter((call) => call.fn === "video_confirm").map((call) => call.args)).toEqual([{ p_user_id: ALICE, p_platform: "instagram", p_video_key: REEL_KEY, p_product_key: productKeyOf(shopUrl("sac")) }]);
     const pieces = (await piecesOf(target)).json().pieces as VideoFoundPiecesResponse["pieces"];
     expect(pieces.map((piece) => [piece.productName, piece.finders, piece.confirmations])).toEqual([["Pièce sac", 1, 0]]);
+  });
+
+  it("l'attestation porte sur le meilleur résultat trouvé par l'image, jamais sur un résultat trouvé avec des mots", async () => {
+    const target = await buildApp();
+    const { searchId } = spotted(ALICE, "share", [{ page: "mots", origin: "words" }, "sac"]);
+    expect((await attest(target, searchId)).json()).toEqual({ attested: true });
+    expect(rpcCalls.filter((call) => call.fn === "video_confirm").map((call) => call.args.p_product_key)).toEqual([productKeyOf(shopUrl("sac"))]);
   });
 
   it("recherche lancée depuis notre lecteur : « not_needed », rien n'est écrit", async () => {
