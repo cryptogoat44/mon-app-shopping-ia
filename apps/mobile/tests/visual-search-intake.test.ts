@@ -122,7 +122,7 @@ const ID = "3f2c8a1e-9b7d-4c21-a5e0-1d2b3c4d5e6f";
 const opening = (id: string) => `spotto://recherche-image?fichier=${id}`;
 const inGroup = (id: string) => `${disk.GROUP}${VISUAL_SEARCH_FOLDER}/${id}.jpg`;
 const infoInGroup = (id: string) => `${disk.GROUP}${VISUAL_SEARCH_FOLDER}/${id}.json`;
-const INFO = { width: 1260, height: 2574, call: 1, calls: 2, labelsCount: 3, at: 1_765_000_000_000 };
+const INFO = { width: 1260, height: 2574, call: 1, calls: 2, labelsCount: 3, labels: ["bag", "handbag", "tote"], at: 1_765_000_000_000 };
 const inCache = (id: string) => `${disk.CACHE}recherche-image/${id}.jpg`;
 
 beforeEach(() => {
@@ -227,7 +227,7 @@ describe("capture reçue : copiée dans le cache, fichier du groupe d'apps effac
         width: null,
         height: null,
         origin: "visual_intelligence",
-        capture: { width: 1260, height: 2574, call: 1, calls: 2, labels: 3, at: 1_765_000_000_000 },
+        capture: { width: 1260, height: 2574, call: 1, calls: 2, labels: 3, words: ["bag", "handbag", "tote"], at: 1_765_000_000_000 },
       })
     );
     expect(disk.deleted).toContain(infoInGroup(ID));

@@ -137,10 +137,15 @@ describe("revue de sécurité : une capture ne reste pas (écrite avant tout cho
   it("build 9 : le petit fichier « <id>.json » ne contient que des nombres — taille d'origine, rang et nombre des appels, nombre d'étiquettes, heure ; jamais les mots d'iOS ni l'image", () => {
     const info = code.slice(code.indexOf("struct SpottoCaptureInfo: Codable {"), code.indexOf("enum SpottoCaptures"));
     const fields = [...info.matchAll(/let (\w+): ([\w[\]?]+)/g)].map((match) => `${match[1]}: ${match[2]}`);
-    expect(fields).toEqual(["width: Int", "height: Int", "call: Int", "calls: Int", "labelsCount: Int", "at: Int64"]);
-    // Les étiquettes d'iOS ne servent qu'à être comptées : jamais lues autrement, jamais écrites.
-    expect(code).toContain("let id = SpottoCaptures.save(pixelBuffer, labelsCount: input.labels.count, call: started.call, at: started.at)");
-    expect(code.match(/\.labels\b(?!\.count)/g)).toBeNull();
+    expect(fields).toEqual(["width: Int", "height: Int", "call: Int", "calls: Int", "labelsCount: Int", "labels: [String]?", "at: Int64"]);
+    // Les étiquettes d'iOS : leur nombre, et au plus 5 d'entre elles coupées à 40 caractères (diagnostic local) — par
+    // diagnosticLabels seulement.
+    expect(code).toContain("static let keptLabels = 5");
+    expect(code).toContain("static let labelMaxLength = 40");
+    expect(body("diagnosticLabels")).toContain("labels.prefix(keptLabels).map { String($0.prefix(labelMaxLength)) }");
+    expect(code).toContain("labelsCount: input.labels.count,\n            labels: input.labels,");
+    expect(body("save")).toContain("labels: diagnosticLabels(labels),");
+    expect(code.match(/input\.labels\b/g)).toHaveLength(2);
     // Deux écritures seulement : à l'appel d'iOS, puis au toucher (le nombre d'appels connus).
     expect(code.match(/JSONEncoder\(\)\.encode\(/g)).toHaveLength(2);
     const save = body("save");

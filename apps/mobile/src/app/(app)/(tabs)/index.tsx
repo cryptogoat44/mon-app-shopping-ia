@@ -238,6 +238,8 @@ function useSpotterEntries(reveal: () => void) {
       screen: { width: Math.round(screenPixels.width), height: Math.round(screenPixels.height) },
       call: capture ? capture.call : null,
       calls: capture ? capture.calls : null,
+      // Mots d'iOS : pour la ligne locale de « Votre pièce » seulement (jamais dans la statistique ni la recherche).
+      words: capture ? capture.words : null,
     };
     const decided = await decideVisualCapture(picked, capture, shape, screen, screenPixels);
     report(decided.outcome, shape);

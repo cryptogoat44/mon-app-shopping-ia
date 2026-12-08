@@ -894,6 +894,9 @@ export const en: Catalog = {
     captureReceived: (size: string, screen: string, call: number | null, calls: number | null) =>
       `Received from iOS: ${size} px · screen ${screen}${call === null || calls === null ? "" : calls > 1 ? ` · call ${call} of ${calls}` : " · 1 call"}`,
     captureReceivedUnknown: (screen: string) => `Received from iOS: original size unknown · screen ${screen}`,
+    // Second line (same long press): the words iOS associates with the selection, kept on the phone only.
+    captureWords: (words: string) => `Words from iOS: ${words}`,
+    captureWordsNone: "Words from iOS: none",
   },
   wishlistItem: {
     back: "Wishlist",

@@ -23,9 +23,11 @@ const sizeText = (size: { width: number; height: number }, locale: "fr" | "en") 
 
 /** « Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · appel 1 sur 2 » (les valeurs réelles : la taille
  * d'origine de l'image de la ligne touchée, l'écran, le rang de son appel d'iOS et le nombre d'appels) ; taille
- * d'origine inconnue (ancien Swift, petit fichier abîmé) : on le dit, avec l'écran. */
+ * d'origine inconnue (ancien Swift, petit fichier abîmé) : on le dit, avec l'écran. Mots d'iOS connus : une deuxième
+ * ligne, « Mots d'iOS : bag, handbag » ou « Mots d'iOS : aucun » — affichée sur le téléphone, jamais envoyée. */
 export function visualCaptureDiagnostic(facts: VisualCaptureFacts, locale: "fr" | "en" = getActiveLocale()): string {
   const screen = sizeText(facts.screen, locale);
-  if (!facts.original) return t.result.captureReceivedUnknown(screen);
-  return t.result.captureReceived(sizeText(facts.original, locale), screen, facts.call, facts.calls);
+  const first = facts.original ? t.result.captureReceived(sizeText(facts.original, locale), screen, facts.call, facts.calls) : t.result.captureReceivedUnknown(screen);
+  if (!facts.words) return first;
+  return `${first}\n${facts.words.length > 0 ? t.result.captureWords(facts.words.join(", ")) : t.result.captureWordsNone}`;
 }

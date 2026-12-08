@@ -6,7 +6,7 @@
 // d'origine, rang de l'appel d'iOS et nombre d'appels, nombre d'étiquettes, heure) : statistique visual_capture_opened
 // et ligne locale de « Votre pièce » (appui long). Écran de référence : 1 260 × 2 736 pixels (420 × 912 points × 3),
 // celui du fondateur.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -149,12 +149,22 @@ describe("le petit fichier du Swift (parseVisualCaptureInfo)", () => {
   const valid = { width: 1260, height: 2574, call: 1, calls: 2, labelsCount: 3, at: 1_765_000_000_000 };
 
   it("permis : des nombres entiers plausibles ; les clés inconnues sont ignorées (jamais recopiées)", () => {
-    expect(parseVisualCaptureInfo(JSON.stringify(valid))).toEqual({ width: 1260, height: 2574, call: 1, calls: 2, labels: 3, at: 1_765_000_000_000 });
+    // Sans mots (Swift plus ancien) : words null, aucune deuxième ligne.
+    expect(parseVisualCaptureInfo(JSON.stringify(valid))).toEqual({ width: 1260, height: 2574, call: 1, calls: 2, labels: 3, words: null, at: 1_765_000_000_000 });
     const withWords = parseVisualCaptureInfo(JSON.stringify({ ...valid, labels: ["shirt"], nom: "x.jpg" }));
-    expect(withWords).toEqual({ width: 1260, height: 2574, call: 1, calls: 2, labels: 3, at: 1_765_000_000_000 });
-    expect(JSON.stringify(withWords)).not.toContain("shirt");
+    expect(withWords).toEqual({ width: 1260, height: 2574, call: 1, calls: 2, labels: 3, words: ["shirt"], at: 1_765_000_000_000 });
+    expect(JSON.stringify(withWords)).not.toContain("x.jpg");
     // Le nombre d'appels n'est jamais plus petit que le rang de l'appel.
     expect(parseVisualCaptureInfo(JSON.stringify({ ...valid, call: 3, calls: 2 }))).toMatchObject({ call: 3, calls: 3 });
+  });
+
+  it("les mots d'iOS, relus prudemment : textes seulement, 5 au plus, 40 caractères chacun, espaces resserrés ; liste vide → « aucun »", () => {
+    const words = (labels: unknown) => parseVisualCaptureInfo(JSON.stringify({ ...valid, labels }))?.words;
+    expect(words(["bag", "handbag", "tote", "leather", "brown", "strap", "zip"])).toEqual(["bag", "handbag", "tote", "leather", "brown"]);
+    expect(words(["x".repeat(60)])).toEqual(["x".repeat(40)]);
+    expect(words(["  sac \n à   main ", 3, null, { a: 1 }, ""])).toEqual(["sac à main"]);
+    expect(words([])).toEqual([]);
+    expect(words("bag")).toBeNull();
   });
 
   it("refusé : absent, vide, abîmé, trop long, pas un objet", () => {
@@ -190,7 +200,7 @@ describe("le petit fichier du Swift (parseVisualCaptureInfo)", () => {
 });
 
 describe("statistique visual_capture_opened : des listes et des nombres, jamais de contenu", () => {
-  const info = { width: 1260, height: 2574, call: 2, calls: 2, labels: 3, at: 1_000 };
+  const info = { width: 1260, height: 2574, call: 2, calls: 2, labels: 3, words: ["bag", "handbag", "tote"], at: 1_000 };
 
   it("pourcentages de l'écran arrondis à 5, appels et étiquettes plafonnés à 20, temps depuis le dernier appel d'iOS", () => {
     expect(visualCaptureOpenedProps({ outcome: "searched", shape: "part", info, screenPixels: PIXELS, now: 4_400 })).toEqual({
@@ -204,6 +214,13 @@ describe("statistique visual_capture_opened : des listes et des nombres, jamais 
     });
     const many = visualCaptureOpenedProps({ outcome: "searched", shape: "part", info: { ...info, width: 420, height: 1280, calls: 300, labels: 50 }, screenPixels: PIXELS, now: 0 });
     expect(many).toMatchObject({ width_pct: 35, height_pct: 45, calls: 20, labels_count: 20, since_call_ms: 0 });
+  });
+
+  it("refusé : les mots d'iOS dans la statistique — seulement leur nombre (labels_count)", () => {
+    const props = visualCaptureOpenedProps({ outcome: "searched", shape: "part", info, screenPixels: PIXELS, now: 4_400 });
+    expect(JSON.stringify(props)).not.toMatch(/bag|handbag|tote/);
+    expect(Object.keys(props)).not.toContain("words");
+    expect(sanitizeProps("visual_capture_opened", { ...props, words: "bag, handbag" } as Record<string, string | number>)).not.toHaveProperty("words");
   });
 
   it("sans petit fichier (ou capture introuvable) : l'issue et la forme seules ; écran inconnu : pas de pourcentage", () => {
@@ -246,7 +263,7 @@ describe("statistique visual_capture_opened : des listes et des nombres, jamais 
       const body = JSON.parse(sent[0]!) as { event: string; properties: Record<string, unknown> };
       expect(body.event).toBe("visual_capture_opened");
       expect(body.properties).toMatchObject({ outcome: "circle_screen", shape: "full_screen", width_pct: 100, height_pct: 100, calls: 2, labels_count: 3, since_call_ms: 1_000 });
-      expect(sent[0]).not.toMatch(/1260|2736|recherche-image|\.jpg/);
+      expect(sent[0]).not.toMatch(/1260|2736|recherche-image|\.jpg|bag|tote/);
     } finally {
       setAnalyticsUser(null, false);
       __setAnalyticsTestHooks({ apiKey: null });
@@ -316,7 +333,7 @@ describe("textes FR et EN, mot pour mot", () => {
     expect(formatPixels(1260, "fr")).toBe("1\u00a0260");
     expect(formatPixels(2736, "en")).toBe("2,736");
     expect(formatPixels(737, "fr")).toBe("737");
-    const facts: VisualCaptureFacts = { sent: null, original: { width: 1260, height: 2574 }, screen: { width: 1260, height: 2736 }, call: 1, calls: 2 };
+    const facts: VisualCaptureFacts = { sent: null, original: { width: 1260, height: 2574 }, screen: { width: 1260, height: 2736 }, call: 1, calls: 2, words: null };
     expect(plain(visualCaptureDiagnostic(facts, "fr"))).toBe("Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · appel 1 sur 2");
     expect(plain(visualCaptureDiagnostic({ ...facts, call: 1, calls: 1 }, "fr"))).toBe("Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · 1 appel");
     expect(plain(visualCaptureDiagnostic({ ...facts, original: null, call: null, calls: null }, "fr"))).toBe("Reçu d'iOS : taille d'origine inconnue · écran 1 260 × 2 736");
@@ -325,13 +342,24 @@ describe("textes FR et EN, mot pour mot", () => {
     expect(visualCaptureDiagnostic({ ...facts, calls: 1 }, "en")).toBe("Received from iOS: 1,260 × 2,574 px · screen 1,260 × 2,736 · 1 call");
     expect(visualCaptureDiagnostic({ ...facts, original: null, call: null, calls: null }, "en")).toBe("Received from iOS: original size unknown · screen 1,260 × 2,736");
   });
+
+  it("la deuxième ligne : les mots d'iOS (« Mots d'iOS : bag, handbag » ou « aucun ») ; sans mots connus, pas de deuxième ligne", () => {
+    const facts: VisualCaptureFacts = { sent: null, original: { width: 420, height: 1280 }, screen: { width: 1260, height: 2736 }, call: 1, calls: 1, words: ["bag", "handbag"] };
+    expect(plain(visualCaptureDiagnostic(facts, "fr"))).toBe("Reçu d'iOS : 420 × 1 280 px · écran 1 260 × 2 736 · 1 appel\nMots d'iOS : bag, handbag");
+    expect(plain(visualCaptureDiagnostic({ ...facts, words: [] }, "fr"))).toBe("Reçu d'iOS : 420 × 1 280 px · écran 1 260 × 2 736 · 1 appel\nMots d'iOS : aucun");
+    expect(visualCaptureDiagnostic({ ...facts, words: null }, "fr")).not.toContain("\n");
+    expect(fr.result.captureWordsNone.replace(/\u00a0/g, " ")).toBe("Mots d'iOS : aucun");
+    setActiveLocale("en");
+    expect(visualCaptureDiagnostic(facts, "en")).toBe("Received from iOS: 420 × 1,280 px · screen 1,260 × 2,736 · 1 call\nWords from iOS: bag, handbag");
+    expect(visualCaptureDiagnostic({ ...facts, words: [] }, "en")).toBe("Received from iOS: 420 × 1,280 px · screen 1,260 × 2,736 · 1 call\nWords from iOS: none");
+  });
 });
 
 describe("« Votre pièce » : la ligne locale, seulement pour une capture d'iOS, seulement après un appui long", () => {
   const draft = { searchId: null, localImageUri: "file:///cache/recherche-image/a.jpg", imageSize: { width: 1260, height: 2574 }, crop: null, words: null };
 
   it("permis : une capture d'iOS porte sa ligne ; refusé : toute autre image (rien de plus que d'habitude)", () => {
-    const facts: VisualCaptureFacts = { sent: null, original: { width: 420, height: 1280 }, screen: { width: 1260, height: 2736 }, call: 2, calls: 3 };
+    const facts: VisualCaptureFacts = { sent: null, original: { width: 420, height: 1280 }, screen: { width: 1260, height: 2736 }, call: 2, calls: 3, words: null };
     expect(plain(yourPieceImage(true, { ...draft, visualCapture: facts })?.diagnostic ?? "")).toBe("Reçu d'iOS : 420 × 1 280 px · écran 1 260 × 2 736 · appel 2 sur 3");
     expect(yourPieceImage(true, draft)).toEqual({ uri: draft.localImageUri, size: draft.imageSize, crop: null });
     expect(yourPieceImage(true, draft)).not.toHaveProperty("diagnostic");
@@ -358,6 +386,7 @@ describe("le Spotter : ce qu'iOS a envoyé part avec le brouillon, et l'issue es
     expect(home.indexOf("if (options.visualCapture) updateDraft({ visualCapture: options.visualCapture });")).toBeGreaterThan(home.indexOf("await beginPhotoSearch(picked, origin, options);"));
     expect(home).toContain('sent: shape === "full_screen" ? shape : null,');
     expect(home).toContain("call: capture ? capture.call : null,");
+    expect(home).toContain("words: capture ? capture.words : null,");
     expect(read("src/lib/spot-draft.ts")).toContain("visualCapture?: VisualCaptureFacts | null;");
   });
 
@@ -376,3 +405,36 @@ describe("le Spotter : ce qu'iOS a envoyé part avec le brouillon, et l'issue es
     expect(home).toContain("const shape = visualCaptureShape(capture ?? picked, screen, { original: capture, screenPixels });");
   });
 });
+
+describe("les mots d'iOS ne partent NULLE PART : ni au serveur, ni dans la statistique, ni dans un journal", () => {
+  const sources = (dir: string): string[] =>
+    readdirSync(join(__dirname, "..", dir), { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? sources(join(dir, entry.name)) : /\.(ts|tsx)$/.test(entry.name) ? [join(dir, entry.name)] : []
+    );
+  const all = sources("src");
+
+  it("ce qu'iOS a envoyé (mots compris) ne vit que dans le brouillon et ne sert qu'à la phrase et à la ligne locale", () => {
+    const users = all.filter((path) => /visualCapture\b/.test(read(path))).map((path) => path.split("\\").join("/")).sort();
+    expect(users).toEqual(["src/app/(app)/(tabs)/index.tsx", "src/app/(app)/spot/lancer.tsx", "src/lib/spot-draft.ts", "src/lib/your-piece.ts"]);
+    expect(read("src/app/(app)/spot/lancer.tsx").match(/visualCapture\b[^;\n]*/g)).toEqual(["visualCapture?.sent) : t.targeting.caption}"]);
+    expect(read("src/lib/your-piece.ts")).toContain("diagnostic: visualCaptureDiagnostic(capture)");
+  });
+
+  it("l'appel de recherche ne prend que des champs nommés (jamais le brouillon entier, jamais ses mots d'iOS)", () => {
+    const api = read("src/lib/api.ts");
+    expect(api).not.toMatch(/visualCapture|captureWords/);
+    // Les seuls mots qui partent sont ceux que le membre a tapés (params.words), jamais ceux d'iOS.
+    expect((api.match(/\w+\.words\b/g) ?? []).every((match) => match === "params.words")).toBe(true);
+    expect(api).toContain('if (params.words) formData.append("query", params.words);');
+    for (const path of ["src/lib/spot-flow.ts", "src/lib/use-spot-question.ts", "src/lib/api.ts", "src/lib/analytics.ts", "src/lib/error-tracking.ts"]) {
+      expect(read(path), path).not.toMatch(/visualCapture|VisualCaptureInfo|capture\.words/);
+    }
+  });
+
+  it("aucun journal : les fichiers qui lisent ou montrent les mots n'écrivent rien dans la console ni dans le suivi d'erreurs", () => {
+    for (const path of ["src/lib/visual-search-intake.ts", "src/lib/visual-search-link.ts", "src/lib/visual-capture-texts.ts", "src/lib/your-piece.ts", "src/components/your-piece.tsx", "src/lib/visual-capture-stats.ts"]) {
+      expect(read(path), path).not.toMatch(/console\.|captureException|captureMessage|addBreadcrumb|Sentry/);
+    }
+  });
+});
+

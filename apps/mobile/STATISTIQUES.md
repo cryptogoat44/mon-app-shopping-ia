@@ -760,7 +760,8 @@ de l'app) :
 - `since_call_ms` = du dernier appel d'iOS à la prise par le Spotter
   (arrondi à 100 ms, 10 minutes au plus).
 - `labels_count` = combien de mots iOS a joints (le nombre seulement, plafonné
-  à 20 ; jamais les mots).
+  à 20). Les mots eux-mêmes ne partent jamais : ni dans cette statistique, ni
+  au serveur ; ils ne s'affichent que sur le téléphone (appui long, plus bas).
 
 `width_pct`, `height_pct`, `calls`, `since_call_ms` et `labels_count` manquent
 pour `missing`, `unreadable`, et quand le petit fichier de la capture est
@@ -772,7 +773,8 @@ membre doit alors entourer la pièce) ; les valeurs de `width_pct` et
 seulement (rien n'est envoyé), un appui long sur « Votre pièce » montre la
 même chose en pixels, avec le rang de l'appel d'iOS dont vient l'image
 ouverte : « Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · appel 1
-sur 2 ».
+sur 2 », puis les mots d'iOS (5 au plus) : « Mots d'iOS : bag, handbag » ou
+« Mots d'iOS : aucun ».
 
 ## Les limites
 

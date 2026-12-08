@@ -7,10 +7,11 @@
 //   2. L'image est rangée, en JPEG de 1 600 px au plus (qualité 0,8), dans le
 //      dossier du groupe d'apps, avec à côté un petit fichier `<id>.json` :
 //      sa taille d'origine en pixels, le rang de cet appel d'iOS et le nombre
-//      d'appels (pris dès l'arrivée de l'appel, sous verrou), le NOMBRE
-//      d'étiquettes reçues et l'heure — des nombres
-//      seulement, jamais les étiquettes elles-mêmes ni l'image. AUCUN appel
-//      réseau ici : iOS attend une réponse rapide.
+//      d'appels (pris dès l'arrivée de l'appel, sous verrou), le nombre
+//      d'étiquettes reçues, au plus 5 de ces étiquettes (40 caractères
+//      chacune, pour le diagnostic local de l'app : elles ne partent nulle
+//      part) et l'heure — jamais l'image. AUCUN appel réseau ici : iOS attend
+//      une réponse rapide.
 //   3. Un seul résultat est rendu par appel : la vignette de l'image reçue
 //      (celle que l'app cherchera), « Trouver cette pièce avec <nom de
 //      l'app> » et « <nom de l'app> cherchera exactement cette image ».
@@ -42,8 +43,9 @@
 //
 // Sans effet sur un iPhone d'avant iOS 26 (`@available`), ni si l'app est
 // compilée avec un Xcode qui ne connaît pas VisualIntelligence (`canImport`).
-// Les étiquettes (`labels`) fournies par iOS ne servent pas : elles sont
-// souvent vides, et en anglais seulement. Seul leur nombre est noté.
+// Les étiquettes (`labels`) fournies par iOS ne servent pas à la recherche :
+// leur nombre et au plus 5 d'entre elles sont notés pour le diagnostic local
+// (appui long sur « Votre pièce »), rien de plus.
 //
 // ⚠️ Écrit d'après la documentation d'Apple (« Integrating your app with
 // visual intelligence », SemanticContentDescriptor, IntentValueQuery,
@@ -59,9 +61,10 @@ import UIKit
 #if canImport(VisualIntelligence)
 import VisualIntelligence
 
-/// Le petit fichier écrit à côté de chaque capture (`<id>.json`) : des nombres
-/// seulement. Jamais les étiquettes d'iOS elles-mêmes, jamais l'image. Lu par
-/// l'app (apps/mobile/src/lib/visual-search-link.ts, parseVisualCaptureInfo).
+/// Le petit fichier écrit à côté de chaque capture (`<id>.json`) : des nombres,
+/// et au plus 5 étiquettes d'iOS coupées à 40 caractères (diagnostic local
+/// seulement) ; jamais l'image. Lu par l'app
+/// (apps/mobile/src/lib/visual-search-link.ts, parseVisualCaptureInfo).
 struct SpottoCaptureInfo: Codable {
   /// Largeur de l'image reçue d'iOS, en pixels, AVANT la réduction à 1 600 px.
   let width: Int
@@ -73,8 +76,10 @@ struct SpottoCaptureInfo: Codable {
   /// Nombre d'appels d'iOS connus : le rang de cet appel quand il est écrit, puis, au toucher de la ligne, le rang du
   /// dernier appel.
   let calls: Int
-  /// Nombre d'étiquettes reçues d'iOS (le nombre seulement).
+  /// Nombre d'étiquettes reçues d'iOS.
   let labelsCount: Int
+  /// Au plus 5 étiquettes d'iOS, coupées à 40 caractères (absent dans un petit fichier plus ancien).
+  let labels: [String]?
   /// Heure de l'arrivée de l'appel d'iOS, en millisecondes depuis le 1er janvier 1970.
   let at: Int64
 }
@@ -99,6 +104,14 @@ enum SpottoCaptures {
   static let callLock = NSLock()
   /// Le dernier appel d'iOS vu par ce processus (rang, heure), lu et écrit seulement sous `callLock`.
   nonisolated(unsafe) static var lastSeenCall: (call: Int, at: Date)? = nil
+  /// Étiquettes d'iOS gardées au plus dans le petit fichier, et leur longueur maximale (diagnostic local).
+  static let keptLabels = 5
+  static let labelMaxLength = 40
+
+  /// Les étiquettes gardées pour le diagnostic : les 5 premières, coupées à 40 caractères.
+  static func diagnosticLabels(_ labels: [String]) -> [String] {
+    labels.prefix(keptLabels).map { String($0.prefix(labelMaxLength)) }
+  }
 
   static var appGroup: String? { Bundle.main.object(forInfoDictionaryKey: "SpottoAppGroup") as? String }
   static var scheme: String? { Bundle.main.object(forInfoDictionaryKey: "SpottoScheme") as? String }
@@ -144,7 +157,7 @@ enum SpottoCaptures {
     return directory.appendingPathComponent("\(id.lowercased()).jpg")
   }
 
-  /// Petit fichier d'une capture (taille d'origine, appels, nombre d'étiquettes, heure).
+  /// Petit fichier d'une capture (taille d'origine, appels, nombre d'étiquettes et au plus 5 d'entre elles, heure).
   static func infoURL(_ id: String) -> URL? {
     guard UUID(uuidString: id) != nil, let directory else { return nil }
     return directory.appendingPathComponent("\(id.lowercased()).json")
@@ -233,9 +246,10 @@ enum SpottoCaptures {
 
   /// Range l'image de la capture (JPEG, 1 600 px au plus) et son petit
   /// fichier ; rend son identifiant. `labelsCount` : le nombre d'étiquettes
-  /// reçues d'iOS (jamais les mots) ; `call` et `at` : le rang et l'heure de
-  /// l'appel, pris à son arrivée (beginCall).
-  static func save(_ pixelBuffer: CVReadOnlyPixelBuffer, labelsCount: Int, call: Int, at: Date) -> String? {
+  /// reçues d'iOS ; `labels` : celles gardées pour le diagnostic local
+  /// (diagnosticLabels) ; `call` et `at` : le rang et l'heure de l'appel, pris
+  /// à son arrivée (beginCall).
+  static func save(_ pixelBuffer: CVReadOnlyPixelBuffer, labelsCount: Int, labels: [String], call: Int, at: Date) -> String? {
     // CVReadOnlyPixelBuffer (iOS 26) ne prête son contenu qu'à l'intérieur de
     // withUnsafeBuffer : l'image est donc lue ET encodée en JPEG dans ce bloc,
     // et rien qui pointe vers le tampon n'en sort (seulement les octets du JPEG
@@ -269,6 +283,7 @@ enum SpottoCaptures {
       call: call,
       calls: call,
       labelsCount: max(0, labelsCount),
+      labels: diagnosticLabels(labels),
       at: Int64((at.timeIntervalSince1970 * 1000).rounded())
     )
     if let infoFile = infoURL(id), let infoData = try? JSONEncoder().encode(info) {
@@ -295,6 +310,7 @@ enum SpottoCaptures {
         call: current.call,
         calls: total,
         labelsCount: current.labelsCount,
+        labels: current.labels,
         at: current.at
       )
       if let data = try? JSONEncoder().encode(updated) {
@@ -386,9 +402,16 @@ struct SpottoVisualSearchQuery: IntentValueQuery {
   func values(for input: SemanticContentDescriptor) async throws -> [SpottoCaptureEntity] {
     // Rang et heure pris dès l'arrivée de l'appel, avant l'encodage de l'image (sous verrou).
     let started = SpottoCaptures.beginCall()
-    // Des étiquettes d'iOS, seul leur nombre est noté : les mots ne sont jamais écrits.
+    // Des étiquettes d'iOS, leur nombre et au plus 5 d'entre elles (coupées à 40 caractères) sont notés pour le
+    // diagnostic local de l'app ; elles ne partent nulle part.
     guard let pixelBuffer = input.pixelBuffer,
-          let id = SpottoCaptures.save(pixelBuffer, labelsCount: input.labels.count, call: started.call, at: started.at)
+          let id = SpottoCaptures.save(
+            pixelBuffer,
+            labelsCount: input.labels.count,
+            labels: input.labels,
+            call: started.call,
+            at: started.at
+          )
     else {
       return []
     }

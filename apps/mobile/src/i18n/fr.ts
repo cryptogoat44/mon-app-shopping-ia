@@ -990,6 +990,9 @@ export const fr = {
     captureReceived: (size: string, screen: string, call: number | null, calls: number | null) =>
       `Reçu d'iOS : ${size} px · écran ${screen}${call === null || calls === null ? "" : calls > 1 ? ` · appel ${call} sur ${calls}` : " · 1 appel"}`,
     captureReceivedUnknown: (screen: string) => `Reçu d'iOS : taille d'origine inconnue · écran ${screen}`,
+    // Deuxième ligne (même appui long) : les mots qu'iOS associe à la sélection, gardés sur le téléphone seulement.
+    captureWords: (words: string) => `Mots d'iOS : ${words}`,
+    captureWordsNone: "Mots d'iOS : aucun",
   },
   wishlistItem: {
     back: "Envies",

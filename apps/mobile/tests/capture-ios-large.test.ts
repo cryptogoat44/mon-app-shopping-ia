@@ -144,6 +144,13 @@ describe("à l'écran (source)", () => {
     expect(enPolicy).toContain(
       "When you have circled part of the screenshot, iOS hands ${BRAND} the image it shows in its suggestion, usually the rectangle around that part, and, if your search limit allows it, the search starts by itself on that image, without asking you to circle the piece again. If the image received has the dimensions of the whole screen, the screen where you circle the piece opens with the whole image already chosen: you can circle the piece, or search the whole image."
     );
+    // Les mots d'iOS (diagnostic local) : gardés sur le téléphone seulement, effacés avec la copie.
+    expect(frPolicy).toContain(
+      "l'app garde une copie de l'image sur votre appareil, exclue des sauvegardes, avec quelques nombres (sa taille, l'heure et le nombre d'appels d'iOS) et les mots qu'iOS associe à la sélection, gardés sur le téléphone seulement et effacés avec elle, et n'envoie rien."
+    );
+    expect(enPolicy).toContain(
+      "the app keeps a copy of the image on your device, excluded from backups, with a few numbers (its size, the time and the number of iOS calls) and the words iOS associates with the selection, kept on the phone only and deleted with it, and sends nothing."
+    );
     expect(frPolicy).toContain(
       "Elle garde au plus les 3 copies les plus récentes de moins de 2 minutes ; quand vous touchez la proposition de ${BRAND}, les autres sont effacées, et toute copie restante l'est au plus tard 10 minutes après la prochaine ouverture de l'app."
     );

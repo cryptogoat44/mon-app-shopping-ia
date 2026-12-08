@@ -62,8 +62,9 @@ export function staleCaptureNames(entries: readonly { name: string; modifiedAt: 
   return entries.filter((entry) => !kept.has(entry.name) && entry.modifiedAt !== null && now - entry.modifiedAt > VISUAL_SEARCH_MAX_AGE_MS).map((entry) => entry.name);
 }
 
-/** Build 9 (lot 7a) : ce que le Swift note à côté d'une capture (`<id>.json`). Jamais les étiquettes d'iOS
- * elles-mêmes, jamais l'image : des nombres seulement. */
+/** Build 9 (lot 7a) : ce que le Swift note à côté d'une capture (`<id>.json`) : des nombres, et au plus 5 mots d'iOS
+ * (diagnostic LOCAL seulement : jamais envoyés, ni au serveur, ni dans une statistique, ni dans un journal). Jamais
+ * l'image. */
 export interface VisualCaptureInfo {
   /** Taille de l'image reçue d'iOS, en pixels, AVANT sa réduction à 1 600 px. */
   width: number;
@@ -74,8 +75,25 @@ export interface VisualCaptureInfo {
   calls: number;
   /** Nombre d'étiquettes reçues d'iOS. */
   labels: number;
+  /** Au plus 5 mots d'iOS (40 caractères chacun) ; null : petit fichier sans mots (Swift plus ancien). */
+  words: string[] | null;
   /** Heure de l'appel d'iOS (millisecondes depuis 1970). */
   at: number;
+}
+
+/** Mots d'iOS gardés au plus, et leur longueur maximale (les mêmes que dans le Swift). */
+export const CAPTURE_WORDS_MAX = 5;
+export const CAPTURE_WORD_MAX_LENGTH = 40;
+
+/** Les mots d'iOS du petit fichier, relus prudemment : textes seulement, espaces resserrés, 5 au plus, 40 caractères
+ * chacun ; absents ou illisibles : null. */
+function captureWords(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value
+    .filter((word): word is string => typeof word === "string")
+    .map((word) => word.replace(/\s+/g, " ").trim().slice(0, CAPTURE_WORD_MAX_LENGTH))
+    .filter((word) => word !== "")
+    .slice(0, CAPTURE_WORDS_MAX);
 }
 
 /** Plus grand côté plausible, en pixels (une image d'iPhone ou de Mac). */
@@ -103,7 +121,7 @@ export function parseVisualCaptureInfo(text: string | null | undefined): VisualC
   const labels = integerIn(value.labelsCount, 0, 10_000);
   const at = integerIn(value.at, 0, Number.MAX_SAFE_INTEGER);
   if (width === null || height === null || call === null || calls === null || labels === null || at === null) return null;
-  return { width, height, call, calls: Math.max(calls, call), labels, at };
+  return { width, height, call, calls: Math.max(calls, call), labels, words: captureWords(value.labels), at };
 }
 
 /** Un identifiant de capture : un UUID en minuscules, rien d'autre (jamais un chemin). */
@@ -276,6 +294,8 @@ export interface VisualCaptureFacts {
    * null : inconnus. */
   call: number | null;
   calls: number | null;
+  /** Les mots d'iOS (au plus 5), pour la ligne locale de « Votre pièce » seulement ; null : inconnus. */
+  words: string[] | null;
 }
 
 /** Ce que l'app a fait d'une capture d'iOS (statistique visual_capture_opened) : `searched` (partie seule),
