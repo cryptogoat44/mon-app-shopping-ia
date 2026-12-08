@@ -43,7 +43,8 @@ export type SharedItem =
   /** `origin` : « visual_intelligence » pour une capture reçue de la recherche
    * d'image d'iOS (lib/visual-search-intake.ts) ; absent : feuille de partage.
    * `capture` (build 9, lot 7a) : ce que le Swift a noté à côté de cette
-   * capture (taille d'origine, appels d'iOS, nombre d'étiquettes, heure) ;
+   * capture (taille d'origine, appels d'iOS, nombre d'étiquettes, heure, et
+   * au plus 5 mots d'iOS, jamais envoyés) ;
    * null : petit fichier absent ou abîmé. */
   | { kind: "image"; uri: string; width: number | null; height: number | null; origin?: "share" | "visual_intelligence"; capture?: VisualCaptureInfo | null }
   | { kind: "video"; uri: string; sizeBytes: number | null }

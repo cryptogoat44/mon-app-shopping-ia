@@ -4,7 +4,8 @@
 // (plugins/recherche-image/SpottoRechercheImage.swift) range la capture en
 // JPEG dans le dossier « recherche-image/ » du groupe d'apps, avec à côté un
 // petit fichier « <uuid>.json » (build 9 : taille d'origine, appels d'iOS,
-// nombre d'étiquettes, heure — des nombres seulement), puis ouvre l'app par
+// nombre d'étiquettes, heure, et au plus 5 mots d'iOS gardés sur le téléphone,
+// jamais envoyés), puis ouvre l'app par
 // « <schéma>://recherche-image?fichier=<uuid> » (et note ce lien dans
 // « recherche-image-en-attente.txt », relu si iOS ne l'a pas transmis).
 // Ici : identifiant vérifié (un UUID, jamais un chemin), petit fichier lu,
@@ -63,7 +64,8 @@ function cacheFolder(): Directory {
 }
 
 /** Build 9 (lot 7a) : lit puis efface le petit fichier du Swift (taille
- * d'origine, appels, nombre d'étiquettes, heure). Absent, abîmé ou illisible :
+ * d'origine, appels, nombre d'étiquettes, heure, et au plus 5 mots d'iOS,
+ * jamais envoyés). Absent, abîmé ou illisible :
  * null (la capture s'ouvre comme avant). */
 function takeCaptureInfo(container: Directory, id: string): VisualCaptureInfo | null {
   let info: VisualCaptureInfo | null = null;

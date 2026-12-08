@@ -134,7 +134,7 @@ describe("revue de sécurité : une capture ne reste pas (écrite avant tout cho
     expect(code).toContain("identifiers.filter { SpottoCaptures.exists($0) }.map { SpottoCaptureEntity(id: $0) }");
   });
 
-  it("build 9 : le petit fichier « <id>.json » ne contient que des nombres — taille d'origine, rang et nombre des appels, nombre d'étiquettes, heure ; jamais les mots d'iOS ni l'image", () => {
+  it("build 9 : le petit fichier « <id>.json » contient des nombres (taille d'origine, rang et nombre des appels, nombre d'étiquettes, heure) et au plus 5 mots d'iOS de 40 caractères, jamais l'image", () => {
     const info = code.slice(code.indexOf("struct SpottoCaptureInfo: Codable {"), code.indexOf("enum SpottoCaptures"));
     const fields = [...info.matchAll(/let (\w+): ([\w[\]?]+)/g)].map((match) => `${match[1]}: ${match[2]}`);
     expect(fields).toEqual(["width: Int", "height: Int", "call: Int", "calls: Int", "labelsCount: Int", "labels: [String]?", "at: Int64"]);
