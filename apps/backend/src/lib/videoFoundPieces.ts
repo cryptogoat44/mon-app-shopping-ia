@@ -12,8 +12,11 @@
 // Règles de certitude (décision du fondateur, plan du build 9, partie 9.1,
 // point 6) :
 // - lien CERTAIN : la recherche est partie de notre lecteur (sources
-//   « tiktok_player », « instagram_player ») : la pièce est montrée dès le
-//   premier membre ;
+//   « tiktok_player », « instagram_player ») ET le spot date d'après la
+//   publication de la politique qui l'annonce (CERTAIN_RULE.since) : la pièce
+//   est montrée dès le premier membre. Un spot plus ancien (les apps des
+//   builds 6 à 8 notent déjà ces sources, sous la promesse « au moins deux
+//   membres ») reste pour toujours sous la règle des deux membres ;
 // - lien PROBABLE : capture d'écran associée à la vidéo dans les 10 minutes
 //   (« share », « visual_intelligence », « app », « web ») : montrée
 //   seulement quand VIDEO_MEMORY_MIN_MEMBERS membres distincts l'ont trouvée,
@@ -46,6 +49,14 @@ const CONFIRMATIONS_MAX = 1_000;
 const CHUNK = 50;
 /** Sources d'un lien certain : la recherche est partie de notre lecteur. */
 export const CERTAIN_SOURCES = ["tiktok_player", "instagram_player"] as const;
+/** Depuis quand une recherche partie de notre lecteur est un lien certain (montrée dès le premier membre). La politique
+ * de confidentialité en ligne depuis le build 6 promet : « une pièce n'est montrée qu'une fois trouvée par au moins deux
+ * membres différents : une recherche isolée n'est jamais visible des autres », alors que les apps des builds 6 à 8
+ * notent déjà les sources « tiktok_player » et « instagram_player ». Un spot créé AVANT `since` reste donc sous la règle
+ * des deux membres, pour toujours. `null` : la règle n'est pas encore en vigueur (aucun spot n'est certain). Le lot
+ * « branchement » y écrit l'instant (ISO 8601 avec fuseau, ex. "2026-12-15T00:00:00+01:00") où la nouvelle politique
+ * est publiée, jamais plus tôt. Un objet, et non une simple constante, pour que les tests puissent la poser (comme env). */
+export const CERTAIN_RULE: { since: string | null } = { since: null };
 
 type Server = Pick<FastifyInstance, "supabaseAdmin" | "log">;
 
@@ -56,6 +67,15 @@ export function videoFoundPiecesEnabled(): boolean {
 
 export function isCertainSource(source: string): boolean {
   return (CERTAIN_SOURCES as readonly string[]).includes(source);
+}
+
+/** Lien certain : source de notre lecteur ET spot créé depuis `since` (CERTAIN_RULE). `since` null ou illisible, date
+ * du spot illisible : jamais certain (la règle des deux membres s'applique). */
+export function isCertainSpot(spot: Pick<FoundSpot, "source" | "createdAt">, since: string | null): boolean {
+  if (since === null || !isCertainSource(spot.source)) return false;
+  const from = Date.parse(since);
+  const at = Date.parse(spot.createdAt);
+  return Number.isFinite(from) && Number.isFinite(at) && at >= from;
 }
 
 export interface FoundSpot {
@@ -100,8 +120,13 @@ const byRecent = (a: FoundSpot, b: FoundSpot) => time(b.createdAt) - time(a.crea
 
 /** Les pièces montrées d'une vidéo, d'après ses spots (comptes suspendus déjà retirés par l'appelant), leurs éléments
  * et les confirmations. Logique PURE : triées par confirmations, puis membres, puis récence ; VIDEO_PRODUCTS_LIMIT au
- * plus ; seuls les FOUND_PIECES_SPOTS_MAX spots les plus récents comptent. */
-export function foundPieces(input: { spots: readonly FoundSpot[]; items: readonly FoundItem[]; confirmations: readonly FoundConfirmation[] }): FoundGroup[] {
+ * plus ; seuls les FOUND_PIECES_SPOTS_MAX spots les plus récents comptent. `certainSince` : CERTAIN_RULE.since. */
+export function foundPieces(input: {
+  spots: readonly FoundSpot[];
+  items: readonly FoundItem[];
+  confirmations: readonly FoundConfirmation[];
+  certainSince: string | null;
+}): FoundGroup[] {
   const spots = [...input.spots].sort(byRecent).slice(0, FOUND_PIECES_SPOTS_MAX);
   const spotById = new Map(spots.map((spot) => [spot.id, spot]));
   const itemsBySpot = new Map<string, FoundItem[]>();
@@ -155,7 +180,8 @@ export function foundPieces(input: { spots: readonly FoundSpot[]; items: readonl
   for (const members of groups.values()) {
     // `members` garde l'ordre du plus récent au plus ancien (spots triés plus haut).
     const users = new Set(members.map((spot) => spot.userId));
-    const certain = members.filter((spot) => isCertainSource(spot.source));
+    // Un spot de notre lecteur plus ancien que la règle n'est ni certain ni attestable : deux membres, comme avant.
+    const certain = members.filter((spot) => isCertainSpot(spot, input.certainSince));
     // Attestation : le membre qui a apporté la pièce par une source probable a confirmé une clé de SON spot.
     const attested = members.filter((spot) => !isCertainSource(spot.source) && input.confirmations.some((c) => c.userId === spot.userId && keysOf(spot.id).has(c.productKey)));
     if (certain.length === 0 && users.size < VIDEO_MEMORY_MIN_MEMBERS && attested.length === 0) continue;
@@ -320,6 +346,7 @@ async function readGroups(fastify: Server, link: VideoLink): Promise<FoundGroup[
     // Un résultat trouvé avec des mots tapés (ou disparu) ne compte pas.
     items: items.filter((item) => ranks.has(item.product_match_id)).map((item) => ({ spotId: item.video_spot_id, productKey: item.product_key, productMatchId: item.product_match_id, rank: ranks.get(item.product_match_id) ?? null })),
     confirmations: confirmations.filter((row) => !suspended.has(row.user_id)).map((row) => ({ userId: row.user_id, productKey: row.product_key })),
+    certainSince: CERTAIN_RULE.since,
   });
 }
 

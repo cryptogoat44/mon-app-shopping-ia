@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { createClient } from "@supabase/supabase-js";
 import type { VideoLookupResponse } from "@monapp/shared-types";
 import { env } from "../src/env.js";
+import { CERTAIN_RULE } from "../src/lib/videoFoundPieces.js";
 import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
 
 // Mémoire collective des vidéos (mission « liens vidéo », migrations 0038 et
@@ -231,6 +232,7 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
   let bob: TestUser;
   let carol: TestUser;
   const before = env.VIDEO_FOUND_PIECES_ENABLED;
+  const ruleBefore = CERTAIN_RULE.since;
 
   /** Une recherche terminée de `who` ; `words` : les pièces trouvées avec des mots tapés (origine « words »). */
   async function searchOf(who: TestUser, pieces: string[], words: string[] = []): Promise<string> {
@@ -270,6 +272,8 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
 
   beforeAll(async () => {
     env.VIDEO_FOUND_PIECES_ENABLED = true;
+    // La nouvelle règle « lien certain » publiée il y a une minute : les spots de ce bloc sont postérieurs.
+    CERTAIN_RULE.since = new Date(Date.now() - 60_000).toISOString();
     app = await buildTestApp();
     alice = await createTestUser(app, "piecesa");
     bob = await createTestUser(app, "piecesb");
@@ -278,6 +282,7 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
 
   afterAll(async () => {
     env.VIDEO_FOUND_PIECES_ENABLED = before;
+    CERTAIN_RULE.since = ruleBefore;
     for (const user of [alice, bob, carol]) await deleteTestUser(app, user.id);
     await app.supabaseAdmin.from("video_sources").delete().eq("platform", "instagram").eq("video_key", REEL_CODE);
     await app.close();

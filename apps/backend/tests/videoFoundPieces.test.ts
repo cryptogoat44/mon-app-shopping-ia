@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +18,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 import type { VideoFoundPieceDetail, VideoFoundPiecesResponse } from "@monapp/shared-types";
 import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
 import { env } from "../src/env.js";
-import { FOUND_PIECES_SPOTS_MAX, foundPieces, type FoundConfirmation, type FoundItem, type FoundSpot } from "../src/lib/videoFoundPieces.js";
+import { CERTAIN_RULE, FOUND_PIECES_SPOTS_MAX, foundPieces, type FoundConfirmation, type FoundItem, type FoundSpot } from "../src/lib/videoFoundPieces.js";
 import { productKeyOf, resetVideoMemoryProbe } from "../src/lib/videoMemory.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
@@ -28,11 +29,14 @@ const KEY = (letter: string) => letter.repeat(64);
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const NOW = Date.parse("2026-12-08T12:00:00.000Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+/** Publication (fictive) de la politique qui annonce le lien certain : bien avant les spots des essais. */
+const RULE_SINCE = "2026-11-01T00:00:00.000+01:00";
 
 describe("foundPieces (logique pure) : les règles de certitude", () => {
   const spot = (id: string, userId: string, source: string, minutesAgo = 0): FoundSpot => ({ id, userId, source, searchId: `search-${id}`, createdAt: at(minutesAgo) });
   const item = (spotId: string, letter: string, rank = 1): FoundItem => ({ spotId, productKey: KEY(letter), productMatchId: `match-${spotId}-${letter}`, rank });
-  const run = (spots: FoundSpot[], items: FoundItem[], confirmations: FoundConfirmation[] = []) => foundPieces({ spots, items, confirmations });
+  const run = (spots: FoundSpot[], items: FoundItem[], confirmations: FoundConfirmation[] = [], certainSince: string | null = RULE_SINCE) =>
+    foundPieces({ spots, items, confirmations, certainSince });
 
   it("lien certain (notre lecteur) : montré dès le premier membre ; lien probable d'un seul membre : caché", () => {
     expect(run([spot("s1", "alice", "instagram_player")], [item("s1", "a")])).toEqual([
@@ -40,6 +44,22 @@ describe("foundPieces (logique pure) : les règles de certitude", () => {
     ]);
     expect(run([spot("s1", "alice", "tiktok_player")], [item("s1", "a")])).toHaveLength(1);
     for (const source of ["share", "visual_intelligence", "app", "web"]) expect(run([spot("s1", "alice", source)], [item("s1", "a")]), source).toEqual([]);
+  });
+
+  it("refusé : un spot de notre lecteur ANTÉRIEUR à la nouvelle règle (builds 6 à 8, promesse « au moins deux membres ») reste caché seul ; postérieur, il est montré", () => {
+    // La règle publiée il y a 60 minutes : le spot d'il y a 90 minutes est ancien, celui d'il y a 30 minutes est nouveau.
+    const since = at(60);
+    expect(run([spot("s1", "alice", "instagram_player", 90)], [item("s1", "a")], [], since)).toEqual([]);
+    expect(run([spot("s1", "alice", "tiktok_player", 90)], [item("s1", "a")], [], since)).toEqual([]);
+    expect(run([spot("s1", "alice", "instagram_player", 30)], [item("s1", "a")], [], since)).toHaveLength(1);
+    // Règle pas encore en vigueur (null) ou date illisible : aucun spot n'est certain.
+    expect(run([spot("s1", "alice", "instagram_player")], [item("s1", "a")], [], null)).toEqual([]);
+    expect(run([spot("s1", "alice", "instagram_player")], [item("s1", "a")], [], "bientôt")).toEqual([]);
+    // L'ancien spot garde la règle des deux membres : montré dès qu'un deuxième membre trouve la même page.
+    const two = run([spot("s1", "alice", "instagram_player", 90), spot("s2", "bob", "share", 80)], [item("s1", "a"), item("s2", "a")], [], since);
+    expect(two.map((group) => [group.productKey, group.finders, group.searchId])).toEqual([[KEY("a"), 2, "search-s2"]]);
+    // Par défaut, la règle n'est pas en vigueur : le lot « branchement » pose la date de la nouvelle politique.
+    expect(readFileSync(new URL("../src/lib/videoFoundPieces.ts", import.meta.url), "utf8")).toContain("export const CERTAIN_RULE: { since: string | null } = { since: null };");
   });
 
   it("lien probable : deux membres distincts sur la même page → montré (2 personnes) ; deux spots du même membre ne suffisent pas", () => {
@@ -221,9 +241,11 @@ beforeEach(() => {
   memoryVersion = 2;
   resetVideoMemoryProbe();
   Object.assign(env, { VIDEO_FOUND_PIECES_ENABLED: true });
+  CERTAIN_RULE.since = RULE_SINCE;
 });
 
 afterEach(async () => {
+  CERTAIN_RULE.since = null;
   vi.unstubAllEnvs();
   await app?.close();
   app = null;
@@ -304,6 +326,18 @@ describe("GET /api/video-links/pieces", () => {
     const text = res.body;
     expect(text).not.toMatch(UUID);
     expect(text).not.toContain(ALICE);
+  });
+
+  it("refusé : la recherche d'Alice depuis notre lecteur, faite AVANT la nouvelle règle, reste cachée tant qu'elle est seule", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", ["sac"], 90);
+    CERTAIN_RULE.since = at(60);
+    expect((await piecesOf(target)).json().pieces).toEqual([]);
+    expect((await pieceOf(target, productKeyOf(shopUrl("sac")))).statusCode).toBe(404);
+    CERTAIN_RULE.since = null;
+    expect((await piecesOf(target)).json().pieces).toEqual([]);
+    CERTAIN_RULE.since = at(120);
+    expect((await piecesOf(target)).json().pieces).toHaveLength(1);
   });
 
   it("lien probable : caché tant qu'un seul membre l'a trouvée ; montré quand un deuxième trouve la même page", async () => {
