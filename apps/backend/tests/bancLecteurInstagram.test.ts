@@ -158,6 +158,8 @@ interface Options {
   sansImageAffichee?: boolean;
   /** Sans le script de l'app : la carte telle quelle. */
   sansScript?: boolean;
+  /** Les photos servies avec ce retard (sur l'iPhone, elles viennent d'un autre hôte : DNS, TLS, réseau). */
+  photoDelayMs?: number;
   largeur?: number;
 }
 
@@ -183,7 +185,8 @@ async function ouvrir(options: Options = {}): Promise<Banc> {
     if (url.origin === IG && url.pathname === "/banc/mire.webm") return servirMedia(route, MIRE, "video/webm");
     if (url.origin === IG && /^\/banc\/photo-\d\.svg$/.test(url.pathname)) {
       const n = Number(url.pathname.replace(/\D/g, ""));
-      return route.fulfill({ status: 200, headers: { "content-type": "image/svg+xml" }, body: PHOTO(n, n === 1 ? "#8a6f5a" : "#4f6b80") });
+      const servir = () => route.fulfill({ status: 200, headers: { "content-type": "image/svg+xml" }, body: PHOTO(n, n === 1 ? "#8a6f5a" : "#4f6b80") });
+      return options.photoDelayMs ? new Promise((resolve) => setTimeout(resolve, options.photoDelayMs)).then(servir).catch(() => undefined) : servir();
     }
     abandonnees.push(url.href);
     return route.abort();
@@ -209,7 +212,9 @@ async function ouvrir(options: Options = {}): Promise<Banc> {
   const page = await contexte.newPage();
   // BANC_DEBUG=1 : la console des pages et les messages reçus par l'app, pour le prototype sur le Mac.
   if (process.env.BANC_DEBUG) page.on("console", (message) => console.log("console", message.text()));
-  await page.goto(`${HOTE}/`);
+  // « commit » : l'app lit les messages dès qu'ils partent, comme sur l'iPhone (attendre « load » laisserait aux
+  // images le temps de se charger avant que l'app ne réagisse, et cacherait les courses avec le réseau).
+  await page.goto(`${HOTE}/`, { waitUntil: "commit" });
   const cadre = () => {
     const found = page.frames().find((frame) => frame.url().startsWith(`${IG}/reel/`));
     if (!found) throw new Error("cadre d'Instagram absent");
@@ -452,6 +457,20 @@ describe("banc Chromium : prévisibilité et carrousel", () => {
       await app.attendre((state) => pret(state) && state.media === "photo");
       expect(await banc.cadre().evaluate(() => window.__fleches)).toEqual(["suivant", "précédent"]);
       expect(app.messages.join("\n")).not.toMatch(/banc|webm|svg|https?:/);
+      expect(banc.abandonnees).toEqual([]);
+    } finally {
+      await fermer(banc, app);
+    }
+  });
+
+  it("carrousel dont la photo arrive 300 ms après la page : l'adoption attend son image, jamais la carte de repli", async () => {
+    const banc = await ouvrir({ code: "Carrousel1", photoDelayMs: 300 });
+    const app = new FausseApp(banc);
+    try {
+      await app.attendre((state) => (pret(state) && state.media === "photo") || state.phase === "card");
+      expect(app.state).toMatchObject({ phase: "ready", media: "photo", cardReason: null, scripted: true });
+      expect(app.state.item).toEqual({ index: 0, count: 3 });
+      expect(app.state.layout.rect.width / app.state.layout.rect.height).toBeCloseTo(1080 / 1350, 2);
       expect(banc.abandonnees).toEqual([]);
     } finally {
       await fermer(banc, app);

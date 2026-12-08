@@ -228,6 +228,8 @@ const SCRIPT = String.raw`(function () {
     var target = null;
     var found = false;
     var adopted = false;
+    var adoptPending = false;
+    var adoptAt = 0;
     var wantPlay = false;
     var priming = false;
     var nudging = false;
@@ -383,6 +385,7 @@ const SCRIPT = String.raw`(function () {
         lookPending = false;
         var list = doc.getElementsByTagName("video");
         for (var i = 0; i < list.length; i += 1) arm(list[i]);
+        if (adoptPending && !adopted) adopt(adoptAt);
         if (found || adopted) return;
         var candidate = shown("video");
         if (!candidate) return;
@@ -886,7 +889,14 @@ const SCRIPT = String.raw`(function () {
     var adopt = function (at) {
       if (adopted) return;
       var element = video || currentMedia();
-      if (!element) return;
+      // Rien de prêt (une photo pas encore chargée : elle vient d'un autre hôte) : l'adoption est retentée à chaque
+      // recherche (changement de la page, toutes les 300 ms) et au chargement d'une image ; l'app a sa minuterie.
+      if (!element) {
+        adoptPending = true;
+        adoptAt = at;
+        return;
+      }
+      adoptPending = false;
       if (element.tagName === "VIDEO" && element !== video) return;
       startAt = finite(at) && at >= 0 ? at : 0;
       if (!layout(element)) return;
@@ -1011,6 +1021,10 @@ const SCRIPT = String.raw`(function () {
       var observer = new window.MutationObserver(scheduleLook);
       observer.observe(doc, { childList: true, subtree: true });
     }
+    // Une image chargée ne change pas la page : la recherche est relancée (une photo attendue pour l'adoption).
+    doc.addEventListener("load", function (event) {
+      try { if (event && event.target && event.target.tagName === "IMG") scheduleLook(); } catch (error) {}
+    }, true);
     watcher = setInterval(function () {
       tries += 1;
       look();

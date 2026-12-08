@@ -61,6 +61,12 @@ describe("ouverture : trouver, adopter, amorcer sous le voile", () => {
     expect(photo.commands).toEqual([igCommand("adopt", 0)]);
     expect(photo.state).toMatchObject({ phase: "ready", media: "photo", frameReady: true, item: { index: 0, count: 3 } });
     expect(igCanTrace(photo.state)).toBe(true);
+    // La photo est adoptée dès les oui/non, souvent avant d'être chargée (autre hôte) : 6 s pour « adopted », pas 1,5 s.
+    const asked = run([message({ kind: "embedReady" }), message({ kind: "igFlags", flags: MIXED_FLAGS })]);
+    expect(asked.last.timers).toEqual([{ id: "adopt", ms: PLAYER_TIMINGS.igFoundMs }]);
+    expect(run([message({ kind: "embedReady" }), message({ kind: "igFlags", flags: MIXED_FLAGS }), { type: "timer", id: "adopt" }]).state).toMatchObject({ phase: "card", cardReason: "not_adopted" });
+    // Une vidéo garde 1,5 s (rien à charger : elle est déjà « trouvée »).
+    expect(run(OPENING.slice(0, 2)).last.timers).toEqual([{ id: "adopt", ms: PLAYER_TIMINGS.igAdoptMs }]);
     // Une vidéo d'abord : les oui/non n'adoptent rien (on attend la vidéo).
     expect(run([message({ kind: "igFlags", flags: VIDEO_FLAGS })]).commands).toEqual([]);
   });
@@ -104,6 +110,14 @@ describe("mode Économie d'énergie : lecture refusée", () => {
     expect(igCanTrace(refused.state)).toBe(false);
     const tapped = run([...OPENING, message({ kind: "igTrouble", code: "prime_rejected" }), message({ kind: "igPrimed", time: 3.2 })]);
     expect(tapped.state).toMatchObject({ phase: "ready", needsTap: null, frameReady: true });
+  });
+
+  it("jamais d'impasse : après le toucher, l'amorçage relancé bute sur un saut bloqué (seek_stuck) → la carte telle quelle, rechargée sans script", () => {
+    const stuck = run([...OPENING, message({ kind: "igTrouble", code: "prime_rejected" }), message({ kind: "igTrouble", code: "seek_stuck" })]);
+    expect(stuck.state).toMatchObject({ phase: "card", cardReason: "not_primed", scripted: false, needsTap: null });
+    expect(stuck.last.reload).toBe(true);
+    // Refusé : prête (en pause), un saut bloqué ne fait pas quitter le lecteur (« Image en chargement… »).
+    expect(run([...READY, { type: "seek", seconds: 7 }, message({ kind: "igTrouble", code: "seek_stuck" })]).state.phase).toBe("ready");
   });
 
   it("à la lecture (son coupé puis second essai, côté script) → needsTap play ; un « playing » venu du toucher efface la consigne", () => {
@@ -175,6 +189,54 @@ describe("sauts : la barre et ‹ › affichent l'image MONTRÉE, jamais l'insta
     expect(steps.commands.slice(1)).toEqual([igCommand("seekTo", 3.3), igCommand("seekTo", 3.4), igCommand("seekTo", 3.3)]);
     const bounded = run([...READY, { type: "seek", seconds: 99 }, { type: "seek", seconds: -2 }, { type: "seek", seconds: Number.NaN }]);
     expect(bounded.commands.slice(1)).toEqual([igCommand("seekTo", 14), igCommand("seekTo", 0)]);
+  });
+
+  it("‹ › pendant la lecture : le pas part de l'image montrée (« time »), jamais du dernier instant de pause", () => {
+    const playing: IgEvent[] = [...READY, { type: "play" }, message({ kind: "state", state: "playing" }), message({ kind: "time", currentTime: 5, duration: 14 })];
+    const next = run([...playing, { type: "step", direction: 1 }]);
+    expect(next.commands.slice(-1)).toEqual([igCommand("seekTo", 5.1)]);
+    // Deux touchers rapides s'additionnent ; une fois le saut confirmé (la vidéo joue toujours), le pas repart de l'image montrée.
+    expect(run([...playing, { type: "step", direction: 1 }, { type: "step", direction: 1 }]).commands.slice(-1)).toEqual([igCommand("seekTo", 5.2)]);
+    const confirmed = run([...playing, { type: "step", direction: 1 }, message({ kind: "igFrame", time: 5.1, target: 5.1, exact: true, queued: false }), message({ kind: "time", currentTime: 6.4, duration: 14 }), { type: "step", direction: -1 }]);
+    expect(confirmed.commands.slice(-1)).toEqual([igCommand("seekTo", 6.3)]);
+    // Lecture lancée par le toucher du membre après un refus (« playing » sans notre « play »), un saut fait entre-temps
+    // en pause : le pas part aussi de l'image montrée.
+    const tapped = run([
+      ...READY,
+      { type: "play" },
+      message({ kind: "igError", code: "play_rejected" }),
+      { type: "seek", seconds: 8 },
+      message({ kind: "igFrame", time: 8, target: 8, exact: true, queued: false }),
+      message({ kind: "state", state: "playing" }),
+      message({ kind: "time", currentTime: 10, duration: 14 }),
+      { type: "step", direction: 1 },
+    ]);
+    expect(tapped.commands.slice(-1)).toEqual([igCommand("seekTo", 10.1)]);
+    // Refusé : un saut qui attend encore son image au « playing » reste la base du pas suivant.
+    expect(run([...READY, { type: "play" }, { type: "seek", seconds: 9 }, message({ kind: "state", state: "playing" }), { type: "step", direction: 1 }]).commands.slice(-1)).toEqual([igCommand("seekTo", 9.1)]);
+    // Refusé : en pause, le pas part toujours du dernier saut demandé.
+    expect(run([...READY, { type: "seek", seconds: 8 }, { type: "step", direction: 1 }]).commands.slice(-1)).toEqual([igCommand("seekTo", 8.1)]);
+  });
+
+  it("un saut fait pendant la lecture puis la pause : l'image de la pause est confirmée, on peut entourer ; refusé : saut pas encore confirmé", () => {
+    const playing: IgEvent[] = [...READY, { type: "play" }, message({ kind: "state", state: "playing" }), message({ kind: "time", currentTime: 5, duration: 14 }), { type: "step", direction: 1 }];
+    const paused = run([
+      ...playing,
+      message({ kind: "igFrame", time: 5.1, target: 5.1, exact: true, queued: false }),
+      { type: "pause" },
+      message({ kind: "state", state: "paused" }),
+      message({ kind: "igFrame", time: 5.6, target: null, exact: true, queued: false }),
+    ]);
+    expect(paused.state).toMatchObject({ seeking: false, frameReady: true, shownTime: 5.6, requested: 5.6 });
+    expect(igCanTrace(paused.state)).toBe(true);
+    // Pendant la lecture, l'image du saut ne rend pas le tracé possible (la vidéo joue).
+    const stillPlaying = run([...playing, message({ kind: "igFrame", time: 5.1, target: 5.1, exact: true, queued: false })]);
+    expect(stillPlaying.state).toMatchObject({ playing: true, seeking: false, frameReady: false });
+    expect(igCanTrace(stillPlaying.state)).toBe(false);
+    // Refusé : le saut n'a pas encore son image à la pause → l'image de la pause n'est pas prise, puis celle du saut l'est.
+    const early = run([...playing, { type: "pause" }, message({ kind: "igFrame", time: 5.3, target: null, exact: true, queued: false })]);
+    expect(early.state.frameReady).toBe(false);
+    expect(igStep(early.state, message({ kind: "igFrame", time: 5.1, target: 5.1, exact: true, queued: false })).state.frameReady).toBe(true);
   });
 
   it("saut bloqué après la relance (seek_stuck) → « Image en chargement… », couche inactive ; l'image arrivée plus tard la rend", () => {

@@ -284,6 +284,8 @@ interface PageOptions extends VideoOptions {
   carousel?: boolean;
   /** Carrousel dont la flèche ne fait rien. */
   arrowsDead?: boolean;
+  /** Carrousel dont la première photo n'est pas encore chargée (naturalWidth à 0, comme sur un réseau lent). */
+  photoPending?: boolean;
   fixedNeedsNeutralAncestors?: boolean;
   fixedNeverLands?: boolean;
 }
@@ -372,8 +374,8 @@ function page(options: PageOptions = {}) {
         return element;
       }
       const element = new FakeElement(env, "IMG", slideRect(index)) as FakeElement & { naturalWidth: number; naturalHeight: number };
-      element.naturalWidth = 1080;
-      element.naturalHeight = 1350;
+      element.naturalWidth = options.photoPending && index === 0 ? 0 : 1080;
+      element.naturalHeight = options.photoPending && index === 0 ? 0 : 1350;
       images.push(element);
       return element;
     });
@@ -401,7 +403,7 @@ function page(options: PageOptions = {}) {
   const toHost: { message: Record<string, unknown>; target: string }[] = [];
   const hostWindow = { postMessage: (message: Record<string, unknown>, target: string) => toHost.push({ message: JSON.parse(JSON.stringify(message)), target }) };
   const windowListeners: Record<string, ((event: unknown) => void)[]> = {};
-  const documentListeners: Record<string, (() => void)[]> = {};
+  const documentListeners: Record<string, ((event?: unknown) => void)[]> = {};
   const fakeDocument = {
     readyState: options.readyState ?? "complete",
     documentElement: root,
@@ -415,7 +417,7 @@ function page(options: PageOptions = {}) {
     },
     querySelectorAll: () => buttons,
     createElement: (tag: string) => new FakeElement(env, tag.toUpperCase(), () => ({ top: 0, left: 0, width: 0, height: 0 })),
-    addEventListener: (type: string, fn: () => void) => {
+    addEventListener: (type: string, fn: (event?: unknown) => void) => {
       (documentListeners[type] ??= []).push(fn);
     },
   };
@@ -462,8 +464,8 @@ function page(options: PageOptions = {}) {
   const fireWindow = (type: string) => {
     for (const fn of windowListeners[type] ?? []) fn({ type });
   };
-  const fireDocument = (type: string) => {
-    for (const fn of documentListeners[type] ?? []) fn();
+  const fireDocument = (type: string, event?: unknown) => {
+    for (const fn of documentListeners[type] ?? []) fn(event);
   };
   return {
     env,
@@ -947,6 +949,37 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     expect(frame.images[1]!.style.props.position).toBeUndefined();
     expect(frame.video!.style.props.position?.value).toBe("fixed");
     expect(frame.last("primed")).toEqual({ time: 0 });
+  });
+
+  it("photo pas encore chargée (réseau lent) : l'adoption attend son image, puis se fait seule — au chargement de l'image, ou à la recherche suivante", async () => {
+    const loaded = (frame: ReturnType<typeof page>) => {
+      const photo = frame.images[1] as FakeElement & { naturalWidth: number; naturalHeight: number };
+      photo.naturalWidth = 1080;
+      photo.naturalHeight = 1350;
+      return photo;
+    };
+    const frame = page({ carousel: true, photoPending: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Refusé : rien n'est adopté ni caché tant que la photo n'a pas d'image.
+    expect(frame.types()).not.toContain("adopted");
+    expect(frame.root.style.props).toEqual({});
+    frame.fireDocument("load", { target: loaded(frame) });
+    await vi.advanceTimersByTimeAsync(60);
+    expect(frame.types().filter((type) => type === "adopted")).toHaveLength(1);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    expect(frame.images[1]!.style.props.position?.value).toBe("fixed");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(frame.types().filter((type) => type === "adopted")).toHaveLength(1);
+    // Sans événement de chargement : la recherche suivante (toutes les 300 ms) adopte la photo.
+    const other = page({ carousel: true, photoPending: true });
+    other.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(other.types()).not.toContain("adopted");
+    loaded(other);
+    await vi.advanceTimersByTimeAsync(S.lookEveryMs);
+    expect(other.types()).toContain("adopted");
+    expect(other.last("item")).toEqual({ index: 0, media: "photo" });
   });
 
   it("retour en arrière : la flèche « précédent » ; jamais le bouton de l'en-tête (hors de la photo)", async () => {

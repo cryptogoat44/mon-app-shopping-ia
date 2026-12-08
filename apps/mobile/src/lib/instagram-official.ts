@@ -34,7 +34,8 @@ export type IgCardReason =
   | "script_off"
   /** Aucune vidéo trouvée 6 s après le chargement de la carte. */
   | "not_found"
-  /** Pas d'« adopted » 1,5 s après « adopt » (page d'Instagram qui résiste). */
+  /** Pas d'« adopted » 1,5 s après « adopt » (page d'Instagram qui résiste) ; 6 s pour une photo (le script attend
+   * qu'elle soit chargée : elle vient d'un autre hôte, selon le réseau). */
   | "not_adopted"
   /** Amorçage jamais fini (saut bloqué, aucune image). */
   | "not_primed"
@@ -68,7 +69,8 @@ export interface IgState {
   unmuteOnPlay: boolean;
   /** L'instant de l'image MONTRÉE (jamais l'instant demandé). */
   shownTime: number | null;
-  /** Le dernier saut demandé. */
+  /** Le dernier saut demandé, base de ‹ › ; en pause, l'instant de l'image confirmée ; nul pendant la lecture tant
+   * qu'aucun saut n'attend (‹ › partent alors de l'image montrée). */
   requested: number | null;
   /** Un saut demandé n'a pas encore son image confirmée. */
   seeking: boolean;
@@ -159,7 +161,9 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
   const adopt = (media: "video" | "photo", at: number) => {
     out.commands.push(igCommand("adopt", at));
     out.clearTimers.push("found");
-    out.timers.push({ id: "adopt", ms: PLAYER_TIMINGS.igAdoptMs });
+    // Une photo est adoptée dès les oui/non (DOMContentLoaded), souvent avant d'être chargée : le script attend son
+    // image, d'où le délai de la recherche de la vidéo (6 s) et non celui de l'adoption (1,5 s).
+    out.timers.push({ id: "adopt", ms: media === "photo" ? PLAYER_TIMINGS.igFoundMs : PLAYER_TIMINGS.igAdoptMs });
     set({ phase: "adopting", media });
   };
   const s = out.state;
@@ -176,7 +180,8 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       if (!videoReady) return out;
       if (s.unmuteOnPlay) out.commands.push(igCommand("unMute"));
       out.commands.push(igCommand("play"));
-      set({ playing: true, ended: false, seeking: false, frameReady: false, loadingFrame: false, unmuteOnPlay: false, muted: s.unmuteOnPlay ? false : s.muted });
+      // `requested` remis à zéro : pendant la lecture, ‹ › partent de l'image montrée (« time »), pas du dernier saut.
+      set({ playing: true, ended: false, requested: null, seeking: false, frameReady: false, loadingFrame: false, unmuteOnPlay: false, muted: s.unmuteOnPlay ? false : s.muted });
       return out;
 
     case "pause":
@@ -296,7 +301,14 @@ function onMessage(
 
     case "igFrame": {
       if (s.phase !== "ready" || s.media !== "video") return out;
-      if (s.playing || s.navigating) return out;
+      if (s.navigating) return out;
+      if (s.playing) {
+        // Saut fait pendant la lecture (‹ › ou la barre), confirmé : plus de saut en attente (l'image de la pause sera
+        // acceptée), et le pas suivant repart de l'image montrée. Rien à entourer : la vidéo joue.
+        const done = s.seeking && !message.queued && message.target !== null && s.requested !== null && Math.abs(message.target - s.requested) < 0.001;
+        if (done) set({ shownTime: message.time, requested: null, seeking: false, loadingFrame: false });
+        return out;
+      }
       // Image d'une pause (`target` nul) : seulement si aucun saut n'attend ; image d'un saut : seulement celle du dernier.
       const matches = message.target === null ? !s.seeking : s.requested !== null && Math.abs(message.target - s.requested) < 0.001;
       if (message.queued || !matches) {
@@ -313,7 +325,9 @@ function onMessage(
         out.clearTimers.push("prime");
         set({ phase: "needsTap", needsTap: "prepare" });
       } else if (message.code === "seek_stuck") {
-        if (s.phase === "priming") toCard("not_primed");
+        // En « needsTap », c'est l'amorçage relancé par le toucher du membre qui bute : sans repli, plus rien ne
+        // bougerait (aucune minuterie, et les touchers suivants ne sont plus que des « tap »).
+        if (s.phase === "priming" || s.phase === "needsTap") toCard("not_primed");
         else if (s.phase === "ready") set({ loadingFrame: true, frameReady: false });
       } else if (s.phase !== "loading") toCard("lost");
       return out;
@@ -328,7 +342,9 @@ function onMessage(
 
     case "state":
       if (s.media !== "video" || (s.phase !== "ready" && s.phase !== "needsTap")) return out;
-      if (message.state === "playing") set({ phase: "ready", playing: true, ended: false, frameReady: false, needsTap: null });
+      // Lecture lancée par le toucher du membre (après un refus) : comme « play », ‹ › repartent de l'image montrée,
+      // sauf si un saut attend encore son image.
+      if (message.state === "playing") set({ phase: "ready", playing: true, ended: false, frameReady: false, needsTap: null, requested: s.seeking ? s.requested : null });
       else if (message.state === "paused") set({ playing: false });
       else if (message.state === "ended") set({ playing: false, ended: true });
       return out;
