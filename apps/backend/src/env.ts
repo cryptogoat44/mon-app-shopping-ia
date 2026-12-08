@@ -98,6 +98,23 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - EARLY_COMPLEMENT_ENABLED (build 9, lot « vitesse de la recherche ») :
+  //   avec les boutiques ensuite, « Cette pièce dans d'autres boutiques »
+  //   (l'IA, puis Google Shopping) démarre sur le serveur dès que la réponse
+  //   du lancement est partie, sans attendre la demande de l'app
+  //   (POST /api/searches/:id/complement), qui rejoint ce travail au lieu
+  //   d'en lancer un second (lib/earlyComplement.ts). Mêmes verrou, plafonds
+  //   et budget de temps ; « Annuler » pendant la recherche : rien ne part.
+  //   Coût connu : une fois la réponse partie, l'étape va à son terme, même
+  //   si la personne quitte l'écran (une recherche Google Shopping et un appel
+  //   à l'IA, peut-être pour rien). ÉTEINT par défaut (seul "true" exact
+  //   l'allume) : éteint, exactement le chemin d'avant. Hors de la liste des
+  //   réglages modifiables par les scripts (render-guard). Lu seulement par
+  //   lib/aiSwitches.ts (earlyComplementEnabled).
+  EARLY_COMPLEMENT_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur

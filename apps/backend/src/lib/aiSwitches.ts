@@ -76,6 +76,17 @@ export function brandShopFirstEnabled(): boolean {
   return env.BRAND_SHOP_FIRST_ENABLED;
 }
 
+/** Boutiques lancées tôt (build 9, lot « vitesse de la recherche »,
+ * lib/earlyComplement.ts) : l'étape des boutiques démarre sur le serveur dès
+ * que la réponse du lancement est partie ; la demande de l'app la rejoint.
+ * Éteint par défaut (seul "true" exact l'allume), hors de la liste des
+ * variables modifiables par les outils (render-guard). Aucun appel de plus
+ * que la demande de l'app n'en aurait fait, sauf quand la personne quitte
+ * l'écran avant de la faire partir (coût connu, SETUP.md). */
+export function earlyComplementEnabled(): boolean {
+  return env.EARLY_COMPLEMENT_ENABLED;
+}
+
 /** « Voir les propositions de l'IA » (mode « pièces » de l'analyse d'un lien) :
  * coupé par défaut. Ne sert qu'avec l'analyse des liens prête
  * (routes/videoLinkAnalysis.ts vérifie les deux). */
