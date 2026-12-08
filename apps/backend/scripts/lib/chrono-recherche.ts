@@ -98,11 +98,20 @@ function table(summaries: readonly StepSummary[]): string[] {
   ];
 }
 
-/** Le rapport, en texte : toutes les recherches, puis les étapes des
- * boutiques selon l'endroit où elles ont été cherchées. */
+/** Un lancement abouti (réponse envoyée sans erreur) : seuls ceux-là entrent
+ * dans les durées ; les autres (refusés, en panne, annulés) sont comptés à part. */
+function completed(entry: ChronoEntry): boolean {
+  return entry.launch === undefined || entry.launch === "ok";
+}
+
+/** Le rapport, en texte : les durées des lancements aboutis, les issues de
+ * toutes les lignes, puis les étapes des boutiques selon l'endroit où elles
+ * ont été cherchées. */
 export function chronoReport(entries: readonly ChronoEntry[]): string {
   if (entries.length === 0) return `Aucune ligne « ${CHRONO_LOG_MESSAGE} » trouvée.`;
-  const lines = [`${entries.length} recherche(s).`, "", "Toutes les recherches :", ...table(summarizeSteps(entries))];
+  const done = entries.filter(completed);
+  const lines = [`${entries.length} recherche(s), dont ${done.length} aboutie(s).`, "", "Durées des recherches abouties :", ...table(summarizeSteps(done))];
+  lines.push("", "Issues (toutes les lignes) :");
   for (const field of ["launch", "lensFrom", "lens", "shopsMode", "shops"]) {
     const counts = Object.entries(countBy(entries, field))
       .sort((a, b) => b[1] - a[1])
@@ -111,7 +120,7 @@ export function chronoReport(entries: readonly ChronoEntry[]): string {
     lines.push(`  ${field} : ${counts}`);
   }
   for (const mode of ["app", "early", "launch"]) {
-    const group = entries.filter((entry) => entry.shopsMode === mode);
+    const group = done.filter((entry) => entry.shopsMode === mode);
     if (group.length === 0) continue;
     lines.push("", `Boutiques « ${mode} » (${group.length}) :`, ...table(summarizeSteps(group).filter((summary) => SHOP_STEPS.includes(summary.step))));
   }

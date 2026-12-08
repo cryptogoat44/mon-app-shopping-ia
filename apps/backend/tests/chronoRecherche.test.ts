@@ -125,6 +125,15 @@ describe("la ligne est écrite une fois, au bon moment", () => {
     expect(parkedChrono(ID)).toBeNull();
   });
 
+  it("boutiques attendues mais réponse en erreur (500) : écrite tout de suite, l'app n'attend rien", () => {
+    const log = fakeLog();
+    const chrono = startChrono(ID, 0);
+    chrono.shopsAwaited = true;
+    settleLaunch(chrono, log, 500, 2_000);
+    expect(log.lines).toEqual([{ msg: CHRONO_LOG_MESSAGE, line: expect.objectContaining({ launch: "error", http: 500, shops: null }) }]);
+    expect(parkedChrono(ID)).toBeNull();
+  });
+
   it("lancées tôt : l'attente de la demande de l'app jointe est notée (boutiques prêtes moins arrivée de l'app)", () => {
     const log = fakeLog();
     const chrono = startChrono(ID, 0);
@@ -199,10 +208,20 @@ describe("script chrono-recherche : médiane et 90ᵉ centile de chaque étape",
     expect(byStep.photoMs).toMatchObject({ count: 0, median: null, p90: null });
     expect(countBy(entries, "shopsMode")).toEqual({ app: 1, early: 2 });
     const report = chronoReport(entries);
-    expect(report).toContain("3 recherche(s).");
+    expect(report).toContain("3 recherche(s), dont 3 aboutie(s).");
     expect(report).toContain("Boutiques « app » (1)");
     expect(report).toContain("Boutiques « early » (2)");
     expect(report).toMatch(/lensMs\s+2\s+5\.00 s\s+6\.00 s/);
     expect(chronoReport([])).toContain("Aucune ligne");
+  });
+
+  it("refusé : les lancements refusés, en panne ou annulés n'entrent pas dans les durées (seulement dans les issues)", () => {
+    const entries = chronoEntries(
+      [line("00000001", { launch: "ok", photoMs: 1_000 }), line("00000002", { launch: "refused", photoMs: 9_000 }), line("00000003", { launch: "cancelled", photoMs: 9_000 })].join("\n")
+    );
+    const report = chronoReport(entries);
+    expect(report).toContain("3 recherche(s), dont 1 aboutie(s).");
+    expect(report).toMatch(/photoMs\s+1\s+1\.00 s\s+1\.00 s/);
+    expect(report).toContain("launch : ok 1, refused 1, cancelled 1");
   });
 });

@@ -981,7 +981,10 @@ async function saveVoieCOutcome(
  *    l'étape 3 attend POST /api/searches/:id/complement et la réponse part
  *    tout de suite, avec complement.pending. Rien de payant pour le
  *    complément dans ce lancement. Sinon (Lens en panne ou vide, IA coupée),
- *    l'issue est enregistrée ici, comme avant. */
+ *    l'issue est enregistrée ici, comme avant. Boutiques lancées tôt (build 9,
+ *    EARLY_COMPLEMENT_ENABLED) : une fois cette réponse partie, le serveur
+ *    fait lui-même l'étape 3 (trackLaunch, runEarlyComplement), et la demande
+ *    de l'app la rejoint. */
 async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, launch: VoieCLaunch, deferred: boolean) {
   const locale = searchLocaleFor(request);
   const chrono = launch.track?.chrono ?? null;
@@ -2069,8 +2072,10 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
   // `complement: "deferred"`, dont les résultats Lens sont déjà affichés.
   // L'étape payante (l'IA, puis Google Shopping) ne tourne qu'une fois par
   // recherche (serveDeferredComplement) ; toute autre demande reçoit l'issue
-  // enregistrée. La recherche de la personne seulement (404 sinon). Voie C
-  // coupée, ou 0031 absente : 404. Limite propre (searchComplement) ; un
+  // enregistrée. Boutiques lancées tôt (build 9, EARLY_COMPLEMENT_ENABLED) :
+  // le serveur l'a peut-être déjà démarrée ; la demande la rejoint. La
+  // recherche de la personne seulement (404 sinon). Voie C coupée, ou 0031
+  // absente : 404. Limite propre (searchComplement) ; un
   // appel réel aux boutiques compte aussi dans searchCreate, comme au lancement.
   fastify.post(
     "/api/searches/:id/complement",

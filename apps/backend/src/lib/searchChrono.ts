@@ -245,8 +245,8 @@ export function settleLaunch(chrono: SearchChrono, log: ChronoLog, http: number 
   chrono.http = http;
   chrono.launch ??= launchOutcome(http);
   chrono.steps.launchMs = Math.max(0, at - chrono.arrivedAt);
-  if (!chrono.shopsAwaited || http === null) {
-    // Coupée avant la réponse : l'app n'a rien reçu, aucune boutique n'est attendue.
+  if (!chrono.shopsAwaited || http === null || http >= 300) {
+    // Coupée avant la réponse, ou réponse en erreur : l'app n'attend aucune boutique.
     chrono.shopsAwaited = false;
     emit(chrono, log);
     return;

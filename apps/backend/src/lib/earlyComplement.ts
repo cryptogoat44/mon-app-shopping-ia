@@ -8,7 +8,7 @@
 // demande de l'app REJOINT ce travail au lieu d'en lancer un second.
 //
 // Règles tenues (routes/searches.ts) :
-// - mêmes verrou (claimDeferred : l'étape payante une seule fois par
+// - même verrou (claimDeferred : l'étape payante une seule fois par
 //   recherche), mêmes plafonds, même budget de temps (14 s, compté depuis le
 //   départ de l'étape) que la demande de l'app ;
 // - « Annuler » pendant la recherche (connexion coupée avant que la réponse
