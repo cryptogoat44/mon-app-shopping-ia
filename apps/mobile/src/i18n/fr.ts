@@ -1107,6 +1107,20 @@ export const fr = {
       // Ajoutées aux feuilles « Effacer l'historique », seulement quand quelque chose est gardé.
       eraseAllKept: "Les vidéos et photos gardées sur ce téléphone sont aussi retirées.",
       eraseOneKept: "Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
+      // Build 9 (lot « traces », MOMENT_TRACES) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos » garde
+      // le lien de la publication, le moment spotté (instant, élément) et la copie de ce moment, sur ce téléphone.
+      traces: {
+        reopenHint: "Rouvre la publication au moment spotté.",
+        removeBody: (_kind: "video" | "photo" | "photos", date: string) => `Le lien et le moment spotté restent sur ce téléphone jusqu'au ${date}. Vos recherches restent dans votre historique.`,
+        settingsEntry: "Vider Mes vidéos",
+        settingsHint: (count: number) => (count === 1 ? "1 publication, sur ce téléphone seulement, jusqu'à 30 jours." : `${count} publications, sur ce téléphone seulement, jusqu'à 30 jours.`),
+        removeAllTitle: "Vider Mes vidéos ?",
+        removeAllBody: "Les liens et les images des moments spottés sont retirés de ce téléphone. Votre historique ne change pas.",
+        removeAllConfirm: "Vider",
+        removedAll: "Mes vidéos a été vidé.",
+        eraseAllKept: "Mes vidéos est aussi vidé sur ce téléphone.",
+        eraseOneKept: "Son moment spotté est aussi retiré de Mes vidéos sur ce téléphone.",
+      },
     },
   },
   // Lot 5 : envoyer une envie à une personne sur Spotto.

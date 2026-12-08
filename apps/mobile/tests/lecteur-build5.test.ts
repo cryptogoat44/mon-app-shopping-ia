@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
+import { INSTAGRAM_OUR_CONTROLS, MOMENT_TRACES, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
 import { PLAYER_TIMINGS, formatPlayerTime } from "../src/lib/player-state";
 const PLAYER_TIMINGS_BACKSTOP = PLAYER_TIMINGS.primeBackstopMs;
 import { fr } from "../src/i18n/fr";
@@ -47,8 +47,10 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
     // Build 7 : le lecteur de Spotto, allumé par le lot « branchement » (repli automatique sur le build 6).
     expect(NATIVE_VIEWER).toBe(true);
-    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER).
-    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(7);
+    // Build 9 (lot « traces ») : « Mes vidéos » sans fichier, éteint jusqu'au lot « branchement ».
+    expect(MOMENT_TRACES).toBe(false);
+    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER, huit depuis MOMENT_TRACES).
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(8);
   });
 });
 
