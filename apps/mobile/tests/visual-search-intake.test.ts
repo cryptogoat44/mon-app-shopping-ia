@@ -104,7 +104,7 @@ vi.mock("expo-file-system", () => ({
 }));
 
 import { redirectSystemPath } from "../src/app/+native-intent";
-import { peekSharedItem, receiveSharedItem, takeSharedItem } from "../src/lib/shared-item";
+import { peekSharedItem, receiveSharedItem, sharedRefusalMessage, takeSharedItem } from "../src/lib/shared-item";
 import {
   PENDING_VISUAL_SEARCH_FILE,
   VISUAL_SEARCH_FOLDER,
@@ -121,6 +121,8 @@ import {
 const ID = "3f2c8a1e-9b7d-4c21-a5e0-1d2b3c4d5e6f";
 const opening = (id: string) => `spotto://recherche-image?fichier=${id}`;
 const inGroup = (id: string) => `${disk.GROUP}${VISUAL_SEARCH_FOLDER}/${id}.jpg`;
+const infoInGroup = (id: string) => `${disk.GROUP}${VISUAL_SEARCH_FOLDER}/${id}.json`;
+const INFO = { width: 1260, height: 2574, call: 1, calls: 2, labelsCount: 3, at: 1_765_000_000_000 };
 const inCache = (id: string) => `${disk.CACHE}recherche-image/${id}.jpg`;
 
 beforeEach(() => {
@@ -207,8 +209,39 @@ describe("capture reçue : copiée dans le cache, fichier du groupe d'apps effac
     const stop = startVisualSearchIntake();
     linking.open(opening(ID));
     linking.open(opening(ID));
-    await vi.waitFor(() => expect(peekSharedItem()).toEqual({ kind: "image", uri: inCache(ID), width: null, height: null, origin: "visual_intelligence" }));
+    // Sans petit fichier (Swift d'avant le build 9) : capture null, la capture s'ouvre comme avant.
+    await vi.waitFor(() => expect(peekSharedItem()).toEqual({ kind: "image", uri: inCache(ID), width: null, height: null, origin: "visual_intelligence", capture: null }));
     expect(disk.copied).toHaveLength(1);
+    stop();
+  });
+
+  it("build 9 : le petit fichier « <id>.json » est lu, joint à la capture (des nombres seulement), puis effacé du groupe d'apps", async () => {
+    disk.files.set(inGroup(ID), 120_000);
+    disk.texts.set(infoInGroup(ID), { content: JSON.stringify({ ...INFO, inconnu: "ignoré" }), at: Date.now() });
+    const stop = startVisualSearchIntake();
+    linking.open(opening(ID));
+    await vi.waitFor(() =>
+      expect(peekSharedItem()).toEqual({
+        kind: "image",
+        uri: inCache(ID),
+        width: null,
+        height: null,
+        origin: "visual_intelligence",
+        capture: { width: 1260, height: 2574, call: 1, calls: 2, labels: 3, at: 1_765_000_000_000 },
+      })
+    );
+    expect(disk.deleted).toContain(infoInGroup(ID));
+    expect(disk.texts.has(infoInGroup(ID))).toBe(false);
+    stop();
+  });
+
+  it("build 9 : petit fichier abîmé → capture null (elle s'ouvre quand même), et il est effacé", async () => {
+    disk.files.set(inGroup(ID), 120_000);
+    disk.texts.set(infoInGroup(ID), { content: "{ abîmé", at: Date.now() });
+    const stop = startVisualSearchIntake();
+    linking.open(opening(ID));
+    await vi.waitFor(() => expect(peekSharedItem()).toMatchObject({ kind: "image", uri: inCache(ID), capture: null }));
+    expect(disk.texts.has(infoInGroup(ID))).toBe(false);
     stop();
   });
 
@@ -223,7 +256,9 @@ describe("capture reçue : copiée dans le cache, fichier du groupe d'apps effac
     stop();
   });
 
-  it("revue de sécurité : capture introuvable (lien forgé, capture effacée) : ignorée sans rien dire, l'élément en attente reste", async () => {
+  // Build 9 (lot 7a) : capture introuvable = dite au Spotter (« Cette capture n'est plus disponible… »), mais jamais au
+  // prix de l'élément qui l'attend déjà (un lien forgé par une autre app ne peut rien obtenir de plus que ce message).
+  it("revue de sécurité : capture introuvable (lien forgé, capture effacée) alors qu'un élément attend : il reste, sa copie aussi", async () => {
     const shared = { kind: "image" as const, uri: `${disk.CACHE}partage/photo.jpg`, width: 10, height: 10 };
     receiveSharedItem(shared);
     const stop = startVisualSearchIntake();
@@ -235,12 +270,29 @@ describe("capture reçue : copiée dans le cache, fichier du groupe d'apps effac
     stop();
   });
 
-  it("copie impossible : refus « illisible », dit par le Spotter", async () => {
+  it("build 9 : capture introuvable et rien n'attend : refus « capture plus disponible », dit par le Spotter (au lieu du silence)", async () => {
+    const stop = startVisualSearchIntake();
+    linking.open(opening(ID));
+    await vi.waitFor(() => expect(peekSharedItem()).toEqual({ kind: "refused", reason: "captureGone", origin: "visual_intelligence" }));
+    expect(sharedRefusalMessage("captureGone")).toBe("Cette capture n'est plus disponible. Refaites la recherche d'image.");
+    stop();
+  });
+
+  it("build 9 : image absente mais petit fichier présent : refus « plus disponible », et le petit fichier ne reste pas", async () => {
+    disk.texts.set(infoInGroup(ID), { content: JSON.stringify(INFO), at: Date.now() });
+    const stop = startVisualSearchIntake();
+    linking.open(opening(ID));
+    await vi.waitFor(() => expect(peekSharedItem()).toMatchObject({ kind: "refused", reason: "captureGone" }));
+    expect(disk.texts.has(infoInGroup(ID))).toBe(false);
+    stop();
+  });
+
+  it("copie impossible : refus « illisible », dit par le Spotter (venu de la recherche d'image d'iOS)", async () => {
     disk.files.set(inGroup(ID), 120_000);
     disk.faults.copy = true;
     const stop = startVisualSearchIntake();
     linking.open(opening(ID));
-    await vi.waitFor(() => expect(peekSharedItem()).toEqual({ kind: "refused", reason: "unreadable" }));
+    await vi.waitFor(() => expect(peekSharedItem()).toEqual({ kind: "refused", reason: "unreadable", origin: "visual_intelligence" }));
     stop();
   });
 

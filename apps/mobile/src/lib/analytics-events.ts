@@ -27,6 +27,7 @@ import { LINK_AI_FAILURES } from "./video-link-failures";
 import { JOURNEY_ENTRIES } from "./journey-entries";
 import { PURCHASE_CONTEXTS } from "./purchase-question";
 import { FRAME_FAILURES } from "./spot-moment";
+import { VISUAL_CAPTURE_OUTCOMES, VISUAL_CAPTURE_SHAPES } from "./visual-search-link";
 
 type Rule = { kind: "enum"; values: readonly string[] } | { kind: "count" } | { kind: "bool" } | { kind: "duration" };
 
@@ -304,6 +305,21 @@ export const ANALYTICS_EVENTS = {
   viewer_opened: { link_platform: PLAYER_PLATFORM, media: oneOf(["video", "photos", "mixed"]), from: oneOf(["phone", "server", "kept"]), ready_ms: duration },
   viewer_fallback: { link_platform: PLAYER_PLATFORM, reason: oneOf(["no_media", "unreachable", "too_large", "unreadable", "timeout"]) },
   viewer_frame: { result: oneOf(["ok", "retried", "failed"]) },
+  // Build 9, lot 7a (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) : une capture reçue
+  // de la recherche d'image d'iOS, prise par le Spotter (lib/visual-search-link.ts, visualCaptureOpenedProps).
+  // outcome : ce que l'app en a fait ; shape : ce qu'iOS a envoyé, d'après les proportions ; width_pct, height_pct :
+  // la taille d'origine en % de l'écran (en pixels), arrondie à 5 ; calls : appels d'iOS (plafonnés à 20) ;
+  // since_call_ms : du dernier appel d'iOS à la prise par le Spotter ; labels_count : nombre d'étiquettes d'iOS
+  // (plafonné à 20). Jamais l'image, une étiquette, un nom de fichier ni une taille en pixels.
+  visual_capture_opened: {
+    outcome: oneOf(VISUAL_CAPTURE_OUTCOMES),
+    shape: oneOf(VISUAL_CAPTURE_SHAPES),
+    width_pct: count,
+    height_pct: count,
+    calls: count,
+    since_call_ms: duration,
+    labels_count: count,
+  },
   // Parcours 3 (« Vous l'avez achetée ? », lib/purchase-question.ts) : un
   // retour de la boutique repéré, depuis l'écran Résultat (result, similar)
   // ou la fiche d'une Envie (wishlist, price_alert), question posée ou non,

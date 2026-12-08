@@ -289,6 +289,8 @@ export const en: Catalog = {
     unsupported: `${BRAND} can't open this content. Share a TikTok, Instagram or Pinterest link, a screenshot, a photo or a video.`,
     unreadable: "What you shared couldn't be opened. Try again, or add the photo or video below.",
     imageUnreadable: (button: string) => `This image couldn't be opened. Try again, or add it with “${button}”.`,
+    // Build 9 (batch 7a): the screenshot from iOS image search can no longer be found (deleted in the meantime).
+    captureGone: "This screenshot is no longer available. Do the image search again.",
   },
   // "First try" lot: the right gesture (a screenshot first), "How it works",
   // the Wishlist after "Save", retailers abroad and sign-up.
@@ -478,10 +480,11 @@ export const en: Catalog = {
       snapshot: `${BRAND} couldn't take the frame of this moment. Three steps are enough:`,
       unchecked: "This video couldn't be checked right now. Three steps are enough:",
     },
+    // Build 9 (batch 7a): the real order of iOS image search (screenshot, circle, choose the app).
     steps: [
       "Take a screenshot when the piece is clearly visible.",
-      `Tap “Image Search” (compatible iPhones, iOS 26 and later) or Share → ${BRAND}.`,
-      "Circle the piece.",
+      "Circle the piece with your finger.",
+      `Choose ${BRAND} (compatible iPhones, iOS 26 and later), or share the screenshot to ${BRAND}.`,
     ],
     held: "For 10 minutes, your next search will be linked to this video.",
     productsTitle: "Pieces already spotted in this video",
@@ -590,7 +593,7 @@ export const en: Catalog = {
   },
   visualSearchTip: {
     title: "Tip",
-    body: `In any app, take a screenshot, tap Image Search, then ${BRAND} (compatible iPhones).`,
+    body: `In any app, take a screenshot, circle the piece with your finger, then choose ${BRAND}.`,
     dismiss: "Got it",
   },
   firstRunGuide: {
@@ -632,6 +635,8 @@ export const en: Catalog = {
     launch: "Identify the piece",
     // Build 5 feedback: a wide capture received from iOS visual search, shown before searching.
     captureCaption: `${BRAND} will search this whole image. For a single piece, circle it.`,
+    // Build 9 (batch 7a): iOS sent the whole screen (nobody circled); the whole image is already chosen.
+    captureFullScreen: `iOS sent the whole screen to ${BRAND}. Circle the piece for an exact search, or tap Search for the whole image.`,
   },
   analysis: {
     title: `${BRAND} is browsing the boutiques…`,
@@ -885,6 +890,10 @@ export const en: Catalog = {
     // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.
     circleAgain: "Circle again",
     circleAgainLabel: "Your piece, circle again on this image",
+    // Build 9 (batch 7a): long press on “Your piece” from iOS image search: a local line, nothing is sent.
+    captureReceived: (size: string, screen: string, call: number | null, calls: number | null) =>
+      `Received from iOS: ${size} px · screen ${screen}${call === null || calls === null ? "" : calls > 1 ? ` · call ${call} of ${calls}` : " · 1 call"}`,
+    captureReceivedUnknown: (screen: string) => `Received from iOS: original size unknown · screen ${screen}`,
   },
   wishlistItem: {
     back: "Wishlist",

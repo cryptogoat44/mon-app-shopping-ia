@@ -303,6 +303,8 @@ export const fr = {
     unsupported: `${BRAND} ne peut pas ouvrir ce contenu. Partagez un lien TikTok, Instagram ou Pinterest, une capture d'écran, une photo ou une vidéo.`,
     unreadable: "Ce que vous avez partagé n'a pas pu être ouvert. Réessayez, ou ajoutez la photo ou la vidéo ci-dessous.",
     imageUnreadable: (button: string) => `Cette image n'a pas pu être ouverte. Réessayez, ou ajoutez-la avec « ${button} ».`,
+    // Build 9 (lot 7a) : la capture de la recherche d'image d'iOS est introuvable (effacée entre-temps).
+    captureGone: "Cette capture n'est plus disponible. Refaites la recherche d'image.",
   },
   // Lot « premier essai » : le bon geste (la capture d'écran d'abord),
   // « Comment ça marche », les Envies après « Garder », la boutique à
@@ -500,10 +502,11 @@ export const fr = {
       snapshot: `${BRAND} n'a pas pu prendre l'image de ce moment. Trois gestes suffisent :`,
       unchecked: "Cette vidéo n'a pas pu être vérifiée pour le moment. Trois gestes suffisent :",
     },
+    // Build 9 (lot 7a) : l'ordre réel de la recherche d'image d'iOS (capture, entourer, choisir l'app).
     steps: [
       "Faites une capture d'écran quand la pièce est bien visible.",
-      `Touchez « Recherche d'image » (iPhone compatibles, iOS 26 et suivants) ou Partager → ${BRAND}.`,
-      "Entourez la pièce.",
+      "Entourez la pièce du doigt.",
+      `Choisissez ${BRAND} (iPhone compatibles, iOS 26 et suivants), ou partagez la capture vers ${BRAND}.`,
     ],
     held: "Pendant 10 minutes, votre prochaine recherche sera associée à cette vidéo.",
     productsTitle: "Pièces déjà repérées dans cette vidéo",
@@ -621,7 +624,8 @@ export const fr = {
   // Recherche d'image d'iOS (iOS 26 et suivants) : carte montrée une fois.
   visualSearchTip: {
     title: "Astuce",
-    body: `Dans n'importe quelle app, faites une capture, touchez Recherche d'image, puis ${BRAND} (iPhone compatibles).`,
+    // Build 9 (lot 7a) : le geste qui limite la recherche à la pièce (entourer), plus aucun bouton à toucher.
+    body: `Dans n'importe quelle app, faites une capture, entourez la pièce du doigt, puis choisissez ${BRAND}.`,
     dismiss: "J'ai compris",
   },
   // Guide de la première recherche (lot « recherche confiance ») : trois étapes, une seule fois par appareil.
@@ -671,6 +675,9 @@ export const fr = {
     launch: "Lancer l'identification",
     // Retours du build 5 : capture large reçue de la recherche d'image d'iOS, montrée avant de chercher.
     captureCaption: `${BRAND} cherchera toute cette image. Pour une seule pièce, entourez-la.`,
+    // Build 9 (lot 7a) : iOS a envoyé tout l'écran (l'image a ses proportions exactes : personne n'a entouré) ; toute
+    // l'image est déjà choisie, « Chercher cette pièce » actif.
+    captureFullScreen: `iOS a envoyé tout l'écran à ${BRAND}. Entourez la pièce pour une recherche exacte, ou touchez Chercher pour toute l'image.`,
   },
   analysis: {
     title: `${BRAND} parcourt les boutiques…`,
@@ -977,6 +984,12 @@ export const fr = {
     // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.
     circleAgain: "Entourer à nouveau",
     circleAgainLabel: "Votre pièce, entourer à nouveau sur cette image",
+    // Build 9 (lot 7a) : appui long sur « Votre pièce » venue de la recherche d'image d'iOS : une ligne locale, rien
+    // n'est envoyé (tailles en pixels déjà mises en forme ; rang de l'appel d'iOS et nombre d'appels : inconnus sans le
+    // petit fichier du Swift).
+    captureReceived: (size: string, screen: string, call: number | null, calls: number | null) =>
+      `Reçu d'iOS : ${size} px · écran ${screen}${call === null || calls === null ? "" : calls > 1 ? ` · appel ${call} sur ${calls}` : " · 1 appel"}`,
+    captureReceivedUnknown: (screen: string) => `Reçu d'iOS : taille d'origine inconnue · écran ${screen}`,
   },
   wishlistItem: {
     back: "Envies",

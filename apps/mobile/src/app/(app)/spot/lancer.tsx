@@ -14,6 +14,7 @@ import { useSpotQuestion, type SpotQuestionMedia } from "@/lib/use-spot-question
 import { clampTime, formatClock, type FramePreview } from "@/lib/video-timeline";
 import { LaunchPreview, PhotoFrame } from "@/components/spot-launch-views";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
+import { visualCaptureCaption } from "@/lib/visual-capture-texts";
 import { themedStyles } from "@/theme/themed-styles";
 
 const PREVIEW_EDGE = 900;
@@ -88,7 +89,8 @@ export default function LaunchScreen() {
   const [zone, setZone] = useState<PieceZone | null>(() => initialZone(media));
   // Le cadre affiché est encore celui de l'IA (jamais retouché par la personne).
   const [zoneFromAi, setZoneFromAi] = useState(() => media.draft?.zoneByAi === true && initialZone(media) !== null);
-  // Retours du build 5 : capture large d'iOS ouverte avec toute l'image choisie (jamais retouchée par la personne).
+  // Retours du build 5 : capture large d'iOS ouverte avec toute l'image choisie (jamais retouchée par la personne) ;
+  // build 9 (lot 7a) : iOS a envoyé tout l'écran (personne n'a entouré).
   const [zoneFromCapture, setZoneFromCapture] = useState(() => media.draft?.zoneByCapture === true && initialZone(media) !== null);
   const [dragging, setDragging] = useState(false);
   // Lot 7A : la taille de l'image (règle « silhouette »).
@@ -174,7 +176,8 @@ export default function LaunchScreen() {
               onImageSize={setImageSize}
               // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » (au-dessus du champ) remplace ce conseil.
               wideHint={!zoneFromAi && !wordsWhenWide}
-              caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? t.targeting.captureCaption : t.targeting.caption}
+              // Build 9 (lot 7a) : capture d'iOS de tout l'écran — la phrase franche « iOS a envoyé tout l'écran… ».
+              caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}
             />
             {/* Retours du build 5 : champ touché, un toucher sur le titre, la photo ou « Utiliser toute l'image » ferme
                 seulement le clavier — sans tracer ni changer la zone ; les mots restent. */}

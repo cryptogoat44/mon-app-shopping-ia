@@ -139,7 +139,8 @@ describe("photo ou capture", () => {
     // Une image illisible ou un choix annulé s'arrête avant beginPhotoSearch.
     const open = spotter.slice(spotter.indexOf("async function openPhoto("), spotter.indexOf("const photoOrigin"));
     expect(open.indexOf('if (picked.kind !== "picked") return;')).toBeLessThan(open.indexOf("await beginPhotoSearch(picked, origin, options);"));
-    expect(open).toContain("options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean; wide?: boolean } }");
+    // Build 9 (lot 7a) : la capture d'iOS apporte aussi ce qu'iOS a envoyé (visualCapture), pour le brouillon.
+    expect(open).toContain("options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean; wide?: boolean }; visualCapture?: VisualCaptureFacts }");
     expect(spotter).toContain("photoOrigin, { entry: photoPickerEntry(Platform.OS) });");
     expect(spotter).toContain('void openPhoto(picked, t.common.photoUnavailable, "web", { entry: "photo_drop" });');
     expect(spotter).toContain('"app", { entry: "photo_camera" });');

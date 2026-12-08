@@ -9,6 +9,7 @@
 import type { CropRect } from "@monapp/shared-types";
 import { WHOLE_IMAGE, croppedView, type Box, type Size } from "./crop-geometry";
 import { draftImageUri, type ImageSize, type SpotDraft } from "./spot-draft";
+import { visualCaptureDiagnostic } from "./visual-capture-texts";
 
 export interface YourPieceImage {
   uri: string;
@@ -16,6 +17,9 @@ export interface YourPieceImage {
   size: ImageSize | null;
   /** Zone analysée ; null : l'image entière est partie. */
   crop: CropRect | null;
+  /** Build 9 (lot 7a) : image venue de la recherche d'image d'iOS — la ligne locale « Reçu d'iOS : … » montrée par un
+   * appui long sur « Votre pièce » (rien n'est envoyé). Absente pour toute autre image. */
+  diagnostic?: string;
 }
 
 function knownSize(size: ImageSize | null): size is ImageSize {
@@ -31,7 +35,8 @@ export function yourPieceImage(fromLaunch: boolean, draft: SpotDraft | null): Yo
   if (!uri) return null;
   const size = knownSize(draft.imageSize) ? draft.imageSize : null;
   if (draft.crop && !size) return null;
-  return { uri, size, crop: draft.crop };
+  const capture = draft.visualCapture;
+  return capture ? { uri, size, crop: draft.crop, diagnostic: visualCaptureDiagnostic(capture) } : { uri, size, crop: draft.crop };
 }
 
 /** Cadre de la vignette (au plus maxWidth × maxHeight, aux proportions de la

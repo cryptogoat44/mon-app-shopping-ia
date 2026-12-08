@@ -85,9 +85,10 @@ describe("l'ouverture d'une capture (visualCaptureOpening)", () => {
     expect(open({ width: 1200, height: 300 }, { wideCheck: true })).toEqual({ zone: "whole", auto: true });
   });
 
-  it("inchangé : compteur épuisé → l'écran où l'on entoure ; capture entière (proportions de l'écran) → entourer ; constante de départ à faux → jamais seule", () => {
+  it("compteur épuisé → l'écran où l'on entoure ; capture entière (proportions de l'écran) → entourer, toute l'image choisie (build 9) ; constante de départ à faux → jamais seule", () => {
     expect(open({ width: 215, height: 657 }, { wideCheck: true, blocked: true })).toEqual({ zone: "none", auto: false });
-    expect(open({ width: 1260, height: 2736 }, { wideCheck: true })).toEqual({ zone: "none", auto: false });
+    // Build 9 (lot 7a) : jamais de départ seul, mais toute l'image déjà choisie et la phrase « iOS a envoyé tout l'écran… ».
+    expect(open({ width: 1260, height: 2736 }, { wideCheck: true })).toEqual({ zone: "whole", auto: false, wide: true, sent: "full_screen" });
     expect(open({ width: 500, height: 420 }, { wideCheck: true, autoSearch: false })).toEqual({ zone: "whole", auto: false });
   });
 });
@@ -98,14 +99,16 @@ describe("à l'écran (source)", () => {
 
   it("l'accueil passe la taille de l'écran en pixels ; la branche « capture large » reste, gardée par l'interrupteur éteint (inerte au build 7)", () => {
     expect(home).toContain("const screenPixels = { width: screen.width * PixelRatio.get(), height: screen.height * PixelRatio.get() };");
-    const large = home.indexOf("if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { auto: false, wide: true };");
+    // Build 9 (lot 7a) : la branche est dans decideVisualCapture, qui rend aussi l'issue mesurée.
+    const large = home.indexOf('if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { start: { auto: false, wide: true }, outcome: "circle_whole" };');
     expect(large).toBeGreaterThan(-1);
     expect(large).toBeLessThan(home.indexOf("await settleWithin(fetchSearchCapacity()"));
     expect(home).toContain("updateDraft(options.wholeImage.wide ? { crop: WHOLE_IMAGE, zoneByCapture: true } : { crop: WHOLE_IMAGE });");
   });
 
   it("« Entourez la pièce » dit la légende tant que la zone n'a pas changé ; refusé : la garder après un tracé", () => {
-    expect(launch).toContain("caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? t.targeting.captureCaption : t.targeting.caption}");
+    // Build 9 (lot 7a) : une phrase par cas (tout l'écran, une grande partie), lib/visual-capture-texts.ts.
+    expect(launch).toContain("caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}");
     // Lot « socle » du build 7 : les limites ont déménagé dans lib/use-spot-question.ts ; changeZone s'arrête
     // désormais là où commence le bloc partagé. Les deux bornes doivent exister (sinon la tranche irait au bout du fichier).
     const start = launch.indexOf("const changeZone = (next: PieceZone) => {");

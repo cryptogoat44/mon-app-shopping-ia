@@ -724,6 +724,54 @@ Rapport utile : `viewer_fallback` divisé par (`viewer_opened` +
 `viewer_opened`, **Property value** → `ready_ms`, **Median**, ventilé par
 `from` (le reproche du build 6 : une préparation trop longue).
 
+## La capture de la recherche d'image de l'iPhone (build 9)
+
+Dans l'app iPhone (iOS 26 et suivants), le membre fait une capture, entoure
+la pièce du doigt, puis choisit Spotto. **`visual_capture_opened`** est
+envoyé une fois, quand le Spotter prend la capture (en général à l'ouverture
+de l'app) :
+
+- `outcome` = ce que l'app en a fait :
+
+  | Valeur | Ce qui s'est passé |
+  | --- | --- |
+  | `searched` | iOS a envoyé une partie de l'écran (ce que le membre a entouré) : la recherche est partie seule |
+  | `circle_screen` | iOS a envoyé tout l'écran (proportions exactes de l'écran : personne n'a entouré) : « Entourez la pièce » s'ouvre, toute l'image choisie, avec la phrase « iOS a envoyé tout l'écran… » |
+  | `circle_whole` | toute l'image choisie, sans cette phrase (variantes éteintes : « capture large », départ automatique coupé ; ne doit pas apparaître) |
+  | `circle_unknown` | taille de l'image illisible : « Entourez la pièce », rien de choisi |
+  | `blocked` | limite de recherches atteinte ou Spotter en pause : « Entourez la pièce » avec l'avis |
+  | `missing` | capture introuvable (effacée entre-temps) : « Cette capture n'est plus disponible… » |
+  | `unreadable` | capture ou image illisible |
+
+- `shape` = ce qu'iOS a envoyé, d'après les proportions de l'image :
+  `full_screen` (celles de l'écran, à 2 % près), `part` (tout le reste : une
+  zone entourée, même grande — le membre n'entoure jamais deux fois),
+  `unknown`.
+- `width_pct`, `height_pct` = la taille d'origine de l'image reçue, en
+  pourcentage de la largeur et de la hauteur de l'écran (en pixels), arrondie
+  à 5 (100 et 95 : presque tout l'écran).
+- `calls` = combien de fois iOS avait appelé Spotto (en moins de 2 minutes,
+  pour cette recherche d'image) quand le membre a touché la ligne de Spotto
+  (plafonné à 20). Un nombre plus grand que 1 veut dire qu'iOS a proposé
+  plusieurs images (par exemple l'écran entier, puis la zone entourée) :
+  Spotto ouvre exactement celle de la ligne touchée.
+- `since_call_ms` = du dernier appel d'iOS à la prise par le Spotter
+  (arrondi à 100 ms, 10 minutes au plus).
+- `labels_count` = combien de mots iOS a joints (le nombre seulement, plafonné
+  à 20 ; jamais les mots).
+
+`width_pct`, `height_pct`, `calls`, `since_call_ms` et `labels_count` manquent
+pour `missing`, `unreadable`, et quand le petit fichier de la capture est
+absent. Jamais l'image, un mot d'iOS, un nom de fichier ni une taille en
+pixels. Rapport utile : `visual_capture_opened`, ventilé par `shape` puis par
+`outcome` (combien de captures iOS envoie en entier, et combien de fois le
+membre doit alors entourer la pièce) ; les valeurs de `width_pct` et
+`height_pct` serviront à régler la règle de taille (lot 7b). Sur le téléphone
+seulement (rien n'est envoyé), un appui long sur « Votre pièce » montre la
+même chose en pixels, avec le rang de l'appel d'iOS dont vient l'image
+ouverte : « Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · appel 1
+sur 2 ».
+
 ## Les limites
 
 - **Un parcours n'a pas d'identifiant à lui** : les entonnoirs se font par

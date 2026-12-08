@@ -6,6 +6,7 @@
 import type { CropRect, VideoPlatform, VideoSpotSource } from "@monapp/shared-types";
 import type { UnsettledLaunch } from "./spot-recovery";
 import { KEEP_SEARCHED_IMAGE_UNTIL_CLOSE } from "./spot-flags";
+import type { VisualCaptureFacts } from "./visual-search-link";
 
 /** Vidéo TikTok ou Instagram à laquelle la recherche est associée (mission
  * « liens vidéo ») : après une recherche réussie, le spot est noté pour elle
@@ -42,6 +43,10 @@ export interface SpotDraft {
   /** Retours du build 5 : capture LARGE reçue de la recherche d'image d'iOS, ouverte avec toute l'image choisie —
    * « Entourez la pièce » le dit sous le titre, jusqu'à ce que la personne change la zone. */
   zoneByCapture?: boolean;
+  /** Build 9 (lot 7a) : capture reçue de la recherche d'image d'iOS — ce qu'iOS a envoyé (tout l'écran ou une zone),
+   * sa taille d'origine, l'écran, le rang de son appel et le nombre d'appels : la phrase de « Entourez la pièce » et la
+   * ligne locale de « Votre pièce » (appui long). En mémoire seulement, jamais envoyé ni enregistré. */
+  visualCapture?: VisualCaptureFacts | null;
   /** Mots tapés sous une photo (ou description écrite pour l'analyse d'un
    * lien vidéo) : ils trient les propositions, sans partir avec l'image ;
    * repris par « Recadrer » (petit lot 2). Jamais enregistrés. */

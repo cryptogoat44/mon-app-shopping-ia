@@ -7,6 +7,7 @@
 import { APP_GROUP, APP_SCHEME } from "../constants/brand";
 import { t } from "../i18n";
 import { extractUrl } from "./link-detection";
+import type { VisualCaptureInfo } from "./visual-search-link";
 
 // Schéma de l'app (l'extension rouvre l'app par « spotto://dataUrl=spottoShareKey?… »)
 // et groupe d'apps de l'app et de son extension (module expo-share-intent) :
@@ -33,17 +34,23 @@ export interface ShareInput {
   text?: string | null;
 }
 
-export type SharedRefusal = "several" | "unsupported" | "unreadable";
+/** `captureGone` (build 9, lot 7a) : la capture de la recherche d'image d'iOS est introuvable (effacée entre-temps). */
+export type SharedRefusal = "several" | "unsupported" | "unreadable" | "captureGone";
 
 export type SharedItem =
   /** Lien web, déjà extrait du texte qui l'accompagne. */
   | { kind: "link"; text: string }
   /** `origin` : « visual_intelligence » pour une capture reçue de la recherche
-   * d'image d'iOS (lib/visual-search-intake.ts) ; absent : feuille de partage. */
-  | { kind: "image"; uri: string; width: number | null; height: number | null; origin?: "share" | "visual_intelligence" }
+   * d'image d'iOS (lib/visual-search-intake.ts) ; absent : feuille de partage.
+   * `capture` (build 9, lot 7a) : ce que le Swift a noté à côté de cette
+   * capture (taille d'origine, appels d'iOS, nombre d'étiquettes, heure) ;
+   * null : petit fichier absent ou abîmé. */
+  | { kind: "image"; uri: string; width: number | null; height: number | null; origin?: "share" | "visual_intelligence"; capture?: VisualCaptureInfo | null }
   | { kind: "video"; uri: string; sizeBytes: number | null }
-  /** Plusieurs éléments, fichier quelconque, texte sans lien, ou partage illisible. */
-  | { kind: "refused"; reason: SharedRefusal };
+  /** Plusieurs éléments, fichier quelconque, texte sans lien, ou partage
+   * illisible ; `origin` « visual_intelligence » (build 9, lot 7a) : venu de la
+   * recherche d'image d'iOS (capture introuvable ou illisible). */
+  | { kind: "refused"; reason: SharedRefusal; origin?: "visual_intelligence" };
 
 const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"];
 const VIDEO_EXTENSIONS = ["mov", "mp4", "m4v", "3gp"];
