@@ -72,8 +72,9 @@ export const TIKTOK_RELAY = `(function () {
 // (lot 4b) ; INSTAGRAM_OUR_CONTROLS (lib/player-flags.ts) la rend directement.
 /** Seule origine admise du cadre d'Instagram, dans les deux sens. */
 export const INSTAGRAM_ORIGIN = "https://www.instagram.com";
-/** Messages du script vers la page hôte (liste fermée). */
-export const INSTAGRAM_FRAME_MESSAGES = ["hello", "found", "adopted", "state", "time", "muted", "tap", "author", "error"] as const;
+/** Messages du script vers la page hôte (liste fermée). Build 9 (lot « ig-pilotage », script de
+ * lib/instagram-frame-script.ts) : « flags », « rect », « primed », « frame », « item » en plus. */
+export const INSTAGRAM_FRAME_MESSAGES = ["hello", "found", "adopted", "state", "time", "muted", "tap", "author", "error", "flags", "rect", "primed", "frame", "item"] as const;
 
 // Relais Instagram : embed.js remplace le blockquote par un cadre ; quand ce
 // cadre a fini de charger, la page le dit à l'app (« embedReady ») ; elle
@@ -83,18 +84,20 @@ export const INSTAGRAM_FRAME_MESSAGES = ["hello", "found", "adopted", "state", "
 // l'app ({ kind: "ig", type, value }) ; « adopted » → classe « adopted » (la
 // page passe au noir, le cadre est étiré sur toute la page, règles CSS de
 // instagramHostPage). Commande de l'app (MessageEvent sans source, comme
-// TikTok), seulement après « found » : liste fermée (adopt, play, pause, seekTo
-// → seek, nombre fini seulement, mute, unMute → unmute), transmise au cadre, à
-// la seule origine d'Instagram. Ce script ajoute lui-même le embed.js officiel
+// TikTok), seulement après « hello » ou « found » (le script est là) : liste
+// fermée (adopt, play, pause, seekTo → seek, nombre fini seulement, mute,
+// unMute → unmute ; build 9 : adopt peut porter l'instant d'ouverture, nombre
+// fini ; item → item, numéro entier de 0 à 99), transmise au cadre, à la seule
+// origine d'Instagram. Ce script ajoute lui-même le embed.js officiel
 // (adresse fixe), puis appelle instgrm.Embeds.process().
 export const INSTAGRAM_RELAY = `(function () {
   var post = document.getElementById("post");
   var lastHeight = 0;
   var IG = "${INSTAGRAM_ORIGIN}";
   var TYPES = ${JSON.stringify(INSTAGRAM_FRAME_MESSAGES)};
-  var COMMANDS = { adopt: "adopt", play: "play", pause: "pause", seekTo: "seek", mute: "mute", unMute: "unmute" };
+  var COMMANDS = { adopt: "adopt", play: "play", pause: "pause", seekTo: "seek", mute: "mute", unMute: "unmute", item: "item" };
   var frame = null;
-  var found = false;
+  var talking = false;
   function toApp(message) {
     message.source = "${HOST_MESSAGE_SOURCE}";
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
@@ -123,7 +126,7 @@ export const INSTAGRAM_RELAY = `(function () {
         if (event.origin !== IG) return;
         var data = event.data;
         if (!data || typeof data !== "object" || data["x-ig-frame"] !== 1 || TYPES.indexOf(data.type) < 0) return;
-        if (data.type === "found") found = true;
+        if (data.type === "hello" || data.type === "found") talking = true;
         if (data.type === "adopted") document.documentElement.className = "adopted";
         toApp({ kind: "ig", type: data.type, value: data.value === undefined ? null : data.value });
         return;
@@ -131,11 +134,17 @@ export const INSTAGRAM_RELAY = `(function () {
       if (event.source !== null || typeof event.data !== "string") return;
       var command = JSON.parse(event.data);
       if (!command || typeof command.type !== "string" || !Object.prototype.hasOwnProperty.call(COMMANDS, command.type)) return;
-      if (!found || !frame || !frame.contentWindow) return;
+      if (!talking || !frame || !frame.contentWindow) return;
       var out = { "x-ig-frame": 1, type: COMMANDS[command.type] };
+      var value = command.value;
       if (out.type === "seek") {
-        if (typeof command.value !== "number" || !isFinite(command.value)) return;
-        out.value = Math.max(0, command.value);
+        if (typeof value !== "number" || !isFinite(value)) return;
+        out.value = Math.max(0, value);
+      } else if (out.type === "adopt") {
+        if (typeof value === "number" && isFinite(value)) out.value = Math.max(0, value);
+      } else if (out.type === "item") {
+        if (typeof value !== "number" || value !== Math.floor(value) || value < 0 || value > 99) return;
+        out.value = value;
       }
       frame.contentWindow.postMessage(out, IG);
     } catch (error) {}
@@ -410,6 +419,11 @@ const INSTAGRAM_FRAME_SCRIPT = String.raw`(function () {
 /** Origine admise pour la page hôte écrite dans le script : « https://hôte » (ou http, en développement). */
 const HOST_ORIGIN_SHAPE = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/;
 
+/** L'origine de notre page hôte a-t-elle la forme admise dans un script injecté (lib/instagram-frame-script.ts aussi) ? */
+export function isHostOrigin(origin: string): boolean {
+  return HOST_ORIGIN_SHAPE.test(origin);
+}
+
 /** Origine de la page hôte (playerBaseUrl, lib/player-link.ts) ; null si l'adresse est illisible. */
 export function hostOrigin(baseUrl: string): string | null {
   try {
@@ -422,7 +436,7 @@ export function hostOrigin(baseUrl: string): string | null {
 /** Le script injecté dans le cadre d'Instagram, avec l'origine de notre page hôte (seul destinataire de ses
  * messages et seul expéditeur admis de ses commandes). null : origine illisible → pas de script, la carte figée. */
 export function instagramFrameScript(origin: string | null): string | null {
-  if (!origin || !HOST_ORIGIN_SHAPE.test(origin)) return null;
+  if (!origin || !isHostOrigin(origin)) return null;
   return INSTAGRAM_FRAME_SCRIPT.replace("__HOST_ORIGIN__", JSON.stringify(origin));
 }
 
@@ -431,7 +445,7 @@ export function instagramFrameScript(origin: string | null): string | null {
 // modification d'un script : tests/player-host-page.test.ts compare et donne
 // la bonne valeur.
 export const TIKTOK_RELAY_SHA256 = "lSyRWY0mEaOyRvs3p4mTbjTubE4aVijcssn11WVfetQ=";
-export const INSTAGRAM_RELAY_SHA256 = "SjRsDBimkIZkVvu9DYNL5ZjqRu+s05fKsSS/xFNxN54=";
+export const INSTAGRAM_RELAY_SHA256 = "pImDI2X78gU0m/ralKJCO3GUxdOdvkpC3V8mfoLdFD8=";
 
 // Règles communes : aucun attribut onerror/onload, aucun lien javascript:,
 // aucun plugin, aucun <base>, aucun formulaire.
@@ -516,7 +530,9 @@ export function sanitizeInstagramEmbed(html: unknown): string | null {
  * (retours du build 3) par le cadre natif ; ici `border-radius`. Lot 4c : `overflow:hidden` (la carte ne
  * défile plus, la vue web non plus) ; classe « adopted » posée par le relais quand le script a adopté la
  * vidéo : page noire, le cadre d'Instagram étiré sur toute la page (règles « !important » : elles passent
- * devant les tailles qu'embed.js écrit sur le cadre). null : code refusé (écran de secours). */
+ * devant les tailles qu'embed.js écrit sur le cadre). Build 9 : `min-width:0` sur la carte et son cadre dans
+ * TOUS les modes (le code de Meta écrit `min-width:326px` ; à 320 pt, la carte n'a que 288 pt et serait coupée
+ * à droite, logo compris). null : code refusé (écran de secours). */
 export function instagramHostPage(embedHtml: unknown, title: string): string | null {
   const markup = sanitizeInstagramEmbed(embedHtml);
   if (!markup) return null;
@@ -526,5 +542,6 @@ export function instagramHostPage(embedHtml: unknown, title: string): string | n
 /** CSS de la page Instagram (carte, puis vidéo adoptée). */
 export const INSTAGRAM_PAGE_STYLE =
   "html,body{margin:0;background:#fff;border-radius:14px;overflow:hidden}#post{display:flex;justify-content:center}" +
+  "#post .instagram-media,#post iframe{min-width:0!important}" +
   "html.adopted,html.adopted body{background:#000;height:100%}" +
   "html.adopted #post iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}";

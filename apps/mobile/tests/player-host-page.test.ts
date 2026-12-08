@@ -300,6 +300,46 @@ describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« 
     expect(INSTAGRAM_RELAY).not.toContain('"*"');
   });
 
+  it("build 9 — permis : les messages du nouveau script (flags, rect, primed, frame, item) relayés tels quels", () => {
+    const relay = runRelay();
+    relay.fromFrame("hello", { v: 2 });
+    relay.fromFrame("flags", { playable: "unknown", reason: "page_changed" });
+    relay.fromFrame("rect", { header: 52, x: 14, y: 52, width: 288, height: 511, viewWidth: 316, viewHeight: 563 });
+    relay.fromFrame("primed", { time: 0 });
+    relay.fromFrame("frame", { time: 3.2, target: 3.2, exact: true, queued: false });
+    relay.fromFrame("item", { index: 1, media: "photo" });
+    relay.fromFrame("error", "seek_stuck");
+    expect(relay.toApp().map((message) => message.type)).toEqual(["hello", "flags", "rect", "primed", "frame", "item", "error"]);
+    expect(relay.toApp()[2]).toEqual({ kind: "ig", type: "rect", value: { header: 52, x: 14, y: 52, width: 288, height: 511, viewWidth: 316, viewHeight: 563 }, source: HOST_MESSAGE_SOURCE });
+  });
+
+  it("build 9 — commandes permises dès « hello » (photos : pas de « found ») ; adopt avec l'instant d'ouverture ; item avec un numéro entier de 0 à 99", () => {
+    const relay = runRelay();
+    relay.fromApp({ type: "adopt", value: 2 });
+    expect(relay.toFrame).toEqual([]);
+    relay.fromFrame("hello", { v: 2 });
+    relay.fromApp({ type: "adopt", value: 3.2 });
+    relay.fromApp({ type: "adopt", value: -1 });
+    relay.fromApp({ type: "adopt" });
+    relay.fromApp({ type: "item", value: 0 });
+    relay.fromApp({ type: "item", value: 99 });
+    expect(relay.toFrame).toEqual([
+      [{ "x-ig-frame": 1, type: "adopt", value: 3.2 }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "adopt", value: 0 }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "adopt" }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "item", value: 0 }, "https://www.instagram.com"],
+      [{ "x-ig-frame": 1, type: "item", value: 99 }, "https://www.instagram.com"],
+    ]);
+  });
+
+  it("build 9 — refusé : item sans numéro, négatif, à virgule, au-delà de 99, en texte ; adopt avec une chaîne (envoyé sans valeur)", () => {
+    const relay = runRelay();
+    relay.fromFrame("hello", { v: 2 });
+    for (const value of [undefined, -1, 1.5, 100, "2", Number.NaN, null]) relay.fromApp({ type: "item", value });
+    relay.fromApp({ type: "adopt", value: "3" });
+    expect(relay.toFrame).toEqual([[{ "x-ig-frame": 1, type: "adopt" }, "https://www.instagram.com"]]);
+  });
+
   it("commandes — refusé : avant « found », seek avec une chaîne, type hors liste (remove, eval, __proto__, seek), pas du JSON, venue d'un cadre", () => {
     const relay = runRelay();
     relay.fromApp({ type: "adopt" });
@@ -319,8 +359,20 @@ describe("page Instagram, lot 4c : la vidéo adoptée remplit la page", () => {
     const page = instagramPage();
     expect(page).toContain("html.adopted,html.adopted body{background:#000;height:100%}");
     expect(page).toMatch(/html\.adopted #post iframe\{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;/);
-    // Sans la classe : aucune règle sur le cadre (la carte d'embed.js telle quelle).
-    expect(page.replace(/html\.adopted[^{]*\{[^}]*\}/g, "")).not.toMatch(/iframe\{/);
+    // Sans la classe : la carte d'embed.js telle quelle, sauf sa largeur minimale (build 9, ci-dessous) : aucune autre
+    // règle sur le cadre.
+    const withoutAdopted = page.replace(/html\.adopted[^{]*\{[^}]*\}/g, "");
+    expect([...withoutAdopted.matchAll(/[^{}]*iframe[^{}]*\{([^}]*)\}/g)].map((match) => match[1])).toEqual(["min-width:0!important"]);
+  });
+
+  it("build 9 — permis : la carte et son cadre sans largeur minimale dans TOUS les modes (à 320 pt, la carte n'a que 288 pt) ; refusé : seulement sous .adopted", () => {
+    const page = instagramPage();
+    expect(page).toContain("#post .instagram-media,#post iframe{min-width:0!important}");
+    // La règle n'est pas rangée sous « html.adopted » : elle vaut aussi pour la carte telle quelle (repli).
+    expect(page.indexOf("#post .instagram-media,#post iframe{min-width:0!important}")).toBeLessThan(page.indexOf("html.adopted"));
+    expect(page.replace(/html\.adopted[^{]*\{[^}]*\}/g, "")).toContain("min-width:0!important");
+    // Le code de Meta garde son style tel quel (la règle « !important » passe devant).
+    expect(page).toContain(OFFICIAL);
   });
 
   it("le script du cadre n'est jamais écrit dans la page (la vue web l'injecte) ; la règle de sécurité ne change pas de forme", () => {
