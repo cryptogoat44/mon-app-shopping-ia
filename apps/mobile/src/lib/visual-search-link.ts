@@ -63,8 +63,9 @@ export function staleCaptureNames(entries: readonly { name: string; modifiedAt: 
 }
 
 /** Build 9 (lot 7a) : ce que le Swift note à côté d'une capture (`<id>.json`) : des nombres, et au plus 5 mots d'iOS
- * (diagnostic LOCAL seulement : jamais envoyés, ni au serveur, ni dans une statistique, ni dans un journal). Jamais
- * l'image. */
+ * (diagnostic LOCAL : jamais envoyés, ni au serveur, ni dans une statistique, ni dans un journal). Jamais l'image.
+ * Build 9, recherche précise : une catégorie d'une liste fermée peut en être déduite sur le téléphone
+ * (capture-category.ts) et partir seule avec l'image, interrupteur CAPTURE_CATEGORY_SENT allumé ; les mots, jamais. */
 export interface VisualCaptureInfo {
   /** Taille de l'image reçue d'iOS, en pixels, AVANT sa réduction à 1 600 px. */
   width: number;
@@ -282,7 +283,8 @@ export function visualCaptureOpening(input: {
 }
 
 /** Ce qu'iOS a envoyé, gardé avec le brouillon le temps du parcours (jamais envoyé, jamais enregistré) : la phrase de
- * « Entourez la pièce » et la ligne locale de « Votre pièce » (appui long). */
+ * « Entourez la pièce » et la ligne locale de « Votre pièce » (appui long) ; recherche précise (build 9) : la
+ * catégorie de la liste fermée tirée des mots (capture-category.ts), seule envoyée, interrupteur allumé. */
 export interface VisualCaptureFacts {
   /** Tout l'écran (phrase franche) ; null : une zone entourée, ou taille inconnue. */
   sent: VisualCaptureSent | null;
@@ -294,7 +296,8 @@ export interface VisualCaptureFacts {
    * null : inconnus. */
   call: number | null;
   calls: number | null;
-  /** Les mots d'iOS (au plus 5), pour la ligne locale de « Votre pièce » seulement ; null : inconnus. */
+  /** Les mots d'iOS (au plus 5), pour la ligne locale de « Votre pièce » et, sur le téléphone, la catégorie de la
+   * liste fermée (capture-category.ts) ; jamais envoyés eux-mêmes ; null : inconnus. */
   words: string[] | null;
 }
 

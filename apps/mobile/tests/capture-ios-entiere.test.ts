@@ -413,9 +413,12 @@ describe("les mots d'iOS ne partent NULLE PART : ni au serveur, ni dans la stati
     );
   const all = sources("src");
 
-  it("ce qu'iOS a envoyé (mots compris) ne vit que dans le brouillon et ne sert qu'à la phrase et à la ligne locale", () => {
+  it("ce qu'iOS a envoyé (mots compris) ne vit que dans le brouillon et ne sert qu'à la phrase, à la ligne locale et à la catégorie de la liste fermée", () => {
     const users = all.filter((path) => /visualCapture\b/.test(read(path))).map((path) => path.split("\\").join("/")).sort();
-    expect(users).toEqual(["src/app/(app)/(tabs)/index.tsx", "src/app/(app)/spot/lancer.tsx", "src/lib/spot-draft.ts", "src/lib/your-piece.ts"]);
+    // Build 9, recherche précise : lib/capture-category.ts en déduit une catégorie de la liste fermée (seule envoyée,
+    // interrupteur CAPTURE_CATEGORY_SENT) ; les mots eux-mêmes restent sur le téléphone (tests/recherche-precise.test.ts).
+    expect(users).toEqual(["src/app/(app)/(tabs)/index.tsx", "src/app/(app)/spot/lancer.tsx", "src/lib/capture-category.ts", "src/lib/spot-draft.ts", "src/lib/your-piece.ts"]);
+    expect(read("src/lib/capture-category.ts").match(/visualCapture\b[^;\n]*/g)).toEqual(["visualCapture?: VisualCaptureFacts | null },", "visualCapture || draft.zoneByAi === true || !coversWholeImage(draft.crop)) return null", "visualCapture.words)"]);
     expect(read("src/app/(app)/spot/lancer.tsx").match(/visualCapture\b[^;\n]*/g)).toEqual(["visualCapture?.sent) : t.targeting.caption}"]);
     expect(read("src/lib/your-piece.ts")).toContain("diagnostic: visualCaptureDiagnostic(capture)");
   });
