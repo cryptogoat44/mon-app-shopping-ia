@@ -98,6 +98,24 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - LENS_CATEGORY_ENABLED (build 9, lot « recherche précise ») : quand
+  //   l'app envoie une catégorie de la liste fermée (champ « category » du
+  //   lancement : « sac », « robe »…, déduite sur le téléphone des mots qu'iOS
+  //   joint à une capture ; jamais ces mots), le serveur la passe à Google
+  //   Lens chez SerpApi comme mot de recherche (paramètre q, dans la langue de
+  //   la recherche) avec l'image, et elle entre dans la clé du cache. ÉTEINT
+  //   par défaut (seul "true" exact l'allume) : éteint, la catégorie reçue est
+  //   ignorée dès la lecture du formulaire, et l'appel à Lens comme la clé du
+  //   cache restent ceux d'avant. Le fondateur l'allume, à la main, dans
+  //   Render, seulement après une mesure favorable sur plusieurs pièces
+  //   (pnpm --filter backend mesure-categorie) et la politique de
+  //   confidentialité réécrite (FR et EN). Hors de la liste des réglages
+  //   modifiables par les scripts (render-guard). Lu seulement par
+  //   services/lensCategories.ts (lensCategoryEnabled).
+  LENS_CATEGORY_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur

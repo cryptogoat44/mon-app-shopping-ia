@@ -22,7 +22,7 @@
 //   journalisés, ni mis en cache.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
-import { SEARCH_QUERY_MAX_LENGTH, type ComplementStatus, type SearchComplement, type TextSearchStatus } from "@monapp/shared-types";
+import { SEARCH_QUERY_MAX_LENGTH, type ComplementStatus, type LensCategory, type SearchComplement, type TextSearchStatus } from "@monapp/shared-types";
 import { LENS_SECTIONS, type LensMeasure } from "../services/lensMeasure.js";
 import { CURRENT_LENS_SETTINGS, type SearchLocale } from "../services/lensSettings.js";
 import { ProviderFailure, type TextSearchResponse } from "../services/searchProvider.js";
@@ -180,9 +180,12 @@ export interface ComplementPorts extends CachePorts {
  * présence d'un identifiant produit de Google Shopping sont gardés. */
 const CACHE_KEY_VERSION = "v3";
 
-/** Parties de la clé Lens : moteur, type, pays, langue et empreinte de l'image préparée. */
-export function lensCacheParts(locale: SearchLocale, imageHash: string): string[] {
-  return [CACHE_KEY_VERSION, "google_lens", CURRENT_LENS_SETTINGS.type, locale.country, locale.hl, imageHash];
+/** Parties de la clé Lens : moteur, type, pays, langue et empreinte de l'image préparée. Build 9 (recherche
+ * précise) : la partie « cat:<identifiant> » s'ajoute SEULEMENT quand une catégorie part avec l'image ; sans
+ * catégorie, la clé reste exactement celle d'avant (le cache de 24 h reste valable). */
+export function lensCacheParts(locale: SearchLocale, imageHash: string, category?: LensCategory | null): string[] {
+  const parts = [CACHE_KEY_VERSION, "google_lens", CURRENT_LENS_SETTINGS.type, locale.country, locale.hl, imageHash];
+  return category ? [...parts, `cat:${category}`] : parts;
 }
 
 /** Requête normalisée pour la clé : NFC, minuscules, espaces simples. */
@@ -331,6 +334,9 @@ export interface LensStepInput<R> {
   /** Empreinte de l'image préparée (imageHash). */
   imageHash: string;
   locale: SearchLocale;
+  /** Build 9, recherche précise : la catégorie qui part avec l'image (interrupteur LENS_CATEGORY_ENABLED allumé) ;
+   * elle entre dans la clé du cache. Absente ou null : la clé d'avant. */
+  category?: LensCategory | null;
   /** Le chemin d'avant la voie C, quand le cache n'a rien : dépôt de l'image,
    * vérification de la connexion, réservation, appel à Lens (12 s fixes). */
   call(): Promise<R>;
@@ -345,10 +351,10 @@ export interface LensStepInput<R> {
 export type LensStepResult<R> = { lensFromCache: true; answer: LensAnswer } | { lensFromCache: false; result: R; answer: LensAnswer | null };
 
 /** Étape Lens : un seul appel à la fois pour la même image (même pays, même
- * langue) ; cache lu (800 ms au plus), sinon `call`, puis la réponse facturée
+ * langue, même catégorie) ; cache lu (800 ms au plus), sinon `call`, puis la réponse facturée
  * écrite dans le cache (sans l'attendre). */
 export async function lensStep<R>(ports: LensStepPorts, input: LensStepInput<R>): Promise<LensStepResult<R>> {
-  const key = ports.cacheKey("lens", lensCacheParts(input.locale, input.imageHash));
+  const key = ports.cacheKey("lens", lensCacheParts(input.locale, input.imageHash, input.category));
   const step = await sharedStep(ports, key, async (): Promise<Leg<LensAnswer, LensStepResult<R>>> => {
     const cached = await readCacheSafely(ports, key, LENS_CACHE_PAYLOAD);
     if (cached) return { shared: cached, own: { lensFromCache: true, answer: cached } };

@@ -123,6 +123,9 @@ export interface MeasureLogLine {
   /** Voie C (lot c) : la réponse de Lens vient du cache (aucun appel).
    * Absent quand la voie C est coupée : la ligne reste celle d'avant. */
   fromCache?: boolean;
+  /** Build 9, recherche précise : une catégorie de la liste fermée est partie avec l'image (oui / non, jamais
+   * laquelle ni son mot). Absent quand LENS_CATEGORY_ENABLED est éteint : la ligne reste celle d'avant. */
+  categorySent?: boolean;
 }
 
 /** Fournisseur d'une recherche et son code de réponse (null sans réponse). */
@@ -131,8 +134,9 @@ export interface ProviderReply {
   statusCode: number | null;
 }
 
-/** `fromCache` : donné seulement quand la voie C a tourné (lot c). */
-export function measureLogLine(columns: MeasureColumns, addedRanks: readonly number[], reply: ProviderReply, fromCache?: boolean): MeasureLogLine {
+/** `fromCache` : donné seulement quand la voie C a tourné (lot c). `categorySent` : donné seulement quand
+ * LENS_CATEGORY_ENABLED est allumé (recherche précise, build 9). */
+export function measureLogLine(columns: MeasureColumns, addedRanks: readonly number[], reply: ProviderReply, fromCache?: boolean, categorySent?: boolean): MeasureLogLine {
   const ranks = columns.outcome === "failure" ? [] : [...addedRanks];
   return {
     provider: reply.provider,
@@ -147,6 +151,7 @@ export function measureLogLine(columns: MeasureColumns, addedRanks: readonly num
     addedRanks: ranks,
     callSeconds: columns.call_seconds,
     ...(fromCache === undefined ? {} : { fromCache }),
+    ...(categorySent === undefined ? {} : { categorySent }),
   };
 }
 
