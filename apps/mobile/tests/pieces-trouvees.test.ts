@@ -1,0 +1,224 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
+import { ATTEST_RETRY_MS, PROBABLE_SOURCES, attestLineShown, attestWithRetry, readFoundPieceDetail, readFoundPieces } from "../src/lib/found-pieces";
+import { INSTAGRAM_ELSEWHERE_CARD, PROBABLE_PIECE_ATTEST } from "../src/lib/player-flags";
+
+// Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram », les pièces déjà trouvées depuis la vidéo,
+// la page d'une pièce et « C'est bien cette pièce » sur ses propres résultats. Logique pure exécutée ; écrans lus
+// dans le source (pas de rendu de composants ici : vitest.config.ts).
+
+const SRC = join(__dirname, "../src");
+const read = (path: string) => readFileSync(join(SRC, path), "utf8");
+const KEY = "a".repeat(64);
+const piece = (extra: Record<string, unknown> = {}) => ({
+  productKey: KEY,
+  productName: "Sac besace en cuir cognac",
+  brand: null,
+  imageUrl: "https://images.example/sac.jpg",
+  priceMin: 89,
+  currency: "EUR",
+  merchantName: "Maison Orme",
+  merchantUrl: "https://boutique.example/sac",
+  isAffiliate: false,
+  finders: 12,
+  confirmations: 0,
+  ...extra,
+});
+
+describe("réponses du serveur, relues avant d'être affichées", () => {
+  it("permis : les pièces dans l'ordre du serveur, 12 au plus", () => {
+    const list = readFoundPieces({ link: null, pieces: [piece(), piece({ productKey: "b".repeat(64), productName: "Veste croisée kaki", finders: 7 })] });
+    expect(list.map((one) => one.productName)).toEqual(["Sac besace en cuir cognac", "Veste croisée kaki"]);
+    expect(readFoundPieces({ pieces: Array.from({ length: 20 }, () => piece()) })).toHaveLength(12);
+  });
+
+  it("refusé : une pièce sans clé valide, sans nom, sans image ou avec un lien qui n'est pas web est écartée ; une réponse illisible ne donne rien", () => {
+    const bad = [piece({ productKey: "pas-une-cle" }), piece({ productName: "" }), piece({ imageUrl: null }), piece({ merchantUrl: "javascript:alert(1)" })];
+    expect(readFoundPieces({ pieces: bad })).toEqual([]);
+    expect(readFoundPieces(null)).toEqual([]);
+    expect(readFoundPieces({ pieces: "x" })).toEqual([]);
+    // Nombres absurdes : ramenés à ce qui peut s'afficher.
+    expect(readFoundPieces({ pieces: [piece({ finders: -3, confirmations: 1.5, priceMin: "89" })] })[0]).toMatchObject({ finders: 1, confirmations: 0, priceMin: null });
+  });
+
+  it("la page d'une pièce : la pièce, ses autres boutiques, le jour des prix ; illisible → null", () => {
+    const detail = readFoundPieceDetail({ piece: piece(), offers: [{ productName: "Sac", brand: null, imageUrl: "https://images.example/b.jpg", priceValue: 92, currency: "EUR", merchantName: "Galeries du Port", merchantUrl: "https://port.example/sac", isAffiliate: true }, { productName: "" }], notedOn: "2026-12-03" });
+    expect(detail?.offers).toEqual([{ productName: "Sac", brand: null, imageUrl: "https://images.example/b.jpg", priceValue: 92, currency: "EUR", merchantName: "Galeries du Port", merchantUrl: "https://port.example/sac", isAffiliate: true }]);
+    expect(detail?.notedOn).toBe("2026-12-03");
+    expect(readFoundPieceDetail({ piece: piece(), offers: [], notedOn: "3 décembre" })).toBeNull();
+    expect(readFoundPieceDetail({ piece: piece({ productKey: "x" }), offers: [], notedOn: "2026-12-03" })).toBeNull();
+  });
+});
+
+describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable seulement", () => {
+  const base = { fromLaunch: true, hasResults: true, searchId: "5e000000-0000-4000-8000-000000000001" };
+  it("permis : capture associée (share, visual_intelligence, app, web), recherche qui vient d'être lancée, avec des résultats", () => {
+    expect(PROBABLE_SOURCES).toEqual(["share", "visual_intelligence", "app", "web"]);
+    for (const source of PROBABLE_SOURCES) expect(attestLineShown({ ...base, source }, true), source).toBe(true);
+  });
+
+  it("refusé : depuis notre lecteur (lien déjà certain), sans vidéo, sans résultats, résultat rouvert, interrupteur éteint", () => {
+    for (const source of ["tiktok_player", "instagram_player"] as const) expect(attestLineShown({ ...base, source }, true), source).toBe(false);
+    expect(attestLineShown({ ...base, source: null }, true)).toBe(false);
+    expect(attestLineShown({ ...base, source: "share", hasResults: false }, true)).toBe(false);
+    expect(attestLineShown({ ...base, source: "share", fromLaunch: false }, true)).toBe(false);
+    expect(attestLineShown({ ...base, source: "share", searchId: null }, true)).toBe(false);
+    expect(PROBABLE_PIECE_ATTEST).toBe(false);
+    expect(attestLineShown({ ...base, source: "share" })).toBe(false);
+  });
+
+  it("« spot_not_found » (le spot part juste avant) : UNE nouvelle tentative après 1 s ; jamais plus ; une réponse nette n'en déclenche aucune", async () => {
+    const wait = vi.fn(async () => {});
+    const send = vi.fn().mockResolvedValueOnce("spot_not_found").mockResolvedValueOnce("attested");
+    expect(await attestWithRetry(send, wait)).toBe("attested");
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(wait).toHaveBeenCalledWith(ATTEST_RETRY_MS);
+    expect(ATTEST_RETRY_MS).toBe(1_000);
+    const twice = vi.fn().mockResolvedValue("spot_not_found");
+    expect(await attestWithRetry(twice, wait)).toBe("spot_not_found");
+    expect(twice).toHaveBeenCalledTimes(2);
+    const once = vi.fn().mockResolvedValue("not_needed");
+    expect(await attestWithRetry(once, wait)).toBe("not_needed");
+    expect(once).toHaveBeenCalledTimes(1);
+  });
+
+  it("la ligne est montée sur l'écran Résultat avec la vidéo lue au lancement, derrière PROBABLE_PIECE_ATTEST", () => {
+    const result = read("app/(app)/spot/result.tsx");
+    expect(result).toContain("const [attestVideo] = useState(() => (fromLaunch.current ? (getDraft()?.video ?? null) : null));");
+    expect(result).toContain("<VideoAttestLine video={attestVideo} searchId={result.searchId} fromLaunch={fromLaunch.current} hasResults={allPieces(result).length > 0} />");
+    const line = read("components/video-attest-line.tsx");
+    expect(line).toContain("if (!video || !searchId || !attestLineShown({ fromLaunch, source: video.source, hasResults, searchId })) return null;");
+    expect(line).toContain("attestWithRetry(() => attestVideoPiece(target))");
+    expect(line).toContain("t.videoLink.confirm");
+  });
+});
+
+describe("l'écran vidéo : la porte de la pré-lecture n'existe que derrière l'interrupteur, dans l'app iPhone", () => {
+  it("INSTAGRAM_ELSEWHERE_CARD est éteint ; la porte ne s'ouvre que pour un lien Instagram sur iPhone, autour de l'écran d'aujourd'hui", () => {
+    expect(INSTAGRAM_ELSEWHERE_CARD).toBe(false);
+    const screen = read("app/(app)/spot/lecteur.tsx");
+    expect(screen).toContain('if (INSTAGRAM_ELSEWHERE_CARD && Platform.OS === "ios" && platform === "instagram") {');
+    expect(screen).toContain("<InstagramPrecheckGate key={url} url={url}>\n          {viewer}\n        </InstagramPrecheckGate>");
+    expect(screen.match(/<InstagramPrecheckGate/g)).toHaveLength(1);
+  });
+
+  it("la porte : pré-lecture et pièces ensemble, attente de 1,5 s au plus, verdict tardif seulement compté, accord du lecteur d'Instagram exigé", () => {
+    const gate = read("components/instagram-precheck-gate.tsx");
+    expect(gate).toContain("export const IG_PRECHECK_WAIT_MS = 1_500;");
+    expect(gate).toContain("loadPieces();\n    const timer = setTimeout(");
+    expect(gate).toContain('track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: decided ? "yes" : "no" });\n      if (decided) return;');
+    expect(gate).toContain("const consent = PLAYER_CONSENT_GATE ? (await readPlayerConsent()).instagram : true;");
+    // Sans accord : aucune pré-lecture.
+    expect(gate.indexOf("if (!consent) {")).toBeLessThan(gate.indexOf("await precheckInstagram(url"));
+    // Lisible, inconnu ou trop tard : l'écran du build 8, tel quel.
+    expect(gate).toContain('if (state.kind === "children") return <>{children}</>;');
+    expect(gate).toContain('if (decision.show !== "card") return setState({ kind: "children" });');
+    // La phrase des 10 minutes est vraie : le lien est mis en attente quand la carte s'affiche.
+    expect(gate).toContain('void pendingVideoLinks.hold({ url: openUrl, platform: "instagram", creatorHandle: link?.creatorHandle ?? null });');
+  });
+});
+
+describe("la carte « À voir dans Instagram »", () => {
+  const card = read("components/instagram-elsewhere-card.tsx");
+
+  it("l'ordre du serveur est gardé ; un toucher ouvre la page de la pièce avec le lien et la clé, et compte open_piece", () => {
+    expect(card).toContain("{state.pieces.map((piece) => (\n            <FoundPieceRow key={piece.productKey} piece={piece} onPress={() => onOpen(piece)} />");
+    expect(card).toContain('track("ig_not_playable_action", { action: "open_piece" });\n    router.push({ pathname: "/spot/piece-video", params: { url, key: piece.productKey } });');
+    expect(card).not.toMatch(/\.sort\(/);
+  });
+
+  it("chaque état : chargement (ligne fine, pas de rond), vide, erreur ou hors ligne avec « Réessayer », section absente quand le serveur ne la donne pas", () => {
+    expect(card).toContain('state.kind === "loading"');
+    expect(card).not.toContain("ActivityIndicator");
+    expect(card).toContain("t.videoLink.elsewhere.piecesEmpty");
+    expect(card).toContain("{state.offline ? t.common.offline : t.videoLink.elsewhere.piecesFailed}");
+    expect(card).toContain("t.videoLink.retry");
+    expect(card).toContain('{pieces.kind !== "off" ? <FoundPiecesSection state={pieces} onRetry={onRetry} onOpen={openPiece} /> : null}');
+  });
+
+  it("une ligne = un seul libellé VoiceOver, rôle bouton, 44 points ; les liens de la carte aussi", () => {
+    expect(card).toContain('accessibilityRole="button" accessibilityLabel={label}');
+    expect(card).toContain("minHeight: size.touchTarget, padding: space.sm");
+    expect(card).toContain('notThere: { marginTop: 10, minHeight: size.touchTarget, justifyContent: "center" }');
+    expect(card).toContain("accessibilityState={{ expanded: stepsOpen }}");
+  });
+
+  it("ni nom ni image de l'autre personne : la carte ne reçoit que des pièces (aucun champ de membre)", () => {
+    expect(card).not.toMatch(/username|userId|avatar|searchId/);
+  });
+
+  it("les gestes comptés : open_instagram, open_piece, screenshot_steps (à l'ouverture seulement), back (dans la porte)", () => {
+    expect(card).toContain('track("ig_not_playable_action", { action: "open_instagram" });');
+    expect(card).toContain('if (!stepsOpen) track("ig_not_playable_action", { action: "screenshot_steps" });');
+    expect(read("components/instagram-precheck-gate.tsx")).toContain('if (state.kind === "card") track("ig_not_playable_action", { action: "back" });');
+  });
+});
+
+describe("la page « La pièce trouvée depuis cette vidéo »", () => {
+  const page = read("app/(app)/spot/piece-video.tsx");
+
+  it("jamais « Votre pièce », jamais l'image de la recherche d'origine, jamais un identifiant", () => {
+    expect(page).not.toMatch(/yourPiece|YourPiece|getDraft|searchId|matchId: piece|userId/);
+    expect(page).toContain("matchId={null}");
+  });
+
+  it("le bouton marchand habituel (mention « Lien affilié » comprise) ; les autres boutiques par le même chemin", () => {
+    expect(page).toContain('<MerchantLinkButton url={piece.merchantUrl} merchantName={piece.merchantName} matchId={null} context="result" isAffiliate={piece.isAffiliate} primary externalIcon />');
+    expect(page).toContain('shop.open("result", () => openMerchantLink({ matchId: null, url: offer.merchantUrl, context: "result" }))');
+    expect(page).toContain("t.result.complementTitleAi");
+  });
+
+  it("chaque état : chargement (ligne fine), pièce plus montrée, erreur, hors ligne avec « Réessayer » ; prix datés du jour de la recherche", () => {
+    expect(page).toContain('{state.kind === "gone" ? t.videoLink.elsewhere.pieceGone : state.offline ? t.common.offline : t.common.genericError}');
+    expect(page).not.toContain("ActivityIndicator");
+    expect(page).toContain("t.videoLink.elsewhere.pieceTop(formatDayMonth(notedOn, locale))");
+    expect(page).toContain("<ResultTabBar");
+  });
+
+  it("aucune nouvelle recherche, aucun crédit : la page ne lance rien d'autre que sa lecture", () => {
+    expect(page).not.toMatch(/startSearch|launchSearch|identify|searchLaunched|uploadImage|beginPhotoSearch/);
+    expect(page.match(/fetchFoundPiece\(/g)).toHaveLength(1);
+  });
+});
+
+describe("textes (français et anglais, « vous »)", () => {
+  const NB = " ";
+  it("les deux langues ont les mêmes clés ; singulier et pluriel de « Trouvée par »", () => {
+    expect(Object.keys(fr.videoLink.elsewhere).sort()).toEqual(Object.keys(en.videoLink.elsewhere).sort());
+    expect(fr.videoLink.elsewhere.foundBy(1)).toBe(`Trouvée par 1${NB}personne depuis cette vidéo`);
+    expect(fr.videoLink.elsewhere.foundBy(12)).toBe(`Trouvée par 12${NB}personnes depuis cette vidéo`);
+    expect(en.videoLink.elsewhere.foundBy(1)).toBe("Found by 1 person from this video");
+    expect(en.videoLink.elsewhere.foundBy(7)).toBe("Found by 7 people from this video");
+  });
+
+  it("mot pour mot, espaces insécables avant « : » et « ? »", () => {
+    expect(fr.videoLink.elsewhere.title).toBe("À voir dans Instagram");
+    expect(fr.videoLink.elsewhere.notThereLead).toBe(`Votre pièce n'y est pas${NB}?`);
+    expect(fr.videoLink.elsewhere.attestThanks).toBe(`Merci${NB}: elle pourra être montrée, sans votre nom, aux personnes qui ouvrent cette vidéo.`);
+    expect(fr.videoLink.elsewhere.heldCapture).toBe("Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.");
+    expect(fr.videoLink.elsewhere.pieceTop("3 décembre")).toBe("Trouvée par la communauté Spotto · prix relevés le 3 décembre");
+    expect(en.videoLink.elsewhere.pieceTop("December 3")).toBe("Found by the Spotto community · prices noted on December 3");
+    // Jamais « vérifiés à l'instant » : rien n'est relu.
+    for (const catalogue of [fr, en]) expect(JSON.stringify(catalogue.videoLink.elsewhere)).not.toMatch(/instant|verified/i);
+  });
+});
+
+describe("statistiques : catalogue fermé", () => {
+  it("ig_playability et ig_not_playable_action : seulement les valeurs de la liste, jamais de lien ni de « platform »", () => {
+    expect(Object.keys(ANALYTICS_EVENTS.ig_playability).sort()).toEqual(["kind", "late", "source", "verdict"]);
+    expect(Object.keys(ANALYTICS_EVENTS.ig_not_playable_action)).toEqual(["action"]);
+    expect(sanitizeProps("ig_playability", { verdict: "music_locked", source: "precheck", kind: "unknown", late: "no", url: "https://www.instagram.com/reel/x/", platform: "instagram" })).toEqual({ verdict: "music_locked", source: "precheck", kind: "unknown", late: "no" });
+    expect(sanitizeProps("ig_playability", { verdict: "https://exemple" })).toEqual({});
+    expect(sanitizeProps("ig_not_playable_action", { action: "open_piece" })).toEqual({ action: "open_piece" });
+    expect(sanitizeProps("ig_not_playable_action", { action: "Sac besace" })).toEqual({});
+  });
+
+  it("documentés dans STATISTIQUES.md", () => {
+    const doc = readFileSync(join(__dirname, "../STATISTIQUES.md"), "utf8");
+    for (const word of ["`ig_playability`", "`ig_not_playable_action`", "`music_locked`", "`login_wall`", "`page_changed`", "`late`", "`open_piece`", "`screenshot_steps`"]) expect(doc, word).toContain(word);
+  });
+});

@@ -526,6 +526,31 @@ export const fr = {
     leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
     leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
     retry: "Réessayer",
+    // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram » (vidéo qu'Instagram ne laisse lire
+    // que dans son application), les pièces déjà trouvées depuis la vidéo, la page d'une pièce, et « C'est bien cette
+    // pièce » sur ses propres résultats. Derrière INSTAGRAM_ELSEWHERE_CARD et PROBABLE_PIECE_ATTEST (éteints).
+    elsewhere: {
+      title: "À voir dans Instagram",
+      reasonMusic: "Sa musique est réservée à l'application Instagram.",
+      reasonAppOnly: "Instagram ne la laisse lire que dans son application.",
+      reasonRefused: "Instagram ne permet pas de l'afficher ici (compte privé, publication retirée ou partage désactivé).",
+      piecesTitle: "Pièces déjà trouvées depuis cette vidéo",
+      foundBy: (n: number) => (n === 1 ? "Trouvée par 1 personne depuis cette vidéo" : `Trouvée par ${n} personnes depuis cette vidéo`),
+      piecesEmpty: "Aucune pièce n'a encore été trouvée depuis cette vidéo.",
+      piecesFailed: "Les pièces de cette vidéo n'ont pas pu être chargées.",
+      notThereLead: "Votre pièce n'y est pas ?",
+      notThereLink: "Ouvrir dans Instagram ›",
+      screenshotFold: "Ou revenir avec une capture d'écran, en 3 gestes",
+      heldCapture: "Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.",
+      notStartingLead: "La vidéo ne démarre pas ?",
+      notStartingLink: "Ouvrir dans Instagram ›",
+      mutedLine: "Le son de cette vidéo est réservé à Instagram.",
+      pieceTop: (date: string) => `Trouvée par la communauté ${BRAND} · prix relevés le ${date}`,
+      pieceSurtitle: "La pièce trouvée depuis cette vidéo",
+      pieceGone: "Cette pièce n'est plus disponible.",
+      attestQuestion: "La pièce entourée vient bien de cette vidéo ?",
+      attestThanks: "Merci : elle pourra être montrée, sans votre nom, aux personnes qui ouvrent cette vidéo.",
+    },
   },
   // Lot « vidéo auto » (décision du fondateur, 14 et 15 novembre 2026) : un
   // lien TikTok ou Instagram et ce que vous cherchez. La vidéo publique est

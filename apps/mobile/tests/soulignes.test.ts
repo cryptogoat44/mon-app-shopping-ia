@@ -102,6 +102,8 @@ const LIENS_DANS_UNE_PHRASE: Record<string, string> = {
   "components/another-piece-link.tsx:labelWrapped": "« Une autre pièce de cette vidéo › », seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
   "components/your-piece.tsx:actionWrapped": "« Entourer à nouveau » sous « Votre pièce », seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
   "app/(app)/spot/lecteur.tsx:consentLink": "« Réglages » imbriqué dans la phrase sous le lecteur (« … dans Réglages. »)",
+  "components/instagram-elsewhere-card.tsx:inlineLink": "« Ouvrir dans Instagram › » imbriqué dans « Votre pièce n'y est pas ? » (toute la ligne est le lien, 44 points)",
+  "components/instagram-precheck-gate.tsx:hintLink": "« Ouvrir dans Instagram › » imbriqué dans « La vidéo ne démarre pas ? » (toute la ligne est le lien, 44 points)",
 };
 
 // Les seuls traits écrits à la main : des blancs à remplir dans les pages

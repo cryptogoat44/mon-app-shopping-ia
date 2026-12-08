@@ -504,6 +504,31 @@ export const en: Catalog = {
     leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
     leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
     retry: "Try again",
+    // Build 9, "Predictable Instagram" batch: the "Watch it on Instagram" card (a video Instagram only lets play in its
+    // own app), the pieces already found from the video, a piece's page, and "That's the piece" on one's own results.
+    // Behind INSTAGRAM_ELSEWHERE_CARD and PROBABLE_PIECE_ATTEST (off).
+    elsewhere: {
+      title: "Watch it on Instagram",
+      reasonMusic: "Its music is reserved for the Instagram app.",
+      reasonAppOnly: "Instagram only lets it play in its own app.",
+      reasonRefused: "Instagram doesn't allow it to be shown here (private account, removed post or sharing turned off).",
+      piecesTitle: "Pieces already found from this video",
+      foundBy: (n: number) => (n === 1 ? "Found by 1 person from this video" : `Found by ${n} people from this video`),
+      piecesEmpty: "No pieces have been found from this video yet.",
+      piecesFailed: "The pieces from this video couldn't be loaded.",
+      notThereLead: "Your piece isn't there?",
+      notThereLink: "Open in Instagram ›",
+      screenshotFold: "Or come back with a screenshot, in 3 steps",
+      heldCapture: "Your next screenshot (within the next 10 minutes) will be linked to this video. You can remove this link.",
+      notStartingLead: "Video not starting?",
+      notStartingLink: "Open in Instagram ›",
+      mutedLine: "This video's sound is reserved for Instagram.",
+      pieceTop: (date: string) => `Found by the ${BRAND} community · prices noted on ${date}`,
+      pieceSurtitle: "The piece found from this video",
+      pieceGone: "This piece is no longer available.",
+      attestQuestion: "Is the circled piece really from this video?",
+      attestThanks: "Thank you: it may be shown, without your name, to people who open this video.",
+    },
   },
   videoLinkAuto: {
     title: "What are you looking for in this video?",

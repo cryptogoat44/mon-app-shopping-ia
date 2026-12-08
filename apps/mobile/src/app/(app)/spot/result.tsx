@@ -78,6 +78,7 @@ import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from 
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
+import { VideoAttestLine } from "@/components/video-attest-line";
 import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
 import { NATIVE_VIEWER } from "@/lib/player-flags";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
@@ -239,6 +240,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // fois (un autre essai préparé ensuite depuis cet écran ne la change pas).
   // Rien pour un résultat rouvert : son image n'est gardée nulle part.
   const [yourPiece] = useState(() => yourPieceImage(fromLaunch.current, getDraft()));
+  // Build 9 (lot « Instagram prévisible ») : la vidéo associée à cette recherche, lue une fois au lancement (null pour
+  // un résultat rouvert) — « C'est bien cette pièce » sous « Votre pièce » (components/video-attest-line.tsx, éteint).
+  const [attestVideo] = useState(() => (fromLaunch.current ? (getDraft()?.video ?? null) : null));
   // Lien vidéo sans prix (lib/auto-text-search.ts, décision du fondateur du
   // 17 novembre 2026) : la description du brouillon, lue une fois ; null pour
   // une photo, une vidéo du téléphone ou un résultat rouvert. « running » :
@@ -1233,6 +1237,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece || anotherTarget)} onPress={() => setCorrectionsOpen(true)} /> : null}
           </View>
         ) : null}
+        <VideoAttestLine video={attestVideo} searchId={result.searchId} fromLaunch={fromLaunch.current} hasResults={allPieces(result).length > 0} />
         {/* Précision par écrit (lot 7A) : ce que les mots ont donné, au-dessus de la grande carte. */}
         <WordsOutcome
           outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}

@@ -214,7 +214,9 @@ const LEAVABLE_SCREENS: ReadonlySet<string> = new Set([
  * (lib/spot-navigation.ts) puis s'ouvre tout seul : c'est le geste que le
  * membre faisait à la main. Rien n'est perdu ni repayé : une recherche déjà
  * engagée va au bout côté serveur et arrive dans « Récemment spottées ». */
-export const SPOT_FLOW_SCREENS: readonly string[] = ["spot/lecteur", "spot/lancer", "spot/video", "spot/ciblage", "spot/analysis", "spot/result"];
+// Build 9 (lot « Instagram prévisible ») : « La pièce trouvée depuis cette vidéo » (spot/piece-video), ouverte depuis
+// la carte « À voir dans Instagram » : une lecture seule, rien n'y est perdu.
+export const SPOT_FLOW_SCREENS: readonly string[] = ["spot/lecteur", "spot/lancer", "spot/video", "spot/ciblage", "spot/analysis", "spot/result", "spot/piece-video"];
 const SPOT_FLOW: ReadonlySet<string> = new Set(SPOT_FLOW_SCREENS);
 
 /** Peut-on revenir tout de suite au Spotter pour ouvrir un partage ? Ce retour
