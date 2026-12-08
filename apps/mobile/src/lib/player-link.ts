@@ -32,6 +32,12 @@ const TIKTOK_VIDEO_ID = /^\d{6,25}$/;
 export const TIKTOK_PLAYER_PARAMS = "autoplay=1&controls=0&progress_bar=0&rel=0";
 /** Repli : les commandes de TikTok, comme au build 3 (notre barre se retire). */
 export const TIKTOK_PLAYER_PARAMS_NATIVE = "autoplay=1";
+/** Build 9 (lecteur officiel piloté, components/official-spot.tsx) : tous les paramètres documentés qui cachent les
+ * commandes et les textes de TikTok, écrits même quand ils répètent la valeur par défaut (pour ne pas dépendre d'un
+ * changement de défaut). Ses marques (logo, colonne, en-tête de l'auteur) restent : aucun paramètre ne les retire.
+ * La lecture automatique reste (sans elle, le lecteur ignore toute commande). */
+export const TIKTOK_OFFICIAL_PARAMS =
+  "autoplay=1&controls=0&progress_bar=0&play_button=0&timestamp=0&volume_control=0&fullscreen_button=0&closed_caption=0&description=0&music_info=0&native_context_menu=0&rel=0&loop=0";
 
 /** Lecteur officiel (https://www.tiktok.com/player/v1/{id}). Par défaut
  * (retours du build 3) : ses commandes cachées par ses paramètres officiels

@@ -13,8 +13,9 @@ import {
   instagramHostPage,
   sanitizeInstagramEmbed,
   tiktokHostPage,
+  tiktokScaleRule,
 } from "../src/lib/player-host-page";
-import { TIKTOK_PLAYER_PARAMS_NATIVE } from "../src/lib/player-link";
+import { TIKTOK_OFFICIAL_PARAMS, TIKTOK_PLAYER_PARAMS, TIKTOK_PLAYER_PARAMS_NATIVE } from "../src/lib/player-link";
 import { radius } from "../src/theme/tokens";
 
 // Mission « liens vidéo » : les pages hôtes sont écrites par l'app, n'affichent
@@ -142,6 +143,64 @@ describe("relais TikTok : messages au format x-tiktok-player, origine vérifiée
       [{ "x-tiktok-player": true, type: "seekTo", value: 3 }, "https://www.tiktok.com"],
     ]);
     expect(TIKTOK_RELAY).not.toContain('"*"');
+  });
+
+  it("build 9 — permis : navigateTo avec un entier de 0 à 99, relayé à la seule origine du lecteur", () => {
+    const relay = runRelay();
+    for (const value of [0, 3, 99]) relay.dispatch({ source: null, origin: "", data: JSON.stringify({ type: "navigateTo", value }) });
+    expect(relay.toPlayer).toEqual([
+      [{ "x-tiktok-player": true, type: "navigateTo", value: 0 }, "https://www.tiktok.com"],
+      [{ "x-tiktok-player": true, type: "navigateTo", value: 3 }, "https://www.tiktok.com"],
+      [{ "x-tiktok-player": true, type: "navigateTo", value: 99 }, "https://www.tiktok.com"],
+    ]);
+  });
+
+  it("build 9 — refusé : navigateTo sans entier de 0 à 99 (−1, 1,5, 100, « 3 », rien) : rien n'est envoyé", () => {
+    const relay = runRelay();
+    for (const value of [-1, 1.5, 100, "3", null, true]) relay.dispatch({ source: null, origin: "", data: JSON.stringify({ type: "navigateTo", value }) });
+    relay.dispatch({ source: null, origin: "", data: JSON.stringify({ type: "navigateTo" }) });
+    expect(relay.toPlayer).toEqual([]);
+  });
+
+  it("build 9 — onImageChange du lecteur est relayé à l'app comme les autres événements", () => {
+    const relay = runRelay();
+    relay.dispatch({ source: relay.contentWindow, origin: "https://www.tiktok.com", data: fromPlayer("onImageChange", 2) });
+    expect(relay.toApp.map((message) => JSON.parse(message))).toEqual([{ kind: "tiktok", type: "onImageChange", value: 2, origin: "https://www.tiktok.com", source: HOST_MESSAGE_SOURCE }]);
+  });
+});
+
+describe("build 9 : la page TikTok du lecteur officiel piloté (paramètres, échelle)", () => {
+  /** La page du build 6, telle qu'elle était écrite avant ce lot (règle de style comprise). */
+  const BUILD_6_STYLE = "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;border-radius:14px}#player{position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:14px}</style>";
+
+  it("sans échelle, la page est identique à celle d'avant (le build 6 l'utilise) ; une échelle de 1 ne change rien", () => {
+    const page = tiktokPage();
+    expect(page).toContain(BUILD_6_STYLE);
+    expect(tiktokHostPage(ID, "Vidéo TikTok", undefined, undefined)).toBe(page);
+    expect(tiktokHostPage(ID, "Vidéo TikTok", TIKTOK_PLAYER_PARAMS, 1)).toBe(page);
+  });
+
+  it("échelle 0,5 : une seule règle CSS ajoutée (200 % puis réduit de moitié, depuis le coin) ; règle de sécurité et empreinte inchangées", () => {
+    const page = tiktokPage();
+    const scaled = tiktokHostPage(ID, "Vidéo TikTok", undefined, 0.5)!;
+    const rule = "#player{width:200%;height:200%;transform:scale(0.5);transform-origin:0 0}";
+    expect(tiktokScaleRule(0.5)).toBe(rule);
+    expect(scaled).toBe(page.replace("</style>", `${rule}</style>`));
+    expect(scaled.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/)?.[1]).toBe(TIKTOK_PAGE_CSP);
+    expect(inlineScripts(scaled)).toEqual([TIKTOK_RELAY]);
+    expect(sha256(TIKTOK_RELAY)).toBe(TIKTOK_RELAY_SHA256);
+    // Hors bornes : aucune règle.
+    for (const value of [0, -1, 0.1, 1, 2, Number.NaN]) expect(tiktokScaleRule(value), String(value)).toBe("");
+  });
+
+  it("les paramètres du lecteur piloté : toutes les commandes et tous les textes de TikTok cachés, la lecture automatique gardée", () => {
+    expect(TIKTOK_OFFICIAL_PARAMS).toBe(
+      "autoplay=1&controls=0&progress_bar=0&play_button=0&timestamp=0&volume_control=0&fullscreen_button=0&closed_caption=0&description=0&music_info=0&native_context_menu=0&rel=0&loop=0"
+    );
+    // Les réglages du build 6 et son repli ne changent pas.
+    expect(TIKTOK_PLAYER_PARAMS).toBe("autoplay=1&controls=0&progress_bar=0&rel=0");
+    expect(TIKTOK_PLAYER_PARAMS_NATIVE).toBe("autoplay=1");
+    expect(tiktokHostPage(ID, "t", TIKTOK_OFFICIAL_PARAMS, 0.5)).toContain(`src="https://www.tiktok.com/player/v1/${ID}?autoplay=1&amp;controls=0&amp;progress_bar=0&amp;play_button=0&amp;`);
   });
 });
 
