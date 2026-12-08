@@ -776,6 +776,36 @@ ouverte : « Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · appel 1
 sur 2 », puis les mots d'iOS (5 au plus) : « Mots d'iOS : bag, handbag » ou
 « Mots d'iOS : aucun ».
 
+## L'image du lecteur officiel (build 9)
+
+Quand la personne met en pause une vidéo dans le lecteur officiel de TikTok
+ou d'Instagram, l'app prend une image de ce qui est à l'écran, sur le
+téléphone, sans rien télécharger. Trois façons, dans cet ordre (décision du
+8 décembre : « redessin puis script ») : l'iPhone redessine le lecteur ; à
+défaut, un petit script de l'app copie l'image de la vidéo dans un canevas,
+le temps d'une photo de l'écran ; en dernier, la personne fait elle-même une
+capture d'écran (le guide).
+
+- **`player_capture`** : une façon essayée, une fois par essai (une pause
+  peut donc en compter deux).
+  - `link_platform` = `tiktok` ou `instagram` ;
+  - `method` = `redraw` (le redessin), `canvas` (le script, puis la photo de
+    l'écran) ou `snapshot` (la photo de l'écran seule : les photos d'un
+    diaporama ou d'un carrousel) ;
+  - `outcome` = `ok` (image gardée), `blank` (image noire ou blanche : la
+    vidéo n'y était pas), `blurry` (fond flou de TikTok : la vidéo n'y était
+    pas), `failed` (rien rendu) ou `timeout` (pas de réponse à temps) ;
+  - `ms` = durée de l'essai, contrôles compris (arrondie à 100 ms).
+
+Rapport utile : `player_capture` ventilé par `method` puis par `outcome`.
+Beaucoup de `redraw` + `blank` ou `blurry` veut dire que le redessin ne voit
+plus la vidéo (par exemple après une mise à jour d'iOS) : c'est alors le
+script qui prend le relais (`canvas`). Des `canvas` en échec à leur tour
+veulent dire que les membres passent par la capture d'écran. La moyenne de
+`ms` pour `outcome` = `ok` dit si l'image arrive vite (objectif : moins
+d'une demi-seconde). Jamais l'image, son adresse, l'instant de la vidéo, la
+publication ni le compte.
+
 ## Les limites
 
 - **Un parcours n'a pas d'identifiant à lui** : les entonnoirs se font par

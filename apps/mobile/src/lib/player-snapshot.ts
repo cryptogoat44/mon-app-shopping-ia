@@ -4,9 +4,14 @@
 // médias de la vue). Rien d'autre : aucun fichier de la plateforme n'est
 // jamais demandé (règle absolue n° 2).
 //
-// ⚠️ SI L'INSTANTANÉ SORT NOIR SUR UN VRAI IPHONE : S'ARRÊTER LÀ. Aucune autre
-// méthode de capture ne peut être ajoutée sans la décision du fondateur.
-// L'écran de secours « Spottez cette vidéo » reste le chemin.
+// DÉCISION DU FONDATEUR DU 8 DÉCEMBRE 2026 : « REDESSIN PUIS SCRIPT ». Build
+// 9, lot 2 : `capturePlayer` passe par la fonction native `capture` (zone du
+// lecteur, méthode "redraw" — la vue web redessinée par l'iPhone — ou
+// "snapshot", image posée précédente effacée) ; l'ordre des méthodes, le
+// script du canevas et le repli vers la capture d'écran faite par la personne
+// (écran « Spottez cette vidéo ») sont dans lib/player-capture.ts. Aucune
+// autre méthode de capture ne peut être ajoutée sans une nouvelle décision du
+// fondateur.
 //
 // Retours du build 2 : l'image rendue est CONTRÔLÉE (ce n'est pas une autre
 // méthode de capture) : noire ou blanche (contrôle repris du commit 93ba4d1,
@@ -32,6 +37,7 @@
 import { requireOptionalNativeModule } from "expo";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Image } from "react-native";
+import type { CaptureKind, CaptureRect } from "./player-capture-rules";
 import type { PlayerPlatform } from "./player-link";
 import { blurCheckApplies, frameSharpness, isBlankFrame, isBlurryFrame } from "./player-state";
 import { base64ToBytes, decodePngSample } from "./png-pixels";
@@ -45,11 +51,22 @@ interface PlayerSnapshotModule {
    * « lecteur-instantane/ » du cache (vidé à chaque lancement :
    * player-snapshot-files.ts) : son adresse file://. */
   snapshot(viewTag: number): Promise<string>;
+  /** Build 9, lot 2 : la même chose sur une zone (largeur ou hauteur nulle : toute la vue), par le redessin de la
+   * vue web ("redraw") ou l'instantané ("snapshot") ; `replaces` (image posée précédente) est effacée dès que la
+   * nouvelle est écrite. Refusée si l'app n'est pas au premier plan (ERR_APP_NOT_ACTIVE). Absente d'une app
+   * installée avant le build 9. */
+  capture?: (viewTag: number, rect: CaptureRect, method: NativeCaptureMethod, replaces: string | null) => Promise<string>;
 }
+
+/** Les deux méthodes du module natif (le canevas est un script de l'app suivi de "snapshot"). */
+export type NativeCaptureMethod = "redraw" | "snapshot";
 
 const native = requireOptionalNativeModule<PlayerSnapshotModule>(NATIVE_MODULE);
 
 export const snapshotAvailable: boolean = native !== null;
+
+/** Build 9, lot 2 : la fonction native `capture` est dans l'app installée. */
+export const captureAvailable: boolean = typeof native?.capture === "function";
 
 export interface PlayerSnapshot {
   uri: string;
@@ -100,6 +117,34 @@ export async function snapshotPlayer(viewTag: number, platform: PlayerPlatform):
   try {
     const { width, height } = await imageSize(uri);
     const unusable = await looksUnusable(uri, blurCheckApplies(platform));
+    if (unusable) throw new Error(unusable);
+    return { uri, width, height };
+  } catch (error) {
+    discardLocalFile(uri);
+    throw error;
+  }
+}
+
+/** Build 9, lot 2 : image de la zone `rect` du lecteur (null : toute la vue), par `method`, l'image posée
+ * précédente (`replaces`) effacée par le module dès que la nouvelle est écrite. Contrôlée comme l'instantané :
+ * noire, blanche ou illisible → effacée, puis « blank_frame » ; fond flou (vidéo TikTok seulement : une photo
+ * n'est jamais refusée pour flou) → effacée, puis « blurry_frame ». Le fichier gardé est à effacer par
+ * l'appelant (lib/player-capture.ts : une seule image posée à la fois). */
+export async function capturePlayer(input: {
+  viewTag: number;
+  rect: CaptureRect | null;
+  method: NativeCaptureMethod;
+  replaces: string | null;
+  platform: PlayerPlatform;
+  kind: CaptureKind;
+}): Promise<PlayerSnapshot> {
+  if (!native || typeof native.capture !== "function") throw new Error("player capture unavailable");
+  const rect = input.rect ?? { x: 0, y: 0, width: 0, height: 0 };
+  const uri = await native.capture(input.viewTag, rect, input.method, input.replaces);
+  if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player capture: unexpected answer");
+  try {
+    const { width, height } = await imageSize(uri);
+    const unusable = await looksUnusable(uri, input.kind === "video" && blurCheckApplies(input.platform));
     if (unusable) throw new Error(unusable);
     return { uri, width, height };
   } catch (error) {

@@ -28,6 +28,7 @@ import { JOURNEY_ENTRIES } from "./journey-entries";
 import { PURCHASE_CONTEXTS } from "./purchase-question";
 import { FRAME_FAILURES } from "./spot-moment";
 import { VISUAL_CAPTURE_OUTCOMES, VISUAL_CAPTURE_SHAPES } from "./visual-search-link";
+import { CAPTURE_METHODS, CAPTURE_OUTCOMES } from "./player-capture-rules";
 
 type Rule = { kind: "enum"; values: readonly string[] } | { kind: "count" } | { kind: "bool" } | { kind: "duration" };
 
@@ -176,7 +177,8 @@ export const ANALYTICS_EVENTS = {
   // Lot « lecteur intégré » (app iPhone) : la plateforme et l'origine du lien
   // (collé ou partagé) — jamais le lien, la vidéo ni l'image. L'événement de
   // la capture (« player_capture ») est parti avec le module natif de capture
-  // (lot « nettoyage avant le premier build »).
+  // (lot « nettoyage avant le premier build ») ; il revient au build 9 (lot 2),
+  // avec d'autres propriétés, après visual_capture_opened.
   // Mesure du parcours : link_platform, la même plateforme, la seule des deux
   // qui arrive chez PostHog (voir l'en-tête) ; « platform » reste, inchangée,
   // pour les séries existantes.
@@ -320,6 +322,14 @@ export const ANALYTICS_EVENTS = {
     since_call_ms: duration,
     labels_count: count,
   },
+  // Build 9, lot 2 (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) : l'image du
+  // lecteur officiel prise sur le téléphone (lib/player-capture-rules.ts), une fois par méthode essayée.
+  // method : redraw (la vue web redessinée par l'iPhone), canvas (le script du canevas, puis l'instantané) ou
+  // snapshot (l'instantané) ; outcome : ok, blank (image noire ou blanche), blurry (fond flou : vidéo TikTok
+  // absente), failed (rien rendu), timeout (4 s sans réponse, 0,8 s pour poser le canevas) ; ms : durée de la
+  // méthode, contrôles compris. Jamais l'image, son adresse, l'instant, la publication ni le compte. (Revient sous
+  // ce nom : l'ancien « player_capture » était parti avec le premier module de capture.)
+  player_capture: { link_platform: PLAYER_PLATFORM, method: oneOf(CAPTURE_METHODS), outcome: oneOf(CAPTURE_OUTCOMES), ms: duration },
   // Parcours 3 (« Vous l'avez achetée ? », lib/purchase-question.ts) : un
   // retour de la boutique repéré, depuis l'écran Résultat (result, similar)
   // ou la fiche d'une Envie (wishlist, price_alert), question posée ou non,
