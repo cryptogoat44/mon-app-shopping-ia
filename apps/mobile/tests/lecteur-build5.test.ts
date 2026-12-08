@@ -515,8 +515,14 @@ describe("lot 4c — consentement : rien d'Instagram avant le premier appui sur 
 
   it("injectedJavaScriptForMainFrameOnly à faux seulement avec frameScript ; refusé : sur la vue web TikTok (aucun script injecté sans lui)", () => {
     const player = code("src/components/embedded-player.tsx");
-    expect(player).toContain("{...(p.frameScript ? { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false } : null)}");
+    // Build 9 (lot « ig-pilotage ») : même règle, avec le choix du moment de l'injection (début ou fin de page) ;
+    // sans frameScript, toujours aucun script, à aucun moment.
+    expect(player).toContain(
+      "{...(p.frameScript\n          ? p.frameScriptAtStart\n            ? { injectedJavaScriptBeforeContentLoaded: p.frameScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }\n            : { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false }\n          : null)}"
+    );
     expect(player.match(/injectedJavaScriptForMainFrameOnly/g)).toHaveLength(1);
+    expect(player.match(/injectedJavaScriptBeforeContentLoadedForMainFrameOnly/g)).toHaveLength(1);
+    expect(player.match(/injectedJavaScriptBeforeContentLoaded\b/g)).toHaveLength(1);
     expect(player.match(/injectedJavaScript\b/g)).toHaveLength(1);
     // Le filtre du pont reste.
     expect(player).toContain("if (!sameDocument(event.nativeEvent.url, p.baseUrl)) return;");

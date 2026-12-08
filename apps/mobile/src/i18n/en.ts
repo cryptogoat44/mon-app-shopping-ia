@@ -471,6 +471,10 @@ export const en: Catalog = {
       next: "Next item",
       sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this post.",
     },
+    igPilot: {
+      tapToPrepare: "Tap the video to get it ready.",
+      frameLoading: "Loading the frame…",
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",

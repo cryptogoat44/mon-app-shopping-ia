@@ -44,6 +44,10 @@ export interface EmbeddedPlayerProps {
   onCrash: () => void;
   /** Lot 4c, Instagram seulement : script injecté dans tous les cadres (lib/player-host-page.ts, instagramFrameScript). */
   frameScript?: string;
+  /** Build 9 (lot « ig-pilotage ») : le script est injecté dès le début de chaque page (avant son contenu) au lieu
+   * de la fin, pour lire les oui/non de la carte d'Instagram dès qu'ils sont là (lib/instagram-frame-script.ts).
+   * Absent : l'injection d'aujourd'hui. */
+  frameScriptAtStart?: boolean;
 }
 
 export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
@@ -95,7 +99,11 @@ export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
         dataDetectorTypes="none"
         textInteractionEnabled={false}
         webviewDebuggingEnabled={__DEV__}
-        {...(p.frameScript ? { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false } : null)}
+        {...(p.frameScript
+          ? p.frameScriptAtStart
+            ? { injectedJavaScriptBeforeContentLoaded: p.frameScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }
+            : { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false }
+          : null)}
       />
     </View>
   );
