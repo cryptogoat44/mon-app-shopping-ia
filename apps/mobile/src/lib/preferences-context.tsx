@@ -11,7 +11,7 @@ import { supabase } from "@/lib/supabase";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { setForeignScreenReturn } from "./foreign-screen";
 import { track } from "@/lib/analytics";
-import { DEFAULT_RESULT_VIEW, parseResultView, RESULT_VIEW_STORAGE_KEY, resultViewChangeProps, serializeResultView, type ResultView } from "@/lib/result-sort";
+import { DEFAULT_RESULT_VIEW, keptResultView, parseResultView, RESULT_VIEW_STORAGE_KEY, resultViewChangeProps, serializeResultView, type ResultView } from "@/lib/result-sort";
 import { readWishlistSort, saveWishlistSort, wishlistSortChangeProps, type WishlistSort } from "@/lib/wishlist-view";
 import {
   LOCALE_STORAGE_KEY,
@@ -33,9 +33,11 @@ import {
 // mémoire les parties qui n'ont pas changé. L'adresse de la page (site) est
 // conservée ; la session aussi (AuthProvider est au-dessus).
 //
-// Tri et filtre de l'écran Résultat (2026-11-08, lib/result-sort.ts) : gardés
+// Filtres de l'écran Résultat (2026-11-08, lib/result-sort.ts) : gardés
 // sur l'appareil seulement, lus avec la langue (aucun saut d'affichage à
-// l'ouverture d'un résultat) ; les changer ne remonte rien.
+// l'ouverture d'un résultat) ; les changer ne remonte rien. Le tri, lui, n'est
+// plus gardé ici (b9) : il vaut pour la recherche en cours (spot/result.tsx),
+// et `resultView` est toujours en « Pertinence » (keptResultView).
 //
 // Tri de l'écran Envies (2026-11-09, lib/wishlist-view.ts) : de même, gardé
 // sur l'appareil seulement, lu au démarrage, sous try/catch.
@@ -46,7 +48,7 @@ interface PreferencesValue {
   chooseLocale: (locale: Locale, context: "welcome" | "settings") => Promise<void>;
   chooseTheme: (preference: ThemePreference) => Promise<void>;
   resultView: ResultView;
-  chooseResultView: (view: ResultView) => void;
+  chooseResultView: (current: ResultView, next: ResultView) => void;
   wishlistSort: WishlistSort;
   chooseWishlistSort: (sort: WishlistSort, context: { inCollection: boolean }) => void;
 }
@@ -106,10 +108,10 @@ interface Stored {
   wishlistSort: WishlistSort;
 }
 
-/** Tri et filtre gardés ; stockage illisible ou refusé (navigation privée) : le choix par défaut. */
+/** Filtres gardés, en « Pertinence » (un tri gardé avant b9 est ignoré) ; stockage illisible ou refusé (navigation privée) : le choix par défaut. */
 async function readResultView(): Promise<ResultView> {
   try {
-    return parseResultView(await AsyncStorage.getItem(RESULT_VIEW_STORAGE_KEY));
+    return keptResultView(parseResultView(await AsyncStorage.getItem(RESULT_VIEW_STORAGE_KEY)));
   } catch {
     return DEFAULT_RESULT_VIEW;
   }
@@ -197,16 +199,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch(() => {});
   }
 
-  /** Écran Résultat : le nouveau tri ou filtre tout de suite, gardé pour les recherches suivantes. */
-  function chooseResultView(next: ResultView) {
+  /** Écran Résultat : un nouveau tri ou filtre (`current` : celui de l'écran, tri compris). Seuls les filtres sont
+   * gardés pour les recherches suivantes ; le tri, tenu par l'écran, vaut pour cette recherche seulement. */
+  function chooseResultView(current: ResultView, next: ResultView) {
     if (!stored) return;
-    const change = resultViewChangeProps(stored.resultView, next);
+    const change = resultViewChangeProps(current, next);
     if (!change) return;
-    setStored((current) => (current ? { ...current, resultView: next } : current));
+    const kept = keptResultView(next);
+    setStored((previous) => (previous ? { ...previous, resultView: kept } : previous));
     track("result_view_changed", change);
     void (async () => {
       try {
-        await AsyncStorage.setItem(RESULT_VIEW_STORAGE_KEY, serializeResultView(next));
+        await AsyncStorage.setItem(RESULT_VIEW_STORAGE_KEY, serializeResultView(kept));
       } catch {
         // Stockage refusé : le choix vaut pour cette session seulement.
       }

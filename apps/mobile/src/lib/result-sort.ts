@@ -30,7 +30,7 @@ export const RESULT_SORTS = ["relevance", "price_asc", "price_desc"] as const;
 export type ResultSort = (typeof RESULT_SORTS)[number];
 export type PriceSort = Exclude<ResultSort, "relevance">;
 
-/** Le tri et le filtre choisis, gardés sur l'appareil (preferences-context.tsx). */
+/** Le tri (pour la recherche en cours, spot/result.tsx) et les filtres choisis (gardés sur l'appareil, preferences-context.tsx). */
 export interface ResultView {
   sort: ResultSort;
   withPriceOnly: boolean;
@@ -66,6 +66,16 @@ export function parseResultView(raw: unknown): ResultView {
 
 export function serializeResultView(view: ResultView): string {
   return JSON.stringify({ sort: view.sort, withPriceOnly: view.withPriceOnly, ...(view.inStockOnly === true ? { inStockOnly: true } : {}) });
+}
+
+/** Ce que l'app garde d'un tri et d'un filtre choisis, en mémoire comme sur
+ * l'appareil : les filtres seulement (b9 : un « Prix décroissant » choisi une
+ * fois passait des articles chers hors sujet devant la vraie pièce à toutes
+ * les recherches suivantes). Le tri vaut pour la recherche en cours
+ * (spot/result.tsx) : chaque nouvelle recherche s'ouvre en « Pertinence », et
+ * un tri gardé par une version précédente de l'app est ignoré. */
+export function keptResultView(view: ResultView): ResultView {
+  return { ...view, sort: DEFAULT_RESULT_VIEW.sort };
 }
 
 // ---- Devises ----
