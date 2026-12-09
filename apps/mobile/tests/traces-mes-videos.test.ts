@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Build 9 (lot « traces ») : « Mes vidéos » et « Une autre pièce de cette vidéo » sans AUCUN fichier de TikTok ni
 // d'Instagram. Les règles pures (media-library-rules.ts), puis le magasin des traces du téléphone (media-library.ts,
-// MOMENT_TRACES allumé ici seulement) sur un faux système de fichiers en mémoire, puis les écrans lus comme du texte.
+// toujours par les traces depuis le lot « branchement ») sur un faux système de fichiers en mémoire, puis les écrans lus
+// comme du texte.
 // Aucun contenu réel : liens, comptes, images et recherches fabriqués. Un cas refusé et un cas permis par règle.
 
 const disk = vi.hoisted(() => ({
@@ -22,8 +23,6 @@ vi.mock("../src/lib/supabase", () => ({ supabase: { auth: { getSession: async ()
 vi.mock("../src/lib/auth-context", () => ({ useAuth: () => ({ session: null }) }));
 vi.mock("../src/lib/image-file", () => ({ imageFileFromUri: vi.fn() }));
 vi.mock("../src/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("../src/lib/media-poster", () => ({ makePoster: vi.fn(async () => 0) }));
-vi.mock("../src/lib/player-flags", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/lib/player-flags")>()), MOMENT_TRACES: true }));
 vi.mock("expo-file-system", () => {
   const pathOf = (parts: unknown[]): string =>
     parts
@@ -456,7 +455,7 @@ const putFile = (path: string, bytes: Uint8Array) => {
 };
 const POSED = "/cache/lecteur-instantane/pose-1.jpg";
 
-describe("le magasin des traces (MOMENT_TRACES allumé)", () => {
+describe("le magasin des traces (la seule voie depuis le lot « branchement »)", () => {
   let library: Library;
 
   beforeEach(async () => {
@@ -657,25 +656,26 @@ describe("le magasin des traces (MOMENT_TRACES allumé)", () => {
     expect(library.takeSavedMomentImage("d")).toBeNull();
   });
 
-  it("le chemin des builds 7-8 ne rouvre ni ne note plus rien (le lot « branchement » le retire)", async () => {
-    expect(await library.findKept(USER, TIKTOK)).toBeNull();
-    expect(await library.mediaForSearch(USER, "s1")).toBeNull();
-    await library.recordMoment(USER, "m_x", { searchId: "s1", seconds: 3 });
-    expect(disk.files.size).toBe(1);
+  it("le chemin des builds 7-8 est retiré (lot « branchement ») : ni rouvrir un fichier, ni en noter un", () => {
+    const exported = library as unknown as Record<string, unknown>;
+    for (const name of ["findKept", "mediaForSearch", "recordMoment", "keepMedia", "posterFor"]) expect(exported[name]).toBeUndefined();
+    expect(source("lib/media-library.ts")).not.toMatch(/MOMENT_TRACES|downloadFileAsync|media-poster/);
   });
 });
 
 // ---- Écrans, textes (lus comme du texte) ----
 
 describe("branchements du lot", () => {
-  it("l'interrupteur est éteint : « Mes vidéos » du build 8 reste celui de la production", async () => {
-    const flags = await vi.importActual<typeof import("../src/lib/player-flags")>("../src/lib/player-flags");
-    expect(flags.MOMENT_TRACES).toBe(false);
+  it("plus d'interrupteur : « Mes vidéos » garde des traces, toujours (MOMENT_TRACES retiré par le lot « branchement »)", async () => {
+    const flags = (await vi.importActual<typeof import("../src/lib/player-flags")>("../src/lib/player-flags")) as Record<string, unknown>;
+    expect(flags.MOMENT_TRACES).toBeUndefined();
+    for (const file of ["components/another-piece-link.tsx", "components/my-videos-row.tsx", "lib/use-moment-trace.ts", "lib/media-library.ts", "lib/history-erase.ts"])
+      expect(source(file)).not.toContain("MOMENT_TRACES");
   });
 
-  it("« Une autre pièce » : retour au lecteur du même lien (dismissTo) seulement avec les traces ; sinon un lecteur s'ouvre, comme avant", () => {
+  it("« Une autre pièce » : retour au lecteur du même lien (dismissTo) s'il est juste dessous ; sinon un lecteur s'ouvre", () => {
     const link = source("components/another-piece-link.tsx");
-    expect(link).toContain('if (MOMENT_TRACES && target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });');
+    expect(link).toContain('if (target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });');
     expect(link).toContain('router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });');
     expect(link.match(/dismissTo\(/g)).toHaveLength(1);
     expect(link).toContain("samePlayerBelow(navigation.getState(), found.target.url)");
@@ -688,7 +688,7 @@ describe("branchements du lot", () => {
     expect(row).toContain("<Image source={{ uri: item.posterUri }}");
     expect(row).toContain("<PieceTile variant=\"grid\" size=\"small\" fallbackUri={item.pieceImage.url} hdUri={item.pieceImage.hdUrl}");
     expect(row.match(/<Image /g)).toHaveLength(1);
-    expect(row).toContain('if (MOMENT_TRACES && item.lastSearchId) return router.push({ pathname: "/spot/lecteur", params: { url: item.url, search: item.lastSearchId } });');
+    expect(row).toContain('if (item.lastSearchId) return router.push({ pathname: "/spot/lecteur", params: { url: item.url, search: item.lastSearchId } });');
     expect(row).toContain('router.push({ pathname: "/spot/lecteur", params: { url: item.url } });');
   });
 
@@ -698,7 +698,7 @@ describe("branchements du lot", () => {
     expect(hook).toContain("traceInputFromShown(draft, shown, { url, shot, saved: takeSavedMomentImage(shown.id) })");
     // Le lien résolu (jamais le paramètre brut) : il est aussi posé dans les paramètres de la route du lecteur.
     expect(hook).toContain("export function useMomentTraceRecorder(resolvedUrl: string | null, lastShot?: () => TraceShot | null): void {");
-    expect(hook).toContain("const next = MOMENT_TRACES ? playerLinkParam(resolvedUrl, lien) : null;");
+    expect(hook).toContain("const next = playerLinkParam(resolvedUrl, lien);");
     expect(hook).toContain("if (next) navigation.setParams({ lien: next });");
     expect(hook).toContain("if (input) void recordTrace(userId, input);");
     expect(hook).not.toMatch(/fetch\(|from "\.\/api"|expo-file-system/);
@@ -711,17 +711,17 @@ describe("branchements du lot", () => {
     expect(traces).not.toMatch(/downloadFileAsync|fetch\(|XMLHttpRequest|console\.|reportUnexpectedError/);
     expect(traces).toContain("source.copySync(new File(folder, name));");
     expect(traces).not.toMatch(/source\.(move|rename)/);
-    // Chaque fonction publique des builds 7-8 passe par les traces quand l'interrupteur est allumé.
+    // Chaque fonction publique passe par les traces, sans condition (lot « branchement »).
     for (const line of [
-      "if (MOMENT_TRACES) return listTraces(userId);",
-      "if (MOMENT_TRACES) return removeTrace(userId, entryId);",
-      "if (MOMENT_TRACES) return removeAllTraces(userId, how);",
-      "if (MOMENT_TRACES) return forgetTrace(userId, searchId);",
-      "if (MOMENT_TRACES) return keepOnlyTraceOwner(userId);",
-      "if (MOMENT_TRACES) return sweepTraces(userId);",
+      "return listTraces(userId);",
+      "return removeTrace(userId, key);",
+      "return removeAllTraces(userId, how);",
+      "return forgetTrace(userId, searchId);",
+      "return keepOnlyTraceOwner(userId);",
+      "return sweepTraces(userId);",
     ])
       expect(code).toContain(line);
-    expect(code).toContain("link && posterBytes > 0 && !MOMENT_TRACES");
+    expect(code).not.toContain("posterBytes");
   });
 
   it("le site ne garde rien : les fonctions des traces répondent « rien »", async () => {
@@ -755,12 +755,12 @@ describe("textes FR et EN des traces", () => {
     expect(enT.reopenHint).not.toContain("offline");
   });
 
-  it("la feuille « Effacer l'historique » : avec les traces, elle dit que Mes vidéos part ; refusé : la phrase « vidéos gardées »", () => {
-    expect(eraseSheetText("all", false, true, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
-    expect(eraseSheetText("all", false, true, true).body).not.toContain(fr.retrouverPieces.library.eraseAllKept);
-    expect(eraseSheetText("one", false, true, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
-    expect(eraseSheetText("all", false, false, true).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
-    // Interrupteur éteint (la valeur par défaut du build) : la phrase du build 8, inchangée.
-    expect(eraseSheetText("all", false, true, false).body).toContain(fr.retrouverPieces.library.eraseAllKept);
+  it("la feuille « Effacer l'historique » : elle dit que Mes vidéos part ; refusé : la phrase « vidéos gardées » du build 8", () => {
+    expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
+    expect(eraseSheetText("all", false, true).body).not.toContain(fr.retrouverPieces.library.eraseAllKept);
+    expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
+    expect(eraseSheetText("one", false, true).body).not.toContain(fr.retrouverPieces.library.eraseOneKept);
+    expect(eraseSheetText("all", false, false).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
+    expect(source("lib/history-erase.ts")).not.toMatch(/library\.eraseAllKept|library\.eraseOneKept/);
   });
 });

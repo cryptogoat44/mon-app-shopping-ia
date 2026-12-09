@@ -1053,7 +1053,11 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
     const route = readFileSync(join(__dirname, "../../backend/src/routes/videoLinkFilmstrip.ts"), "utf8");
     expect(route).toContain("export const FILMSTRIP_MAX_FRAMES = 16;");
     expect(readFileSync(join(__dirname, "../../backend/src/lib/rateLimits.ts"), "utf8")).toMatch(/videoLinkFilmstrip: \{\s*max: 20,/);
-    expect(readFileSync(join(__dirname, "../src/lib/filmstrip.ts"), "utf8")).toContain('if (input.os !== "ios" || input.platform !== "instagram") return "guide";');
+    // Build 9 (lot « branchement ») : le code a changé ; la phrase ci-dessus décrit encore le build 8 et sera réécrite
+    // par le lot « textes juridiques » (le dernier, le seul qui touche aux textes). Le code est épinglé à sa nouvelle vérité.
+    // L'app ne demande plus jamais la pellicule (retirée de l'app, la route du serveur reste éteinte par défaut).
+    expect(readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/filmstrip/);
+    expect(readFileSync(join(__dirname, "../src/lib/filmstrip.ts"), "utf8")).not.toContain("afterUnplayable");
   });
 
   it("pellicule — refusé : l'indicatif (toujours active) ou une promesse de la lancer seulement au toucher de « Spotter ce moment »", () => {
@@ -1111,11 +1115,15 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("the same agreement as for Instagram's official player, given and withdrawn in the same way. Without it, your phone requests nothing from Instagram.");
     expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("(et par Meta quand votre téléphone demande à Instagram une publication pour le lecteur de l'app)");
     expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("(and by Meta when your phone requests a post from Instagram for the app's player)");
-    // Le code qui rend ces phrases vraies : aucun cookie, l'agent de Safari seulement, rien hors de l'iPhone.
-    const fetcher = code("src/lib/instagram-fetch.ts");
-    expect(fetcher).toContain('credentials: "omit",');
-    expect(fetcher).toContain('headers: { Accept: "text/html", "User-Agent": INSTAGRAM_EMBED_USER_AGENT },');
-    expect(fetcher).toContain('if (Platform.OS !== "ios" || context.platform !== "instagram") return { ok: false, reason: "no_media" };');
+    // Build 9 (lot « branchement ») : le code a changé ; la phrase ci-dessus décrit encore le build 8 et sera réécrite
+    // par le lot « textes juridiques » (le dernier, le seul qui touche aux textes). Le code est épinglé à sa nouvelle vérité.
+    // Le code : la seule lecture de la page d'Instagram par le téléphone est la pré-lecture des oui/non (aucun fichier
+    // téléchargé) — aucun cookie, l'agent de Safari seulement, rien hors de l'iPhone.
+    const precheck = code("src/lib/instagram-precheck.ts");
+    expect(precheck).toContain('credentials: "omit",');
+    expect(precheck).toContain('headers: { Accept: "text/html", "User-Agent": INSTAGRAM_EMBED_USER_AGENT },');
+    expect(precheck).toContain('if (Platform.OS !== "ios") return IG_UNREACHABLE;');
+    expect(code("src/lib/instagram-fetch.ts").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/fetchInstagramMedia|downloadFileAsync/);
   });
 
   it("relais du serveur — permis : une possibilité, en mémoire 2 minutes au plus, seul le nom du compte, 30 par heure", () => {
@@ -1163,13 +1171,14 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(en.retrouverPieces.library.title).toBe("My videos");
     expect(en.retrouverPieces.library.removeAction).toBe("Remove from My videos");
     expect(en.retrouverPieces.library.settingsEntry).toBe("Remove all kept videos");
-    // Les nombres du code (si l'un change, la phrase doit changer).
+    // Build 9 (lot « branchement ») : le code a changé ; la phrase ci-dessus décrit encore le build 8 et sera réécrite
+    // par le lot « textes juridiques » (le dernier, le seul qui touche aux textes). Le code est épinglé à sa nouvelle vérité.
+    // Les nombres du code : « Mes vidéos » garde des traces (30 jours, 40 publications), plus aucun fichier téléchargé
+    // (les plafonds de 400 Mo, 100 Mo et 2 Go libres des builds 7-8 sont retirés avec le téléchargement).
     const rules = code("src/lib/media-library-rules.ts");
-    expect(rules).toContain("export const LIBRARY_TTL_MS = 30 * DAY_MS;");
-    expect(rules).toContain("export const LIBRARY_MAX_BYTES = 400 * MB;");
-    expect(rules).toContain("export const LIBRARY_MAX_ENTRIES = 40;");
-    expect(rules).toContain("export const ENTRY_MAX_BYTES = 100 * MB;");
-    expect(rules).toContain("export const MIN_FREE_BYTES = 2 * 1024 * MB;");
+    expect(rules).toContain("export const TRACE_TTL_MS = 30 * DAY_MS;");
+    expect(rules).toContain("export const TRACE_MAX_ENTRIES = 40;");
+    expect(rules).not.toMatch(/LIBRARY_MAX_BYTES|ENTRY_MAX_BYTES|export const MIN_FREE_BYTES/);
     // Déconnexion (et suppression du compte, qui ferme la session) : tout est retiré.
     expect(code("src/lib/auth-context.tsx")).toContain("await keepOnlyOwner(null).catch(() => {});");
   });
@@ -1213,8 +1222,9 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(enAll).not.toContain("removed at the latest 30 days");
     expect(enAll).not.toContain("on your phone only, for 30 days at most");
     expect(enAll).not.toContain("used for your visit, then deleted");
-    // Le code : l'expiration ne fait que cacher ; l'effacement vient du ménage, une fois par lancement, depuis l'accueil.
-    expect(code("src/lib/media-library.ts")).toContain("if (!enabled || !owner || sweptFor === owner) return;");
+    // Le code : l'expiration ne fait que cacher ; l'effacement vient du ménage (des traces, build 9), une fois par
+    // lancement, depuis l'accueil.
+    expect(code("src/lib/media-library.ts")).toContain("if (!enabled || !owner || tracesSweptFor === owner) return;");
     expect(code("src/components/my-videos-row.tsx")).toContain("const timer = setTimeout(() => void sweep(userId), SWEEP_DELAY_MS);");
   });
 
@@ -1223,7 +1233,8 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(section(privacyPolicyEn, "How long")).toContain("and erasing the only search still linked to one of them removes it too.");
     expect(frAll).not.toContain("la dernière recherche faite sur l'une d'elles");
     expect(enAll).not.toContain("the last search made on one of them");
-    expect(code("src/lib/media-library-rules.ts")).toContain("if (moments.length === 0) removedEntryIds.push(entry.id);");
+    // Build 9 : la même règle pour les traces — la publication part avec la seule recherche qui lui restait liée.
+    expect(code("src/lib/media-library-rules.ts")).toContain("if (moments.length > 0) entries.push({ ...entry, moments });");
   });
 
   it("l'image prise dans le lecteur de l'app — permis : ses moments d'effacement réels, lancement suivant compris ; refusé : « jusqu'à ce qu'iOS le vide », le renvoi au lecteur officiel", () => {
@@ -1233,9 +1244,13 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(enAll).not.toContain("deleted from it like the one taken in the official player");
     expect(frAll).not.toContain("jusqu'à ce qu'iOS le vide");
     expect(enAll).not.toContain("until iOS empties it");
-    // Vrai du code : l'image est rangée dans le dossier que le lancement vide.
-    expect(code("src/components/native-spot.tsx")).toContain("const moved = await intoSnapshotFolder(shot.uri);");
+    // Build 9 (lot « branchement ») : le code a changé ; la phrase ci-dessus décrit encore le build 8 et sera réécrite
+    // par le lot « textes juridiques » (le dernier, le seul qui touche aux textes). Le code est épinglé à sa nouvelle vérité.
+    // Vrai du code (build 9) : l'image du lecteur officiel est écrite par le module natif dans le dossier que le
+    // lancement vide ; l'image posée non cherchée part à la reprise, à un saut, à la sortie de l'écran ; la cherchée à « Fermer ».
+    expect(code("src/lib/player-snapshot-files.ts")).toContain('export const PLAYER_SNAPSHOT_FOLDER = "lecteur-instantane";');
     expect(code("src/app/_layout.tsx")).toContain("useEffect(clearPlayerSnapshots, [])");
+    expect(code("src/components/official-spot.tsx")).toContain("capturer.clear();");
   });
 
   it("conditions et notes Apple — permis : le nom du compte « quand il est connu » ; refusé : affiché sans réserve", () => {
@@ -1253,8 +1268,8 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(notes).toContain("the creator's name when known and a link to the original stay visible while the post is viewed.");
     expect(notes).toContain("le nom du compte (quand il est connu) et « Open in Instagram / TikTok » restent affichés pendant que l'on regarde la publication");
     expect(notes).not.toContain("a link to the original stay visible.");
-    // Vrai du code : le lien « Ouvrir dans… » est sur la ligne du compte, avant d'entourer.
-    expect(code("src/components/native-spot.tsx")).toContain("<Text style={styles.link}>{t.player.openIn(platformName)}</Text>");
+    // Vrai du code (build 9, lecteur officiel) : le lien « Ouvrir dans… » est sur la ligne du compte, avant d'entourer.
+    expect(code("src/components/official-spot.tsx")).toContain("{t.player.openIn(platformName)}");
     expect(notes).not.toContain("the creator's name and a link to the original stay visible");
   });
 

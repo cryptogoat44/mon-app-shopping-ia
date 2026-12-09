@@ -1,6 +1,6 @@
 // Route d'essai du lecteur officiel de TikTok piloté (build 9, lot « TikTok officiel ») — DÉVELOPPEMENT SEULEMENT. Elle
 // ne rend rien dans un build publié (première ligne : `__DEV__` faux → retour à l'accueil) et aucun lien n'y mène. Elle
-// sert au prototype sur le Mac et l'iPhone (lot 0) : elle ouvre l'écran même quand OFFICIAL_TIKTOK_SPOT est éteint.
+// sert au prototype sur le Mac et l'iPhone (lot 0) : elle ouvre l'écran directement sur un identifiant TikTok.
 //   xcrun simctl openurl booted "<schéma>://dev/officiel-essai?id=<identifiant TikTok>&t=3.2"
 //   xcrun simctl openurl booted "<schéma>://dev/officiel-essai?id=<identifiant TikTok>&photo=2"
 // Paramètres : `id` (des chiffres seulement), `t` (instant d'ouverture d'une vidéo, en secondes), `photo` (présent : une

@@ -6,7 +6,7 @@ import { en } from "../src/i18n/en";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { ApiError } from "../src/lib/api-error";
 import { ATTEST_RETRY_MS, PROBABLE_SOURCES, attestLineAfter, attestLineShown, attestWithRetry, foundPiecesOff, readFoundPieceDetail, readFoundPieces } from "../src/lib/found-pieces";
-import { INSTAGRAM_ELSEWHERE_CARD, PROBABLE_PIECE_ATTEST } from "../src/lib/player-flags";
+import { PROBABLE_PIECE_ATTEST } from "../src/lib/player-flags";
 
 // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram », les pièces déjà trouvées depuis la vidéo,
 // la page d'une pièce et « C'est bien cette pièce » sur ses propres résultats. Logique pure exécutée ; écrans lus
@@ -81,14 +81,17 @@ describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable 
     for (const source of PROBABLE_SOURCES) expect(attestLineShown({ ...base, source }, true), source).toBe(true);
   });
 
-  it("refusé : depuis notre lecteur (lien déjà certain), sans vidéo, sans résultats, résultat rouvert, interrupteur éteint", () => {
+  it("refusé : depuis notre lecteur (lien déjà certain), sans vidéo, sans résultats, résultat rouvert, interrupteur éteint ; build 9 : allumé", () => {
     for (const source of ["tiktok_player", "instagram_player"] as const) expect(attestLineShown({ ...base, source }, true), source).toBe(false);
     expect(attestLineShown({ ...base, source: null }, true)).toBe(false);
     expect(attestLineShown({ ...base, source: "share", hasResults: false }, true)).toBe(false);
     expect(attestLineShown({ ...base, source: "share", fromLaunch: false }, true)).toBe(false);
     expect(attestLineShown({ ...base, source: "share", searchId: null }, true)).toBe(false);
-    expect(PROBABLE_PIECE_ATTEST).toBe(false);
-    expect(attestLineShown({ ...base, source: "share" })).toBe(false);
+    // Refusé : interrupteur éteint (paramètre de la règle).
+    expect(attestLineShown({ ...base, source: "share" }, false)).toBe(false);
+    // Build 9 (lot « branchement ») : allumé ; par défaut, la ligne apparaît pour un lien probable.
+    expect(PROBABLE_PIECE_ATTEST).toBe(true);
+    expect(attestLineShown({ ...base, source: "share" })).toBe(true);
   });
 
   it("« spot_not_found » (le spot part juste avant) : UNE nouvelle tentative après 1 s ; jamais plus ; une réponse nette n'en déclenche aucune", async () => {
@@ -136,13 +139,13 @@ describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable 
   });
 });
 
-describe("l'écran vidéo : la porte de la pré-lecture n'existe que derrière l'interrupteur, dans l'app iPhone", () => {
-  it("INSTAGRAM_ELSEWHERE_CARD est éteint ; la porte ne s'ouvre que pour un lien Instagram sur iPhone, autour de l'écran d'aujourd'hui", () => {
-    expect(INSTAGRAM_ELSEWHERE_CARD).toBe(false);
+describe("l'écran vidéo (build 9) : la pré-lecture tourne EN MÊME TEMPS que le lecteur officiel d'Instagram, dans l'app iPhone", () => {
+  it("la porte entoure le lecteur officiel d'Instagram (OfficialGate) ; plus d'interrupteur ; jamais l'écran du build 8", () => {
+    const official = read("components/official-gate.tsx");
+    expect(official).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>");
+    expect(official.match(/<InstagramPrecheckGate/g)).toHaveLength(1);
     const screen = read("app/(app)/spot/lecteur.tsx");
-    expect(screen).toContain('if (INSTAGRAM_ELSEWHERE_CARD && Platform.OS === "ios" && platform === "instagram") {');
-    expect(screen).toContain("<InstagramPrecheckGate key={url} url={url}>\n          {viewer}\n        </InstagramPrecheckGate>");
-    expect(screen.match(/<InstagramPrecheckGate/g)).toHaveLength(1);
+    expect(screen).not.toMatch(/InstagramPrecheckGate|INSTAGRAM_ELSEWHERE_CARD/);
   });
 
   it("la porte : pré-lecture et pièces ensemble, attente de 1,5 s au plus, verdict tardif seulement compté, accord du lecteur d'Instagram exigé", () => {
@@ -153,11 +156,13 @@ describe("l'écran vidéo : la porte de la pré-lecture n'existe que derrière l
     expect(gate).toContain("const consent = PLAYER_CONSENT_GATE ? (await readPlayerConsent()).instagram : true;");
     // Sans accord : aucune pré-lecture.
     expect(gate.indexOf("if (!consent) {")).toBeLessThan(gate.indexOf("await precheckInstagram(url"));
-    // Lisible, inconnu ou trop tard : l'écran du build 8, tel quel.
-    expect(gate).toContain('if (state.kind === "children") return <>{children}</>;');
+    // Le lecteur officiel est monté TOUT DE SUITE (sous son propre voile) ; la carte le remplace seulement si besoin.
+    expect(gate).toContain("if (cardReason === null) return <>{children}</>;");
     expect(gate).toContain('if (decision.show !== "card") return setState({ kind: "children" });');
-    // La phrase des 10 minutes est vraie : le lien est mis en attente quand la carte s'affiche.
-    expect(gate).toContain('void pendingVideoLinks.hold({ url: openUrl, platform: "instagram", creatorHandle: link?.creatorHandle ?? null });');
+    // L'appelant peut aussi demander la carte (Meta refuse l'intégration ; le script lit que la vidéo ne se lit pas ici).
+    expect(gate).toContain('const cardReason = state.kind === "card" ? state.reason : unplayable;');
+    // La phrase des 10 minutes est vraie : le lien est mis en attente quand la carte s'affiche (des deux façons).
+    expect(gate.match(/void pendingVideoLinks\.hold\(\{ url: openUrl, platform: "instagram", creatorHandle: link\?\.creatorHandle \?\? null \}\);/g)).toHaveLength(2);
   });
 });
 
@@ -193,7 +198,8 @@ describe("la carte « À voir dans Instagram »", () => {
   it("les gestes comptés : open_instagram, open_piece, screenshot_steps (à l'ouverture seulement), back (dans la porte)", () => {
     expect(card).toContain('track("ig_not_playable_action", { action: "open_instagram" });');
     expect(card).toContain('if (!stepsOpen) track("ig_not_playable_action", { action: "screenshot_steps" });');
-    expect(read("components/instagram-precheck-gate.tsx")).toContain('if (state.kind === "card") track("ig_not_playable_action", { action: "back" });');
+    // Build 9 : la porte ne montre plus que la carte (le lecteur est monté sinon) : « back » y est toujours compté.
+    expect(read("components/instagram-precheck-gate.tsx")).toContain('const back = () => {\n    track("ig_not_playable_action", { action: "back" });');
   });
 });
 

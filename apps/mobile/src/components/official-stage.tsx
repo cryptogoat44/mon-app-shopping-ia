@@ -13,8 +13,13 @@
 // automatique (3002), nos couches se retirent pour que le doigt touche le bouton Lecture de TikTok (`layersShown`).
 // Les marques de TikTok (logo, colonne, en-tête) ne sont jamais recouvertes en permanence : l'image posée les montre
 // telles quelles, la consigne est en bas au centre, la pastille du zoom en haut au centre, et seulement à ×2.
-// Instagram (lot suivant, variante A) : `headerHeight` (la hauteur de son en-tête, comptée dans le cadre) est prévu,
-// 0 pour TikTok ; rien d'Instagram ici.
+// Instagram (variante A, lot « branchement ») : le même cadre ; l'en-tête d'Instagram est dans la vue web, et l'image
+// posée est la photo du cadre ENTIER (en-tête compris), comme pour TikTok (logo et colonne compris) : elle rétrécit
+// tout entière quand la zone est choisie. `headerHeight` reste à 0 ; les scripts des cadres (pilote d'Instagram,
+// canevas) et le canal du canevas passent à la vue web. La carte d'Instagram telle quelle (script coupé ou en échec)
+// défile dans le cadre (`scrollable`).
+// « Une autre pièce de cette vidéo » : la copie du moment spotté est posée avant que le lecteur soit prêt ; le voile
+// ne la cache pas, et l'on peut déjà entourer dessus.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
@@ -47,6 +52,13 @@ export interface OfficialStageProps {
   generation: number;
   webRef: RefObject<WebView | null>;
   frameRef: RefObject<View | null>;
+  /** Les scripts des cadres (pilote d'Instagram, canevas de l'image posée : lib/player-canvas.ts). */
+  frameScript?: string;
+  frameScriptAtStart?: boolean;
+  /** Le canal du canevas (lib/player-canvas.ts), seulement si la vue web porte son script. */
+  captureChannel?: { receive(raw: string): boolean };
+  /** La carte d'Instagram telle quelle défile dans le cadre (ses propres commandes). */
+  scrollable?: boolean;
   onMessage: (message: HostMessage) => void;
   onLeave: () => void;
   onLoadFailure: () => void;
@@ -55,8 +67,11 @@ export interface OfficialStageProps {
   zone: PieceZone | null;
   /** Le voile est levé (le lecteur est prêt). */
   revealed: boolean;
-  /** Nos couches couvrent le lecteur (faux seulement pendant le repli 3002). */
+  /** Nos couches couvrent le lecteur (faux quand le doigt doit toucher la page : 3002, refus de lecture d'Instagram,
+   * carte d'Instagram telle quelle). */
   layersShown: boolean;
+  /** On peut entourer : l'image montrée est confirmée (Instagram : saut suivi), ou une image est posée. */
+  traceAllowed?: boolean;
   /** L'image posée (fichier du téléphone), ou null tant qu'elle n'est pas prise. */
   posed: { uri: string } | null;
   preparingSince: number;
@@ -78,10 +93,12 @@ export interface OfficialStageProps {
 
 export function OfficialStage(p: OfficialStageProps) {
   const header = Math.max(0, p.headerHeight ?? 0);
-  const veil = useRef(new Animated.Value(p.revealed ? 0 : 1)).current;
-  const [veilShown, setVeilShown] = useState(!p.revealed);
+  // La copie du moment spotté, posée avant que le lecteur soit prêt, n'est pas cachée par le voile.
+  const unveiled = p.revealed || p.posed !== null;
+  const veil = useRef(new Animated.Value(unveiled ? 0 : 1)).current;
+  const [veilShown, setVeilShown] = useState(!unveiled);
   useEffect(() => {
-    if (!p.revealed) {
+    if (!unveiled) {
       // Rechargement (3001, arrêt de la vue web) : l'attente revient à sa place.
       veil.stopAnimation();
       veil.setValue(1);
@@ -89,7 +106,7 @@ export function OfficialStage(p: OfficialStageProps) {
       return;
     }
     Animated.timing(veil, { toValue: 0, duration: REVEAL_MS, useNativeDriver: true }).start(({ finished }) => finished && setVeilShown(false));
-  }, [p.revealed, veil]);
+  }, [unveiled, veil]);
 
   const playing = p.phase === "playing";
   const circled = p.phase === "circled";
@@ -107,9 +124,12 @@ export function OfficialStage(p: OfficialStageProps) {
             baseUrl={p.baseUrl}
             width={p.frame.width}
             height={p.frame.height}
-            scrollable={false}
+            scrollable={p.scrollable === true}
             webRef={p.webRef}
             frameRef={p.frameRef}
+            frameScript={p.frameScript}
+            frameScriptAtStart={p.frameScriptAtStart}
+            captureChannel={p.captureChannel}
             onMessage={p.onMessage}
             onLeave={p.onLeave}
             onLoadFailure={p.onLoadFailure}
@@ -124,7 +144,7 @@ export function OfficialStage(p: OfficialStageProps) {
             frame={{ width: p.frame.width, height: p.frame.height - header }}
             height={shownHeight - header}
             zone={p.zone}
-            active={traceActive(p.phase) && p.revealed && !p.scrubbing}
+            active={traceActive(p.phase) && unveiled && !p.scrubbing && p.traceAllowed !== false}
             zoomEnabled={p.zoomEnabled}
             resetKey={p.zoomResetKey}
             onZone={p.onZone}

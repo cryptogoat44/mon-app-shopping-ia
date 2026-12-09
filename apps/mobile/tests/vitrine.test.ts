@@ -363,7 +363,8 @@ describe("coins doux partout où une pièce s'affiche", () => {
     ["src/components/post-carousel.tsx", "frame", "radius.piece"],
     ["src/app/(app)/(tabs)/feed/index.tsx", "media", "radius.piece"],
     ["src/app/(app)/spot/video.tsx", "previewBox", "radius.piece"],
-    ["src/components/video-link-analysis.tsx", "momentFrame", "radius.piece"],
+    // Build 9 : l'écran des moments de l'analyse d'un lien est retiré ; le cadre du lecteur officiel prend sa place.
+    ["src/components/official-stage.tsx", "clip", "radius.piece"],
     ["src/components/video-scrubber.tsx", "strip", "radius.piece"],
     ["src/components/image-unavailable.tsx", "frame", "radius.piece"],
   ];

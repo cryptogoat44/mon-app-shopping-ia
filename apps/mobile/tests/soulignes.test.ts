@@ -104,6 +104,8 @@ const LIENS_DANS_UNE_PHRASE: Record<string, string> = {
   "app/(app)/spot/lecteur.tsx:consentLink": "« Réglages » imbriqué dans la phrase sous le lecteur (« … dans Réglages. »)",
   "components/instagram-elsewhere-card.tsx:inlineLink": "« Ouvrir dans Instagram › » imbriqué dans « Votre pièce n'y est pas ? » (toute la ligne est le lien, 44 points)",
   "components/instagram-precheck-gate.tsx:hintLink": "« Ouvrir dans Instagram › » imbriqué dans « La vidéo ne démarre pas ? » (toute la ligne est le lien, 44 points)",
+  "components/official-gate.tsx:consentLink": "« Réglages » imbriqué dans la phrase d'accord sous le lecteur officiel (« … dans Réglages. »)",
+  "components/official-spot.tsx:sentenceLink": "« Ouvrir dans Instagram › » imbriqué dans « La vidéo ne démarre pas ? » sous la carte d'Instagram telle quelle (toute la ligne est le lien, 44 points)",
 };
 
 // Les seuls traits écrits à la main : des blancs à remplir dans les pages

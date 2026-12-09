@@ -1,11 +1,11 @@
 // Build 9 (lot « traces ») : la trace d'une recherche faite dans un lecteur — pour « Une autre pièce de cette
-// vidéo » et « Mes vidéos », sans aucun fichier de la plateforme. Monté par l'écran du lecteur officiel (lot
-// « branchement » : OfficialGate, à la place de l'abonnement de components/spot-viewer-gate.tsx) pour le lien ouvert :
+// vidéo » et « Mes vidéos », sans aucun fichier de la plateforme. Monté par l'écran du lecteur officiel
+// (components/official-gate.tsx) pour le lien ouvert :
 // chaque recherche montrée qui vient de ce lecteur (sources `tiktok_player`, `instagram_player`, même lien) laisse sa
 // trace sur le téléphone — le lien, l'instant au dixième, l'élément, la photo de boutique de la première pièce trouvée
 // et la copie du moment spotté (l'image sur laquelle la personne a entouré : celle donnée au lancement par
 // saveMomentImage pour CETTE recherche, sinon l'image cherchée du brouillon). Rien n'est envoyé à notre serveur ;
-// interrupteur éteint (MOMENT_TRACES) ou hors de l'app iPhone : recordTrace ne fait rien.
+// hors de l'app iPhone : recordTrace ne fait rien.
 //
 // Le lien donné est le lien RÉSOLU (l'adresse publique rendue par la recherche du lien, `link.canonicalUrl`), jamais le
 // paramètre `url` brut de la route : un lien court TikTok (vm., vt., tiktok.com/t/) ou un lien /share/ d'Instagram
@@ -17,7 +17,6 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useAuth } from "./auth-context";
 import { recordTrace, takeSavedMomentImage, traceForSearch } from "./media-library";
 import { playerLinkParam, traceInputFromShown, type LibraryKind, type MomentTrace } from "./media-library-rules";
-import { MOMENT_TRACES } from "./player-flags";
 import { onSearchShown } from "./spot-identify";
 import { momentToKeep } from "./viewer-state";
 
@@ -41,7 +40,7 @@ export function useMomentTraceRecorder(resolvedUrl: string | null, lastShot?: ()
   const navigation = useNavigation<{ setParams: (params: { lien: string }) => void }>();
   const { lien } = useLocalSearchParams<{ lien?: string }>();
   useEffect(() => {
-    const next = MOMENT_TRACES ? playerLinkParam(resolvedUrl, lien) : null;
+    const next = playerLinkParam(resolvedUrl, lien);
     if (next) navigation.setParams({ lien: next });
   }, [navigation, resolvedUrl, lien]);
   useEffect(() => {

@@ -486,6 +486,11 @@ export const en: Catalog = {
       tapToPrepare: "Tap the video to get it ready.",
       frameLoading: "Loading the frame…",
     },
+    officialCard: {
+      freeze: "Freeze this frame",
+      freezeHint: "Takes the post's image on your phone, so you can circle the piece on it.",
+      unfreeze: (platform: string) => `Back to the ${platform} post`,
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",
@@ -521,7 +526,7 @@ export const en: Catalog = {
     retry: "Try again",
     // Build 9, "Predictable Instagram" batch: the "Watch it on Instagram" card (a video Instagram only lets play in its
     // own app), the pieces already found from the video, a piece's page, and "That's the piece" on one's own results.
-    // Behind INSTAGRAM_ELSEWHERE_CARD and PROBABLE_PIECE_ATTEST (off).
+    // Wired by the build 9 « branchement » lot (PROBABLE_PIECE_ATTEST on).
     elsewhere: {
       title: "Watch it on Instagram",
       reasonMusic: "Its music is reserved for the Instagram app.",

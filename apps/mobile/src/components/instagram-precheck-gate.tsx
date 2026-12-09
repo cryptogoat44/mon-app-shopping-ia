@@ -1,19 +1,19 @@
-// Build 9, lot « Instagram prévisible » (décision 1 bis : « Oui ») : avant d'afficher une publication Instagram dans
-// l'app iPhone, savoir si elle se lira. Monté SEULEMENT par app/(app)/spot/lecteur.tsx, derrière
-// INSTAGRAM_ELSEWHERE_CARD (éteint) : éteint, rien de ce fichier n'est appelé.
-// - Sous le voile « Préparation… » (MediaPreparing), en même temps : la pré-lecture des oui/non par le téléphone
-//   (lib/instagram-precheck.ts, seulement avec l'accord du lecteur d'Instagram : la règle du build 6) et les pièces
-//   déjà trouvées depuis la vidéo (GET /api/video-links/pieces).
+// Build 9, lot « Instagram prévisible » (décision 1 bis : « Oui »), branché par le lot « branchement » : avant
+// d'afficher une publication Instagram dans l'app iPhone, savoir si elle se lira. Monté SEULEMENT par
+// components/official-gate.tsx, autour de l'écran du lecteur officiel d'Instagram (après l'accord pour Instagram).
+// - Le lecteur officiel est monté TOUT DE SUITE (`children`, sous son propre voile « Préparation… ») et, en même
+//   temps : la pré-lecture des oui/non par le téléphone (lib/instagram-precheck.ts, seulement avec l'accord du lecteur
+//   d'Instagram : la règle du build 6) et les pièces déjà trouvées depuis la vidéo (GET /api/video-links/pieces).
 // - La pré-lecture est attendue au plus IG_PRECHECK_WAIT_MS. Non lisible → la carte « À voir dans Instagram »
-//   (components/instagram-elsewhere-card.tsx) ; lisible, inconnu ou trop tard → `children`, l'écran du build 8, tel
-//   quel. Un verdict arrivé après l'attente n'est PAS appliqué : il est seulement compté (`late`).
-// - Cas inconnu (mur de connexion, réseau, page changée) : jamais la carte, on ne dit jamais « réservée ». La ligne
-//   passagère « La vidéo ne démarre pas ? » (InstagramNotStartingLine) n'a pas de place dans l'écran du build 8 : elle
-//   n'est pas montrée ici ; le lot du lecteur Instagram la posera sous le lecteur officiel.
-// Le lot « branchement » fera tourner la pré-lecture en même temps que le lecteur officiel.
+//   (components/instagram-elsewhere-card.tsx) prend la place du lecteur ; lisible, inconnu ou trop tard → le lecteur,
+//   qui continue. Un verdict arrivé après l'attente n'est PAS appliqué : il est seulement compté (`late`) ; le script
+//   de la carte relit de toute façon les mêmes oui/non (filet), et l'appelant passe alors `unplayable`.
+// - `unplayable` (de l'appelant : Meta refuse l'intégration, ou le script lit que la vidéo ne se lit pas ici) → la
+//   carte, avec sa raison.
+// - Cas inconnu (mur de connexion, réseau, page changée) : jamais la carte, on ne dit jamais « réservée ».
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Animated, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { normalizeVideoLink } from "@monapp/shared-types";
 import { color, font, size, space } from "@/theme/tokens";
@@ -25,19 +25,16 @@ import { precheckInstagram } from "@/lib/instagram-precheck";
 import { igCardDecision, playabilityKind, playabilityVerdict, type IgCardReason } from "@/lib/instagram-playability";
 import { isNetworkError } from "@/lib/network-error";
 import { readPlayerConsent } from "@/lib/player-access";
-import { isInstagramPost } from "@/lib/player-state";
 import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { pendingVideoLinks } from "@/lib/pending-video-link-store";
-import { MediaPreparing } from "@/components/media-preparing";
 import { InstagramElsewhereCard, type FoundPiecesState } from "@/components/instagram-elsewhere-card";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** L'attente la plus longue de la pré-lecture ; au-delà, l'écran du build 8, et le verdict tardif n'est que compté. */
 export const IG_PRECHECK_WAIT_MS = 1_500;
-/** Hauteur de la barre « ‹ Retour / Fermer » et de la place sous le cadre (croquis v3 : 4 + 108 + 44). */
+/** Hauteur de la barre « ‹ Retour / Fermer » (croquis v3). */
 const NAV_HEIGHT = 44;
-const BELOW_FRAME = 156;
 const FADE_MS = 200;
 
 type GateState = { kind: "waiting" } | { kind: "card"; reason: IgCardReason } | { kind: "children" };
@@ -69,10 +66,8 @@ export function InstagramNotStartingLine({ url }: { url: string }) {
   );
 }
 
-export function InstagramPrecheckGate({ url, children }: { url: string; children: ReactNode }) {
+export function InstagramPrecheckGate({ url, unplayable = null, children }: { url: string; unplayable?: IgCardReason | null; children: ReactNode }) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const screen = useWindowDimensions();
   const link = normalizeVideoLink(url);
   const openUrl = link?.canonicalUrl ?? url;
   const [state, setState] = useState<GateState>({ kind: "waiting" });
@@ -136,39 +131,36 @@ export function InstagramPrecheckGate({ url, children }: { url: string; children
     // Une visite par lien (lecteur.tsx monte un nouvel écran pour un autre lien).
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // La carte arrive en fondu (gardé sous « Réduire les animations » : un fondu, pas un mouvement).
-  useEffect(() => {
-    if (state.kind === "card") Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
-  }, [state.kind, opacity]);
+  // La carte arrive en fondu (gardé sous « Réduire les animations » : un fondu, pas un mouvement) : plus bas.
 
-  if (state.kind === "children") return <>{children}</>;
+  // L'appelant sait que la vidéo ne se lit pas ici (Meta refuse l'intégration ; le script de la carte l'a lu) : la carte.
+  const cardReason = state.kind === "card" ? state.reason : unplayable;
+  useEffect(() => {
+    if (state.kind === "card" || unplayable === null) return;
+    void pendingVideoLinks.hold({ url: openUrl, platform: "instagram", creatorHandle: link?.creatorHandle ?? null });
+    // Une fois, quand l'appelant le dit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unplayable]);
+  useEffect(() => {
+    if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
+  }, [cardReason, opacity]);
+
+  // Pendant la pré-lecture et ensuite : le lecteur officiel, monté tout de suite (sous son propre voile).
+  if (cardReason === null) return <>{children}</>;
 
   const back = () => {
-    if (state.kind === "card") track("ig_not_playable_action", { action: "back" });
+    track("ig_not_playable_action", { action: "back" });
     router.back();
   };
 
-  if (state.kind === "card") {
-    return (
-      <SafeAreaView style={styles.screen}>
-        <TopBar onBack={back} />
-        <Animated.View style={[styles.fill, { opacity }]}>
-          <ScrollView contentContainerStyle={styles.content}>
-            <InstagramElsewhereCard url={openUrl} reason={state.reason} pieces={pieces} onRetry={loadPieces} />
-          </ScrollView>
-        </Animated.View>
-      </SafeAreaView>
-    );
-  }
-
-  // Le voile, au cadre de la vidéo (croquis v3 : hauteur sûre − 44 − 156, largeur 9/16, dans la largeur de l'écran).
-  const available = screen.height - insets.top - insets.bottom - NAV_HEIGHT - BELOW_FRAME;
-  const frameWidth = Math.max(0, Math.floor(Math.min(screen.width - insets.left - insets.right - 2 * space.md, (available * 9) / 16)));
-  const frameHeight = Math.floor((frameWidth * 16) / 9);
   return (
     <SafeAreaView style={styles.screen}>
       <TopBar onBack={back} />
-      <View style={styles.waiting}>{frameWidth > 0 ? <MediaPreparing kind={isInstagramPost(url) ? "post" : "video"} progress={null} width={frameWidth} height={frameHeight} /> : null}</View>
+      <Animated.View style={[styles.fill, { opacity }]}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <InstagramElsewhereCard url={openUrl} reason={cardReason} pieces={pieces} onRetry={loadPieces} />
+        </ScrollView>
+      </Animated.View>
     </SafeAreaView>
   );
 }

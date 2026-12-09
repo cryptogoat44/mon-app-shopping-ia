@@ -61,6 +61,28 @@ export function tiktokWholeCrop(scale: number): CropRect {
   return { x: zone.left, y: zone.top, width: round4(zone.right - zone.left), height: round4(zone.bottom - zone.top) };
 }
 
+/** « Toute l'image » d'Instagram (variante A, en-tête gardé) : l'image de la vidéo (ou de la photo) sous l'en-tête, en
+ * proportions du cadre entier (l'image posée est le cadre entier, en-tête compris, comme à l'écran). `rect` : le
+ * rectangle exact de l'image, envoyé par le script (points de la vue web, en-tête compris) ; à défaut, tout ce qui est
+ * sous l'en-tête ; sans en-tête connu, toute l'image. */
+export function instagramWholeCrop(frame: { width: number; height: number }, header: number | null, rect: { x: number; y: number; width: number; height: number } | null): CropRect {
+  const whole: CropRect = { x: 0, y: 0, width: 1, height: 1 };
+  if (!(frame.width > 0) || !(frame.height > 0)) return whole;
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  if (rect && rect.width > 0 && rect.height > 0) {
+    const x = clamp(rect.x / frame.width);
+    const y = clamp(rect.y / frame.height);
+    const width = Math.min(1 - x, rect.width / frame.width);
+    const height = Math.min(1 - y, rect.height / frame.height);
+    if (width > 0.05 && height > 0.05) return { x: round4(x), y: round4(y), width: round4(width), height: round4(height) };
+  }
+  if (header !== null && header > 0 && header < frame.height * 0.5) {
+    const top = round4(header / frame.height);
+    return { x: 0, y: top, width: 1, height: round4(1 - top) };
+  }
+  return whole;
+}
+
 /** Le compteur des photos : « 3 / 8 » quand le nombre est connu, sinon « 3 » (jamais un total deviné). */
 export function photoPositionText(index: number, count: number | null): string {
   if (count === null || !Number.isFinite(count) || count < 1) return String(Math.max(0, Math.floor(Number.isFinite(index) ? index : 0)) + 1);

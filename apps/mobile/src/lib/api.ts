@@ -88,10 +88,6 @@ import type {
   VideoFoundPiece,
   VideoFoundPieceDetail,
   VideoPieceAttestRequest,
-  VideoLinkAnalysisRequest,
-  VideoLinkFrameRequest,
-  VideoLinkFilmstripResponse,
-  VideoLinkFrameResponse,
   VideoLookupResponse,
   VideoSpotRequest,
   FollowResponse,
@@ -132,12 +128,9 @@ import { ALERTS_UNAVAILABLE, isAlertsUnavailable, readWishAlertState, readWishAl
 import { createStatusLoader } from "./status-loading";
 import { POST_EXTRAS_UNAVAILABLE, readPostExtrasStatus, setPostExtrasStatus } from "./post-extras";
 import { isDataUri } from "./data-uri";
-import { linkAnalysisStatus, linkModeOf, parseLinkAnalysis, type LinkAnalysis, type LinkAnalysisStatus } from "./video-link-analysis";
 import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
-import { abortForTimeout, wasTimedOut } from "./app-timeout";
-import { parseVideoLinkFrame } from "./spot-moment";
-import { parseFilmstrip } from "./filmstrip";
+import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
@@ -1509,107 +1502,12 @@ export async function findVideoMoments(frameUris: readonly string[], query: stri
   return moments;
 }
 
-// ---- Analyse d'une vidéo à partir de son lien (lot « vidéo auto ») ----
-// Le serveur fait récupérer la vidéo publique par le service vidéo (sans la
-// garder), en donne quelques images à l'IA, et renvoie les moments trouvés :
-// l'image de chacun (« data: », gardée en mémoire, jamais écrite sur
-// l'appareil) et le cadre de la pièce. L'app ne télécharge rien elle-même.
-
-/** L'analyse d'un lien est-elle allumée sur le serveur, et « Voir les
- * propositions de l'IA » (lot « propositions ») ? Pour chacun, seule la
- * valeur exacte `true` compte. */
-export async function fetchVideoLinkAnalysisStatus(signal?: AbortSignal): Promise<LinkAnalysisStatus> {
-  const response = await authorizedFetch("/api/video-links/analyze/status", signal ? { signal } : undefined);
-  return linkAnalysisStatus(await response.json().catch(() => null));
-}
-
-// ---- Build 7 (voie B, lot « branchement ») : le relais des médias vers le lecteur de Spotto ----
-// Lus seulement par lib/server-media.ts, qui vérifie tout et ne laisse jamais passer d'exception. L'adresse d'un
-// fichier et l'en-tête d'autorisation ne sont jamais écrits dans un journal, une statistique ni une erreur.
-
-/** Le statut des liens vidéo tel que le serveur l'envoie (lib/server-media.ts y lit `media` et `mediaInstagram`). */
-export async function readVideoLinkStatusBody(signal?: AbortSignal): Promise<unknown> {
-  const response = await authorizedFetch("/api/video-links/analyze/status", signal ? { signal } : undefined);
-  return response.json().catch(() => null);
-}
-
-/** POST /api/video-links/media { url } : la réponse brute (erreur du serveur : ApiError). */
-export async function requestVideoLinkMedia(url: string, signal?: AbortSignal): Promise<unknown> {
-  const response = await authorizedFetch("/api/video-links/media", { method: "POST", body: JSON.stringify({ url }), ...(signal ? { signal } : {}) });
-  return response.json().catch(() => null);
-}
-
-/** L'adresse d'un fichier du relais (GET /api/video-links/media/:mediaId) et l'en-tête qui l'ouvre ; null sans session. */
-export async function videoLinkMediaFile(mediaId: string): Promise<{ url: string; headers: Record<string, string> } | null> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) return null;
-  return { url: `${apiUrl}/api/video-links/media/${encodeURIComponent(mediaId)}`, headers: { Authorization: `Bearer ${token}` } };
-}
-
-/** Délai de l'app pour l'image du moment : au-delà, l'instantané contrôlé prend le relais. */
-export const VIDEO_LINK_FRAME_TIMEOUT_MS = 30_000;
-
-
-/** Image du moment (lot 1, TikTok) : le lien et le temps du lecteur → une image nette, en « data: ». Réponse vérifiée ici. */
-export async function fetchVideoLinkFrame(request: VideoLinkFrameRequest, signal?: AbortSignal): Promise<VideoLinkFrameResponse> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => abortForTimeout(controller), VIDEO_LINK_FRAME_TIMEOUT_MS);
-  const stop = () => controller.abort();
-  if (signal?.aborted) controller.abort();
-  else signal?.addEventListener("abort", stop);
-  try {
-    const response = await authorizedFetch("/api/video-links/frame", { method: "POST", body: JSON.stringify({ url: request.url, atSeconds: request.atSeconds }), signal: controller.signal });
-    const frame = parseVideoLinkFrame(await response.json().catch(() => null));
-    if (!frame) throw new ApiError(502, { error: "invalid_frame", message: t.common.unknownServerError });
-    return frame;
-  } catch (error) {
-    // Délai de l'app dépassé : une erreur reconnaissable (statistique « timeout »), pas une annulation.
-    if (wasTimedOut(controller.signal)) throw new Error("frame_timeout");
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", stop);
-  }
-}
-
-/** Délai de l'app pour la pellicule (le serveur attend le service vidéo 30 s, puis réencode les images). */
-export const VIDEO_LINK_FILMSTRIP_TIMEOUT_MS = 40_000;
-
-/** La pellicule (retours du build 5) : le lien → la durée et quelques images fixes de toute la vidéo, en
- * « data: » (gardées en mémoire, jamais écrites sur l'appareil). Réponse vérifiée ici ; délai dépassé :
- * Error("filmstrip_timeout") ; erreur du serveur : ApiError. */
-export async function fetchVideoLinkFilmstrip(url: string, signal?: AbortSignal): Promise<VideoLinkFilmstripResponse> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => abortForTimeout(controller), VIDEO_LINK_FILMSTRIP_TIMEOUT_MS);
-  const stop = () => controller.abort();
-  if (signal?.aborted) controller.abort();
-  else signal?.addEventListener("abort", stop);
-  try {
-    const response = await authorizedFetch("/api/video-links/filmstrip", { method: "POST", body: JSON.stringify({ url }), signal: controller.signal });
-    const strip = parseFilmstrip(await response.json().catch(() => null));
-    if (!strip) throw new ApiError(502, { error: "invalid_filmstrip", message: t.common.unknownServerError });
-    return strip;
-  } catch (error) {
-    if (wasTimedOut(controller.signal)) throw new Error("filmstrip_timeout");
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", stop);
-  }
-}
-
-/** Le lien et les mots de la personne (ou, en mode « pièces », le lien seul)
- * → la vidéo reconnue et ses moments (et, en mode « pièces », le nom de
- * chaque pièce), vérifiés ici selon le mode demandé (jamais de confiance
- * aveugle dans le réseau). Erreur du serveur ({ error, message }) :
- * ApiError ; réponse illisible : panne. */
-export async function analyzeVideoLink(request: VideoLinkAnalysisRequest, signal?: AbortSignal): Promise<LinkAnalysis> {
-  const response = await authorizedFetch(`/api/video-links/analyze?${SPEAKS}`, { method: "POST", body: JSON.stringify(request), signal });
-  const analysis = parseLinkAnalysis(await response.json().catch(() => null), linkModeOf(request));
-  if (!analysis) throw new ApiError(502, { error: "video_unavailable", message: t.common.unknownServerError });
-  return analysis;
-}
+// ---- Build 9 (lot « branchement ») : plus aucun téléchargement de média ----
+// Retirés de l'app : l'analyse d'un lien par l'IA (/api/video-links/analyze et son statut), le relais des médias vers
+// le lecteur de Spotto (/api/video-links/media), l'image du moment (/api/video-links/frame) et la pellicule
+// (/api/video-links/filmstrip). Notre service les faisait télécharger (règle Apple 5.2.3) ; le lecteur officiel de la
+// plateforme les remplace, et l'image cherchée est prise sur le téléphone (lib/player-capture.ts). Côté serveur, ces
+// routes répondent « désactivé » tant que leur interrupteur est éteint (apps déjà installées).
 
 /** Export des données (lot 5) : « html », le fichier lisible rendu par le
  * serveur dans la langue de l'app et daté dans le fuseau de l'appareil ;

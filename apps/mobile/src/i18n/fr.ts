@@ -508,6 +508,13 @@ export const fr = {
       tapToPrepare: "Touchez la vidéo pour la préparer.",
       frameLoading: "Image en chargement…",
     },
+    // Build 9, lot « branchement » : la carte d'Instagram telle quelle (script coupé par notre serveur ou en échec) :
+    // on fige son image pour entourer la pièce dessus (components/official-spot.tsx).
+    officialCard: {
+      freeze: "Figer cette image",
+      freezeHint: "Prend l'image de la carte sur votre téléphone, pour y entourer la pièce.",
+      unfreeze: (platform: string) => `Revenir à la carte ${platform}`,
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
@@ -545,7 +552,7 @@ export const fr = {
     retry: "Réessayer",
     // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram » (vidéo qu'Instagram ne laisse lire
     // que dans son application), les pièces déjà trouvées depuis la vidéo, la page d'une pièce, et « C'est bien cette
-    // pièce » sur ses propres résultats. Derrière INSTAGRAM_ELSEWHERE_CARD et PROBABLE_PIECE_ATTEST (éteints).
+    // pièce » sur ses propres résultats. Branchés par le lot « branchement » du build 9.
     elsewhere: {
       title: "À voir dans Instagram",
       reasonMusic: "Sa musique est réservée à l'application Instagram.",
@@ -1149,7 +1156,7 @@ export const fr = {
       // Ajoutées aux feuilles « Effacer l'historique », seulement quand quelque chose est gardé.
       eraseAllKept: "Les vidéos et photos gardées sur ce téléphone sont aussi retirées.",
       eraseOneKept: "Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
-      // Build 9 (lot « traces », MOMENT_TRACES) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos » garde
+      // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos » garde
       // le lien de la publication, le moment spotté (instant, élément) et la copie de ce moment, sur ce téléphone.
       traces: {
         reopenHint: "Rouvre la publication au moment spotté.",

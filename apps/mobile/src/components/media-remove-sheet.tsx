@@ -3,7 +3,6 @@ import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/
 import { getActiveLocale, t } from "@/i18n";
 import { formatDayMonth } from "@/lib/format";
 import { localDay, type KeptMedia } from "@/lib/media-library-rules";
-import { MOMENT_TRACES } from "@/lib/player-flags";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -15,16 +14,16 @@ import { themedStyles } from "@/theme/themed-styles";
 // titre en Bodoni, comme le croquis. Tout le reste (« Annuler », toucher hors
 // de la feuille, retour d'Android) annule : rien n'est retiré sans ce bouton.
 // Elle dit jusqu'à quand la publication reste gardée, et que l'historique reste.
-// Build 9 (lot « traces », MOMENT_TRACES) : ce qui reste, c'est le lien et le moment spotté (plus aucun fichier).
+// Build 9 (lot « traces », branché) : ce qui reste, c'est le lien et le moment spotté (plus aucun fichier).
 
 export type MediaRemoveTarget = { scope: "one"; item: KeptMedia } | { scope: "all" };
 
 /** Le titre, la phrase et le bouton de la feuille (règle pure, testée par la lecture du source). */
-export function mediaRemoveText(target: MediaRemoveTarget, traces: boolean = MOMENT_TRACES): { title: string; body: string; confirm: string } {
+export function mediaRemoveText(target: MediaRemoveTarget): { title: string; body: string; confirm: string } {
   const library = t.retrouverPieces.library;
-  if (target.scope === "all") return { title: traces ? library.traces.removeAllTitle : library.removeAllTitle, body: traces ? library.traces.removeAllBody : library.removeAllBody, confirm: traces ? library.traces.removeAllConfirm : library.removeAllConfirm };
+  if (target.scope === "all") return { title: library.traces.removeAllTitle, body: library.traces.removeAllBody, confirm: library.traces.removeAllConfirm };
   const date = formatDayMonth(localDay(target.item.expiresAt), getActiveLocale());
-  return { title: library.removeTitle(target.item.kind), body: traces ? library.traces.removeBody(target.item.kind, date) : library.removeBody(target.item.kind, date), confirm: library.removeAction };
+  return { title: library.removeTitle(target.item.kind), body: library.traces.removeBody(target.item.kind, date), confirm: library.removeAction };
 }
 
 export function MediaRemoveSheet({ target, onConfirm, onClose }: { target: MediaRemoveTarget; onConfirm: () => void; onClose: () => void }) {

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale } from "../src/i18n";
@@ -389,12 +389,8 @@ describe("8 · Réglages : les choix cohérents (maquette 7)", () => {
 });
 
 describe("9 · la famille visuelle", () => {
-  it("l'analyse d'un lien (iPhone aussi, components/video-link-analysis.tsx) : champ en bloc plein ; gouttière de 16 points (refusé : 24)", () => {
-    const analysis = read("src/components/video-link-analysis.tsx");
-    expect(analysis.match(/testID="video-link-query"[\s\S]*?\/>/g)?.every((field) => field.includes("boxed"))).toBe(true);
-    // Son texte d'attente court, comme les autres champs (6).
-    expect(analysis.match(/shortPlaceholder=\{t\.videoLinkAuto\.placeholderShort\}/g)).toHaveLength(2);
-    expect([fr.videoLinkAuto.placeholderShort, en.videoLinkAuto.placeholderShort]).toEqual(["ex. la veste en cuir beige", "e.g. the beige leather jacket"]);
+  it("l'écran « vidéo partagée » : gouttière de 16 points (refusé : 24) ; build 9 : l'analyse d'un lien et son champ sont retirés", () => {
+    expect(existsSync(join(__dirname, "../src/components/video-link-analysis.tsx"))).toBe(false);
     const lecteur = read("src/app/(app)/spot/lecteur.tsx");
     expect(lecteur).toMatch(/\n  content: \{ paddingHorizontal: space\.md,/);
     expect(lecteur).not.toMatch(/\n  content: \{ paddingHorizontal: space\.lg,/);

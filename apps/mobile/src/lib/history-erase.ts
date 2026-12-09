@@ -14,7 +14,6 @@ import { useEffect, useState } from "react";
 import type { EraseAllSearchesRequest, HistoryEraseStatus } from "@monapp/shared-types";
 import { ApiError, authorizedFetch } from "./api";
 import { useAuth } from "./auth-context";
-import { MOMENT_TRACES } from "./player-flags";
 import { t } from "../i18n";
 
 /** Lit la réponse du statut : seul un `true` explicite montre les boutons. */
@@ -143,9 +142,9 @@ export function eraseMessage(scope: HistoryEraseScope, result: EraseResult): str
 /** Les deux phrases de la feuille (plus une, pendant une recherche dans l'historique, pour « tout »).
  * Build 7, lot « garder » : `keptMedia` (des vidéos ou photos sont gardées sur ce téléphone, « Mes
  * vidéos ») ajoute la phrase qui dit qu'elles partent aussi — jamais quand rien n'est gardé.
- * Build 9, lot « traces » (`traces`, MOMENT_TRACES) : la phrase dit que « Mes vidéos » (liens et moments spottés) part. */
-export function eraseSheetText(scope: HistoryEraseScope, searching: boolean, keptMedia = false, traces = MOMENT_TRACES): { title: string; body: string } {
-  const kept = traces ? t.retrouverPieces.library.traces : t.retrouverPieces.library;
+ * Build 9, lot « traces » (branché) : la phrase dit que « Mes vidéos » (liens et moments spottés) part. */
+export function eraseSheetText(scope: HistoryEraseScope, searching: boolean, keptMedia = false): { title: string; body: string } {
+  const kept = t.retrouverPieces.library.traces;
   if (scope === "one") return { title: t.retrouverPieces.eraseOneTitle, body: keptMedia ? `${t.retrouverPieces.eraseOneBody} ${kept.eraseOneKept}` : t.retrouverPieces.eraseOneBody };
   const body = searching ? `${t.retrouverPieces.eraseAllBody} ${t.retrouverPieces.eraseAllWhileSearching}` : t.retrouverPieces.eraseAllBody;
   return { title: t.retrouverPieces.eraseAllTitle, body: keptMedia ? `${body} ${kept.eraseAllKept}` : body };

@@ -832,7 +832,7 @@ describe("module natif, fonction `capture` (build 9, lot 2) : source", () => {
   });
 });
 
-describe("branchement : l'interface est prête, rien n'est branché en production", () => {
+describe("branchement (build 9) : l'interface est branchée dans l'écran du lecteur officiel, et nulle part ailleurs", () => {
   const SRC = join(MOBILE, "src");
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -841,9 +841,10 @@ describe("branchement : l'interface est prête, rien n'est branché en productio
     });
   const all = files(SRC).map((path) => ({ path: relative(SRC, path).split("\\").join("/"), source: readFileSync(path, "utf8") }));
 
-  it("player-capture et player-canvas ne sont importés que par la route de développement (et entre eux)", () => {
+  it("player-capture et player-canvas ne sont importés que par l'écran du lecteur officiel, son pilote, la route de développement (et entre eux)", () => {
     const users = all.filter(({ source }) => /from "(?:@\/lib|\.)\/player-(?:capture|canvas)"/.test(source)).map(({ path }) => path).sort();
-    expect(users).toEqual(["app/(app)/dev/capture-essai.tsx", "lib/player-capture.ts"]);
+    expect(users).toEqual(["app/(app)/dev/capture-essai.tsx", "components/official-spot.tsx", "lib/player-capture.ts", "lib/use-official-driver.ts"]);
+    // L'écran du build 6 (site, Android, lien non reconnu) garde son instantané : il ne les importe pas.
     expect(all.find(({ path }) => path === "app/(app)/spot/lecteur.tsx")!.source).not.toMatch(/player-capture|player-canvas|captureFrame|captureChannel/);
   });
 

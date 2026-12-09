@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { OFFICIAL_TIKTOK_SPOT, NATIVE_VIEWER } from "../src/lib/player-flags";
+import * as flags from "../src/lib/player-flags";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
 // Build 9, lot « TikTok officiel » : l'écran autour du lecteur officiel de TikTok (lecture du source : aucun rendu
 // React Native ici). Il ne télécharge rien, ne joint rien d'autre que la vue web du lecteur, cache la vue web à
-// VoiceOver quand nos couches sont là, et n'est monté que derrière OFFICIAL_TIKTOK_SPOT (éteint).
+// VoiceOver quand nos couches sont là. Build 9 (lot « branchement ») : branché, c'est l'écran commun de TikTok ET
+// d'Instagram (components/official-gate.tsx) ; chaque plateforme a son pilote (lib/use-official-driver.ts).
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 const SCREEN = read("src/components/official-spot.tsx");
 const STAGE = read("src/components/official-stage.tsx");
@@ -16,6 +17,7 @@ const ZOOM = read("src/components/zoom-trace.tsx");
 const HOOK = read("src/lib/use-tiktok-official.ts");
 const MACHINE = read("src/lib/tiktok-official.ts");
 const CAPTURE = read("src/lib/player-capture.ts");
+const DRIVER = read("src/lib/use-official-driver.ts");
 const NEW_FILES = {
   "official-spot.tsx": SCREEN,
   "official-stage.tsx": STAGE,
@@ -23,6 +25,7 @@ const NEW_FILES = {
   "use-tiktok-official.ts": HOOK,
   "tiktok-official.ts": MACHINE,
   "player-capture.ts": CAPTURE,
+  "use-official-driver.ts": DRIVER,
   // Assemblage du build 9 : les règles pures de l'image posée de cet écran sont dans le fichier pur du lot 2.
   "player-capture-rules.ts": read("src/lib/player-capture-rules.ts"),
   "official-layout.ts": read("src/lib/official-layout.ts"),
@@ -45,18 +48,21 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
     expect(HOOK).toContain("createSeekScheduler(TIKTOK_SEEK_SPACING_MS, (seconds) => post(seekCommand(seconds))");
   });
 
-  it("l'image posée : l'instantané d'aujourd'hui, derrière l'interface, jamais hors du premier plan", () => {
-    expect(SCREEN).toContain("createSnapshotCapture({ available: snapshotAvailable, snapshot: snapshotPlayer })");
+  it("l'image posée : le redessin, puis le script (si la vue web le porte), derrière l'interface ; jamais hors du premier plan", () => {
+    // Build 9 (lot « branchement ») : la prise du lot 2 (décision du fondateur « redessin puis script »), un preneur par écran.
+    expect(SCREEN).toContain("const capturer = useMemo(() => createPlayerCapturer(), []);");
+    expect(SCREEN).toContain('const result = await captureFrame({ viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel }, capturer);');
+    expect(DRIVER).toContain("frameScript: joinFrameScripts(canvas.script),");
     expect(SCREEN).toContain("!captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })");
     // La reprise de la lecture efface l'image posée ; l'image cherchée passe au brouillon (effacée à « Fermer »).
     const play = between(SCREEN, "const play = useCallback(() => {", "const pause = useCallback(");
     expect(play).toContain("dropPosed();");
     const ensure = between(SCREEN, "const ensureFrame = useCallback(async () => {", "// ---- Les gestes ----");
-    expect(ensure.indexOf("keeper.searched(shot.uri);")).toBeLessThan(ensure.indexOf("beginFromPhoto("));
-    expect(ensure).toContain('source: "tiktok_player"');
+    expect(ensure.indexOf("capturer.searched(shot.uri);")).toBeLessThan(ensure.indexOf("beginFromPhoto("));
+    expect(ensure).toContain('source: platform === "tiktok" ? "tiktok_player" : "instagram_player"');
     expect(ensure).toContain("discardImageAfterSearch: true");
-    // Aucune autre méthode de prise que l'instantané (le redessin viendra au lot 2, après le prototype).
-    for (const source of Object.values(NEW_FILES)) expect(source).not.toMatch(/createPDF|ReplayKit|evaluateJavaScript|injectedJavaScript/);
+    // Le redessin est en Swift (le pont seul l'appelle) ; aucun script lancé par l'app dans la page, aucun enregistrement d'écran.
+    for (const source of Object.values(NEW_FILES)) expect(source).not.toMatch(/ReplayKit|evaluateJavaScript|injectedJavaScript/);
   });
 });
 
@@ -81,21 +87,25 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
   });
 
   it("« Toute l'image » choisit la zone sans la colonne ni l'en-tête de TikTok, à l'échelle du lecteur", () => {
-    expect(SCREEN).toContain("chooseZone(zoneFromCrop(tiktokWholeCrop(hook.scale)))");
+    expect(SCREEN).toContain("chooseZone(zoneFromCrop(hook.wholeCrop))");
+    expect(DRIVER).toContain("wholeCrop: tiktokWholeCrop(hook.scale),");
     expect(HOOK).toContain("const scale = native ? 1 : TIKTOK_PLAYER_SCALE;");
   });
 
   it("barre : les sauts espacés du lecteur officiel ; photos : « ‹ 3 / 8 › » (ou « ‹ 3 › », « › » éteint)", () => {
-    expect(SCREEN).toContain("seekSpacingMs={TIKTOK_SEEK_SPACING_MS}");
+    expect(SCREEN).toContain("seekSpacingMs={hook.seekSpacingMs}");
+    expect(DRIVER).toContain("seekSpacingMs: TIKTOK_SEEK_SPACING_MS,");
     expect(SCREEN).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly forwardDisabled={!hook.canGoForward} />");
-    expect(SCREEN).toContain("onTapPaused={isPhotos ? noop : play}");
+    expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
     const stepper = read("src/components/photo-strip.tsx");
     expect(stepper).toContain("{count === null ? photoPositionText(index, null) : positionText(index, count)}");
     expect(stepper).toContain("const canForward = !forwardDisabled && (count === null || index < count - 1);");
   });
 
   it("les messages de TikTok et leurs actions : plus disponible + Ouvrir dans TikTok, ne répond pas + Réessayer, Touchez Lecture", () => {
-    expect(SCREEN).toContain('tk.phase === "tapPlay" ? t.player.official.tapPlay : tk.phase === "gone" ? t.player.official.gone : tk.phase === "busy" ? t.player.official.busy : null');
+    expect(DRIVER).toContain('tk.phase === "tapPlay"\n      ? { text: t.player.official.tapPlay, action: null, terminal: false }');
+    expect(DRIVER).toContain('? { text: t.player.official.gone, action: "open", terminal: true }');
+    expect(DRIVER).toContain('? { text: t.player.official.busy, action: "retry", terminal: true }');
     expect(SCREEN).toContain("<Pressable onPress={hook.retry}");
     expect(SCREEN).toContain("{t.player.official.screenshotInstead}");
     expect(SCREEN).toContain("{t.player.native.frameFailed}");
@@ -192,36 +202,36 @@ describe("corrections après relecture", () => {
   it("la sorte vient de la machine : un lien « /video/ » qui mène à des photos devient des photos à l'écran", () => {
     expect(SCREEN).toContain('const isPhotos = tk.kind === "photos";');
     expect(SCREEN).not.toContain('const isPhotos = kind === "photos";');
-    expect(SCREEN).toContain('if (tk.kind === "photos" && kind === "video") dispatch({ type: "item", kind: "photo" });');
+    expect(SCREEN).toContain('if (tk.kind === "photos" && openKind === "video") dispatch({ type: "item", kind: "photo" });');
     // Le titre de la page suit le lien : la page ne se recharge pas au basculement.
     expect(SCREEN).toContain('title: kind === "photos" ? t.player.photos.photosTitle(platformName) : t.player.frameTitle(platformName),');
     // Le cadre, la rangée « ‹ 3 / 8 › », le toucher et le contexte de la recherche suivent isPhotos.
-    expect(SCREEN).toContain("momentSeconds: isPhotos ? null : momentOfFrame(shot.seconds)");
+    expect(SCREEN).toContain("const seconds = isPhotos ? null : momentOfFrame(shot.seconds);");
     expect(SCREEN).toContain(") : isPhotos ? (\n");
   });
 });
 
-describe("l'interrupteur : éteint, l'écran du build 8 reste celui de la production", () => {
+describe("le branchement : le lecteur officiel EST le lecteur (build 9)", () => {
   const screen = read("src/app/(app)/spot/lecteur.tsx");
+  const gate = read("src/components/official-gate.tsx");
 
-  it("OFFICIAL_TIKTOK_SPOT vaut false ; le lecteur de Spotto du build 8 reste allumé", () => {
-    expect(OFFICIAL_TIKTOK_SPOT).toBe(false);
-    expect(NATIVE_VIEWER).toBe(true);
+  it("OFFICIAL_TIKTOK_SPOT et NATIVE_VIEWER n'existent plus : plus d'interrupteur, plus de lecteur des builds 7-8", () => {
+    expect("OFFICIAL_TIKTOK_SPOT" in flags).toBe(false);
+    expect("NATIVE_VIEWER" in flags).toBe(false);
   });
 
-  it("la branche du lecteur officiel n'existe que derrière l'interrupteur, dans l'app iPhone, pour TikTok, avant le build 8", () => {
-    expect(screen).toContain('if (OFFICIAL_TIKTOK_SPOT && Platform.OS === "ios" && platform === "tiktok" && !officialFailed && !params.search) {');
-    expect(screen.match(/<OfficialTikTokEntry /g)).toHaveLength(1);
-    expect(screen.indexOf("OFFICIAL_TIKTOK_SPOT && Platform.OS")).toBeLessThan(screen.indexOf("if (NATIVE_VIEWER && Platform.OS"));
-    // Le repli rend l'écran du build 8, tel quel.
-    expect(screen).toContain("onFallback={() => setOfficialFailed(true)}");
+  it("l'écran est monté par OfficialGate pour tout lien TikTok, dans l'app iPhone ; « Une autre pièce » compris", () => {
+    expect(screen).toContain("return <OfficialGate key={url} url={url} platform={platform} search={search} />;");
+    expect(screen).not.toContain("OfficialTikTokEntry");
+    expect(gate.match(/<OfficialSpot\n/g)).toHaveLength(1);
+    // Le repli ne rend plus l'écran du build 8 : le guide de capture.
+    expect(gate).toContain('onFallback={(reason) => toFallback(reason ?? "player_error")}');
   });
 
-  it("l'entrée : un lien TikTok complet et l'accord déjà donné pour TikTok, sinon le repli tout de suite", () => {
-    const entry = between(SCREEN, "export function OfficialTikTokEntry(", "export function OfficialSpot(");
-    expect(entry).toContain("officialTikTokTarget(url)");
-    expect(entry).toContain("setConsent(value.tiktok)");
-    expect(entry).toContain("if (target === null || consent === false) fallback();");
+  it("l'entrée : l'accord pour TikTok d'abord (notre Lecture, une fois) ; un lien court passe par la publication résolue", () => {
+    expect(gate).toContain('if (decision.kind === "consent") return setStage({ kind: "consent" });');
+    expect(gate).toContain("const target = officialTikTokTarget(resolved);");
+    expect(SCREEN).not.toContain("export function OfficialTikTokEntry(");
   });
 
   it("la route de développement : rien dans un build publié, iPhone seulement", () => {

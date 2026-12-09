@@ -28,15 +28,17 @@ import { MEDIA_READY_TIMEOUT_MS, type LocalMedia } from "../src/lib/spot-media";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "../src/lib/piece-trace";
 import { PHOTO_FIXED_HEIGHT, SMALL_SCREEN_EXTRA, photoFrameHeight, searchButtonVisible } from "../src/lib/words-outcome";
 import { CONTROLS_HEIGHT } from "../src/lib/player-state";
-import { NATIVE_VIEWER } from "../src/lib/player-flags";
+import * as flags from "../src/lib/player-flags";
 import { lightPalette, darkPalette } from "../src/theme/tokens";
 import { formatPlayerTime } from "../src/lib/player-state";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
 // Build 7 (voie B), lot « lecteur » : le lecteur de Spotto — regarder, mettre en pause, entourer directement sur la
-// vidéo, un seul écran (NativeSpot), derrière NATIVE_VIEWER = false. Logique pure (lib/viewer-state.ts) et tests qui
-// lisent le source (aucun rendu React Native ici).
+// vidéo, un seul écran. Build 9 (lot « branchement ») : ce lecteur (NativeSpot, qui jouait la vidéo TÉLÉCHARGÉE sur le
+// téléphone) est RETIRÉ avec NATIVE_VIEWER ; ses pièces communes restent et font l'écran du lecteur OFFICIEL
+// (components/official-spot.tsx, components/official-stage.tsx) : les états et les hauteurs (lib/viewer-state.ts),
+// l'attente (MediaPreparing), la couche de tracé, le bloc « question ». Logique pure et tests qui lisent le source.
 
 const raw = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 const code = (path: string) =>
@@ -44,22 +46,11 @@ const code = (path: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "")
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
-const spot = code("src/components/native-spot.tsx");
-const stage = code("src/components/media-stage.tsx");
+const spot = code("src/components/official-spot.tsx");
+const stage = code("src/components/official-stage.tsx");
 const preparing = code("src/components/media-preparing.tsx");
-const capture = code("src/lib/frame-capture.ts");
-const captureWeb = code("src/lib/frame-capture.web.ts");
 const state = code("src/lib/viewer-state.ts");
-const route = raw("src/app/(app)/dev/lecteur-essai.tsx");
-const NEW_FILES = [
-  "src/components/native-spot.tsx",
-  "src/components/media-stage.tsx",
-  "src/components/media-preparing.tsx",
-  "src/lib/frame-capture.ts",
-  "src/lib/frame-capture.web.ts",
-  "src/lib/viewer-state.ts",
-  "src/app/(app)/dev/lecteur-essai.tsx",
-];
+const SCREEN_FILES = ["src/components/official-spot.tsx", "src/components/official-stage.tsx", "src/components/media-preparing.tsx", "src/lib/viewer-state.ts"];
 
 const video = (over: Partial<Extract<LocalMedia["items"][number], { kind: "video" }>> = {}): LocalMedia["items"][number] => ({
   kind: "video",
@@ -245,102 +236,54 @@ describe("les hauteurs : la vidéo rétrécit, « Chercher cette pièce » reste
   });
 });
 
-describe("NativeSpot : un seul écran, des fichiers du téléphone, jamais d'image demandée au serveur", () => {
-  it("n'obtient ni ne télécharge rien, ne demande aucune image au serveur, aucune vue web, aucune statistique nouvelle", () => {
-    for (const path of NEW_FILES) {
+describe("l'écran du lecteur officiel : les mêmes pièces, rien de téléchargé, jamais d'image demandée au serveur", () => {
+  it("n'obtient ni ne télécharge rien, ne demande aucune image au serveur, ne joue aucun fichier (expo-video)", () => {
+    for (const path of SCREEN_FILES) {
       const source = code(path);
-      expect(source, path).not.toMatch(/fetchVideoLinkFrame|react-native-webview|downloadFileAsync|from "@\/lib\/api"|from "\.\/api"/);
-      expect(source, path).not.toMatch(/\btrack\(/);
+      expect(source, path).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"|from "\.\/api"|expo-video|useVideoPlayer|VideoView/);
       expect(source, path).not.toMatch(/react-native-gesture-handler|react-native-reanimated/);
-      expect(source, path).not.toMatch(/https?:\/\/(?!www\.(instagram|tiktok)\.com\/(reel\/ESSAI|@essai))/);
     }
   });
 
-  it("la vidéo : VideoView sans commandes natives, sans image dans l'image ni plein écran ; lecteur coupé, sans couper la musique", () => {
-    expect(stage).toContain("nativeControls={false}");
-    expect(stage).toContain("allowsPictureInPicture={false}");
-    expect(stage).toContain("fullscreenOptions={{ enable: false }}");
-    expect(stage).toContain('contentFit="contain"');
-    expect(spot).toContain("useVideoPlayer(videoItem ? { uri: videoItem.uri } : null, (created) => {");
-    expect(spot).toContain("created.muted = true;");
-    expect(spot).toContain('created.audioMixingMode = "mixWithOthers";');
-    // Le son ouvert au premier Lecture : la musique d'une autre app s'arrête alors.
-    expect(spot).toContain('player.audioMixingMode = "auto";');
-  });
-
   it("les gestes : la couche de tracé seulement en pause (et pas pendant le glissé de la barre) ; toucher = lecture en pause, pause en lecture", () => {
-    expect(stage).toContain("active={traceActive(p.phase) && p.revealed && !p.scrubbing && !unreadable}");
+    expect(stage).toContain("active={traceActive(p.phase) && unveiled && !p.scrubbing && p.traceAllowed !== false}");
     expect(stage).toContain("onTap={p.onTapPaused}");
-    expect(stage).toMatch(/\{playing && !p\.photo \? \(\s*<Pressable[\s\S]*?onPress=\{p\.onTapPlaying\}/);
-    expect(spot).toContain("onTapPaused={videoItem ? play : noop}");
+    expect(stage).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*?onPress=\{p\.onTapPlaying\}/);
     expect(spot).toContain("onTapPlaying={pause}");
-    expect(spot).toContain("player.scrubbingModeOptions = { scrubbingModeEnabled: dragging };");
-    expect(spot).toContain("seekSpacingMs={SEEK_SPACING_MS}");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
+    expect(spot).toContain("seekSpacingMs={hook.seekSpacingMs}");
   });
 
-  it("la barre du build 6 reste telle quelle pour le lecteur officiel : 250 ms sans la prop ; le lecteur de Spotto la règle à 33 ms", () => {
+  it("la barre du build 6 garde son espacement par défaut (250 ms) ; chaque plateforme règle le sien par son pilote", () => {
     const controls = code("src/components/player-controls.tsx");
     expect(controls).toContain("const SEEK_THROTTLE_MS = 250;");
     expect(controls).toContain("const seekSpacing = p.seekSpacingMs ?? SEEK_THROTTLE_MS;");
-    expect(controls).toContain("function seekTo(target: number, force: boolean, spacing = live.current.seekSpacing) {");
-    expect(spot).toContain("const SEEK_SPACING_MS = 33;");
-    // Le lecteur officiel ne la passe pas.
+    expect(code("src/lib/use-official-driver.ts")).toContain("seekSpacingMs: TIKTOK_SEEK_SPACING_MS,");
+    // L'écran du build 6 (site, Android) ne la passe pas.
     expect(code("src/app/(app)/spot/lecteur.tsx")).not.toContain("seekSpacingMs");
-  });
-
-  it("l'image : générée sur le téléphone à l'instant du lecteur (bord 1 600), contrôlée, secours sur le même fichier, JPEG", () => {
-    expect(capture).toContain("player.generateThumbnailsAsync(seconds, { maxWidth: SPOTTER_IMAGE_MAX_EDGE, maxHeight: SPOTTER_IMAGE_MAX_EDGE })");
-    expect(capture).toContain("frameMatches(seconds, thumb.actualTime, frameRate, duration)");
-    // La durée du lecteur arrive jusqu'au contrôle, pour le lecteur affiché comme pour le secours.
-    expect(capture).toContain("matchingThumbnail(player, seconds, options.frameRate, options.duration)");
-    expect(capture).toContain("spareThumbnail(options.localUri, seconds, options.frameRate, options.duration)");
-    expect(capture).toContain("createVideoPlayer({ uri: localUri })");
-    expect(capture).toContain("spare?.release();");
-    expect(capture).toContain("SaveFormat.JPEG");
-    // L'instant lu sur le lecteur APRÈS la pause, jamais un temps estimé.
-    expect(spot).toContain("await captureFrame(player, player.currentTime, { localUri: videoItem.uri, duration, frameRate: frameRate.current });");
-    // Site : aucune image, et rien demandé à la place.
-    expect(captureWeb).toContain("return { ok: false };");
   });
 
   it("l'image n'est envoyée qu'avec la recherche : un brouillon de photo, image effacée après, la zone donnée au bloc seulement une fois l'image prise", () => {
     expect(spot).toMatch(/beginFromPhoto\(\s*shot\.uri,/);
     expect(spot).toContain("discardImageAfterSearch: true,");
-    expect(spot).toContain('source: platform === "tiktok" ? "tiktok_player" : "instagram_player",');
-    expect(spot).toContain("momentSeconds: multi ? null : momentOfFrame(result.frame.actualTime)");
-    expect(spot).toContain("momentSeconds: shot.momentSeconds,");
+    expect(spot).toContain('source: platform === "tiktok" ? "tiktok_player" : "instagram_player"');
     expect(spot).toContain('zone: frameReady && state.phase === "circled" ? state.zone : null,');
-    // Une image prise trop tard (la vidéo est repartie) est effacée.
-    expect(spot).toMatch(/token !== captureToken\.current \|\| !alive\.current\) \{\s*if \(shot\.ok\) discardLocalFile\(shot\.uri\);/);
-    // Échec : le message sous la vidéo, la zone gardée.
     expect(spot).toContain('{frame.status === "failed" ? (');
     expect(spot).toContain("{t.player.native.frameFailed}");
   });
 
-  it("entourée : « Reprendre la vidéo » · « Utiliser toute l'image », puis le bloc « question » du lot « socle », l'attente au même endroit que « Entourez la pièce »", () => {
-    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{multi ? (\n              <View style={styles.controls}>"));
+  it("entourée : « Reprendre la vidéo » · « Utiliser toute l'image », puis le bloc « question » ; l'attente en calque (la vue web reste)", () => {
+    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{notice ? ("));
     expect(circledBranch.indexOf("t.player.native.resume")).toBeGreaterThan(-1);
     expect(circledBranch.indexOf("t.targeting.wholeImage")).toBeGreaterThan(circledBranch.indexOf("t.player.native.resume"));
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown />");
     expect(circledBranch).not.toContain("<PlayerControls");
-    expect(circledBranch).not.toContain("<PhotoStrip");
-    expect(spot).toContain('if (question.flow.phase.kind === "working") return <SpotQuestionWaiting question={question} />;');
+    expect(spot).not.toMatch(/phase\.kind === "working"\) return/);
     expect(spot).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
   });
 
-  it("repli : onFailure une seule fois, sans message ; erreur, 12 s, fichier absent, élément refusé", () => {
-    expect(spot).toMatch(/function useFailOnce[\s\S]*?if \(done\.current\) return;\s*done\.current = true;/);
-    // Lot « photos » : une erreur rend l'élément illisible ; plus AUCUN élément lisible (une vidéo seule) → repli.
-    expect(spot).toContain('if (next === "error") markUnreadable(shown);');
-    expect(spot).toContain('if (noneReadable(unreadable, count)) failNow("unreadable");');
-    expect(spot).toContain("const left = Math.max(0, MEDIA_READY_TIMEOUT_MS - (Date.now() - itemShownAt.current));");
-    expect(spot).toContain("fallbackDue(Date.now() - (shown === startIndex && !moved ? mountedAt : itemShownAt.current),");
-    expect(spot).toMatch(/if \(multi\) markUnreadable\(shown\);\s*else failNow\(due\);/);
-    expect(spot).toContain("unreadableItems(props.media.items, localFileExists)");
-    // startAt : lu quand la vidéo est prête (dernière valeur reçue), saut exact, en pause.
-    expect(spot).toContain("const start = opening ? startSeconds(startRef.current?.seconds, known ?? null) : 0;");
-    expect(spot).toContain("if (start > 0) player.currentTime = start;");
-    expect(spot).toMatch(/function Refused[\s\S]*?return <View style=\{styles\.screen\} \/>;/);
+  it("repli : onFallback une seule fois, sans message", () => {
+    expect(spot).toMatch(/function useOnce[\s\S]*?if \(done\.current\) return;\s*done\.current = true;/);
   });
 });
 
@@ -355,40 +298,32 @@ describe("l'attente d'ouverture : un composant à part, réutilisable", () => {
     expect(preparing).toContain("accessibilityLabel={preparingText}");
     // Pas de rond qui tourne.
     expect(preparing).not.toContain("ActivityIndicator");
-    expect(stage).toContain('<MediaPreparing key={p.preparingSince} kind={p.preparingKind ?? "video"} progress={p.preparingProgress} since={p.preparingSince}');
+    // Le lecteur officiel : aucun téléchargement, donc aucun avancement à compter (la ligne dérive depuis `since`).
+    expect(stage).toContain("<MediaPreparing key={p.preparingSince} kind={p.preparingKind} progress={null} since={p.preparingSince}");
   });
 });
 
-describe("le lecteur de Spotto n'est monté que par l'aiguillage du lot « branchement »", () => {
-  // Lot « branchement » : spot/lecteur.tsx ne monte jamais NativeSpot lui-même ; seul l'aiguillage
-  // (components/spot-viewer-gate.tsx) le fait, derrière NATIVE_VIEWER et la garde iPhone.
-  it("NATIVE_VIEWER est allumé (lot « branchement ») ; spot/lecteur.tsx ne monte NativeSpot que par l'aiguillage, iPhone seulement", () => {
-    expect(NATIVE_VIEWER).toBe(true);
-    const screen = raw("src/app/(app)/spot/lecteur.tsx");
-    expect(screen).not.toMatch(/native-spot|NativeSpot/);
-    expect(screen).toContain('if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {');
-    expect(raw("src/components/spot-viewer-gate.tsx")).toContain("<NativeSpot");
-  });
-
-  it("la route d'essai ne rend rien hors développement (première ligne) ni hors iPhone, et aucun lien n'y mène", () => {
-    const body = route.slice(route.indexOf("export default function LecteurEssai() {"));
-    const firstLine = body.split("\n")[1]!.trim();
-    expect(firstLine).toBe('if (!__DEV__) return <Redirect href="/" />;');
-    expect(body.split("\n")[2]!.trim()).toBe('if (Platform.OS !== "ios") return <Redirect href="/" />;');
+describe("build 9 : le lecteur de Spotto (fichiers téléchargés) est retiré", () => {
+  it("refusé : NATIVE_VIEWER, NativeSpot, son cadre, sa prise d'image sur le fichier, sa route d'essai", () => {
+    expect("NATIVE_VIEWER" in flags).toBe(false);
+    for (const path of ["src/components/native-spot.tsx", "src/components/media-stage.tsx", "src/lib/frame-capture.ts", "src/lib/frame-capture.web.ts", "src/app/(app)/dev/lecteur-essai.tsx"]) {
+      expect(existsSync(join(__dirname, "..", path)), path).toBe(false);
+    }
     const SRC = join(__dirname, "../src");
     const files = (dir: string): string[] =>
       readdirSync(dir).flatMap((name) => {
         const path = join(dir, name);
         return statSync(path).isDirectory() ? files(path) : /\.(ts|tsx)$/.test(name) ? [path] : [];
       });
-    const linking = files(SRC).filter((file) => /dev\/lecteur-essai|lecteur-essai/.test(readFileSync(file, "utf8")) && !relative(SRC, file).startsWith("app/(app)/dev/"));
-    expect(linking).toEqual([]);
-    expect(existsSync(join(SRC, "app/(app)/dev/lecteur-essai.tsx"))).toBe(true);
+    const mentions = files(SRC).filter((file) => /native-spot|media-stage"|frame-capture|lecteur-essai/.test(readFileSync(file, "utf8")) && !relative(SRC, file).startsWith("legal/"));
+    expect(mentions).toEqual([]);
   });
 
-  it("le site garde l'écran du build 6 : variante web de la prise d'image, aucune image générée", () => {
-    expect(existsSync(join(__dirname, "../src/lib/frame-capture.web.ts"))).toBe(true);
-    expect(captureWeb).not.toMatch(/generateThumbnailsAsync|expo-image-manipulator|expo-file-system/);
+  it("permis : l'écran du lecteur officiel est monté par l'aiguillage seulement (OfficialGate), iPhone seulement", () => {
+    const screen = raw("src/app/(app)/spot/lecteur.tsx");
+    expect(screen).toContain('if (Platform.OS === "ios" && platform !== null) {');
+    expect(raw("src/components/official-gate.tsx")).toContain("<OfficialSpot\n");
+    expect(raw("src/components/official-gate.tsx")).toContain("<OfficialInstagramSpot\n");
     expect(state).not.toMatch(/from "react-native"|expo-/);
   });
 });
@@ -420,7 +355,7 @@ describe("textes FR et EN (contrat § 5 : clés existantes d'abord)", () => {
     expect(fr.targeting.instruction.finger).toBe("Entourez la pièce avec votre doigt");
     expect(fr.targeting.wholeImage).toBe("Utiliser toute l'image");
     expect(spot).toContain("t.targeting.wholeImage");
-    expect(spot).toContain("t.player.videoBy(platformName, handle)");
+    expect(spot).toContain("t.player.videoBy(platformName, shownHandle)");
   });
 });
 
@@ -452,31 +387,30 @@ describe("corrections après relecture", () => {
     expect(driftFraction(Number.NaN)).toBe(0);
     expect(preparing).toContain("new Animated.Value(line.fraction ?? driftFraction(elapsed))");
     expect(preparing).toContain("const left = Math.max(0, LOADING_DRIFT_MS - (Date.now() - start));");
-    // L'avancement exact de l'appelant (1 : téléchargement fini) passe jusqu'à l'attente ; plus de null en dur.
-    expect(stage).toContain('<MediaPreparing key={p.preparingSince} kind={p.preparingKind ?? "video"} progress={p.preparingProgress} since={p.preparingSince}');
-    expect(stage).not.toContain("progress={null}");
-    // L'élément d'ouverture garde l'avancement de l'appelant ; un autre élément a sa propre attente (lot « photos »).
-    expect(spot).toContain("preparingProgress={moved ? null : (preparingProgress ?? null)}");
+    // Build 9 : le lecteur officiel ne télécharge rien — aucun avancement exact, la ligne dérive depuis le début de
+    // l'écran (`since` = l'heure du montage), jamais à 0 quand l'attente revient (rechargement).
+    expect(stage).toContain("<MediaPreparing key={p.preparingSince} kind={p.preparingKind} progress={null} since={p.preparingSince}");
+    expect(spot).toContain("preparingSince={mountedAt}");
   });
 
   it("entourée : le bloc « question » est là dès la zone choisie, « Chercher cette pièce » grisé tant que l'image n'est pas prise", () => {
-    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{multi ? (\n              <View style={styles.controls}>"));
+    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{notice ? ("));
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown />");
     // Refusé : sans image, jamais lançable ; permis : l'image prête, le bloc tel quel.
     expect(circledBranch).toMatch(/<SpotQuestion key="pending" question=\{\{ \.\.\.question, ask: \{ \.\.\.question\.ask, canLaunch: false,/);
     expect(circledBranch).not.toMatch(/\{frameReady \? <SpotQuestion[^>]*\/> : null\}/);
     // La pastille à sa place, mesurée comme celle du bloc, à l'instant du lecteur ; sa croix attend le brouillon.
     expect(circledBranch).toContain('question.measureAsk("context", event.nativeEvent.layout.height)');
-    expect(circledBranch).toContain("momentSeconds: momentOfFrame(currentTime),");
+    expect(circledBranch).toContain("momentSeconds: isPhotos ? null : momentOfFrame(tk.currentTime) }}");
     const label = code("src/components/video-context-label.tsx");
     expect(label).toContain("useState(() => preview ?? draftVideo())");
     expect(label).toContain("disabled={preview !== undefined}");
   });
 
   it("VoiceOver : la vidéo en pause est un bouton « Vidéo, en pause à 0:03 » ; entourée, l'aide dit que la zone sera effacée", () => {
-    expect(stage).toContain('accessibilityRole={isPhoto ? undefined : "button"}');
-    expect(stage).toContain("accessibilityLabel={isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}");
-    expect(stage).toContain("accessibilityHint={isPhoto ? undefined : circled ? t.player.native.resumeClearsHint : t.player.native.playHint}");
+    expect(stage).toContain('accessibilityRole={p.isPhoto ? undefined : "button"}');
+    expect(stage).toContain("accessibilityLabel={p.isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}");
+    expect(stage).toContain("accessibilityHint={p.isPhoto ? undefined : circled ? t.player.native.resumeClearsHint : t.player.native.playHint}");
     expect(fr.player.native.pausedAt(formatPlayerTime(3.9))).toBe("Vidéo, en pause à 0:03");
     // Refusé ailleurs : sans ces props, la couche de tracé reste l'image « Zone analysée » et son aide (« Entourez la pièce »).
     const layer = code("src/components/trace-layer.tsx");
@@ -488,7 +422,7 @@ describe("corrections après relecture", () => {
 
   it("VoiceOver : l'échec de l'image est annoncé (accessibilityLiveRegion n'existe pas sur iPhone)", () => {
     expect(spot).toMatch(
-      /if \(!shot\.ok\) \{[\s\S]*?if \(Platform\.OS !== "web"\) AccessibilityInfo\.announceForAccessibility\(t\.player\.native\.frameFailed\);\s*return setFrame\(\{ status: "failed" \}\);/
+      /if \(!shot\) \{[\s\S]*?if \(Platform\.OS !== "web"\) AccessibilityInfo\.announceForAccessibility\(t\.player\.native\.frameFailed\);\s*return setFrame\(\{ status: "failed" \}\);/
     );
     // Une image prise : rien d'annoncé de plus.
     expect(spot.match(/announceForAccessibility\(t\.player\.native\.frameFailed\)/g)).toHaveLength(1);

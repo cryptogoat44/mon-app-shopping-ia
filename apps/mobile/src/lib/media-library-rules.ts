@@ -1,6 +1,8 @@
-// « Mes vidéos » (build 7, voie B, lot « garder ») : les règles PURES de la
-// bibliothèque locale — ce qui est gardé, combien de temps, ce que le ménage
-// retire, et les mots de chaque sorte de publication. Aucun accès au disque
+// « Mes vidéos » : les règles PURES de la bibliothèque locale. Build 9 (lot
+// « branchement ») : les règles du TÉLÉCHARGEMENT des builds 7-8 (garder une
+// publication téléchargée, reconnaître un fichier, plafonds des fichiers,
+// avancement) sont retirées ; restent la lecture de l'ancien index (migration
+// au premier passage) et, plus bas, les TRACES du build 9. Aucun accès au disque
 // ni au réseau ici (media-library.ts fait les entrées et sorties) : tout est
 // testé par vitest (tests/garder-mes-videos.test.ts). Imports relatifs.
 //
@@ -16,34 +18,20 @@
 // l'adresse d'un fichier sur Instagram, TikTok ou notre serveur (elle
 // expire, et c'est une donnée de plus), jamais la pièce, la boutique ni le prix.
 import { normalizeVideoLink, type VideoPlatform } from "@monapp/shared-types";
-import { MEDIA_ITEM_MAX_BYTES, MEDIA_MAX_ITEMS, type LocalMedia, type MediaFailure, type RemoteMedia } from "./spot-media";
+import { MEDIA_MAX_ITEMS } from "./spot-media";
 
 const MB = 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 30 jours à partir de l'import (l'ouvrir ne prolonge pas). */
 export const LIBRARY_TTL_MS = 30 * DAY_MS;
-/** Au-delà, les publications ouvertes il y a le plus longtemps partent d'abord. */
-export const LIBRARY_MAX_BYTES = 400 * MB;
 export const LIBRARY_MAX_ENTRIES = 40;
-/** Une publication plus lourde sert pour la séance, sans être gardée. */
-export const ENTRY_MAX_BYTES = 100 * MB;
-/** Rien n'est gardé si le téléphone aurait moins de place libre que ceci. */
-export const MIN_FREE_BYTES = 2 * 1024 * MB;
-/** Moments retenus par publication (les plus récents). */
-export const ENTRY_MAX_MOMENTS = 50;
-/** Téléchargements simultanés des éléments d'une publication. */
-export const DOWNLOAD_CONCURRENCY = 4;
 
 /** Le dossier de la bibliothèque, dans le cache de l'app. */
 export const LIBRARY_FOLDER = "mes-videos";
 export const INDEX_FILE = "index.json";
 export const INDEX_TEMP_FILE = "index.tmp";
 export const POSTER_FILE = "affiche.jpg";
-/** Un téléchargement en cours (effacé s'il est interrompu). */
-export const PARTIAL_PREFIX = "partiel-";
-/** Une publication téléchargée mais pas gardée : elle sert pour la séance, puis part au ménage suivant. */
-export const SESSION_PREFIX = "seance-";
 /** Le dossier d'une publication gardée. */
 export const ENTRY_PREFIX = "m_";
 export const INDEX_VERSION = 1;
@@ -211,210 +199,6 @@ export function isExpired(entry: Pick<LibraryEntry, "importedAt">, now: number):
   return now >= expiresAt(entry);
 }
 
-/** Ce que montre « Mes vidéos » : jamais une publication expirée (même avant le
- * ménage), la plus récemment ouverte d'abord. */
-export function visibleEntries(entries: readonly LibraryEntry[], now: number): LibraryEntry[] {
-  return entries.filter((entry) => !isExpired(entry, now)).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
-}
-
-/** Les fichiers d'une entrée sont-ils tous là, à la taille notée ? `sizeOf` : la taille sur le disque, ou null (absent). */
-export function entryIntact(entry: LibraryEntry, sizeOf: (name: string) => number | null): boolean {
-  return [...entry.files, entry.poster].every((file) => sizeOf(file.name) === file.bytes);
-}
-
-// ---- Garder une nouvelle publication ----
-
-export type NotKeptReason = "too_big" | "low_space" | "no_key";
-
-/** Garder la publication qu'on vient de télécharger (`candidateBytes`, déjà
- * sur le disque : `freeBytes` en tient compte) ? `evict` : les entrées à
- * retirer d'abord (expirées, puis les ouvertes il y a le plus longtemps, pour
- * tenir dans 400 Mo, 40 entrées et 2 Go libres) ; jamais une entrée de
- * `protectedIds` (celle qui est à l'écran). Si cela ne suffit pas, rien
- * n'est gardé, et seules les expirées partent. */
-export function planKeep(input: {
-  entries: readonly LibraryEntry[];
-  candidateBytes: number;
-  freeBytes: number | null;
-  now: number;
-  protectedIds?: readonly string[];
-}): { keep: true; evict: string[] } | { keep: false; evict: string[]; reason: NotKeptReason } {
-  const { entries, candidateBytes, now } = input;
-  const expired = entries.filter((entry) => isExpired(entry, now)).map((entry) => entry.id);
-  if (!(candidateBytes > 0) || candidateBytes > ENTRY_MAX_BYTES) return { keep: false, evict: expired, reason: "too_big" };
-  // Place libre inconnue ou illisible : le plus prudent, ne rien garder.
-  if (typeof input.freeBytes !== "number" || !Number.isFinite(input.freeBytes) || input.freeBytes <= 0) return { keep: false, evict: expired, reason: "low_space" };
-  const protectedIds = new Set(input.protectedIds ?? []);
-  const evict = [...expired];
-  let kept = entries.filter((entry) => !isExpired(entry, now));
-  let freed = entries.filter((entry) => isExpired(entry, now)).reduce((sum, entry) => sum + entry.bytes, 0);
-  const total = () => kept.reduce((sum, entry) => sum + entry.bytes, 0);
-  const fits = () => kept.length + 1 <= LIBRARY_MAX_ENTRIES && total() + candidateBytes <= LIBRARY_MAX_BYTES && input.freeBytes! + freed >= MIN_FREE_BYTES;
-  const oldestFirst = [...kept].filter((entry) => !protectedIds.has(entry.id)).sort((a, b) => a.lastOpenedAt - b.lastOpenedAt);
-  for (const entry of oldestFirst) {
-    if (fits()) break;
-    evict.push(entry.id);
-    kept = kept.filter((other) => other.id !== entry.id);
-    freed += entry.bytes;
-  }
-  if (fits()) return { keep: true, evict };
-  return { keep: false, evict: expired, reason: input.freeBytes + freed < MIN_FREE_BYTES ? "low_space" : "too_big" };
-}
-
-// ---- Les moments ----
-
-/** Note un moment cherché (la même recherche notée deux fois : la dernière gagne). */
-export function addMoment(entry: LibraryEntry, moment: LibraryMoment): LibraryEntry {
-  const moments = [...entry.moments.filter((other) => other.searchId !== moment.searchId), moment].slice(-ENTRY_MAX_MOMENTS);
-  return { ...entry, moments };
-}
-
-/** Le moment à rouvrir pour une recherche : l'élément existe toujours ; une seconde bornée à la vidéo. */
-export function momentFor(entry: LibraryEntry, searchId: string): LibraryMoment | null {
-  const moment = entry.moments.find((other) => other.searchId === searchId);
-  if (!moment || moment.itemIndex >= entry.files.length) return null;
-  return moment;
-}
-
-/** Une recherche effacée : son moment part ; la publication aussi si elle n'en a plus aucun autre. */
-export function forgetSearchPlan(index: LibraryIndex, searchId: string): { index: LibraryIndex; removedEntryIds: string[]; changed: boolean } {
-  const removedEntryIds: string[] = [];
-  let changed = false;
-  const entries: LibraryEntry[] = [];
-  for (const entry of index.entries) {
-    if (!entry.moments.some((moment) => moment.searchId === searchId)) {
-      entries.push(entry);
-      continue;
-    }
-    changed = true;
-    const moments = entry.moments.filter((moment) => moment.searchId !== searchId);
-    if (moments.length === 0) removedEntryIds.push(entry.id);
-    else entries.push({ ...entry, moments });
-  }
-  return { index: { ...index, entries }, removedEntryIds, changed };
-}
-
-// ---- Le ménage ----
-
-/** Ce que le ménage retire : les entrées expirées ou abîmées (fichier
- * manquant, taille différente), celles au-delà des plafonds (les ouvertes il
- * y a le plus longtemps), et tout sous-dossier sans entrée — téléchargement
- * interrompu (`partiel-`), publication de la séance précédente (`seance-`),
- * reste d'une entrée oubliée — sauf ceux qu'un téléchargement ou une séance
- * en cours utilise (`liveFolders`). */
-export function planSweep(input: {
-  entries: readonly LibraryEntry[];
-  now: number;
-  intact: (entry: LibraryEntry) => boolean;
-  folders: readonly string[];
-  liveFolders?: ReadonlySet<string>;
-}): { entries: LibraryEntry[]; removedEntryIds: string[]; removedFolders: string[]; reasons: { expired: number; space: number } } {
-  const removedEntryIds: string[] = [];
-  let expired = 0;
-  let space = 0;
-  let entries = input.entries.filter((entry) => {
-    if (isExpired(entry, input.now)) {
-      expired += 1;
-      removedEntryIds.push(entry.id);
-      return false;
-    }
-    if (!input.intact(entry)) {
-      removedEntryIds.push(entry.id);
-      return false;
-    }
-    return true;
-  });
-  // Plafonds (un réglage abaissé, ou un index ancien) : les ouvertes il y a le plus longtemps partent.
-  const byOldest = [...entries].sort((a, b) => a.lastOpenedAt - b.lastOpenedAt);
-  let total = entries.reduce((sum, entry) => sum + entry.bytes, 0);
-  for (const entry of byOldest) {
-    if (entries.length <= LIBRARY_MAX_ENTRIES && total <= LIBRARY_MAX_BYTES) break;
-    entries = entries.filter((other) => other.id !== entry.id);
-    total -= entry.bytes;
-    space += 1;
-    removedEntryIds.push(entry.id);
-  }
-  const keptIds = new Set(entries.map((entry) => entry.id));
-  const live = input.liveFolders ?? new Set<string>();
-  const removedFolders = input.folders.filter((name) => name !== INDEX_FILE && name !== INDEX_TEMP_FILE && !keptIds.has(name) && !live.has(name));
-  return { entries, removedEntryIds, removedFolders, reasons: { expired, space } };
-}
-
-// ---- Le téléchargement ----
-
-/** Ce qu'une obtention a rendu peut-il être téléchargé ? Rien (no_media),
- * trop d'éléments (too_large), une adresse qui n'est pas une adresse web
- * (no_media) : le lecteur officiel prend alors le relais. Une adresse lue par
- * le téléphone doit être en https ; celle de notre serveur suit l'adresse du
- * serveur (http seulement en développement). */
-export function checkRemote(remote: RemoteMedia): MediaFailure | null {
-  if (!remote || !Array.isArray(remote.items) || remote.items.length === 0) return "no_media";
-  if (remote.items.length > MEDIA_MAX_ITEMS) return "too_large";
-  for (const item of remote.items) {
-    if (item.kind !== "photo" && item.kind !== "video") return "no_media";
-    let protocol: string;
-    try {
-      protocol = new URL(item.url).protocol;
-    } catch {
-      return "no_media";
-    }
-    if (protocol !== "https:" && !(protocol === "http:" && remote.origin === "server")) return "no_media";
-  }
-  return null;
-}
-
-/** La sorte de fichier reconnue à ses premiers octets (jamais à l'adresse ni
- * à l'en-tête annoncé) : vidéo MP4/MOV, ou image JPEG, PNG, WebP, HEIC/AVIF. */
-export type SniffedType = "mp4" | "jpeg" | "png" | "webp" | "heic";
-
-export function sniffType(head: Uint8Array): SniffedType | null {
-  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return "jpeg";
-  if (head.length >= 8 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return "png";
-  const ascii = (from: number, to: number) => String.fromCharCode(...head.slice(from, to));
-  if (head.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
-  if (head.length >= 12 && ascii(4, 8) === "ftyp") {
-    const brand = ascii(8, 12);
-    return ["heic", "heix", "hevc", "heim", "heis", "mif1", "msf1", "avif"].includes(brand) ? "heic" : "mp4";
-  }
-  return null;
-}
-
-/** Le fichier a-t-il la sorte attendue pour son élément ? */
-export function typeMatches(kind: "photo" | "video", sniffed: SniffedType | null): boolean {
-  if (sniffed === null) return false;
-  return kind === "video" ? sniffed === "mp4" : sniffed !== "mp4";
-}
-
-/** Le nom définitif d'un élément (dans l'ordre de la publication). */
-export function itemFileName(index: number, kind: "photo" | "video", sniffed: SniffedType): string {
-  const extension = kind === "video" ? "mp4" : sniffed === "jpeg" ? "jpg" : sniffed;
-  return `${kind === "video" ? "video" : "photo"}-${index + 1}.${extension}`;
-}
-
-/** Une taille annoncée (ou constatée) au-delà de la borne d'un élément. */
-export function itemTooLarge(bytes: number | null | undefined): boolean {
-  return typeof bytes === "number" && bytes > MEDIA_ITEM_MAX_BYTES;
-}
-
-/** L'avancement d'un téléchargement : chaque élément compte pour sa part ; un élément pas encore commencé (rien
- * d'écrit, taille inconnue : 4 à la fois au plus) compte pour 0. null tant que rien n'est connu (aucun élément fini,
- * aucune taille), ou qu'un élément en cours écrit sans taille connue. */
-export function overallProgress(items: readonly { done: boolean; written: number; total: number | null }[]): number | null {
-  if (items.length === 0) return null;
-  let sum = 0;
-  let known = false;
-  for (const item of items) {
-    if (item.done) {
-      sum += 1;
-      known = true;
-    } else if (item.total !== null && item.total > 0) {
-      sum += Math.min(1, Math.max(0, item.written / item.total));
-      known = true;
-    } else if (item.written > 0) return null;
-  }
-  return known ? Math.min(1, sum / items.length) : null;
-}
-
 // ---- Les mots ----
 
 /** Vidéo seule, une photo, ou plusieurs éléments (un carrousel, même mêlé d'une vidéo). */
@@ -461,50 +245,6 @@ export interface KeptMedia {
   lastSearchId?: string | null;
 }
 
-/** Le moment d'une recherche faite sur une publication gardée. `photoIndex` :
- * le numéro de la photo (0, 1, …) ; `itemIndex` en est le nom général (un
- * carrousel peut mêler une vidéo). `seconds` : pour une vidéo. */
-export interface MomentInput {
-  searchId: string;
-  seconds?: number | null;
-  photoIndex?: number;
-  itemIndex?: number;
-}
-
-/** Ce que rend importMedia (contrat commun du build 7, § 2). */
-export type ImportMediaResult = { ok: true; media: LocalMedia } | { ok: false; reason: MediaFailure };
-
-export interface ImportMediaOptions {
-  signal?: AbortSignal;
-  /** 0 à 1 sur l'ensemble des éléments quand les tailles sont connues, sinon null. */
-  onProgress?: (fraction: number | null) => void;
-}
-
-/** Le moment normalisé : un élément qui existe, une seconde positive ou rien. */
-export function normalizeMoment(input: MomentInput, filesCount: number, now: number): LibraryMoment | null {
-  if (typeof input.searchId !== "string" || input.searchId.length === 0 || input.searchId.length > 64) return null;
-  const rawIndex = input.itemIndex ?? input.photoIndex ?? 0;
-  const itemIndex = Number.isInteger(rawIndex) && rawIndex >= 0 && rawIndex < filesCount ? rawIndex : null;
-  if (itemIndex === null) return null;
-  const seconds = typeof input.seconds === "number" && Number.isFinite(input.seconds) && input.seconds >= 0 ? input.seconds : null;
-  return { searchId: input.searchId, itemIndex, seconds, searchedAt: now };
-}
-
-/** La vue d'une entrée pour les écrans. */
-export function keptView(entry: LibraryEntry, posterUri: string): KeptMedia {
-  return {
-    id: entry.id,
-    url: entry.url,
-    platform: entry.platform,
-    creatorHandle: entry.creatorHandle,
-    kind: libraryKind(entry.files),
-    pieces: piecesCount(entry),
-    posterUri,
-    expiresAt: expiresAt(entry),
-    bytes: entry.bytes,
-  };
-}
-
 // ==== Build 9 (lot « traces ») : « Mes vidéos » et « Une autre pièce » sans aucun fichier de la plateforme ====
 //
 // Plan du build 9, partie 4, corrigée par la partie 9.1 point 7 (décisions du fondateur du 8 décembre 2026) : plus
@@ -516,7 +256,7 @@ export function keptView(entry: LibraryEntry, posterUri: string): KeptMedia {
 // téléphone (jamais téléchargée). Sur ce téléphone seulement, dans le cache de l'app (hors sauvegarde iCloud), 30
 // jours au plus après la recherche ; « Effacer l'historique », effacer la recherche et la déconnexion la retirent.
 // Jamais : la vidéo, les photos de la publication, une adresse de média, la pièce, la boutique ni le prix.
-// Allumé par MOMENT_TRACES (lib/player-flags.ts), éteint jusqu'au lot « branchement ».
+// Branché par le lot « branchement » du build 9 (plus d'interrupteur : c'est « Mes vidéos »).
 
 /** Le dossier des traces, dans le cache de l'app (un sous-dossier par compte, comme « mes-videos »). */
 export const TRACE_FOLDER = "mes-videos-traces";

@@ -70,7 +70,9 @@ describe("les appels de l'écran « vidéo partagée » et le mode d'emploi", ()
     // Retours du build 5 (lot « lecteur Instagram ») : + player_ig_video « no_video », + player_moment « frame_failed »,
     // + player_fallback « retry » ; la pellicule : + player_unavailable (next « filmstrip »), + player_filmstrip
     // (« shown », « failed »), + player_spot (image_source « filmstrip »).
-    expect(calls).toHaveLength(22);
+    // Build 9 (lot « branchement ») : − player_to_ai (analyse d'un lien retirée), − player_frame_failed (image du serveur
+    // retirée), − la pellicule (player_unavailable « filmstrip », player_filmstrip ×2, player_spot « filmstrip »).
+    expect(calls).toHaveLength(16);
     for (const call of calls) expect(call).toMatch(/link_platform: platform \}\)$/);
     // Les événements d'avant gardent leur « platform » ; les nouveaux (player_frame_failed, player_prime, player_moment) n'en ont pas (règle du catalogue).
     const NEW_EVENTS = ['track("player_frame_failed"', 'track("player_prime"', 'track("player_moment"', 'track("player_ig_video"', 'track("player_filmstrip"'];
@@ -83,7 +85,7 @@ describe("les appels de l'écran « vidéo partagée » et le mode d'emploi", ()
       'track("player_ig_video", { result: "no_video", link_platform: platform })',
       'track("player_ig_video", { result, link_platform: platform })',
     ]);
-    expect(calls.filter((c) => c.startsWith('track("player_frame_failed"'))).toEqual(['track("player_frame_failed", { reason: frameFailureReason(serverResult.reason), link_platform: platform })']);
+    expect(calls.filter((c) => c.startsWith('track("player_frame_failed"') || c.startsWith('track("player_filmstrip"') || c.startsWith('track("player_to_ai"'))).toEqual([]);
   });
 
   it("STATISTIQUES.md dit que l'ancienne « platform » de ces événements montre l'appareil, et de prendre link_platform", () => {

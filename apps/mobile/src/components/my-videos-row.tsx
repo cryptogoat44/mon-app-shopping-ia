@@ -11,7 +11,6 @@ import { PieceTile } from "@/components/piece-tile";
 import { track } from "@/lib/analytics";
 import { remove, sweep } from "@/lib/media-library";
 import type { KeptMedia } from "@/lib/media-library-rules";
-import { MOMENT_TRACES } from "@/lib/player-flags";
 import { useKeptMedia } from "@/lib/use-media-library";
 import { useToast } from "@/lib/toast-context";
 import { themedStyles } from "@/theme/themed-styles";
@@ -30,7 +29,7 @@ const SWEEP_DELAY_MS = 2000;
 // (spot/lecteur et son lien) ; appui long (ou action VoiceOver) : la feuille
 // « Retirer cette vidéo ? ». Le ménage (expirées, fichiers abîmés, plafonds)
 // passe une fois par visite, deux secondes après l'affichage de l'accueil.
-// Build 9 (lot « traces », MOMENT_TRACES) : plus aucun fichier de la plateforme. L'affiche est la copie du moment
+// Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme. L'affiche est la copie du moment
 // spotté (l'image sur laquelle vous avez entouré, prise sur ce téléphone), sinon la photo de boutique de la pièce
 // trouvée (la tuile de pièce de l'app), sinon le nom de la plateforme ; le toucher rouvre le lecteur officiel au
 // dernier moment spotté (paramètre `search` : le lecteur montre aussitôt la copie du moment, puis reprend à l'instant).
@@ -50,7 +49,7 @@ export function MyVideosRow() {
   function open(item: KeptMedia) {
     track("library_reopened", { from: "list", kind: item.kind });
     track("journey_started", { entry: "link_kept", link_platform: item.platform });
-    if (MOMENT_TRACES && item.lastSearchId) return router.push({ pathname: "/spot/lecteur", params: { url: item.url, search: item.lastSearchId } });
+    if (item.lastSearchId) return router.push({ pathname: "/spot/lecteur", params: { url: item.url, search: item.lastSearchId } });
     router.push({ pathname: "/spot/lecteur", params: { url: item.url } });
   }
 
@@ -86,7 +85,7 @@ function KeptPoster({ item, onOpen, onRemove }: { item: KeptMedia; onOpen: () =>
       onLongPress={onRemove}
       accessibilityRole="button"
       accessibilityLabel={t.retrouverPieces.library.posterLabel(item.kind, platform, item.creatorHandle, item.pieces)}
-      accessibilityHint={MOMENT_TRACES ? t.retrouverPieces.library.traces.reopenHint : t.retrouverPieces.library.reopenHint}
+      accessibilityHint={t.retrouverPieces.library.traces.reopenHint}
       accessibilityActions={[{ name: "remove", label: t.retrouverPieces.library.removeAction }]}
       onAccessibilityAction={(event) => event.nativeEvent.actionName === "remove" && onRemove()}
     >

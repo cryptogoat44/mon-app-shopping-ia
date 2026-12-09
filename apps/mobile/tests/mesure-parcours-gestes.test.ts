@@ -19,7 +19,6 @@ import { addVaultItemFromMatch, addWishlistItem } from "../src/lib/api";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { trackFirstRunGuide } from "../src/lib/first-run-guide";
 import { LINK_AI_FAILURES } from "../src/lib/video-link-failures";
-import { linkFailureView, planBChoice } from "../src/lib/video-link-analysis";
 
 const SRC = join(__dirname, "../src");
 /** Code sans ses commentaires. */
@@ -30,50 +29,21 @@ const code = (path: string) =>
 
 beforeEach(() => track.mockReset());
 
-describe("plan B : « Faire une capture d'écran » après une vidéo privée, supprimée ou refusée", () => {
-  it("la cause et la plateforme du lien ; aucun autre échec n'est le plan B", () => {
-    expect(planBChoice({ failure: "private", capacity: null }, "tiktok")).toEqual({ link_platform: "tiktok", cause: "private_or_removed" });
-    expect(planBChoice({ failure: "refused", capacity: null }, "instagram")).toEqual({ link_platform: "instagram", cause: "refused" });
-    for (const failure of LINK_AI_FAILURES.filter((value) => value !== "private" && value !== "refused")) {
-      expect(planBChoice({ failure, capacity: null }, "tiktok"), failure).toBeNull();
-    }
-    expect(planBChoice({ failure: "private", capacity: null }, null)).toBeNull();
+describe("plan B de l'analyse d'un lien : build 9, retiré avec l'analyse (le catalogue garde ses valeurs pour les apps installées)", () => {
+  it("refusé : le module et l'écran de l'analyse d'un lien n'existent plus, l'écran « vidéo partagée » ne compte plus ce plan B", async () => {
+    const { existsSync } = await import("node:fs");
+    for (const path of ["lib/video-link-analysis.ts", "components/video-link-analysis.tsx"]) expect(existsSync(join(SRC, path)), path).toBe(false);
+    expect(code("app/(app)/spot/lecteur.tsx")).not.toMatch(/plan_b_screenshot_chosen|planBChoice|LinkFailureView/);
   });
 
-  it("ces deux échecs montrent un seul bouton, la capture (le plan B)", () => {
-    for (const failure of ["private", "refused"] as const) {
-      expect(linkFailureView({ failure, capacity: null }, "fr", "TikTok")).toMatchObject({ primary: "capture", secondary: null });
-    }
-  });
-
-  it("le plan B montré se lit déjà dans video_link_ai_result (reason) : pas d'événement en double, la plateforme en link_platform", () => {
+  it("permis : le catalogue garde plan_b_screenshot_chosen et video_link_ai_result, fermés (la plateforme et la cause, rien d'autre)", () => {
     expect(Object.keys(ANALYTICS_EVENTS)).not.toContain("plan_b_shown");
     expect(ANALYTICS_EVENTS.video_link_ai_result.reason).toEqual({ kind: "enum", values: LINK_AI_FAILURES });
-    expect(sanitizeProps("video_link_ai_result", { platform: "tiktok", outcome: "failed", reason: "private", moments_count: 0, wait_ms: 3_000, link_platform: "tiktok" })).toEqual({
-      platform: "tiktok",
-      outcome: "failed",
-      reason: "private",
-      moments_count: 0,
-      wait_ms: 3_000,
-      link_platform: "tiktok",
-    });
-  });
-
-  it("catalogue fermé : la plateforme et la cause, rien d'autre", () => {
     expect(sanitizeProps("plan_b_screenshot_chosen", { link_platform: "instagram", cause: "refused", url: "https://www.instagram.com/reel/x/", query: "veste" })).toEqual({
       link_platform: "instagram",
       cause: "refused",
     });
     expect(sanitizeProps("plan_b_screenshot_chosen", { link_platform: "youtube", cause: "private" })).toEqual({});
-  });
-
-  it("compté au geste, juste avant la capture ; l'écran donne la plateforme", () => {
-    const view = code("components/video-link-analysis.tsx");
-    const failure = view.slice(view.indexOf("export function LinkFailureView("), view.indexOf("const styles"));
-    expect(failure).toContain("const planB = planBChoice(info, platform);");
-    expect(failure).toContain('if (planB) track("plan_b_screenshot_chosen", planB);\n    onCapture();');
-    expect(failure).toContain('if (action === "capture") return { label: t.videoLinkAuto.planB.capture, onPress: capture };');
-    expect(code("app/(app)/spot/lecteur.tsx")).toContain("platformName={name || undefined} platform={platform} onRetry={auto.retry} onEditQuery={auto.editQuery} onCapture={showCapture}");
   });
 });
 

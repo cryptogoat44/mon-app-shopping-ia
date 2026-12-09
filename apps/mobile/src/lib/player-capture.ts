@@ -23,9 +23,8 @@
 //   clearPosedImage()   lecture reprise, sortie de l'écran ;
 //   closeCaptures()     « Fermer ».
 //
-// Rien de ce fichier n'est branché dans un écran de production : l'écran du
-// lecteur officiel est derrière un interrupteur éteint (OFFICIAL_TIKTOK_SPOT,
-// lot « TikTok officiel ») ; la route de développement dev/capture-essai
+// Build 9 (lot « branchement ») : branché dans l'écran du lecteur officiel (components/official-spot.tsx, un preneur
+// d'images par écran) ; la route de développement dev/capture-essai
 // essaie les trois méthodes sur un vrai iPhone. Aucun appel réseau, aucun
 // fichier de la plateforme : l'image est prise sur le téléphone. Le module
 // natif n'est appelé que par son pont (lib/player-snapshot.ts).

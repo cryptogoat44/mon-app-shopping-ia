@@ -155,7 +155,11 @@ describe("photo ou capture", () => {
       .map((file) => file.split("\\").join("/"))
       .filter((file) => /\.tsx?$/.test(file) && file !== "lib/video-context.ts" && /beginPhotoSearch\(/.test(readFileSync(join(SRC, file), "utf8")))
       .sort();
-    expect(callers).toEqual(["app/(app)/(tabs)/index.tsx", "app/(app)/spot/lecteur.tsx"]);
-    expect([spotter, player].flatMap((source) => source.match(/beginPhotoSearch\(/g) ?? [])).toHaveLength(2);
+    // Build 9 : le guide de capture du lecteur officiel (components/official-gate.tsx) ouvre aussi une capture choisie.
+    expect(callers).toEqual(["app/(app)/(tabs)/index.tsx", "app/(app)/spot/lecteur.tsx", "components/official-gate.tsx"]);
+    const gate = code("components/official-gate.tsx");
+    expect(gate).toContain('await beginPhotoSearch(picked, "app", { entry: photoPickerEntry("ios") });');
+    expect(gate.indexOf('if (picked.kind !== "picked") return;')).toBeLessThan(gate.indexOf("await beginPhotoSearch("));
+    expect([spotter, player, gate].flatMap((source) => source.match(/beginPhotoSearch\(/g) ?? [])).toHaveLength(3);
   });
 });

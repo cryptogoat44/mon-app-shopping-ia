@@ -8,7 +8,6 @@ import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth-context";
 import { anotherPieceFor, subscribeLibrary } from "@/lib/media-library";
 import { samePlayerBelow, type LibraryKind, type PlayerBelowParams } from "@/lib/media-library-rules";
-import { MOMENT_TRACES } from "@/lib/player-flags";
 import type { VideoPlatform } from "@monapp/shared-types";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -23,7 +22,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // (`search`) : le lecteur y retrouve le moment (mediaForSearch) et s'ouvre en
 // pause, prêt à entourer. Aucune donnée ne part au serveur.
 //
-// Build 9 (lot « traces », MOMENT_TRACES) : sans aucun fichier. Le lien apparaît dès qu'une TRACE existe pour la
+// Build 9 (lot « traces », branché) : sans aucun fichier. Le lien apparaît dès qu'une TRACE existe pour la
 // recherche (lien, instant au dixième, élément, copie du moment : lib/media-library.ts, traceForSearch) — aussi depuis
 // l'historique, sur le même téléphone. Le toucher rouvre le lecteur officiel en pause à l'instant gardé, zone effacée ;
 // le lecteur montre aussitôt la copie du moment (entourable tout de suite) pendant que la vidéo se charge. Jamais deux
@@ -70,7 +69,7 @@ export function useAnotherPieceLookup(searchId: string | null | undefined, enabl
   if (!active) return { target: null, pending: false };
   if (!found || found.key !== key) return { target: null, pending: true };
   // La pile ne change pas tant que les résultats sont affichés : lue ici, au dessin.
-  if (MOMENT_TRACES && found.target) return { target: { ...found.target, playerBelow: samePlayerBelow(navigation.getState(), found.target.url) }, pending: false };
+  if (found.target) return { target: { ...found.target, playerBelow: samePlayerBelow(navigation.getState(), found.target.url) }, pending: false };
   return { target: found.target, pending: false };
 }
 
@@ -84,7 +83,7 @@ export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: A
   track("library_reopened", { from: "result", kind: target.kind });
   track("journey_started", { entry: "link_kept", link_platform: target.platform });
   // Build 9 (traces) : le lecteur du même lien est juste dessous — on y revient, sans monter une seconde vue web.
-  if (MOMENT_TRACES && target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });
+  if (target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });
   router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });
 }
 

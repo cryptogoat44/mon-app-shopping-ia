@@ -3,7 +3,7 @@
 // « Zone large » (jamais un blocage), l'image gardée jusqu'à la fermeture
 // des résultats pour « Entourer une autre pièce », plus de clavier ouvert
 // d'office.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WHOLE_IMAGE, zoneLooksWide } from "../src/lib/crop-geometry";
@@ -72,8 +72,8 @@ describe("conseil « Zone large » : à l'écran", () => {
     // Ciblage : la zone est toujours celle du membre.
     const ciblage = code("src/app/(app)/spot/ciblage.tsx");
     expect(ciblage.slice(ciblage.indexOf("<PhotoFrame"), ciblage.indexOf("height={cropHeight}"))).toMatch(/\n\s*wideHint\n/);
-    // « N moments trouvés » (cadre de l'IA) : rien n'est passé, donc pas de conseil.
-    expect(code("src/components/video-link-analysis.tsx")).not.toContain("wideHint");
+    // « N moments trouvés » (cadre de l'IA) : retiré au build 9 avec l'analyse d'un lien (plus aucun cadre posé par l'IA ici).
+    expect(existsSync(join(__dirname, "../src/components/video-link-analysis.tsx"))).toBe(false);
   });
 
   it("jamais un blocage : « Chercher cette pièce » n'attend que la zone ; refusé : le bouton lié au conseil", () => {

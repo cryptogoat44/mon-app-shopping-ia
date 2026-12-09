@@ -80,7 +80,6 @@ import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
 import { VideoAttestLine } from "@/components/video-attest-line";
 import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
-import { NATIVE_VIEWER } from "@/lib/player-flags";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
@@ -300,9 +299,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   readyResultRef.current = readyResult;
   const result = readyResult ? withOffers(withOffers(readyResult, appliedOffers, "price"), arrivedOffers, "attach") : null;
   const marksResult = readyResult ? withOffers(readyResult, arrivedOffers, "price") : null;
-  // Build 7 (lot « branchement ») : la recherche faite sur une publication gardée dans « Mes vidéos » (app iPhone,
-  // lecteur de Spotto allumé ; ailleurs, aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ».
-  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, NATIVE_VIEWER && Platform.OS === "ios");
+  // Build 9 : la recherche faite dans le lecteur officiel a laissé sa trace sur ce téléphone (app iPhone ; ailleurs,
+  // aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ».
+  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, Platform.OS === "ios");
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
   // recherche visuelle d'abord, puis les sections du complément. Prix
   // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte

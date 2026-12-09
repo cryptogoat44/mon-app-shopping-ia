@@ -135,11 +135,11 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     expect(readdirSync(join(MOBILE, "modules"))).toEqual(["spotto-player-snapshot"]);
   });
 
-  it("aucun fichier de l'app n'appelle une autre capture ; un seul télécharge un média (voie B, build 7)", () => {
+  it("aucun fichier de l'app n'appelle une autre capture ; AUCUN ne télécharge un média (build 9 : le téléchargement du build 7 est retiré)", () => {
     const forbidden = /ReplayKit|RPScreenRecorder|captureScreen|createPDF|captureWebView|downloadFileAsync|downloadAsync|createDownloadResumable|XMLHttpRequest/;
-    // Build 7 (voie B, décision du fondateur du 5 décembre) : le média d'une publication est téléchargé
-    // sur le téléphone — par media-library.ts SEUL (lot « garder »), qui reste soumis à tout le reste de la règle.
-    const downloader = join(MOBILE, "src", "lib", "media-library.ts");
+    // Build 7 (voie B) : le média d'une publication était téléchargé sur le téléphone par media-library.ts. Build 9
+    // (lot « branchement », règle Apple 5.2.3) : plus aucun — le lecteur officiel de la plateforme le remplace, et
+    // media-library.ts ne garde plus que des traces (aucune exception à la règle).
     const code = [...files(join(MOBILE, "src"), /\.(ts|tsx)$/), ...files(join(MOBILE, "plugins"), /\.(js|swift)$/), join(MOBILE, "app.json"), join(MOBILE, "package.json")];
     // Build 8 (lot « attente », 1 bis) : le lancement d'une recherche part par XMLHttpRequest pour suivre l'envoi de la
     // photo — upload-request.ts SEUL (avec ses deux fichiers de plateforme, qui le construisent), qui ne télécharge
@@ -147,9 +147,9 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     const uploader = join(MOBILE, "src", "lib", "upload-request.ts");
     const uploaderPorts = [join(MOBILE, "src", "lib", "upload-body.ts"), join(MOBILE, "src", "lib", "upload-body.web.ts")];
     const sendsOnly = [uploader, ...uploaderPorts];
-    expect(code.filter((path) => path !== downloader && !sendsOnly.includes(path) && forbidden.test(read(path)))).toEqual([]);
-    expect(read(downloader)).toContain("File.downloadFileAsync(");
-    expect(read(downloader).replace(/File\.downloadFileAsync\(/g, "")).not.toMatch(forbidden);
+    expect(code.filter((path) => !sendsOnly.includes(path) && forbidden.test(read(path))).map((path) => relative(MOBILE, path))).toEqual([]);
+    // Refusé : l'ancien téléchargeur (et toute autre exception).
+    expect(read(join(MOBILE, "src", "lib", "media-library.ts"))).not.toContain("downloadFileAsync");
     for (const path of sendsOnly) expect(read(path).replace(/XMLHttpRequest/g, ""), path).not.toMatch(forbidden);
     // Refusé : une réponse lue autrement qu'en texte (un média téléchargé) ; permis : le texte de la réponse seulement.
     expect(read(uploader)).not.toMatch(/responseType|\.response\b|"blob"|"arraybuffer"|downloadProgress|onprogress/);

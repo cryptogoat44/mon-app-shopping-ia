@@ -332,7 +332,7 @@ export const ANALYTICS_EVENTS = {
   // méthode, contrôles compris. Jamais l'image, son adresse, l'instant, la publication ni le compte. (Revient sous
   // ce nom : l'ancien « player_capture » était parti avec le premier module de capture.)
   player_capture: { link_platform: PLAYER_PLATFORM, method: oneOf(CAPTURE_METHODS), outcome: oneOf(CAPTURE_OUTCOMES), ms: duration },
-  // Build 9, lot « TikTok officiel » (derrière OFFICIAL_TIKTOK_SPOT, éteint ; rangé ici, avant les événements que
+  // Build 9, lot « TikTok officiel » (branché par le lot « branchement » ; rangé ici, avant les événements que
   // leurs tests veulent en fin de catalogue) : le lecteur officiel de TikTok piloté
   // par notre écran. Une erreur du lecteur (son code officiel) ; un agrandissement ×2 (deux touchers, ou un
   // pincement). L'image posée sur le lecteur en pause, prise sur le téléphone, est comptée par « player_capture »

@@ -35,57 +35,28 @@ describe("écran « vidéo partagée » : la vidéo d'abord sur iPhone", () => {
     expect(screen.match(/answered\.current = false;/g)).toHaveLength(2);
   });
 
-  it("sous « Spotter ce moment », un vrai bouton « Trouver la pièce automatiquement » (analyse allumée), puis la phrase de confidentialité", () => {
+  it("build 9 : sous « Spotter ce moment », plus de « Trouver la pièce automatiquement » (l'analyse d'un lien est retirée) ; puis la phrase de confidentialité", () => {
     const player = screen.slice(screen.indexOf("<EmbeddedPlayer"));
     const spot = player.indexOf("onPress={() => void spotMoment()}");
-    const auto = player.indexOf("onPress={playerToAuto}");
-    // Retours du build 3 : la phrase de confidentialité d'avant, ou celle de l'image du moment par le serveur.
     const privacy = player.indexOf("t.player.privacy(name)}");
     expect(spot).toBeGreaterThan(-1);
-    expect(auto).toBeGreaterThan(spot);
-    expect(privacy).toBeGreaterThan(auto);
-    expect(player.slice(spot, privacy)).toContain("analysisEnabled ? (");
-    expect(player.slice(spot, privacy)).toContain("style={styles.secondary}");
-    // Le lien discret d'avant n'est plus sous le lecteur (le même geste deux fois).
-    expect(player.slice(0, player.indexOf("</View>\n    );"))).not.toContain("{autoLink}");
-    expect(screen).toContain('track("player_to_ai", { platform, from: "player", link_platform: platform });');
+    expect(privacy).toBeGreaterThan(spot);
+    expect(screen).not.toMatch(/playerToAuto|analysisEnabled|autoLink|player_to_ai/);
   });
 
-  it("accord : analyse allumée, « Non merci, chercher automatiquement » (vers l'analyse) ; coupée, « Non merci » (écran de secours)", () => {
+  it("accord : « Non merci » mène à l'écran de secours (plus de « chercher automatiquement »)", () => {
     const consent = screen.slice(screen.indexOf('stage.kind === "consent"'), screen.indexOf('stage.kind === "fallback"'));
-    expect(consent).toContain('{afterPlayerFailure({ os: Platform.OS, analysis: analysisEnabled, aiFailed: auto.phase.kind === "failed" }) === "ai" ? t.player.gate.refuseAuto : t.player.gate.refuse}');
-    expect(consent).not.toContain("{autoLink}");
-    expect(screen).toContain('if (reason !== "consent_refused") setPlayerBroken(reason);');
+    expect(consent).toContain("{t.player.gate.refuse}");
+    expect(consent).not.toContain("refuseAuto");
+    // La règle commune reste : sans analyse, l'écran de secours.
+    expect(afterPlayerFailure({ os: "ios", analysis: false })).toBe("screenshot");
   });
 
-  it("refusé : « Non merci, chercher automatiquement » après un échec de l'analyse (le refus mène à l'écran de secours) ; permis : ce libellé quand l'analyse n'a pas échoué", () => {
-    const consent = screen.slice(screen.indexOf('stage.kind === "consent"'), screen.indexOf('stage.kind === "fallback"'));
-    // Le libellé ne se choisit plus sur la seule analyse allumée.
-    expect(consent).not.toContain("{analysisEnabled ? t.player.gate.refuseAuto");
-    // Même règle que fallback() : refus → écran de secours quand l'analyse a déjà échoué.
-    expect(afterPlayerFailure({ os: "ios", analysis: true, aiFailed: true })).toBe("screenshot");
-    expect(afterPlayerFailure({ os: "ios", analysis: true, aiFailed: false })).toBe("ai");
-  });
-
-  it("l'écran de l'analyse dit pourquoi il prend le relais, et ne repropose pas le lecteur qui vient d'échouer", () => {
-    // Retours du build 3 : l'instantané flou (snapshot_blurry) dit la même phrase que l'instantané en échec.
-    expect(screen).toContain('playerBroken === "snapshot_failed" || playerBroken === "snapshot_blurry" ? t.videoLinkAuto.playerLead.snapshot : t.videoLinkAuto.playerLead.notHere');
-    expect(screen).toContain("const playerButton = withPlayer && playerStaysOffered(playerBroken) ? (");
-    expect(screen).toContain("AccessibilityInfo.announceForAccessibility(playerBroken === \"snapshot_failed\" || playerBroken === \"snapshot_blurry\"");
-    // Instantané flou sans l'analyse : l'écran de secours propose aussi de revenir au lecteur (un autre moment).
-    const fallbackStage = screen.slice(screen.indexOf('} else if (stage.kind === "fallback") {'), screen.indexOf('} else if (stage.kind === "web") {'));
-    expect(fallbackStage).toContain('{stage.reason === "snapshot_blurry" ? playerButton : null}');
-    expect(fallbackStage).not.toContain("        {playerButton}");
-  });
-
-  it("refusé : lecteur en échec après un échec de l'analyse, ni l'ancien échec réaffiché ni « l'IA peut chercher » dit par VoiceOver ; permis : la phrase dite quand la question s'affiche", () => {
+  it("le lecteur en échec : l'écran de secours, directement (ni analyse ni pellicule entre les deux)", () => {
     const fallbackFn = screen.slice(screen.indexOf("function fallback(reason: FallbackReason)"), screen.indexOf("async function startPlayer("));
-    expect(fallbackFn).toContain('aiFailed: phaseRef.current === "failed"');
     expect(fallbackFn).toContain('setStage({ kind: "fallback", reason });');
-    expect(screen).toContain("phaseRef.current = auto.phase.kind;");
-    expect(screen).toContain('const playerLeadShown = playerBroken !== null && stage.kind === "auto" && auto.phase.kind === "ask";');
-    expect(screen).toContain("if (playerLeadShown && playerBroken) AccessibilityInfo.announceForAccessibility(");
-    expect(screen).not.toContain("if (playerBroken) AccessibilityInfo.announceForAccessibility(");
+    expect(fallbackFn).not.toMatch(/aiFailed|phaseRef|setPlayerBroken|"auto"/);
+    expect(screen).not.toMatch(/playerLeadShown|playerBroken|playerButton/);
   });
 });
 
