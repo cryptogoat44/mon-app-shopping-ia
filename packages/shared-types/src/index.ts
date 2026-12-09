@@ -3705,3 +3705,47 @@ export interface UpdateFriendShelvesRequest {
 
 /** 404 : les étagères des amis ne sont pas encore disponibles (migration 0058 absente). */
 export const FRIEND_SHELVES_UNAVAILABLE_ERROR = "friend_shelves_unavailable";
+
+// ---- Recherche plus précise : une catégorie de la liste fermée (build 9) ----
+// Essai Google Lens du 8 décembre 2026 : un mot de catégorie envoyé avec
+// l'image (« sac ») fait remonter la bonne pièce. L'app déduit des mots qu'iOS
+// joint à une capture UNE catégorie de cette liste fermée
+// (apps/mobile/src/lib/capture-category.ts) et n'envoie qu'elle, jamais les
+// mots ; le serveur la passe à Google Lens seulement si LENS_CATEGORY_ENABLED
+// est allumé (apps/backend/src/services/lensCategories.ts, qui tient les mots
+// envoyés, en français et en anglais). Ajouter une catégorie : ici, puis ses
+// mots des deux côtés.
+
+/** Les seules catégories qu'une app peut envoyer (champ facultatif du lancement). */
+export const LENS_CATEGORY_IDS = [
+  "bag",
+  "shoes",
+  "dress",
+  "jacket",
+  "coat",
+  "trousers",
+  "jeans",
+  "skirt",
+  "shorts",
+  "shirt",
+  "top",
+  "tshirt",
+  "sweater",
+  "glasses",
+  "hat",
+  "cap",
+  "jewelry",
+  "watch",
+  "belt",
+  "scarf",
+  "swimwear",
+] as const;
+export type LensCategory = (typeof LENS_CATEGORY_IDS)[number];
+
+/** Nom du champ facultatif du formulaire de POST /api/searches/:id/run (absent : aucune catégorie, comme avant). */
+export const LENS_CATEGORY_FIELD = "category";
+
+/** Un identifiant de la liste fermée, exactement (casse comprise) ; tout le reste : non. */
+export function isLensCategory(value: unknown): value is LensCategory {
+  return typeof value === "string" && (LENS_CATEGORY_IDS as readonly string[]).includes(value);
+}

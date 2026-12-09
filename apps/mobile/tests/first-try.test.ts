@@ -67,23 +67,23 @@ describe("statistique « cadre ajusté » : n'est plus toujours vraie", () => {
   }
 
   it("photo lancée avec le cadre par défaut : non ajusté (avant : toujours « oui »)", async () => {
-    expect(await launchedWith(DEFAULT_CROP)).toEqual({ zone_adjusted: false, image_imported: false });
+    expect(await launchedWith(DEFAULT_CROP)).toEqual({ zone_adjusted: false, image_imported: false, category_sent: false });
   });
 
   it("pièce entourée : ajusté ; sans zone : non", async () => {
-    expect(await launchedWith(moved)).toEqual({ zone_adjusted: true, image_imported: false });
-    expect(await launchedWith(null)).toEqual({ zone_adjusted: false, image_imported: false });
+    expect(await launchedWith(moved)).toEqual({ zone_adjusted: true, image_imported: false, category_sent: false });
+    expect(await launchedWith(null)).toEqual({ zone_adjusted: false, image_imported: false, category_sent: false });
   });
 
   it("zone trouvée par l'IA (vidéo) : toujours ajustée, même quand elle couvre toute l'image", async () => {
-    expect(await launchedWith(WHOLE_IMAGE, true)).toEqual({ zone_adjusted: true, image_imported: false });
-    expect(await launchedWith(moved, true)).toEqual({ zone_adjusted: true, image_imported: false });
+    expect(await launchedWith(WHOLE_IMAGE, true)).toEqual({ zone_adjusted: true, image_imported: false, category_sent: false });
+    expect(await launchedWith(moved, true)).toEqual({ zone_adjusted: true, image_imported: false, category_sent: false });
     // La personne a repris la main (« Recadrer », toute l'image) : plus la zone de l'IA.
-    expect(await launchedWith(WHOLE_IMAGE, false)).toEqual({ zone_adjusted: false, image_imported: false });
+    expect(await launchedWith(WHOLE_IMAGE, false)).toEqual({ zone_adjusted: false, image_imported: false, category_sent: false });
   });
 
   it("« Utiliser toute l'image » : non ajusté, et l'image entière part au serveur", async () => {
-    expect(await launchedWith(WHOLE_IMAGE)).toEqual({ zone_adjusted: false, image_imported: false });
+    expect(await launchedWith(WHOLE_IMAGE)).toEqual({ zone_adjusted: false, image_imported: false, category_sent: false });
     const body = fetchMock.mock.calls[0]![1]?.body as FormData;
     expect(JSON.parse(String(body.get("crop")))).toEqual({ x: 0, y: 0, width: 1, height: 1 });
   });

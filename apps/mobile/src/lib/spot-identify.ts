@@ -10,6 +10,7 @@ import type { SpotFailReason, SpotResult } from "../api/types";
 import { setLastSpotResult } from "../api/spotSession";
 import { ApiError, fetchSearch, runSearch } from "./api";
 import { abortForTimeout } from "./app-timeout";
+import { captureCategoryFor } from "./capture-category";
 import { reportUnexpectedError } from "./error-tracking";
 import { capacityFailure } from "./spot-capacity";
 import { freshSearchId, markSearchUsed, settleLaunch } from "./spot-flow";
@@ -147,9 +148,16 @@ async function runWatched(searchId: string, draft: SpotDraft, signal: AbortSigna
       });
     });
   });
+  // Build 9, recherche précise : une catégorie de la liste fermée, déduite sur le téléphone des mots d'iOS (jamais les
+  // mots eux-mêmes), seulement pour toute l'image remise par iOS et interrupteur allumé (lib/capture-category.ts).
+  const category = captureCategoryFor(draft);
   try {
     return await Promise.race([
-      runSearch(searchId, { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft), ...(pieceAiAllowed(draft) ? { pieceAi: true } : {}) }, request.signal),
+      runSearch(
+        searchId,
+        { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft), ...(pieceAiAllowed(draft) ? { pieceAi: true } : {}), ...(category ? { category } : {}) },
+        request.signal
+      ),
       recovered,
     ]);
   } finally {

@@ -67,7 +67,9 @@ export const ANALYTICS_EVENTS = {
   journey_started: { entry: oneOf(JOURNEY_ENTRIES), link_platform: LINK_PLATFORM },
   spot_started: { source: oneOf(["link", "photo"]), platform: oneOf(["tiktok", "instagram", "pinterest", "photo", "other"]) },
   // Ciblage : zone recadrée, capture importée. Plus de texte depuis le petit lot (2026-10-25) : les mots ne partent plus avec l'image.
-  spot_launched: { zone_adjusted: bool, image_imported: bool },
+  // Build 9, recherche précise : category_sent, une catégorie de la liste fermée est partie avec l'image (oui / non
+  // seulement, jamais laquelle ; toujours non tant que CAPTURE_CATEGORY_SENT est éteint).
+  spot_launched: { zone_adjusted: bool, image_imported: bool, category_sent: bool },
   spot_cancelled: {},
   // Voie C (lot c) : results_count compte la recherche visuelle seule ; le
   // complément a son issue (« none » quand il n'a pas tourné) et son nombre.

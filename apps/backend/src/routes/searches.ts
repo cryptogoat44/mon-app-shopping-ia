@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   COMPLEMENT_DEFERRED,
   COMPLEMENT_ERRORS,
+  LENS_CATEGORY_FIELD,
   NAMED_PIECE_AI,
   NAMED_PIECE_CONSENT_VERSIONS,
   SEARCH_FAILURE_MESSAGES,
@@ -11,6 +12,7 @@ import {
   normalizeVideoLink,
   type ComplementStatus,
   type CropRect,
+  type LensCategory,
   type MatchOrigin,
   type PlatformSource,
   type ProductSearch,
@@ -20,6 +22,7 @@ import { env } from "../env.js";
 import { IMAGE_SEARCH_PROVIDER, searchProductsByImageUrl, type VisualMatch } from "../services/visualSearch.js";
 import { ProviderFailure, type TextSearchProvider } from "../services/searchProvider.js";
 import { serpApiTextProvider } from "../services/serpapi.js";
+import { lensCategoryEnabled, lensCategoryQuery, parseLensCategory } from "../services/lensCategories.js";
 import { aiInputKey, askShoppingQuery } from "../services/shoppingQueryAi.js";
 import type { ShoppingMatch } from "../services/textSearch.js";
 import {
@@ -418,6 +421,10 @@ interface RunForm {
    * « pieceAi » exactement NAMED_PIECE_AI.value). Toute autre valeur, ou
    * rien (apps installées) : non, sans erreur. */
   pieceAi: boolean;
+  /** Build 9, recherche précise : la catégorie de la liste fermée envoyée par l'app (champ « category »), lue
+   * seulement quand LENS_CATEGORY_ENABLED est allumé ; éteint, absente ou inattendue : null, sans erreur. Jamais
+   * journalisée ni enregistrée. */
+  category: LensCategory | null;
 }
 
 /** Formulaire du lancement : image importée (champ « file »), zone choisie
@@ -454,7 +461,21 @@ async function readRunForm(request: FastifyRequest, reply: FastifyReply): Promis
     error: "invalid_body",
     message: "Zone de recadrage ou texte invalide.",
   });
-  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value } : null;
+  // Recherche précise : interrupteur éteint, la catégorie reçue est ignorée dès ici (rien ne change pour Lens ni le cache).
+  const category = lensCategoryEnabled() ? parseLensCategory(fields[LENS_CATEGORY_FIELD]) : null;
+  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value, category } : null;
+}
+
+/** Recherche précise (build 9) : la catégorie qui part avec l'image. Elle décrit l'image remise par iOS ; quand
+ * l'IA a resserré la zone sur la pièce écrite (lot 7B), l'image envoyée n'est plus celle-là : aucune catégorie. */
+function categoryForRun(form: RunForm, cropByAi: CropRect | null): LensCategory | null {
+  return cropByAi ? null : form.category;
+}
+
+/** « categorySent » de la ligne « Mesure recherche » : oui / non quand LENS_CATEGORY_ENABLED est allumé ; absent
+ * sinon (la ligne reste celle d'avant). Jamais la catégorie ni son mot. */
+function categorySentMeasure(category: LensCategory | null | undefined): boolean | undefined {
+  return lensCategoryEnabled() ? Boolean(category) : undefined;
 }
 
 // Lancements refusés avant l'appel à SerpApi (aucun crédit). Le dernier est
@@ -608,12 +629,15 @@ async function runVisualSearch(
   request: FastifyRequest,
   imageUrl: string,
   reservationId: number,
-  timeoutMs?: number
+  timeoutMs?: number,
+  category?: LensCategory | null
 ): Promise<SearchOutcome> {
   const start = Date.now();
   try {
     const locale = searchLocaleFor(request);
-    const options = timeoutMs === undefined ? { locale } : { locale, signal: AbortSignal.timeout(timeoutMs) };
+    const timed = timeoutMs === undefined ? { locale } : { locale, signal: AbortSignal.timeout(timeoutMs) };
+    // Recherche précise : le mot de la catégorie, dans la langue de la recherche ; sans catégorie, l'appel d'avant.
+    const options = category ? { ...timed, query: lensCategoryQuery(category, locale.hl) } : timed;
     const { matches, measure, addedRanks, statusCode } = await searchProductsByImageUrl(fastify, imageUrl, options);
     const found = { matches, measure: measuredColumns(measure, secondsSince(start)), addedRanks, providerStatusCode: statusCode, answer: { matches, measure, addedRanks } };
     if (matches.length === 0) return { ...found, status: "failed", errorMessage: NO_MATCH_MESSAGE };
@@ -658,7 +682,7 @@ type LensCall =
 async function callLens(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  launch: { id: string; userId: string; image: Buffer },
+  launch: { id: string; userId: string; image: Buffer; category?: LensCategory | null },
   timeoutMs?: number
 ): Promise<LensCall> {
   const { id, userId } = launch;
@@ -687,7 +711,7 @@ async function callLens(
   }
 
   fastify.countRateLimitHit(request, "searchCreate");
-  const outcome = await runVisualSearch(fastify, request, imageUrl, reservation.reservationId, timeoutMs);
+  const outcome = await runVisualSearch(fastify, request, imageUrl, reservation.reservationId, timeoutMs, launch.category ?? null);
   await discardAnalysisImage(fastify, [storagePath]);
   return { kind: "searched", outcome };
 }
@@ -750,14 +774,15 @@ async function saveOutcome(
   request: FastifyRequest,
   id: string,
   outcome: SearchOutcome,
-  cropPct: number
+  cropPct: number,
+  categorySent?: boolean
 ): Promise<{ search: ProductSearch | null; saved: boolean }> {
   // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
   const saved = await saveMatches(fastify, id, outcome.matches, { freshStock: true });
   const measure = saved ? outcome.measure : failedColumns("save_failed", outcome.measure.call_seconds);
   const reply = { provider: IMAGE_SEARCH_PROVIDER.name, statusCode: outcome.providerStatusCode };
   // Journal racine (sans le contexte de la requête) : ni identifiant de requête, ni chemin, ni compte.
-  fastify.log.info(measureLogLine(measure, outcome.addedRanks, reply), MEASURE_LOG_MESSAGE);
+  fastify.log.info(measureLogLine(measure, outcome.addedRanks, reply, undefined, categorySent), MEASURE_LOG_MESSAGE);
   const search = await writeOutcome(fastify, request, id, {
     screenshot_url: null,
     status: saved ? outcome.status : "failed",
@@ -797,6 +822,9 @@ interface VoieCLaunch {
   createdAt: string;
   /** Lot 7B : la zone resserrée par l'IA sur la pièce écrite, renvoyée à l'app ; null : la zone du membre. */
   cropByAi?: CropRect | null;
+  /** Build 9, recherche précise : la catégorie qui part avec l'image (categoryForRun) ; elle entre dans la clé du
+   * cache de Lens. Absente ou null : l'appel et la clé d'avant. */
+  category?: LensCategory | null;
 }
 
 /** Ports du cache (lib/searchCache.ts), base et journal de la requête liés. */
@@ -903,7 +931,7 @@ async function saveVoieCOutcome(
   const measure = saved ? outcome.measure : failedColumns("save_failed", outcome.measure.call_seconds);
   const provider = { provider: IMAGE_SEARCH_PROVIDER.name, statusCode: outcome.providerStatusCode };
   // Journal racine (sans le contexte de la requête) : ni identifiant de requête, ni chemin, ni compte.
-  fastify.log.info(measureLogLine(measure, outcome.addedRanks, provider, run.lensFromCache), MEASURE_LOG_MESSAGE);
+  fastify.log.info(measureLogLine(measure, outcome.addedRanks, provider, run.lensFromCache, categorySentMeasure(launch.category)), MEASURE_LOG_MESSAGE);
   const search = await writeOutcome(fastify, request, launch.id, {
     screenshot_url: null,
     status: !saved ? "failed" : complementSaved > 0 ? "completed" : outcome.status,
@@ -941,6 +969,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   const lens = await lensStep(cachePorts(fastify, request), {
     imageHash: imageHash(launch.image),
     locale,
+    category: launch.category ?? null,
     call: () => callLens(fastify, request, launch, VOIE_C_BUDGET.lensTimeoutMs),
     // Seules les réponses facturées (trouvé, rien d'achetable, vide) vont dans
     // le cache ; jamais une panne, un refus ou un arrêt avant l'appel.
@@ -1713,20 +1742,21 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       // resserrée sur la pièce écrite, ou celle du membre (8 s au plus).
       const zoned = await zoneForRun(fastify, request, userId, form);
       const prepared = await imageForRun(zoned, memberImage.image, form);
+      const category = categoryForRun(form, prepared.cropByAi);
 
       // Voie C (lot c) : interrupteur allumé ET migration 0028 vue. Sinon,
       // exactement le chemin d'avant : Lens seul, 15 s, aucune colonne nouvelle.
       if (await voieCActive(fastify)) {
         const deferred = form.input.complement === COMPLEMENT_DEFERRED;
-        return launchWithVoieC(fastify, request, reply, { id, userId, t0, image: prepared.image, input: prepared.form.input, createdAt, cropByAi: prepared.cropByAi }, deferred);
+        return launchWithVoieC(fastify, request, reply, { id, userId, t0, image: prepared.image, input: prepared.form.input, createdAt, cropByAi: prepared.cropByAi, category }, deferred);
       }
 
-      const call = await callLens(fastify, request, { id, userId, image: prepared.image });
+      const call = await callLens(fastify, request, { id, userId, image: prepared.image, category });
       if (call.kind !== "searched") return sendWithoutCall(request, reply, call);
       // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
       const byWords = sortByPiece(call.outcome.matches, form.input.query);
       const outcome = { ...call.outcome, matches: byWords.matches };
-      const { search: result, saved } = await saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop));
+      const { search: result, saved } = await saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop), categorySentMeasure(category));
       await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id);
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);

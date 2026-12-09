@@ -151,6 +151,10 @@ export interface VisualSearchOptions {
   /** Arrêt de l'appel (voie C : plafond fixe de 12 s) ; sans lui, le délai
    * d'avant (15 s). Jamais l'« Annuler » de la personne. */
   signal?: AbortSignal;
+  /** Build 9, recherche précise : le mot d'une catégorie de la liste fermée
+   * (services/lensCategories.ts), interrupteur LENS_CATEGORY_ENABLED allumé ;
+   * absent ou null : l'appel d'avant, sans aucun mot. */
+  query?: string | null;
 }
 
 export interface VisualSearchResult {
@@ -178,10 +182,14 @@ export async function searchProductsByImageUrl(
 ): Promise<VisualSearchResult> {
   const locale = options.locale ?? DEFAULT_LOCALE;
   // Le signal n'est transmis que s'il est donné : sans lui, l'appel reste
-  // exactement celui d'avant la voie C.
-  const response = options.signal
-    ? await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale, options.signal)
-    : await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale);
+  // exactement celui d'avant la voie C. De même pour le mot de la catégorie
+  // (recherche précise) : sans lui, l'appel d'avant.
+  const query = options.query || null;
+  const response = query
+    ? await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale, options.signal, query)
+    : options.signal
+      ? await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale, options.signal)
+      : await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale);
   const { matches, counts, addedRanks, dubious } = filterVisualMatches(response, locale.country);
   // Des nombres seulement : jamais une adresse ni un titre.
   if (dubious.hidden + dubious.suspicious > 0) fastify.log.info({ provider: IMAGE_SEARCH_PROVIDER.name, ...dubious }, "Offres douteuses écartées");

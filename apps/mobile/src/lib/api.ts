@@ -112,6 +112,7 @@ import type {
 } from "@monapp/shared-types";
 import type { ShopOffer } from "@monapp/shared-types";
 import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -282,7 +283,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean; category?: LensCategory | null },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -305,6 +306,11 @@ export async function runSearch(
   // Précision par écrit avec l'IA (lot 7B) : demandée seulement quand le membre a écrit la pièce dans le champ et donné
   // son accord (lib/spot-draft.ts, pieceAiAllowed) ; le serveur vérifie encore ses interrupteurs, les mots et l'accord.
   if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
+  // Build 9, recherche précise : une catégorie de la liste fermée seulement (lib/capture-category.ts, interrupteur
+  // CAPTURE_CATEGORY_SENT), vérifiée encore ici ; le serveur ne la passe à Google Lens que si son propre interrupteur
+  // est allumé. Jamais les mots d'iOS : ils n'arrivent pas jusqu'ici.
+  const category = isLensCategory(params.category) ? params.category : null;
+  if (category) formData.append(LENS_CATEGORY_FIELD, category);
   // Boutiques ensuite : les résultats d'abord, les autres boutiques juste après.
   formData.append("complement", COMPLEMENT_DEFERRED);
 
@@ -312,7 +318,8 @@ export async function runSearch(
   // « Zone ajustée » : la personne a entouré la pièce — ni l'image entière, ni
   // l'ancienne zone par défaut (lots « premier essai » et « entourer la pièce ») ;
   // la zone trouvée par l'IA compte toujours, même si c'est l'image entière.
-  track("spot_launched", { zone_adjusted: params.zoneByAi === true || isAdjustedCrop(params.crop), image_imported: params.imageUri !== null });
+  // Recherche précise : oui / non seulement, jamais la catégorie.
+  track("spot_launched", { zone_adjusted: params.zoneByAi === true || isAdjustedCrop(params.crop), image_imported: params.imageUri !== null, category_sent: category !== null });
   const response = await authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: "POST", body: formData, signal }, params.imageUri ? uploadSteps : undefined);
   const search: ProductSearch = await response.json();
   const waitMs = waitSince(startedAt);

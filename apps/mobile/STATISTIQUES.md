@@ -221,7 +221,11 @@ vous verrez dans PostHog.
 - **`spot_started`** : la recherche est préparée (gratuit), au moment de
   « Lancer », juste avant `spot_launched`. Inchangé.
 - **`spot_launched`** : la recherche part (bouton « Lancer », ou lancement
-  automatique).
+  automatique). `category_sent` (nouveau, build 9) = oui quand une catégorie
+  de la liste fermée (« sac », « robe »…), déduite sur le téléphone des mots
+  qu'iOS joint à une capture, est partie avec l'image ; non sinon. Jamais la
+  catégorie elle-même. Toujours non tant que l'interrupteur de l'app
+  (`CAPTURE_CATEGORY_SENT`) est éteint.
 - **`spot_completed`** : envoyé quand la recherche « dans d'autres
   boutiques » est finie, jusqu'à 40 secondes après l'affichage des résultats
   (tout de suite quand elle arrive avec eux ou n'a pas lieu). Les résultats,
@@ -762,6 +766,9 @@ de l'app) :
 - `labels_count` = combien de mots iOS a joints (le nombre seulement, plafonné
   à 20). Les mots eux-mêmes ne partent jamais : ni dans cette statistique, ni
   au serveur ; ils ne s'affichent que sur le téléphone (appui long, plus bas).
+  Build 9 (recherche précise, interrupteur éteint) : l'app peut en déduire
+  une catégorie d'une liste fermée, seule envoyée avec l'image ; voir
+  `category_sent` de `spot_launched`.
 
 `width_pct`, `height_pct`, `calls`, `since_call_ms` et `labels_count` manquent
 pour `missing`, `unreadable`, et quand le petit fichier de la capture est
