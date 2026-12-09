@@ -67,7 +67,9 @@ function blockAt(html: string, index: number): Json | null {
   return isObject(decoded) ? decoded : null;
 }
 
-function findBlock(html: string): Json | null {
+/** Le premier bloc `contextJSON` lisible de la page, décodé, ou null. Exportée pour la sonde des lecteurs
+ * (apps/backend/scripts/sonde-lecteurs.ts), qui y relève les oui/non bruts de la question E2 ; rien ne change ici. */
+export function findBlock(html: string): Json | null {
   let index = html.indexOf("contextJSON");
   for (let tries = 0; index >= 0 && tries < BLOCK_TRIES; tries++) {
     try {

@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser, type BrowserContext, type Frame, type Page, type Route } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Frame, type Page } from "playwright-core";
+import { BLOCKQUOTE, FAUX_EMBED_JS, IG, MIRE, PHOTO, cheminChrome, pageIntegration, servirMedia } from "./bancLecteurs.js";
 
 // Build 9, lot « ig-pilotage » : le BANC WEB du lecteur Instagram piloté. Un
 // vrai Chromium charge NOTRE page hôte (instagramHostPage, telle que l'app
@@ -18,12 +18,8 @@ import { chromium, type Browser, type BrowserContext, type Frame, type Page, typ
 // abandonnée et notée. Ce que Chromium ne dit PAS : la règle de préchargement
 // de WebKit sur iPhone (la cause du build 6), playsinline, la vraie page
 // d'Instagram — c'est l'iPhone qui le dira (rapport du lot).
-const CHROME = [
-  process.env.CHROME_PATH,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable",
-].find((chemin): chemin is string => Boolean(chemin) && existsSync(chemin!));
+// Les pages fabriquées, la mire et les chemins de Chrome : tests/bancLecteurs.ts (partagés avec la sonde en direct).
+const CHROME = cheminChrome();
 
 // Les fonctions passées à evaluate() tournent dans Chromium ; le serveur se vérifie sans les types du navigateur.
 declare const document: any;
@@ -33,8 +29,6 @@ declare const innerWidth: number;
 declare const innerHeight: number;
 
 const HOTE = "https://spotto.test";
-const IG = "https://www.instagram.com";
-const MIRE = readFileSync(join(__dirname, "fixtures/banc-instagram/mire-9x16.webm"));
 const MOBILE = join(__dirname, "../../mobile/src/lib");
 
 // Modules de l'app, importés par un chemin calculé (typecheck:tests ne les suit pas).
@@ -57,98 +51,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
 });
-
-// ---- Les pages fabriquées ----
-
-const BLOCKQUOTE = (code: string) =>
-  `<blockquote class="instagram-media" data-instgrm-captioned data-instgrm-permalink="${IG}/reel/${code}/?utm_source=ig_embed" data-instgrm-version="14" style=" background:#FFF; border:0; margin: 1px; max-width:540px; min-width:326px; padding:0; width:99.375%;"><div style="padding:16px;"><a href="${IG}/reel/${code}/" target="_blank">Voir cette publication sur Instagram</a></div></blockquote>`;
-
-/** embed.js fabriqué : remplace le blockquote par le cadre de la page d'intégration, avec les tailles de Meta. */
-const FAUX_EMBED_JS = `(function () {
-  function process() {
-    var quotes = document.querySelectorAll("blockquote.instagram-media");
-    for (var i = 0; i < quotes.length; i += 1) {
-      var quote = quotes[i];
-      var link = quote.getAttribute("data-instgrm-permalink").split("?")[0];
-      var frame = document.createElement("iframe");
-      frame.className = "instagram-media instagram-media-rendered";
-      frame.src = link + "embed/captioned/";
-      frame.setAttribute("scrolling", "no");
-      frame.style.cssText = "background: white; max-width: 540px; width: calc(100% - 2px); border-radius: 3px; border: 1px solid rgb(219, 219, 219); box-shadow: none; display: block; margin: 0px 0px 12px; min-width: 326px; padding: 0px; height: 640px;";
-      quote.parentNode.replaceChild(frame, quote);
-    }
-  }
-  window.instgrm = { Embeds: { process: process } };
-})();`;
-
-const PHOTO = (n: number, color: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="${color}"/><text x="540" y="700" font-size="300" text-anchor="middle" fill="#fff">${n}</text></svg>`;
-
-const contexte = (block: unknown) => `<script>window.__donnees = {"contextJSON":${JSON.stringify(JSON.stringify(block))}};</script>`;
-
-const reel = (media: Record<string, unknown>) => ({
-  context: { copyright_blocked: false },
-  gql_data: { shortcode_media: { __typename: "GraphVideo", is_video: true, video_duration: 4, dimensions: { width: 720, height: 1280 }, owner: { username: "exemple.compte" }, ...media } },
-});
-
-const STYLE = `html,body{margin:0;padding:0;background:#fff;font:14px Helvetica,Arial,sans-serif}
-.Embed{border:1px solid #dbdbdb;border-radius:3px;background:#fff}
-.Header{display:flex;align-items:center;gap:9px;height:52px;padding:0 12px;box-sizing:border-box;border-bottom:1px solid #efefef}
-.Avatar{width:32px;height:32px;border-radius:50%;background:#c7c7c7;display:block}
-.Names{display:flex;flex-direction:column;flex:1}.Logo{font-weight:600}
-.Media{position:relative;background:#000;overflow:hidden}
-.Media video{display:block;width:100%;height:auto}
-.Play{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(255,255,255,.6)}
-.Footer{padding:12px;height:160px}
-.Track{display:flex;width:300%;transition:transform .25s}.Slide{width:33.3333%;flex:none;height:392px}
-.Slide img,.Slide video{display:block;width:100%;height:392px;object-fit:cover}
-.Arrow{position:absolute;top:50%;margin-top:-15px;width:30px;height:30px;border:0;border-radius:50%;background:rgba(255,255,255,.8)}`;
-
-const ENTETE = `<div class="Header"><a class="Avatar" href="${IG}/exemple.compte/"></a><div class="Names"><a href="${IG}/exemple.compte/">exemple.compte</a><span>Voir le profil</span></div><a class="Logo" href="${IG}/">Instagram</a></div>`;
-const BAS = `<div class="Footer"><a href="${IG}/reel/AbCdE12345/">Voir plus sur Instagram</a><p>Légende fabriquée pour le banc</p></div>`;
-
-function pageIntegration(code: string): string {
-  if (code === "Verrouille1") {
-    // Reel à musique du catalogue : pas de fichier, pas de vidéo (« Regarder sur Instagram »).
-    return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style>${contexte(reel({ video_url: null, clips_music_attribution_info: { uses_original_audio: false } }))}</head><body><div class="Embed">${ENTETE}<div class="Media" style="height:300px"><a href="${IG}/reel/${code}/">Regarder sur Instagram</a></div>${BAS}</div></body></html>`;
-  }
-  if (code === "Carrousel1") {
-    const block = {
-      context: { copyright_blocked: false },
-      gql_data: {
-        shortcode_media: {
-          __typename: "GraphSidecar",
-          dimensions: { width: 1080, height: 1350 },
-          edge_sidecar_to_children: {
-            edges: [
-              { node: { __typename: "GraphImage", is_video: false, dimensions: { width: 1080, height: 1350 } } },
-              { node: { __typename: "GraphVideo", is_video: true, video_url: `${IG}/banc/mire.webm`, dimensions: { width: 720, height: 1280 } } },
-              { node: { __typename: "GraphImage", is_video: false, dimensions: { width: 1080, height: 1350 } } },
-            ],
-          },
-        },
-      },
-    };
-    return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style>${contexte(block)}</head><body><div class="Embed">${ENTETE}<div class="Media"><div class="Track"><div class="Slide"><img src="/banc/photo-1.svg" alt=""></div><div class="Slide"><video src="/banc/mire.webm" preload="none" muted></video></div><div class="Slide"><img src="/banc/photo-3.svg" alt=""></div></div><button class="Arrow Prev" aria-label="Précédent" style="left:8px">‹</button><button class="Arrow Next" aria-label="Suivant" style="right:8px">›</button></div>${BAS}</div>
-<script>(function () { var index = 0; var track = document.querySelector(".Track"); window.__fleches = [];
-function aller(pas) { index = Math.max(0, Math.min(2, index + pas)); track.style.transform = "translateX(" + (-index * 100 / 3) + "%)"; window.__fleches.push(pas > 0 ? "suivant" : "précédent"); }
-document.querySelector(".Next").addEventListener("click", function () { aller(1); }); document.querySelector(".Prev").addEventListener("click", function () { aller(-1); }); })();</script></body></html>`;
-  }
-  // Reel lisible : la mire, sans préchargement demandé (comme une page qui laisse le navigateur décider).
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style>${contexte(reel({ video_url: `${IG}/banc/mire.webm`, clips_music_attribution_info: { uses_original_audio: true, should_mute_audio: false } }))}</head><body><div class="Embed">${ENTETE}<div class="Media"><video src="/banc/mire.webm" preload="none"></video><div class="Play"></div></div>${BAS}</div></body></html>`;
-}
-
-function servirMedia(route: Route, body: Buffer, type: string) {
-  const range = /bytes=(\d*)-(\d*)/.exec(route.request().headers().range ?? "");
-  if (!range) return route.fulfill({ status: 200, headers: { "content-type": type, "accept-ranges": "bytes" }, body });
-  const start = range[1] ? Number(range[1]) : 0;
-  const end = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
-  return route.fulfill({
-    status: 206,
-    headers: { "content-type": type, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${body.length}`, "content-length": String(end - start + 1) },
-    body: body.subarray(start, end + 1),
-  });
-}
 
 interface Options {
   code?: string;

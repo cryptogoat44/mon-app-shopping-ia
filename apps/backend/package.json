@@ -44,7 +44,8 @@
     "tryon:grant-bonus": "tsx scripts/tryon-grant-bonus.ts",
     "tryon:reset-age": "tsx scripts/tryon-reset-age.ts",
     "tryon:purge": "tsx scripts/tryon-purge.ts",
-    "tryon:smoke": "tsx scripts/tryon-smoke.ts"
+    "tryon:smoke": "tsx scripts/tryon-smoke.ts",
+    "sonde:lecteurs": "tsx scripts/sonde-lecteurs.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",
