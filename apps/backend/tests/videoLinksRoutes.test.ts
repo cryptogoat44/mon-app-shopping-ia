@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/lib/safeFetch.js", () => ({ safeFetch: vi.fn() }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
-  return { ...original, env: { ...original.env, TIKTOK_PLAYER_ENABLED: true, INSTAGRAM_PLAYER_ENABLED: true } };
+  return { ...original, env: { ...original.env, TIKTOK_PLAYER_ENABLED: true, INSTAGRAM_PLAYER_ENABLED: true, INSTAGRAM_CONTROLS_ENABLED: true } };
 });
 
 import type { VideoLookupResponse } from "@monapp/shared-types";
@@ -135,7 +135,7 @@ beforeEach(() => {
   resetShortLinkCache();
   resetInstagramEmbed();
   safeFetchMock.mockReset();
-  Object.assign(env, { TIKTOK_PLAYER_ENABLED: true, INSTAGRAM_PLAYER_ENABLED: true });
+  Object.assign(env, { TIKTOK_PLAYER_ENABLED: true, INSTAGRAM_PLAYER_ENABLED: true, INSTAGRAM_CONTROLS_ENABLED: true });
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => {
@@ -189,6 +189,24 @@ describe("interrupteurs du serveur : ils ne peuvent que couper", () => {
     expect((await as(target).get("/api/video-links/status")).json().players).toEqual({ tiktok: false, instagram: true });
     Object.assign(env, { TIKTOK_PLAYER_ENABLED: true, INSTAGRAM_PLAYER_ENABLED: false });
     expect((await lookup(target, TIKTOK)).json().players).toEqual({ tiktok: true, instagram: false });
+  });
+
+  it("build 9 : instagramControls ABSENT par défaut (la réponse d'avant, apps installées inchangées) ; « false » seulement pour couper", async () => {
+    const target = await buildApp();
+    // Permis : aucun champ de plus, la réponse est celle des builds 6 à 8.
+    expect((await lookup(target, TIKTOK)).json().players).toEqual({ tiktok: true, instagram: true });
+    expect("instagramControls" in (await as(target).get("/api/video-links/status")).json().players).toBe(false);
+    // Coupé : seulement `false`, jamais `true` (il ne peut que couper) ; les lecteurs eux-mêmes restent allumés.
+    Object.assign(env, { INSTAGRAM_CONTROLS_ENABLED: false });
+    expect((await lookup(target, TIKTOK)).json().players).toEqual({ tiktok: true, instagram: true, instagramControls: false });
+    expect((await as(target).get("/api/video-links/status")).json().players).toEqual({ tiktok: true, instagram: true, instagramControls: false });
+  });
+
+  it("build 9 : INSTAGRAM_CONTROLS_ENABLED permis par défaut, seule la valeur exacte « false » coupe", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../src/env.ts", import.meta.url), "utf8");
+    expect(source).toContain('INSTAGRAM_CONTROLS_ENABLED: z\n    .string()\n    .optional()\n    .transform((value) => value !== "false"),');
+    expect(readFileSync(new URL("../src/lib/videoPlayers.ts", import.meta.url), "utf8")).toContain("env.INSTAGRAM_CONTROLS_ENABLED === false ? { instagramControls: false as const } : {}");
   });
 
   it("base sans la migration 0038 : mémoire « indisponible », le lien est reconnu quand même, rien n'est noté", async () => {

@@ -159,6 +159,17 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value !== "false"),
+  // Build 9 (lot « branchement ») : le coupe-circuit du script de l'app qui
+  // fait piloter la vidéo de la carte d'Instagram par nos commandes (en-tête
+  // d'Instagram gardé). PERMIS par défaut ; seule la valeur exacte « false »
+  // coupe : la réponse `players` porte alors `instagramControls: false` et
+  // l'app montre la carte d'Instagram telle quelle, sans script (filet si Meta
+  // change sa page, sans nouveau build). Il ne peut que couper. Lu par
+  // lib/videoPlayers.ts.
+  INSTAGRAM_CONTROLS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value !== "false"),
   // Analyse automatique d'un lien TikTok ou Instagram (lot « vidéo auto »,
   // décision du fondateur des 14 et 15 novembre 2026), COUPÉE par défaut.
   // Même règle que la voie C : seule la valeur exacte "true" l'allume.

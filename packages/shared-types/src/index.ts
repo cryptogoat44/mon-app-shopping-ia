@@ -2476,6 +2476,10 @@ export interface VideoProduct {
 export interface VideoPlayersStatus {
   tiktok: boolean;
   instagram: boolean;
+  /** Build 9 : le coupe-circuit du script qui fait piloter la vidéo de la carte d'Instagram par nos commandes. ABSENT
+   * (serveur plus ancien, ou réglage par défaut) = permis ; `false` = la carte d'Instagram telle quelle, sans script.
+   * Il ne peut que couper : jamais d'autre valeur que `false`. */
+  instagramControls?: false;
 }
 
 /** GET /api/video-links/status */
