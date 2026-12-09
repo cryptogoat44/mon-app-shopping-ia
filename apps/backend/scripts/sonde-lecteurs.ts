@@ -43,6 +43,15 @@ declare const window: any;
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const MOBILE_SRC = resolve(ICI, "../../mobile/src");
+/** Les types partagés, lus à la source : la CI n'installe que le serveur (pnpm --filter backend...), donc pas le lien
+ * node_modules de l'app vers ce paquet. */
+const TYPES_PARTAGES = resolve(ICI, "../../../packages/shared-types");
+/** « @monapp/shared-types » → sa source ; « @monapp/shared-types/marque.json » → ce fichier du paquet ; sinon null. */
+function typesPartages(specifier: string): string | null {
+  if (specifier === "@monapp/shared-types") return join(TYPES_PARTAGES, "src/index.ts");
+  if (specifier.startsWith("@monapp/shared-types/")) return join(TYPES_PARTAGES, specifier.slice("@monapp/shared-types/".length));
+  return null;
+}
 
 // ---- L'iPhone émulé ----
 /** Un iPhone de 390 × 844 pt et ses encarts (47 en haut, 34 en bas) : l'écran sûr où l'app pose le cadre du lecteur. */
@@ -176,7 +185,8 @@ interface App {
 }
 
 /** L'app lit `Platform.OS` de react-native (pré-lecture : seulement sur l'iPhone) : en Node, react-native est réduit à
- * « ios ». Fichier écrit hors du dépôt, résolu à la place de react-native pour les modules de l'app. */
+ * « ios ». Fichier écrit hors du dépôt, résolu à la place de react-native pour les modules de l'app. Les types partagés
+ * (@monapp/shared-types) sont résolus vers leur source, sans dépendre des node_modules de l'app. */
 function reactNativeIos(): void {
   const fichier = join(mkdtempSync(join(tmpdir(), "sonde-lecteurs-rn-")), "react-native-ios.cjs");
   writeFileSync(fichier, 'module.exports = { Platform: { OS: "ios", select: function (o) { return o && "ios" in o ? o.ios : o && o.default; } } };\n');
@@ -184,14 +194,22 @@ function reactNativeIos(): void {
   type Suite = (specifier: string, context: unknown) => unknown;
   const hooks = nodeModule as unknown as { registerHooks?: (hooks: { resolve: (specifier: string, context: unknown, next: Suite) => unknown }) => unknown };
   if (typeof hooks.registerHooks === "function") {
-    hooks.registerHooks({ resolve: (specifier, context, next) => (specifier === "react-native" ? { url, format: "commonjs", shortCircuit: true } : next(specifier, context)) });
+    hooks.registerHooks({
+      resolve: (specifier, context, next) =>
+        specifier === "react-native"
+          ? { url, format: "commonjs", shortCircuit: true }
+          : typesPartages(specifier)
+            ? next(pathToFileURL(typesPartages(specifier)!).href, context)
+            : next(specifier, context),
+    });
     return;
   }
   // Node sans registerHooks : les fichiers de l'app sont chargés par require (tsx) ; on détourne la résolution.
   const loader = (nodeModule as unknown as { Module: { _resolveFilename: (request: string, ...rest: unknown[]) => string } }).Module;
   const original = loader._resolveFilename;
   loader._resolveFilename = function (request: string, ...rest: unknown[]) {
-    return request === "react-native" ? fileURLToPath(url) : original.call(this, request, ...rest);
+    if (request === "react-native") return fileURLToPath(url);
+    return original.call(this, typesPartages(request) ?? request, ...rest);
   };
 }
 
