@@ -119,12 +119,29 @@ describe("verdictCategorie : la règle d'allumage", () => {
 
   it("permis : 5 pièces, rang meilleur ou égal pour au moins 80 %, aucun recul de plus de 2, aucune sortie → allumer", () => {
     expect(verdictCategorie([b(5, 3), b(8, 8), b(2, 1), b(null, 4), b(3, 5)])).toMatchObject({ verdict: "allumer" });
-    expect(verdictCategorie([b(5, 3), b(8, 8), b(2, 1), b(null, null), b(1, 1)]).verdict).toBe("allumer");
+    // Une pièce introuvable des deux côtés ne compte pas, et le verdict la nomme ; il reste 5 pièces trouvées.
+    expect(verdictCategorie([b(5, 3), b(8, 8), b(2, 1), b(null, null, "ceinture"), b(1, 1), b(4, 4)])).toMatchObject({
+      verdict: "allumer",
+      raison: expect.stringContaining("5 pièce(s) sur 5 trouvée(s)"),
+    });
   });
 
   it("refusé : moins de 5 pièces", () => {
     expect(verdictCategorie([b(5, 3), b(8, 2), b(2, 1), b(4, 1)])).toMatchObject({ verdict: "laisser éteint", raison: expect.stringContaining("au moins 5") });
     expect(verdictCategorie([]).verdict).toBe("laisser éteint");
+  });
+
+  it("refusé : sans preuve — pièces introuvables avec comme sans catégorie, jamais comptées comme « meilleures ou égales »", () => {
+    // Relecture : 5 pièces jamais trouvées donnaient « allumer » (rang 11 de chaque côté = « égal »).
+    const jamais = (nom: string) => b(null, null, nom);
+    expect(verdictCategorie(["a", "b", "c", "d", "e"].map(jamais))).toMatchObject({ verdict: "laisser éteint", raison: expect.stringContaining("0 pièce(s) trouvée(s) dans les 10 premières sur 5 mesurée(s)") });
+    // 4 introuvables et la seule preuve, une baisse du rang 9 au rang 10 : jamais « allumer ».
+    const verdict = verdictCategorie([...["a", "b", "c", "d"].map(jamais), b(9, 10, "sac")]);
+    expect(verdict).toMatchObject({ verdict: "laisser éteint", raison: expect.stringContaining("1 pièce(s) trouvée(s)") });
+    expect(verdict.raison).toContain("non comptée(s) : a, b, c, d ; vérifiez leurs mots attendus");
+    expect(verdict.raison).toContain("rang meilleur ou égal pour 0 pièce(s) sur 1 trouvée(s)");
+    // 5 trouvées sur 6, mais une introuvable de plus ne remplace jamais une preuve manquante.
+    expect(verdictCategorie([b(5, 3), b(8, 8), b(2, 1), b(1, 1), jamais("e"), jamais("f")]).verdict).toBe("laisser éteint");
   });
 
   it("refusé : moins de 80 % des pièces meilleures ou égales", () => {

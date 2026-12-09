@@ -167,20 +167,25 @@ export interface VerdictCategorie {
 /** Hors des 10 premières : compté comme le rang 11 pour comparer. */
 const rangComparable = (rang: number | null): number => rang ?? RANG_MAX + 1;
 
-/** « allumer » seulement si, sur au moins 5 pièces, le rang avec catégorie est meilleur ou égal pour au moins 80 %
- * d'entre elles, jamais pire de plus de 2 rangs, et qu'aucune pièce trouvée dans les 10 premières sans catégorie n'en
- * sort avec ; sinon « laisser éteint », avec chaque raison. */
+/** « allumer » seulement si, sur au moins 5 pièces trouvées dans les 10 premières (avec ou sans catégorie), le rang
+ * avec catégorie est meilleur ou égal pour au moins 80 % d'entre elles, jamais pire de plus de 2 rangs, et qu'aucune
+ * pièce trouvée dans les 10 premières sans catégorie n'en sort avec ; sinon « laisser éteint », avec chaque raison.
+ * Une pièce introuvable des deux côtés (mots attendus mal choisis, Lens vide) ne prouve rien : elle n'est comptée ni
+ * pour le minimum de 5, ni pour les 80 %. */
 export function verdictCategorie(bilans: readonly BilanPiece[]): VerdictCategorie {
   const raisons: string[] = [];
-  if (bilans.length < PIECES_VERDICT_MIN) raisons.push(`${bilans.length} pièce(s) mesurée(s), il en faut au moins ${PIECES_VERDICT_MIN}`);
-  const meilleures = bilans.filter((b) => rangComparable(b.rangAvec) <= rangComparable(b.rangSans)).length;
-  if (bilans.length > 0 && meilleures < PART_MEILLEURE_MIN * bilans.length) raisons.push(`rang meilleur ou égal pour ${meilleures} pièce(s) sur ${bilans.length}, il en faut au moins 80 %`);
+  const trouvees = bilans.filter((b) => b.rangSans !== null || b.rangAvec !== null);
+  const introuvables = bilans.filter((b) => b.rangSans === null && b.rangAvec === null);
+  const nonComptees = introuvables.length > 0 ? ` (introuvable(s) avec comme sans catégorie, non comptée(s) : ${introuvables.map((b) => b.nom).join(", ")} ; vérifiez leurs mots attendus)` : "";
+  if (trouvees.length < PIECES_VERDICT_MIN) raisons.push(`${trouvees.length} pièce(s) trouvée(s) dans les ${RANG_MAX} premières sur ${bilans.length} mesurée(s), il en faut au moins ${PIECES_VERDICT_MIN}${nonComptees}`);
+  const meilleures = trouvees.filter((b) => rangComparable(b.rangAvec) <= rangComparable(b.rangSans)).length;
+  if (trouvees.length > 0 && meilleures < PART_MEILLEURE_MIN * trouvees.length) raisons.push(`rang meilleur ou égal pour ${meilleures} pièce(s) sur ${trouvees.length} trouvée(s), il en faut au moins 80 %`);
   const reculs = bilans.filter((b) => b.rangSans !== null && b.rangAvec !== null && b.rangAvec - b.rangSans > RECUL_MAX);
   if (reculs.length > 0) raisons.push(`recul de plus de ${RECUL_MAX} rangs : ${reculs.map((b) => `${b.nom} (${b.rangSans} → ${b.rangAvec})`).join(", ")}`);
   const sorties = bilans.filter((b) => b.rangSans !== null && b.rangAvec === null);
   if (sorties.length > 0) raisons.push(`sortie des ${RANG_MAX} premières avec la catégorie : ${sorties.map((b) => b.nom).join(", ")}`);
   if (raisons.length > 0) return { verdict: "laisser éteint", raison: raisons.join(" ; ") };
-  return { verdict: "allumer", raison: `rang meilleur ou égal pour ${meilleures} pièce(s) sur ${bilans.length}, aucun recul de plus de ${RECUL_MAX} rangs, aucune sortie des ${RANG_MAX} premières` };
+  return { verdict: "allumer", raison: `rang meilleur ou égal pour ${meilleures} pièce(s) sur ${trouvees.length} trouvée(s), aucun recul de plus de ${RECUL_MAX} rangs, aucune sortie des ${RANG_MAX} premières${nonComptees}` };
 }
 
 /** Une ligne de bilan dans le Terminal (nom de la pièce, catégorie, rangs et nombres ; jamais un titre ni un site). */
