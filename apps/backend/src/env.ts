@@ -98,6 +98,41 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // - LENS_CATEGORY_ENABLED (build 9, lot « recherche précise ») : quand
+  //   l'app envoie une catégorie de la liste fermée (champ « category » du
+  //   lancement : « sac », « robe »…, déduite sur le téléphone des mots qu'iOS
+  //   joint à une capture ; jamais ces mots), le serveur la passe à Google
+  //   Lens chez SerpApi comme mot de recherche (paramètre q, dans la langue de
+  //   la recherche) avec l'image, et elle entre dans la clé du cache. ÉTEINT
+  //   par défaut (seul "true" exact l'allume) : éteint, la catégorie reçue est
+  //   ignorée dès la lecture du formulaire, et l'appel à Lens comme la clé du
+  //   cache restent ceux d'avant. Le fondateur l'allume, à la main, dans
+  //   Render, seulement après une mesure favorable sur plusieurs pièces
+  //   (pnpm --filter backend mesure-categorie) et la politique de
+  //   confidentialité réécrite (FR et EN). Hors de la liste des réglages
+  //   modifiables par les scripts (render-guard). Lu seulement par
+  //   services/lensCategories.ts (lensCategoryEnabled).
+  LENS_CATEGORY_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // - EARLY_COMPLEMENT_ENABLED (build 9, lot « vitesse de la recherche ») :
+  //   avec les boutiques ensuite, « Cette pièce dans d'autres boutiques »
+  //   (l'IA, puis Google Shopping) démarre sur le serveur dès que la réponse
+  //   du lancement est partie, sans attendre la demande de l'app
+  //   (POST /api/searches/:id/complement), qui rejoint ce travail au lieu
+  //   d'en lancer un second (lib/earlyComplement.ts). Mêmes verrou, plafonds
+  //   et budget de temps ; « Annuler » pendant la recherche : rien ne part.
+  //   Coût connu : une fois la réponse partie, l'étape va à son terme, même
+  //   si la personne quitte l'écran (une recherche Google Shopping et un appel
+  //   à l'IA, peut-être pour rien). ÉTEINT par défaut (seul "true" exact
+  //   l'allume) : éteint, exactement le chemin d'avant. Hors de la liste des
+  //   réglages modifiables par les scripts (render-guard). Lu seulement par
+  //   lib/aiSwitches.ts (earlyComplementEnabled).
+  EARLY_COMPLEMENT_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Notifications des nouveaux messages sur le téléphone (lot notifications,
   // migration 0035), COUPÉES par défaut. Même règle que les interrupteurs de
   // la voie C : seule la valeur exacte "true" les allume ; toute autre valeur
@@ -121,6 +156,17 @@ const envSchema = z.object({
     .optional()
     .transform((value) => value !== "false"),
   INSTAGRAM_PLAYER_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value !== "false"),
+  // Build 9 (lot « branchement ») : le coupe-circuit du script de l'app qui
+  // fait piloter la vidéo de la carte d'Instagram par nos commandes (en-tête
+  // d'Instagram gardé). PERMIS par défaut ; seule la valeur exacte « false »
+  // coupe : la réponse `players` porte alors `instagramControls: false` et
+  // l'app montre la carte d'Instagram telle quelle, sans script (filet si Meta
+  // change sa page, sans nouveau build). Il ne peut que couper. Lu par
+  // lib/videoPlayers.ts.
+  INSTAGRAM_CONTROLS_ENABLED: z
     .string()
     .optional()
     .transform((value) => value !== "false"),
@@ -205,6 +251,21 @@ const envSchema = z.object({
   // modifiables par les outils (render-guard) : le fondateur seul le règle,
   // à la main, dans Render.
   VIDEO_PIECES_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis
+  // une vidéo, pour la carte « À voir dans Instagram » et la page d'une pièce
+  // (GET /api/video-links/pieces, GET /api/video-links/piece, POST
+  // /api/video-links/attest, lib/videoFoundPieces.ts : lecture des tables de
+  // 0038 et 0039, aucune migration). Une pièce trouvée depuis notre lecteur
+  // y est montrée aux autres membres dès le premier membre, sans son nom.
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume ; éteint, les
+  // trois routes répondent 404 « found_pieces_off » et l'app ne montre pas la
+  // liste. Allumé par le fondateur, à la main, dans Render, avant l'envoi à
+  // Apple, quand le build 9 est assemblé ; ensuite, il ne sert qu'à couper.
+  // Hors de la liste des variables modifiables par les outils (render-guard).
+  VIDEO_FOUND_PIECES_ENABLED: z
     .string()
     .optional()
     .transform((value) => value === "true"),

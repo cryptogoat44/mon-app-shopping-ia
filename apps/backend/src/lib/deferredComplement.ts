@@ -14,6 +14,10 @@
 // - l'IA lit les titres Lens dans l'ordre de Google, jamais dans celui des
 //   mots tapés sous la photo (ils ne sont ni enregistrés, ni envoyés) ;
 // - les apps déjà installées ne demandent rien : pour elles, rien ne change.
+// Boutiques lancées tôt (build 9, EARLY_COMPLEMENT_ENABLED,
+// lib/earlyComplement.ts) : le serveur peut prendre ce même verrou lui-même,
+// dès que la réponse du lancement est partie ; la demande de l'app rejoint
+// alors son étape.
 import type { FastifyInstance } from "fastify";
 import type { VisualMatch } from "../services/visualSearch.js";
 import type { MatchRow, SearchRow } from "./searchRows.js";

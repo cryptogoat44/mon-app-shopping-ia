@@ -42,7 +42,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { cheapestIndex, isPriceSort, mostExpensiveIndex, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
+import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultSort, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
@@ -78,8 +78,8 @@ import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from 
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
 import { YourPiece } from "@/components/your-piece";
+import { VideoAttestLine } from "@/components/video-attest-line";
 import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
-import { NATIVE_VIEWER } from "@/lib/player-flags";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
@@ -239,6 +239,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // fois (un autre essai préparé ensuite depuis cet écran ne la change pas).
   // Rien pour un résultat rouvert : son image n'est gardée nulle part.
   const [yourPiece] = useState(() => yourPieceImage(fromLaunch.current, getDraft()));
+  // Build 9 (lot « Instagram prévisible ») : la vidéo associée à cette recherche, lue une fois au lancement (null pour
+  // un résultat rouvert) — « C'est bien cette pièce » sous « Votre pièce » (components/video-attest-line.tsx, éteint).
+  const [attestVideo] = useState(() => (fromLaunch.current ? (getDraft()?.video ?? null) : null));
   // Lien vidéo sans prix (lib/auto-text-search.ts, décision du fondateur du
   // 17 novembre 2026) : la description du brouillon, lue une fois ; null pour
   // une photo, une vidéo du téléphone ou un résultat rouvert. « running » :
@@ -253,12 +256,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     return fromLaunch.current && draft !== null && shopWordsAllowed(draft);
   });
   const [autoText, setAutoText] = useState<"idle" | "running" | "done">("idle");
-  // Tri et filtre (lib/result-sort.ts) : gardés sur l'appareil, les mêmes à
-  // chaque nouvelle recherche. Tri par prix (retours du build 5) : la même page
+  // Tri et filtre (lib/result-sort.ts) : les filtres gardés sur l'appareil, les mêmes à chaque nouvelle recherche ;
+  // le tri, pour cette recherche seulement (b9) : chaque nouvelle recherche, ou une recherche rouverte depuis
+  // l'historique, s'ouvre en « Pertinence ». Tri par prix (retours du build 5) : la même page
   // qu'en « Pertinence » ; en grand, la première du tri, ou la carte que la
   // personne a touchée (ou sur laquelle elle a agi) — rouvert depuis
   // « Récemment spottées », la pièce de la vignette, comme une carte touchée.
-  const { resultView: view, chooseResultView } = usePreferences();
+  const { resultView: keptView, chooseResultView } = usePreferences();
+  const [sort, setSort] = useState<ResultSort>(DEFAULT_RESULT_VIEW.sort);
+  const view: ResultView = { ...keptView, sort };
   const priceSort = isPriceSort(view.sort) ? view.sort : null;
   const [pickedInPriceList, setPickedInPriceList] = useState(Boolean(matchId));
   // Le tri au moment où « Chercher » a été touché ne suffit pas (handleTextSearchDone) : le tri en cours.
@@ -293,9 +299,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   readyResultRef.current = readyResult;
   const result = readyResult ? withOffers(withOffers(readyResult, appliedOffers, "price"), arrivedOffers, "attach") : null;
   const marksResult = readyResult ? withOffers(readyResult, arrivedOffers, "price") : null;
-  // Build 7 (lot « branchement ») : la recherche faite sur une publication gardée dans « Mes vidéos » (app iPhone,
-  // lecteur de Spotto allumé ; ailleurs, aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ».
-  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, NATIVE_VIEWER && Platform.OS === "ios");
+  // Build 9 : la recherche faite dans le lecteur officiel a laissé sa trace sur ce téléphone (app iPhone ; ailleurs,
+  // aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ».
+  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, Platform.OS === "ios");
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
   // recherche visuelle d'abord, puis les sections du complément. Prix
   // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte
@@ -893,7 +899,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null);
   }
 
-  /** Nouveau tri ou filtre, gardé pour les recherches suivantes. Changer de
+  /** Nouveau tri (pour cette recherche seulement) ou filtre (gardé pour les recherches suivantes). Changer de
    * tri rend la main au tri (la première du tri passe en grand) ; la grande
    * carte de « Pertinence », elle, reste celle d'avant (aucun geste n'est perdu). */
   function changeView(next: ResultView) {
@@ -903,8 +909,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       setPickedInPriceList(false);
       priceSortRef.current = isPriceSort(next.sort) ? next.sort : null;
       revealWords.current = false;
+      setSort(next.sort);
     }
-    chooseResultView(next);
+    chooseResultView(view, next);
     // Retours du build 4 : la rangée de pastilles est collée en haut, la page peut être loin dessous ; elle revient en
     // douceur au début de la liste pour que la personne voie l'effet de son geste (rien ne bouge en haut de page).
     heroReveal.afterViewChange();
@@ -1229,6 +1236,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(yourPiece || anotherTarget)} onPress={() => setCorrectionsOpen(true)} /> : null}
           </View>
         ) : null}
+        <VideoAttestLine video={attestVideo} searchId={result.searchId} fromLaunch={fromLaunch.current} hasResults={allPieces(result).length > 0} />
         {/* Précision par écrit (lot 7A) : ce que les mots ont donné, au-dessus de la grande carte. */}
         <WordsOutcome
           outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}

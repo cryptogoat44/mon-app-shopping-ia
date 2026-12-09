@@ -111,7 +111,7 @@ Les faits :
 
 **Où** : App Store Connect → **Informations sur l'app** → **Droits relatifs au contenu**.
 
-- « Votre app contient-elle, affiche-t-elle ou donne-t-elle accès à du contenu de tiers ? » → **Oui**, c'est un fait : images, titres et prix des marchands et de Google dans les résultats (venus de Google Lens et de Google Shopping, par SerpApi), publications des utilisateurs, vidéos TikTok et Instagram dans leur lecteur officiel (s'il est dans le build) ou, depuis le build 7, dans le lecteur de Spotto (vidéos et photos gardées jusqu'à 30 jours sur l'iPhone) et images tirées d'une vidéo publique (si l'analyse d'un lien est allumée).
+- « Votre app contient-elle, affiche-t-elle ou donne-t-elle accès à du contenu de tiers ? » → **Oui**, c'est un fait : images, titres et prix des marchands et de Google dans les résultats (venus de Google Lens et de Google Shopping, par SerpApi), publications des utilisateurs, vidéos et photos TikTok et Instagram dans leur lecteur officiel (s'il est dans le build ; depuis le build 9, plus aucun téléchargement), et la copie du moment spotté, gardée jusqu'à 30 jours sur l'iPhone (« Mes vidéos »).
 - La case suivante (« disposez-vous des droits nécessaires… ») : 🙋 à vous : c'est une déclaration que vous signez. Règle 5.2.2 d'Apple : « If your app uses, accesses, monetizes access to, or displays content from a third-party service, ensure that you are specifically permitted to do so under the service's terms of use. Authorization must be provided upon request. » (rapport d'audit, partie 2 ; pour TikTok et Instagram, [NOTES-VALIDATION.md](NOTES-VALIDATION.md), partie 1, points 11 et 12).
 
 ---

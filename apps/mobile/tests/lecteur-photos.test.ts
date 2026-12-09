@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -28,18 +28,20 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
 // Build 7 (voie B), lot « photos » : la même page pour une photo, plusieurs photos et une publication mêlée (photos et
-// vidéos), derrière NATIVE_VIEWER = false. Logique pure (lib/viewer-state.ts) et tests qui lisent le source.
+// vidéos). Build 9 (lot « branchement ») : le lecteur des builds 7-8 (fichiers téléchargés, bande de vignettes) est
+// retiré ; les photos s'ouvrent dans l'écran du lecteur OFFICIEL (components/official-spot.tsx), avec UN SEUL carrousel,
+// identique pour TikTok et Instagram : « ‹ 3 / 8 › », sans vignettes ni points (croquis v3, planche 4). Logique pure
+// (lib/viewer-state.ts) et tests qui lisent le source.
 
 const code = (path: string) =>
   readFileSync(join(__dirname, "..", path), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "")
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
-const spot = code("src/components/native-spot.tsx");
-const stage = code("src/components/media-stage.tsx");
+const spot = code("src/components/official-spot.tsx");
+const stage = code("src/components/official-stage.tsx");
 const strip = code("src/components/photo-strip.tsx");
-const capture = code("src/lib/frame-capture.ts");
-const captureWeb = code("src/lib/frame-capture.web.ts");
+const driver = code("src/lib/use-official-driver.ts");
 const label = code("src/components/video-context-label.tsx");
 
 const photo = (n = 1, over: Partial<Extract<LocalMediaItem, { kind: "photo" }>> = {}): LocalMediaItem => ({
@@ -135,55 +137,38 @@ describe("changer de photo : sous la photo, jamais en glissant dessus", () => {
     expect(traceActive(viewerStart("video").phase)).toBe(false);
   });
 
-  it("source : la bande (un toucher affiche la photo) et « ‹ 3 / 8 › » remplacent la barre ; un toucher court sur la photo ne fait rien", () => {
-    expect(spot).toContain("onTapPaused={videoItem ? play : noop}");
-    expect(spot).toContain("onSelect={(at) => goTo(at)}");
-    expect(spot).toContain("onStep={(delta) => goTo(stepItem(index, delta, count))}");
-    // La photo ne prend aucun glissé pour changer : seule la couche de tracé est posée dessus.
-    expect(stage).not.toMatch(/PanResponder|onSwipe|pagingEnabled|FlatList/);
+  it("source : « ‹ 3 / 8 › » remplace la barre ; un toucher court sur une photo ne fait rien ; jamais de glissé pour changer", () => {
+    expect(spot).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
+    expect(stage).not.toMatch(/onSwipe|pagingEnabled|FlatList/);
     expect(spot).not.toMatch(/pagingEnabled/);
     // Changer efface la zone et l'image déjà prise.
-    expect(spot).toMatch(/const goTo = useCallback\([\s\S]*?invalidateFrame\(\);[\s\S]*?dispatch\(\{ type: "item", kind \}\);/);
+    expect(spot).toMatch(/const goTo = useCallback\([\s\S]*?invalidateFrame\(\);[\s\S]*?dropPosed\(\);[\s\S]*?dispatch\(\{ type: "item", kind: "photo" \}\);/);
     expect(spot).toMatch(/const clearZone = useCallback\(\(\) => \{\s*Keyboard\.dismiss\(\);\s*invalidateFrame\(\);\s*dispatch\(\{ type: "clear" \}\);/);
   });
 
-  it("source : la bande — vignettes de 44 × 52 pt (cible tactile), la photo affichée cernée, défilement libre, ▶ sur une vidéo, décodées petites", () => {
-    expect(strip).toContain("export const THUMB_WIDTH = 44;");
-    expect(strip).toContain("export const THUMB_HEIGHT = 52;");
-    expect(strip).toContain("horizontal");
-    expect(strip).not.toContain("pagingEnabled");
-    expect(strip).toContain("scrollsToTop={false}");
-    expect(strip).toContain("thumbSelected: { borderColor: color.encre }");
-    expect(strip).toContain("accessibilityState={{ selected }}");
-    expect(strip).toMatch(/item\.kind === "video" \? \(\s*<View style=\{styles\.playBadge\}/);
-    expect(strip).toContain("enforceEarlyResizing");
-    // ‹ › : les boutons de pas de la barre (même dessin), inactifs aux bouts.
+  it("un seul carrousel, identique pour TikTok et Instagram : aucune vignette, aucun point ; Instagram presse les flèches de sa carte", () => {
+    expect(strip).not.toMatch(/PhotoStrip|THUMB_WIDTH|FlatList|expo-video|expo-image/);
+    expect(strip).toContain("export function PhotoStepper(");
     expect(strip).toContain("<ChevronIcon back stroke={canBack ? color.encre : color.acier} />");
     expect(strip).toContain("disabled={!canForward}");
     expect(strip).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    // TikTok : navigateTo (lecteur officiel) ; Instagram : l'élément demandé au script de la carte (goToItem).
+    expect(driver).toContain("goToPhoto: hook.goToPhoto,");
+    expect(driver).toContain("ig.goToItem(index);");
   });
 });
 
-describe("une photo seule, une publication mêlée", () => {
-  it("une photo seule : ni bande ni compteur ; l'écran « Entourez la pièce » sur la photo (VoiceOver : l'image « Zone analysée » et son aide)", () => {
-    expect(spot).toMatch(/\{multi \? \(\s*<View style=\{styles\.controls\}>\s*<PhotoStrip/);
-    expect(spot).toMatch(/\) : multi \? \(\s*<View style=\{layout === "mixed" \? styles\.reserved : null\}>\s*<PhotoStepper/);
-    expect(stage).toContain('accessibilityRole={isPhoto ? undefined : "button"}');
+describe("une photo, un carrousel, l'élément vidéo d'un carrousel d'Instagram", () => {
+  it("le cadre des photos (348 × 619) : VoiceOver lit l'image « Zone analysée » et son aide ; une vidéo, un bouton", () => {
+    expect(stage).toContain('accessibilityRole={p.isPhoto ? undefined : "button"}');
+    expect(spot).toContain("isPhoto={!canPlay}");
   });
 
-  it("mêlée : la barre de lecture SOUS la bande pour une vidéo, la rangée pour une photo, la place la plus haute réservée (108)", () => {
-    expect(spot).toContain("reserved: { height: CONTROLS_HEIGHT },");
-    const below = spot.slice(spot.indexOf("<PhotoStrip"), spot.indexOf("<PhotoStepper"));
-    expect(below).toContain("<PlayerControls");
-  });
-
-  it("mêlée : la vignette d'une vidéo prise sur le téléphone (petite, au début), une à la fois, libérée avec l'écran ; à défaut, la plinthe et ▶", () => {
-    expect(capture).toContain("export async function videoPoster(localUri: string, maxEdge: number): Promise<VideoThumbnail | null>");
-    expect(capture).toContain("spare.generateThumbnailsAsync(0, { maxWidth: maxEdge, maxHeight: maxEdge })");
-    expect(capture).toMatch(/export async function videoPoster[\s\S]*?finally \{\s*spare\?\.release\(\);/);
-    expect(spot).toContain("const POSTER_EDGE = 160;");
-    expect(spot).toMatch(/for \(const poster of made\) \{\s*try \{\s*poster\.release\(\);/);
-    expect(captureWeb).toMatch(/export async function videoPoster[\s\S]*?return null;/);
+  it("l'élément vidéo d'un carrousel d'Instagram : toucher = lecture/pause, sous « ‹ 3 / 8 › » (pas de seconde rangée)", () => {
+    expect(driver).toContain('itemPlays: ig.media === "video",');
+    expect(spot).toContain("const canPlay = tk.itemPlays;");
+    expect(spot).toContain("if (!canPlay || !hook.revealed");
   });
 });
 
@@ -201,51 +186,34 @@ describe("robustesse : jamais d'impasse, jamais de message d'erreur", () => {
     expect(noneReadable(new Set([0]), 1)).toBe(true);
   });
 
-  it("source : une photo illisible (décodage, vignette, 12 s) montre la plinthe et ne prend pas le doigt ; la bande et ‹ › restent", () => {
-    expect(spot).toContain("onPhotoError={() => markUnreadable(indexRef.current)}");
-    expect(spot).toContain("onUnreadable={markUnreadable}");
-    expect(spot).toContain("unreadable={isBad ? item.kind : null}");
-    expect(stage).toContain("active={traceActive(p.phase) && p.revealed && !p.scrubbing && !unreadable}");
-    expect(stage).toContain('{unreadable === "video" ? <PlayIcon size={28} fill={color.acier} /> : null}');
-    // Un élément illisible n'est pas une vidéo jouable : la rangée ‹ › reste pour passer au suivant.
-    expect(spot).toContain('const videoItem = item.kind === "video" && !isBad ? item : null;');
-  });
-
-  it("source : jusqu'à 20 éléments ; une seule grande image décodée à la fois (aucune gardée en mémoire), les autres en vignettes", () => {
+  it("source : jusqu'à 20 éléments relus d'une publication (règle commune) ; l'image posée est une seule image à la fois", () => {
     expect(MEDIA_MAX_ITEMS).toBe(20);
-    expect(stage).toMatch(/<Image\s+source=\{\{ uri: p\.photo\.uri \}\}[\s\S]*?cachePolicy="none"/);
-    expect(stage).toContain('contentFit="contain"');
-    expect(spot.match(/<MediaStage/g)).toHaveLength(1);
-  });
-
-  it("source : un signal d'un élément quitté ne compte jamais (index noté avec chaque signal)", () => {
-    expect(spot).toContain('if (indexRef.current !== shown) return;\n      if (next === "error") markUnreadable(shown);');
-    expect(spot).toContain("if (readyOnce || indexRef.current !== shown) return;");
-    expect(spot).toContain("const opening = shown === startIndex && !startUsed.current;");
+    expect(stage).toContain('zoomed={p.posed ? <Image source={{ uri: p.posed.uri }} style={StyleSheet.absoluteFill} contentFit="fill" cachePolicy="none" accessible={false} /> : null}');
+    expect(spot.match(/<OfficialStage/g)).toHaveLength(1);
   });
 });
 
-describe("l'image cherchée = le fichier de la photo affichée", () => {
-  it("source : réduite au bord 1 600 par le chemin d'une photo importée (un nouveau JPEG, effacé après) ; jamais d'image demandée au serveur ; pas d'instant", () => {
-    expect(spot).toContain("const prepared = await prepareSharedPhoto(item.uri, known?.width ?? null, known?.height ?? null);");
-    expect(spot).toContain("momentSeconds: null, actualTime: null, retried: false");
+describe("l'image cherchée = l'image de la photo affichée, prise sur le téléphone", () => {
+  it("source : une photo d'abord par l'instantané de la vue (une photo est une image ordinaire de la page), effacée après ; jamais d'image demandée au serveur ; pas d'instant", () => {
+    expect(spot).toContain('kind: isPhotos && !canPlay ? "photo" : "video"');
+    expect(spot).toContain("const stillPhoto = isPhotos && !canPlay;");
+    expect(spot).toContain("const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);");
     expect(spot).toContain("discardImageAfterSearch: true,");
-    expect(spot).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"|\btrack\(/);
+    expect(spot).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"/);
     expect(strip).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"|\btrack\(|https?:\/\//);
-    // Une vidéo d'une publication : le moyen du lot « lecteur », sans instant noté (il ne dirait pas de quel élément).
-    expect(spot).toContain("momentSeconds: multi ? null : momentOfFrame(result.frame.actualTime)");
+    expect(code("src/lib/player-capture-rules.ts")).toContain('if (kind === "photo") return ["snapshot", "redraw"];');
   });
 });
 
 describe("état « entourée » et textes", () => {
   it("source : « ‹ Changer de photo » à gauche (une seule photo : rien), « Utiliser toute l'image » à droite, la pastille « Associée aux photos … · 3 / 8 », puis le bloc « question »", () => {
-    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{multi ? (\n              <View style={styles.controls}>"));
-    expect(circledBranch).toMatch(/\) : multi \? \(\s*<Pressable onPress=\{clearZone\}[\s\S]*?t\.player\.photos\.changePhoto/);
+    const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{notice ? ("));
+    expect(circledBranch).toMatch(/\) : !canPlay \? \(\s*<Pressable onPress=\{clearZone\}[\s\S]*?t\.player\.photos\.changePhoto/);
     expect(circledBranch.indexOf("t.targeting.wholeImage")).toBeGreaterThan(circledBranch.indexOf("t.player.photos.changePhoto"));
     expect(circledBranch).toContain("<VideoContextLabel key={frameReady.key} label={contextLabel} />");
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown={false} />");
-    expect(circledBranch).not.toContain("<PhotoStrip");
-    expect(spot).toContain("t.player.photos.attachedPhotos(platformName, positionText(index, count))");
+    expect(circledBranch).not.toContain("<PhotoStepper");
+    expect(spot).toContain("const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, position) : undefined;");
     expect(label).toContain("{override ?? label}");
     // La phrase dessous ne parle pas de « vidéo » pour des photos.
     expect(label).toContain("{override !== undefined ? t.player.photos.sharedAnonymously : <>{t.videoLink.sharedAnonymously}</>}");
@@ -259,14 +227,14 @@ describe("état « entourée » et textes", () => {
       expect(shown).toBeGreaterThan(photoHeight);
       expect(searchButtonVisible({ ...input, photo: photoHeight, keyboard: 0, after: 0, scrolledToEnd: false })).toBe(true);
     }
-    expect(spot).toContain("boxHeight={multi ? stageHeight : undefined}");
+    expect(spot).toContain("const shrink = circled && posed !== null;");
   });
 
   it("VoiceOver : dans une publication, la photo est « réglable » (haut/bas = suivante/précédente), « Photo 3 sur 8 » ; jamais sur le site", () => {
-    expect(spot).toContain('const adjustable = multi && (isPhoto || isBad) && Platform.OS !== "web";');
+    expect(spot).toContain('const adjustable = isPhotos && hook.revealed && !hook.card && Platform.OS !== "web";');
     expect(spot).toContain('accessibilityRole={adjustable ? "adjustable" : undefined}');
-    expect(spot).toContain('if (event.nativeEvent.actionName === "increment") goTo(stepItem(index, 1, count), true);');
-    expect(spot).toContain('else if (event.nativeEvent.actionName === "decrement") goTo(stepItem(index, -1, count), true);');
+    expect(spot).toContain('if (event.nativeEvent.actionName === "increment") goTo(tk.photoIndex + 1);');
+    expect(spot).toContain('else if (event.nativeEvent.actionName === "decrement") goTo(tk.photoIndex - 1);');
     expect(fr.carousel.position(3, 8)).toBe("Photo 3 sur 8");
     expect(en.carousel.position(3, 8)).toBe("Photo 3 of 8");
   });
@@ -308,20 +276,11 @@ describe("état « entourée » et textes", () => {
   });
 });
 
-describe("rien ne change pour l'app publiée ni pour les props du lecteur", () => {
-  it("les props de NativeSpot restent celles du lot « lecteur », dans le même ordre, plus `onShot` (lot « branchement ») et `belowFold` (relecture finale), facultatives", () => {
-    const props = spot.slice(spot.indexOf("export interface NativeSpotProps {"), spot.indexOf("}\n", spot.indexOf("export interface NativeSpotProps {")));
-    const names = [...props.matchAll(/^\s{2}(\w+)\??:/gm)].map((match) => match[1]);
-    expect(names).toEqual(["media", "startAt", "onFailure", "onReady", "onFrame", "onShot", "preparingSince", "preparingProgress", "onBack", "belowFold"]);
-    // Facultatives : un appelant qui ne les donne pas (route d'essai) reste valable ; onShot dit l'élément et l'instant.
-    expect(props).toContain("  onShot?: (shot: { itemIndex: number; seconds: number | null }) => void;");
-    expect(props).toContain("  belowFold?: ReactNode;");
-  });
-
-  it("la route d'essai accepte une publication fabriquée (plusieurs fichiers du dossier « Documents »), développement seulement", () => {
-    const route = readFileSync(join(__dirname, "../src/app/(app)/dev/lecteur-essai.tsx"), "utf8");
-    expect(route.split("\n").find((line) => line.includes("__DEV__") && line.includes("return"))).toContain('if (!__DEV__) return <Redirect href="/" />;');
-    expect(route).toContain("params.fichiers.split(\",\").filter((one) => /^[\\w.-]+$/.test(one)).slice(0, 20)");
-    expect(route).toContain("itemIndex: Number.isFinite(element) ? element : 0");
+describe("build 9 : le lecteur des builds 7-8 et sa bande de vignettes sont retirés", () => {
+  it("refusé : NativeSpot, son cadre, la bande, la vignette d'une vidéo prise sur le fichier téléchargé, la route d'essai", () => {
+    for (const path of ["src/components/native-spot.tsx", "src/components/media-stage.tsx", "src/lib/frame-capture.ts", "src/app/(app)/dev/lecteur-essai.tsx"]) {
+      expect(existsSync(join(__dirname, "..", path)), path).toBe(false);
+    }
+    expect(strip).not.toContain("PhotoStrip");
   });
 });

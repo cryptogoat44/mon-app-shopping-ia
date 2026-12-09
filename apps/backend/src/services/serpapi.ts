@@ -141,10 +141,14 @@ async function fetchSerpApi<T extends SerpApiStatusFields>(
   return { data: data.data, status: response.status };
 }
 
-/** Un seul appel SerpApi. `query` : réservé aux outils de mesure (scripts/).
- * Le serveur n'envoie plus jamais de mots avec l'image (petit lot, décision du
- * fondateur du 2026-10-25) : dans la série de mesure du 24 octobre, ils ont
- * fait baisser les résultats (maillot, pull blanc) ou les ont vidés (pull noir).
+/** Un seul appel SerpApi. `query` : les outils de mesure (scripts/) et, depuis
+ * le build 9 (recherche précise), le mot d'UNE catégorie de la liste fermée
+ * (services/lensCategories.ts : « sac », « robe »…), seulement quand
+ * LENS_CATEGORY_ENABLED est allumé. Le serveur n'envoie jamais les mots d'une
+ * personne avec l'image (petit lot, décision du fondateur du 2026-10-25) : dans
+ * la série de mesure du 24 octobre, les mots tapés ont fait baisser les
+ * résultats (maillot, pull blanc) ou les ont vidés (pull noir) ; la catégorie,
+ * elle, n'est allumée qu'après sa propre mesure (scripts/mesure-categorie.ts).
  * `signal` : arrêt de l'appel (plafond fixe de la voie C) ; sans lui, 15 s
  * comme avant. Une panne lève une `ProviderFailure` classée : refus (non
  * facturé), délai dépassé, erreur incertaine ou réponse illisible. */
@@ -170,10 +174,11 @@ export async function callSerpApi(imageUrl: string, settings: LensSettings, quer
   };
 }
 
-/** Google Lens par SerpApi, avec les réglages en service (type=visual_matches). */
+/** Google Lens par SerpApi, avec les réglages en service (type=visual_matches).
+ * `query` : le mot d'une catégorie de la liste fermée, ou rien (comme avant). */
 export const serpApiProvider: SearchProvider = {
   name: "serpapi",
-  searchByImage: (imageUrl, locale, signal) => callSerpApi(imageUrl, { ...CURRENT_LENS_SETTINGS, locale }, null, signal),
+  searchByImage: (imageUrl, locale, signal, query) => callSerpApi(imageUrl, { ...CURRENT_LENS_SETTINGS, locale }, query ?? null, signal),
 };
 
 /** Google Shopping de la voie C : une seule constante pour le moteur (celui

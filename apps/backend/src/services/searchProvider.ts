@@ -37,8 +37,11 @@ export interface SearchProvider {
   readonly name: string;
   /** `signal` : arrêt de l'appel (plafond fixe de 12 s de la voie C) ; sans
    * lui, le délai d'avant (15 s). Jamais l'« Annuler » de la personne : un
-   * arrêt serait compté comme un délai dépassé par le fournisseur. */
-  searchByImage(imageUrl: string, locale: SearchLocale, signal?: AbortSignal): Promise<ImageSearchResponse>;
+   * arrêt serait compté comme un délai dépassé par le fournisseur.
+   * `query` (build 9, recherche précise) : le mot d'une catégorie de la liste
+   * fermée (services/lensCategories.ts), envoyé avec l'image seulement quand
+   * LENS_CATEGORY_ENABLED est allumé ; jamais les mots d'une personne. */
+  searchByImage(imageUrl: string, locale: SearchLocale, signal?: AbortSignal, query?: string | null): Promise<ImageSearchResponse>;
 }
 
 /** Une proposition de Google Shopping, telle que l'adaptateur la rend (champs

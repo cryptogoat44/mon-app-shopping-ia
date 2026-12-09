@@ -54,12 +54,17 @@ describe("l'interrupteur VIDEO_PIECES_ENABLED : mise en place et notes pour Appl
     expect(read("apps/backend/.env.example")).toContain("# VIDEO_PIECES_ENABLED=false");
   });
 
-  it("refusé : jamais dans les variables que les outils peuvent changer ; nommé dans la liste des interrupteurs des notes pour Apple", () => {
+  // Build 9 : l'analyse d'un lien (et ses propositions) est retirée de l'app ; VIDEO_PIECES_ENABLED rejoint les anciennes
+  // routes, qui doivent être éteintes le jour de l'envoi : plus de ligne « AI suggestions » à ajouter aux notes.
+  it("refusé : jamais dans les variables que les outils peuvent changer ; nommé dans la liste des interrupteurs des notes pour Apple, parmi les anciennes routes à éteindre (build 9)", () => {
     expect(read("apps/backend/scripts/lib/render-guard.ts")).not.toContain("VIDEO_PIECES_ENABLED");
     const notes = read("apps/mobile/app-store/NOTES-VALIDATION.md");
     const switches = notes.split("\n").find((line) => line.startsWith("- **SERVER SWITCHES TODAY** :"));
     expect(switches).toContain("`VIDEO_LINK_ANALYSIS_ENABLED`, `VIDEO_PIECES_ENABLED` : seule la valeur exacte `true` allume");
-    expect(notes).toContain("` AI suggestions (VIDEO_PIECES_ENABLED): ON.`");
+    const oldRoutes = notes.split("\n").find((line) => line.startsWith("12. **Les anciennes routes de média : OFF exigé le jour de l'envoi**"));
+    expect(oldRoutes).toContain("et `VIDEO_PIECES_ENABLED` (les propositions de l'IA, qui n'existaient qu'avec l'analyse d'un lien)");
+    expect(oldRoutes).toContain("Plus de ligne « Link analysis », « Moment frame », « Media relay » ni « AI suggestions » : ce build ne les a plus.");
+    expect(notes).not.toContain("` AI suggestions (VIDEO_PIECES_ENABLED): ON.`");
   });
 
   it("fiche Apple : aucun type de donnée nouveau, la propriété `mode` dans « Interaction avec le produit »", () => {

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, LEGAL_DOCUMENT_VERSIONS, VIDEO_LINK_CONSENT_VERSIONS } from "@monapp/shared-types";
@@ -221,40 +221,38 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
   });
 
   // Conception finale (revue du lot « vidéo auto ») : le consentement
-  // « analyse_video_ia » passe à une nouvelle version qui couvre aussi les
-  // liens, faite côté app (branche lot-video-auto). L'ancienne version reste
-  // valable pour une vidéo du téléphone ; l'analyse d'un lien exige la
-  // nouvelle (VIDEO_LINK_CONSENT_VERSIONS, côté serveur et app). La version en
-  // vigueur est toujours acceptée, avant comme après cette mise à jour.
-  it("analyse d'un lien : nouvelle version du consentement, exigée pour un lien, en français comme en anglais", () => {
+  // « analyse_video_ia » est passé à une version qui couvre aussi les liens.
+  // Build 9 : l'analyse d'un lien est retirée de l'app ; le texte d'accord et
+  // sa version ne changent pas (un seul texte commun), la politique le dit.
+  it("analyse d'un lien retirée (build 9) : le consentement garde sa version, la politique dit que l'app ne propose plus l'analyse d'un lien", () => {
     expect(ACCEPTED_CONSENT_VERSIONS.analyse_video_ia).toContain(CONSENT_VERSIONS.analyse_video_ia);
-    const fr = section(privacyPolicy, VIDEOS);
-    const en = section(privacyPolicyEn, VIDEOS_EN);
-    expect(fr).toContain("C'est le même consentement que pour une vidéo de votre téléphone, dans une nouvelle version de son texte, qui couvre à la fois les vidéos de votre téléphone et les liens.");
-    expect(fr).toContain("Un accord donné sur la version précédente, qui ne parlait que des vidéos de votre téléphone, reste valable pour elles ; pour un lien, l'app vous demande votre accord sur la nouvelle version avant la première analyse.");
-    expect(en).toContain("It is the same consent as for a video from your phone, in a new version of its text, which covers both videos from your phone and links.");
-    expect(en).toContain("Consent given on the previous version, which only covered videos from your phone, remains valid for them; for a link, the app asks for your consent to the new version before the first analysis.");
-    // L'ancienne formule laissait croire que l'accord donné pour une vidéo du téléphone suffisait.
-    expect(frText).not.toContain("(le même consentement que pour une vidéo de votre téléphone)");
-    expect(enText).not.toContain("(the same consent as for a video from your phone)");
+    // Refusé : la description de l'analyse d'un lien et de sa version du consentement.
+    for (const gone of ["C'est le même consentement que pour une vidéo de votre téléphone, dans une nouvelle version de son texte", "pour un lien, l'app vous demande votre accord sur la nouvelle version avant la première analyse", "(le même consentement que pour une vidéo de votre téléphone)"]) expect(frText).not.toContain(gone);
+    for (const gone of ["It is the same consent as for a video from your phone, in a new version of its text", "for a link, the app asks for your consent to the new version before the first analysis", "(the same consent as for a video from your phone)"]) expect(enText).not.toContain(gone);
+    // Permis : le texte d'accord parle encore des liens ; la politique le dit, sans promettre l'analyse.
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Le texte de cet accord parle aussi du lien d'une vidéo TikTok ou Instagram : l'app ne propose plus l'analyse d'un lien.");
+    expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("The text of this consent also mentions the link to a TikTok or Instagram video: the app no longer offers the analysis of a link.");
+    expect(fr.videoAuto.consentBody.join(" ")).toContain("Lien TikTok ou Instagram");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé à la première utilisation et de nouveau quand son texte change, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked the first time you use it and again when its text changes, which you can withdraw at any time (Settings → Your data)");
     // Chaque choix est enregistré avec la version du texte présenté (POST /api/consents).
     expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, l'analyse automatique des vidéos et la précision de la pièce avec l'IA, chacun avec sa date et la version du texte qui vous a été présenté.");
     expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, automatic video analysis and naming the piece with the AI, each with its date and the version of the text shown to you.");
+    // Le code : l'app n'appelle plus l'analyse d'un lien.
+    expect(readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/analyze/);
   });
 
-  it("les phrases devenues fausses ont disparu : aperçu demandé à TikTok ou Meta, Pinterest, vidéo « qui reste sur l'appareil » sans nuance", () => {
-    for (const gone of ["l'aperçu public de la vidéo", "Pinterest", "Si vous importez une vidéo, elle reste sur votre appareil"]) expect(frText).not.toContain(gone);
-    for (const gone of ["public preview of the video", "Pinterest", "If you import a video, it stays on your device"]) expect(enText).not.toContain(gone);
-    // La vidéo du téléphone reste sur l'appareil (inchangé), le lien est nuancé.
+  it("les phrases devenues fausses ont disparu : aperçu demandé à TikTok ou Meta, Pinterest, vidéo « qui reste sur l'appareil » sans nuance, vidéo d'un lien récupérée (build 9)", () => {
+    for (const gone of ["l'aperçu public de la vidéo", "Pinterest", "Si vous importez une vidéo, elle reste sur votre appareil", "notre service vidéo récupère la vidéo le temps d'en extraire quelques images"]) expect(frText).not.toContain(gone);
+    for (const gone of ["public preview of the video", "Pinterest", "If you import a video, it stays on your device", "our video service fetches the video just long enough to extract a few frames"]) expect(enText).not.toContain(gone);
+    // La vidéo du téléphone reste sur l'appareil (inchangé) ; le lien s'ouvre dans le lecteur officiel, rien n'est téléchargé.
     expect(frText).toContain("Si vous importez une vidéo de votre téléphone, elle reste sur votre appareil");
-    expect(frText).toContain("notre service vidéo récupère la vidéo le temps d'en extraire quelques images");
+    expect(frText).toContain("ni l'app ni nos serveurs ne téléchargent la vidéo ou les photos");
     expect(enText).toContain("If you import a video from your phone, it stays on your device");
-    expect(enText).toContain("our video service fetches the video just long enough to extract a few frames");
+    expect(enText).toContain("neither the app nor our servers download the video or photos");
   });
 
-  it("une section « Vidéos » : téléphone, lien, lecteur, analyse d'un lien, limites de l'IA, recherche d'image, pièces déjà repérées", () => {
+  it("une section « Vidéos » : téléphone, lien, lecteur officiel, limites de l'IA, recherche d'image, pièces déjà trouvées (build 9)", () => {
     const fr = section(privacyPolicy, VIDEOS);
     for (const sentence of [
       "la vidéo n'est jamais envoyée à nos serveurs ni conservée",
@@ -263,20 +261,11 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "TikTok (TikTok Technology Limited) ou par Meta (Meta Platforms Ireland Limited)",
       "l'app vous demande votre accord avant d'afficher un lecteur pour la première fois",
       "le garde 24 heures : Meta reçoit l'adresse de la publication, jamais votre identité",
-      // L'analyse automatique d'un lien (lot « vidéo auto »).
-      "C'est le même consentement que pour une vidéo de votre téléphone, dans une nouvelle version de son texte",
-      "Notre service vidéo, un service distinct de notre serveur, hébergé lui aussi par Render dans l'Union européenne (Francfort)",
-      "sans garder la vidéo",
-      "TikTok ou Meta reçoivent cette demande de notre service, avec l'adresse de la vidéo : jamais votre identité ni votre adresse IP",
-      "16 au plus, 512 pixels de côté",
-      // Lot « propositions » : ce que vous écrivez devient facultatif.
-      "avec, le cas échéant, ce que vous avez écrit, à Anthropic",
-      "Ni la vidéo, ni ces images, ni ce que vous avez écrit ne sont conservés par Spotto",
-      "ni dans notre base de données, ni dans les journaux du serveur, ni dans les rapports d'erreur",
+      "Ni l'app ni nos serveurs ne téléchargent la vidéo ou les photos de la publication.",
       "cette note est effacée après 2 jours",
       "exclue des sauvegardes",
-      // Mémoire collective (0038, 0039).
-      "une pièce n'est montrée qu'une fois trouvée par au moins deux membres différents",
+      // Mémoire collective (0038, 0039) et pièces déjà trouvées (build 9).
+      "ne sont montrées qu'une fois trouvées par au moins deux membres différents",
       "jamais qui les a trouvées : votre identité n'est ni affichée ni communiquée",
       "Aucune image de la vidéo n'est gardée",
       "« C'est bien cette pièce »",
@@ -292,40 +281,52 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "For a short TikTok link, our server only asks TikTok which address it leads to",
       "The link is kept on your device for 10 minutes",
       "the app asks for your agreement before showing a player for the first time",
-      "It is the same consent as for a video from your phone, in a new version of its text",
-      "Our video service, a service separate from our server, also hosted by Render in the European Union (Frankfurt)",
-      "TikTok or Meta receive this request from our service, with the address of the video: never your identity or your IP address",
-      "16 at most, 512 pixels on a side",
-      "Neither the video, nor these frames, nor what you wrote are kept by Spotto",
+      "Neither the app nor our servers download the post's video or photos.",
       "this note is deleted after 2 days",
-      "a piece is shown only once at least two different members have found it",
+      "are shown only once at least two different members have found them",
       "never who found them: your identity is neither displayed nor disclosed",
       "“That's the piece”",
       "contains nothing about you and has no time limit",
     ]) {
       expect(en).toContain(sentence);
     }
+    // Refusé (build 9) : l'analyse d'un lien, le service vidéo, et « une recherche isolée n'est jamais visible des autres ».
+    for (const gone of ["Notre service vidéo, un service distinct de notre serveur", "16 au plus, 512 pixels de côté", "une recherche isolée n'est jamais visible des autres", "Ni la vidéo, ni ces images, ni ce que vous avez écrit ne sont conservés"]) expect(fr).not.toContain(gone);
+    for (const gone of ["Our video service, a service separate from our server", "16 at most, 512 pixels on a side", "a single search is never visible to others", "Neither the video, nor these frames, nor what you wrote are kept"]) expect(en).not.toContain(gone);
   });
 
-  it("le reste de la politique suit : base de l'analyse d'un lien, lecteur, mémoire, Anthropic, Render, TikTok et Meta, transferts, durées, appareil, droits", () => {
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Analyser automatiquement une vidéo de votre téléphone ou le lien d'une vidéo TikTok ou Instagram");
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Sans lui, aucune vidéo n'est récupérée et aucune image ne part");
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Afficher dans l'app iPhone le lecteur officiel de TikTok ou d'Instagram : votre accord");
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Montrer aux membres qui ouvrent la même vidéo les pièces déjà repérées par au moins deux membres");
-    expect(section(privacyPolicy, "Qui peut voir quoi dans Spotto")).toContain("Les pièces trouvées à partir d'une vidéo TikTok ou Instagram : les membres qui ouvrent la même vidéo");
+  it("le reste de la politique suit : base de l'analyse des vidéos, lecteur, mémoire, Anthropic, Render, TikTok et Meta, transferts, durées, appareil, droits (build 9)", () => {
+    const why = section(privacyPolicy, "Pourquoi, et sur quelle base");
+    expect(why).toContain("Analyser automatiquement une vidéo de votre téléphone (quelques images réduites");
+    expect(why).toContain("Sans lui, aucune image ne part : vous choisissez l'image vous-même.");
+    expect(why).not.toContain("ou le lien d'une vidéo TikTok ou Instagram (quelques images");
+    expect(why).not.toContain("aucune vidéo n'est récupérée");
+    expect(why).toContain("Afficher dans l'app iPhone le lecteur officiel de TikTok ou d'Instagram : votre accord");
+    expect(why).toContain("Montrer aux membres qui ouvrent la même vidéo les pièces déjà trouvées depuis cette vidéo (tout de suite pour une recherche partie du lecteur de l'app, sinon une fois trouvées par au moins deux membres ou confirmées par la personne qui les a trouvées)");
+    expect(why).not.toContain("les pièces déjà repérées par au moins deux membres");
+    expect(section(privacyPolicy, "Qui peut voir quoi dans Spotto")).toContain("Les pièces trouvées à partir d'une vidéo TikTok ou Instagram : les membres qui ouvrent la même vidéo, tout de suite si votre recherche est partie du lecteur de l'app");
     const providers = section(privacyPolicy, "Nos prestataires et les services tiers");
-    expect(providers).toContain("hébergement de notre serveur et de notre service vidéo, situés dans l'Union européenne (Francfort, Allemagne)");
-    expect(providers).toContain("au plus 12 pour une vidéo de votre téléphone, 16 pour le lien d'une vidéo TikTok ou Instagram");
-    expect(providers).toContain("pour l'analyse automatique d'un lien, notre service vidéo leur demande la vidéo publique");
-    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("les données qui passent par notre serveur ou par notre service vidéo");
-    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("et par TikTok ou Meta si vous acceptez leur lecteur officiel");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("et la vidéo d'un lien récupérée par notre service vidéo : jamais enregistrées par Spotto");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("liens entre vos recherches et les vidéos, « C'est bien cette pièce »");
+    expect(providers).toContain("Render (Render Services, Inc., États-Unis) : hébergement de notre serveur, situé dans l'Union européenne (Francfort, Allemagne), et du site.");
+    expect(providers).not.toContain("service vidéo");
+    expect(providers).toContain("des images réduites d'une vidéo de votre téléphone (au plus 12)");
+    expect(providers).not.toContain("16 pour le lien d'une vidéo TikTok ou Instagram");
+    expect(providers).toContain("Ni notre serveur ni l'app ne leur demandent la vidéo ou les photos d'une publication pour les télécharger.");
+    expect(providers).not.toContain("pour l'analyse automatique d'un lien, notre service vidéo leur demande la vidéo publique");
+    const transfers = section(privacyPolicy, "Transferts hors de l'Union européenne");
+    expect(transfers).toContain("les données qui passent par notre serveur (chaque requête de l'app, avec votre adresse IP, et les données que vous consultez ou envoyez) : ce serveur est situé dans l'Union européenne (Francfort)");
+    expect(transfers).not.toContain("notre service vidéo");
+    expect(transfers).toContain("et par TikTok ou Meta si vous acceptez leur lecteur officiel");
+    const howLong = section(privacyPolicy, "Combien de temps");
+    expect(howLong).toContain("Les images réduites d'une vidéo de votre téléphone envoyées pour l'analyse automatique : jamais enregistrées par Spotto");
+    expect(howLong).not.toContain("et la vidéo d'un lien récupérée par notre service vidéo");
+    expect(howLong).toContain("liens entre vos recherches et les vidéos, « C'est bien cette pièce »");
     expect(section(privacyPolicy, "Sur votre téléphone ou dans votre navigateur")).toContain("Les lecteurs officiels de TikTok et d'Instagram, si vous acceptez de les afficher, peuvent déposer leurs propres traceurs");
     expect(section(privacyPolicy, "Vos droits")).toContain("Retirer votre accord pour le lecteur officiel de TikTok ou d'Instagram (app iPhone) : Réglages → Vos données.");
     const providersEn = section(privacyPolicyEn, "Our providers and third-party services");
-    expect(providersEn).toContain("hosting of our server and of our video service, located in the European Union (Frankfurt, Germany)");
-    expect(providersEn).toContain("up to 12 for a video from your phone, 16 for the link to a TikTok or Instagram video");
+    expect(providersEn).toContain("Render (Render Services, Inc., United States): hosting of our server, located in the European Union (Frankfurt, Germany), and of the website.");
+    expect(providersEn).not.toContain("video service");
+    expect(providersEn).toContain("reduced frames from a video from your phone (up to 12)");
+    expect(providersEn).toContain("Neither our server nor the app asks them for a post's video or photos in order to download them.");
     expect(section(privacyPolicyEn, "Your rights")).toContain("Withdraw your agreement to TikTok's or Instagram's official player (iPhone app): Settings → Your data.");
   });
 
@@ -466,73 +467,52 @@ describe("politique de confidentialité : description d'un lien vidéo envoyée 
     expect(ACCEPTED_CONSENT_VERSIONS.privacy_policy.at(-1)).toBe("projet-2026-11-05");
   });
 
-  it("chaque section concernée le dit, en français et en anglais", () => {
-    const expected: [string, string, string, string][] = [
+  // Build 9 : l'analyse d'un lien est retirée de l'app, et avec elle la seule source d'une description de lien
+  // (video-link-run.ts) ; plus aucune section ne dit cette recherche automatique.
+  it("refusé (build 9) : plus aucune section ne dit la recherche automatique avec la description d'un lien ; permis : le code ne la déclenche plus", () => {
+    const gone: [string, string, string, string][] = [
       [
         "En bref",
         "In short",
-        // Lot « propositions » : le nom de la pièce choisie suit le même chemin (ARRÊT 3 A).
-        "Si les résultats de la recherche qui suit n'affichent aucun prix, ce que vous avez écrit, ou le nom de la pièce choisie parmi les propositions de l'IA, est aussi envoyé automatiquement à notre prestataire SerpApi, qui interroge Google Shopping, pour trouver des boutiques, sans votre nom ni votre e-mail.",
-        "If the results of the search that follows show no price, what you wrote, or the name of the piece you chose among the AI's suggestions, is also sent automatically to our provider SerpApi, which queries Google Shopping, to find shops, without your name or email address.",
+        "Si les résultats de la recherche qui suit n'affichent aucun prix, ce que vous avez écrit",
+        "If the results of the search that follows show no price, what you wrote",
       ],
       [
         "En bref",
         "In short",
-        "Pour une recherche lancée depuis le lien d'une vidéo, quand aucun résultat n'affiche de prix, la description que vous avez écrite (ou le nom de la pièce choisie parmi les propositions de l'IA) est envoyée automatiquement à ce moteur de recherche, de la même façon.",
-        "For a search started from a video link, when no result shows a price, the description you wrote (or the name of the piece you chose among the AI's suggestions) is sent automatically to that search engine, in the same way.",
+        "Pour une recherche lancée depuis le lien d'une vidéo, quand aucun résultat n'affiche de prix",
+        "For a search started from a video link, when no result shows a price",
       ],
-      [
-        "Les données que nous utilisons",
-        "The data we use",
-        "${BRAND} lance cette recherche de lui-même, une seule fois, avec la description que vous avez écrite pour l'analyse de la vidéo (ou le nom de la pièce choisie parmi les propositions de l'IA) : elle est envoyée de la même façon, sans votre nom ni votre e-mail",
-        "${BRAND} starts this search by itself, once, with the description you wrote for the analysis of the video (or the name of the piece you chose among the AI's suggestions): it is sent in the same way, without your name or email address",
-      ],
-      [
-        "Pourquoi, et sur quelle base",
-        "Why, and on what basis",
-        "Chercher avec la description écrite pour le lien d'une vidéo (ou le nom de la pièce choisie parmi les propositions de l'IA), lancée automatiquement quand aucun résultat n'affiche de prix : exécution du contrat qui nous lie (la recherche de la pièce que vous avez demandée). [À vérifier : base retenue.]",
-        "Searching with the description written for a video link (or the name of the piece chosen among the AI's suggestions), started automatically when no result shows a price: performance of the contract between us (the search for the piece that you asked for). [To be verified: basis retained.]",
-      ],
-      [
-        VIDEOS,
-        VIDEOS_EN,
-        "si aucune proposition n'affiche de prix, ni dans la recherche visuelle ni dans les autres boutiques, notre serveur l'envoie automatiquement, une seule fois, à SerpApi, qui interroge Google Shopping pour trouver des boutiques qui vendent la pièce",
-        "if no suggestion shows a price, neither in the visual search nor at other retailers, our server sends it automatically, once, to SerpApi, which queries Google Shopping to find shops that sell the piece",
-      ],
-      [
-        "Nos prestataires et les services tiers",
-        "Our providers and third-party services",
-        "(pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, avec la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA), vos mots, ou, quand la note sous le champ l'annonce et qu'aucune proposition ne nomme la pièce, la précision écrite sous une photo, à la place de la courte recherche de l'IA ; il les transmet à Google Shopping",
-        "(for a search started from a video link where no result shows a price, automatically, with the description you wrote or the name of the piece you chose among the AI's suggestions), your words, or, when the note under the field says so and no suggestion names the piece, the words naming the piece under a photo, instead of the AI's short search; it passes them to Google Shopping",
-      ],
-      [
-        "Transferts hors de l'Union européenne",
-        "Transfers outside the European Union",
-        "vos mots (ou, pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix, automatiquement, la description que vous avez écrite ou le nom de la pièce choisie parmi les propositions de l'IA ; ou, quand la note sous le champ l'annonce et qu'aucune proposition ne nomme la pièce, la précision écrite sous une photo), avec le pays et la langue de la recherche : envoyés à SerpApi puis à Google (Google Shopping)",
-        "your words (or, for a search started from a video link where no result shows a price, automatically, the description you wrote or the name of the piece you chose among the AI's suggestions; or, when the note under the field says so and no suggestion names the piece, the words naming the piece under a photo), with the country and language of the search: sent to SerpApi and then to Google (Google Shopping)",
-      ],
-      [
-        "Combien de temps",
-        "How long",
-        "Les mots de « Que cherchez-vous ? », y compris la description d'un lien vidéo ou le nom de la pièce choisie parmi les propositions de l'IA, envoyés automatiquement quand aucun résultat n'affiche de prix, et la précision écrite sous une photo : jamais enregistrés par ${BRAND}",
-        "The words of “What are you looking for?”, including the description of a video link or the name of the piece chosen among the AI's suggestions, sent automatically when no result shows a price, and the words naming the piece under a photo: never saved by ${BRAND}",
-      ],
+      ["Les données que nous utilisons", "The data we use", "${BRAND} lance cette recherche de lui-même, une seule fois", "${BRAND} starts this search by itself, once"],
+      ["Pourquoi, et sur quelle base", "Why, and on what basis", "Chercher avec la description écrite pour le lien d'une vidéo", "Searching with the description written for a video link"],
+      [VIDEOS, VIDEOS_EN, "notre serveur l'envoie automatiquement, une seule fois, à SerpApi", "our server sends it automatically, once, to SerpApi"],
+      ["Nos prestataires et les services tiers", "Our providers and third-party services", "(pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix", "(for a search started from a video link where no result shows a price"],
+      ["Transferts hors de l'Union européenne", "Transfers outside the European Union", "pour une recherche lancée depuis le lien d'une vidéo dont aucun résultat n'affiche de prix", "for a search started from a video link where no result shows a price"],
+      ["Combien de temps", "How long", "y compris la description d'un lien vidéo", "including the description of a video link"],
     ];
-    for (const [titleFr, titleEn, sentenceFr, sentenceEn] of expected) {
-      expect(section(privacyPolicy, titleFr)).toContain(sentenceFr.replace("${BRAND}", "Spotto"));
-      expect(section(privacyPolicyEn, titleEn)).toContain(sentenceEn.replace("${BRAND}", "Spotto"));
+    for (const [titleFr, titleEn, sentenceFr, sentenceEn] of gone) {
+      expect(section(privacyPolicy, titleFr)).not.toContain(sentenceFr.replace("${BRAND}", "Spotto"));
+      expect(section(privacyPolicyEn, titleEn)).not.toContain(sentenceEn.replace("${BRAND}", "Spotto"));
     }
+    // Permis : « Que cherchez-vous ? » reste une recherche que vous lancez vous-même, décrite partout où elle l'était.
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les mots de « Que cherchez-vous ? » et la précision écrite sous une photo : jamais enregistrés par Spotto");
+    expect(section(privacyPolicyEn, "How long")).toContain("The words of “What are you looking for?” and the words naming the piece under a photo: never saved by Spotto");
+    // Le code : plus rien ne marque un brouillon pour la recherche automatique (la seule source, video-link-run.ts, est retirée).
+    const sources = ["src/lib/video-context.ts", "src/lib/spot-draft.ts", "src/components/official-spot.tsx", "src/components/official-gate.tsx"].map((path) => readFileSync(join(__dirname, "..", path), "utf8"));
+    for (const source of sources) expect(source).not.toMatch(/textSearchIfNoPrice:\s*true/);
+    expect(existsSync(join(__dirname, "../src/lib/video-link-run.ts"))).toBe(false);
   });
 
-  it("les promesses qui restent vraies sont gardées : la description jamais conservée, jamais avec l'image vers la recherche visuelle ; les mots d'une photo trient seulement", () => {
+  it("les promesses qui restent vraies sont gardées : la vidéo du téléphone et sa description jamais enregistrées ; les mots d'une photo trient seulement (build 9 : le lien analysé est retiré)", () => {
     const fr = section(privacyPolicy, VIDEOS);
     const en = section(privacyPolicyEn, VIDEOS_EN);
-    expect(fr).toContain("Ni la vidéo, ni ces images, ni ce que vous avez écrit ne sont conservés par Spotto");
-    expect(en).toContain("Neither the video, nor these frames, nor what you wrote are kept by Spotto");
-    expect(fr).toContain("Ce que vous avez écrit, ou le nom de la pièce choisie parmi les propositions de l'IA, sert aussi à la recherche qui suit, sans jamais partir avec l'image vers la recherche visuelle");
-    expect(en).toContain("What you wrote, or the name of the piece you chose among the AI's suggestions, is also used for the search that follows, never sent with the image to the visual search");
-    expect(fr).toContain("Là non plus, Spotto ne l'enregistre pas.");
-    expect(en).toContain("There too, Spotto does not save it.");
+    expect(fr).toContain("Ces images et votre description ne sont jamais enregistrées par Spotto : notre serveur les efface dès la réponse.");
+    expect(en).toContain("These frames and your description are never saved by Spotto: our server deletes them as soon as the answer arrives.");
+    // Refusé : les phrases du lien analysé, retiré avec l'analyse d'un lien.
+    expect(fr).not.toContain("Ni la vidéo, ni ces images, ni ce que vous avez écrit ne sont conservés par Spotto");
+    expect(en).not.toContain("Neither the video, nor these frames, nor what you wrote are kept by Spotto");
+    expect(fr).not.toContain("Là non plus, Spotto ne l'enregistre pas.");
+    expect(en).not.toContain("There too, Spotto does not save it.");
     expect(section(privacyPolicy, "Les données que nous utilisons")).toContain(
       "Sous une photo, les mots que vous tapez pour préciser la pièce servent à trier les propositions : notre serveur ne les envoie pas avec l'image à la recherche visuelle, et ne les enregistre pas."
     );
@@ -594,37 +574,30 @@ describe("politique de confidentialité : propositions de l'IA (lot du 2026-11-2
     expect(read("confidentialite.en.ts")).toContain("// Suggestions lot (2026-11-21, branch lot-propositions-pieces), still WITHOUT\n// changing LEGAL_DOCUMENT_VERSIONS");
   });
 
-  it("section « Vidéos » : les propositions sans rien écrire — mêmes images sans texte, 3 noms au plus, jamais une personne, rien de gardé", () => {
-    expect(section(privacyPolicy, VIDEOS)).toContain(
-      "Vous pouvez aussi, sans rien écrire, demander à l'IA de vous proposer les pièces qu'elle voit : Anthropic reçoit alors les mêmes images et la langue de l'app, sans aucun texte de votre part, et renvoie le nom de 3 pièces visibles au plus (par exemple « Le manteau camel »), avec pour chacune la meilleure image et son emplacement. L'IA a pour consigne de ne jamais désigner une personne, et Spotto écarte les noms qui contiennent certains mots désignant une personne (comme « fille » ou « homme »). Spotto ne conserve pas ces noms."
-    );
-    expect(section(privacyPolicyEn, VIDEOS_EN)).toContain(
-      "You can also, without writing anything, ask the AI to suggest the pieces it sees: Anthropic then receives the same frames and the app's language, without any text from you, and returns the names of up to 3 visible pieces (for example “The camel coat”), each with the best frame and where it is. The AI is instructed never to refer to a person, and Spotto discards names that contain certain words referring to a person (such as “girl” or “man”). Spotto does not keep these names."
-    );
-    // Refusé : le filtre ne lit qu'une liste fixe de mots ; plus aucune phrase qui promet d'écarter tout nom désignant une personne.
-    expect(JSON.stringify(privacyPolicy)).not.toContain("écarte les noms qui contiennent un mot désignant une personne");
-    expect(JSON.stringify(privacyPolicyEn)).not.toContain("discards names that contain a word referring to a person");
-    // Refusé : Anthropic reçoit la langue de l'app ; plus « les mêmes images, sans aucun texte » seules.
-    expect(JSON.stringify(privacyPolicy)).not.toContain("les mêmes images, sans aucun texte de votre part");
-    expect(JSON.stringify(privacyPolicyEn)).not.toContain("the same frames, without any text from you");
+  // Build 9 : les propositions de l'IA n'existaient qu'avec l'analyse d'un lien, retirée de l'app.
+  it("refusé (build 9) : plus aucun passage sur les propositions de l'IA, retirées avec l'analyse d'un lien ; permis : l'app ne les demande plus", () => {
+    for (const doc of [privacyPolicy, privacyPolicyEn]) expect(JSON.stringify(doc)).not.toMatch(/propositions de l'IA|AI's suggestions|Le manteau camel|The camel coat/);
+    expect(section(privacyPolicy, VIDEOS)).not.toContain("Vous pouvez aussi, sans rien écrire, demander à l'IA de vous proposer les pièces qu'elle voit");
+    expect(section(privacyPolicyEn, VIDEOS_EN)).not.toContain("You can also, without writing anything, ask the AI to suggest the pieces it sees");
+    // Le code : l'app n'a plus le client de l'analyse d'un lien (ni ses propositions).
+    expect(existsSync(join(__dirname, "../src/lib/video-link-analysis.ts"))).toBe(false);
+    expect(existsSync(join(__dirname, "../src/components/video-link-analysis.tsx"))).toBe(false);
   });
 
-  it("ce que vous écrivez devient facultatif (5 passages) ; pour Anthropic, le nom et l'emplacement de quelques pièces visibles", () => {
+  it("ce que vous écrivez reste facultatif pour l'analyse d'une vidéo du téléphone ; pour Anthropic, plus jamais la langue de l'app ni le nom de pièces visibles (build 9)", () => {
     const expected: [string, string, string, string][] = [
-      ["En bref", "In short", "analysées par une IA avec, le cas échéant, ce que vous avez écrit.", "analyzed by an AI together with, where applicable, what you wrote."],
       ["Pourquoi, et sur quelle base", "Why, and on what basis", "(quelques images réduites et, le cas échéant, votre description, envoyées à Anthropic)", "(a few reduced frames and, where applicable, your description, sent to Anthropic)"],
-      [VIDEOS, VIDEOS_EN, "les transmet, avec, le cas échéant, ce que vous avez écrit, à Anthropic", "passes them on, with, where applicable, what you wrote, to Anthropic"],
       [
         "Nos prestataires et les services tiers",
         "Our providers and third-party services",
-        "et, le cas échéant, votre description (et, pour les propositions de l'IA, la langue de l'app, pour écrire les noms), et indique les meilleurs moments et l'emplacement de la pièce ou, si vous le demandez, le nom et l'emplacement de quelques pièces visibles.",
-        "and, where applicable, your description (and, for the AI's suggestions, the app's language, to write the names), and indicates the best moments and where the piece is or, if you ask for it, the name and location of a few visible pieces.",
+        "elle reçoit de notre serveur des images réduites d'une vidéo de votre téléphone (au plus 12) et, le cas échéant, votre description, et indique les meilleurs moments et l'emplacement de la pièce.",
+        "it receives from our server reduced frames from a video from your phone (up to 12) and, where applicable, your description, and indicates the best moments and where the piece is.",
       ],
       [
         "Transferts hors de l'Union européenne",
         "Transfers outside the European Union",
-        "(d'une vidéo de votre téléphone ou d'un lien TikTok ou Instagram) et, le cas échéant, votre description (et, pour les propositions de l'IA, la langue de l'app, pour écrire les noms), envoyées à Anthropic",
-        "(from a video from your phone or from a TikTok or Instagram link) and, where applicable, your description (and, for the AI's suggestions, the app's language, to write the names), sent to Anthropic",
+        "si vous acceptez l'analyse automatique des vidéos : les images réduites d'une vidéo de votre téléphone et, le cas échéant, votre description, envoyées à Anthropic",
+        "if you accept automatic video analysis: the reduced frames from a video from your phone and, where applicable, your description, sent to Anthropic",
       ],
     ];
     for (const [titleFr, titleEn, fr, en] of expected) {
@@ -633,34 +606,33 @@ describe("politique de confidentialité : propositions de l'IA (lot du 2026-11-2
     }
     // Plus aucune phrase qui rendrait la description obligatoire pour Anthropic.
     expect(JSON.stringify(privacyPolicy)).not.toContain("avec ce que vous avez écrit, à Anthropic");
-    // Refusé : pour la vidéo, plus aucune liste d'Anthropic qui tait la langue de l'app.
-    expect(JSON.stringify(privacyPolicy)).not.toContain("le cas échéant, votre description, et indique");
-    expect(JSON.stringify(privacyPolicy)).not.toContain("TikTok ou Instagram) et, le cas échéant, votre description, envoyées à Anthropic");
-    expect(JSON.stringify(privacyPolicyEn)).not.toContain("where applicable, your description, and indicates");
-    expect(JSON.stringify(privacyPolicyEn)).not.toContain("TikTok or Instagram link) and, where applicable, your description, sent to Anthropic");
     expect(JSON.stringify(privacyPolicyEn)).not.toContain("with what you wrote, to Anthropic");
+    // Refusé : la langue de l'app et le nom de pièces visibles, qui n'existaient qu'avec les propositions de l'IA (lien analysé).
+    expect(JSON.stringify(privacyPolicy)).not.toContain("la langue de l'app, pour écrire les noms");
+    expect(JSON.stringify(privacyPolicyEn)).not.toContain("the app's language, to write the names");
+    expect(JSON.stringify(privacyPolicy)).not.toContain("le nom et l'emplacement de quelques pièces visibles");
+    expect(JSON.stringify(privacyPolicyEn)).not.toContain("the name and location of a few visible pieces");
+    expect(JSON.stringify(privacyPolicy)).not.toContain("TikTok ou Instagram) et, le cas échéant, votre description, envoyées à Anthropic");
+    expect(JSON.stringify(privacyPolicyEn)).not.toContain("TikTok or Instagram link) and, where applicable, your description, sent to Anthropic");
   });
 
-  it("le nom de la pièce choisie suit le chemin de la description : les 8 passages qui disent le tri ou l'envoi à SerpApi et Google Shopping", () => {
+  it("refusé (build 9) : le nom de la pièce choisie parmi les propositions de l'IA n'apparaît plus nulle part (propositions retirées avec l'analyse d'un lien)", () => {
     const EN_CHOSEN = /or the name of the piece (you chose|chosen) among the AI's suggestions/g;
-    const sections: [string, string, number][] = [
-      ["En bref", "In short", 2],
-      ["Les données que nous utilisons", "The data we use", 1],
-      ["Pourquoi, et sur quelle base", "Why, and on what basis", 1],
-      [VIDEOS, VIDEOS_EN, 1],
-      ["Nos prestataires et les services tiers", "Our providers and third-party services", 1],
-      ["Transferts hors de l'Union européenne", "Transfers outside the European Union", 1],
-      ["Combien de temps", "How long", 1],
+    const sections: [string, string][] = [
+      ["En bref", "In short"],
+      ["Les données que nous utilisons", "The data we use"],
+      ["Pourquoi, et sur quelle base", "Why, and on what basis"],
+      [VIDEOS, VIDEOS_EN],
+      ["Nos prestataires et les services tiers", "Our providers and third-party services"],
+      ["Transferts hors de l'Union européenne", "Transfers outside the European Union"],
+      ["Combien de temps", "How long"],
     ];
-    for (const [titleFr, titleEn, count] of sections) {
-      expect(section(privacyPolicy, titleFr).split(CHOSEN).length - 1, titleFr).toBe(count);
-      expect(section(privacyPolicyEn, titleEn).match(EN_CHOSEN)?.length ?? 0, titleEn).toBe(count);
+    for (const [titleFr, titleEn] of sections) {
+      expect(section(privacyPolicy, titleFr).split(CHOSEN).length - 1, titleFr).toBe(0);
+      expect(section(privacyPolicyEn, titleEn).match(EN_CHOSEN)?.length ?? 0, titleEn).toBe(0);
     }
-    expect(JSON.stringify(privacyPolicy).split(CHOSEN).length - 1).toBe(8);
-    expect(JSON.stringify(privacyPolicyEn).match(EN_CHOSEN)).toHaveLength(8);
-    expect(section(privacyPolicyEn, "In short")).toContain(CHOSEN_EN);
-    expect(section(privacyPolicy, "Combien de temps")).toContain("y compris la description d'un lien vidéo " + CHOSEN + ", envoyés automatiquement");
-    expect(section(privacyPolicyEn, "How long")).toContain("including the description of a video link or the name of the piece chosen among the AI's suggestions, sent automatically");
+    expect(JSON.stringify(privacyPolicy)).not.toContain(CHOSEN);
+    expect(JSON.stringify(privacyPolicyEn)).not.toContain(CHOSEN_EN);
   });
 
   it("refusé : l'écran d'accord ne change pas (même texte, même version) — ce qui part reste les images, et même moins (aucun texte) en mode « pièces »", () => {
@@ -707,8 +679,8 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
   it("refusé : « l'image recadrée est envoyée » (l'app envoie l'image entière et le rectangle, le serveur recadre) ; permis : l'image entière et le rectangle", () => {
     expect(frText).not.toContain("l'image recadrée est envoyée");
     expect(enText).not.toContain("the cropped image is sent");
-    expect(section(privacyPolicy, VIDEOS)).toContain("l'image entière est envoyée pour la recherche, comme une photo, avec, le cas échéant, le rectangle autour de la zone choisie, que notre serveur recadre");
-    expect(section(privacyPolicyEn, VIDEOS_EN)).toContain("the whole image is sent for the search, like a photo, with, where applicable, the rectangle around the chosen area, which our server crops");
+    expect(section(privacyPolicy, VIDEOS)).toContain("cette image entière part pour la recherche, comme une photo, avec, le cas échéant, le rectangle autour de la zone choisie, que notre serveur recadre");
+    expect(section(privacyPolicyEn, VIDEOS_EN)).toContain("whole image is sent for the search, like a photo, with, where applicable, the rectangle around the chosen area, which our server crops");
     // Le code : l'image et le rectangle partent séparément ; le serveur recadre.
     const api = readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8");
     expect(api).toContain('formData.append("crop", JSON.stringify(params.crop))');
@@ -731,61 +703,51 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     for (const onlyOne of ["fond sobre", "Non merci", "plain background", "No thanks"]) expect(frText + enText).not.toContain(onlyOne);
   });
 
-  it("image du moment : une possibilité (« peut »), tant que VIDEO_LINK_FRAME_ENABLED n'est allumé que par \"true\" ; rien de gardé ; 30 par heure", () => {
+  // Build 9 : l'image du moment préparée par le service vidéo est retirée de l'app (le serveur garde la route,
+  // éteinte, pour les apps installées) ; l'image cherchée est prise sur le téléphone, et ses contrôles restent.
+  it("image du moment (build 9) — refusé : plus aucun passage sur l'image préparée par notre service vidéo ; permis : les contrôles de l'image prise sur le téléphone", () => {
     expect(serverEnv).toMatch(/VIDEO_LINK_FRAME_ENABLED: z\s*\.string\(\)\s*\.optional\(\)\s*\.transform\(\(value\) => value === "true"\)/);
     const fr = section(privacyPolicy, VIDEOS);
     const en = section(privacyPolicyEn, VIDEOS_EN);
-    expect(fr).toContain("Pour une vidéo TikTok ou Instagram, notre serveur peut aussi préparer lui-même l'image de ce moment : l'app lui envoie alors l'adresse publique de la vidéo et le moment choisi (à la milliseconde près)");
-    expect(en).toContain("For a TikTok or Instagram video, our server may also prepare the image of this moment itself: the app then sends it the public address of the video and the chosen moment (to the millisecond)");
-    expect(fr).toContain("TikTok ou Meta reçoivent l'adresse de la vidéo, jamais votre identité ni votre adresse IP), en extrait une seule image, celle de ce moment ou, selon un réglage de notre service vidéo, une image choisie pour sa netteté, au plus près de ce moment et de préférence dans le même plan, au plus une seconde avant ou après, sans IA");
-    // Build 5 (lot 4a) : Instagram (VIDEO_LINK_FRAME_INSTAGRAM_ENABLED) et l'image nette (MOMENT_SHARP_SELECTION), deux possibilités.
-    expect(en).toContain("TikTok or Meta receive the address of the video, never your identity or your IP address), extracts a single image from it, the one of that moment or, depending on a setting of our video service, an image chosen for its sharpness, as close as possible to that moment and preferably within the same shot, at most one second before or after, without AI");
-    // Refusé : « dans le même plan » promis à coup sûr — le service vidéo peut prendre l'image d'un plan voisin (selection.js, passage au noir, image seule entre deux coupures).
-    expect(fr).not.toContain("la plus nette et la plus proche de ce moment dans le même plan");
-    expect(en).not.toContain("the sharpest and closest to that moment within the same shot");
-    expect(fr).not.toContain("par exemple pour une vidéo Instagram, ou si notre serveur ne peut pas préparer l'image");
-    expect(en).not.toContain("for example for an Instagram video, or if our server cannot prepare the image");
-    expect(fr).toContain("Ni cette vidéo ni cette image ne sont conservées par Spotto");
-    expect(fr).toContain("Chaque membre peut demander au plus 30 de ces images par heure.");
-    expect(en).toContain("Each member can request at most 30 of these images per hour.");
+    for (const gone of ["notre serveur peut aussi préparer lui-même l'image de ce moment", "à la milliseconde près", "Chaque membre peut demander au plus 30 de ces images par heure.", "Spotter ce moment"]) expect(frText).not.toContain(gone);
+    for (const gone of ["our server may also prepare the image of this moment itself", "to the millisecond", "Each member can request at most 30 of these images per hour.", "Spot this moment"]) expect(enText).not.toContain(gone);
     // Le refus pour flou ne vaut que pour TikTok (blurCheckApplies) : écrit une fois, à sa place.
     const playerState = readFileSync(join(__dirname, "../src/lib/player-state.ts"), "utf8");
     expect(playerState).toMatch(/export function blurCheckApplies\(platform: PlayerPlatform\): boolean \{\s*return platform === "tiktok";\s*\}/);
-    expect(fr).toContain("sauf si l'app la juge noire ou blanche (ou, pour une vidéo TikTok, floue) : elle est alors effacée sans être envoyée");
-    expect(en).toContain("unless the app judges it black or white (or, for a TikTok video, blurred): it is then deleted without being sent");
+    expect(fr).toContain("Une image que l'app juge noire ou blanche (ou, pour une vidéo TikTok, floue) est effacée sans être envoyée.");
+    expect(en).toContain("An image that the app judges black or white (or, for a TikTok video, blurred) is deleted without being sent.");
     expect(frText).not.toContain("juge noire, blanche ou floue");
     expect(enText).not.toContain("judges it black, white or blurred");
     const buildDoc = readFileSync(join(__dirname, "../BUILD-IPHONE.md"), "utf8").replace(/\s+/g, " ");
     expect(buildDoc).toContain("une image que l'app juge noire ou blanche est effacée et refusée, et pour TikTok seulement une image floue aussi");
     expect(buildDoc).not.toContain("juge noire, blanche ou floue");
-    // Refusé : la promesse absolue d'une image « nette », et l'indicatif qui dirait la fonction toujours active.
-    expect(frText).not.toContain("notre serveur prépare lui-même l'image");
-    expect(enText).not.toContain("our server prepares the image");
+    // Refusé : la promesse absolue d'une image « nette ».
     expect(frText).not.toContain("seulement si elle est nette");
-    // Le reste de la politique suit : Render, TikTok et Meta, base, transferts, durées.
-    expect(section(privacyPolicy, PROVIDERS)).toContain("le service vidéo ne reçoit, de notre serveur, que les adresses des vidéos à analyser, dont vous demandez l'image d'un moment (avec ce moment) ou dont l'app demande quelques images fixes, et celles des publications dont l'app demande la vidéo ou les photos pour son lecteur.");
-    expect(section(privacyPolicyEn, PROVIDERS_EN)).toContain("the video service only receives, from our server, the addresses of the videos to analyze, whose image of a moment you request (with that moment) or for which the app requests a few still images, and those of the posts whose video or photos the app requests for its player.");
-    expect(frText).not.toContain("le service vidéo ne reçoit que les adresses des vidéos à analyser, de notre serveur.");
-    expect(section(privacyPolicy, PROVIDERS)).toContain("Il peut aussi leur demander la vidéo publique dont vous demandez l'image d'un moment");
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Préparer, pour une vidéo TikTok ou Instagram, l'image du moment que vous choisissez avec « Spotter ce moment »");
-    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("et les vidéos analysées ou dont des images sont extraites)");
-    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("and the videos analyzed or from which images are extracted)");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("L'image d'un moment d'une vidéo TikTok ou Instagram préparée par notre service vidéo, ou les images fixes d'une vidéo Instagram que le lecteur ne peut pas lire, et cette vidéo : jamais enregistrées par Spotto");
-    expect(section(privacyPolicyEn, "How long")).toContain("The image of a moment of a TikTok or Instagram video prepared by our video service, or the still images of an Instagram video that the player cannot play, and that video: never saved by Spotto");
+    // Le reste de la politique suit : Render, TikTok et Meta, base, transferts, durées ne parlent plus du service vidéo.
+    expect(section(privacyPolicy, PROVIDERS)).not.toContain("le service vidéo ne reçoit, de notre serveur");
+    expect(section(privacyPolicyEn, PROVIDERS_EN)).not.toContain("the video service only receives, from our server");
+    expect(section(privacyPolicy, PROVIDERS)).not.toContain("Il peut aussi leur demander la vidéo publique dont vous demandez l'image d'un moment");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).not.toContain("Préparer, pour une vidéo TikTok ou Instagram, l'image du moment");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).not.toContain("et les vidéos analysées ou dont des images sont extraites)");
+    expect(section(privacyPolicyEn, "Transfers outside the European Union")).not.toContain("and the videos analyzed or from which images are extracted)");
+    expect(section(privacyPolicy, "Combien de temps")).not.toContain("L'image d'un moment d'une vidéo TikTok ou Instagram préparée par notre service vidéo");
+    expect(section(privacyPolicyEn, "How long")).not.toContain("The image of a moment of a TikTok or Instagram video prepared by our video service");
+    // Le code : l'app ne demande plus l'image du moment.
+    expect(readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/frame|fetchVideoLinkFrame/);
   });
 
-  it("build 5 (lots 4a et 4b) : ouverture en pause, image floue, analyse d'un lien selon la version de l'app — permis et refusé", () => {
+  it("build 9 : ouverture en pause des deux lecteurs, image inutilisable, analyse d'un lien retirée — permis et refusé", () => {
     const fr = section(privacyPolicy, VIDEOS);
     const en = section(privacyPolicyEn, VIDEOS_EN);
-    expect(fr).toContain("la vidéo TikTok peut s'ouvrir arrêtée sur sa première image, le son coupé : l'app la lance un court instant sans le son, puis la met en pause");
-    expect(en).toContain("the TikTok video may open stopped on its first frame, with the sound off: the app starts it for a brief moment without sound, then pauses it");
-    expect(fr).toContain("pour une image floue, elle vous laisse sur le lecteur pour choisir un autre moment ou faire une capture");
-    expect(en).toContain("for a blurred image, it keeps you on the player so you can choose another moment or take a screenshot");
-    expect(fr).toContain("L'analyse automatique d'un lien : dans les versions de l'app qui la proposent, si vous acceptez");
-    expect(en).toContain("Automatic analysis of a link: in the versions of the app that offer it, if you accept");
-    // Refusé : l'indicatif qui dirait l'analyse d'un lien offerte par toute version de l'app.
-    expect(fr).not.toContain("L'analyse automatique d'un lien : si vous acceptez");
-    expect(en).not.toContain("Automatic analysis of a link: if you accept");
+    expect(fr).toContain("la vidéo s'ouvre arrêtée, le son coupé : l'app la lance un court instant sans le son pour la préparer, puis la met en pause");
+    expect(en).toContain("the video opens stopped, with the sound off: the app starts it for a brief moment without sound to get it ready, then pauses it");
+    expect(fr).toContain("si aucune méthode ne donne une image utilisable, l'app vous propose de faire une capture d'écran");
+    expect(en).toContain("if no method gives a usable image, the app suggests taking a screenshot");
+    // Refusé : l'ouverture « sur sa première image » (le lecteur rouvre aussi au moment gardé) et l'analyse d'un lien.
+    expect(fr).not.toContain("la vidéo TikTok peut s'ouvrir arrêtée sur sa première image");
+    expect(en).not.toContain("the TikTok video may open stopped on its first frame");
+    expect(frText).not.toContain("L'analyse automatique d'un lien");
+    expect(enText).not.toContain("Automatic analysis of a link");
     expect(JSON.stringify(privacyPolicy)).not.toContain("\"Si vous donnez le lien d'une vidéo TikTok ou Instagram publique");
     expect(JSON.stringify(privacyPolicyEn)).not.toContain("\"If you give the link to a public TikTok or Instagram video");
   });
@@ -1036,24 +998,18 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
     expect(enProviders).not.toContain("for a Shopify shop, read a second public address of the same shop, which describes the product, for its photos only, and download");
   });
 
-  it("pellicule — permis : Instagram seulement, sans autre geste, au plus 16 images, rien de gardé, 20 par heure", () => {
-    expect(frVideos).toContain("Pour une vidéo Instagram que le lecteur de l'app ne peut pas lire");
-    expect(frVideos).toContain("notre serveur peut aussi préparer quelques images fixes de toute la vidéo");
-    expect(frVideos).toContain("l'app lui envoie alors l'adresse publique de la vidéo, sans autre geste de votre part");
-    expect(frVideos).toContain("en extrait au plus 16 images réparties sur la vidéo, sans IA");
-    expect(frVideos).toContain("Chaque membre peut demander au plus 20 de ces séries d'images par heure.");
-    expect(enVideos).toContain("For an Instagram video that the app's player cannot play");
-    expect(enVideos).toContain("our server may also prepare a few still images from the whole video");
-    expect(enVideos).toContain("the app then sends it the public address of the video, with no other action on your part");
-    expect(enVideos).toContain("extracts at most 16 images spread over the video, without AI");
-    expect(enVideos).toContain("Each member can request at most 20 of these sets of images per hour.");
-    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("ou, pour une vidéo Instagram que le lecteur de l'app ne peut pas lire, quelques images fixes de la vidéo");
-    expect(frProviders).toContain("ou, pour Instagram, celle dont l'app demande quelques images fixes");
-    expect(enProviders).toContain("or, for Instagram, the one for which the app requests a few still images");
+  // Build 9 : la pellicule est retirée de l'app (la route du serveur reste, éteinte par défaut, pour les apps installées).
+  it("pellicule (build 9) — refusé : plus aucun passage sur la pellicule ; permis : l'app ne la demande plus, la route reste éteinte par défaut", () => {
+    for (const gone of ["Pour une vidéo Instagram que le lecteur de l'app ne peut pas lire", "quelques images fixes de toute la vidéo", "Chaque membre peut demander au plus 20 de ces séries d'images par heure."]) expect(frVideos).not.toContain(gone);
+    for (const gone of ["For an Instagram video that the app's player cannot play", "a few still images from the whole video", "Each member can request at most 20 of these sets of images per hour."]) expect(enVideos).not.toContain(gone);
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).not.toContain("quelques images fixes de la vidéo");
+    expect(frProviders).not.toContain("celle dont l'app demande quelques images fixes");
+    expect(enProviders).not.toContain("the one for which the app requests a few still images");
     const route = readFileSync(join(__dirname, "../../backend/src/routes/videoLinkFilmstrip.ts"), "utf8");
     expect(route).toContain("export const FILMSTRIP_MAX_FRAMES = 16;");
-    expect(readFileSync(join(__dirname, "../../backend/src/lib/rateLimits.ts"), "utf8")).toMatch(/videoLinkFilmstrip: \{\s*max: 20,/);
-    expect(readFileSync(join(__dirname, "../src/lib/filmstrip.ts"), "utf8")).toContain('if (input.os !== "ios" || input.platform !== "instagram") return "guide";');
+    // L'app ne demande plus jamais la pellicule (retirée de l'app, la route du serveur reste éteinte par défaut).
+    expect(readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/filmstrip/);
+    expect(readFileSync(join(__dirname, "../src/lib/filmstrip.ts"), "utf8")).not.toContain("afterUnplayable");
   });
 
   it("pellicule — refusé : l'indicatif (toujours active) ou une promesse de la lancer seulement au toucher de « Spotter ce moment »", () => {
@@ -1102,37 +1058,42 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(code("src/legal/conditions.en.ts")).toContain("// Build 7 (2026-12-05, \"legal texts of build 7\" lot), WITHOUT changing");
   });
 
-  it("Instagram par le téléphone — permis : sans cookie ni compte, Meta reçoit l'adresse IP, seulement après l'accord", () => {
-    expect(frVideos).toContain("Pour Instagram, c'est votre téléphone qui les demande : il lit, sans cookie ni compte et sans afficher de page web, la page publique d'intégration de la publication sur le site d'Instagram, puis télécharge ses fichiers chez l'hébergeur de médias de Meta ; Meta reçoit donc votre adresse IP");
-    expect(frVideos).toContain("Votre téléphone ne le fait qu'une fois votre accord donné pour Instagram (le même accord que pour son lecteur officiel, voir ci-dessous) ; tant que vous ne l'avez pas donné, il ne demande rien à Instagram.");
-    expect(enVideos).toContain("For Instagram, it is your phone that requests them: without cookies or an account and without showing a web page, it reads the post's public embed page on Instagram's website, then downloads its files from Meta's media host; Meta therefore receives your IP address");
-    expect(enVideos).toContain("Your phone only does this once you have given your agreement for Instagram (the same agreement as for its official player, see below); until you have given it, it requests nothing from Instagram.");
+  // Build 9 (lot « textes juridiques du build 9 ») : la seule lecture de la page d'Instagram par le téléphone est la
+  // pré-lecture des oui/non ; aucun fichier n'est téléchargé.
+  it("Instagram par le téléphone (build 9) — permis : la pré-lecture des oui/non, sans cookie ni compte, Meta reçoit l'adresse IP, seulement après l'accord ; refusé : les fichiers téléchargés", () => {
+    expect(frVideos).toContain("votre téléphone lit une fois la page publique d'intégration de la publication sur le site d'Instagram, sans cookie ni compte et sans afficher de page ; Meta reçoit donc votre adresse IP");
+    expect(frVideos).toContain("Votre téléphone ne le fait qu'une fois votre accord donné pour Instagram (le même accord que pour son lecteur officiel) ; tant que vous ne l'avez pas donné, il ne demande rien à Instagram.");
+    expect(frVideos).toContain("Aucune adresse de fichier n'est lue ni gardée, rien n'est téléchargé");
+    expect(enVideos).toContain("your phone reads once the post's public embed page on Instagram's website, without cookies or an account and without showing a page; Meta therefore receives your IP address");
+    expect(enVideos).toContain("Your phone only does this once you have given your agreement for Instagram (the same agreement as for its official player); until you have given it, it requests nothing from Instagram.");
+    expect(enVideos).toContain("No file address is read or kept, nothing is downloaded");
+    expect(frAll).not.toContain("puis télécharge ses fichiers chez l'hébergeur de médias de Meta");
+    expect(enAll).not.toContain("then downloads its files from Meta's media host");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("le même accord que pour le lecteur officiel d'Instagram, donné et retiré de la même façon. Sans lui, votre téléphone ne demande rien à Instagram.");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("the same agreement as for Instagram's official player, given and withdrawn in the same way. Without it, your phone requests nothing from Instagram.");
-    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("(et par Meta quand votre téléphone demande à Instagram une publication pour le lecteur de l'app)");
-    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("(and by Meta when your phone requests a post from Instagram for the app's player)");
-    // Le code qui rend ces phrases vraies : aucun cookie, l'agent de Safari seulement, rien hors de l'iPhone.
-    const fetcher = code("src/lib/instagram-fetch.ts");
-    expect(fetcher).toContain('credentials: "omit",');
-    expect(fetcher).toContain('headers: { Accept: "text/html", "User-Agent": INSTAGRAM_EMBED_USER_AGENT },');
-    expect(fetcher).toContain('if (Platform.OS !== "ios" || context.platform !== "instagram") return { ok: false, reason: "no_media" };');
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("(et par Meta quand votre téléphone lit la page d'intégration d'une publication Instagram)");
+    expect(section(privacyPolicyEn, "Transfers outside the European Union")).toContain("(and by Meta when your phone reads the embed page of an Instagram post)");
+    expect(frAll).not.toContain("demande à Instagram une publication pour le lecteur de l'app");
+    // Le code : la seule lecture de la page d'Instagram par le téléphone est la pré-lecture des oui/non (aucun fichier
+    // téléchargé) — aucun cookie, l'agent de Safari seulement, rien hors de l'iPhone.
+    const precheck = code("src/lib/instagram-precheck.ts");
+    expect(precheck).toContain('credentials: "omit",');
+    expect(precheck).toContain('headers: { Accept: "text/html", "User-Agent": INSTAGRAM_EMBED_USER_AGENT },');
+    expect(precheck).toContain('if (Platform.OS !== "ios") return IG_UNREACHABLE;');
+    expect(code("src/lib/instagram-fetch.ts").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/fetchInstagramMedia|downloadFileAsync/);
   });
 
-  it("relais du serveur — permis : une possibilité, en mémoire 2 minutes au plus, seul le nom du compte, 30 par heure", () => {
-    expect(frVideos).toContain("notre serveur peut, selon un réglage de notre serveur, aller chercher lui-même la vidéo ou les photos publiques");
-    expect(frVideos).toContain("elles restent en mémoire, jamais sur disque ni dans notre base de données, 2 minutes au plus");
-    expect(frVideos).toContain("de la publication, seul le nom du compte qui l'a publiée est repris, pour l'afficher. La musique d'une publication de photos n'est pas récupérée. Chaque membre peut ouvrir ainsi au plus 30 publications par heure.");
-    expect(enVideos).toContain("our server may, depending on a setting of our server, fetch the public video or photos itself");
-    expect(enVideos).toContain("they stay in memory, never on disk or in our database, for 2 minutes at most");
-    expect(enVideos).toContain("from the post, only the name of the account that published it is taken, to show it. The music of a photo post is not fetched. Each member can open at most 30 posts per hour in this way.");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("elles restent en mémoire de notre service vidéo 2 minutes au plus, puis sont effacées.");
-    expect(section(privacyPolicyEn, "How long")).toContain("they stay in our video service's memory for 2 minutes at most, then are deleted.");
+  // Build 9 : le relais est retiré de l'app (les routes du serveur restent, éteintes par défaut, pour les apps installées).
+  it("relais du serveur (build 9) — refusé : plus aucun passage sur le relais ; permis : l'app ne l'appelle plus, ses interrupteurs ne s'allument que par \"true\"", () => {
+    for (const gone of ["aller chercher lui-même la vidéo ou les photos publiques", "2 minutes au plus", "Chaque membre peut ouvrir ainsi au plus 30 publications par heure."]) expect(frAll).not.toContain(gone);
+    for (const gone of ["fetch the public video or photos itself", "for 2 minutes at most", "Each member can open at most 30 posts per hour in this way."]) expect(enAll).not.toContain(gone);
+    expect(section(privacyPolicy, "Combien de temps")).not.toContain("en mémoire de notre service vidéo");
+    expect(section(privacyPolicyEn, "How long")).not.toContain("in our video service's memory");
     const serverEnv = readFileSync(join(__dirname, "../../backend/src/env.ts"), "utf8");
     for (const name of ["VIDEO_LINK_MEDIA_ENABLED", "VIDEO_LINK_MEDIA_INSTAGRAM_ENABLED"]) {
       expect(serverEnv, name).toMatch(new RegExp(`${name}: z\\s*\\.string\\(\\)\\s*\\.optional\\(\\)\\s*\\.transform\\(\\(value\\) => value === "true"\\)`));
     }
-    expect(readFileSync(join(__dirname, "../../video-worker/src/contract.js"), "utf8")).toContain("storeTtlMs: 120_000,");
-    expect(readFileSync(join(__dirname, "../../backend/src/lib/rateLimits.ts"), "utf8")).toMatch(/videoLinkMedia: \{\s*max: 30,/);
+    expect(code("src/lib/api.ts").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/media|requestVideoLinkMedia/);
   });
 
   it("relais du serveur — refusé : l'indicatif (toujours actif) ou une conservation", () => {
@@ -1141,35 +1102,38 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(frVideos).not.toMatch(/relais[^.]*garde/);
   });
 
-  it("« Mes vidéos » — permis : jusqu'à 30 jours, cache hors iCloud, propre au compte, retraits et plafonds du code", () => {
-    expect(frVideos).toContain("dans un dossier de cache de l'app, propre à votre compte et exclu des sauvegardes iCloud");
-    expect(frVideos).toContain("Elles ne sont jamais envoyées à nos serveurs.");
-    expect(frVideos).toContain("30 jours après leur arrivée, elles ne sont plus montrées ni utilisées (les rouvrir ne prolonge pas ce délai), et elles sont effacées du téléphone, avec ces informations, au lancement suivant de l'app, quand l'accueil s'affiche. Elles sont retirées plus tôt : ");
-    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos » (appui long sur la vidéo) ou « Retirer toutes les vidéos gardées » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez la seule recherche qui restait liée à l'une d'elles, quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
-    expect(frVideos).toContain("L'app ne garde pas une publication de plus de 100 Mo, ni rien quand la place libre du téléphone descendrait sous 2 Go");
-    expect(frVideos).toContain("au-delà de 40 publications ou de 400 Mo, celles que vous avez ouvertes il y a le plus longtemps partent d'abord ; et iOS peut vider ce dossier plus tôt quand la place manque.");
-    expect(enVideos).toContain("in a cache folder of the app, specific to your account and excluded from iCloud backups");
-    expect(enVideos).toContain("They are never sent to our servers.");
-    expect(enVideos).toContain("30 days after they arrived, they are no longer shown or used (reopening them does not extend this period), and they are deleted from the phone, with this information, the next time the app is launched, when the home screen appears. They are removed earlier: ");
-    expect(enVideos).toContain("when you tap “Remove from My videos” (long press on the video) or “Remove all kept videos” (Settings → Your data), when you erase your whole search history, when you erase the only search still linked to one of them, when you sign out or delete your account, and when another account signs in on this phone.");
-    expect(enVideos).toContain("The app does not keep a post of more than 100 MB, nor anything when the phone's free space would fall below 2 GB");
-    expect(enVideos).toContain("beyond 40 posts or 400 MB, those you opened longest ago go first; and iOS may empty this folder earlier when space runs short.");
-    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une vidéo ou des photos gardées sur votre téléphone (app iPhone) : appui long sur elle dans « Mes vidéos », puis « Retirer de Mes vidéos » ; toutes à la fois : Réglages → Vos données (« Retirer toutes les vidéos gardées »).");
-    expect(section(privacyPolicyEn, "Your rights")).toContain("Remove a video or photos kept on your phone (iPhone app): long press on it in “My videos”, then “Remove from My videos”; all at once: Settings → Your data (“Remove all kept videos”).");
-    // Les libellés cités sont ceux de l'app.
+  it("« Mes vidéos » (build 9) — permis : la trace et la copie du moment spotté, jusqu'à 30 jours, cache hors iCloud, propre au compte, retraits et plafonds du code", () => {
+    expect(frVideos).toContain("l'adresse publique de la publication (sans paramètre de suivi), sa plateforme, le nom du compte qui l'a publiée s'il est connu, le moment de la vidéo (au dixième de seconde) ou le numéro de la photo, l'identifiant et la date de la recherche, l'adresse de la photo de boutique de la première pièce trouvée, et une copie de l'image sur laquelle vous avez entouré la pièce (la « copie du moment spotté »), faite par l'app sur votre téléphone.");
+    expect(frVideos).toContain("L'app ne garde jamais la vidéo ni les photos de la publication, ni l'adresse de leurs fichiers.");
+    expect(frVideos).toContain("dans un dossier de cache de l'app, propre à votre compte et exclu des sauvegardes iCloud ; rien n'en est envoyé à nos serveurs ni montré aux autres membres.");
+    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos » (appui long sur la publication) ou « Vider Mes vidéos » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez une recherche (son moment, et la publication si c'était la seule recherche qui restait liée), quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
+    expect(frVideos).toContain("L'app garde au plus 40 publications et 50 moments par publication ; elle ne garde pas une copie de plus de 20 Mo, ni aucune copie quand la place libre du téléphone descendrait sous 200 Mo, et au-delà de 200 Mo de copies, celles des moments les plus anciens partent d'abord (le moment reste, sans image).");
+    expect(enVideos).toContain("and a copy of the image on which you circled the piece (the “copy of the spotted moment”), made by the app on your phone.");
+    expect(enVideos).toContain("The app never keeps the post's video or photos, nor the address of their files.");
+    expect(enVideos).toContain("in a cache folder of the app, specific to your account and excluded from iCloud backups; nothing from it is sent to our servers or shown to other members.");
+    expect(enVideos).toContain("when you tap “Remove from My videos” (long press on the post) or “Clear My videos” (Settings → Your data), when you erase your whole search history, when you erase a search (its moment, and the post if it was the only search still linked to it), when you sign out or delete your account, and when another account signs in on this phone.");
+    expect(enVideos).toContain("The app keeps at most 40 posts and 50 moments per post; it does not keep a copy of more than 20 MB, nor any copy when the phone's free space would fall below 200 MB, and beyond 200 MB of copies, those of the oldest moments go first (the moment stays, without an image).");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une publication de « Mes vidéos », avec ses moments et leurs copies (app iPhone) : appui long sur elle, puis « Retirer de Mes vidéos » ; toutes à la fois : Réglages → Vos données (« Vider Mes vidéos »).");
+    expect(section(privacyPolicyEn, "Your rights")).toContain("Remove a post from “My videos”, with its moments and their copies (iPhone app): long press on it, then “Remove from My videos”; all at once: Settings → Your data (“Clear My videos”).");
+    // Refusé : les plafonds et le libellé des vidéos gardées des builds 7-8.
+    for (const gone of ["Retirer toutes les vidéos gardées", "publication de plus de 100 Mo", "sous 2 Go", "400 Mo"]) expect(frAll).not.toContain(gone);
+    for (const gone of ["Remove all kept videos", "post of more than 100 MB", "below 2 GB", "400 MB"]) expect(enAll).not.toContain(gone);
+    // Les libellés cités sont ceux de l'app (build 9 : les traces).
     expect(fr.retrouverPieces.library.title).toBe("Mes vidéos");
     expect(fr.retrouverPieces.library.removeAction).toBe("Retirer de Mes vidéos");
-    expect(fr.retrouverPieces.library.settingsEntry).toBe("Retirer toutes les vidéos gardées");
+    expect(fr.retrouverPieces.library.traces.settingsEntry).toBe("Vider Mes vidéos");
     expect(en.retrouverPieces.library.title).toBe("My videos");
     expect(en.retrouverPieces.library.removeAction).toBe("Remove from My videos");
-    expect(en.retrouverPieces.library.settingsEntry).toBe("Remove all kept videos");
-    // Les nombres du code (si l'un change, la phrase doit changer).
+    expect(en.retrouverPieces.library.traces.settingsEntry).toBe("Clear My videos");
+    // Les nombres du code.
     const rules = code("src/lib/media-library-rules.ts");
-    expect(rules).toContain("export const LIBRARY_TTL_MS = 30 * DAY_MS;");
-    expect(rules).toContain("export const LIBRARY_MAX_BYTES = 400 * MB;");
-    expect(rules).toContain("export const LIBRARY_MAX_ENTRIES = 40;");
-    expect(rules).toContain("export const ENTRY_MAX_BYTES = 100 * MB;");
-    expect(rules).toContain("export const MIN_FREE_BYTES = 2 * 1024 * MB;");
+    expect(rules).toContain("export const TRACE_TTL_MS = 30 * DAY_MS;");
+    expect(rules).toContain("export const TRACE_MAX_ENTRIES = 40;");
+    expect(rules).toContain("export const TRACE_MAX_MOMENTS = 50;");
+    expect(rules).toContain("export const MOMENT_IMAGE_MAX_BYTES = 20 * MB;");
+    expect(rules).toContain("export const MOMENT_IMAGES_MAX_BYTES = 200 * MB;");
+    expect(rules).toContain("export const MOMENT_MIN_FREE_BYTES = 200 * MB;");
+    expect(rules).not.toMatch(/LIBRARY_MAX_BYTES|ENTRY_MAX_BYTES|export const MIN_FREE_BYTES/);
     // Déconnexion (et suppression du compte, qui ferme la session) : tout est retiré.
     expect(code("src/lib/auth-context.tsx")).toContain("await keepOnlyOwner(null).catch(() => {});");
   });
@@ -1182,19 +1146,28 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(enAll).not.toContain("temporary copy of the video, deleted as soon as you leave the search");
   });
 
-  it("l'image cherchée — permis : prise sur le téléphone, aucune image demandée au serveur, comme une photo", () => {
-    expect(frVideos).toContain("L'image est prise sur votre téléphone, dans le fichier gardé sur votre téléphone, exactement à l'image affichée ; pour une photo, c'est la photo elle-même. Aucune image n'est alors demandée à notre serveur.");
-    expect(enVideos).toContain("The image is taken on your phone, from the file kept on your phone, exactly at the frame shown; for a photo, it is the photo itself. No image is then requested from our server.");
-    // Le repli reste décrit : le lecteur officiel, quand le lecteur de l'app ne peut pas afficher la publication.
-    expect(frVideos).toContain("Le lecteur officiel, dans l'app iPhone : quand le lecteur de Spotto ne peut pas afficher la publication, la vidéo peut être lue");
-    expect(enVideos).toContain("The official player, in the iPhone app: when Spotto's player cannot show the post, the video can be played");
+  it("l'image cherchée (build 9) — permis : prise sur le téléphone dans le lecteur officiel (redessin, à défaut le script, à défaut la capture), aucune image demandée ; refusé : le fichier téléchargé, le lecteur de Spotto", () => {
+    expect(frVideos).toContain("l'app prend sur votre téléphone une image de ce que le lecteur affiche, et la pose à sa place pour que vous puissiez entourer la pièce directement dessus.");
+    expect(frVideos).toContain("l'iPhone redessine lui-même la page du lecteur (une fonction d'iOS) ; si cela ne suffit pas, un petit script de l'app, présent dans la page du lecteur de TikTok ou d'Instagram, recopie un court instant l'image arrêtée de la vidéo par-dessus la vidéo, le temps que l'app en prenne une photo, puis la retire, sans relire cette image ni rien envoyer ; si aucune méthode ne donne une image utilisable, l'app vous propose de faire une capture d'écran.");
+    expect(frVideos).toContain("Aucune image n'est demandée à TikTok, à Meta ou à notre serveur pour cela, et aucune n'est prise quand l'app n'est pas au premier plan.");
+    expect(enVideos).toContain("the app takes on your phone an image of what the player shows, and places it in the player's spot so that you can circle the piece directly on it.");
+    expect(enVideos).toContain("No image is requested from TikTok, Meta or our server for this, and none is taken when the app is not in the foreground.");
+    expect(frAll).not.toContain("dans le fichier gardé sur votre téléphone");
+    expect(enAll).not.toContain("from the file kept on your phone");
+    expect(frAll).not.toContain("quand le lecteur de Spotto ne peut pas afficher la publication");
+    expect(enAll).not.toContain("when Spotto's player cannot show the post");
+    // Le code : redessin, puis canevas, puis capture ; jamais une relecture des pixels par le script.
+    expect(code("src/lib/player-capture-rules.ts")).toContain("| { error: \"needs_screenshot\" | \"inactive\" | \"cancelled\" };");
+    expect(code("src/lib/player-canvas.ts").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/getImageData|toDataURL|toBlob/);
   });
 
-  it("conditions : les médias gardés restent à leurs auteurs, à usage privé ; refusé : une permission de les partager", () => {
+  it("conditions (build 9) : les publications vues dans le lecteur officiel et la copie du moment restent à leurs auteurs, à usage privé, jamais téléchargées ; refusé : une permission de les partager", () => {
     const frTerms = section(termsOfUse, "Propriété intellectuelle");
     const enTerms = section(termsOfUseEn, "Intellectual property");
-    expect(frTerms).toContain("garde jusqu'à 30 jours sur votre téléphone (« Mes vidéos ») appartiennent à leurs auteurs. Elles ne servent qu'à vous laisser chercher une pièce, pour vous seul");
-    expect(enTerms).toContain("keeps on your phone for up to 30 days (“My videos”) belong to their authors. They only serve to let you look for a piece, for you alone");
+    expect(frTerms).toContain("que l'app iPhone affiche dans le lecteur officiel de la plateforme, et la copie du moment spotté que l'app garde jusqu'à 30 jours sur votre téléphone (« Mes vidéos »), appartiennent à leurs auteurs. Elles ne servent qu'à vous laisser chercher une pièce, pour vous seul : Spotto ne les télécharge pas");
+    expect(enTerms).toContain("that the iPhone app shows in the platform's official player, and the copy of the spotted moment that the app keeps on your phone for up to 30 days (“My videos”), belong to their authors. They only serve to let you look for a piece, for you alone: Spotto does not download them");
+    expect(frTerms).not.toContain("affiche dans son lecteur et garde jusqu'à 30 jours");
+    expect(enTerms).not.toContain("shows in its player and keeps on your phone");
     expect(frTerms).not.toMatch(/vous pouvez (les )?partager/);
     expect(enTerms).not.toMatch(/you (can|may) share them/);
   });
@@ -1203,39 +1176,44 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
   // prise dans le lecteur de l'app, « la seule recherche qui restait liée »,
   // nom du compte « quand il est connu ».
   it("« Mes vidéos », après 30 jours — permis : plus montrées, effacées au lancement suivant ; refusé : un effacement promis au 30e jour", () => {
-    expect(frVideos).toContain("la publication sert alors le temps de votre visite et elle est effacée au lancement suivant de l'app, ou plus tôt si une autre publication non gardée la remplace ;");
-    expect(enVideos).toContain("the post is then used for your visit and is deleted the next time the app is launched, or earlier if another post that is not kept replaces it;");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("La vidéo ou les photos gardées dans « Mes vidéos » : sur votre téléphone seulement ; plus montrées ni utilisées après 30 jours, effacées au lancement suivant de l'app (voir");
-    expect(section(privacyPolicyEn, "How long")).toContain("The video or photos kept in “My videos”: on your phone only; no longer shown or used after 30 days, deleted the next time the app is launched (see");
+    expect(frVideos).toContain("30 jours après la recherche, ces informations ne sont plus montrées ni utilisées, et elles sont effacées du téléphone au lancement suivant de l'app, quand l'accueil s'affiche ; iOS peut aussi vider ce dossier plus tôt quand la place manque.");
+    expect(enVideos).toContain("30 days after the search, this information is no longer shown or used, and it is deleted from the phone the next time the app is launched, when the home screen appears; iOS may also empty this folder earlier when space runs short.");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Le lien, le moment et la copie du moment spotté gardés dans « Mes vidéos » : sur votre téléphone seulement ; plus montrés ni utilisés 30 jours après la recherche, effacés au lancement suivant de l'app (voir");
+    expect(section(privacyPolicyEn, "How long")).toContain("The link, the moment and the copy of the spotted moment kept in “My videos”: on your phone only; no longer shown or used 30 days after the search, deleted the next time the app is launched (see");
     expect(frAll).not.toContain("retirées au plus tard 30 jours");
     expect(frAll).not.toContain("sur votre téléphone seulement, 30 jours au plus");
-    expect(frAll).not.toContain("le temps de votre visite, puis elle est effacée");
+    expect(frAll).not.toContain("le temps de votre visite");
     expect(enAll).not.toContain("removed at the latest 30 days");
     expect(enAll).not.toContain("on your phone only, for 30 days at most");
-    expect(enAll).not.toContain("used for your visit, then deleted");
-    // Le code : l'expiration ne fait que cacher ; l'effacement vient du ménage, une fois par lancement, depuis l'accueil.
-    expect(code("src/lib/media-library.ts")).toContain("if (!enabled || !owner || sweptFor === owner) return;");
+    expect(enAll).not.toContain("used for your visit");
+    // Le code : l'expiration ne fait que cacher ; l'effacement vient du ménage des traces, une fois par lancement, depuis l'accueil.
+    expect(code("src/lib/media-library.ts")).toContain("if (!enabled || !owner || tracesSweptFor === owner) return;");
     expect(code("src/components/my-videos-row.tsx")).toContain("const timer = setTimeout(() => void sweep(userId), SWEEP_DELAY_MS);");
   });
 
-  it("effacer une recherche — permis : « la seule recherche qui restait liée » ; refusé : « la dernière recherche faite »", () => {
-    expect(section(privacyPolicy, "Combien de temps")).toContain("et effacer la seule recherche qui restait liée à l'une d'elles la retire aussi.");
-    expect(section(privacyPolicyEn, "How long")).toContain("and erasing the only search still linked to one of them removes it too.");
+  it("effacer une recherche — permis : son moment, et la publication si c'était « la seule recherche qui lui restait liée » ; refusé : « la dernière recherche faite »", () => {
+    expect(section(privacyPolicy, "Combien de temps")).toContain("et effacer une recherche retire son moment, et la publication si c'était la seule recherche qui lui restait liée.");
+    expect(section(privacyPolicyEn, "How long")).toContain("and erasing a search removes its moment, and the post if it was the only search still linked to it.");
     expect(frAll).not.toContain("la dernière recherche faite sur l'une d'elles");
     expect(enAll).not.toContain("the last search made on one of them");
-    expect(code("src/lib/media-library-rules.ts")).toContain("if (moments.length === 0) removedEntryIds.push(entry.id);");
+    // Build 9 : la même règle pour les traces — la publication part avec la seule recherche qui lui restait liée.
+    expect(code("src/lib/media-library-rules.ts")).toContain("if (moments.length > 0) entries.push({ ...entry, moments });");
   });
 
-  it("l'image prise dans le lecteur de l'app — permis : ses moments d'effacement réels, lancement suivant compris ; refusé : « jusqu'à ce qu'iOS le vide », le renvoi au lecteur officiel", () => {
-    expect(frVideos).toContain("L'image prise reste ensuite sur votre téléphone, dans le cache de l'app, et en est effacée quand vous fermez les résultats, quand vous choisissez un autre moment ou commencez une autre recherche, ou quand vous quittez l'écran ; si l'app est fermée entre-temps, elle est effacée à son lancement suivant.");
-    expect(enVideos).toContain("The image taken then stays on your phone, in the app's cache, and is deleted from it when you close the results, when you choose another moment or start another search, or when you leave the screen; if the app is closed in the meantime, it is deleted the next time the app starts.");
+  it("l'image prise dans le lecteur officiel (build 9) — permis : une seule image posée à la fois, ses moments d'effacement réels, lancement suivant compris ; refusé : « jusqu'à ce qu'iOS le vide »", () => {
+    expect(frVideos).toContain("Une seule image non cherchée existe à la fois : elle est effacée à la prise suivante, quand la lecture reprend, quand vous changez de moment ou de photo et quand vous quittez l'écran.");
+    expect(frVideos).toContain("L'image cherchée reste ensuite sur votre téléphone, dans le cache de l'app, pour que vous puissiez entourer une autre pièce sur la même image, et elle en est effacée quand vous fermez les résultats ou commencez une autre recherche, ou, si l'app est fermée entre-temps, à son lancement suivant.");
+    expect(enVideos).toContain("Only one image that has not been searched exists at a time: it is deleted at the next capture, when playback resumes, when you change moment or photo and when you leave the screen.");
+    expect(enVideos).toContain("The searched image then stays on your phone, in the app's cache, so that you can circle another piece on the same image, and it is deleted from it when you close the results or start another search, or, if the app is closed in the meantime, when it is next opened.");
     expect(frAll).not.toContain("effacée comme celle prise dans le lecteur officiel");
     expect(enAll).not.toContain("deleted from it like the one taken in the official player");
     expect(frAll).not.toContain("jusqu'à ce qu'iOS le vide");
     expect(enAll).not.toContain("until iOS empties it");
-    // Vrai du code : l'image est rangée dans le dossier que le lancement vide.
-    expect(code("src/components/native-spot.tsx")).toContain("const moved = await intoSnapshotFolder(shot.uri);");
+    // Vrai du code (build 9) : l'image du lecteur officiel est écrite par le module natif dans le dossier que le
+    // lancement vide ; l'image posée non cherchée part à la reprise, à un saut, à la sortie de l'écran ; la cherchée à « Fermer ».
+    expect(code("src/lib/player-snapshot-files.ts")).toContain('export const PLAYER_SNAPSHOT_FOLDER = "lecteur-instantane";');
     expect(code("src/app/_layout.tsx")).toContain("useEffect(clearPlayerSnapshots, [])");
+    expect(code("src/components/official-spot.tsx")).toContain("capturer.clear();");
   });
 
   it("conditions et notes Apple — permis : le nom du compte « quand il est connu » ; refusé : affiché sans réserve", () => {
@@ -1253,8 +1231,8 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(notes).toContain("the creator's name when known and a link to the original stay visible while the post is viewed.");
     expect(notes).toContain("le nom du compte (quand il est connu) et « Open in Instagram / TikTok » restent affichés pendant que l'on regarde la publication");
     expect(notes).not.toContain("a link to the original stay visible.");
-    // Vrai du code : le lien « Ouvrir dans… » est sur la ligne du compte, avant d'entourer.
-    expect(code("src/components/native-spot.tsx")).toContain("<Text style={styles.link}>{t.player.openIn(platformName)}</Text>");
+    // Vrai du code (build 9, lecteur officiel) : le lien « Ouvrir dans… » est sur la ligne du compte, avant d'entourer.
+    expect(code("src/components/official-spot.tsx")).toContain("{t.player.openIn(platformName)}");
     expect(notes).not.toContain("the creator's name and a link to the original stay visible");
   });
 
@@ -1265,5 +1243,115 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(en.player.settings.withdrawnPlay).toBe("Consent withdrawn: your phone will only load the next video from TikTok or Instagram if you press Play.");
     expect(fr.player.settings.on).not.toContain("dans leur lecteur officiel");
     expect(en.player.settings.on).not.toContain("in their official player");
+  });
+});
+
+// Build 9 (lot « textes juridiques du build 9 », 2026-12-09) : les lecteurs officiels de TikTok et d'Instagram, plus
+// aucun téléchargement (règle Apple 5.2.3) ; le script de la carte d'Instagram (toucher simulé du carrousel compris) ;
+// la pré-lecture des oui/non ; l'image prise sur le téléphone ; la copie du moment spotté ; les pièces déjà trouvées
+// (lien certain, lien probable) ; la catégorie tirée des mots d'iOS (une possibilité) ; les traceurs des lecteurs.
+// Toujours sans nouvelle version ni nouvelle acceptation (consigne du fondateur).
+describe("politique et conditions : les lecteurs officiels, sans aucun téléchargement (build 9)", () => {
+  const section = (doc: LegalDocument, title: string) => {
+    const found = doc.sections.find((s) => s.title === title);
+    expect(found, title).toBeDefined();
+    return found!.blocks.flat().join("\n");
+  };
+  const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+  const noComments = (source: string) => source.replace(/^\s*\/\/.*$/gm, "");
+  const VIDEOS = "Vidéos de votre téléphone, de TikTok et d'Instagram";
+  const VIDEOS_EN = "Videos from your phone, TikTok and Instagram";
+  const frVideos = section(privacyPolicy, VIDEOS);
+  const enVideos = section(privacyPolicyEn, VIDEOS_EN);
+  const frAll = JSON.stringify(privacyPolicy);
+  const enAll = JSON.stringify(privacyPolicyEn);
+
+  it("ni nouvelle version ni nouvelle acceptation ; l'en-tête des quatre fichiers dit le lot", () => {
+    expect(LEGAL_DOCUMENT_VERSIONS.privacy_policy).toBe("projet-2026-11-05");
+    expect(ACCEPTED_CONSENT_VERSIONS.privacy_policy.at(-1)).toBe("projet-2026-11-05");
+    expect(LEGAL_DOCUMENT_VERSIONS.terms).toBe("projet-2026-09-25");
+    expect(code("src/legal/confidentialite.ts")).toContain("// Build 9, lecteurs officiels (2026-12-09, lot « textes juridiques du build 9 »),\n// toujours SANS changer LEGAL_DOCUMENT_VERSIONS");
+    expect(code("src/legal/confidentialite.en.ts")).toContain("// Build 9, official players (2026-12-09, \"legal texts of build 9\" lot), still WITHOUT\n// changing LEGAL_DOCUMENT_VERSIONS");
+    expect(code("src/legal/conditions.ts")).toContain("// Build 9 (2026-12-09, lot « textes juridiques du build 9 »), SANS changer");
+    expect(code("src/legal/conditions.en.ts")).toContain("// Build 9 (2026-12-09, \"legal texts of build 9\" lot), WITHOUT changing");
+  });
+
+  it("lecteur officiel — permis : chargé par TikTok ou Meta eux-mêmes, rien de téléchargé par l'app ni par nos serveurs ; refusé : le lecteur de Spotto qui téléchargeait", () => {
+    expect(frVideos).toContain("c'est lui qui charge la vidéo ou les photos, directement chez TikTok ou chez Meta");
+    expect(frVideos).toContain("Ni l'app ni nos serveurs ne téléchargent la vidéo ou les photos de la publication.");
+    expect(enVideos).toContain("it is the player that loads the video or photos, directly from TikTok or Meta");
+    expect(section(privacyPolicy, "En bref")).toContain("ni l'app ni nos serveurs ne téléchargent la vidéo ou les photos.");
+    expect(section(privacyPolicyEn, "In short")).toContain("neither the app nor our servers download the video or photos.");
+    for (const gone of ["l'app peut aller chercher la vidéo ou les photos de la publication", "Le lecteur de Spotto", "Gardées sur votre téléphone, jusqu'à 30 jours : la vidéo ou les photos", "hébergeur de médias de Meta"]) expect(frAll).not.toContain(gone);
+    for (const gone of ["the app may fetch the post's video or photos", "Spotto's player", "Kept on your phone, for up to 30 days: the video or photos", "Meta's media host"]) expect(enAll).not.toContain(gone);
+    // Le code : l'iPhone ouvre le lecteur officiel ; plus aucun téléchargement de média dans l'app.
+    expect(code("src/app/(app)/spot/lecteur.tsx")).toContain("<OfficialGate key={url} url={url} platform={platform} search={search} />");
+    for (const path of ["src/lib/api.ts", "src/lib/media-library.ts", "src/components/official-gate.tsx", "src/components/official-spot.tsx"]) expect(noComments(code(path)), path).not.toMatch(/downloadFileAsync|requestVideoLinkMedia|videoLinkMediaFile/);
+  });
+
+  it("Instagram — permis : le script décrit franchement (lecture, pause, saut, bas de carte caché, en-tête gardé, flèches touchées par le script), coupé par un réglage du serveur ; refusé : l'en-tête caché", () => {
+    expect(frVideos).toContain("Ce script lance, arrête et déplace la vidéo ; il cache le bas de la carte d'Instagram et son icône de lecture, à la place desquels l'app affiche ses commandes, et garde visible l'en-tête d'Instagram (photo et nom du compte, logo) ; pour une publication de plusieurs photos ou vidéos, il touche lui-même les flèches d'Instagram pour passer de l'une à l'autre.");
+    expect(enVideos).toContain("This script starts, stops and moves the video; it hides the bottom of Instagram's card and its play icon, in whose place the app shows its controls, and keeps Instagram's header visible (account photo and name, logo); for a post with several photos or videos, it taps Instagram's arrows itself to go from one to the next.");
+    expect(frVideos).toContain("jamais l'adresse d'un fichier, la légende, les « j'aime » ni les commentaires");
+    expect(frVideos).toContain("Si ces commandes ne peuvent pas fonctionner, ou selon un réglage de notre serveur, l'app montre à la place la publication telle qu'Instagram l'affiche, avec un bouton pour figer l'image et y entourer la pièce.");
+    expect(frAll).not.toContain("l'en-tête, la légende et les liens d'Instagram sont alors cachés");
+    expect(enAll).not.toContain("Instagram's header, caption and links are then hidden");
+    // Le code : le clic programmé sur la flèche, et le coupe-circuit du serveur qui ne peut que couper.
+    expect(code("src/lib/instagram-frame-script.ts")).toContain("try { button.click(); } catch (error) {}");
+    expect(code("../backend/src/env.ts")).toMatch(/INSTAGRAM_CONTROLS_ENABLED: z\s*\.string\(\)\s*\.optional\(\)\s*\.transform\(\(value\) => value !== "false"\)/);
+  });
+
+  it("pièces déjà trouvées — permis : tout de suite depuis le lecteur (depuis la mise en ligne de ce texte), sinon deux membres ou une confirmation ; la conséquence pour un lien peu partagé ; jamais les résultats des mots ; refusé : la règle des deux membres seule", () => {
+    expect(frVideos).toContain("Une pièce trouvée par une recherche lancée depuis le lecteur officiel de l'app, depuis la mise en ligne de cette version de la politique, peut être montrée tout de suite, dès la première personne qui l'a trouvée.");
+    expect(frVideos).toContain("ou quand la personne qui les a trouvées a touché « C'est bien cette pièce » sur ses résultats.");
+    expect(frVideos).toContain("Conséquence : pour une vidéo dont peu de personnes ont le lien, par exemple une vidéo envoyée à un proche, quelqu'un qui l'ouvre peut deviner, en voyant une pièce apparaître, qu'une autre personne qui a ce lien l'a cherchée, sans jamais savoir qui.");
+    expect(frVideos).toContain("Les résultats trouvés avec vos mots ne sont jamais montrés aux autres membres.");
+    expect(enVideos).toContain("A piece found by a search started from the app's official player, since this version of the policy went online, may be shown at once, from the first person who found it.");
+    expect(enVideos).toContain("As a result: for a video whose link few people have, for example a video sent to someone close to you, someone who opens it may guess, on seeing a piece appear, that another person who has this link searched for it, without ever knowing who.");
+    expect(enVideos).toContain("Results found with your words are never shown to other members.");
+    expect(section(privacyPolicy, "En bref")).toContain("tout de suite quand la recherche est partie du lecteur de l'app, sinon une fois trouvées par au moins deux membres ou confirmées par la personne qui les a trouvées.");
+    expect(frAll).not.toContain("une fois trouvées par au moins deux membres, et jamais avec le nom");
+    expect(frAll).not.toContain("une recherche isolée n'est jamais visible des autres");
+    expect(enAll).not.toContain("a single search is never visible to others");
+    // Le code : « tout de suite » n'existe qu'à partir de la date de mise en ligne de ce texte (null tant qu'elle n'est pas écrite).
+    const found = code("../backend/src/lib/videoFoundPieces.ts");
+    expect(found).toContain('export const CERTAIN_SOURCES = ["tiktok_player", "instagram_player"] as const;');
+    expect(found).toContain("export const CERTAIN_RULE: { since: string | null } = { since: null };");
+  });
+
+  it("catégorie tirée des mots d'iOS — permis : une possibilité, une seule catégorie d'une liste fermée, toute l'image d'iOS et rien d'écrit, les mots restent sur le téléphone ; refusé : l'indicatif sans condition", () => {
+    expect(frVideos).toContain("L'app peut alors déduire des mots d'iOS une catégorie de vêtement ou d'accessoire, prise dans une liste fermée (par exemple « sac » ou « robe »). Quand cette fonction est active, seule cette catégorie est envoyée avec l'image, et seulement quand la recherche porte sur toute l'image remise par iOS et que vous n'avez rien écrit pour préciser la pièce ;");
+    expect(frVideos).toContain("Les mots d'iOS eux-mêmes restent sur votre téléphone.");
+    expect(enVideos).toContain("The app may then infer from the iOS words a clothing or accessory category, taken from a closed list (for example “bag” or “dress”). When this feature is active, only this category is sent with the image, and only when the search covers the whole image handed over by iOS and you have written nothing to name the piece;");
+    expect(enVideos).toContain("The iOS words themselves stay on your phone.");
+    expect(section(privacyPolicy, "Nos prestataires et les services tiers")).toContain("et, le cas échéant, la catégorie de pièce déduite des mots d'iOS (un seul mot d'une liste fermée)");
+    expect(frAll).not.toContain("L'app déduit des mots d'iOS");
+    expect(enAll).not.toContain("The app infers from the iOS words");
+    // Le code : éteint dans ce build (une possibilité), et jamais quand la personne a écrit la pièce.
+    expect(code("src/lib/spot-flags.ts")).toContain("export const CAPTURE_CATEGORY_SENT = false;");
+    expect(code("src/lib/capture-category.ts")).toContain('if ((draft.words?.trim() ?? "") !== "") return null;');
+    expect(code("../backend/src/env.ts")).toMatch(/LENS_CATEGORY_ENABLED: z\s*\.string\(\)\s*\.optional\(\)\s*\.transform\(\(value\) => value === "true"\)/);
+  });
+
+  it("traceurs des lecteurs — permis : un espace de navigation privé, rien d'écrit sur le téléphone ; statistiques du lecteur sans publication ni image", () => {
+    const device = section(privacyPolicy, "Sur votre téléphone ou dans votre navigateur");
+    expect(device).toContain("L'app les ouvre dans un espace de navigation privé, propre à l'app : ce qu'ils déposent reste en mémoire, n'est pas écrit sur votre téléphone, n'est partagé ni avec Safari ni avec les apps TikTok ou Instagram, et n'est pas gardé une fois le lecteur fermé. Spotto ne lit pas ces traceurs.");
+    expect(section(privacyPolicyEn, "On your phone or in your browser")).toContain("The app opens them in a private browsing space of its own: what they set stays in memory, is not written to your phone, is shared neither with Safari nor with the TikTok or Instagram apps, and is not kept once the player is closed. Spotto does not read these trackers.");
+    const player = code("src/components/embedded-player.tsx");
+    expect(player).toContain("        incognito\n        sharedCookiesEnabled={false}");
+    // Statistiques : ce que comptent les événements du build 9, jamais la publication, le compte, l'instant ni l'image.
+    const data = section(privacyPolicy, "Les données que nous utilisons");
+    expect(data).toContain("Jamais l'adresse ou le contenu de la publication, le nom du compte, le moment de la vidéo, l'image, les mots d'iOS ni la catégorie elle-même.");
+    expect(section(privacyPolicyEn, "The data we use")).toContain("Never the address or content of the post, the account name, the moment in the video, the image, the iOS words or the category itself.");
+    const events = code("src/lib/analytics-events.ts");
+    for (const name of ["player_capture:", "player_error:", "player_zoom:", "ig_playability:", "ig_not_playable_action:", "visual_capture_opened:"]) expect(events).toContain(name);
+  });
+
+  it("la copie du moment spotté — permis : une copie faite sur le téléphone, jamais envoyée ; le code copie, ne télécharge rien", () => {
+    const library = noComments(code("src/lib/media-library.ts"));
+    expect(library).toContain("source.copySync(new File(folder, name));");
+    expect(library).not.toMatch(/fetch\(|downloadFileAsync|uploadAsync/);
+    expect(frVideos).toContain("pour cela, l'app pose sur le lecteur une copie temporaire de cette image, effacée comme l'image prise dans le lecteur.");
+    expect(enVideos).toContain("to do so, the app places a temporary copy of this image on the player, deleted like the image taken in the player.");
   });
 });

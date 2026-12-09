@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -23,10 +23,10 @@ describe("plus de clavier d'office", () => {
     expect(screen).toContain("accessibilityLabel={t.sendPiece.searchLabel}");
   });
 
-  it("refusé : la question d'un lien ouvre le clavier dès l'arrivée ; permis : au retour par « Décrire la pièce autrement »", () => {
-    const view = code("components/video-link-analysis.tsx");
-    expect(view.match(/autoFocus/g)).toEqual(["autoFocus"]);
-    expect(view).toContain("autoFocus={focusQuery}");
+  it("build 9 : la question d'un lien (analyse d'un lien par l'IA) est retirée avec son écran ; l'écran « vidéo partagée » n'ouvre aucun clavier d'office", () => {
+    expect(existsSync(join(__dirname, "../src/components/video-link-analysis.tsx"))).toBe(false);
+    expect(code("app/(app)/spot/lecteur.tsx")).not.toMatch(/autoFocus/);
+    expect(code("components/official-gate.tsx")).not.toMatch(/autoFocus/);
   });
 
   it("permis : le clavier après un geste qui demande à écrire, ou sur un écran fait d'un seul champ", () => {

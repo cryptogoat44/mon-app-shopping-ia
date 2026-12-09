@@ -221,7 +221,8 @@ function navigation(stacked: string[], { tab = "index", above }: { tab?: string;
 describe("partage reçu pendant qu'un autre écran est affiché (personne connectée)", () => {
   // Écrans de la zone connectée, d'après les fichiers de src/app/(app).
   const APP_DIR = new URL("../src/app/(app)/", import.meta.url);
-  const SPOT_SCREENS = ["spot/lecteur", "spot/lancer", "spot/analysis", "spot/result", "spot/ciblage", "spot/video"];
+  // Build 9 (lot « Instagram prévisible ») : « La pièce trouvée depuis cette vidéo » (spot/piece-video), une lecture seule.
+  const SPOT_SCREENS = ["spot/lecteur", "spot/lancer", "spot/analysis", "spot/result", "spot/ciblage", "spot/video", "spot/piece-video"];
   const READ_ONLY_ADDED = ["collection-ami", "enregistrees", "looks-partages", "messages"];
 
   beforeEach(() => {

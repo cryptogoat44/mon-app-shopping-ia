@@ -161,7 +161,8 @@ describe("l'app dit au serveur qu'elle comprend la part du mois (v=2)", () => {
     expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: \"POST\", body: formData, signal }, params.imageUri ? uploadSteps : undefined)");
     expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/text?${SPEAKS}`, { method: \"POST\", body: JSON.stringify(payload), signal })");
     expect(api).toContain("authorizedFetch(`/api/video-moments?${SPEAKS}`, { method: \"POST\", body: formData, signal })");
-    expect(api).toContain("authorizedFetch(`/api/video-links/analyze?${SPEAKS}`, { method: \"POST\", body: JSON.stringify(request), signal })");
+    // Build 9 : l'analyse d'un lien par l'IA est retirée de l'app (plus aucun appel à /api/video-links/analyze).
+    expect(api.replace(/^\s*\/\/.*$/gm, "")).not.toContain("/api/video-links/analyze");
     expect(api).toContain("authorizedFetch(`/api/searches/capacity?${SPEAKS}`)");
     // Aucune autre forme de ces adresses, sans le paramètre.
     expect(api).not.toMatch(/authorizedFetch\((["'`])\/api\/(searches\/capacity|video-moments|video-links\/analyze)\1/);

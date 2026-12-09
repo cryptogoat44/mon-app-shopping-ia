@@ -1,0 +1,275 @@
+// Build 9, lot « TikTok officiel » (croquis v3, planche 1 e et planche 4 3, sur tous les iPhone) : la couche de tracé
+// (components/trace-layer.tsx), avec l'agrandissement ×2 de l'image posée en pause.
+// - deux touchers (à moins de 250 ms et 24 pt) : ×1 ↔ ×2, le point touché amené au centre ; un pincement à deux doigts
+//   (il ne prend la main qu'à deux doigts) : entre ×1 et ×2, le point sous les doigts reste sous les doigts ;
+// - un toucher simple attend 250 ms (pour le distinguer de deux touchers) : à ×1, il fait ce que l'écran veut (relancer
+//   la vidéo) ; à ×2, rien ;
+// - on entoure sur l'image agrandie : la couche de tracé reste à l'échelle de l'écran (la poudre et la lueur gardent
+//   leur taille en points), seule l'image posée est agrandie ; la zone est rapportée à l'image ENTIÈRE avant d'être
+//   rendue (lib/zoom-view.ts, zoneToImage) — l'image envoyée n'est jamais agrandie ;
+// - retour à ×1 quand la zone est retenue, à la lecture, au changement de photo (resetKey), et dès que l'agrandissement
+//   n'est plus permis : un mouvement de 240 ms, aucun sous « Réduire les animations » ;
+// - pastille « ×2 · touchez deux fois pour revenir » en haut du cadre. VoiceOver n'agrandit pas : il passe par
+//   « Utiliser toute l'image ».
+// Gestes : PanResponder et Animated seulement. Statistique : player_zoom (le geste seulement), par l'appelant (onZoom).
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, PanResponder, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { font, radius } from "@/theme/tokens";
+import { t } from "@/i18n";
+import type { Size } from "@/lib/crop-geometry";
+import type { PieceZone } from "@/lib/piece-trace";
+import { MESSAGE_PILL } from "@/lib/powder-trace";
+import {
+  DOUBLE_TAP_MS,
+  ZOOM_IDENTITY,
+  isZoomed,
+  pinchEnd,
+  pinchUpdate,
+  registerTap,
+  singleTapRelaunches,
+  toggleZoom,
+  viewTransform,
+  zoneToImage,
+  type PinchStart,
+  type ZoomPoint,
+  type ZoomTap,
+  type ZoomTransform,
+} from "@/lib/zoom-view";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { TraceLayer } from "@/components/trace-layer";
+import { themedStyles } from "@/theme/themed-styles";
+
+/** Le retour à ×1 et l'agrandissement par deux touchers : le même mouvement que le rétrécissement « entourée ». */
+const ZOOM_MS = 240;
+/** La pastille ne s'agrandit pas au-delà (elle tient dans le cadre de l'iPhone SE). */
+const PILL_MAX_FONT_SIZE_MULTIPLIER = 1.4;
+
+export interface ZoomTraceProps {
+  /** L'image à ×1 : la taille du cadre (l'image posée le remplit exactement). */
+  frame: Size;
+  /** Hauteur maximale du cadre de la couche (elle glisse quand la zone est choisie). */
+  height: number;
+  zone: PieceZone | null;
+  /** La couche prend le doigt (en pause, ou une fois entourée). */
+  active: boolean;
+  /** L'agrandissement est permis : en pause, l'image posée là, voile levé, pas de glissé. */
+  zoomEnabled: boolean;
+  /** Chaque changement ramène à ×1 (lecture, autre photo). */
+  resetKey: number;
+  /** La zone retenue, en proportions de l'image ENTIÈRE. */
+  onZone: (zone: PieceZone) => void;
+  /** Un toucher simple à ×1 (ou tout toucher quand l'agrandissement n'est pas permis). */
+  onTap: () => void;
+  onDragChange: (dragging: boolean) => void;
+  onZoom?: (gesture: "double_tap" | "pinch") => void;
+  accessibilityRole?: "image" | "button";
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  /** Ce qui s'agrandit : l'image posée (à la taille du cadre). */
+  zoomed: ReactNode;
+  /** Ce qui ne s'agrandit pas, par-dessus (la surface « toucher = pause » en lecture). */
+  children?: ReactNode;
+}
+
+const distance = (event: GestureResponderEvent) => {
+  const [a, b] = event.nativeEvent.touches;
+  return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0;
+};
+const middle = (event: GestureResponderEvent): ZoomPoint => {
+  const [a, b] = event.nativeEvent.touches;
+  return a && b ? { x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 } : { x: 0, y: 0 };
+};
+
+export function ZoomTrace(p: ZoomTraceProps) {
+  const reduceMotion = useReduceMotion();
+  const transform = useRef<ZoomTransform>(ZOOM_IDENTITY);
+  const [zoomedNow, setZoomedNow] = useState(false);
+  const scale = useRef(new Animated.Value(1)).current;
+  const tx = useRef(new Animated.Value(0)).current;
+  const ty = useRef(new Animated.Value(0)).current;
+  // Le coin du cadre dans la fenêtre (mesuré à chaque toucher) : le milieu des doigts y est rapporté.
+  const originView = useRef<View>(null);
+  const origin = useRef<ZoomPoint>({ x: 0, y: 0 });
+  const pendingTap = useRef<ZoomTap | null>(null);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(p);
+  latest.current = p;
+  const motion = useRef(reduceMotion);
+  motion.current = reduceMotion;
+
+  /** Montre `next` : d'un mouvement de 240 ms (ou aussitôt : pincement, « Réduire les animations »). */
+  const show = useCallback(
+    (next: ZoomTransform, animate: boolean) => {
+      transform.current = next;
+      setZoomedNow(isZoomed(next));
+      const values = viewTransform(next, latest.current.frame);
+      const pairs: [Animated.Value, number][] = [
+        [scale, values.scale],
+        [tx, values.translateX],
+        [ty, values.translateY],
+      ];
+      for (const [value] of pairs) value.stopAnimation();
+      if (!animate || motion.current) {
+        for (const [value, to] of pairs) value.setValue(to);
+        return;
+      }
+      Animated.parallel(pairs.map(([value, toValue]) => Animated.timing(value, { toValue, duration: ZOOM_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }))).start();
+    },
+    [scale, tx, ty]
+  );
+
+  const backToOne = useCallback(() => {
+    if (isZoomed(transform.current)) show(ZOOM_IDENTITY, true);
+  }, [show]);
+
+  const clearTap = () => {
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    tapTimer.current = null;
+    pendingTap.current = null;
+  };
+
+  // Lecture, autre photo, agrandissement plus permis : retour à ×1 ; un toucher en attente est oublié.
+  useEffect(() => {
+    clearTap();
+    backToOne();
+  }, [p.resetKey, backToOne]);
+  useEffect(() => {
+    if (p.zoomEnabled) return;
+    clearTap();
+    backToOne();
+  }, [p.zoomEnabled, backToOne]);
+  useEffect(() => () => clearTap(), []);
+
+  /** Un toucher simple resté seul : à ×1 il relance, à ×2 il ne fait rien. */
+  const single = () => {
+    if (singleTapRelaunches(transform.current)) latest.current.onTap();
+  };
+
+  const handleTap = (point: ZoomPoint) => {
+    if (!latest.current.zoomEnabled) {
+      clearTap();
+      return latest.current.onTap();
+    }
+    const outcome = registerTap(pendingTap.current, { at: Date.now(), x: point.x, y: point.y });
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    tapTimer.current = null;
+    pendingTap.current = outcome.pending;
+    if (outcome.single) single();
+    if (outcome.double) {
+      const next = toggleZoom(transform.current, outcome.double, latest.current.frame);
+      if (isZoomed(next)) latest.current.onZoom?.("double_tap");
+      show(next, true);
+      return;
+    }
+    if (outcome.pending) {
+      tapTimer.current = setTimeout(() => {
+        tapTimer.current = null;
+        pendingTap.current = null;
+        single();
+      }, DOUBLE_TAP_MS);
+    }
+  };
+
+  /** La zone tracée (proportions du cadre, peut-être agrandi) → l'image entière ; puis retour à ×1. */
+  const handleZone = (zone: PieceZone) => {
+    clearTap();
+    const whole = zoneToImage(zone, transform.current, latest.current.frame);
+    backToOne();
+    latest.current.onZone(whole);
+  };
+
+  const measure = () => {
+    originView.current?.measureInWindow((x, y) => {
+      origin.current = { x, y };
+    });
+  };
+
+  // Le pincement : seulement à deux doigts (un doigt reste le tracé) ; il garde la main jusqu'au dernier doigt levé.
+  const pinch = useMemo(() => {
+    let start: PinchStart | null = null;
+    let count = 0;
+    let startedZoomed = false;
+    const local = (event: GestureResponderEvent): ZoomPoint => {
+      const mid = middle(event);
+      return { x: mid.x - origin.current.x, y: mid.y - origin.current.y };
+    };
+    const begin = (event: GestureResponderEvent) => {
+      start = { transform: transform.current, center: local(event), distance: distance(event) };
+      count = event.nativeEvent.touches.length;
+    };
+    const end = () => {
+      if (start === null) return;
+      start = null;
+      count = 0;
+      const settled = pinchEnd(transform.current);
+      show(settled, settled !== transform.current);
+      if (!startedZoomed && isZoomed(settled)) latest.current.onZoom?.("pinch");
+      latest.current.onDragChange(false);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (event) => latest.current.zoomEnabled && event.nativeEvent.touches.length >= 2,
+      onMoveShouldSetPanResponderCapture: (event) => latest.current.zoomEnabled && event.nativeEvent.touches.length >= 2,
+      onPanResponderGrant: (event) => {
+        clearTap();
+        startedZoomed = isZoomed(transform.current);
+        begin(event);
+        latest.current.onDragChange(true);
+      },
+      onPanResponderMove: (event) => {
+        if (start === null || event.nativeEvent.touches.length < 2) return;
+        // Un doigt levé puis reposé : on repart de l'image telle qu'elle est (jamais d'un ancien écart).
+        if (event.nativeEvent.touches.length !== count) return begin(event);
+        show(pinchUpdate(start, { center: local(event), distance: distance(event) }, latest.current.frame), false);
+      },
+      onPanResponderRelease: end,
+      onPanResponderTerminate: end,
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, [show]);
+
+  return (
+    <View {...pinch.panHandlers} onTouchStart={measure}>
+      <TraceLayer
+        mediaSize={p.frame}
+        zone={p.zone}
+        onChange={handleZone}
+        onDragChange={p.onDragChange}
+        height={p.height}
+        active={p.active}
+        onTap={handleTap}
+        yieldToPinch={p.zoomEnabled}
+        accessibilityRole={p.accessibilityRole}
+        accessibilityLabel={p.accessibilityLabel}
+        accessibilityHint={p.accessibilityHint}
+      >
+        <View ref={originView} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: tx }, { translateY: ty }, { scale }] }]}>{p.zoomed}</Animated.View>
+        </View>
+        {p.children}
+        {zoomedNow ? (
+          <View pointerEvents="none" style={styles.pillRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={styles.pill}>
+              <Text style={styles.pillText} numberOfLines={1} maxFontSizeMultiplier={PILL_MAX_FONT_SIZE_MULTIPLIER}>
+                {t.player.official.zoomPill}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </TraceLayer>
+    </View>
+  );
+}
+
+const styles = themedStyles(() => ({
+  pillRow: { position: "absolute", top: 10, left: 8, right: 8, alignItems: "center" },
+  // Posée sur l'image : la même dans les deux thèmes, sombre et translucide (comme la consigne de la couche de tracé).
+  pill: {
+    backgroundColor: MESSAGE_PILL.background,
+    borderRadius: radius.full,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: MESSAGE_PILL.border,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  pillText: { color: MESSAGE_PILL.text, fontSize: font.caption - 1, fontWeight: "500" },
+}));

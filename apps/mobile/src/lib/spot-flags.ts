@@ -46,3 +46,16 @@ export const KEEP_SEARCHED_IMAGE_UNTIL_CLOSE = true;
 // toujours là ; la note au toucher du champ (lib/words-outcome.ts). false :
 // l'écran du lot 5, inchangé.
 export const SPOT_WORDS_WHEN_WIDE = true;
+// Build 9, lot « recherche précise » (8 décembre 2026, essai Google Lens : un
+// mot de catégorie avec l'image fait remonter la bonne pièce). À true, quand
+// la recherche porte sur toute l'image remise par la recherche d'image d'iOS,
+// l'app déduit des mots qu'iOS y a joints UNE catégorie d'une liste fermée
+// (« sac », « robe »… : lib/capture-category.ts) et l'envoie avec l'image
+// (champ « category ») ; les mots d'iOS eux-mêmes ne partent jamais. ÉTEINT :
+// rien ne part, comme avant. Seul le lot « textes juridiques » l'allume, une
+// fois la politique de confidentialité réécrite (FR et EN : la catégorie part
+// chez SerpApi, qui interroge Google Lens). Le serveur l'ignore de toute façon
+// tant que son interrupteur LENS_CATEGORY_ENABLED est éteint, et il ne
+// s'allume qu'après une mesure favorable sur plusieurs pièces
+// (pnpm --filter backend mesure-categorie).
+export const CAPTURE_CATEGORY_SENT = false;

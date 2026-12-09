@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
+import * as flags from "../src/lib/player-flags";
+import { IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED, INSTAGRAM_OUR_CONTROLS, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, PROBABLE_PIECE_ATTEST, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
 import { PLAYER_TIMINGS, formatPlayerTime } from "../src/lib/player-state";
 const PLAYER_TIMINGS_BACKSTOP = PLAYER_TIMINGS.primeBackstopMs;
 import { fr } from "../src/i18n/fr";
@@ -37,7 +38,8 @@ const spotFn = () => between(screen, "async function spotMoment() {", "function 
 
 describe("les réglages du lecteur (lib/player-flags.ts)", () => {
   it("décisions du fondateur : une seule voie, ouverture en pause, pas d'un dixième, toucher = lecture/pause ; relance en pause coupée", () => {
-    expect(LINK_AI_OFFERED).toBe(false);
+    // Build 9 (lot « branchement ») : « une seule voie » est devenue la seule possible — l'analyse d'un lien est retirée.
+    expect("LINK_AI_OFFERED" in flags).toBe(false);
     expect(PLAYER_OPEN_PAUSED).toBe(true);
     expect(PLAYER_STEP_SECONDS).toBe(0.1);
     expect(VIDEO_TAP_TOGGLES).toBe(true);
@@ -45,38 +47,23 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     // Lot 4c : Instagram comme TikTok (false = la carte figée du lot 4b, sans script). Build 7 (lot 4) : coupé,
     // la carte d'Instagram telle quelle est le repli de la voie B (nos commandes ne déplaçaient pas l'image : capture 08).
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
-    // Build 7 : le lecteur de Spotto, allumé par le lot « branchement » (repli automatique sur le build 6).
-    expect(NATIVE_VIEWER).toBe(true);
-    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER).
-    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(7);
+    // Build 9 (lot « branchement ») : le lecteur de Spotto des builds 7-8 et les portes éteintes des lots sont retirés
+    // (le lecteur officiel EST le lecteur, « Mes vidéos » garde des traces) ; « C'est bien cette pièce » est allumé ;
+    // les deux constantes de la sonde E2 restent éteintes.
+    for (const name of ["NATIVE_VIEWER", "OFFICIAL_TIKTOK_SPOT", "INSTAGRAM_ELSEWHERE_CARD", "MOMENT_TRACES"]) expect(name in flags, name).toBe(false);
+    expect([PROBABLE_PIECE_ATTEST, IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED]).toEqual([true, false, false]);
+    // Chacune a sa ligne d'explication en français (huit : les cinq du lecteur, les trois du lot « Instagram prévisible »).
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(8);
   });
 });
 
-describe("une seule voie : la porte unique dans load()", () => {
-  it("permis : l'analyse et ses propositions passent par LINK_AI_OFFERED, et c'est la seule source de analysisRef / setAnalysisEnabled", () => {
-    const load = between(screen, "async function load() {", "function openPlayerPath()");
-    expect(load).toContain("const enabled = LINK_AI_OFFERED && status.enabled;");
-    expect(load).toContain("setPiecesEnabled(LINK_AI_OFFERED && status.pieces);");
-    expect(screen.match(/analysisRef\.current = /g)).toEqual(["analysisRef.current = "]);
-    expect(screen.match(/setAnalysisEnabled\(/g)).toHaveLength(1);
-    expect(load).toContain("setAnalysisEnabled(enabled);");
-  });
-
-  it("refusé : `status.enabled` ou `status.pieces` lus ailleurs sans la constante ; le crochet de l'analyse actif sans elle", () => {
-    expect(screen.match(/status\.enabled/g)).toHaveLength(1);
-    expect(screen.match(/status\.pieces/g)).toHaveLength(1);
-    // Le crochet ne s'allume (et ne lit l'accord de l'IA) qu'avec analysisEnabled, faux tant que la constante l'est.
-    expect(screen).toContain("active: analysisEnabled,");
-    expect(code("src/lib/use-video-link-analysis.ts")).toContain("if (active && !choice.current) loadChoice().catch(() => undefined);");
-  });
-
-  it("permis : le code de l'analyse est toujours là (rien de supprimé), le statut est toujours lu pour `frame`", () => {
-    for (const path of ["src/components/video-link-analysis.tsx", "src/lib/use-video-link-analysis.ts", "src/lib/video-link-analysis.ts"]) expect(existsSync(join(MOBILE, path)), path).toBe(true);
-    expect(screen).toContain('} else if (stage.kind === "auto") {');
-    expect(screen).toContain("setFrameEnabled(status.frame);");
-    expect(screen).toContain("setFrameInstagramEnabled(status.frameInstagram);");
-    // player-decision.ts inchangé : avec l'analyse coupée, openingPath et afterPlayerFailure rendent déjà « decide » / « screenshot ».
-    expect(screen).toContain('if (openingPath({ os: Platform.OS, offered, analysis: enabled }) === "auto") return setStage({ kind: "auto" });');
+describe("une seule voie : build 9, l'analyse d'un lien est retirée de l'écran", () => {
+  it("refusé : le statut de l'analyse, ses propositions, son crochet et son étape « auto » ; load() ne lit que le lien", () => {
+    const load = between(screen, "async function load() {", "function showCapture()");
+    expect(load).toContain("const response = await lookupVideoLink(url).catch(() => null);");
+    expect(screen).not.toMatch(/status\.enabled|status\.pieces|analysisRef|setAnalysisEnabled|useVideoLinkAnalysis|setFrameEnabled|openingPath/);
+    expect(screen).not.toContain('stage.kind === "auto"');
+    for (const path of ["src/components/video-link-analysis.tsx", "src/lib/use-video-link-analysis.ts", "src/lib/video-link-analysis.ts"]) expect(existsSync(join(MOBILE, path)), path).toBe(false);
   });
 
   it("« Faire une capture à la place » : sur la première fois, sous la carte Instagram, sous l'avis « Image floue » ; jamais sous un lecteur TikTok qui marche", () => {
@@ -239,15 +226,17 @@ describe("les vues posées sur le lecteur (décision 12, remplace l'ancienne rè
 });
 
 describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", () => {
-  it("permis : l'instant (timeAtTap), la vibration et le moment affiché AVANT la première attente ; instantané et serveur lancés ensemble", () => {
+  it("permis : l'instant (timeAtTap), la vibration et le moment affiché AVANT la première attente ; l'instantané lancé aussitôt", () => {
     const fn = spotFn();
     const firstAwait = fn.indexOf("await ");
     expect(firstAwait).toBeGreaterThan(0);
-    for (const before of ["const at = tap && now - tap.tappedAt < TAP_FRESH_MS ? tap.at : instantNow(now);", "Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});", "setMoment({ at, startedAt: now", "AccessibilityInfo.announceForAccessibility(", "const snapshotTask = ", "const serverTask = "]) {
+    for (const before of ["const at = tap && now - tap.tappedAt < TAP_FRESH_MS ? tap.at : instantNow(now);", "Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});", "setMoment({ at, startedAt: now", "AccessibilityInfo.announceForAccessibility(", "const snapshotTask = "]) {
       expect(fn.indexOf(before), before).toBeGreaterThan(0);
       expect(fn.indexOf(before), before).toBeLessThan(firstAwait);
     }
-    expect(fn.slice(firstAwait)).toMatch(/^await Promise\.allSettled\(\[snapshotTask, serverTask\]\);/);
+    // Build 9 : l'instantané seul (plus aucune image demandée au serveur).
+    expect(fn.slice(firstAwait)).toMatch(/^await Promise\.allSettled\(\[snapshotTask\]\);/);
+    expect(fn).not.toContain("serverTask");
     expect(screen).toContain("return timeAtTap({ lastTime: lastTime.current, lastTimeAt: lastTimeAt.current, now, state: playerState.current, duration: progress?.duration ?? null });");
     // L'instant est noté quand le doigt se pose.
     expect(playerBranch()).toContain("onPressIn={spotPressIn}");
@@ -267,8 +256,8 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     const guard = fn.indexOf("if (!alive.current || (controller.signal.aborted && !usingScreen)) return;");
     expect(guard).toBeGreaterThan(0);
     expect(guard).toBeLessThan(fn.indexOf("beginFromPhoto("));
-    // Avec l'écran : la demande au serveur est ignorée, l'instantané contrôlé part.
-    expect(fn).toContain('const server: ServerFrame | null = !usingScreen && serverResult.status === "fulfilled" ? serverResult.value : null;');
+    // Build 9 : plus aucune demande au serveur ; l'instantané contrôlé part.
+    expect(fn).toContain("const choice = chooseSpotImage({ snapshot: shot, snapshotError });");
     const useScreen = between(screen, "function continueWithScreen()", "/** Retours du build 3 : le premier appui");
     expect(useScreen).toContain("if (!moment?.thumb) return;");
     expect(useScreen.indexOf('stopReason.current = "use_screen";')).toBeLessThan(useScreen.indexOf("spotAbort.current?.abort();"));
@@ -303,8 +292,9 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(branch.indexOf("<Text style={styles.notice}>{noticeLine}</Text>")).toBeLessThan(branch.indexOf("{noticeWithCapture(shownNotice) ? ("));
   });
 
-  it("l'instant noté avec le spot : celui de l'image du serveur s'il est proche, sinon celui du doigt", () => {
-    expect(spotFn()).toContain('momentSeconds: choice.source === "server" ? momentFromServer(at, choice.timeSeconds) : momentSeconds(at),');
+  it("l'instant noté avec le spot : celui du doigt (build 9 : plus d'image du serveur)", () => {
+    expect(spotFn()).toContain("momentSeconds: momentSeconds(at),");
+    expect(spotFn()).not.toContain("momentFromServer");
   });
 
   it("carte du moment — permis : seulement avec nos commandes, à leur place ; refusé : pour la carte Instagram figée ou le repli « commandes de TikTok »", () => {
@@ -515,8 +505,14 @@ describe("lot 4c — consentement : rien d'Instagram avant le premier appui sur 
 
   it("injectedJavaScriptForMainFrameOnly à faux seulement avec frameScript ; refusé : sur la vue web TikTok (aucun script injecté sans lui)", () => {
     const player = code("src/components/embedded-player.tsx");
-    expect(player).toContain("{...(p.frameScript ? { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false } : null)}");
+    // Build 9 (lot « ig-pilotage ») : même règle, avec le choix du moment de l'injection (début ou fin de page) ;
+    // sans frameScript, toujours aucun script, à aucun moment.
+    expect(player).toContain(
+      "{...(p.frameScript\n          ? p.frameScriptAtStart\n            ? { injectedJavaScriptBeforeContentLoaded: p.frameScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }\n            : { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false }\n          : null)}"
+    );
     expect(player.match(/injectedJavaScriptForMainFrameOnly/g)).toHaveLength(1);
+    expect(player.match(/injectedJavaScriptBeforeContentLoadedForMainFrameOnly/g)).toHaveLength(1);
+    expect(player.match(/injectedJavaScriptBeforeContentLoaded\b/g)).toHaveLength(1);
     expect(player.match(/injectedJavaScript\b/g)).toHaveLength(1);
     // Le filtre du pont reste.
     expect(player).toContain("if (!sameDocument(event.nativeEvent.url, p.baseUrl)) return;");
@@ -609,7 +605,7 @@ describe("lot 4c — nos commandes pour Instagram adopté, jamais sur la carte f
 
   it("le moment envoyé avec le spot : connu pour Instagram dès qu'un temps l'est (aucune exception Instagram)", () => {
     expect(spotFn()).not.toMatch(/platform === "tiktok" \? [^:]*momentSeconds/);
-    expect(spotFn()).toContain('momentSeconds: choice.source === "server" ? momentFromServer(at, choice.timeSeconds) : momentSeconds(at),');
+    expect(spotFn()).toContain("momentSeconds: momentSeconds(at),");
   });
 
   it("le nom du compte relayé : seulement s'il est inconnu ; refusé : envoyé au serveur ou appris dans pendingVideoLinks", () => {
@@ -634,13 +630,11 @@ describe("lot 4c — nos commandes pour Instagram adopté, jamais sur la carte f
     expect(spotFn()).not.toMatch(/pageHandle|shownHandle/);
   });
 
-  it("phrase de confidentialité et image du serveur pour Instagram : permis avec frameInstagram ; refusé sans", async () => {
-    const { shouldAskServer } = await import("../src/lib/spot-moment");
-    expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: true, lastTime: 3 })).toBe(true);
-    expect(shouldAskServer({ platform: "instagram", frame: true, frameInstagram: false, lastTime: 3 })).toBe(false);
-    expect(shouldAskServer({ platform: "instagram", frame: true, lastTime: 3 })).toBe(false);
-    expect(spotFn()).toContain("shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: at })");
-    expect(playerBranch()).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}");
+  it("phrase de confidentialité : build 9, celle de l'instantané seulement ; refusé : l'image du serveur, pour TikTok comme pour Instagram", async () => {
+    const moment = await import("../src/lib/spot-moment");
+    expect("shouldAskServer" in moment).toBe(false);
+    expect(spotFn()).not.toContain("shouldAskServer");
+    expect(playerBranch()).toContain("<Text style={styles.privacy}>{post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>");
   });
 });
 

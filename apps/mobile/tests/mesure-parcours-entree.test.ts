@@ -139,7 +139,8 @@ describe("photo ou capture", () => {
     // Une image illisible ou un choix annulé s'arrête avant beginPhotoSearch.
     const open = spotter.slice(spotter.indexOf("async function openPhoto("), spotter.indexOf("const photoOrigin"));
     expect(open.indexOf('if (picked.kind !== "picked") return;')).toBeLessThan(open.indexOf("await beginPhotoSearch(picked, origin, options);"));
-    expect(open).toContain("options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean; wide?: boolean } }");
+    // Build 9 (lot 7a) : la capture d'iOS apporte aussi ce qu'iOS a envoyé (visualCapture), pour le brouillon.
+    expect(open).toContain("options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean; wide?: boolean }; visualCapture?: VisualCaptureFacts }");
     expect(spotter).toContain("photoOrigin, { entry: photoPickerEntry(Platform.OS) });");
     expect(spotter).toContain('void openPhoto(picked, t.common.photoUnavailable, "web", { entry: "photo_drop" });');
     expect(spotter).toContain('"app", { entry: "photo_camera" });');
@@ -154,7 +155,11 @@ describe("photo ou capture", () => {
       .map((file) => file.split("\\").join("/"))
       .filter((file) => /\.tsx?$/.test(file) && file !== "lib/video-context.ts" && /beginPhotoSearch\(/.test(readFileSync(join(SRC, file), "utf8")))
       .sort();
-    expect(callers).toEqual(["app/(app)/(tabs)/index.tsx", "app/(app)/spot/lecteur.tsx"]);
-    expect([spotter, player].flatMap((source) => source.match(/beginPhotoSearch\(/g) ?? [])).toHaveLength(2);
+    // Build 9 : le guide de capture du lecteur officiel (components/official-gate.tsx) ouvre aussi une capture choisie.
+    expect(callers).toEqual(["app/(app)/(tabs)/index.tsx", "app/(app)/spot/lecteur.tsx", "components/official-gate.tsx"]);
+    const gate = code("components/official-gate.tsx");
+    expect(gate).toContain('await beginPhotoSearch(picked, "app", { entry: photoPickerEntry("ios") });');
+    expect(gate.indexOf('if (picked.kind !== "picked") return;')).toBeLessThan(gate.indexOf("await beginPhotoSearch("));
+    expect([spotter, player, gate].flatMap((source) => source.match(/beginPhotoSearch\(/g) ?? [])).toHaveLength(3);
   });
 });

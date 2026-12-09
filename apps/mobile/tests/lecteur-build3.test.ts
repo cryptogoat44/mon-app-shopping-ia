@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // Retours du build 3 (lot « lecteur vidéo ») : le bouton Lecture vaut accord
 // (rien n'est chargé avant), notre barre de lecture ivoire SOUS la vidéo, la
-// zone d'actions mesurée, et l'image du moment demandée au serveur. Tests qui
+// zone d'actions mesurée, et l'image du moment demandée au serveur (build 9 : retirée,
+// avec l'analyse d'un lien ; cet écran est celui du site, d'Android et des liens non reconnus). Tests qui
 // lisent le source (style du projet) et appels au serveur simulés (`fetch`
 // remplacé : jamais un vrai appel).
 const { ExpoFile } = vi.hoisted(() => {
@@ -18,7 +19,7 @@ vi.mock("../src/lib/supabase", () => ({ supabase: { auth: { getSession: async ()
 vi.mock("../src/lib/analytics", () => ({ track: vi.fn(), setAnalyticsConsent: vi.fn() }));
 vi.mock("expo-file-system", () => ({ File: ExpoFile }));
 
-import { fetchVideoLinkFrame } from "../src/lib/api";
+import * as api from "../src/lib/api";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 
 const MOBILE = join(__dirname, "..");
@@ -88,9 +89,9 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     // Lot « soulignés nets et continus » : « Réglages » est au milieu de la phrase (texte imbriqué) : trait d'iOS.
     expect(code(SCREEN)).toMatch(/consentLink: \{ \.\.\.lienDansUnePhrase,/);
     expect(branch).toMatch(/style=\{\[styles\.primary, styles\.primaryDisabled\]\} disabled accessibilityRole="button" accessibilityState=\{\{ disabled: true \}\}/);
-    expect(branch).toContain("onPress={playerToAuto}");
-    // Analyse coupée : il reste un chemin sans lecteur (la capture d'écran).
-    expect(branch).toContain("captureLink");
+    // Build 9 : plus d'analyse d'un lien ; il reste toujours un chemin sans lecteur (la capture d'écran).
+    expect(branch).not.toContain("playerToAuto");
+    expect(branch).toContain("{captureLink}");
   });
 
   it("Réglages : après retrait, le texte dit que la prochaine vidéo ne sera chargée qu'au toucher de Lecture", () => {
@@ -117,20 +118,19 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
 });
 
 describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () => {
-  it("« Spotter ce moment » désactivé tant que la vidéo n'est pas lancée ; « Trouver la pièce automatiquement » sans lien avec `ready`", () => {
+  it("« Spotter ce moment » désactivé tant que la vidéo n'est pas lancée ; build 9 : plus de « Trouver la pièce automatiquement »", () => {
     const branch = playerBranch();
     // Lot 4b : aussi inactif sous le voile de l'amorçage et pendant un moment en cours.
     expect(branch).toContain("const spotDisabled = !ready || busy !== null || veiled || moment !== null;");
     expect(branch).toContain("disabled={spotDisabled}");
-    const find = branch.slice(branch.indexOf("onPress={playerToAuto}") - 120, branch.indexOf("onPress={playerToAuto}") + 40);
-    expect(find).not.toMatch(/disabled|ready/);
+    expect(branch).not.toContain("playerToAuto");
   });
 
   it("la zone d'actions est mesurée (onLayout) et sa hauteur donne la taille de la vidéo", () => {
     const screen = code(SCREEN);
-    expect(screen.match(/<View style=\{styles\.actions\} onLayout=\{\(event\) => setActionsHeight\(Math\.ceil\(event\.nativeEvent\.layout\.height\)\)\}>/g)).toHaveLength(3);
-    // Retours du build 5 : la pellicule a la même zone d'actions mesurée, et la place de la barre.
-    expect(screen).toContain("actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === \"firstPlay\", controls: ourControls || stage.kind === \"filmstrip\" })");
+    // Build 9 : la pellicule (qui avait la même zone mesurée) est retirée ; restent la première fois et le lecteur.
+    expect(screen.match(/<View style=\{styles\.actions\} onLayout=\{\(event\) => setActionsHeight\(Math\.ceil\(event\.nativeEvent\.layout\.height\)\)\}>/g)).toHaveLength(2);
+    expect(screen).toContain("actionsHeight ?? estimatedActionsHeight({ analysis: false, firstPlay: stage.kind === \"firstPlay\", controls: ourControls })");
     expect(screen).toMatch(/playerLayout\(\s*screen\.width,\s*screen\.height - insets\.top - insets\.bottom,\s*actionsHeight/);
   });
 
@@ -157,14 +157,12 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     expect(screen).toContain('controlsModeRef.current === "tiktok" ? TIKTOK_PLAYER_PARAMS_NATIVE : undefined');
   });
 
-  it("phrase de confidentialité : celle du serveur seulement quand il sera vraiment demandé (TikTok, temps du lecteur arrivé) ; sinon celle d'avant", () => {
+  it("phrase de confidentialité : build 9, plus jamais celle du serveur (plus aucune image demandée à notre serveur)", () => {
     const branch = playerBranch();
-    // Permis : interrupteur allumé, lecteur TikTok (ou Instagram adopté, lot 4c), une durée arrivée (comme la demande au serveur).
-    // Build 7 (lot 4) : lien Instagram « /p/ » sans image du serveur : la phrase neutre (« Publication affichée par… »).
-    expect(branch).toContain("{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}");
-    expect(branch).toContain("const privacyAsksServer = progress !== null && (isTikTokPlayer || hasOurControls) && platform !== null && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: 0 });");
-    // Refusé : la phrase du serveur pour toute vidéo TikTok, temps arrivé ou non (repli sans temps, « Spotter » trop tôt).
-    expect(branch).not.toContain('{frameEnabled && platform === "tiktok" ? t.player.privacyFrame(name)');
+    // Permis : la phrase de l'instantané (neutre pour un lien Instagram « /p/ »).
+    expect(branch).toContain("<Text style={styles.privacy}>{post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>");
+    // Refusé : la phrase « notre serveur demande la vidéo publique » (elle serait fausse).
+    expect(branch).not.toMatch(/privacyFrame|privacyAsksServer|shouldAskServer/);
   });
 
   it("phrase du serveur : elle dit aussi le secours (l'image prise sur le téléphone, envoyée puis effacée DE VOTRE TÉLÉPHONE), FR et EN", () => {
@@ -178,36 +176,11 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     expect(en).not.toContain("is sent, then deleted.`");
   });
 
-  it("phrase du serveur et demande au serveur lisent le même fait : une durée arrivée du lecteur rechargé", () => {
+  it("build 9 : « Spotter ce moment » ne demande rien au serveur ; un résultat arrivé après « Annuler » ne mène nulle part", () => {
     const screen = code(SCREEN);
-    // Permis : la demande exige la durée affichée AU TOUCHER (progress, celle de la phrase), lue avant l'attente de la pause,
-    // et le temps est remis à zéro à chaque lecteur.
-    const start = screen.indexOf("async function spotMoment() {");
-    const fn = screen.slice(start, screen.indexOf("function cancelMoment()", start));
-    // Lot 4b : lue au toucher, AVANT la première attente (il n'y a plus d'attente de la pause).
-    expect(fn).toContain("const hadDuration = progress !== null;");
-    expect(fn.indexOf("const hadDuration = progress !== null;")).toBeGreaterThan(0);
-    expect(fn.indexOf("const hadDuration = progress !== null;")).toBeLessThan(fn.indexOf("await "));
-    expect(screen).toContain("const askServer = video !== null && at !== null && hadDuration && shouldAskServer(");
-    expect(screen).toMatch(/gotDuration\.current = false;\s*lastTime\.current = null;/);
-    expect(screen).toMatch(/gotDuration\.current = true;\s*setProgress\(\{ currentTime: hostMessage\.currentTime, duration: hostMessage\.duration \}\);/);
-    // Refusé : une demande sur le seul temps (un temps de durée 0, ou resté d'un lecteur précédent), phrase d'avant à l'écran.
-    expect(screen).not.toContain("const askServer = video !== null && at !== null && shouldAskServer(");
-    // Refusé : la durée relue APRÈS l'attente de la pause (une durée arrivée pendant l'attente ferait demander le serveur
-    // alors que la phrase lue disait « sans téléchargement »).
-    expect(screen).not.toContain("&& gotDuration.current && shouldAskServer(");
-  });
-
-  it("« Trouver la pièce automatiquement » pendant l'attente de l'image du moment : la demande est abandonnée (rien ne part par-dessus l'analyse)", () => {
-    const screen = code(SCREEN);
-    const start = screen.indexOf("function backToAuto() {");
-    const body = screen.slice(start, screen.indexOf("\n  }", start));
-    // Permis : l'abandon d'abord, puis l'étape « auto ».
-    expect(body).toContain("spotAbort.current?.abort();");
-    expect(body.indexOf("spotAbort.current?.abort();")).toBeLessThan(body.indexOf('setStage({ kind: "auto" })'));
-    expect(screen).toMatch(/function playerToAuto\(\) \{[\s\S]*?backToAuto\(\);/);
-    // Refusé : un résultat arrivé après l'abandon ne mène ni à « Entourez la pièce » ni au secours.
     const spot = screen.slice(screen.indexOf("async function spotMoment()"), screen.indexOf("async function firstPlay()"));
+    expect(spot).not.toMatch(/hadDuration|askServer|serverTask|fetchVideoLinkFrame/);
+    expect(screen).not.toMatch(/function backToAuto|function playerToAuto/);
     // Lot 4b : seule la sortie « Continuer avec l'image de l'écran » (raison « use_screen ») passe après une annulation.
     const guard = "if (!alive.current || (controller.signal.aborted && !usingScreen)) return;";
     expect(spot.indexOf(guard)).toBeGreaterThan(0);
@@ -302,13 +275,12 @@ describe("components/player-controls.tsx", () => {
   });
 });
 
-describe("« Spotter ce moment » : l'image du serveur, puis l'instantané contrôlé", () => {
+describe("« Spotter ce moment » : l'instantané contrôlé (build 9 : plus d'image du serveur)", () => {
   const screen = code(SCREEN);
 
-  it("l'image du serveur et l'instantané demandés en même temps, seulement si shouldAskServer", () => {
-    expect(screen).toContain("shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: at })");
-    expect(screen).toContain("await Promise.allSettled([snapshotTask, serverTask]);");
-    expect(screen).toContain("fetchVideoLinkFrame({ url: video.canonicalUrl, atSeconds: frameSeconds(at) }, controller.signal)");
+  it("permis : l'instantané seul ; refusé : l'image du serveur demandée en même temps", () => {
+    expect(screen).toContain("const [snapshotResult] = await Promise.allSettled([snapshotTask]);");
+    expect(screen).not.toMatch(/shouldAskServer|serverTask|fetchVideoLinkFrame|frameSeconds/);
   });
 
   it("l'instantané qui n'a pas servi est toujours effacé ; écran quitté : la demande est abandonnée", () => {
@@ -341,37 +313,10 @@ describe("statistiques (ajouts seulement)", () => {
   });
 });
 
-describe("POST /api/video-links/frame (simulé)", () => {
-  const fetchMock = vi.fn<typeof fetch>();
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-
-  beforeEach(() => {
-    fetchMock.mockReset();
-    vi.stubGlobal("fetch", fetchMock);
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("permis : { url, atSeconds } en JSON avec la session ; la réponse vérifiée est rendue", async () => {
-    fetchMock.mockResolvedValueOnce(json(200, { image: "data:image/jpeg;base64,/9j/4AAQ", width: 720, height: 1280, timeSeconds: 3.2 }));
-    const frame = await fetchVideoLinkFrame({ url: "https://www.tiktok.com/@a/video/7312345678901234567", atSeconds: 3.215 });
-    expect(frame).toEqual({ image: "data:image/jpeg;base64,/9j/4AAQ", width: 720, height: 1280, timeSeconds: 3.2 });
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe("https://api.exemple.test/api/video-links/frame");
-    expect(init?.method).toBe("POST");
-    expect(JSON.parse(init?.body as string)).toEqual({ url: "https://www.tiktok.com/@a/video/7312345678901234567", atSeconds: 3.215 });
-    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer jeton-factice");
-  });
-
-  it("refusé : réponse qui n'est pas une image JPEG en « data: » → erreur « invalid_frame » ; erreur du serveur → ApiError", async () => {
-    fetchMock.mockResolvedValueOnce(json(200, { image: "https://exemple.test/a.jpg", width: 720, height: 1280 }));
-    await expect(fetchVideoLinkFrame({ url: "u", atSeconds: 1 })).rejects.toMatchObject({ status: 502, body: { error: "invalid_frame" } });
-    fetchMock.mockResolvedValueOnce(json(503, { error: "video_frame_disabled", message: "m" }));
-    await expect(fetchVideoLinkFrame({ url: "u", atSeconds: 1 })).rejects.toMatchObject({ status: 503, body: { error: "video_frame_disabled" } });
-  });
-
-  it("délai de l'app : 30 s, puis une erreur reconnaissable (« frame_timeout »)", () => {
-    const api = code("src/lib/api.ts");
-    expect(api).toContain("export const VIDEO_LINK_FRAME_TIMEOUT_MS = 30_000;");
-    expect(api).toContain('if (wasTimedOut(controller.signal)) throw new Error("frame_timeout");');
+describe("POST /api/video-links/frame : build 9, plus aucun appel de l'app", () => {
+  it("refusé : le client de l'image du moment et son délai n'existent plus", () => {
+    expect("fetchVideoLinkFrame" in api).toBe(false);
+    expect("VIDEO_LINK_FRAME_TIMEOUT_MS" in api).toBe(false);
+    expect(code("src/lib/api.ts")).not.toMatch(/video-links\/frame|frame_timeout/);
   });
 });

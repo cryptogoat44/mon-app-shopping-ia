@@ -27,6 +27,8 @@ import { LINK_AI_FAILURES } from "./video-link-failures";
 import { JOURNEY_ENTRIES } from "./journey-entries";
 import { PURCHASE_CONTEXTS } from "./purchase-question";
 import { FRAME_FAILURES } from "./spot-moment";
+import { VISUAL_CAPTURE_OUTCOMES, VISUAL_CAPTURE_SHAPES } from "./visual-search-link";
+import { CAPTURE_METHODS, CAPTURE_OUTCOMES } from "./player-capture-rules";
 
 type Rule = { kind: "enum"; values: readonly string[] } | { kind: "count" } | { kind: "bool" } | { kind: "duration" };
 
@@ -66,7 +68,9 @@ export const ANALYTICS_EVENTS = {
   journey_started: { entry: oneOf(JOURNEY_ENTRIES), link_platform: LINK_PLATFORM },
   spot_started: { source: oneOf(["link", "photo"]), platform: oneOf(["tiktok", "instagram", "pinterest", "photo", "other"]) },
   // Ciblage : zone recadrée, capture importée. Plus de texte depuis le petit lot (2026-10-25) : les mots ne partent plus avec l'image.
-  spot_launched: { zone_adjusted: bool, image_imported: bool },
+  // Build 9, recherche précise : category_sent, une catégorie de la liste fermée est partie avec l'image (oui / non
+  // seulement, jamais laquelle ; toujours non tant que CAPTURE_CATEGORY_SENT est éteint).
+  spot_launched: { zone_adjusted: bool, image_imported: bool, category_sent: bool },
   spot_cancelled: {},
   // Voie C (lot c) : results_count compte la recherche visuelle seule ; le
   // complément a son issue (« none » quand il n'a pas tourné) et son nombre.
@@ -83,6 +87,44 @@ export const ANALYTICS_EVENTS = {
     complement_count: count,
     wait_ms: duration,
     shops_wait_ms: duration,
+  },
+  // Build 9, lot « chrono dans les statistiques » (rangé avec la recherche) : le chronomètre de notre serveur
+  // (SearchChronoReply, la ligne « Chrono recherche » de son journal), rendu dans la réponse du lancement puis
+  // dans celle qui apporte les boutiques ; UNE fois par lancement, avec spot_completed (api.ts,
+  // trackSearchChrono). La durée de chaque étape du serveur, sous son nom en minuscules (prepareMs : prepare_ms ;
+  // absente : l'étape n'a pas eu lieu) ; lens_from : Lens appelé ou servi par le cache ; lens : son issue ;
+  // shops_mode : où les boutiques ont été cherchées ; shops : leur issue (« pending » : leurs durées ne sont pas
+  // revenues, seulement celles du lancement). Jamais l'identifiant de la recherche, une adresse, un mot, une
+  // requête, un titre ni une image.
+  search_chrono: {
+    lens_from: oneOf(["call", "cache"]),
+    lens: oneOf(["found", "nothing_buyable", "empty_lens", "failure"]),
+    shops_mode: oneOf(["launch", "app", "early"]),
+    shops: oneOf([...COMPLEMENT_STATUSES, "none", "save_failed", "pending"]),
+    prepare_ms: duration,
+    gap_ms: duration,
+    auth_ms: duration,
+    photo_ms: duration,
+    checks_ms: duration,
+    image_ms: duration,
+    lock_ms: duration,
+    framing_ms: duration,
+    cache_ms: duration,
+    upload_ms: duration,
+    reserve_ms: duration,
+    lens_ms: duration,
+    discard_ms: duration,
+    save_ms: duration,
+    breaker_ms: duration,
+    launch_ms: duration,
+    app_request_ms: duration,
+    shops_start_ms: duration,
+    join_wait_ms: duration,
+    ai_ms: duration,
+    shopping_ms: duration,
+    shops_save_ms: duration,
+    shops_ms: duration,
+    shops_ready_ms: duration,
   },
   // Voie C (lot c) : recherche par les mots — l'issue et un nombre, jamais les mots ni la requête.
   // Mesure du parcours : wait_ms, du départ de la recherche à son issue.
@@ -175,7 +217,8 @@ export const ANALYTICS_EVENTS = {
   // Lot « lecteur intégré » (app iPhone) : la plateforme et l'origine du lien
   // (collé ou partagé) — jamais le lien, la vidéo ni l'image. L'événement de
   // la capture (« player_capture ») est parti avec le module natif de capture
-  // (lot « nettoyage avant le premier build »).
+  // (lot « nettoyage avant le premier build ») ; il revient au build 9 (lot 2),
+  // avec d'autres propriétés, après visual_capture_opened.
   // Mesure du parcours : link_platform, la même plateforme, la seule des deux
   // qui arrive chez PostHog (voir l'en-tête) ; « platform » reste, inchangée,
   // pour les séries existantes.
@@ -304,6 +347,49 @@ export const ANALYTICS_EVENTS = {
   viewer_opened: { link_platform: PLAYER_PLATFORM, media: oneOf(["video", "photos", "mixed"]), from: oneOf(["phone", "server", "kept"]), ready_ms: duration },
   viewer_fallback: { link_platform: PLAYER_PLATFORM, reason: oneOf(["no_media", "unreachable", "too_large", "unreadable", "timeout"]) },
   viewer_frame: { result: oneOf(["ok", "retried", "failed"]) },
+  // Build 9, lot 7a (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) : une capture reçue
+  // de la recherche d'image d'iOS, prise par le Spotter (lib/visual-search-link.ts, visualCaptureOpenedProps).
+  // outcome : ce que l'app en a fait ; shape : ce qu'iOS a envoyé, d'après les proportions ; width_pct, height_pct :
+  // la taille d'origine en % de l'écran (en pixels), arrondie à 5 ; calls : appels d'iOS (plafonnés à 20) ;
+  // since_call_ms : du dernier appel d'iOS à la prise par le Spotter ; labels_count : nombre d'étiquettes d'iOS
+  // (plafonné à 20). Jamais l'image, une étiquette, un nom de fichier ni une taille en pixels.
+  visual_capture_opened: {
+    outcome: oneOf(VISUAL_CAPTURE_OUTCOMES),
+    shape: oneOf(VISUAL_CAPTURE_SHAPES),
+    width_pct: count,
+    height_pct: count,
+    calls: count,
+    since_call_ms: duration,
+    labels_count: count,
+  },
+  // Build 9, lot 2 (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) : l'image du
+  // lecteur officiel prise sur le téléphone (lib/player-capture-rules.ts), une fois par méthode essayée.
+  // method : redraw (la vue web redessinée par l'iPhone), canvas (le script du canevas, puis l'instantané) ou
+  // snapshot (l'instantané) ; outcome : ok, blank (image noire ou blanche), blurry (fond flou : vidéo TikTok
+  // absente), failed (rien rendu), timeout (4 s sans réponse, 0,8 s pour poser le canevas) ; ms : durée de la
+  // méthode, contrôles compris. Jamais l'image, son adresse, l'instant, la publication ni le compte. (Revient sous
+  // ce nom : l'ancien « player_capture » était parti avec le premier module de capture.)
+  player_capture: { link_platform: PLAYER_PLATFORM, method: oneOf(CAPTURE_METHODS), outcome: oneOf(CAPTURE_OUTCOMES), ms: duration },
+  // Build 9, lot « TikTok officiel » (branché par le lot « branchement » ; rangé ici, avant les événements que
+  // leurs tests veulent en fin de catalogue) : le lecteur officiel de TikTok piloté
+  // par notre écran. Une erreur du lecteur (son code officiel) ; un agrandissement ×2 (deux touchers, ou un
+  // pincement). L'image posée sur le lecteur en pause, prise sur le téléphone, est comptée par « player_capture »
+  // (ci-dessus, lot 2 : la méthode et son issue). Jamais d'adresse, d'identifiant de vidéo, d'instant ni de compte.
+  player_error: { link_platform: PLAYER_PLATFORM, code: oneOf(["1001", "2001", "3001", "3002"]) },
+  player_zoom: { gesture: oneOf(["double_tap", "pinch"]) },
+  // Build 9, lot « Instagram prévisible » (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) :
+  // ce que la pré-lecture de la page d'intégration d'Instagram a dit d'une publication (verdict : lisible, ou la
+  // raison ; source : la pré-lecture du téléphone, ou l'oEmbed de notre serveur ; kind : la sorte, « unknown » sans
+  // verdict lisible ; late : verdict arrivé après l'attente de 1,5 s, donc pas appliqué) ; puis, sur la carte « À voir
+  // dans Instagram », le geste de la personne. Jamais le lien, le code de la publication, le compte, la musique, la
+  // pièce ni une adresse.
+  ig_playability: {
+    verdict: oneOf(["playable", "music_locked", "copyright_blocked", "no_video_url", "not_embeddable", "login_wall", "unreachable", "timeout", "page_changed"]),
+    source: oneOf(["precheck", "oembed"]),
+    kind: oneOf(["video", "photos", "mixed", "unknown"]),
+    late: oneOf(["yes", "no"]),
+  },
+  ig_not_playable_action: { action: oneOf(["open_instagram", "open_piece", "screenshot_steps", "back"]) },
   // Parcours 3 (« Vous l'avez achetée ? », lib/purchase-question.ts) : un
   // retour de la boutique repéré, depuis l'écran Résultat (result, similar)
   // ou la fiche d'une Envie (wishlist, price_alert), question posée ou non,

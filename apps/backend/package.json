@@ -31,6 +31,8 @@
     "comparer-modeles-video": "tsx scripts/comparer-modeles-video.ts",
     "essai-photo": "tsx scripts/essai-photo.ts",
     "mesure-texte": "tsx scripts/mesure-texte.ts",
+    "mesure-categorie": "tsx scripts/mesure-categorie.ts",
+    "chrono-recherche": "tsx scripts/chrono-recherche.ts",
     "essai-type-recherche": "tsx scripts/essai-type-recherche.ts",
     "parcours-ecran": "tsx scripts/parcours-ecran/index.ts",
     "images-marque": "tsx scripts/images-marque.ts",
@@ -42,7 +44,8 @@
     "tryon:grant-bonus": "tsx scripts/tryon-grant-bonus.ts",
     "tryon:reset-age": "tsx scripts/tryon-reset-age.ts",
     "tryon:purge": "tsx scripts/tryon-purge.ts",
-    "tryon:smoke": "tsx scripts/tryon-smoke.ts"
+    "tryon:smoke": "tsx scripts/tryon-smoke.ts",
+    "sonde:lecteurs": "tsx scripts/sonde-lecteurs.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",

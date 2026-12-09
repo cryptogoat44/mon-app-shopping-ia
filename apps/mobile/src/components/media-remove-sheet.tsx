@@ -14,14 +14,16 @@ import { themedStyles } from "@/theme/themed-styles";
 // titre en Bodoni, comme le croquis. Tout le reste (« Annuler », toucher hors
 // de la feuille, retour d'Android) annule : rien n'est retiré sans ce bouton.
 // Elle dit jusqu'à quand la publication reste gardée, et que l'historique reste.
+// Build 9 (lot « traces », branché) : ce qui reste, c'est le lien et le moment spotté (plus aucun fichier).
 
 export type MediaRemoveTarget = { scope: "one"; item: KeptMedia } | { scope: "all" };
 
 /** Le titre, la phrase et le bouton de la feuille (règle pure, testée par la lecture du source). */
 export function mediaRemoveText(target: MediaRemoveTarget): { title: string; body: string; confirm: string } {
-  if (target.scope === "all") return { title: t.retrouverPieces.library.removeAllTitle, body: t.retrouverPieces.library.removeAllBody, confirm: t.retrouverPieces.library.removeAllConfirm };
+  const library = t.retrouverPieces.library;
+  if (target.scope === "all") return { title: library.traces.removeAllTitle, body: library.traces.removeAllBody, confirm: library.traces.removeAllConfirm };
   const date = formatDayMonth(localDay(target.item.expiresAt), getActiveLocale());
-  return { title: t.retrouverPieces.library.removeTitle(target.item.kind), body: t.retrouverPieces.library.removeBody(target.item.kind, date), confirm: t.retrouverPieces.library.removeAction };
+  return { title: library.removeTitle(target.item.kind), body: library.traces.removeBody(target.item.kind, date), confirm: library.removeAction };
 }
 
 export function MediaRemoveSheet({ target, onConfirm, onClose }: { target: MediaRemoveTarget; onConfirm: () => void; onClose: () => void }) {

@@ -62,6 +62,9 @@ import { resetStockColumnProbe, stockColumnReady } from "../src/lib/stockColumn.
 import { resetVerdictColumnProbe, verdictColumnReady } from "../src/lib/verdictColumn.js";
 import type { LensMeasure } from "../src/services/lensMeasure.js";
 import type { TextSearchResponse } from "../src/services/searchProvider.js";
+import { observeBreakerAfter } from "../src/lib/searchBreaker.js";
+import { resetEarlyJobs, waitForEarlyJobs } from "../src/lib/earlyComplement.js";
+import { CHRONO_LOG_MESSAGE, CHRONO_STEPS, flushParkedChronos, resetSearchChronos } from "../src/lib/searchChrono.js";
 
 const lensMock = vi.mocked(searchProductsByImageUrl);
 const shoppingMock = vi.mocked(serpApiTextProvider.searchByText);
@@ -1536,5 +1539,238 @@ describe("la boutique officielle de la marque passe devant (lot 7, build 5)", ()
     const body = (await launch(target, id)).json() as Sent;
     expect(flagged(body)).toEqual([]);
     expect(lensBrandShop(id).every(([, yes]) => yes === null)).toBe(true);
+  });
+});
+
+// Build 9, lot « vitesse de la recherche » : boutiques lancées tôt
+// (EARLY_COMPLEMENT_ENABLED, éteint par défaut : tous les tests ci-dessus
+// tournent interrupteur éteint et montrent le chemin d'avant) et la ligne
+// « Chrono recherche » (des durées, des issues, 8 caractères de l'identifiant).
+describe("boutiques lancées tôt (EARLY_COMPLEMENT_ENABLED) et chronomètre", () => {
+  type Captured = { request: FastifyRequest; reply: { raw: { destroy(): void } } };
+  let captured: Captured[] = [];
+  const chronoLines = () => logLines(CHRONO_LOG_MESSAGE);
+
+  /** buildApp, plus la demande et la réponse de chaque requête (pour simuler « Annuler »). */
+  async function buildTrackedApp(): Promise<FastifyInstance> {
+    app = Fastify({ logger: { level: "info", stream: { write: (line: string) => void logs.push(line) } } });
+    await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
+    app.decorate("supabaseAdmin", db as unknown as FastifyInstance["supabaseAdmin"]);
+    app.decorateRequest("user", null);
+    app.decorate("requireAuth", async (request: FastifyRequest) => {
+      request.user = { id: String(request.headers["x-compte"] ?? USER), email: null };
+    });
+    app.decorate("requireActiveAccount", async () => {});
+    app.decorate("rateLimit", () => async () => {});
+    app.decorate("rateLimitCheck", () => async () => {});
+    app.decorate("countRateLimitHit", (_request: FastifyRequest, name: string) => void rateHits.push(name));
+    app.addHook("onRequest", async (request, reply) => void captured.push({ request, reply }));
+    await app.register(searchesRoutes);
+    await app.ready();
+    return app;
+  }
+
+  /** « Annuler » dans l'app : la connexion du lancement est coupée. */
+  function cancelLaunch(): void {
+    const last = captured.at(-1)!;
+    (last.request.raw.socket as unknown as { destroyed: boolean }).destroyed = true;
+    last.reply.raw.destroy();
+  }
+
+  beforeEach(() => {
+    captured = [];
+    env.EARLY_COMPLEMENT_ENABLED = true;
+  });
+  afterEach(async () => {
+    env.EARLY_COMPLEMENT_ENABLED = false;
+    env.WORDS_SHOP_SEARCH_ENABLED = false;
+    await waitForEarlyJobs();
+    resetEarlyJobs();
+    resetSearchChronos();
+  });
+
+  it("allumé : l'étape payante démarre dès que la réponse du lancement est partie, une seule fois ; la réponse du lancement est celle d'avant", async () => {
+    const target = await buildTrackedApp();
+    const id = preparedSearch();
+    const res = await launch(target, id, { complement: "deferred" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().complement).toEqual({ status: null, suggestText: false, textStatus: null, pending: true });
+    await waitForEarlyJobs();
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+    expect(searchRow(id)).toMatchObject({ complement_deferred: "done", complement_status: "shown", shopping_calls: 1 });
+    // Mêmes ports que la demande de l'app : la garde des images, la limite de l'IA, le plafond.
+    expect(aiMock.mock.calls[0]![2]).toMatchObject({ apiKey: "faux-anthropic", assertNoImage: assertNoUserImage });
+    expect(aiQuotaMock).toHaveBeenCalledTimes(1);
+    expect(capacityMock).toHaveBeenCalledTimes(1);
+    expect(logLines("Mesure complément")).toEqual([expect.objectContaining({ source: "ai", status: "shown", deferred: true, calls: 1 })]);
+    expect(logs.join("\n")).not.toContain(QUERY);
+  });
+
+  it("la demande de l'app rejoint l'étape déjà faite : les boutiques et la requête, sans rien payer de plus ; une seconde demande : l'issue enregistrée", async () => {
+    const target = await buildTrackedApp();
+    const id = await deferredLaunch(target);
+    await waitForEarlyJobs();
+    const res = await complement(target, id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().complement).toEqual({ status: "shown", query: QUERY, suggestText: false, textStatus: null });
+    expect(res.json().matches.filter((match: { origin?: string }) => match.origin === "shopping").length).toBeGreaterThan(0);
+    const again = await complement(target, id);
+    expect(again.json().complement).toEqual({ status: "shown", suggestText: false, textStatus: null });
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+    expect(logLines("Mesure complément")).toHaveLength(1);
+  });
+
+  it("la demande de l'app arrive pendant l'étape : elle l'attend et la rejoint (jamais une seconde étape)", async () => {
+    aiMock.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return { kind: "query", value: { query: QUERY, brand: "Exemplor", model: "Nuage 07" }, usage: { inputTokens: 900, outputTokens: 40 } };
+    });
+    const target = await buildTrackedApp();
+    const id = await deferredLaunch(target);
+    const res = await complement(target, id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().complement).toMatchObject({ status: "shown", query: QUERY });
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+  });
+
+  it("verrou : l'étape lancée tôt hors de la mémoire de ce processus (autre serveur, redémarrage) — la demande de l'app attend son issue dans la base, une seule étape payante", async () => {
+    aiMock.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return { kind: "query", value: { query: QUERY, brand: "Exemplor", model: "Nuage 07" }, usage: { inputTokens: 900, outputTokens: 40 } };
+    });
+    const target = await buildTrackedApp();
+    const id = await deferredLaunch(target);
+    resetEarlyJobs();
+    const res = await complement(target, id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().complement.status).toBe("shown");
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+  });
+
+  it("« Annuler » pendant la recherche : rien ne démarre, rien de payant ; l'étape reste en attente (l'app pourra la demander à la reprise)", async () => {
+    vi.mocked(observeBreakerAfter).mockImplementationOnce(async () => cancelLaunch());
+    const target = await buildTrackedApp();
+    const id = preparedSearch();
+    await launch(target, id, { complement: "deferred" }).catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await waitForEarlyJobs();
+    expect(paidCalls()).toEqual({ ai: 0, shopping: 0, shoppingReservations: 0 });
+    expect(searchRow(id).complement_deferred).toBe("pending");
+    expect(chronoLines()).toEqual([expect.objectContaining({ launch: "cancelled", http: null, shopsMode: null })]);
+  });
+
+  it("éteint (par défaut) : rien ne démarre avant la demande de l'app, qui fait l'étape elle-même (chemin d'avant)", async () => {
+    env.EARLY_COMPLEMENT_ENABLED = false;
+    const target = await buildTrackedApp();
+    const id = await deferredLaunch(target);
+    await waitForEarlyJobs();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(paidCalls()).toEqual({ ai: 0, shopping: 0, shoppingReservations: 0 });
+    expect(searchRow(id).complement_deferred).toBe("pending");
+    const res = await complement(target, id);
+    expect(res.json().complement).toEqual({ status: "shown", query: QUERY, suggestText: false, textStatus: null });
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+    expect(chronoLines()).toEqual([expect.objectContaining({ shopsMode: "app", shops: "shown" })]);
+  });
+
+  it("les mots tapés partiraient vers les boutiques (lot 7A allumé, aucune proposition ne nomme la pièce) : rien n'est lancé tôt, la demande de l'app fait l'étape avec ses mots", async () => {
+    env.WORDS_SHOP_SEARCH_ENABLED = true;
+    const target = await buildTrackedApp();
+    const id = await deferredLaunch(target, { query: "pantalon rose" });
+    await waitForEarlyJobs();
+    expect(paidCalls()).toEqual({ ai: 0, shopping: 0, shoppingReservations: 0 });
+    expect(searchRow(id).complement_deferred).toBe("pending");
+    const res = await target.inject({ method: "POST", url: `/api/searches/${id}/complement`, headers: { "x-compte": USER, "accept-language": "fr-FR", "content-type": "application/json" }, payload: JSON.stringify({ words: "pantalon rose" }) });
+    expect(res.statusCode).toBe(200);
+    expect(shoppingMock.mock.calls[0]![0]).toBe("pantalon rose");
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+    // Sans mots : lancées tôt, comme d'habitude.
+    const other = await deferredLaunch(target);
+    await waitForEarlyJobs();
+    expect(searchRow(other)).toMatchObject({ complement_deferred: "done", complement_status: "shown" });
+  });
+
+  it("apps déjà installées (tout au lancement) : l'interrupteur ne change rien", async () => {
+    const target = await buildTrackedApp();
+    const id = preparedSearch();
+    const res = await launch(target, id);
+    expect(res.json().complement).toEqual({ status: "shown", query: QUERY, suggestText: false, textStatus: null });
+    await waitForEarlyJobs();
+    expect(paidCalls()).toEqual({ ai: 1, shopping: 1, shoppingReservations: 1 });
+    expect(chronoLines()).toEqual([expect.objectContaining({ shopsMode: "launch", shops: "shown", lensFrom: "call", lens: "found", launch: "ok", http: 200 })]);
+  });
+
+  it("chronomètre : UNE ligne par recherche, après les boutiques, avec chaque étape mesurée ; rien de personnel", async () => {
+    const target = await buildTrackedApp();
+    const id = await deferredLaunch(target, { query: WORDS });
+    await waitForEarlyJobs();
+    // La ligne attend la demande de l'app (pour savoir combien de temps a été gagné).
+    expect(chronoLines()).toEqual([]);
+    await complement(target, id);
+    const lines = chronoLines();
+    expect(lines).toHaveLength(1);
+    const line = lines[0]!;
+    expect(line).toMatchObject({ id: id.slice(0, 8), launch: "ok", http: 200, lensFrom: "call", lens: "found", shopsMode: "early", shops: "shown" });
+    for (const step of ["authMs", "photoMs", "checksMs", "imageMs", "lockMs", "framingMs", "cacheMs", "uploadMs", "reserveMs", "lensMs", "discardMs", "saveMs", "breakerMs", "launchMs", "appRequestMs", "shopsStartMs", "joinWaitMs", "aiMs", "shoppingMs", "shopsSaveMs", "shopsMs", "shopsReadyMs"]) {
+      expect(typeof line[step], step).toBe("number");
+    }
+    // Ni l'identifiant entier, ni le compte, ni les mots, ni la requête, ni un titre, ni une adresse.
+    const text = JSON.stringify(line);
+    for (const secret of [id, USER, WORDS, "rouge", QUERY, "Exemplor", "lens-exemple", "https://"]) expect(text).not.toContain(secret);
+    // Une recherche dont l'app ne demande jamais les boutiques (interrupteur éteint) : écrite quand même (au bout d'une minute ; ici, forcée).
+    env.EARLY_COMPLEMENT_ENABLED = false;
+    await deferredLaunch(target);
+    flushParkedChronos();
+    expect(chronoLines().at(-1)).toMatchObject({ shops: "pending", shopsMode: null, appRequestMs: null });
+  });
+
+  it("chronomètre : un lancement refusé est écrit aussi, avec son code de réponse", async () => {
+    const target = await buildTrackedApp();
+    const id = preparedSearch();
+    searchRow(id).status = "completed";
+    const res = await launch(target, id, { complement: "deferred" });
+    expect(res.statusCode).toBe(409);
+    expect(chronoLines()).toEqual([expect.objectContaining({ launch: "refused", http: 409, lensMs: null, shopsMode: null, shops: null })]);
+  });
+
+  // Lot « chrono dans les statistiques » : les mêmes durées rendues à l'app (champ `chrono`), qui en fait UN
+  // événement de statistiques par recherche (search_chrono) ; la ligne du journal ne change pas.
+  it("chronomètre rendu à l'app : le lancement porte les étapes faites, la réponse qui apporte les boutiques la ligne entière (une fois) ; rien de personnel", async () => {
+    const target = await buildTrackedApp();
+    const keys = ["lensFrom", "lens", "shopsMode", "shops", ...CHRONO_STEPS];
+    const id = preparedSearch();
+    const launched = await launch(target, id, { complement: "deferred", query: WORDS });
+    expect(launched.statusCode).toBe(200);
+    const atLaunch = launched.json().chrono as Record<string, unknown>;
+    expect(Object.keys(atLaunch)).toEqual(keys);
+    expect(atLaunch).toMatchObject({ lensFrom: "call", lens: "found", shopsMode: null, shops: "pending", appRequestMs: null, shopsMs: null });
+    for (const step of ["authMs", "photoMs", "checksMs", "lensMs", "saveMs", "launchMs"]) expect(typeof atLaunch[step], step).toBe("number");
+    await waitForEarlyJobs();
+    const withShops = (await complement(target, id)).json().chrono as Record<string, unknown>;
+    // La ligne du journal, sans l'identifiant, le code de réponse ni l'issue du lancement.
+    const line = chronoLines()[0]!;
+    expect(line).toMatchObject({ id: id.slice(0, 8), launch: "ok", http: 200 });
+    expect(Object.keys(withShops)).toEqual(keys);
+    for (const key of keys) expect(withShops[key], key).toEqual(line[key]);
+    expect(withShops).toMatchObject({ shopsMode: "early", shops: "shown" });
+    for (const step of ["launchMs", "appRequestMs", "shopsMs", "shopsReadyMs"]) expect(typeof withShops[step], step).toBe("number");
+    // Une seconde demande des boutiques : sans chronomètre.
+    expect((await complement(target, id)).json()).not.toHaveProperty("chrono");
+
+    // Boutiques cherchées par la demande de l'app (interrupteur éteint), et apps déjà installées (tout au lancement).
+    env.EARLY_COMPLEMENT_ENABLED = false;
+    const byApp = await deferredLaunch(target);
+    const fromApp = (await complement(target, byApp)).json().chrono as Record<string, unknown>;
+    expect(fromApp).toMatchObject({ shopsMode: "app", shops: "shown" });
+    expect(typeof fromApp.shopsMs).toBe("number");
+    const whole = (await launch(target, preparedSearch())).json().chrono as Record<string, unknown>;
+    expect(whole).toMatchObject({ shopsMode: "launch", shops: "shown", appRequestMs: null });
+    expect(typeof whole.launchMs).toBe("number");
+
+    for (const reply of [atLaunch, withShops, fromApp, whole]) {
+      const text = JSON.stringify(reply);
+      for (const secret of [id.slice(0, 8), byApp.slice(0, 8), USER, WORDS, "rouge", QUERY, "Exemplor", "lens-exemple", "https://"]) expect(text).not.toContain(secret);
+      for (const value of Object.values(reply)) expect(value === null || typeof value === "number" || /^[a-z_]{2,16}$/.test(String(value))).toBe(true);
+    }
   });
 });

@@ -76,13 +76,14 @@ describe("l'image cherchée du lecteur de Spotto ne survit pas à l'app", () => 
     expect(disk.state.files.size).toBe(0);
   });
 
-  it("NativeSpot range l'image de la vidéo ET la photo réduite, avant de s'en servir", () => {
-    const spot = read("src/components/native-spot.tsx");
-    const capture = spot.slice(spot.indexOf("const ensureFrame = useCallback"), spot.indexOf("// L'écran part :"));
-    // Après les deux chemins (vidéo : captureFrame ; photo : shootPhoto), avant le brouillon.
-    expect(capture.indexOf("shot = await shootPhoto();")).toBeLessThan(capture.indexOf("const moved = await intoSnapshotFolder(shot.uri);"));
-    expect(capture.indexOf("const moved = await intoSnapshotFolder(shot.uri);")).toBeLessThan(capture.indexOf("beginFromPhoto("));
-    expect(capture).toContain("shot = moved ? { ...shot, uri: moved } : { ok: false };");
+  it("le lecteur officiel (build 9) : l'image vient du module natif, écrite dans le dossier des instantanés, avant de s'en servir", () => {
+    // Le lecteur de Spotto des builds 7-8 (NativeSpot) est retiré ; l'image du lecteur officiel est écrite par le module
+    // natif dans `lecteur-instantane/` (lib/player-capture.ts), le dossier que le lancement vide.
+    const spot = read("src/components/official-spot.tsx");
+    const ensure = spot.slice(spot.indexOf("const ensureFrame = useCallback"), spot.indexOf("// ---- Les gestes ----"));
+    expect(ensure.indexOf("shot = await captureNow();")).toBeLessThan(ensure.indexOf("beginFromPhoto("));
+    expect(read("src/lib/player-capture.ts")).toContain("capturePlayer({");
+    expect(read("src/lib/player-snapshot-files.ts")).toContain("lecteur-instantane");
     // Le lancement vide toujours ce dossier ; le site n'a rien à ranger.
     expect(read("src/app/_layout.tsx")).toContain("useEffect(clearPlayerSnapshots, [])");
     expect(read("src/lib/player-snapshot-files.web.ts")).toContain("export async function intoSnapshotFolder(uri: string): Promise<string | null> {\n  return uri;\n}");

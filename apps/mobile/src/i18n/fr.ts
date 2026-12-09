@@ -303,6 +303,8 @@ export const fr = {
     unsupported: `${BRAND} ne peut pas ouvrir ce contenu. Partagez un lien TikTok, Instagram ou Pinterest, une capture d'écran, une photo ou une vidéo.`,
     unreadable: "Ce que vous avez partagé n'a pas pu être ouvert. Réessayez, ou ajoutez la photo ou la vidéo ci-dessous.",
     imageUnreadable: (button: string) => `Cette image n'a pas pu être ouverte. Réessayez, ou ajoutez-la avec « ${button} ».`,
+    // Build 9 (lot 7a) : la capture de la recherche d'image d'iOS est introuvable (effacée entre-temps).
+    captureGone: "Cette capture n'est plus disponible. Refaites la recherche d'image.",
   },
   // Lot « premier essai » : le bon geste (la capture d'écran d'abord),
   // « Comment ça marche », les Envies après « Garder », la boutique à
@@ -489,6 +491,30 @@ export const fr = {
       next: "Élément suivant",
       sharedAnonymously: "Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.",
     },
+    // Build 9, lot « TikTok officiel » : le lecteur officiel de TikTok, piloté par notre écran (zoom ×2, erreurs).
+    official: {
+      wholeImageShort: "Toute l'image",
+      zoomPill: "×2 · touchez deux fois pour revenir",
+      photoPosition: (i: number, n: number) => `Photo ${i} sur ${n}`,
+      photoPositionUnknown: (i: number) => `Photo ${i}`,
+      gone: "Cette publication TikTok n'est plus disponible ici.",
+      busy: "TikTok ne répond pas pour le moment.",
+      tapPlay: "Touchez Lecture pour lancer la vidéo.",
+      screenshotInstead: "Faire une capture à la place",
+    },
+    // Build 9, lot « ig-pilotage » : le lecteur officiel d'Instagram piloté par nos commandes (lib/use-instagram-player.ts).
+    // Lecture refusée à l'ouverture (mode Économie d'énergie) : le toucher dans la vidéo la prépare ; saut pas encore suivi.
+    igPilot: {
+      tapToPrepare: "Touchez la vidéo pour la préparer.",
+      frameLoading: "Image en chargement…",
+    },
+    // Build 9, lot « branchement » : la carte d'Instagram telle quelle (script coupé par notre serveur ou en échec) :
+    // on fige son image pour entourer la pièce dessus (components/official-spot.tsx).
+    officialCard: {
+      freeze: "Figer cette image",
+      freezeHint: "Prend l'image de la carte sur votre téléphone, pour y entourer la pièce.",
+      unfreeze: (platform: string) => `Revenir à la carte ${platform}`,
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
@@ -500,10 +526,11 @@ export const fr = {
       snapshot: `${BRAND} n'a pas pu prendre l'image de ce moment. Trois gestes suffisent :`,
       unchecked: "Cette vidéo n'a pas pu être vérifiée pour le moment. Trois gestes suffisent :",
     },
+    // Build 9 (lot 7a) : l'ordre réel de la recherche d'image d'iOS (capture, entourer, choisir l'app).
     steps: [
       "Faites une capture d'écran quand la pièce est bien visible.",
-      `Touchez « Recherche d'image » (iPhone compatibles, iOS 26 et suivants) ou Partager → ${BRAND}.`,
-      "Entourez la pièce.",
+      "Entourez la pièce du doigt.",
+      `Choisissez ${BRAND} (iPhone compatibles, iOS 26 et suivants), ou partagez la capture vers ${BRAND}.`,
     ],
     held: "Pendant 10 minutes, votre prochaine recherche sera associée à cette vidéo.",
     productsTitle: "Pièces déjà repérées dans cette vidéo",
@@ -523,6 +550,31 @@ export const fr = {
     leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
     leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
     retry: "Réessayer",
+    // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram » (vidéo qu'Instagram ne laisse lire
+    // que dans son application), les pièces déjà trouvées depuis la vidéo, la page d'une pièce, et « C'est bien cette
+    // pièce » sur ses propres résultats. Branchés par le lot « branchement » du build 9.
+    elsewhere: {
+      title: "À voir dans Instagram",
+      reasonMusic: "Sa musique est réservée à l'application Instagram.",
+      reasonAppOnly: "Instagram ne la laisse lire que dans son application.",
+      reasonRefused: "Instagram ne permet pas de l'afficher ici (compte privé, publication retirée ou partage désactivé).",
+      piecesTitle: "Pièces déjà trouvées depuis cette vidéo",
+      foundBy: (n: number) => (n === 1 ? "Trouvée par 1 personne depuis cette vidéo" : `Trouvée par ${n} personnes depuis cette vidéo`),
+      piecesEmpty: "Aucune pièce n'a encore été trouvée depuis cette vidéo.",
+      piecesFailed: "Les pièces de cette vidéo n'ont pas pu être chargées.",
+      notThereLead: "Votre pièce n'y est pas ?",
+      notThereLink: "Ouvrir dans Instagram ›",
+      screenshotFold: "Ou revenir avec une capture d'écran, en 3 gestes",
+      heldCapture: "Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.",
+      notStartingLead: "La vidéo ne démarre pas ?",
+      notStartingLink: "Ouvrir dans Instagram ›",
+      mutedLine: "Le son de cette vidéo est réservé à Instagram.",
+      pieceTop: (date: string) => `Trouvée par la communauté ${BRAND} · prix relevés le ${date}`,
+      pieceSurtitle: "La pièce trouvée depuis cette vidéo",
+      pieceGone: "Cette pièce n'est plus disponible.",
+      attestQuestion: "La pièce entourée vient bien de cette vidéo ?",
+      attestThanks: "Merci : elle pourra être montrée, sans votre nom, aux personnes qui ouvrent cette vidéo.",
+    },
   },
   // Lot « vidéo auto » (décision du fondateur, 14 et 15 novembre 2026) : un
   // lien TikTok ou Instagram et ce que vous cherchez. La vidéo publique est
@@ -621,7 +673,8 @@ export const fr = {
   // Recherche d'image d'iOS (iOS 26 et suivants) : carte montrée une fois.
   visualSearchTip: {
     title: "Astuce",
-    body: `Dans n'importe quelle app, faites une capture, touchez Recherche d'image, puis ${BRAND} (iPhone compatibles).`,
+    // Build 9 (lot 7a) : le geste qui limite la recherche à la pièce (entourer), plus aucun bouton à toucher.
+    body: `Dans n'importe quelle app, faites une capture, entourez la pièce du doigt, puis choisissez ${BRAND}.`,
     dismiss: "J'ai compris",
   },
   // Guide de la première recherche (lot « recherche confiance ») : trois étapes, une seule fois par appareil.
@@ -671,6 +724,9 @@ export const fr = {
     launch: "Lancer l'identification",
     // Retours du build 5 : capture large reçue de la recherche d'image d'iOS, montrée avant de chercher.
     captureCaption: `${BRAND} cherchera toute cette image. Pour une seule pièce, entourez-la.`,
+    // Build 9 (lot 7a) : iOS a envoyé tout l'écran (l'image a ses proportions exactes : personne n'a entouré) ; toute
+    // l'image est déjà choisie, « Chercher cette pièce » actif.
+    captureFullScreen: `iOS a envoyé tout l'écran à ${BRAND}. Entourez la pièce pour une recherche exacte, ou touchez Chercher pour toute l'image.`,
   },
   analysis: {
     title: `${BRAND} parcourt les boutiques…`,
@@ -977,6 +1033,15 @@ export const fr = {
     // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.
     circleAgain: "Entourer à nouveau",
     circleAgainLabel: "Votre pièce, entourer à nouveau sur cette image",
+    // Build 9 (lot 7a) : appui long sur « Votre pièce » venue de la recherche d'image d'iOS : une ligne locale, rien
+    // n'est envoyé (tailles en pixels déjà mises en forme ; rang de l'appel d'iOS et nombre d'appels : inconnus sans le
+    // petit fichier du Swift).
+    captureReceived: (size: string, screen: string, call: number | null, calls: number | null) =>
+      `Reçu d'iOS : ${size} px · écran ${screen}${call === null || calls === null ? "" : calls > 1 ? ` · appel ${call} sur ${calls}` : " · 1 appel"}`,
+    captureReceivedUnknown: (screen: string) => `Reçu d'iOS : taille d'origine inconnue · écran ${screen}`,
+    // Deuxième ligne (même appui long) : les mots qu'iOS associe à la sélection, gardés sur le téléphone seulement.
+    captureWords: (words: string) => `Mots d'iOS : ${words}`,
+    captureWordsNone: "Mots d'iOS : aucun",
   },
   wishlistItem: {
     back: "Envies",
@@ -1091,6 +1156,20 @@ export const fr = {
       // Ajoutées aux feuilles « Effacer l'historique », seulement quand quelque chose est gardé.
       eraseAllKept: "Les vidéos et photos gardées sur ce téléphone sont aussi retirées.",
       eraseOneKept: "Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
+      // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos » garde
+      // le lien de la publication, le moment spotté (instant, élément) et la copie de ce moment, sur ce téléphone.
+      traces: {
+        reopenHint: "Rouvre la publication au moment spotté.",
+        removeBody: (_kind: "video" | "photo" | "photos", date: string) => `Le lien et le moment spotté restent sur ce téléphone jusqu'au ${date}. Vos recherches restent dans votre historique.`,
+        settingsEntry: "Vider Mes vidéos",
+        settingsHint: (count: number) => (count === 1 ? "1 publication, sur ce téléphone seulement, jusqu'à 30 jours." : `${count} publications, sur ce téléphone seulement, jusqu'à 30 jours.`),
+        removeAllTitle: "Vider Mes vidéos ?",
+        removeAllBody: "Les liens et les images des moments spottés sont retirés de ce téléphone. Votre historique ne change pas.",
+        removeAllConfirm: "Vider",
+        removedAll: "Mes vidéos a été vidé.",
+        eraseAllKept: "Mes vidéos est aussi vidé sur ce téléphone.",
+        eraseOneKept: "Son moment spotté est aussi retiré de Mes vidéos sur ce téléphone.",
+      },
     },
   },
   // Lot 5 : envoyer une envie à une personne sur Spotto.

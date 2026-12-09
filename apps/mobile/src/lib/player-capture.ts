@@ -1,0 +1,170 @@
+// Build 9, lot 2 (« l'image cherchée ») : l'interface PlayerCapture, utilisée
+// par l'écran du lecteur officiel (lot « TikTok officiel », OfficialSpot, et
+// le lot Instagram qui suit). Quand la personne met en pause, l'écran appelle
+//
+//   const result = await captureFrame({ viewRef: frameRef, rect, platform, kind, canvas });
+//   // → { uri, width, height, method }   l'image à poser exactement sur le lecteur
+//   // → { error: "needs_screenshot" }    toutes les méthodes ont échoué : le guide de capture
+//   // → { error: "inactive" }            app pas au premier plan : rien n'est pris (l'écran reprendra au retour)
+//   // → { error: "cancelled" }           une prise plus récente (ou clearPosedImage) l'a remplacée
+//
+// - viewRef : le conteneur natif du lecteur (prop frameRef d'EmbeddedPlayer) ;
+// - rect : la zone à prendre, en points, dans ce conteneur (absente : tout le
+//   lecteur, ce que veut TikTok : logo et colonne compris, comme à l'écran) ;
+// - kind : "video" (par défaut) ou "photo" ;
+// - canvas : le canal du canevas (createCanvasChannel, lib/player-canvas.ts),
+//   SEULEMENT si la vue web porte le script du canevas (EmbeddedPlayer :
+//   frameScript={joinFrameScripts(…, canvasFrameScript(origine))} et
+//   captureChannel={canal}) ; sans lui, le canevas n'est pas essayé.
+// Ordre, contrôles, effacement : lib/player-capture-rules.ts. Puis :
+//   markSearched(uri)   l'image rendue par le DERNIER captureFrame part à la
+//                       recherche (gardée jusqu'à « Fermer » ; une prise en
+//                       cours est annulée) ;
+//   clearPosedImage()   lecture reprise, sortie de l'écran ;
+//   closeCaptures()     « Fermer ».
+//
+// Build 9 (lot « branchement ») : branché dans l'écran du lecteur officiel (components/official-spot.tsx, un preneur
+// d'images par écran) ; la route de développement dev/capture-essai
+// essaie les trois méthodes sur un vrai iPhone. Aucun appel réseau, aucun
+// fichier de la plateforme : l'image est prise sur le téléphone. Le module
+// natif n'est appelé que par son pont (lib/player-snapshot.ts).
+import type { RefObject } from "react";
+import { AppState, findNodeHandle, type View } from "react-native";
+import { track } from "./analytics";
+import type { CanvasChannel } from "./player-canvas";
+import {
+  canvasCaptureWith,
+  captureOrder,
+  cleanRect,
+  createFrameCapturer,
+  failureOf,
+  type CaptureFrameResult,
+  type CaptureKind,
+  type CaptureMethod,
+  type CaptureOutcome,
+  type CaptureRect,
+  type FrameCapturer,
+  type PlayerCapture,
+} from "./player-capture-rules";
+import type { PlayerPlatform } from "./player-link";
+import { captureAvailable, capturePlayer, snapshotAvailable, snapshotPlayer, type NativeCaptureMethod } from "./player-snapshot";
+import { discardLocalFile } from "./video-frames";
+
+export {
+  CAPTURE_METHODS,
+  CAPTURE_OUTCOMES,
+  CAPTURE_TIMINGS,
+  captureOrder,
+  createPosedImageKeeper,
+  type CaptureFrameResult,
+  type CaptureKind,
+  type CaptureMethod,
+  type CaptureOutcome,
+  type CaptureRect,
+  type PlayerCapture,
+  type PosedImageKeeper,
+} from "./player-capture-rules";
+
+/** Une méthode du module natif, sur la zone demandée, l'image posée précédente effacée. */
+function nativeCapture(method: NativeCaptureMethod): PlayerCapture {
+  return {
+    method,
+    async capture(input) {
+      if (!captureAvailable) {
+        // App installée avant le build 9 (mise à jour du JS seulement) : l'instantané d'avant, de toute la vue.
+        if (method !== "snapshot" || !snapshotAvailable) return { ok: false, reason: "unavailable" };
+        try {
+          return { ok: true, ...(await snapshotPlayer(input.viewTag, input.platform)) };
+        } catch (error) {
+          return { ok: false, reason: failureOf(error) };
+        }
+      }
+      try {
+        const image = await capturePlayer({
+          viewTag: input.viewTag,
+          rect: cleanRect(input.rect),
+          method,
+          replaces: input.replaces ?? null,
+          platform: input.platform,
+          kind: input.kind ?? "video",
+        });
+        return { ok: true, ...image };
+      } catch (error) {
+        return { ok: false, reason: failureOf(error) };
+      }
+    },
+  };
+}
+
+/** Le redessin de la vue web par l'iPhone (méthode principale des vidéos). */
+export const redrawCapture: PlayerCapture = nativeCapture("redraw");
+/** L'instantané (photos, témoin, et dernière étape du canevas). */
+export const snapshotCapture: PlayerCapture = nativeCapture("snapshot");
+/** Le canevas posé par le script de l'app, puis l'instantané, puis le canevas retiré. */
+export function canvasCapture(channel: CanvasChannel): PlayerCapture {
+  return canvasCaptureWith(channel, snapshotCapture);
+}
+
+/** Les méthodes, dans l'ordre (captureOrder), prêtes à être essayées. */
+export function capturesFor(kind: CaptureKind, canvas: CanvasChannel | null | undefined): PlayerCapture[] {
+  return captureOrder(kind, !!canvas).map((method: CaptureMethod) => {
+    if (method === "redraw") return redrawCapture;
+    if (method === "snapshot") return snapshotCapture;
+    return canvasCapture(canvas as CanvasChannel);
+  });
+}
+
+/** Un « preneur d'images » : une seule image posée non cherchée à la fois (lib/player-capture-rules.ts).
+ * `onAttempt` : chaque méthode essayée, en plus de la statistique (route de développement). */
+export function createPlayerCapturer(onAttempt?: (attempt: { method: CaptureMethod; outcome: CaptureOutcome; ms: number }) => void): FrameCapturer {
+  return createFrameCapturer({
+    appActive: () => AppState.currentState === "active",
+    now: () => Date.now(),
+    discard: discardLocalFile,
+    report: (attempt) => {
+      track("player_capture", attempt);
+      onAttempt?.(attempt);
+    },
+  });
+}
+
+const shared = createPlayerCapturer();
+
+export interface CaptureFrameInput {
+  /** Le conteneur natif du lecteur (prop frameRef d'EmbeddedPlayer). */
+  viewRef: RefObject<View | null>;
+  /** Zone à prendre, en points, dans ce conteneur ; absente : tout le lecteur. */
+  rect?: CaptureRect | null;
+  platform: PlayerPlatform;
+  kind?: CaptureKind;
+  /** Le canal du canevas, seulement si la vue web porte son script. */
+  canvas?: CanvasChannel | null;
+}
+
+/** Le numéro du conteneur natif du lecteur (null : pas encore à l'écran). */
+export function viewTagOf(viewRef: RefObject<View | null>): number | null {
+  const view = viewRef.current;
+  const viewTag = view ? findNodeHandle(view) : null;
+  return typeof viewTag === "number" ? viewTag : null;
+}
+
+/** L'image du lecteur en pause : redessin, puis canevas (si permis), puis { error: "needs_screenshot" }. */
+export function captureFrame(input: CaptureFrameInput, capturer: FrameCapturer = shared): Promise<CaptureFrameResult> {
+  const kind = input.kind ?? "video";
+  return capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind, rect: cleanRect(input.rect), captures: capturesFor(kind, input.canvas) });
+}
+
+/** L'image posée part à la recherche : elle n'est plus effacée par une prise ni par clearPosedImage. */
+export function markSearched(uri: string, capturer: FrameCapturer = shared): void {
+  capturer.searched(uri);
+}
+
+/** Lecture reprise, sortie de l'écran : l'image posée non cherchée est effacée, une prise en cours est annulée. */
+export function clearPosedImage(capturer: FrameCapturer = shared): void {
+  capturer.clear();
+}
+
+/** « Fermer » : toutes les images de ce preneur sont effacées, image cherchée comprise. */
+export function closeCaptures(capturer: FrameCapturer = shared): void {
+  capturer.close();
+}

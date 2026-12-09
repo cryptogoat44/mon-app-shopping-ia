@@ -2,6 +2,11 @@
 // TikTok ou Instagram arrive (partagé à l'app, ou collé) ; paramètre `url`.
 // À l'ouverture : GET /api/video-links/lookup (vidéo reconnue, interrupteurs
 // des lecteurs, pièces déjà repérées par d'autres membres).
+// Build 9 (lot « branchement ») : dans l'app iPhone, un lien TikTok ou Instagram
+// reconnu passe par components/official-gate.tsx (le lecteur OFFICIEL piloté par
+// notre écran, aucun média téléchargé) ; ce fichier garde l'écran du build 6
+// pour le site, Android et les liens non reconnus (plus loin, son lecteur reste
+// celui du build 6, sans image du serveur, ni pellicule, ni analyse d'un lien).
 // - App iPhone, lecteur permis (build × serveur × accord) : le lecteur
 //   officiel, jamais modifié ; trois vues de l'app seulement peuvent être
 //   posées dessus, chacune sous sa condition (lot 4b, décision 12) : le voile
@@ -14,22 +19,11 @@
 // - Site : jamais de lecteur ; les pièces déjà repérées et la consigne
 //   « capture, puis glisser-déposer ou coller l'image ».
 // - Lien non reconnu : l'aide « capture d'écran d'abord ».
-// Lot « vidéo auto » (décision du fondateur, 14 et 15 novembre 2026) : quand
-// le serveur dit l'analyse d'un lien allumée (GET /api/video-links/analyze/status,
-// valeur exacte `true`), l'écran montre D'ABORD « Que cherchez-vous dans
-// cette vidéo ? » et « Trouver la pièce », sur l'app comme sur le site : le
-// serveur fait récupérer la vidéo publique (sans la garder), l'IA y trouve la
-// pièce, puis le moment choisi suit le parcours d'une vidéo du téléphone
-// (lib/use-video-link-analysis.ts). Le lecteur officiel (iPhone) et la
-// capture d'écran restent proposés, et la capture s'affiche à chaque échec.
-// Analyse coupée, ou serveur muet : l'écran reste exactement celui d'avant.
-// Retours du build 2 (« la vidéo d'abord », 24 novembre 2026) : sur l'app
-// iPhone, quand le lecteur peut vraiment s'ouvrir (lib/player-decision.ts
-// openingPath), l'accord puis le lecteur passent AVANT l'analyse ; « Trouver
-// la pièce automatiquement » reste un bouton sous « Spotter ce moment ».
-// Lecteur impossible, en échec ou refusé : l'analyse (si elle est allumée,
-// afterPlayerFailure), sinon l'écran de secours, comme avant. Le site ne
-// change pas.
+// Build 9 (lot « branchement ») : l'analyse automatique d'un lien par l'IA
+// (lot « vidéo auto », masquée depuis le build 4) est RETIRÉE de l'app, avec
+// son client (plus aucun appel à /api/video-links/analyze ni à son statut).
+// Retours du build 2 (« la vidéo d'abord ») : sur l'app iPhone, l'accord puis
+// le lecteur ; lecteur impossible, en échec ou refusé : l'écran de secours.
 // Retours du build 3 (26 novembre 2026) : les commandes de TikTok cachées par
 // ses paramètres officiels et NOTRE barre de lecture sous la vidéo
 // (components/player-controls.tsx), repli sur les siennes si elle ne parle
@@ -41,8 +35,8 @@
 // l'instantané contrôlé (noir, blanc, flou) reste le secours.
 // Retours du build 4, lot 4b (décisions du fondateur du 29 novembre 2026,
 // « une seule voie : entourer », maquettes validées « fluide et précis ») :
-// - une seule voie : l'analyse d'un lien n'est plus offerte (LINK_AI_OFFERED,
-//   lib/player-flags.ts, la seule porte, dans load()) ; son code reste ;
+// - une seule voie : l'analyse d'un lien n'est plus offerte (build 9 : son
+//   code est retiré) ;
 // - la vidéo TikTok s'ouvre EN PAUSE sur sa première image, son coupé
 //   (amorçage, lib/player-state.ts primeStep), sous un voile ; pas d'amorçage
 //   quand le membre vient de toucher Lecture (firstPlay) ;
@@ -63,19 +57,17 @@
 // repli de la voie B) ; l'avis « Ce lien s'ouvre dans Instagram » est posé sur
 // le bas de la carte et s'efface seul, la place de la carte est fixée une fois
 // sa taille connue (captures 01-02) ; un lien « /p/ » a des textes neutres.
-// Lot « propositions » (Parcours 2, 21 novembre 2026) : si le serveur dit
-// aussi `pieces` (valeur exacte `true`), la question propose d'abord « Voir
-// les propositions de l'IA » ; sinon elle reste celle d'avant.
-// L'app ne télécharge rien elle-même : les images des moments arrivent du
-// serveur et restent en mémoire. Le lien reste en attente 10 minutes
-// (lib/pending-video-link.ts).
+// Build 9 : l'image du moment demandée à notre serveur et la pellicule sont
+// retirées de l'app (notre service téléchargeait la vidéo : règle Apple
+// 5.2.3) ; « Spotter ce moment » prend seulement l'instantané du lecteur, sur
+// le téléphone. Le lien reste en attente 10 minutes (lib/pending-video-link.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { WebView } from "react-native-webview";
-import { parseVideoLink, type VideoLink, type VideoLinkFilmstripResponse, type VideoLookupResponse } from "@monapp/shared-types";
+import { parseVideoLink, type VideoLink, type VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
@@ -84,22 +76,19 @@ import { EmbeddedPlayer } from "@/components/embedded-player";
 import { MomentCard, PlayIcon, PlayerControls, TIME_MAX_FONT_SCALE, type PlayerSound } from "@/components/player-controls";
 import { ErrorMessage } from "@/components/error-message";
 import { ScreenshotHelp } from "@/components/screenshot-help";
-import { ConsentView } from "@/components/spot-launch-views";
 import { VideoFallback } from "@/components/video-fallback";
-import { SpotViewerGate } from "@/components/spot-viewer-gate";
-import { LinkAskView, LinkFailureView, LinkMomentsView, LinkWaitingView } from "@/components/video-link-analysis";
+import { OfficialGate } from "@/components/official-gate";
 import { VideoProducts } from "@/components/video-products";
 import { track } from "@/lib/analytics";
-import { fetchInstagramEmbed, fetchVideoLinkAnalysisStatus, fetchVideoLinkFilmstrip, fetchVideoLinkFrame, lookupVideoLink } from "@/lib/api";
-import { afterUnplayable, nearestStopIndex } from "@/lib/filmstrip";
+import { fetchInstagramEmbed, lookupVideoLink } from "@/lib/api";
 import { features } from "@/lib/features";
 import { importPhotoForSpotter, type ImportResult } from "@/lib/image-import";
 import { useImageDrop } from "@/lib/image-drop";
 import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries";
 import { detectLink } from "@/lib/link-detection";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
-import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerStaysOffered, retryOffered, type FallbackReason } from "@/lib/player-decision";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
+import { afterSpotFailure, decidePlayer, embedFailureReason, retryOffered, type FallbackReason } from "@/lib/player-decision";
+import { INSTAGRAM_OUR_CONTROLS, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
 import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { snapshotAvailable, snapshotPlayer, type PlayerSnapshot } from "@/lib/player-snapshot";
@@ -131,13 +120,10 @@ import {
   type PrimeState,
 } from "@/lib/player-state";
 import { PLAYER_CONSENT_BY_PLAY_BUTTON, PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
-import { chooseSpotImage, frameFailureReason, frameSeconds, momentFromServer, shouldAskServer, snapshotErrorCode, timeAtTap, type ServerFrame, type SnapshotError } from "@/lib/spot-moment";
+import { chooseSpotImage, snapshotErrorCode, timeAtTap, type SnapshotError } from "@/lib/spot-moment";
 import { beginFromPhoto } from "@/lib/spot-flow";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { useVideoImport } from "@/lib/use-video-import";
-import { useVideoLinkAnalysis } from "@/lib/use-video-link-analysis";
-import { LINK_ANALYSIS_OFF, cleanQuery } from "@/lib/video-link-analysis";
-import { keepDescriptionInDraft } from "@/lib/video-link-run";
 import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import { discardLocalFile } from "@/lib/video-frames";
 import { themedStyles } from "@/theme/themed-styles";
@@ -153,13 +139,9 @@ type Stage =
   /** Code d'intégration Instagram demandé au serveur. */
   | { kind: "preparing" }
   | { kind: "player"; html: string }
-  /** Retours du build 5 : la pellicule (le lecteur ne peut pas lire ; `strip` null pendant la préparation). */
-  | { kind: "filmstrip"; reason: FallbackReason; strip: VideoLinkFilmstripResponse | null }
   | { kind: "fallback"; reason: FallbackReason }
   | { kind: "web" }
-  /** Lot « vidéo auto » : l'analyse du lien (question, accord, attente, moments, échec). */
-  | { kind: "auto" }
-  /** App iPhone : la capture d'écran choisie à la place de l'analyse (sur le site : « web »). */
+  /** App iPhone : la capture d'écran choisie à la place du lecteur (sur le site : « web »). */
   | { kind: "capture" };
 /** « blurry » (lot 4b) : instantané flou et pas d'image du serveur, on reste sur le lecteur. « frame_failed »
  * (retours du build 5) : aucune image au premier essai, avec nos commandes, on reste aussi sur le lecteur. */
@@ -170,8 +152,6 @@ const noticeWithCapture = (kind: Notice | null) => kind === "blurry" || kind ===
 interface Moment {
   at: number | null;
   startedAt: number;
-  /** L'image est demandée au serveur (« Image du moment en préparation… » ; jamais « nette » : rien ne dit à l'app si la règle de l'image nette est allumée). */
-  askServer: boolean;
   /** Nos commandes étaient là : la carte prend leur place ; liseré, pastille et image figée sur la vidéo. */
   card: boolean;
   /** Instantané contrôlé : vignette, image figée, et sortie « Continuer avec l'image de l'écran ». */
@@ -250,23 +230,20 @@ export default function VideoScreen() {
   const url = typeof params.url === "string" ? params.url.trim() : "";
   const detection = detectLink(url);
   const platform = detection.kind === "supported" && isPlayerPlatform(detection.platform) ? detection.platform : null;
-  // Build 7 (voie B, lot « branchement ») : le lecteur de Spotto, app iPhone seulement, constante allumée, lien d'une
-  // publication TikTok ou Instagram (components/spot-viewer-gate.tsx). Tout échec y rend le corps du build 6 ci-dessous,
-  // inchangé. Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.
-  if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {
+  // Build 9 (lot « branchement ») : dans l'app iPhone, un lien d'une publication TikTok ou Instagram s'ouvre dans le
+  // lecteur OFFICIEL de la plateforme, piloté par notre écran (components/official-gate.tsx) : aucun média n'est
+  // téléchargé ; tout repli y mène au guide de capture. Le site, Android et un lien non reconnu : l'écran du build 6,
+  // seul. « Une autre pièce de cette vidéo » (paramètre `search`) rouvre le moment gardé dans le même écran.
+  if (Platform.OS === "ios" && platform !== null) {
     const search = typeof params.search === "string" && params.search.length > 0 ? params.search : null;
-    return <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay, consentJustGiven, downloaded }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} downloaded={downloaded} />} />;
+    return <OfficialGate key={url} url={url} platform={platform} search={search} />;
   }
   // Un lien par ouverture de l'écran : un autre lien ouvre un nouvel écran.
   return <SharedVideo key={url} url={url} platform={platform} />;
 }
 
-/** `onConsentPlay` (build 7, lot « branchement », seulement depuis SpotViewerGate) : le « Lecture » de l'accord, une fois
- * l'accord retenu, lance l'obtention par le téléphone au lieu de charger le lecteur officiel. `consentJustGiven` : repli
- * juste après ce « Lecture » ; la première décision vaut ce toucher (la vidéo joue, comme au build 6). `downloaded` :
- * repli après un téléchargement (relecture finale) — la phrase « …sans téléchargement » n'est pas affichée, elle serait
- * fausse. Absents : le build 6. */
-function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGiven, downloaded }: { url: string; platform: PlayerPlatform | null; onConsentPlay?: () => void; consentJustGiven?: boolean; downloaded?: boolean }) {
+/** L'écran du build 6 (site, Android, lien non reconnu). */
+function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: PlayerPlatform | null }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
@@ -280,10 +257,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const [playing, setPlaying] = useState(false);
   const [sound, setSound] = useState<PlayerSound>("unknown");
   const [progress, setProgress] = useState<{ currentTime: number; duration: number } | null>(null);
-  // Image du moment demandée au serveur (lot 1) : seule la valeur exacte `true` l'allume.
-  const [frameEnabled, setFrameEnabled] = useState(false);
-  // Lot 4a : l'image du moment aussi pour Instagram (valeur exacte `true`, avec `frame`).
-  const [frameInstagramEnabled, setFrameInstagramEnabled] = useState(false);
   const [lookup, setLookup] = useState<VideoLookupResponse | null>(null);
   const [handle, setHandle] = useState<string | null>(null);
   // Lot 4c : le nom du compte lu dans la page d'Instagram, pour la ligne sous la vidéo SEULEMENT
@@ -297,12 +270,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const [notice, setNotice] = useState<Notice | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState<"spot" | "photo" | null>(null);
-  // Lot « vidéo auto » : analyse d'un lien allumée sur le serveur (faux tant qu'il ne l'a pas dit).
-  const [analysisEnabled, setAnalysisEnabled] = useState(false);
-  // Lot « propositions » : « Voir les propositions de l'IA » permis par le serveur (faux tant qu'il ne l'a pas dit).
-  const [piecesEnabled, setPiecesEnabled] = useState(false);
-  // « La vidéo d'abord » : le lecteur qui vient d'échouer n'est plus reproposé sur l'écran de l'analyse.
-  const [playerBroken, setPlayerBroken] = useState<FallbackReason | null>(null);
   const { importing, importVideo } = useVideoImport(setMessage);
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -311,8 +278,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const readyRef = useRef(false);
   // Le lecteur a répondu (même s'il attend un toucher) : plus de remplacement au bout de 12 s.
   const answered = useRef(false);
-  // L'analyse allumée, lue par fallback() depuis un minuteur ou un message de la vue web.
-  const analysisRef = useRef(false);
   const lastTime = useRef<number | null>(null);
   const crashed = useRef(false);
   // Une durée > 0 est arrivée du lecteur (notre barre marche) ; la première lecture a été vue.
@@ -331,8 +296,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const primeArmed = useRef(false);
   const primeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const primeNext = useRef(PLAYER_OPEN_PAUSED);
-  /** Build 7 : repli juste après le « Lecture » de l'accord (SpotViewerGate) : la première décision vaut ce toucher. */
-  const freshConsent = useRef(consentJustGiven === true);
   const unmuteOnPlay = useRef(false);
   const [veiled, setVeiled] = useState(false);
   // Lecture automatique refusée (3002) : la couche tactile s'efface, le membre touche le lecteur lui-même.
@@ -370,13 +333,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const igPlayOnAdopt = useRef(false);
   // Retours du build 5 : « Spotter ce moment » sans aucune image, échecs de suite (le deuxième quitte le lecteur).
   const spotFailures = useRef(0);
-  // La pellicule : annoncée par le serveur (valeur exacte `true`), déjà essayée pour ce lien, sa demande en cours,
-  // l'image montrée. Refs lues par fallback() depuis une minuterie ou un message de la vue web.
-  const filmstripAnnounced = useRef(false);
-  const filmstripTried = useRef(false);
-  const filmstripAbort = useRef<AbortController | null>(null);
-  const filmstripSpotting = useRef(false);
-  const [filmIndex, setFilmIndex] = useState(0);
 
   const link: VideoLink | null = lookup?.link ?? null;
   const linkRef = useRef<VideoLink | null>(null);
@@ -400,14 +356,12 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const igPending = stage.kind === "player" && platform === "instagram" && (igMode === "looking" || igMode === "adopting");
   const igOurControls = IG_FRAME_SCRIPT !== null;
   const ourControls = (platform === "tiktok" && controlsMode === "ours") || (platform === "instagram" && igOurControls && (stage.kind === "firstPlay" || igMode !== "card"));
-  // La pellicule : le format de ses images (borné entre 9:16 et 1:1 par playerLayout).
-  const filmFirst = stage.kind === "filmstrip" ? (stage.strip?.frames[0] ?? null) : null;
   const layout = playerLayout(
     screen.width,
     screen.height - insets.top - insets.bottom,
-    actionsHeight ?? estimatedActionsHeight({ analysis: analysisEnabled, firstPlay: stage.kind === "firstPlay", controls: ourControls || stage.kind === "filmstrip" }),
+    actionsHeight ?? estimatedActionsHeight({ analysis: false, firstPlay: stage.kind === "firstPlay", controls: ourControls }),
     // Instagram (lot 4c) : le format de la vidéo dès « found » (borné entre 9:16 et 1:1) ; sinon 9:16.
-    filmFirst ? filmFirst.width / filmFirst.height : platform === "instagram" && igMode !== "card" && igAspect !== null ? igAspect : undefined
+    platform === "instagram" && igMode !== "card" && igAspect !== null ? igAspect : undefined
   );
   // Build 7 (lot 4) : la carte d'Instagram a dit sa taille et la zone d'actions est mesurée : sa place est fixée,
   // un avis ou une ligne de plus sous la carte ne la rétrécit plus (ni ses points coupés).
@@ -418,32 +372,11 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     const next = freezeCardRoom(cardRoom, { screen: screenKey, available: layout.height, reported: embedSize, measured: actionsHeight !== null });
     if (next !== cardRoom) setCardRoom(next);
   }, [igCardShown, cardRoom, screenKey, layout.height, embedSize, actionsHeight]);
-  // « Regarder dans le lecteur » seulement s'il peut vraiment s'ouvrir : vidéo
-  // reconnue par le serveur (sans elle, decide() tombe sur l'écran de secours)
-  // et même décision que decide() pour le reste (lib/player-decision.ts).
-  const withPlayer = platform !== null && link !== null && playerOffered({ platform, os: Platform.OS, build: features, server: lookup?.players ?? null, snapshotReady: snapshotAvailable });
-  const auto = useVideoLinkAnalysis({
-    active: analysisEnabled,
-    pieces: piecesEnabled,
-    url: link?.canonicalUrl ?? url,
-    platform,
-    origin: Platform.OS === "web" ? "web" : "app",
-    onDeclined: () => showCapture(),
-  });
-  // La description, lue par une photo choisie ou déposée (le dépôt garde la fonction de son premier rendu).
-  const queryRef = useRef("");
-  queryRef.current = auto.query;
-  const keptQuery = cleanQuery(auto.query);
-  // L'état de l'analyse, lu par fallback() depuis un minuteur ou un message de la vue web.
-  const phaseRef = useRef(auto.phase.kind);
-  phaseRef.current = auto.phase.kind;
-
   useEffect(
     () => () => {
       alive.current = false;
       // Écran quitté pendant « Spotter ce moment » : la demande au serveur est abandonnée.
       spotAbort.current?.abort();
-      filmstripAbort.current?.abort();
       clearPrimeTimers();
       clearIgTimers();
       cancelNudge();
@@ -467,80 +400,9 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     clearIgTimers();
     primeRef.current = null;
     setVeiled(false);
-    // Retours du build 5 : le lecteur Instagram ne peut pas lire, la pellicule est annoncée → elle d'abord
-    // (une fois par lien) ; son échec ramène ici, à l'écran de secours avec la même raison.
-    if (afterUnplayable({ reason, platform, os: Platform.OS, announced: filmstripAnnounced.current, linkKnown: linkRef.current !== null, tried: filmstripTried.current }) === "filmstrip") {
-      if (platform) track("player_unavailable", { platform, reason, next: "filmstrip", link_platform: platform });
-      setPlayerBroken(reason);
-      return void startFilmstrip(reason);
-    }
-    // App iPhone, analyse allumée : la recherche automatique ; sinon l'écran de secours, comme avant.
-    // Analyse déjà en échec (limite du jour, vidéo privée…) : l'écran de secours, qui dit pourquoi.
-    const next = afterPlayerFailure({ os: Platform.OS, analysis: analysisRef.current, aiFailed: phaseRef.current === "failed" });
-    if (platform) track("player_unavailable", { platform, reason, next, link_platform: platform });
-    // Le lecteur qui vient d'échouer n'est plus reproposé, même après un retour à l'analyse.
-    if (reason !== "consent_refused") setPlayerBroken(reason);
-    if (next === "ai") {
-      setMessage(null);
-      return setStage({ kind: "auto" });
-    }
+    // L'écran de secours (build 9 : ni pellicule, ni analyse d'un lien).
+    if (platform) track("player_unavailable", { platform, reason, next: "screenshot", link_platform: platform });
     setStage({ kind: "fallback", reason });
-  }
-
-  /** La pellicule (retours du build 5) : quelques images fixes de toute la vidéo, demandées à notre serveur ;
-   * l'attente a son délai (api.ts) ; échec : l'écran de secours de l'étape 1, avec la raison du lecteur. */
-  async function startFilmstrip(reason: FallbackReason) {
-    const video = linkRef.current;
-    if (!video) return;
-    filmstripTried.current = true;
-    filmstripAbort.current?.abort();
-    const controller = new AbortController();
-    filmstripAbort.current = controller;
-    setFilmIndex(0);
-    setMessage(null);
-    setStage({ kind: "filmstrip", reason, strip: null });
-    try {
-      const strip = await fetchVideoLinkFilmstrip(video.canonicalUrl, controller.signal);
-      if (!alive.current || controller.signal.aborted) return;
-      if (platform) track("player_filmstrip", { result: "shown", link_platform: platform });
-      setStage({ kind: "filmstrip", reason, strip });
-    } catch {
-      if (!alive.current || controller.signal.aborted) return;
-      if (platform) track("player_filmstrip", { result: "failed", link_platform: platform });
-      fallback(reason);
-    } finally {
-      if (filmstripAbort.current === controller) filmstripAbort.current = null;
-    }
-  }
-
-  /** La pellicule : la barre ou les pas montrent l'image la plus proche (déjà espacé par la barre). */
-  function filmSeek(seconds: number) {
-    if (stage.kind !== "filmstrip" || !stage.strip) return;
-    const index = nearestStopIndex(
-      stage.strip.frames.map((frame) => frame.timeSeconds),
-      seconds
-    );
-    setFilmIndex(index);
-  }
-
-  /** « Spotter ce moment » sur la pellicule : immédiat, l'image est déjà sur le téléphone (en mémoire, « data: ») ;
-   * elle suit le chemin d'une photo, avec son instant. Aucune demande ne part. */
-  function spotFilmstrip() {
-    if (stage.kind !== "filmstrip" || !stage.strip || !platform || filmstripSpotting.current) return;
-    const frame = stage.strip.frames[Math.min(filmIndex, stage.strip.frames.length - 1)];
-    if (!frame) return;
-    filmstripSpotting.current = true;
-    setTimeout(() => {
-      filmstripSpotting.current = false;
-    }, TAP_FRESH_MS);
-    const adjusted = aimed.current.drag ? (aimed.current.step ? "both" : "drag") : aimed.current.step ? "step" : "none";
-    aimed.current = { drag: false, step: false };
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    track("player_spot", { platform, image_source: "filmstrip", adjusted, link_platform: platform });
-    const videoContext = { url: link?.canonicalUrl ?? url, platform, creatorHandle: handle, source: "instagram_player" as const, momentSeconds: momentSeconds(frame.timeSeconds) };
-    beginFromPhoto(frame.image, { width: frame.width, height: frame.height }, { video: videoContext });
-    keepDescriptionInDraft(queryRef.current);
-    router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
   }
 
   /** Lecteur permis : la page hôte, écrite par l'app (TikTok : l'identifiant seul ; Instagram : le code du serveur). */
@@ -603,8 +465,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   }
 
   async function decide(response: VideoLookupResponse | null, consentOverride?: "refused" | true) {
-    if (consentOverride === undefined && freshConsent.current) consentOverride = true;
-    freshConsent.current = false;
     const video = response?.link ?? null;
     const videoPlatform = video?.platform ?? linkPlatform;
     if (!videoPlatform) return setStage({ kind: "unknown" });
@@ -632,20 +492,10 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     setStage({ kind: "loading" });
     setMessage(null);
     if (!linkPlatform) return setStage({ kind: "unknown" });
-    // Analyse d'un lien (et ses propositions) : seule la valeur exacte `true` allume ; erreur, serveur plus ancien : tout coupé, l'écran d'avant.
-    const [response, status] = await Promise.all([lookupVideoLink(url).catch(() => null), fetchVideoLinkAnalysisStatus().catch(() => LINK_ANALYSIS_OFF)]);
+    // Build 9 : la seule lecture du serveur (gratuite) ; plus aucun statut d'analyse, d'image du serveur ni de pellicule.
+    const response = await lookupVideoLink(url).catch(() => null);
     if (!alive.current) return;
-    // Une seule voie (lot 4b) : la SEULE porte de l'analyse d'un lien. Constante fausse : rien n'est offert,
-    // et aucune demande liée à l'analyse ne part (ni analyse, ni lecture de son accord).
-    const enabled = LINK_AI_OFFERED && status.enabled;
     setLookup(response);
-    analysisRef.current = enabled;
-    setAnalysisEnabled(enabled);
-    setPiecesEnabled(LINK_AI_OFFERED && status.pieces);
-    setFrameEnabled(status.frame);
-    setFrameInstagramEnabled(status.frameInstagram);
-    // Retours du build 5 : la pellicule, seulement si le serveur l'annonce (valeur exacte `true`, avec Instagram).
-    filmstripAnnounced.current = status.filmstrip === true;
     if (response?.link) {
       setHandle(response.link.creatorHandle);
       void pendingVideoLinks.learn(url, { url: response.link.canonicalUrl, creatorHandle: response.link.creatorHandle });
@@ -655,24 +505,13 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     if (response && !response.link) {
       const transient = response.linkIssue === "unreachable" || response.linkIssue === "rate_limited";
       if (!transient) return setStage({ kind: "unknown" });
-      if (enabled) return setStage({ kind: "auto" });
       return void decide(null);
     }
-    // « La vidéo d'abord » : sur l'app iPhone, le lecteur (accord, puis lecteur) quand il peut s'ouvrir.
-    const offered = response?.link ? playerOffered({ platform: response.link.platform, os: Platform.OS, build: features, server: response.players, snapshotReady: snapshotAvailable }) : false;
-    if (openingPath({ os: Platform.OS, offered, analysis: enabled }) === "auto") return setStage({ kind: "auto" });
     void decide(response);
   }
 
-  /** Le lecteur officiel (iPhone), proposé à côté de l'analyse : accord, lecteur, ou écran de secours. */
-  function openPlayerPath() {
-    setMessage(null);
-    void decide(lookup);
-  }
-
-  /** La capture d'écran à la place de l'analyse : sur le site, la consigne d'avant ; sur iPhone, les trois gestes.
-   * Plan B en un geste (lot « recherche confiance ») : le lien repart pour 10 minutes d'attente (la capture
-   * ajoutée lui sera associée, même après une longue analyse), et la description sera reprise (openPicked). */
+  /** La capture d'écran à la place du lecteur : sur le site, la consigne d'avant ; sur iPhone, les trois gestes. Le
+   * lien repart pour 10 minutes d'attente (la capture ajoutée lui sera associée). */
   function showCapture() {
     if (!alive.current) return;
     // « Spotter ce moment » encore en attente (lien sous la carte Instagram) : arrêté comme par « Annuler »,
@@ -682,21 +521,9 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
       spotAbort.current.abort();
       setMoment(null);
     }
-    // La pellicule encore en préparation : abandonnée (rien ne s'affiche ensuite par-dessus la capture).
-    filmstripAbort.current?.abort();
     setMessage(null);
     if (platform) void pendingVideoLinks.hold({ url: link?.canonicalUrl ?? url, platform, creatorHandle: handle });
     setStage({ kind: Platform.OS === "web" ? "web" : "capture" });
-  }
-
-  function backToAuto() {
-    // « Spotter ce moment » encore en attente (image du serveur : jusqu'à 30 s) : abandonné, rien ne part
-    // par-dessus l'analyse, l'instantané est effacé (spotMoment, finally).
-    spotAbort.current?.abort();
-    setMessage(null);
-    // Après un échec : la question de nouveau, la description gardée (jamais le même échec réaffiché).
-    if (auto.phase.kind === "failed") auto.editQuery();
-    setStage({ kind: "auto" });
   }
 
   useEffect(() => {
@@ -762,12 +589,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   useEffect(() => {
     if (announced) AccessibilityInfo.announceForAccessibility(announced);
   }, [announced]);
-  // Lecteur en échec, l'analyse prend le relais : VoiceOver le dit, seulement quand la phrase
-  // s'affiche vraiment au-dessus de la question (jamais sur un ancien échec de l'analyse).
-  const playerLeadShown = playerBroken !== null && stage.kind === "auto" && auto.phase.kind === "ask";
-  useEffect(() => {
-    if (playerLeadShown && playerBroken) AccessibilityInfo.announceForAccessibility(playerBroken === "snapshot_failed" || playerBroken === "snapshot_blurry" ? t.videoLinkAuto.playerLead.snapshot : t.videoLinkAuto.playerLead.notHere);
-  }, [playerLeadShown, playerBroken]);
 
   function markReady() {
     if (readyRef.current) return;
@@ -1168,19 +989,13 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     void Linking.openURL(openUrl).catch(() => {});
   }
 
-  /** La vidéo d'origine, dans TikTok ou Instagram (lien affiché au-dessus de l'analyse). */
-  function openOriginal() {
-    if (openUrl) void Linking.openURL(openUrl).catch(() => {});
-  }
 
   /** Photo prête (choisie, ou déposée sur le site) : « Entourez la pièce », associée au lien en attente.
-   * La description écrite pour l'analyse est reprise sous la photo (plan B en un geste).
    * `entry` : d'où vient la photo (mesure du parcours : un nouveau parcours, celui d'une photo). */
   async function openPicked(picked: ImportResult, entry: PhotoJourneyEntry) {
     if (picked.kind === "unavailable") return setMessage(t.common.photoUnavailable);
     if (picked.kind !== "picked") return;
     await beginPhotoSearch(picked, Platform.OS === "web" ? "web" : "app", { entry });
-    keepDescriptionInDraft(queryRef.current);
     if (alive.current) router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
   }
 
@@ -1222,10 +1037,10 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   }
 
   /** « Spotter ce moment » (retours du build 3 ; lot 4b) : l'instant du DOIGT ; avant toute attente, la
-   * vibration, le moment affiché (carte, liseré, pastille) et l'annonce ; puis, ENSEMBLE et tout de suite,
-   * la pause (sans l'attendre), l'instantané de la vue et, si le serveur le permet, l'image du moment.
-   * L'image du serveur d'abord, sinon l'instantané contrôlé ; instantané flou : on reste sur le lecteur ;
-   * noir, blanc ou impossible : l'écran de secours. Puis « Entourez la pièce », sans autre toucher. */
+   * vibration, le moment affiché (carte, liseré, pastille) et l'annonce ; puis, tout de suite, la pause (sans
+   * l'attendre) et l'instantané contrôlé de la vue (build 9 : plus jamais d'image demandée à notre serveur) ;
+   * instantané flou : on reste sur le lecteur ; noir, blanc ou impossible : l'écran de secours. Puis « Entourez la
+   * pièce », sans autre toucher. */
   async function spotMoment() {
     // Double toucher dans la même image (l'état du rendu n'a pas encore changé) : un seul moment.
     if (!platform || busy || moment || spotAbort.current) return;
@@ -1234,17 +1049,12 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     tapRef.current = null;
     // L'instant noté quand le doigt s'est posé (ou recalculé : VoiceOver, clavier).
     const at = tap && now - tap.tappedAt < TAP_FRESH_MS ? tap.at : instantNow(now);
-    // Décidé au toucher, sur ce que montrait la phrase de confidentialité (progress !== null) : jamais
-    // une durée arrivée PENDANT l'attente (« sans téléchargement » lu).
-    const hadDuration = progress !== null;
-    const video = link;
-    const askServer = video !== null && at !== null && hadDuration && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: at });
     const wasPlaying = playerState.current === "playing" || playerState.current === "buffering";
     const adjusted = aimed.current.drag ? (aimed.current.step ? "both" : "drag") : aimed.current.step ? "step" : "none";
     aimed.current = { drag: false, step: false };
     cancelNudge();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setMoment({ at, startedAt: now, askServer, card: hasOurControls, thumb: null, slow: false, notice });
+    setMoment({ at, startedAt: now, card: hasOurControls, thumb: null, slow: false, notice });
     clearBlurry();
     setMessage(null);
     setBusy("spot");
@@ -1257,7 +1067,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
       if (playerTalks && readyRef.current && wasPlaying) sendCommand(playerCommand("pause"));
       const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
       const snapshotTask = tag === null ? Promise.reject(new Error("no_view")) : snapshotPlayer(tag, platform);
-      const serverTask = askServer && video && at !== null ? fetchVideoLinkFrame({ url: video.canonicalUrl, atSeconds: frameSeconds(at) }, controller.signal) : Promise.resolve(null);
       // L'instantané contrôlé devient la vignette ET l'image figée posée sur le lecteur, dès qu'il est prêt.
       snapshotTask.then(
         (ready) => {
@@ -1265,16 +1074,14 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
         },
         () => {}
       );
-      const [snapshotResult, serverResult] = await Promise.allSettled([snapshotTask, serverTask]);
+      const [snapshotResult] = await Promise.allSettled([snapshotTask]);
       shot = snapshotResult.status === "fulfilled" ? snapshotResult.value : null;
       const snapshotError: SnapshotError | null = snapshotResult.status === "rejected" ? snapshotErrorCode(snapshotResult.reason) : null;
-      // « Continuer avec l'image de l'écran » : la demande au serveur abandonnée, l'instantané contrôlé part.
+      // « Continuer avec l'image de l'écran » : l'instantané contrôlé part.
       const usingScreen = controller.signal.aborted && stopReason.current === "use_screen" && shot !== null;
       // Écran quitté, ou « Annuler » : rien ne part, l'instantané est effacé (finally).
       if (!alive.current || (controller.signal.aborted && !usingScreen)) return;
-      const server: ServerFrame | null = !usingScreen && serverResult.status === "fulfilled" ? serverResult.value : null;
-      if (serverResult.status === "rejected" && !usingScreen) track("player_frame_failed", { reason: frameFailureReason(serverResult.reason), link_platform: platform });
-      const choice = chooseSpotImage({ platform, server, snapshot: shot, snapshotError });
+      const choice = chooseSpotImage({ snapshot: shot, snapshotError });
       if (choice.source === "none") {
         // Image floue : on reste sur le lecteur, en pause au même instant, avec l'avis et la capture dessous.
         if (choice.reason === "snapshot_blurry") {
@@ -1303,22 +1110,17 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
         platform,
         creatorHandle: handle,
         source: platform === "tiktok" ? ("tiktok_player" as const) : ("instagram_player" as const),
-        // L'instant réel de l'image du serveur s'il est proche de l'instant visé ; sinon l'instant visé.
-        momentSeconds: choice.source === "server" ? momentFromServer(at, choice.timeSeconds) : momentSeconds(at),
+        momentSeconds: momentSeconds(at),
       };
       track("player_spot", { platform, image_source: choice.source, adjusted, link_platform: platform });
-      // L'image du serveur reste en mémoire (« data: ») et suit le chemin d'une photo ; l'instantané n'a pas servi.
-      if (choice.source === "server") beginFromPhoto(choice.image, { width: choice.width, height: choice.height }, { video: videoContext });
       if (choice.source === "snapshot") {
         // Règle n° 4 : l'instantané est effacé dès que la recherche est partie.
         beginFromPhoto(choice.uri, { width: choice.width, height: choice.height }, { video: videoContext, discardImageAfterSearch: true });
         shot = null;
       }
-      // Plan B en un geste : la description écrite pour l'analyse suit aussi l'image du moment.
-      keepDescriptionInDraft(queryRef.current);
       router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
     } finally {
-      // Instantané qui n'a pas servi (image du serveur choisie, écran quitté, « Annuler », flou, secours) : effacé.
+      // Instantané qui n'a pas servi (écran quitté, « Annuler », flou, secours) : effacé.
       if (shot) discardLocalFile(shot.uri);
       if (spotAbort.current === controller) spotAbort.current = null;
       if (alive.current) setBusy(null);
@@ -1350,7 +1152,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     if (!platform) return;
     track("player_consent", { platform, choice: "play", link_platform: platform });
     await grantPlayerConsent(platform);
-    if (alive.current && onConsentPlay) return onConsentPlay();
     if (alive.current) void decide(lookup, true);
   }
 
@@ -1358,7 +1159,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     if (!platform) return;
     track("player_consent", { platform, choice: "play", link_platform: platform });
     await grantPlayerConsent(platform);
-    if (alive.current && onConsentPlay) return onConsentPlay();
     if (alive.current) void decide(lookup, true);
   }
 
@@ -1374,15 +1174,8 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     if (!platform) return;
     track("player_fallback", { platform, choice: "retry", link_platform: platform });
     setMessage(null);
-    setPlayerBroken(null);
     setGeneration((value) => value + 1);
     void decide(lookup);
-  }
-
-  /** « Trouver la pièce automatiquement », sous « Spotter ce moment » : l'analyse du lien. */
-  function playerToAuto() {
-    if (platform) track("player_to_ai", { platform, from: "player", link_platform: platform });
-    backToAuto();
   }
 
   const back = () => router.back();
@@ -1393,19 +1186,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
   const videoLabel = post ? (shownHandle ? t.player.postBy(name, shownHandle) : t.player.postTitle(name)) : shownHandle ? t.player.videoBy(name, shownHandle) : t.player.frameTitle(name);
 
   const errorLine = message ? <ErrorMessage style={styles.message}>{message}</ErrorMessage> : null;
-  // Lot « vidéo auto » : depuis le lecteur ou la capture, retour à l'analyse du lien (seulement si elle est allumée).
-  const autoLink = analysisEnabled ? (
-    <Pressable onPress={backToAuto} style={styles.discreet} accessibilityRole="button">
-      <Text style={styles.discreetLabel}>{t.videoLinkAuto.backToAuto}</Text>
-    </Pressable>
-  ) : null;
-  // App iPhone : le lecteur officiel reste proposé à côté de l'analyse, sauf s'il vient d'échouer
-  // (un instantané refusé pour flou ne compte pas : la mesure peut se tromper, un autre moment peut être spotté).
-  const playerButton = withPlayer && playerStaysOffered(playerBroken) ? (
-    <Pressable style={styles.secondary} onPress={openPlayerPath} accessibilityRole="button">
-      <Text style={styles.secondaryLabel}>{t.videoLinkAuto.player(name)}</Text>
-    </Pressable>
-  ) : null;
   const captureLink = (
     <Pressable onPress={showCapture} style={styles.discreet} accessibilityRole="button">
       <Text style={styles.discreetLabel}>{t.videoLinkAuto.capture}</Text>
@@ -1430,16 +1210,13 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
       ) : null}
     </View>
   );
-  // Plan B en un geste : la description écrite pour l'analyse sera reprise sous la capture.
-  const keptNote = keptQuery ? <Text style={styles.keptNote}>{t.videoLinkAuto.planB.keptQuery(keptQuery)}</Text> : null;
-  /** La capture d'écran, à la place de l'analyse (ou après son échec, par son bouton) : jamais d'impasse. */
+  /** La capture d'écran, à la place du lecteur : jamais d'impasse. */
   const captureBlock =
     Platform.OS === "web" ? (
       webBox(t.videoLinkAuto.capture)
     ) : (
       <>
         <VideoFallback title={t.videoLinkAuto.capture} lead={t.videoLinkAuto.captureLead} onOpenVideo={openUrl ? openVideo : null} onAddScreenshot={() => void addScreenshot()} busy={busy !== null} />
-        {playerButton}
       </>
     );
 
@@ -1458,89 +1235,10 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
         {errorLine}
       </View>
     );
-  } else if (stage.kind === "auto") {
-    const phase = auto.phase;
-    let autoBody;
-    if (phase.kind === "consent") {
-      autoBody = (
-        <ConsentView
-          saving={auto.saving}
-          error={auto.consentError}
-          onAccept={auto.accept}
-          onChooseMyself={auto.decline}
-          onPolicy={() => router.push("/confidentialite")}
-          declineLabel={t.videoLinkAuto.consentDecline}
-        />
-      );
-    } else if (phase.kind === "working") {
-      autoBody = <LinkWaitingView startedAt={phase.startedAt} query={auto.query} mode={phase.mode} onCancel={auto.cancel} />;
-    } else if (phase.kind === "moments") {
-      autoBody = (
-        <>
-          <LinkMomentsView
-            analysis={phase.analysis}
-            selected={phase.selected}
-            zone={phase.zone}
-            zoneFromAi={phase.zoneFromAi}
-            onSelect={auto.select}
-            onZone={auto.changeZone}
-            onDragChange={setDragging}
-            onSearch={auto.search}
-            onEditQuery={auto.editQuery}
-            onDescribe={auto.describeInstead}
-          />
-          {captureLink}
-        </>
-      );
-    } else if (phase.kind === "failed") {
-      // Plan B en un geste (lot « recherche confiance ») : une phrase calme et un seul bouton, la capture
-      // d'écran (lien gardé, description reprise) ; jamais d'impasse. `platform` : statistiques du plan B.
-      // Lot « propositions » : le geste « décrire » suit le mode de l'essai manqué (onDescribe) ; rien d'écrit, « Votre lien est gardé ».
-      autoBody = <LinkFailureView info={phase.info} mode={phase.mode} keptDescription={keptQuery !== ""} onDescribe={auto.describeInstead} platformName={name || undefined} platform={platform} onRetry={auto.retry} onEditQuery={auto.editQuery} onCapture={showCapture} />;
-    } else {
-      // Lecteur en échec juste avant : une phrase dit pourquoi l'analyse prend le relais.
-      const playerLead = playerBroken === null ? null : playerBroken === "snapshot_failed" || playerBroken === "snapshot_blurry" ? t.videoLinkAuto.playerLead.snapshot : t.videoLinkAuto.playerLead.notHere;
-      autoBody = (
-        <>
-          {playerLead ? <Text style={styles.body}>{playerLead}</Text> : null}
-          <LinkAskView
-            query={auto.query}
-            onQuery={auto.onQuery}
-            onFind={auto.find}
-            problem={phase.problem}
-            checking={auto.checking}
-            onPieces={auto.piecesAvailable ? auto.findPieces : undefined}
-            checkingMode={auto.checkingMode}
-            focusQuery={auto.focusQuery}
-          />
-          {playerButton}
-          {captureLink}
-        </>
-      );
-    }
-    body = (
-      <View style={styles.content}>
-        <View style={styles.captionRow}>
-          <Text style={styles.caption} numberOfLines={1}>
-            {videoLabel}
-          </Text>
-          {openUrl ? (
-            <Pressable onPress={openOriginal} hitSlop={8} style={styles.link} accessibilityRole="link">
-              <Text style={styles.linkLabel}>{t.player.openIn(name)}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        {autoBody}
-        {errorLine}
-        {phase.kind === "working" ? null : memory}
-      </View>
-    );
   } else if (stage.kind === "capture") {
     body = (
       <View style={styles.content}>
         {captureBlock}
-        {keptNote}
-        {autoLink}
         {errorLine}
         {memory}
       </View>
@@ -1552,10 +1250,9 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
         <Pressable style={styles.primary} onPress={() => void acceptConsent()} accessibilityRole="button">
           <Text style={styles.primaryLabel}>{t.player.gate.play}</Text>
         </Pressable>
-        {/* Le libellé suit la même règle que fallback() : « chercher automatiquement » seulement si « Non merci » y mène (analyse allumée, pas déjà en échec). */}
         <Pressable style={styles.secondary} onPress={refuseConsent} accessibilityRole="button">
           <Text style={styles.secondaryLabel}>
-            {afterPlayerFailure({ os: Platform.OS, analysis: analysisEnabled, aiFailed: auto.phase.kind === "failed" }) === "ai" ? t.player.gate.refuseAuto : t.player.gate.refuse}
+            {t.player.gate.refuse}
           </Text>
         </Pressable>
         {memory}
@@ -1571,8 +1268,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
             <Text style={styles.secondaryLabel}>{t.videoLink.retry}</Text>
           </Pressable>
         ) : null}
-        {stage.reason === "snapshot_blurry" ? playerButton : null}
-        {autoLink}
         {errorLine}
         {memory}
       </View>
@@ -1582,90 +1277,7 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
       <View style={styles.content}>
         {memory}
         {webBox()}
-        {keptNote}
-        {autoLink}
         {errorLine}
-      </View>
-    );
-  } else if (stage.kind === "filmstrip") {
-    // Retours du build 5 : la pellicule — même écran que le lecteur qui marche (image au format de la vidéo, grande
-    // barre avec un cran par image, « ‹ » « › », temps, « Spotter ce moment »), sans Lecture ni son.
-    const strip = stage.strip;
-    const shownIndex = strip ? Math.min(filmIndex, strip.frames.length - 1) : 0;
-    const shownFrame = strip ? strip.frames[shownIndex] : null;
-    const locale = getActiveLocale();
-    body = (
-      <View style={styles.playerContent}>
-        <View style={[styles.poster, styles.filmFrame, { width: layout.width, height: layout.height }]}>
-          {shownFrame && strip ? (
-            <Image
-              source={{ uri: shownFrame.image }}
-              style={styles.filmImage}
-              resizeMode="contain"
-              fadeDuration={0}
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={t.player.filmstripImage(formatPreciseTime(shownFrame.timeSeconds, locale), formatPlayerTime(strip.durationSeconds))}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <View style={styles.filmWait} accessibilityLiveRegion="polite">
-              <ActivityIndicator color={color.surNuit} />
-              <Text style={styles.veilText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
-                {t.player.filmstripPreparing}
-              </Text>
-            </View>
-          )}
-        </View>
-        <View style={styles.actions} onLayout={(event) => setActionsHeight(Math.ceil(event.nativeEvent.layout.height))}>
-          <View style={styles.controlsSlot}>
-            <PlayerControls
-              duration={strip ? strip.durationSeconds : null}
-              currentTime={shownFrame ? shownFrame.timeSeconds : null}
-              playing={false}
-              sound="unknown"
-              onPlay={() => {}}
-              onPause={() => {}}
-              onSeek={filmSeek}
-              onSound={() => {}}
-              onSettled={filmSeek}
-              onScrubbed={(how) => {
-                aimed.current[how] = true;
-              }}
-              step={PLAYER_STEP_SECONDS}
-              hint={t.player.scrub.hint}
-              locked={!strip}
-              onDraggingChange={setDragging}
-              stops={strip ? strip.frames.map((frame) => frame.timeSeconds) : []}
-            />
-          </View>
-          <View style={styles.captionRow}>
-            <Text style={styles.caption} numberOfLines={1}>
-              {videoLabel}
-            </Text>
-            {openUrl ? (
-              <Pressable onPress={openVideo} hitSlop={8} style={styles.link} accessibilityRole="link">
-                <Text style={styles.linkLabel}>{t.player.openIn(name)}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <Text style={styles.help}>{t.player.filmstripHelp}</Text>
-          <Pressable
-            style={[styles.primary, !strip ? styles.primaryDisabled : null]}
-            onPress={spotFilmstrip}
-            disabled={!strip}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !strip }}
-          >
-            <Text style={[styles.primaryLabel, !strip ? styles.primaryLabelDisabled : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {t.player.spot}
-            </Text>
-          </Pressable>
-          {captureLink}
-        </View>
-        <Text style={styles.privacy}>{t.player.filmstripPrivacy}</Text>
-        {errorLine}
-        {memory}
       </View>
     );
   } else if (stage.kind === "firstPlay") {
@@ -1715,13 +1327,7 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
           <Pressable style={[styles.primary, styles.primaryDisabled]} disabled accessibilityRole="button" accessibilityState={{ disabled: true }}>
             <Text style={[styles.primaryLabel, styles.primaryLabelDisabled]}>{t.player.spot}</Text>
           </Pressable>
-          {analysisEnabled ? (
-            <Pressable style={styles.secondary} onPress={playerToAuto} accessibilityRole="button">
-              <Text style={styles.secondaryLabel}>{t.videoLinkAuto.backToAuto}</Text>
-            </Pressable>
-          ) : (
-            captureLink
-          )}
+          {captureLink}
         </View>
         {errorLine}
         {memory}
@@ -1743,7 +1349,6 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
     // lecture automatique (3002 : le membre touche le lecteur lui-même), ni pendant un moment.
     const tapLayer = VIDEO_TAP_TOGGLES && isTikTokPlayer && controlsMode === "ours" && !veiled && !autoplayRefused && moment === null;
     const spotDisabled = !ready || busy !== null || veiled || moment !== null;
-    const privacyAsksServer = progress !== null && (isTikTokPlayer || hasOurControls) && platform !== null && shouldAskServer({ platform, frame: frameEnabled, frameInstagram: frameInstagramEnabled, lastTime: 0 });
     // Pendant un moment, la ligne d'avis montrée au toucher garde sa place (la vidéo ne change pas de taille) ;
     // l'avis « Image floue » d'un moment précédent et son lien y sont seulement réservés : invisibles, inactifs.
     const shownNotice = moment ? moment.notice : notice;
@@ -1802,7 +1407,7 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
               {momentCard ? (
                 <MomentCard
                   title={moment.at !== null ? t.player.moment.title(formatPreciseTime(moment.at, locale)) : t.player.moment.titleNoTime}
-                  line={moment.slow ? t.player.moment.slow : moment.askServer ? t.player.moment.preparing : t.player.moment.button}
+                  line={moment.slow ? t.player.moment.slow : t.player.moment.button}
                   thumb={moment.thumb}
                   onUseScreen={moment.slow && moment.thumb ? continueWithScreen : null}
                   onCancel={cancelMoment}
@@ -1864,17 +1469,10 @@ function SharedVideo({ url, platform: linkPlatform, onConsentPlay, consentJustGi
               {moment ? t.player.moment.button : t.player.spot}
             </Text>
           </Pressable>
-          {analysisEnabled ? (
-            <Pressable style={styles.secondary} onPress={playerToAuto} accessibilityRole="button">
-              <Text style={styles.secondaryLabel}>{t.videoLinkAuto.backToAuto}</Text>
-            </Pressable>
-          ) : null}
           {igCard ? captureLink : null}
         </View>
-        {/* L'image sera demandée à notre serveur (TikTok, ou Instagram adopté avec `frameInstagram` (lot 4c) ;
-            interrupteur allumé, temps du lecteur connu : comme shouldAskServer) : la phrase le dit ; sinon (temps
-            pas encore arrivé, repli sans temps, carte d'Instagram figée) celle d'avant. */}
-        {downloaded && !privacyAsksServer ? null : <Text style={styles.privacy}>{privacyAsksServer ? t.player.privacyFrame(name) : post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>}
+        {/* Build 9 : plus jamais d'image demandée à notre serveur ; la phrase dit la seule voie, l'instantané. */}
+        <Text style={styles.privacy}>{post ? t.player.postPrivacy(name) : t.player.privacy(name)}</Text>
         {errorLine}
         {memory}
       </View>
@@ -1928,7 +1526,6 @@ const styles = themedStyles(() => ({
   secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500", textAlign: "center" },
   message: { fontSize: font.caption, lineHeight: 18, alignSelf: "stretch" },
   privacy: { fontSize: font.caption, color: color.acier, lineHeight: 18, textAlign: "center" },
-  keptNote: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch" },
   // Retours du build 3 : zone d'actions mesurée sous la vidéo, et la toute première fois.
   actions: { alignSelf: "stretch", alignItems: "center", gap: space.sm },
   // Première fois, sans aucune image (rien n'est chargé chez TikTok avant le premier appui) : le cadre 9:16 se détache du fond (lot « fidélité aux maquettes »).
@@ -1967,10 +1564,6 @@ const styles = themedStyles(() => ({
   leaveOnCard: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, alignItems: "center" },
   leavePill: { backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: space.md, paddingVertical: 6, maxWidth: "100%" },
   leaveText: { color: color.surImage, fontSize: font.caption, lineHeight: 18, textAlign: "center" },
-  // La pellicule (retours du build 5) : l'image entière (sans coupe) dans le cadre arrondi du lecteur.
-  filmFrame: { overflow: "hidden" },
-  filmImage: { width: "100%", height: "100%" },
-  filmWait: { alignItems: "center", justifyContent: "center", gap: space.xs, paddingHorizontal: space.md },
   // Maquettes du lecteur : 4 pt (et non 8) entre la rangée des commandes, ou la carte du moment, et « Vidéo TikTok de… » :
   // zone d'actions de 212 pt (barre 56 + rangée 52 + 4 + ligne 36 + 8 + bouton 56).
   controlsSlot: { alignSelf: "stretch", marginBottom: -space.xs },

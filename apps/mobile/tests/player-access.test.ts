@@ -6,8 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Mission « liens vidéo » : le lecteur officiel revient, avec « Spotter ce
 // moment ». Ce fichier vérifie les invariants de la prise d'image (règle
 // absolue n° 2) : un seul module natif local, qui ne fait que mettre en pause
-// la vue web et en prendre l'instantané (WKWebView.takeSnapshot) — jamais
-// ReplayKit, jamais createPDF, jamais un fichier de la plateforme téléchargé.
+// la vue web et en prendre une image — l'instantané (WKWebView.takeSnapshot)
+// et, depuis la décision du fondateur du 8 décembre 2026 (« redessin puis
+// script », build 9, lot 2), le redessin de la vue web par l'iPhone
+// (WKWebView.createPDF, rendu sur le téléphone) — jamais ReplayKit, jamais un
+// fichier de la plateforme téléchargé.
 // Puis la disponibilité du lecteur d'après les options du build, et l'accord
 // préalable. Doubles du stockage et des options seulement.
 // (Remplace l'ancien test « le module natif n'existe plus » du lot
@@ -70,32 +73,36 @@ beforeEach(() => {
   os.OS = "ios";
 });
 
-describe("module natif de l'instantané : takeSnapshot, et rien d'autre", () => {
+describe("module natif de l'image du lecteur : takeSnapshot et le redessin (createPDF), rien d'autre", () => {
   it("un module local Expo, iOS seulement, une seule classe", () => {
     expect(JSON.parse(read(join(MODULE, "expo-module.config.json")))).toEqual({ platforms: ["apple"], apple: { modules: ["SpottoPlayerSnapshotModule"] } });
     expect(existsSync(SWIFT)).toBe(true);
-    expect(read(join(MODULE, "ios", "SpottoPlayerSnapshot.podspec"))).toMatch(/s\.frameworks\s*=\s*'WebKit', 'UIKit'\n/);
+    // Build 9, lot 2 : PDFKit, pour rendre en image la page redessinée (un seul chemin : jamais CGPDFDocument en plus).
+    expect(read(join(MODULE, "ios", "SpottoPlayerSnapshot.podspec"))).toMatch(/s\.frameworks\s*=\s*'WebKit', 'UIKit', 'PDFKit'\n/);
   });
 
-  it("une seule fonction, `snapshot` : pause des médias de la vue web, puis WKWebView.takeSnapshot ; JPEG 1 600 px, qualité 0,8", () => {
+  it("deux fonctions, `snapshot` puis `capture` (build 9, lot 2) : pause des médias de la vue web, puis WKWebView.takeSnapshot ou WKWebView.createPDF ; JPEG 1 600 px, qualité 0,8", () => {
     const code = swiftCode(SWIFT);
-    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot"]);
+    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot", "capture"]);
     expect(code).toContain("webView.pauseAllMediaPlayback");
     expect(code).toContain("webView.takeSnapshot(with: configuration)");
+    expect(code).toContain("webView.createPDF(configuration: configuration)");
     expect(code).toContain("maxSide: CGFloat = 1600");
     expect(code).toContain("quality: CGFloat = 0.8");
     expect(code).toContain("jpegData(compressionQuality: quality)");
     expect(code).toContain("config.cacheDirectory");
   });
 
-  it("jamais d'enregistrement de l'écran, de PDF, de réseau ni de lecture d'un fichier de la plateforme", () => {
+  it("jamais d'enregistrement de l'écran, de réseau, de script lancé dans la page ni de lecture d'un fichier de la plateforme", () => {
     const code = swiftCode(SWIFT);
-    for (const forbidden of ["ReplayKit", "RPScreenRecorder", "startCapture", "createPDF", "PDFKit", "URLSession", "URLRequest", "Data(contentsOf", "AVAsset", "AVPlayer", "evaluateJavaScript", "callAsyncJavaScript"]) {
+    // Build 9, lot 2 : createPDF et PDFKit sortent de la liste (décision du fondateur du 8 décembre 2026) ; tout le reste y reste.
+    for (const forbidden of ["ReplayKit", "RPScreenRecorder", "startCapture", "URLSession", "URLRequest", "Data(contentsOf", "AVAsset", "AVPlayer", "evaluateJavaScript", "callAsyncJavaScript"]) {
       expect(code, forbidden).not.toContain(forbidden);
     }
-    // L'avertissement du fondateur reste en tête du fichier.
-    expect(read(SWIFT)).toContain("SI L'INSTANTANÉ SORT NOIR SUR UN VRAI IPHONE : S'ARRÊTER LÀ");
-    expect(read(join(MOBILE, "src", "lib", "player-snapshot.ts"))).toContain("SI L'INSTANTANÉ SORT NOIR SUR UN VRAI IPHONE : S'ARRÊTER LÀ");
+    // La décision du fondateur, datée, remplace l'avertissement « S'ARRÊTER LÀ » en tête des deux fichiers.
+    expect(read(SWIFT)).toContain("DÉCISION DU FONDATEUR DU 8 DÉCEMBRE 2026 : « REDESSIN PUIS SCRIPT »");
+    expect(read(join(MOBILE, "src", "lib", "player-snapshot.ts"))).toContain("DÉCISION DU FONDATEUR DU 8 DÉCEMBRE 2026 : « REDESSIN PUIS SCRIPT »");
+    for (const path of [SWIFT, join(MOBILE, "src", "lib", "player-snapshot.ts")]) expect(read(path), path).not.toContain("S'ARRÊTER LÀ");
   });
 
   it("retours du build 2 : l'image noire est refusée par un CONTRÔLE en JS (pont), le module natif reste l'instantané seul", () => {
@@ -107,10 +114,17 @@ describe("module natif de l'instantané : takeSnapshot, et rien d'autre", () => 
     expect(bridge).toContain("const sample = decodePngSample(base64ToBytes(saved.base64));");
     expect(bridge).toContain('if (isBlankFrame(sample)) return "blank_frame";');
     expect(bridge).toContain('return isBlurryFrame(sample) ? "blurry_frame" : null;');
-    // Le pont n'appelle toujours que `snapshot` ; aucun nouvel appel natif, aucun téléchargement.
-    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot"]);
-    // Le Swift ne change pas : toujours une seule fonction, sans lecture de pixels.
-    expect(swiftCode(SWIFT)).not.toMatch(/CGContext|cgImage|dataProvider|luminance/i);
+    // Le pont n'appelle que `snapshot`, puis `capture` (build 9, lot 2) ; aucun autre appel natif, aucun téléchargement.
+    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture"]);
+    // Le Swift ne lit aucun pixel (les contrôles restent en JS). Build 9, lot 2 : le contexte de dessin (cgContext) est
+    // admis pour le seul dessin de la page redessinée — retournement du repère, puis la page — et nulle part ailleurs.
+    const swift = swiftCode(SWIFT);
+    expect(swift).not.toMatch(/cgImage|dataProvider|luminance|CVPixelBuffer|CGPDF/i);
+    expect(swift.split("\n").filter((line) => /cgContext/i.test(line)).map((line) => line.trim())).toEqual([
+      "context.cgContext.translateBy(x: -box.minX, y: box.maxY)",
+      "context.cgContext.scaleBy(x: 1, y: -1)",
+      "page.draw(with: .mediaBox, to: context.cgContext)",
+    ]);
   });
 
   it("aucun autre code natif dans l'app : ce module, et la recherche d'image d'iOS (plugin)", () => {
@@ -121,11 +135,11 @@ describe("module natif de l'instantané : takeSnapshot, et rien d'autre", () => 
     expect(readdirSync(join(MOBILE, "modules"))).toEqual(["spotto-player-snapshot"]);
   });
 
-  it("aucun fichier de l'app n'appelle une autre capture ; un seul télécharge un média (voie B, build 7)", () => {
+  it("aucun fichier de l'app n'appelle une autre capture ; AUCUN ne télécharge un média (build 9 : le téléchargement du build 7 est retiré)", () => {
     const forbidden = /ReplayKit|RPScreenRecorder|captureScreen|createPDF|captureWebView|downloadFileAsync|downloadAsync|createDownloadResumable|XMLHttpRequest/;
-    // Build 7 (voie B, décision du fondateur du 5 décembre) : le média d'une publication est téléchargé
-    // sur le téléphone — par media-library.ts SEUL (lot « garder »), qui reste soumis à tout le reste de la règle.
-    const downloader = join(MOBILE, "src", "lib", "media-library.ts");
+    // Build 7 (voie B) : le média d'une publication était téléchargé sur le téléphone par media-library.ts. Build 9
+    // (lot « branchement », règle Apple 5.2.3) : plus aucun — le lecteur officiel de la plateforme le remplace, et
+    // media-library.ts ne garde plus que des traces (aucune exception à la règle).
     const code = [...files(join(MOBILE, "src"), /\.(ts|tsx)$/), ...files(join(MOBILE, "plugins"), /\.(js|swift)$/), join(MOBILE, "app.json"), join(MOBILE, "package.json")];
     // Build 8 (lot « attente », 1 bis) : le lancement d'une recherche part par XMLHttpRequest pour suivre l'envoi de la
     // photo — upload-request.ts SEUL (avec ses deux fichiers de plateforme, qui le construisent), qui ne télécharge
@@ -133,9 +147,9 @@ describe("module natif de l'instantané : takeSnapshot, et rien d'autre", () => 
     const uploader = join(MOBILE, "src", "lib", "upload-request.ts");
     const uploaderPorts = [join(MOBILE, "src", "lib", "upload-body.ts"), join(MOBILE, "src", "lib", "upload-body.web.ts")];
     const sendsOnly = [uploader, ...uploaderPorts];
-    expect(code.filter((path) => path !== downloader && !sendsOnly.includes(path) && forbidden.test(read(path)))).toEqual([]);
-    expect(read(downloader)).toContain("File.downloadFileAsync(");
-    expect(read(downloader).replace(/File\.downloadFileAsync\(/g, "")).not.toMatch(forbidden);
+    expect(code.filter((path) => !sendsOnly.includes(path) && forbidden.test(read(path))).map((path) => relative(MOBILE, path))).toEqual([]);
+    // Refusé : l'ancien téléchargeur (et toute autre exception).
+    expect(read(join(MOBILE, "src", "lib", "media-library.ts"))).not.toContain("downloadFileAsync");
     for (const path of sendsOnly) expect(read(path).replace(/XMLHttpRequest/g, ""), path).not.toMatch(forbidden);
     // Refusé : une réponse lue autrement qu'en texte (un média téléchargé) ; permis : le texte de la réponse seulement.
     expect(read(uploader)).not.toMatch(/responseType|\.response\b|"blob"|"arraybuffer"|downloadProgress|onprogress/);

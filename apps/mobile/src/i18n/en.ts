@@ -289,6 +289,8 @@ export const en: Catalog = {
     unsupported: `${BRAND} can't open this content. Share a TikTok, Instagram or Pinterest link, a screenshot, a photo or a video.`,
     unreadable: "What you shared couldn't be opened. Try again, or add the photo or video below.",
     imageUnreadable: (button: string) => `This image couldn't be opened. Try again, or add it with “${button}”.`,
+    // Build 9 (batch 7a): the screenshot from iOS image search can no longer be found (deleted in the meantime).
+    captureGone: "This screenshot is no longer available. Do the image search again.",
   },
   // "First try" lot: the right gesture (a screenshot first), "How it works",
   // the Wishlist after "Save", retailers abroad and sign-up.
@@ -469,6 +471,26 @@ export const en: Catalog = {
       next: "Next item",
       sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this post.",
     },
+    // Build 9, "official TikTok" batch: TikTok's official player, driven by our screen (×2 zoom, errors).
+    official: {
+      wholeImageShort: "Whole image",
+      zoomPill: "×2 · double-tap to go back",
+      photoPosition: (i: number, n: number) => `Photo ${i} of ${n}`,
+      photoPositionUnknown: (i: number) => `Photo ${i}`,
+      gone: "This TikTok post is no longer available here.",
+      busy: "TikTok isn't responding right now.",
+      tapPlay: "Tap Play to start the video.",
+      screenshotInstead: "Take a screenshot instead",
+    },
+    igPilot: {
+      tapToPrepare: "Tap the video to get it ready.",
+      frameLoading: "Loading the frame…",
+    },
+    officialCard: {
+      freeze: "Freeze this frame",
+      freezeHint: "Takes the post's image on your phone, so you can circle the piece on it.",
+      unfreeze: (platform: string) => `Back to the ${platform} post`,
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",
@@ -478,10 +500,11 @@ export const en: Catalog = {
       snapshot: `${BRAND} couldn't take the frame of this moment. Three steps are enough:`,
       unchecked: "This video couldn't be checked right now. Three steps are enough:",
     },
+    // Build 9 (batch 7a): the real order of iOS image search (screenshot, circle, choose the app).
     steps: [
       "Take a screenshot when the piece is clearly visible.",
-      `Tap “Image Search” (compatible iPhones, iOS 26 and later) or Share → ${BRAND}.`,
-      "Circle the piece.",
+      "Circle the piece with your finger.",
+      `Choose ${BRAND} (compatible iPhones, iOS 26 and later), or share the screenshot to ${BRAND}.`,
     ],
     held: "For 10 minutes, your next search will be linked to this video.",
     productsTitle: "Pieces already spotted in this video",
@@ -501,6 +524,31 @@ export const en: Catalog = {
     leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
     leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
     retry: "Try again",
+    // Build 9, "Predictable Instagram" batch: the "Watch it on Instagram" card (a video Instagram only lets play in its
+    // own app), the pieces already found from the video, a piece's page, and "That's the piece" on one's own results.
+    // Wired by the build 9 « branchement » lot (PROBABLE_PIECE_ATTEST on).
+    elsewhere: {
+      title: "Watch it on Instagram",
+      reasonMusic: "Its music is reserved for the Instagram app.",
+      reasonAppOnly: "Instagram only lets it play in its own app.",
+      reasonRefused: "Instagram doesn't allow it to be shown here (private account, removed post or sharing turned off).",
+      piecesTitle: "Pieces already found from this video",
+      foundBy: (n: number) => (n === 1 ? "Found by 1 person from this video" : `Found by ${n} people from this video`),
+      piecesEmpty: "No pieces have been found from this video yet.",
+      piecesFailed: "The pieces from this video couldn't be loaded.",
+      notThereLead: "Your piece isn't there?",
+      notThereLink: "Open in Instagram ›",
+      screenshotFold: "Or come back with a screenshot, in 3 steps",
+      heldCapture: "Your next screenshot (within the next 10 minutes) will be linked to this video. You can remove this link.",
+      notStartingLead: "Video not starting?",
+      notStartingLink: "Open in Instagram ›",
+      mutedLine: "This video's sound is reserved for Instagram.",
+      pieceTop: (date: string) => `Found by the ${BRAND} community · prices noted on ${date}`,
+      pieceSurtitle: "The piece found from this video",
+      pieceGone: "This piece is no longer available.",
+      attestQuestion: "Is the circled piece really from this video?",
+      attestThanks: "Thank you: it may be shown, without your name, to people who open this video.",
+    },
   },
   videoLinkAuto: {
     title: "What are you looking for in this video?",
@@ -590,7 +638,7 @@ export const en: Catalog = {
   },
   visualSearchTip: {
     title: "Tip",
-    body: `In any app, take a screenshot, tap Image Search, then ${BRAND} (compatible iPhones).`,
+    body: `In any app, take a screenshot, circle the piece with your finger, then choose ${BRAND}.`,
     dismiss: "Got it",
   },
   firstRunGuide: {
@@ -632,6 +680,8 @@ export const en: Catalog = {
     launch: "Identify the piece",
     // Build 5 feedback: a wide capture received from iOS visual search, shown before searching.
     captureCaption: `${BRAND} will search this whole image. For a single piece, circle it.`,
+    // Build 9 (batch 7a): iOS sent the whole screen (nobody circled); the whole image is already chosen.
+    captureFullScreen: `iOS sent the whole screen to ${BRAND}. Circle the piece for an exact search, or tap Search for the whole image.`,
   },
   analysis: {
     title: `${BRAND} is browsing the boutiques…`,
@@ -885,6 +935,13 @@ export const en: Catalog = {
     // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.
     circleAgain: "Circle again",
     circleAgainLabel: "Your piece, circle again on this image",
+    // Build 9 (batch 7a): long press on “Your piece” from iOS image search: a local line, nothing is sent.
+    captureReceived: (size: string, screen: string, call: number | null, calls: number | null) =>
+      `Received from iOS: ${size} px · screen ${screen}${call === null || calls === null ? "" : calls > 1 ? ` · call ${call} of ${calls}` : " · 1 call"}`,
+    captureReceivedUnknown: (screen: string) => `Received from iOS: original size unknown · screen ${screen}`,
+    // Second line (same long press): the words iOS associates with the selection, kept on the phone only.
+    captureWords: (words: string) => `Words from iOS: ${words}`,
+    captureWordsNone: "Words from iOS: none",
   },
   wishlistItem: {
     back: "Wishlist",
@@ -974,6 +1031,18 @@ export const en: Catalog = {
         kind === "video" ? "Another piece from this video" : kind === "photo" ? "Another piece from this photo" : "Another piece from these photos",
       eraseAllKept: "Videos and photos kept on this phone are removed too.",
       eraseOneKept: "If it was the only search still linked to a video kept on this phone, the video is removed too.",
+      traces: {
+        reopenHint: "Reopens the post at the spotted moment.",
+        removeBody: (_kind: "video" | "photo" | "photos", date: string) => `The link and the spotted moment stay on this phone until ${date}. Your searches stay in your history.`,
+        settingsEntry: "Clear My videos",
+        settingsHint: (count: number) => (count === 1 ? "1 post, on this phone only, for up to 30 days." : `${count} posts, on this phone only, for up to 30 days.`),
+        removeAllTitle: "Clear My videos?",
+        removeAllBody: "Links and images of spotted moments are removed from this phone. Your history doesn't change.",
+        removeAllConfirm: "Clear",
+        removedAll: "My videos cleared.",
+        eraseAllKept: "My videos is cleared on this phone too.",
+        eraseOneKept: "Its spotted moment is removed from My videos on this phone too.",
+      },
     },
   },
   sendPiece: {

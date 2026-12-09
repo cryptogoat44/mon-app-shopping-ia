@@ -283,13 +283,19 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
   });
 
   it("refusé : un lancement automatique avec la constante à faux, le compteur épuisé ou une capture entière ; permis : zone entourée, compteur libre ou inconnu", () => {
+    // Build 9 (lot 7a) : une capture entière ne part toujours jamais seule, mais s'ouvre désormais toute l'image choisie,
+    // avec la phrase « iOS a envoyé tout l'écran… » (sent) — quel que soit le compteur.
     // La silhouette 215 × 657 est une capture LARGE (capture-ios-large.test.ts) : les règles du build 4 sont rejouées
     // interrupteur de la capture large à faux (wideCheck: false, sa valeur par défaut au build 7) ; allumé (build 6), elle était montrée d'abord.
     const circled = { width: 215, height: 657 };
     const build4 = { wideCheck: false } as const;
     expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: false, ...build4 })).toEqual({ zone: "whole", auto: false });
-    expect(visualCaptureOpening({ image: circled, screen, blocked: true, autoSearch: true })).toEqual({ zone: "none", auto: false });
-    expect(visualCaptureOpening({ image: { width: 1170, height: 2532 }, screen, blocked: false, autoSearch: true })).toEqual({ zone: "none", auto: false });
+    // Relecture du lot 7a : compteur épuisé → jamais de lancement, mais toute l'image reste choisie (jamais à réentourer).
+    expect(visualCaptureOpening({ image: circled, screen, blocked: true, autoSearch: true })).toEqual({ zone: "whole", auto: false });
+    expect(visualCaptureOpening({ image: { width: 1170, height: 2532 }, screen, blocked: false, autoSearch: true })).toEqual({ zone: "whole", auto: false, wide: true, sent: "full_screen" });
+    expect(visualCaptureOpening({ image: { width: 1170, height: 2532 }, screen, blocked: true, autoSearch: true })).toEqual({ zone: "whole", auto: false, wide: true, sent: "full_screen" });
+    // Taille illisible : l'écran d'aujourd'hui, rien de choisi, jamais de lancement.
+    expect(visualCaptureOpening({ image: {}, screen, blocked: false, autoSearch: true })).toEqual({ zone: "none", auto: false });
     expect(visualCaptureOpening({ image: circled, screen, blocked: false, autoSearch: true, ...build4 })).toEqual({ zone: "whole", auto: true });
     expect(VISUAL_CAPTURE_AUTO_SEARCH).toBe(true);
     expect(visualCaptureOpening({ image: circled, screen, blocked: false, ...build4 })).toEqual({ zone: "whole", auto: VISUAL_CAPTURE_AUTO_SEARCH });
@@ -315,11 +321,22 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
 
   it("l'accueil : seulement la recherche d'image d'iOS ; le compteur relu avant de décider ; toute l'image comme zone, puis /spot/lancer avec auto=1", () => {
     const home = code("app/(app)/(tabs)/index.tsx");
-    expect(home).toContain("wholeImage: visual ? await visualCaptureStartOptions(ready) : undefined,");
-    const decide = home.slice(home.indexOf("async function visualCaptureStartOptions("), home.indexOf("const photoOrigin"));
-    expect(decide.indexOf('if (visualCaptureStart(picked, screen) === "circle") return undefined;')).toBeLessThan(decide.indexOf("fetchSearchCapacity()"));
+    // Build 9 (lot 7a) : ce qu'iOS a envoyé décide de l'ouverture, et part avec le brouillon.
+    expect(home).toContain("const capture = visual ? await visualCaptureStartOptions(ready, item.capture ?? null) : null;");
+    expect(home).toContain("wholeImage: capture?.start,");
+    expect(home).toContain("visualCapture: capture?.facts,");
+    const decide = home.slice(home.indexOf("async function decideVisualCapture("), home.indexOf("// Site : le navigateur « ancre » la liste"));
+    expect(decide.length).toBeGreaterThan(0);
+    // Taille illisible ou tout l'écran : décidé AVANT le compteur (rien ne part tout seul).
+    expect(decide.indexOf('if (shape === "unknown") return { outcome: "circle_unknown" };')).toBeGreaterThan(-1);
+    expect(decide.indexOf('if (shape === "unknown") return { outcome: "circle_unknown" };')).toBeLessThan(decide.indexOf("fetchSearchCapacity()"));
+    expect(decide.indexOf('if (shape === "full_screen") return { start: { auto: false, wide: true }, outcome: "circle_screen" };')).toBeGreaterThan(-1);
+    expect(decide.indexOf('if (shape === "full_screen") return { start: { auto: false, wide: true }, outcome: "circle_screen" };')).toBeLessThan(decide.indexOf("fetchSearchCapacity()"));
     expect(decide).toContain("const status = await settleWithin(fetchSearchCapacity(), CAPACITY_WAIT_MS, null);");
-    expect(decide).toContain("blocked: blocksLaunch(limitsNotice(status, Date.now()))");
+    expect(decide).toContain("const blocked = blocksLaunch(limitsNotice(status, Date.now()));");
+    expect(decide).toContain('return { start: { auto: opening.auto }, outcome: blocked ? "blocked" : opening.auto ? "searched" : "circle_whole" };');
+    // La forme vient de la taille d'origine notée par le Swift, sinon de l'image.
+    expect(home).toContain("const shape = visualCaptureShape(capture ?? picked, screen, { original: capture, screenPixels });");
     const open = home.slice(home.indexOf("async function openPhoto("), home.indexOf("async function visualCaptureStartOptions("));
     expect(open).toContain('if (!options.wholeImage) return router.push({ pathname: "/spot/lancer", params: { source: "photo" } });');
     // Retours du build 5 : une capture large (interrupteur allumé) garde aussi toute l'image, marquée zoneByCapture.

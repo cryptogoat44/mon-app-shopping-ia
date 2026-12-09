@@ -221,7 +221,11 @@ vous verrez dans PostHog.
 - **`spot_started`** : la recherche est préparée (gratuit), au moment de
   « Lancer », juste avant `spot_launched`. Inchangé.
 - **`spot_launched`** : la recherche part (bouton « Lancer », ou lancement
-  automatique).
+  automatique). `category_sent` (nouveau, build 9) = oui quand une catégorie
+  de la liste fermée (« sac », « robe »…), déduite sur le téléphone des mots
+  qu'iOS joint à une capture, est partie avec l'image ; non sinon. Jamais la
+  catégorie elle-même. Toujours non tant que l'interrupteur de l'app
+  (`CAPTURE_CATEGORY_SENT`) est éteint.
 - **`spot_completed`** : envoyé quand la recherche « dans d'autres
   boutiques » est finie, jusqu'à 40 secondes après l'affichage des résultats
   (tout de suite quand elle arrive avec eux ou n'a pas lieu). Les résultats,
@@ -422,6 +426,30 @@ Les temps sont en **millisecondes**, arrondis à 100 ms : `12300` veut dire
    - le **90e centile** : 9 membres sur 10 attendent moins ; le dixième,
      celui qui attend le plus, attend davantage. C'est souvent là que des
      membres abandonnent.
+
+## Le chronomètre du serveur : `search_chrono` (build 9)
+
+Pour chaque recherche, le serveur chronomètre chaque étape (ce que dit la
+ligne « Chrono recherche » de son journal, que vous n'avez pas à lire).
+L'app reçoit ces durées et les envoie en **un seul** événement
+`search_chrono` par recherche, au même moment que `spot_completed`.
+
+- Une propriété par étape, en millisecondes arrondies à 100 ms : par
+  exemple `lens_ms` (Google Lens), `launch_ms` (tout le lancement, de
+  l'arrivée de la photo à la réponse), `shops_ms` (la recherche dans
+  d'autres boutiques), `shops_ready_ms` (de la réponse du lancement aux
+  boutiques prêtes). Une étape qui n'a pas eu lieu (Lens servi par le
+  cache…) est absente.
+- `lens_from` (`call` ou `cache`), `lens` (l'issue de Lens), `shops_mode`
+  (où les boutiques ont été cherchées : `launch`, `app` ou `early`) et
+  `shops` (leur issue ; `pending` : leurs durées ne sont pas revenues,
+  seulement celles du lancement).
+
+Pour une médiane : **New insight** → **Trends**, événement `search_chrono`,
+**Property value** → l'étape (par exemple `lens_ms`), puis **Median**, et
+la même série en **90th percentile**. Pour comparer des recherches qui ont
+trouvé quelque chose, filtrez sur `lens` = `found` ; pour les étapes des
+boutiques, ventilez par `shops_mode`.
 
 ## Le serveur endormi : `server_first_response`
 
@@ -723,6 +751,158 @@ Rapport utile : `viewer_fallback` divisé par (`viewer_opened` +
 `viewer_fallback`), par plateforme et par raison. Temps d'ouverture :
 `viewer_opened`, **Property value** → `ready_ms`, **Median**, ventilé par
 `from` (le reproche du build 6 : une préparation trop longue).
+
+## La capture de la recherche d'image de l'iPhone (build 9)
+
+Dans l'app iPhone (iOS 26 et suivants), le membre fait une capture, entoure
+la pièce du doigt, puis choisit Spotto. **`visual_capture_opened`** est
+envoyé une fois, quand le Spotter prend la capture (en général à l'ouverture
+de l'app) :
+
+- `outcome` = ce que l'app en a fait :
+
+  | Valeur | Ce qui s'est passé |
+  | --- | --- |
+  | `searched` | iOS a envoyé une partie de l'écran (ce que le membre a entouré) : la recherche est partie seule |
+  | `circle_screen` | iOS a envoyé tout l'écran (proportions exactes de l'écran : personne n'a entouré) : « Entourez la pièce » s'ouvre, toute l'image choisie, avec la phrase « iOS a envoyé tout l'écran… » |
+  | `circle_whole` | toute l'image choisie, sans cette phrase (variantes éteintes : « capture large », départ automatique coupé ; ne doit pas apparaître) |
+  | `circle_unknown` | taille de l'image illisible : « Entourez la pièce », rien de choisi |
+  | `blocked` | limite de recherches atteinte ou Spotter en pause : « Entourez la pièce » avec l'avis |
+  | `missing` | capture introuvable (effacée entre-temps) : « Cette capture n'est plus disponible… » |
+  | `unreadable` | capture ou image illisible |
+
+- `shape` = ce qu'iOS a envoyé, d'après les proportions de l'image :
+  `full_screen` (celles de l'écran, à 2 % près), `part` (tout le reste : une
+  zone entourée, même grande — le membre n'entoure jamais deux fois),
+  `unknown`.
+- `width_pct`, `height_pct` = la taille d'origine de l'image reçue, en
+  pourcentage de la largeur et de la hauteur de l'écran (en pixels), arrondie
+  à 5 (100 et 95 : presque tout l'écran).
+- `calls` = combien d'appels d'iOS à Spotto pendant les 2 dernières minutes
+  (chacun à moins de 2 minutes du précédent), comptés quand le membre a
+  touché la ligne de Spotto (plafonné à 20). Ce n'est pas forcément une seule
+  recherche d'image : deux recherches à moins de 2 minutes d'écart
+  s'additionnent. Un nombre plus grand que 1 veut souvent dire qu'iOS a
+  proposé plusieurs images (par exemple l'écran entier, puis la zone
+  entourée) : Spotto ouvre exactement celle de la ligne touchée.
+- `since_call_ms` = du dernier appel d'iOS à la prise par le Spotter
+  (arrondi à 100 ms, 10 minutes au plus).
+- `labels_count` = combien de mots iOS a joints (le nombre seulement, plafonné
+  à 20). Les mots eux-mêmes ne partent jamais : ni dans cette statistique, ni
+  au serveur ; ils ne s'affichent que sur le téléphone (appui long, plus bas).
+  Build 9 (recherche précise, interrupteur éteint) : l'app peut en déduire
+  une catégorie d'une liste fermée, seule envoyée avec l'image ; voir
+  `category_sent` de `spot_launched`.
+
+`width_pct`, `height_pct`, `calls`, `since_call_ms` et `labels_count` manquent
+pour `missing`, `unreadable`, et quand le petit fichier de la capture est
+absent. Jamais l'image, un mot d'iOS, un nom de fichier ni une taille en
+pixels. Rapport utile : `visual_capture_opened`, ventilé par `shape` puis par
+`outcome` (combien de captures iOS envoie en entier, et combien de fois le
+membre doit alors entourer la pièce) ; les valeurs de `width_pct` et
+`height_pct` serviront à régler la règle de taille (lot 7b). Sur le téléphone
+seulement (rien n'est envoyé), un appui long sur « Votre pièce » montre la
+même chose en pixels, avec le rang de l'appel d'iOS dont vient l'image
+ouverte : « Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · appel 1
+sur 2 », puis les mots d'iOS (5 au plus) : « Mots d'iOS : bag, handbag » ou
+« Mots d'iOS : aucun ».
+
+## Le lecteur officiel de TikTok, piloté par Spotto (build 9)
+
+Derrière l'interrupteur `OFFICIAL_TIKTOK_SPOT` (éteint tant que le build 9
+n'est pas assemblé) : dans l'app iPhone, une vidéo ou des photos TikTok
+s'ouvrent dans le lecteur officiel de TikTok, entouré de l'écran de Spotto.
+Trois événements :
+
+- **`player_error`** : le lecteur de TikTok a signalé une erreur ;
+  `link_platform` (`tiktok`) et `code`, son code officiel : `1001` (publication
+  introuvable : « Cette publication TikTok n'est plus disponible ici. »),
+  `2001` (serveurs de TikTok : « TikTok ne répond pas pour le moment. »,
+  « Réessayer »), `3001` (lecture : un rechargement, puis l'écran d'avant),
+  `3002` (lecture automatique refusée, souvent le mode Économie d'énergie :
+  « Touchez Lecture pour lancer la vidéo. »).
+- **`player_capture`** : l'image posée sur le lecteur en pause, prise sur le
+  téléphone ; mêmes propriétés que pour toute image du lecteur officiel
+  (partie « L'image du lecteur officiel (build 9) », plus bas) : cet écran
+  envoie `link_platform`, `method` (`snapshot` : l'instantané de la vue,
+  aujourd'hui) et `outcome` (`ok`, `blank` : noire ou blanche, `blurry` :
+  floue, `failed` : autre échec). Cet événement porte le nom d'un ancien
+  événement retiré au premier build, avec d'autres propriétés : ne lisez que
+  les valeurs à partir du build 9.
+- **`player_zoom`** : l'image en pause a été agrandie ×2 ; `gesture` =
+  `double_tap` (deux touchers) ou `pinch` (pincement).
+
+Jamais l'adresse, l'identifiant de la vidéo, l'instant, le compte ni
+l'image. Rapport utile : `player_capture`, ventilé par `outcome` (la part
+d'images refusées dit si l'instantané voit la vidéo sur l'iPhone) ; et
+`player_error` par `code`.
+
+## Instagram : savoir avant d'afficher (build 9, lot « Instagram prévisible »)
+
+Derrière l'interrupteur `INSTAGRAM_ELSEWHERE_CARD` (éteint tant que le build 9
+n'est pas assemblé). Dans l'app iPhone, pour un lien Instagram, le téléphone
+lit une fois la page d'intégration de la publication et n'en garde que
+quelques oui/non. Deux événements :
+
+- **`ig_playability`** : ce que cette lecture a dit.
+  - `verdict` = `playable` (la publication se lira), ou la raison :
+    `music_locked` (pas de fichier, musique du catalogue d'Instagram — règle à
+    confirmer par la sonde), `copyright_blocked` (signalée pour droit
+    d'auteur), `no_video_url` (pas de fichier, autre cause),
+    `not_embeddable` (page d'intégration introuvable : compte privé,
+    publication retirée, partage coupé) ; ou un cas passager, qui ne conclut
+    rien : `login_wall` (Instagram a montré sa page de connexion),
+    `unreachable` (réseau, ou page trop lourde), `timeout` (8 s),
+    `page_changed` (la page ne contient plus le bloc attendu : Instagram l'a
+    changée). Sans l'accord donné au lecteur d'Instagram, le téléphone ne lit
+    rien et rien n'est compté.
+  - `source` = `precheck` (la lecture du téléphone) ; `oembed` (la réponse de
+    notre serveur) est prévu pour le lot du lecteur Instagram.
+  - `kind` = `video`, `photos`, `mixed`, ou `unknown` (pas de verdict lisible).
+  - `late` = `yes` quand le verdict est arrivé après l'attente de 1,5 s : il
+    est seulement compté, l'écran ne change pas.
+- **`ig_not_playable_action`** : sur la carte « À voir dans Instagram »,
+  `action` = `open_instagram` (« Ouvrir dans Instagram »), `open_piece` (une
+  pièce déjà trouvée touchée), `screenshot_steps` (« Ou revenir avec une
+  capture d'écran, en 3 gestes » déplié), `back` (« ‹ Retour »).
+
+Jamais le lien, le code de la publication, le compte, la musique, la pièce ni
+une adresse. Rapports utiles : la **part non lisible** = (`music_locked` +
+`copyright_blocked` + `no_video_url` + `not_embeddable`) ÷ tous les
+`ig_playability`, détaillée par `verdict` ; l'**alarme** : `page_changed` ou
+`login_wall` au-dessus de 10 % sur une journée (Instagram a changé sa page, ou
+nous limite) ; et, sur la carte, `open_piece` ÷ cartes montrées (les pièces
+déjà trouvées servent-elles ?).
+
+## L'image du lecteur officiel (build 9)
+
+Quand la personne met en pause une vidéo dans le lecteur officiel de TikTok
+ou d'Instagram, l'app prend une image de ce qui est à l'écran, sur le
+téléphone, sans rien télécharger. Trois façons, dans cet ordre (décision du
+8 décembre : « redessin puis script ») : l'iPhone redessine le lecteur ; à
+défaut, un petit script de l'app copie l'image de la vidéo dans un canevas,
+le temps d'une photo de l'écran ; en dernier, la personne fait elle-même une
+capture d'écran (le guide).
+
+- **`player_capture`** : une façon essayée, une fois par essai (une pause
+  peut donc en compter deux).
+  - `link_platform` = `tiktok` ou `instagram` ;
+  - `method` = `redraw` (le redessin), `canvas` (le script, puis la photo de
+    l'écran) ou `snapshot` (la photo de l'écran seule : les photos d'un
+    diaporama ou d'un carrousel) ;
+  - `outcome` = `ok` (image gardée), `blank` (image noire ou blanche : la
+    vidéo n'y était pas), `blurry` (fond flou de TikTok : la vidéo n'y était
+    pas), `failed` (rien rendu) ou `timeout` (pas de réponse à temps) ;
+  - `ms` = durée de l'essai, contrôles compris (arrondie à 100 ms).
+
+Rapport utile : `player_capture` ventilé par `method` puis par `outcome`.
+Beaucoup de `redraw` + `blank` ou `blurry` veut dire que le redessin ne voit
+plus la vidéo (par exemple après une mise à jour d'iOS) : c'est alors le
+script qui prend le relais (`canvas`). Des `canvas` en échec à leur tour
+veulent dire que les membres passent par la capture d'écran. La moyenne de
+`ms` pour `outcome` = `ok` dit si l'image arrive vite (objectif : moins
+d'une demi-seconde). Jamais l'image, son adresse, l'instant de la vidéo, la
+publication ni le compte.
 
 ## Les limites
 

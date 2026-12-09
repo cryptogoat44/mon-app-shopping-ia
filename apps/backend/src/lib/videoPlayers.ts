@@ -10,11 +10,14 @@
 //
 // Variables d'environnement (Render) : TIKTOK_PLAYER_ENABLED et
 // INSTAGRAM_PLAYER_ENABLED. Allumés par défaut ; seule la valeur exacte
-// « false » coupe. Voir apps/mobile/BUILD-IPHONE.md (« La vidéo d'abord »).
+// « false » coupe. Build 9 : INSTAGRAM_CONTROLS_ENABLED, même règle, coupe
+// seulement le script de la carte d'Instagram (`instagramControls: false`). Voir apps/mobile/BUILD-IPHONE.md (« La vidéo d'abord »).
 import type { VideoPlayersStatus } from "@monapp/shared-types";
 import { env } from "../env.js";
 
 /** Les lecteurs que le serveur laisse allumés. */
 export function videoPlayers(): VideoPlayersStatus {
-  return { tiktok: env.TIKTOK_PLAYER_ENABLED, instagram: env.INSTAGRAM_PLAYER_ENABLED };
+  // Build 9 : `instagramControls` n'apparaît que pour COUPER le script de la carte d'Instagram (absent = permis :
+  // la réponse d'avant, identique pour les apps installées).
+  return { tiktok: env.TIKTOK_PLAYER_ENABLED, instagram: env.INSTAGRAM_PLAYER_ENABLED, ...(env.INSTAGRAM_CONTROLS_ENABLED === false ? { instagramControls: false as const } : {}) };
 }

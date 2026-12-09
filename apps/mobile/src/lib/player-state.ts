@@ -3,6 +3,7 @@
 // pure, testée. Imports relatifs : fichier testé par vitest.
 import { normalizeVideoLink } from "@monapp/shared-types";
 import type { FrameSample } from "./frame-sample";
+import { parseIgPilotMessage, type IgPilotMessage } from "./instagram-frame-script";
 import { HOST_MESSAGE_SOURCE } from "./player-host-page";
 import { PLAYER_PLATFORM_LIST, type PlayerPlatform } from "./player-link";
 
@@ -41,6 +42,8 @@ export type HostMessage =
   | { kind: "muted"; muted: boolean }
   /** onPlayerError : 1001 vidéo invalide, 2001 serveurs TikTok, 3001 lecture, 3002 lecture automatique refusée. */
   | { kind: "error"; code: number; errorType: string | null }
+  /** Build 9 : onImageChange, la photo montrée d'une publication de photos TikTok (index entier ≥ 0). */
+  | { kind: "image"; index: number }
   /** Code d'intégration Instagram chargé. */
   | { kind: "embedReady" }
   /** Hauteur du code d'intégration, en points. */
@@ -56,6 +59,9 @@ export type HostMessage =
   /** Instagram : lecture refusée deux fois (avec puis sans le son), ou vidéo retirée de la page ; retours du
    * build 5 : « no_video », page d'Instagram chargée sans aucune balise vidéo (lecture réservée à son application). */
   | { kind: "igError"; code: "play_rejected" | "video_lost" | "no_video" }
+  /** Instagram, build 9 (script de lib/instagram-frame-script.ts) : oui/non de la page, rectangle de la vidéo,
+   * amorçage fini, image confirmée, élément du carrousel, autres erreurs. */
+  | IgPilotMessage
   /** Événement non prévu (onVolumeChange…) : journalisé en développement. */
   | { kind: "other"; type: string; origin: string };
 
@@ -71,7 +77,8 @@ const isIgDuration = (value: unknown): value is number => isFiniteNumber(value) 
 const isIgTime = (value: unknown): value is number => isFiniteNumber(value) && value >= 0;
 
 /** Messages du script injecté dans le cadre d'Instagram, relayés par la page hôte (`kind: "ig"`) : liste
- * fermée, nombres finis seulement ; tout autre message → null. « hello » : seulement journalisé. */
+ * fermée, nombres finis seulement ; tout autre message → null. « hello » : seulement journalisé. Build 9 : les
+ * messages propres au nouveau script sont lus par parseIgPilotMessage (lib/instagram-frame-script.ts). */
 function parseInstagramMessage(type: unknown, value: unknown): HostMessage | null {
   switch (type) {
     case "hello":
@@ -95,9 +102,9 @@ function parseInstagramMessage(type: unknown, value: unknown): HostMessage | nul
     case "author":
       return typeof value === "string" && IG_HANDLE.test(value) ? { kind: "author", handle: value } : null;
     case "error":
-      return value === "play_rejected" || value === "video_lost" || value === "no_video" ? { kind: "igError", code: value } : null;
+      return value === "play_rejected" || value === "video_lost" || value === "no_video" ? { kind: "igError", code: value } : parseIgPilotMessage(type, value);
     default:
-      return null;
+      return parseIgPilotMessage(type, value);
   }
 }
 
@@ -133,6 +140,9 @@ export function parseHostMessage(raw: string): HostMessage | null {
       return isRecord(value) && isFiniteNumber(value.errorCode)
         ? { kind: "error", code: value.errorCode, errorType: typeof value.errorType === "string" ? value.errorType.slice(0, 60) : null }
         : null;
+    // Build 9 : un entier ≥ 0 seulement (1,5, −1 ou "3" sont écartés).
+    case "onImageChange":
+      return isFiniteNumber(value) && Number.isInteger(value) && value >= 0 ? { kind: "image", index: value } : null;
     default:
       return { kind: "other", type: data.type.slice(0, 40), origin: typeof data.origin === "string" ? data.origin.slice(0, 80) : "" };
   }
@@ -152,7 +162,9 @@ export function isPlaybackSignal(message: HostMessage): boolean {
  * avant même que le code d'Instagram soit chargé) : non. */
 export function isPlayerAnswer(message: HostMessage): boolean {
   if (message.kind === "error") return tiktokErrorAction(message.code) === "tap_to_play";
-  return message.kind !== "other" && message.kind !== "size";
+  // Build 9 : onImageChange (lu depuis ce lot) compte comme avant, quand il n'était qu'un message non prévu : le
+  // lecteur du build 6 ne change pas.
+  return message.kind !== "other" && message.kind !== "size" && message.kind !== "image";
 }
 
 /** Moment de la vidéo envoyé avec un spot : secondes entières, arrondies vers le bas ; null s'il n'est pas connu. */
@@ -382,6 +394,11 @@ export function playerCommand(type: PlayerCommand): string {
 
 export function seekCommand(seconds: number): string {
   return JSON.stringify({ type: "seekTo", value: Math.max(0, seconds) });
+}
+
+/** Build 9 : la photo à montrer dans une publication de photos TikTok (le relais n'envoie qu'un entier de 0 à 99). */
+export function navigateCommand(index: number): string {
+  return JSON.stringify({ type: "navigateTo", value: index });
 }
 
 /** Erreur du lecteur TikTok → ce que fait l'écran. 3002 : lecture

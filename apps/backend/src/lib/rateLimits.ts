@@ -116,6 +116,11 @@ export const RATE_LIMITS = {
   // - noter un spot (une fois par recherche) et « C'est bien cette pièce ».
   videoSpot: { max: 60, windowMs: HOUR },
   videoConfirm: { max: 120, windowMs: HOUR },
+  // - build 9 (lot « Instagram prévisible ») : lire les pièces déjà trouvées
+  //   depuis une vidéo et la page d'une pièce (les deux lectures, comptées
+  //   ensemble) ; l'attestation (« C'est bien cette pièce » sur ses propres
+  //   résultats) reprend videoConfirm.
+  videoPieces: { max: 240, windowMs: HOUR },
   // Oublier un appareil par son seul jeton, sans session (POST
   // /api/push-token/forget, lot « durcissement des alertes ») : l'app le fait
   // après une déconnexion forcée ou hors réseau, à l'ouverture suivante. Sans

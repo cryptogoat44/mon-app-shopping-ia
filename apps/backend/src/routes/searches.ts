@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   COMPLEMENT_DEFERRED,
   COMPLEMENT_ERRORS,
+  LENS_CATEGORY_FIELD,
   NAMED_PIECE_AI,
   NAMED_PIECE_CONSENT_VERSIONS,
   SEARCH_FAILURE_MESSAGES,
@@ -11,15 +12,19 @@ import {
   normalizeVideoLink,
   type ComplementStatus,
   type CropRect,
+  type LensCategory,
   type MatchOrigin,
   type PlatformSource,
   type ProductSearch,
+  type SearchChronoReply,
+  type SearchComplement,
   type SearchStatus,
 } from "@monapp/shared-types";
 import { env } from "../env.js";
 import { IMAGE_SEARCH_PROVIDER, searchProductsByImageUrl, type VisualMatch } from "../services/visualSearch.js";
 import { ProviderFailure, type TextSearchProvider } from "../services/searchProvider.js";
 import { serpApiTextProvider } from "../services/serpapi.js";
+import { lensCategoryEnabled, lensCategoryQuery, parseLensCategory } from "../services/lensCategories.js";
 import { aiInputKey, askShoppingQuery } from "../services/shoppingQueryAi.js";
 import type { ShoppingMatch } from "../services/textSearch.js";
 import {
@@ -76,7 +81,7 @@ import {
 } from "../lib/searchCapacity.js";
 import { breakerPause, observeBreakerAfter, SEARCH_PAUSED } from "../lib/searchBreaker.js";
 import { nameIsFullMatch, requestedPiece, sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
-import { assertNoUserImage, brandShopFirstEnabled, namedPieceAiEnabled, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
+import { assertNoUserImage, brandShopFirstEnabled, earlyComplementEnabled, namedPieceAiEnabled, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
 import { askNamedPiece, zoneForNamedPiece, type NamedPieceDeps } from "../lib/namedPieceAi.js";
 import { hasCurrentConsent } from "../lib/consents.js";
 import { optimizePhotoWithSize } from "../lib/photos.js";
@@ -112,6 +117,8 @@ import {
   hasLensRanks,
   lensInGoogleOrder,
 } from "../lib/deferredComplement.js";
+import { earlyComplementWanted, hasEarlyJob, joinEarlyJob, startEarlyJob, type EarlyOutcome } from "../lib/earlyComplement.js";
+import { addStep, chronoReply, noteAppRequest, notePrepared, noteShopsDone, parkedChrono, settleLaunch, startChrono, timed, type SearchChrono } from "../lib/searchChrono.js";
 import { consumeRateLimit, RATE_LIMITED_MESSAGE } from "../plugins/rateLimit.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { aiQuotaFor } from "../lib/aiQuota.js";
@@ -418,6 +425,10 @@ interface RunForm {
    * « pieceAi » exactement NAMED_PIECE_AI.value). Toute autre valeur, ou
    * rien (apps installées) : non, sans erreur. */
   pieceAi: boolean;
+  /** Build 9, recherche précise : la catégorie de la liste fermée envoyée par l'app (champ « category »), lue
+   * seulement quand LENS_CATEGORY_ENABLED est allumé ; éteint, absente ou inattendue : null, sans erreur. Jamais
+   * journalisée ni enregistrée. */
+  category: LensCategory | null;
 }
 
 /** Formulaire du lancement : image importée (champ « file »), zone choisie
@@ -454,7 +465,21 @@ async function readRunForm(request: FastifyRequest, reply: FastifyReply): Promis
     error: "invalid_body",
     message: "Zone de recadrage ou texte invalide.",
   });
-  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value } : null;
+  // Recherche précise : interrupteur éteint, la catégorie reçue est ignorée dès ici (rien ne change pour Lens ni le cache).
+  const category = lensCategoryEnabled() ? parseLensCategory(fields[LENS_CATEGORY_FIELD]) : null;
+  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value, category } : null;
+}
+
+/** Recherche précise (build 9) : la catégorie qui part avec l'image. Elle décrit l'image remise par iOS ; quand
+ * l'IA a resserré la zone sur la pièce écrite (lot 7B), l'image envoyée n'est plus celle-là : aucune catégorie. */
+function categoryForRun(form: RunForm, cropByAi: CropRect | null): LensCategory | null {
+  return cropByAi ? null : form.category;
+}
+
+/** « categorySent » de la ligne « Mesure recherche » : oui / non quand LENS_CATEGORY_ENABLED est allumé ; absent
+ * sinon (la ligne reste celle d'avant). Jamais la catégorie ni son mot. */
+function categorySentMeasure(category: LensCategory | null | undefined): boolean | undefined {
+  return lensCategoryEnabled() ? Boolean(category) : undefined;
 }
 
 // Lancements refusés avant l'appel à SerpApi (aucun crédit). Le dernier est
@@ -608,12 +633,15 @@ async function runVisualSearch(
   request: FastifyRequest,
   imageUrl: string,
   reservationId: number,
-  timeoutMs?: number
+  timeoutMs?: number,
+  category?: LensCategory | null
 ): Promise<SearchOutcome> {
   const start = Date.now();
   try {
     const locale = searchLocaleFor(request);
-    const options = timeoutMs === undefined ? { locale } : { locale, signal: AbortSignal.timeout(timeoutMs) };
+    const timed = timeoutMs === undefined ? { locale } : { locale, signal: AbortSignal.timeout(timeoutMs) };
+    // Recherche précise : le mot de la catégorie, dans la langue de la recherche ; sans catégorie, l'appel d'avant.
+    const options = category ? { ...timed, query: lensCategoryQuery(category, locale.hl) } : timed;
     const { matches, measure, addedRanks, statusCode } = await searchProductsByImageUrl(fastify, imageUrl, options);
     const found = { matches, measure: measuredColumns(measure, secondsSince(start)), addedRanks, providerStatusCode: statusCode, answer: { matches, measure, addedRanks } };
     if (matches.length === 0) return { ...found, status: "failed", errorMessage: NO_MATCH_MESSAGE };
@@ -654,17 +682,19 @@ type LensCall =
 
 /** Le chemin d'avant la voie C, jusqu'à la réponse de Lens : image déposée,
  * connexion vérifiée, place réservée, UN appel, image effacée. `timeoutMs` :
- * voir runVisualSearch. */
+ * voir runVisualSearch. `chrono` (build 9) : la durée de chaque étape, rien
+ * d'autre (lib/searchChrono.ts). */
 async function callLens(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  launch: { id: string; userId: string; image: Buffer },
-  timeoutMs?: number
+  launch: { id: string; userId: string; image: Buffer; category?: LensCategory | null },
+  timeoutMs?: number,
+  chrono?: SearchChrono | null
 ): Promise<LensCall> {
   const { id, userId } = launch;
   // Sans le compte dans le nom : ce chemin figure dans le lien signé envoyé au fournisseur.
   const storagePath = analysisImagePath(id);
-  const imageUrl = await uploadForAnalysis(fastify, request, id, storagePath, launch.image);
+  const imageUrl = await timed(chrono, "uploadMs", () => uploadForAnalysis(fastify, request, id, storagePath, launch.image));
   if (!imageUrl) return { kind: "upload_failed" };
 
   // « Annuler » dans l'app coupe la connexion : si c'est déjà fait à ce
@@ -680,15 +710,19 @@ async function callLens(
   // lib/searchCapacity.ts) : une place est réservée juste avant l'envoi.
   // Atteint, ou illisible : aucun appel au fournisseur, aucun crédit, et la
   // recherche redevient lançable.
-  const reservation = await reserveSearch(fastify, request.log, userId, id).catch(() => null);
+  const reservation = await timed(chrono, "reserveMs", () => reserveSearch(fastify, request.log, userId, id).catch(() => null));
   if (!reservation || !reservation.allowed) {
     await releaseSearch(fastify, id, storagePath);
     return { kind: "capacity", reservation };
   }
 
   fastify.countRateLimitHit(request, "searchCreate");
-  const outcome = await runVisualSearch(fastify, request, imageUrl, reservation.reservationId, timeoutMs);
-  await discardAnalysisImage(fastify, [storagePath]);
+  const outcome = await timed(chrono, "lensMs", () => runVisualSearch(fastify, request, imageUrl, reservation.reservationId, timeoutMs, launch.category ?? null));
+  await timed(chrono, "discardMs", () => discardAnalysisImage(fastify, [storagePath]));
+  if (chrono) {
+    chrono.lensFrom = "call";
+    chrono.lens = outcome.measure.outcome;
+  }
   return { kind: "searched", outcome };
 }
 
@@ -750,14 +784,15 @@ async function saveOutcome(
   request: FastifyRequest,
   id: string,
   outcome: SearchOutcome,
-  cropPct: number
+  cropPct: number,
+  categorySent?: boolean
 ): Promise<{ search: ProductSearch | null; saved: boolean }> {
   // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
   const saved = await saveMatches(fastify, id, outcome.matches, { freshStock: true });
   const measure = saved ? outcome.measure : failedColumns("save_failed", outcome.measure.call_seconds);
   const reply = { provider: IMAGE_SEARCH_PROVIDER.name, statusCode: outcome.providerStatusCode };
   // Journal racine (sans le contexte de la requête) : ni identifiant de requête, ni chemin, ni compte.
-  fastify.log.info(measureLogLine(measure, outcome.addedRanks, reply), MEASURE_LOG_MESSAGE);
+  fastify.log.info(measureLogLine(measure, outcome.addedRanks, reply, undefined, categorySent), MEASURE_LOG_MESSAGE);
   const search = await writeOutcome(fastify, request, id, {
     screenshot_url: null,
     status: saved ? outcome.status : "failed",
@@ -797,6 +832,53 @@ interface VoieCLaunch {
   createdAt: string;
   /** Lot 7B : la zone resserrée par l'IA sur la pièce écrite, renvoyée à l'app ; null : la zone du membre. */
   cropByAi?: CropRect | null;
+  /** Build 9, recherche précise : la catégorie qui part avec l'image (categoryForRun) ; elle entre dans la clé du
+   * cache de Lens. Absente ou null : l'appel et la clé d'avant. */
+  category?: LensCategory | null;
+  /** Build 9 : le chronomètre du lancement et ce qui suit sa réponse (trackLaunch). */
+  track?: LaunchTrack;
+}
+
+/** Ce qui se passe une fois la réponse du lancement partie (build 9, lot
+ * « vitesse de la recherche ») : la ligne du chronomètre (lib/searchChrono.ts)
+ * et, boutiques ensuite, l'étape des boutiques lancée tôt (`early`, posée par
+ * launchWithVoieC quand des boutiques sont attendues ; démarrée seulement
+ * interrupteur allumé, lib/earlyComplement.ts). */
+interface LaunchTrack {
+  chrono: SearchChrono;
+  early: (() => void) | null;
+}
+
+/** Suit la réponse du lancement : partie (« finish ») ou connexion coupée
+ * avant (« close », « Annuler »), une seule fois. Partie sur une connexion
+ * encore ouverte : le chronomètre est réglé, puis l'étape lancée tôt démarre
+ * si elle est voulue ; coupée avant (même si la fin de la réponse est écrite
+ * ensuite sur la connexion fermée) : rien ne démarre (aucun appel payant). */
+function trackLaunch(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, chrono: SearchChrono): LaunchTrack {
+  const track: LaunchTrack = { chrono, early: null };
+  let settled = false;
+  const settle = (finished: boolean) => {
+    if (settled) return;
+    settled = true;
+    const delivered = finished && !reply.raw.destroyed && !request.raw.socket?.destroyed;
+    settleLaunch(chrono, fastify.log, delivered ? reply.statusCode : null, Date.now());
+    const replySent = delivered && reply.statusCode < 400;
+    if (track.early && earlyComplementWanted({ enabled: earlyComplementEnabled(), shopsPending: chrono.shopsAwaited, replySent })) track.early();
+  };
+  if (reply.raw.destroyed) {
+    settle(false);
+    return track;
+  }
+  reply.raw.once("finish", () => settle(true));
+  reply.raw.once("close", () => settle(false));
+  return track;
+}
+
+/** Lot « chrono dans les statistiques » : le champ `chrono` d'une réponse
+ * (lib/searchChrono.ts, chronoReply : des durées et des issues, rien
+ * d'autre) ; sans chronomètre, aucun champ. */
+function chronoField(chrono: SearchChrono | null | undefined): { chrono?: SearchChronoReply } {
+  return chrono ? { chrono: chronoReply(chrono) } : {};
 }
 
 /** Ports du cache (lib/searchCache.ts), base et journal de la requête liés. */
@@ -903,7 +985,7 @@ async function saveVoieCOutcome(
   const measure = saved ? outcome.measure : failedColumns("save_failed", outcome.measure.call_seconds);
   const provider = { provider: IMAGE_SEARCH_PROVIDER.name, statusCode: outcome.providerStatusCode };
   // Journal racine (sans le contexte de la requête) : ni identifiant de requête, ni chemin, ni compte.
-  fastify.log.info(measureLogLine(measure, outcome.addedRanks, provider, run.lensFromCache), MEASURE_LOG_MESSAGE);
+  fastify.log.info(measureLogLine(measure, outcome.addedRanks, provider, run.lensFromCache, categorySentMeasure(launch.category)), MEASURE_LOG_MESSAGE);
   const search = await writeOutcome(fastify, request, launch.id, {
     screenshot_url: null,
     status: !saved ? "failed" : complementSaved > 0 ? "completed" : outcome.status,
@@ -935,17 +1017,29 @@ async function saveVoieCOutcome(
  *    l'étape 3 attend POST /api/searches/:id/complement et la réponse part
  *    tout de suite, avec complement.pending. Rien de payant pour le
  *    complément dans ce lancement. Sinon (Lens en panne ou vide, IA coupée),
- *    l'issue est enregistrée ici, comme avant. */
+ *    l'issue est enregistrée ici, comme avant. Boutiques lancées tôt (build 9,
+ *    EARLY_COMPLEMENT_ENABLED) : une fois cette réponse partie, le serveur
+ *    fait lui-même l'étape 3 (trackLaunch, runEarlyComplement), et la demande
+ *    de l'app la rejoint. */
 async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, launch: VoieCLaunch, deferred: boolean) {
   const locale = searchLocaleFor(request);
+  const chrono = launch.track?.chrono ?? null;
+  // Chronomètre : le cache de Lens, jusqu'à l'appel (ou jusqu'à la réponse venue du cache).
+  const lensStarted = Date.now();
+  let callStarted: number | null = null;
   const lens = await lensStep(cachePorts(fastify, request), {
     imageHash: imageHash(launch.image),
     locale,
-    call: () => callLens(fastify, request, launch, VOIE_C_BUDGET.lensTimeoutMs),
+    category: launch.category ?? null,
+    call: () => {
+      callStarted = Date.now();
+      return callLens(fastify, request, launch, VOIE_C_BUDGET.lensTimeoutMs, chrono);
+    },
     // Seules les réponses facturées (trouvé, rien d'achetable, vide) vont dans
     // le cache ; jamais une panne, un refus ou un arrêt avant l'appel.
     answerOf: (call) => (call.kind === "searched" ? call.outcome.answer : null),
   });
+  addStep(chrono, "cacheMs", (callStarted ?? Date.now()) - lensStarted);
 
   let searched: SearchOutcome;
   if (lens.lensFromCache) {
@@ -962,6 +1056,10 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
       return;
     }
     searched = outcomeFromCache(lens.answer);
+    if (chrono) {
+      chrono.lensFrom = "cache";
+      chrono.lens = searched.measure.outcome;
+    }
   } else {
     const call = lens.result;
     if (call.kind !== "searched") return sendWithoutCall(request, reply, call);
@@ -984,18 +1082,27 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   if (deferred && complementNeedsCalls(input) && !request.raw.socket?.destroyed && (await deferredComplementReady(fastify))) {
     // L'ordre de Google n'est gardé que si les mots l'ont changé (sinon, les rangs le donnent déjà).
     const lensRanks = byWords.sorted ? new Map(searched.matches.map((match, index) => [match, index + 1] as const)) : null;
-    const saved = await saveVoieCOutcome(fastify, request, launch, { ...searched, matches: byWords.matches }, {
-      lensFromCache: lens.lensFromCache,
-      complement: pendingComplement(),
-      deferred: { lensRanks },
-    });
-    if (!lens.lensFromCache) await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id);
+    const saved = await timed(chrono, "saveMs", () =>
+      saveVoieCOutcome(fastify, request, launch, { ...searched, matches: byWords.matches }, {
+        lensFromCache: lens.lensFromCache,
+        complement: pendingComplement(),
+        deferred: { lensRanks },
+      })
+    );
+    if (!lens.lensFromCache) await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id));
     if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-    const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply });
+    // Build 9 : boutiques attendues, la ligne du chronomètre attend leur issue ;
+    // boutiques lancées tôt (interrupteur allumé), elles démarrent sur le
+    // serveur une fois cette réponse partie (trackLaunch).
+    if (saved.complement.reply.pending === true && launch.track) {
+      launch.track.chrono.shopsAwaited = true;
+      launch.track.early = () => startEarlyJob(launch.id, launch.userId, () => runEarlyComplement(fastify, request, { id: launch.id, userId: launch.userId, words: launch.input.query }));
+    }
+    const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
     observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
     return sent;
   }
-  const complement = await runComplement(complementPorts(fastify, request, launch), input);
+  const complement = await timed(chrono, "shopsMs", () => runComplement(complementPorts(fastify, request, launch), input));
   // Échecs répétés de l'IA ou de Google Shopping : une alerte (lib/alerts.ts).
   if (complement.columns.complement_status === "ai_failed") noteFailure(request.log, "ia_voie_c");
   if (complement.columns.complement_status === "shopping_failed") noteFailure(request.log, "google_shopping");
@@ -1009,12 +1116,19 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   // route le refuse (409), et l'invitation disparaît.
   const servedFromCache = lens.lensFromCache && complement.columns.shopping_calls === 0;
   const offered = textSearchCountable({ served_from_cache: servedFromCache, created_at: launch.createdAt }) ? complement : withoutSuggestion(complement);
-  const saved = await saveVoieCOutcome(fastify, request, launch, { ...searched, matches: byWords.matches }, { lensFromCache: lens.lensFromCache, complement: offered });
+  const saved = await timed(chrono, "saveMs", () => saveVoieCOutcome(fastify, request, launch, { ...searched, matches: byWords.matches }, { lensFromCache: lens.lensFromCache, complement: offered }));
   // Le disjoncteur ne juge que les vrais appels à Lens.
-  if (!lens.lensFromCache) await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id);
+  if (!lens.lensFromCache) await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id));
+  // Chronomètre : les boutiques, cherchées dans ce lancement (apps déjà installées).
+  if (chrono) {
+    chrono.shopsMode = "launch";
+    chrono.shops = saved.complement.columns.complement_status ?? "none";
+    if (complement.measure.aiMs !== null) addStep(chrono, "aiMs", complement.measure.aiMs);
+    if (complement.measure.shoppingMs !== null) addStep(chrono, "shoppingMs", complement.measure.shoppingMs);
+  }
   // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
   if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-  const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply });
+  const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
   observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
   // Les boutiques : seulement celles enregistrées, et jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", saved.complement.matches, saved.lensSaved && !saved.complement.measure.shoppingFromCache);
@@ -1213,27 +1327,49 @@ async function sendSavedComplement(fastify: FastifyInstance, request: FastifyReq
   return reply.send(result);
 }
 
-/** L'étape des boutiques, une fois le verrou posé par cette demande : les
- * mêmes ports qu'au lancement (limite de l'IA, plafond et place réservée de
- * Google Shopping, garde des images), sur les propositions Lens enregistrées,
- * dans l'ordre de Google, avec le budget d'aujourd'hui (14 s, enregistrement
- * compris) compté depuis l'arrivée de cette demande : le temps de Lens n'y est
- * plus. Puis, comme au lancement : lignes des boutiques après le dernier rang
- * Lens, colonnes de la voie C, « Que cherchez-vous ? » selon les mêmes règles,
- * « Mesure complément », et la réponse avec la requête de l'IA (seulement là). */
-async function runDeferredComplement(
-  fastify: FastifyInstance,
-  request: FastifyRequest,
-  reply: FastifyReply,
-  target: { row: SearchRow; matches: MatchRow[]; t0: number; words?: string }
-): Promise<FastifyReply> {
+/** L'étape des boutiques prise par cette demande (ou lancée tôt). */
+interface DeferredTarget {
+  row: SearchRow;
+  matches: MatchRow[];
+  t0: number;
+  words?: string;
+}
+
+/** Issue de l'étape des boutiques : le complément tel qu'enregistré, le
+ * nombre de boutiques rangées, et false si l'issue n'a pas pu être notée. */
+interface DeferredDone {
+  final: ComplementResult;
+  savedCount: number;
+  saved: boolean;
+}
+
+/** L'étape des boutiques, une fois le verrou posé : les mêmes ports qu'au
+ * lancement (limite de l'IA, plafond et place réservée de Google Shopping,
+ * garde des images), sur les propositions Lens enregistrées, dans l'ordre de
+ * Google, avec le budget d'aujourd'hui (14 s, enregistrement compris) compté
+ * depuis `t0` (l'arrivée de la demande de l'app, ou le départ de l'étape
+ * lancée tôt) : le temps de Lens n'y est plus. Puis, comme au lancement :
+ * lignes des boutiques après le dernier rang Lens, colonnes de la voie C,
+ * « Que cherchez-vous ? » selon les mêmes règles, « Mesure complément ».
+ * `mode` « early » (boutiques lancées tôt, lib/earlyComplement.ts) : la
+ * réponse du lancement est partie, la connexion du lancement n'est plus
+ * regardée (« Annuler » n'existe plus à ce stade) : l'étape va à son terme. */
+async function doDeferredComplement(fastify: FastifyInstance, request: FastifyRequest, target: DeferredTarget, mode: "app" | "early"): Promise<DeferredDone> {
   const { row, matches, t0 } = target;
+  // Chronomètre (build 9) : seulement des durées et des issues.
+  const chrono = parkedChrono(row.id);
+  const started = Date.now();
+  if (chrono) {
+    chrono.shopsMode = mode;
+    if (chrono.launchEndAt !== null) chrono.steps.shopsStartMs = Math.max(0, started - chrono.launchEndAt);
+  }
   if (hasLensRanks(matches)) await forgetLensRanks(fastify, row.id);
   const lensFromCache = row.lens_from_cache === true;
   const lens = lensInGoogleOrder(matches);
   // Précision par écrit (lot 7A) : les mots du membre, seulement interrupteur allumé et aucune proposition qui nomme la pièce.
   const words = wordsForShops(target.words, lens);
-  const complement = await runComplement(complementPorts(fastify, request, { id: row.id, userId: row.user_id }), {
+  const ports = complementPorts(fastify, request, { id: row.id, userId: row.user_id });
+  const complement = await runComplement(mode === "early" ? { ...ports, socketDestroyed: () => false } : ports, {
     lens,
     lensFailed: false,
     lensCalled: !lensFromCache,
@@ -1245,6 +1381,7 @@ async function runDeferredComplement(
     // La boutique officielle de la marque passe devant (lot 7, build 5) : interrupteur allumé seulement.
     ...(brandShopFirstEnabled() ? { brandShopFirst: true } : {}),
   });
+  const searchedAt = Date.now();
   await noteLensBrandPieces(fastify, row.id, matches, complement.brandPieceUrls);
   if (complement.columns.complement_status === "ai_failed") noteFailure(request.log, "ia_voie_c");
   if (complement.columns.complement_status === "shopping_failed") noteFailure(request.log, "google_shopping");
@@ -1276,16 +1413,123 @@ async function runDeferredComplement(
     })
     .eq("id", row.id);
   fastify.log.info(complementLogLine(final.measure, { lensFromCache, totalMs: Date.now() - t0, deferred: true }), COMPLEMENT_LOG_MESSAGE);
+  if (chrono) {
+    const ended = Date.now();
+    if (final.measure.aiMs !== null) addStep(chrono, "aiMs", final.measure.aiMs);
+    if (final.measure.shoppingMs !== null) addStep(chrono, "shoppingMs", final.measure.shoppingMs);
+    addStep(chrono, "shopsSaveMs", ended - searchedAt);
+    addStep(chrono, "shopsMs", ended - started);
+    if (chrono.launchEndAt !== null) chrono.steps.shopsReadyMs = Math.max(0, ended - chrono.launchEndAt);
+    chrono.shops = error ? "save_failed" : (final.columns.complement_status ?? "none");
+  }
+  noteShopsDone(row.id);
   if (error) {
     request.log.error({ code: error.code ?? null }, "Issue des boutiques ensuite non enregistrée");
-    return reply.code(500).send(SAVE_FAILED);
+    return { final, savedCount, saved: false };
   }
-  const result = await readSearchForReply(fastify, request, row.id, row.user_id);
+  return { final, savedCount, saved: true };
+}
+
+/** L'étape des boutiques faite par cette demande (verrou posé par elle),
+ * puis la réponse avec la requête de l'IA (seulement là) et le chronomètre. */
+async function runDeferredComplement(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, target: DeferredTarget, chrono: SearchChrono | null): Promise<FastifyReply> {
+  const done = await doDeferredComplement(fastify, request, target, "app");
+  if (!done.saved) return reply.code(500).send(SAVE_FAILED);
+  return sendDeferredOutcome(
+    fastify,
+    request,
+    reply,
+    { id: target.row.id, userId: target.row.user_id },
+    done.final.reply,
+    {
+      matches: done.final.matches,
+      fresh: done.savedCount > 0 && !done.final.measure.shoppingFromCache,
+    },
+    chrono
+  );
+}
+
+/** La recherche relue, avec le complément de l'étape qui vient d'être faite
+ * (sa requête de l'IA comprise) ; puis les boutiques observées pour les
+ * alertes. Pour la demande qui a fait l'étape, ou, boutiques lancées tôt, la
+ * première demande de l'app qui la rejoint : la seule réponse des boutiques
+ * qui porte le chronomètre (`chrono`, pris à l'arrivée de la demande ; la
+ * ligne entière, puisque l'étape est finie). */
+async function sendDeferredOutcome(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  search: { id: string; userId: string },
+  complement: SearchComplement,
+  observed: { matches: readonly ShoppingMatch[]; fresh: boolean },
+  chrono: SearchChrono | null
+): Promise<FastifyReply> {
+  const result = await readSearchForReply(fastify, request, search.id, search.userId);
   if (!result) return reply.code(500).send(SAVE_FAILED);
-  const sent = reply.send({ ...result, complement: final.reply });
+  const sent = reply.send({ ...result, complement, ...chronoField(chrono) });
   // Seulement les nouvelles propositions des boutiques, enregistrées, jamais lues dans le cache.
-  observeFresh(fastify, request, "shopping", final.matches, savedCount > 0 && !final.measure.shoppingFromCache);
+  observeFresh(fastify, request, "shopping", observed.matches, observed.fresh);
   return sent;
+}
+
+/** Boutiques lancées tôt (EARLY_COMPLEMENT_ENABLED, lib/earlyComplement.ts) :
+ * la même étape que la demande de l'app (serveDeferredComplement, cas
+ * « pending »), démarrée par le serveur dès que la réponse du lancement est
+ * partie : la recherche et ses propositions relues, le même verrou
+ * (claimDeferred), puis l'étape, avec le budget compté depuis son départ.
+ * Rien n'est lancé (null : la demande de l'app fera l'étape, comme avant)
+ * quand l'étape n'attend plus, quand le verrou est déjà pris, ou quand les
+ * mots tapés sous la photo partiraient vers les boutiques (lot 7A,
+ * interrupteur allumé et aucune proposition qui nomme la pièce) : seule la
+ * demande de l'app sait si le membre a vu la note qui l'annonce. Ne lève
+ * jamais d'erreur (journal : son nom seulement). Les mots ne sont ni gardés,
+ * ni journalisés. */
+async function runEarlyComplement(fastify: FastifyInstance, request: FastifyRequest, launch: { id: string; userId: string; words?: string | undefined }): Promise<EarlyOutcome> {
+  try {
+    const t0 = Date.now();
+    const row = await readOwnSearch(fastify, request, launch.id, launch.userId);
+    if (row === "not_found" || !row || deferredStateOf(row, Date.now()) !== "pending") return null;
+    const { data: matchRows, error: matchesError } = await fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", launch.id);
+    const matches = parseMatchRows(matchRows);
+    if (matchesError || !matches) return null;
+    if (wordsForShops(launch.words, lensInGoogleOrder(matches)) !== undefined) return null;
+    if (!(await claimDeferred(fastify, row))) return null;
+    const done = await doDeferredComplement(fastify, request, { row, matches, t0 }, "early");
+    if (!done.saved) return { kind: "save_failed" };
+    return { kind: "done", reply: done.final.reply, matches: done.final.matches, fresh: done.savedCount > 0 && !done.final.measure.shoppingFromCache };
+  } catch (error) {
+    request.log.error({ errorName: error instanceof Error ? error.name : typeof error }, "Boutiques lancées tôt : exception inattendue, la demande de l'app les attendra");
+    return null;
+  }
+}
+
+const JOIN_CONTINUE = Symbol("continuer");
+
+/** La demande de l'app rejoint l'étape lancée tôt (lib/earlyComplement.ts) :
+ * son issue est attendue au plus 20 s, comme celle d'une autre demande.
+ * - Faite : la première demande reçoit le complément avec la requête de
+ *   l'IA ; les suivantes, l'issue enregistrée (comme aujourd'hui).
+ * - Non enregistrée : 500, comme pour la demande qui fait l'étape.
+ * - Pas faite (null) : la demande continue comme avant (JOIN_CONTINUE).
+ * - Pas finie à temps : la recherche telle qu'enregistrée. */
+async function joinEarlyComplement(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  target: { id: string; userId: string },
+  chrono: SearchChrono | null
+): Promise<FastifyReply | undefined | typeof JOIN_CONTINUE> {
+  const joined = await joinEarlyJob(target.id, target.userId, COMPLEMENT_WAIT_MAX_MS);
+  if (joined === null) return JOIN_CONTINUE;
+  if (joined === "late") {
+    if (request.raw.socket?.destroyed) return undefined;
+    return sendSavedComplement(fastify, request, reply, target.id, target.userId);
+  }
+  const { outcome, first } = joined;
+  if (outcome === null) return JOIN_CONTINUE;
+  if (outcome.kind === "save_failed") return reply.code(500).send(SAVE_FAILED);
+  if (!first) return sendSavedComplement(fastify, request, reply, target.id, target.userId);
+  return sendDeferredOutcome(fastify, request, reply, target, outcome.reply, { matches: outcome.matches, fresh: outcome.fresh }, chrono);
 }
 
 /** La boutique officielle de la marque passe devant (retours du build 5,
@@ -1316,18 +1560,32 @@ async function noteLensBrandPieces(fastify: FastifyInstance, searchId: string, m
  * - « done » : l'issue enregistrée, sans appel ;
  * - « expired », « stale » : close sans appel, puis renvoyée ;
  * - « none » : lancée sans boutiques ensuite, refusée (409).
- * « Annuler » (connexion coupée) avant le verrou : rien n'est pris. */
+ * « Annuler » (connexion coupée) avant le verrou : rien n'est pris.
+ * Boutiques lancées tôt (build 9, lib/earlyComplement.ts) : d'abord, la
+ * demande rejoint l'étape que le serveur a lancée pour cette recherche et ce
+ * compte, s'il y en a une ; sinon (interrupteur éteint), rien ne change.
+ * `arrivedAt` : l'arrivée de la demande, pour le chronomètre seulement. Le
+ * chronomètre gardé est pris AVANT que la demande soit notée (noteAppRequest
+ * peut écrire la ligne et l'oublier) : la réponse qui apporte les boutiques
+ * le porte (lot « chrono dans les statistiques »). */
 async function serveDeferredComplement(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  target: { id: string; userId: string; t0: number; words?: string }
+  target: { id: string; userId: string; t0: number; arrivedAt: number; words?: string }
 ): Promise<FastifyReply | undefined> {
+  const chrono = parkedChrono(target.id);
+  if (hasEarlyJob(target.id, target.userId)) {
+    noteAppRequest(target.id, target.arrivedAt);
+    const joined = await joinEarlyComplement(fastify, request, reply, target, chrono);
+    if (joined !== JOIN_CONTINUE) return joined;
+  }
   // Deux tours au plus : un verrou perdu ne se perd qu'une fois (l'étape est alors « running » ou close).
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const row = await readOwnSearch(fastify, request, target.id, target.userId);
     if (row === "not_found") return sendComplementRefusal(reply, "notFound");
     if (!row) return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue, réessayez." });
+    noteAppRequest(target.id, target.arrivedAt);
     const state = deferredStateOf(row, Date.now());
     if (state === "none") return sendComplementRefusal(reply, "notDeferred");
     if (state === "done") break;
@@ -1347,7 +1605,7 @@ async function serveDeferredComplement(
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue, réessayez." });
     }
     if (request.raw.socket?.destroyed) return undefined;
-    if (await claimDeferred(fastify, row)) return runDeferredComplement(fastify, request, reply, { row, matches, t0: target.t0, ...(target.words ? { words: target.words } : {}) });
+    if (await claimDeferred(fastify, row)) return runDeferredComplement(fastify, request, reply, { row, matches, t0: target.t0, ...(target.words ? { words: target.words } : {}) }, chrono);
   }
   if (request.raw.socket?.destroyed) return undefined;
   return sendSavedComplement(fastify, request, reply, target.id, target.userId);
@@ -1652,6 +1910,8 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       request.log.error("Recherche préparée illisible");
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
+    // Chronomètre (build 9) : la durée de la préparation, gardée pour la ligne du lancement.
+    notePrepared(row.id, reply.elapsedTime, Date.now());
     return reply.send(toProductSearch(row, [], new Map(), new Map()));
   });
 
@@ -1673,27 +1933,32 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       config: { rateLimitName: "searchCreate" },
     },
     async (request, reply) => {
+      // Chronomètre (build 9, lib/searchChrono.ts) : l'arrivée de la demande, avant la session et les limites.
+      const arrivedAt = Date.now() - reply.elapsedTime;
       const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
       if (!params) return;
       const { id } = params;
       const userId = request.user!.id;
+      const track = trackLaunch(fastify, request, reply, startChrono(id, arrivedAt));
+      const { chrono } = track;
+      addStep(chrono, "authMs", Date.now() - arrivedAt);
 
       if (!request.isMultipart()) {
         return reply.code(400).send({ error: "invalid_body", message: "Requête invalide." });
       }
-      const form = await readRunForm(request, reply);
+      const form = await timed(chrono, "photoMs", () => readRunForm(request, reply));
       if (!form) return;
       // T0 de la voie C : le formulaire est lu (l'envoi de la photo par le réseau mobile n'est pas compté).
       const t0 = Date.now();
-      const row = await readPendingSearch(fastify, request, reply, id, userId);
+      const row = await timed(chrono, "checksMs", () => readPendingSearch(fastify, request, reply, id, userId));
       if (!row) return;
 
       // Disjoncteur de la recherche par image (lot garde-fous : il bloque).
       // En pause : refusé AVANT tout appel ; la recherche reste en attente,
       // rien n'est réservé ni compté dans la part de la personne.
-      if (await breakerPause(fastify, "image", IMAGE_SEARCH_PROVIDER.name)) return reply.code(503).send(SEARCH_PAUSED);
+      if (await timed(chrono, "checksMs", () => breakerPause(fastify, "image", IMAGE_SEARCH_PROVIDER.name))) return reply.code(503).send(SEARCH_PAUSED);
       // La zone du membre d'abord : une image illisible ou une zone trop petite est refusée avant tout appel.
-      const memberImage = await prepareRunImage(form);
+      const memberImage = await timed(chrono, "imageMs", () => prepareRunImage(form));
       if ("refusal" in memberImage) {
         if (memberImage.refusal !== "image_required") await countRefusalBeforeCall(fastify, row);
         const refusal = RUN_REFUSALS[memberImage.refusal];
@@ -1702,7 +1967,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
 
       // Date de création après le verrou : celle du lancement si la recherche
       // a été préparée un jour (de Paris) précédent (lib/launchDating.ts).
-      const createdAt = await lockForRun(fastify, row);
+      const createdAt = await timed(chrono, "lockMs", () => lockForRun(fastify, row));
       if (!createdAt) {
         return reply.code(409).send({ error: "search_already_run", message: "Cette recherche a déjà été lancée." });
       }
@@ -1711,26 +1976,27 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       // par lancement (jamais pour un doublon refusé), aucun après « Annuler »
       // ni quand plus aucune recherche ne peut partir (namedPieceDeps). La zone
       // resserrée sur la pièce écrite, ou celle du membre (8 s au plus).
-      const zoned = await zoneForRun(fastify, request, userId, form);
-      const prepared = await imageForRun(zoned, memberImage.image, form);
+      const zoned = await timed(chrono, "framingMs", () => zoneForRun(fastify, request, userId, form));
+      const prepared = await timed(chrono, "framingMs", () => imageForRun(zoned, memberImage.image, form));
+      const category = categoryForRun(form, prepared.cropByAi);
 
       // Voie C (lot c) : interrupteur allumé ET migration 0028 vue. Sinon,
       // exactement le chemin d'avant : Lens seul, 15 s, aucune colonne nouvelle.
       if (await voieCActive(fastify)) {
         const deferred = form.input.complement === COMPLEMENT_DEFERRED;
-        return launchWithVoieC(fastify, request, reply, { id, userId, t0, image: prepared.image, input: prepared.form.input, createdAt, cropByAi: prepared.cropByAi }, deferred);
+        return launchWithVoieC(fastify, request, reply, { id, userId, t0, image: prepared.image, input: prepared.form.input, createdAt, cropByAi: prepared.cropByAi, category, track }, deferred);
       }
 
-      const call = await callLens(fastify, request, { id, userId, image: prepared.image });
+      const call = await callLens(fastify, request, { id, userId, image: prepared.image, category }, undefined, chrono);
       if (call.kind !== "searched") return sendWithoutCall(request, reply, call);
       // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
       const byWords = sortByPiece(call.outcome.matches, form.input.query);
       const outcome = { ...call.outcome, matches: byWords.matches };
-      const { search: result, saved } = await saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop));
-      await observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id);
+      const { search: result, saved } = await timed(chrono, "saveMs", () => saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop), categorySentMeasure(category)));
+      await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id));
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);
-      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches), ...aiCropReply(prepared.cropByAi) });
+      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches), ...aiCropReply(prepared.cropByAi), ...chronoField(chrono) });
       // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
       observeFresh(fastify, request, "lens", call.outcome.matches, saved);
       return sent;
@@ -1860,8 +2126,10 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
   // `complement: "deferred"`, dont les résultats Lens sont déjà affichés.
   // L'étape payante (l'IA, puis Google Shopping) ne tourne qu'une fois par
   // recherche (serveDeferredComplement) ; toute autre demande reçoit l'issue
-  // enregistrée. La recherche de la personne seulement (404 sinon). Voie C
-  // coupée, ou 0031 absente : 404. Limite propre (searchComplement) ; un
+  // enregistrée. Boutiques lancées tôt (build 9, EARLY_COMPLEMENT_ENABLED) :
+  // le serveur l'a peut-être déjà démarrée ; la demande la rejoint. La
+  // recherche de la personne seulement (404 sinon). Voie C coupée, ou 0031
+  // absente : 404. Limite propre (searchComplement) ; un
   // appel réel aux boutiques compte aussi dans searchCreate, comme au lancement.
   fastify.post(
     "/api/searches/:id/complement",
@@ -1872,6 +2140,8 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       // Budget de l'étape : depuis l'arrivée de la demande (le temps de Lens n'y est plus).
       const t0 = Date.now();
+      // Chronomètre (build 9) : l'arrivée de la demande, avant la session et les limites.
+      const arrivedAt = t0 - reply.elapsedTime;
       if (!(await voieCActive(fastify)) || !(await deferredComplementReady(fastify))) return sendComplementRefusal(reply, "unavailable");
       const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
       if (!params) return;
@@ -1879,7 +2149,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       const parsedBody = complementBodySchema.safeParse(request.body);
       if (!parsedBody.success) return reply.code(400).send({ error: "invalid_request", message: "Requête invalide." });
       const words = parsedBody.data?.words?.trim();
-      return serveDeferredComplement(fastify, request, reply, { id: params.id, userId: request.user!.id, t0, ...(words ? { words } : {}) });
+      return serveDeferredComplement(fastify, request, reply, { id: params.id, userId: request.user!.id, t0, arrivedAt, ...(words ? { words } : {}) });
     }
   );
 

@@ -85,10 +85,9 @@ import type {
   WishAlertsStatus,
   InstagramEmbedResponse,
   VideoConfirmRequest,
-  VideoLinkAnalysisRequest,
-  VideoLinkFrameRequest,
-  VideoLinkFilmstripResponse,
-  VideoLinkFrameResponse,
+  VideoFoundPiece,
+  VideoFoundPieceDetail,
+  VideoPieceAttestRequest,
   VideoLookupResponse,
   VideoSpotRequest,
   FollowResponse,
@@ -109,6 +108,8 @@ import type {
 } from "@monapp/shared-types";
 import type { ShopOffer } from "@monapp/shared-types";
 import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
+import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -128,14 +129,12 @@ import { ALERTS_UNAVAILABLE, isAlertsUnavailable, readWishAlertState, readWishAl
 import { createStatusLoader } from "./status-loading";
 import { POST_EXTRAS_UNAVAILABLE, readPostExtrasStatus, setPostExtrasStatus } from "./post-extras";
 import { isDataUri } from "./data-uri";
-import { linkAnalysisStatus, linkModeOf, parseLinkAnalysis, type LinkAnalysis, type LinkAnalysisStatus } from "./video-link-analysis";
 import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
-import { abortForTimeout, wasTimedOut } from "./app-timeout";
-import { parseVideoLinkFrame } from "./spot-moment";
-import { parseFilmstrip } from "./filmstrip";
+import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
+import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
 import { readShopOffer } from "./shop-offer";
 import { fetchWithUploadSteps, uploadStepsAvailable } from "./upload-request";
 import { uploadPorts } from "./upload-body";
@@ -278,7 +277,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean; category?: LensCategory | null },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -301,6 +300,11 @@ export async function runSearch(
   // Précision par écrit avec l'IA (lot 7B) : demandée seulement quand le membre a écrit la pièce dans le champ et donné
   // son accord (lib/spot-draft.ts, pieceAiAllowed) ; le serveur vérifie encore ses interrupteurs, les mots et l'accord.
   if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
+  // Build 9, recherche précise : une catégorie de la liste fermée seulement (lib/capture-category.ts, interrupteur
+  // CAPTURE_CATEGORY_SENT), vérifiée encore ici ; le serveur ne la passe à Google Lens que si son propre interrupteur
+  // est allumé. Jamais les mots d'iOS : ils n'arrivent pas jusqu'ici.
+  const category = isLensCategory(params.category) ? params.category : null;
+  if (category) formData.append(LENS_CATEGORY_FIELD, category);
   // Boutiques ensuite : les résultats d'abord, les autres boutiques juste après.
   formData.append("complement", COMPLEMENT_DEFERRED);
 
@@ -308,7 +312,8 @@ export async function runSearch(
   // « Zone ajustée » : la personne a entouré la pièce — ni l'image entière, ni
   // l'ancienne zone par défaut (lots « premier essai » et « entourer la pièce ») ;
   // la zone trouvée par l'IA compte toujours, même si c'est l'image entière.
-  track("spot_launched", { zone_adjusted: params.zoneByAi === true || isAdjustedCrop(params.crop), image_imported: params.imageUri !== null });
+  // Recherche précise : oui / non seulement, jamais la catégorie.
+  track("spot_launched", { zone_adjusted: params.zoneByAi === true || isAdjustedCrop(params.crop), image_imported: params.imageUri !== null, category_sent: category !== null });
   const response = await authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: "POST", body: formData, signal }, params.imageUri ? uploadSteps : undefined);
   const search: ProductSearch = await response.json();
   const waitMs = waitSince(startedAt);
@@ -319,10 +324,16 @@ export async function runSearch(
     // s'en sert que si son interrupteur est allumé et qu'aucune proposition ne nomme la pièce.
     const shopWords = params.shopWords === true ? params.words : null;
     void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal, shopWords)).then((outcome) => {
-      if (sameAccount()) trackSpotCompleted(search, outcome.kind === "added" ? outcome.search : null, { waitMs, shopsWaitMs: waitSince(startedAt) });
+      if (!sameAccount()) return;
+      const shops = outcome.kind === "added" ? outcome.search : null;
+      trackSpotCompleted(search, shops, { waitMs, shopsWaitMs: waitSince(startedAt) });
+      // Chronomètre du serveur : celui de la réponse des boutiques (la ligne entière), sinon celui du lancement
+      // (boutiques jamais arrivées : refus, panne, délai de l'app dépassé).
+      trackSearchChrono(shops?.chrono ?? search.chrono);
     });
   } else if (sameAccount()) {
     trackSpotCompleted(search, search, { waitMs, shopsWaitMs: waitMs });
+    trackSearchChrono(search.chrono);
   }
   return search;
 }
@@ -345,6 +356,18 @@ function trackSpotCompleted(launched: ProductSearch, final: ProductSearch | null
     wait_ms: waits.waitMs,
     ...(final ? { shops_wait_ms: waits.shopsWaitMs } : {}),
   });
+}
+
+/** search_chrono (build 9, lot « chrono dans les statistiques »), une fois par lancement, au même moment que
+ * spot_completed : le chronomètre rendu par le serveur (SearchChronoReply), pour lire les médianes de chaque étape
+ * dans les statistiques plutôt que dans le journal du serveur. Chaque étape sous son nom en minuscules (prepareMs :
+ * prepare_ms), et quatre issues ; le catalogue fermé arrondit et borne les durées, et retire tout le reste. Rien
+ * sans chronomètre (serveur d'avant). */
+function trackSearchChrono(chrono: SearchChronoReply | undefined): void {
+  if (!chrono) return;
+  const props: Record<string, string | number | null> = { lens_from: chrono.lensFrom, lens: chrono.lens, shops_mode: chrono.shopsMode, shops: chrono.shops };
+  for (const step of SEARCH_CHRONO_STEPS) props[step.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)] = chrono[step];
+  track("search_chrono", props);
 }
 
 /** Boutiques ensuite (2026-11-08) : « Cette pièce dans d'autres boutiques »
@@ -1435,6 +1458,49 @@ export async function confirmVideoProduct(request: VideoConfirmRequest): Promise
   await authorizedFetch("/api/video-links/confirm", { method: "POST", body: JSON.stringify(request) });
 }
 
+// Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis une vidéo (routes additives, derrière
+// l'interrupteur du serveur VIDEO_FOUND_PIECES_ENABLED). Réponses relues par lib/found-pieces.ts ; interrupteur
+// coupé, mémoire absente ou serveur plus ancien sans ces routes : foundPiecesOff (rien à montrer, aucune erreur).
+
+/** Les pièces déjà trouvées depuis cette vidéo, ou null quand le serveur ne les donne pas (l'app n'affiche alors pas la
+ * section). Une autre erreur remonte (« Réessayer »). */
+export async function fetchFoundPieces(url: string, signal?: AbortSignal): Promise<VideoFoundPiece[] | null> {
+  try {
+    const response = await authorizedFetch(`/api/video-links/pieces?url=${encodeURIComponent(url)}`, signal ? { signal } : undefined);
+    return readFoundPieces(await response.json());
+  } catch (error) {
+    if (foundPiecesOff(error)) return null;
+    throw error;
+  }
+}
+
+/** La page d'une pièce trouvée depuis la vidéo, ou null si elle n'est plus montrée (« Cette pièce n'est plus
+ * disponible. »). Une autre erreur remonte. */
+export async function fetchFoundPiece(url: string, key: string, signal?: AbortSignal): Promise<VideoFoundPieceDetail | null> {
+  try {
+    const response = await authorizedFetch(`/api/video-links/piece?url=${encodeURIComponent(url)}&key=${encodeURIComponent(key)}`, signal ? { signal } : undefined);
+    return readFoundPieceDetail(await response.json());
+  } catch (error) {
+    if (foundPiecesOff(error) || (error instanceof ApiError && error.status === 404 && error.body?.error === "video_product_not_found")) return null;
+    throw error;
+  }
+}
+
+/** « C'est bien cette pièce » sur ses propres résultats (lien probable). « spot_not_found » : le spot n'est pas (encore)
+ * noté pour cette recherche et cette vidéo ; « off » : le serveur ne le propose pas (foundPiecesOff). Une autre erreur
+ * remonte. */
+export async function attestVideoPiece(request: VideoPieceAttestRequest): Promise<AttestAnswer> {
+  try {
+    const response = await authorizedFetch("/api/video-links/attest", { method: "POST", body: JSON.stringify(request) });
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && "attested" in body && body.attested === true ? "attested" : "not_needed";
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404 && error.body?.error === "spot_not_found") return "spot_not_found";
+    if (foundPiecesOff(error)) return "off";
+    throw error;
+  }
+}
+
 export async function fetchVideoAiEnabled(): Promise<boolean> {
   const response = await authorizedFetch("/api/video-moments/status");
   const body: unknown = await response.json();
@@ -1455,107 +1521,12 @@ export async function findVideoMoments(frameUris: readonly string[], query: stri
   return moments;
 }
 
-// ---- Analyse d'une vidéo à partir de son lien (lot « vidéo auto ») ----
-// Le serveur fait récupérer la vidéo publique par le service vidéo (sans la
-// garder), en donne quelques images à l'IA, et renvoie les moments trouvés :
-// l'image de chacun (« data: », gardée en mémoire, jamais écrite sur
-// l'appareil) et le cadre de la pièce. L'app ne télécharge rien elle-même.
-
-/** L'analyse d'un lien est-elle allumée sur le serveur, et « Voir les
- * propositions de l'IA » (lot « propositions ») ? Pour chacun, seule la
- * valeur exacte `true` compte. */
-export async function fetchVideoLinkAnalysisStatus(signal?: AbortSignal): Promise<LinkAnalysisStatus> {
-  const response = await authorizedFetch("/api/video-links/analyze/status", signal ? { signal } : undefined);
-  return linkAnalysisStatus(await response.json().catch(() => null));
-}
-
-// ---- Build 7 (voie B, lot « branchement ») : le relais des médias vers le lecteur de Spotto ----
-// Lus seulement par lib/server-media.ts, qui vérifie tout et ne laisse jamais passer d'exception. L'adresse d'un
-// fichier et l'en-tête d'autorisation ne sont jamais écrits dans un journal, une statistique ni une erreur.
-
-/** Le statut des liens vidéo tel que le serveur l'envoie (lib/server-media.ts y lit `media` et `mediaInstagram`). */
-export async function readVideoLinkStatusBody(signal?: AbortSignal): Promise<unknown> {
-  const response = await authorizedFetch("/api/video-links/analyze/status", signal ? { signal } : undefined);
-  return response.json().catch(() => null);
-}
-
-/** POST /api/video-links/media { url } : la réponse brute (erreur du serveur : ApiError). */
-export async function requestVideoLinkMedia(url: string, signal?: AbortSignal): Promise<unknown> {
-  const response = await authorizedFetch("/api/video-links/media", { method: "POST", body: JSON.stringify({ url }), ...(signal ? { signal } : {}) });
-  return response.json().catch(() => null);
-}
-
-/** L'adresse d'un fichier du relais (GET /api/video-links/media/:mediaId) et l'en-tête qui l'ouvre ; null sans session. */
-export async function videoLinkMediaFile(mediaId: string): Promise<{ url: string; headers: Record<string, string> } | null> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) return null;
-  return { url: `${apiUrl}/api/video-links/media/${encodeURIComponent(mediaId)}`, headers: { Authorization: `Bearer ${token}` } };
-}
-
-/** Délai de l'app pour l'image du moment : au-delà, l'instantané contrôlé prend le relais. */
-export const VIDEO_LINK_FRAME_TIMEOUT_MS = 30_000;
-
-
-/** Image du moment (lot 1, TikTok) : le lien et le temps du lecteur → une image nette, en « data: ». Réponse vérifiée ici. */
-export async function fetchVideoLinkFrame(request: VideoLinkFrameRequest, signal?: AbortSignal): Promise<VideoLinkFrameResponse> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => abortForTimeout(controller), VIDEO_LINK_FRAME_TIMEOUT_MS);
-  const stop = () => controller.abort();
-  if (signal?.aborted) controller.abort();
-  else signal?.addEventListener("abort", stop);
-  try {
-    const response = await authorizedFetch("/api/video-links/frame", { method: "POST", body: JSON.stringify({ url: request.url, atSeconds: request.atSeconds }), signal: controller.signal });
-    const frame = parseVideoLinkFrame(await response.json().catch(() => null));
-    if (!frame) throw new ApiError(502, { error: "invalid_frame", message: t.common.unknownServerError });
-    return frame;
-  } catch (error) {
-    // Délai de l'app dépassé : une erreur reconnaissable (statistique « timeout »), pas une annulation.
-    if (wasTimedOut(controller.signal)) throw new Error("frame_timeout");
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", stop);
-  }
-}
-
-/** Délai de l'app pour la pellicule (le serveur attend le service vidéo 30 s, puis réencode les images). */
-export const VIDEO_LINK_FILMSTRIP_TIMEOUT_MS = 40_000;
-
-/** La pellicule (retours du build 5) : le lien → la durée et quelques images fixes de toute la vidéo, en
- * « data: » (gardées en mémoire, jamais écrites sur l'appareil). Réponse vérifiée ici ; délai dépassé :
- * Error("filmstrip_timeout") ; erreur du serveur : ApiError. */
-export async function fetchVideoLinkFilmstrip(url: string, signal?: AbortSignal): Promise<VideoLinkFilmstripResponse> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => abortForTimeout(controller), VIDEO_LINK_FILMSTRIP_TIMEOUT_MS);
-  const stop = () => controller.abort();
-  if (signal?.aborted) controller.abort();
-  else signal?.addEventListener("abort", stop);
-  try {
-    const response = await authorizedFetch("/api/video-links/filmstrip", { method: "POST", body: JSON.stringify({ url }), signal: controller.signal });
-    const strip = parseFilmstrip(await response.json().catch(() => null));
-    if (!strip) throw new ApiError(502, { error: "invalid_filmstrip", message: t.common.unknownServerError });
-    return strip;
-  } catch (error) {
-    if (wasTimedOut(controller.signal)) throw new Error("filmstrip_timeout");
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", stop);
-  }
-}
-
-/** Le lien et les mots de la personne (ou, en mode « pièces », le lien seul)
- * → la vidéo reconnue et ses moments (et, en mode « pièces », le nom de
- * chaque pièce), vérifiés ici selon le mode demandé (jamais de confiance
- * aveugle dans le réseau). Erreur du serveur ({ error, message }) :
- * ApiError ; réponse illisible : panne. */
-export async function analyzeVideoLink(request: VideoLinkAnalysisRequest, signal?: AbortSignal): Promise<LinkAnalysis> {
-  const response = await authorizedFetch(`/api/video-links/analyze?${SPEAKS}`, { method: "POST", body: JSON.stringify(request), signal });
-  const analysis = parseLinkAnalysis(await response.json().catch(() => null), linkModeOf(request));
-  if (!analysis) throw new ApiError(502, { error: "video_unavailable", message: t.common.unknownServerError });
-  return analysis;
-}
+// ---- Build 9 (lot « branchement ») : plus aucun téléchargement de média ----
+// Retirés de l'app : l'analyse d'un lien par l'IA (/api/video-links/analyze et son statut), le relais des médias vers
+// le lecteur de Spotto (/api/video-links/media), l'image du moment (/api/video-links/frame) et la pellicule
+// (/api/video-links/filmstrip). Notre service les faisait télécharger (règle Apple 5.2.3) ; le lecteur officiel de la
+// plateforme les remplace, et l'image cherchée est prise sur le téléphone (lib/player-capture.ts). Côté serveur, ces
+// routes répondent « désactivé » tant que leur interrupteur est éteint (apps déjà installées).
 
 /** Export des données (lot 5) : « html », le fichier lisible rendu par le
  * serveur dans la langue de l'app et daté dans le fuseau de l'appareil ;

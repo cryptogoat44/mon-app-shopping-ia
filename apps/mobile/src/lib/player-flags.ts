@@ -2,10 +2,13 @@
 // constante changée = un nouveau build d'essai ; chacune a son repli écrit.
 // Imports relatifs : fichier testé par vitest.
 
-/** Décision du fondateur du 29 novembre 2026 (« une seule voie : entourer ») :
- * « Trouver la pièce automatiquement » n'est plus proposé. `true` rend
- * exactement le build 4 (le code de l'analyse est gardé, intact). */
-export const LINK_AI_OFFERED = false;
+// Build 9 (lot « branchement ») : RETIRÉS, avec le code qu'ils gardaient — LINK_AI_OFFERED (l'analyse d'un lien par
+// l'IA, masquée depuis le build 4) et NATIVE_VIEWER (le lecteur de Spotto des builds 7-8, qui téléchargeait la
+// publication). Les interrupteurs que les lots du build 9 avaient posés éteints pour le lecteur officiel
+// (OFFICIAL_TIKTOK_SPOT, INSTAGRAM_ELSEWHERE_CARD, MOMENT_TRACES) sont devenus la vérité : dans l'app iPhone, le
+// lecteur officiel EST le lecteur (components/official-gate.tsx), et « Mes vidéos » garde des traces, jamais un
+// fichier. Les coupe-circuits sont sur le serveur et ne font que couper : les lecteurs eux-mêmes (`players`), et,
+// nouveau, `instagramControls: false`, qui rend la carte d'Instagram telle quelle, sans script.
 
 /** La vidéo s'ouvre arrêtée sur sa première image, son coupé (« amorçage »).
  * `false` rend l'ouverture du build 4 (la vidéo démarre seule). */
@@ -30,9 +33,21 @@ export const PAUSED_SEEK_NUDGE = false;
  * suive (capture 08) ; c'est le repli de la voie B. `true` rend le build 6. */
 export const INSTAGRAM_OUR_CONTROLS = false;
 
-/** Build 7 (voie B) : le lecteur de Spotto — la vidéo jouée par l'app depuis un fichier du téléphone, entourée
- * directement en pause, l'image cherchée prise sur le téléphone (components/native-spot.tsx). ALLUMÉ par le lot
- * « branchement » : dans l'app iPhone, un lien TikTok ou Instagram passe par components/spot-viewer-gate.tsx (obtenir,
- * télécharger, afficher), et tout échec rend l'écran du build 6, inchangé. Le site et Android ne le voient jamais.
- * `false` = l'écran du build 6 partout, inchangé. */
-export const NATIVE_VIEWER = true;
+// ---- Build 9, lot « Instagram prévisible » ----
+
+/** « La pièce entourée vient bien de cette vidéo ? » et « C'est bien cette pièce » sous « Votre pièce », sur les
+ * résultats d'une recherche associée à une vidéo par une capture (lien probable : components/video-attest-line.tsx).
+ * ALLUMÉE par le lot « branchement ». Elle demande VIDEO_FOUND_PIECES_ENABLED sur le serveur : coupé (ou serveur plus
+ * ancien), la ligne disparaît d'elle-même au premier toucher, sans phrase d'échec. `false` : la ligne n'existe pas. */
+export const PROBABLE_PIECE_ATTEST = true;
+
+/** Allumée seulement si la sonde E2 (Mac du fondateur) confirme qu'une vidéo sans fichier avec une musique du catalogue
+ * est bien refusée pour sa musique : la carte dit alors « Sa musique est réservée à l'application Instagram. ».
+ * `false` : « Instagram ne la laisse lire que dans son application. » (toujours vrai). */
+export const IG_MUSIC_REASON_CONFIRMED = false;
+
+/** Allumée seulement si la sonde montre le cas « lisible sans son » (`should_mute_audio`) : la ligne « Le son de cette
+ * vidéo est réservé à Instagram. » sous la vidéo (montée par le lot du lecteur Instagram ; ici, la clé et la constante
+ * seulement). `false` : aucune ligne. */
+export const IG_MUTED_LINE_CONFIRMED = false;
+

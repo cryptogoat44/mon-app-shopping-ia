@@ -1,5 +1,5 @@
-// Le lecteur de Spotto (build 7, voie B, lot « lecteur ») : la logique pure de l'écran « regarder et entourer »
-// (components/native-spot.tsx). Rien ici ne touche au lecteur, à l'écran ni au réseau : des états, des délais, des
+// L'écran « regarder et entourer » (build 7, lot « lecteur » ; build 9 : l'écran du lecteur officiel,
+// components/official-spot.tsx — le lecteur de Spotto des builds 7-8 est retiré) : la logique pure. Rien ici ne touche au lecteur, à l'écran ni au réseau : des états, des délais, des
 // hauteurs et le contrôle de l'image prise. Imports relatifs : fichier testé par vitest.
 //
 // Le modèle (étude lecteur-natif § 3.2, fiche du lot 2) :

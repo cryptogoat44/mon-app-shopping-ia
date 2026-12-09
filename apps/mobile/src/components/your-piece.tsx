@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Animated, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { color, font, radius } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
@@ -26,13 +26,25 @@ export interface YourPieceAction {
  * Un seul élément pour VoiceOver, lu avant la meilleure proposition.
  * Avec `action` (build 7) : la vignette, « Votre pièce » et la ligne d'action
  * forment UN seul bouton (rôle bouton, 44 points au moins) ; il ne fait que ce
- * que dit l'action (jamais une recherche lancée d'un toucher). */
+ * que dit l'action (jamais une recherche lancée d'un toucher).
+ * Build 9 (lot 7a) : image venue de la recherche d'image d'iOS (`image.diagnostic`) — un appui long montre (puis
+ * cache) sous « Votre pièce » la ligne locale « Reçu d'iOS : … », que le fondateur peut photographier ; rien n'est
+ * envoyé, rien n'est gardé, rien n'est visible sans le geste. */
 export function YourPiece({ image, action, actionPlace = false }: { image: YourPieceImage; action?: YourPieceAction; actionPlace?: boolean }) {
   const [failed, setFailed] = useState(false);
   // Comme « Ce n'est pas la bonne pièce ? » (lot « soulignés ») : passée sur deux lignes (320 points, grand texte), la
   // ligne d'action prend le trait qui suit chaque ligne, jamais un trait unique sous le bloc.
   const [twoLines, setTwoLines] = useState(false);
+  const [diagnosticShown, setDiagnosticShown] = useState(false);
   if (failed) return null;
+  const diagnostic = image.diagnostic && diagnosticShown ? image.diagnostic : null;
+  const toggleDiagnostic = image.diagnostic
+    ? () => {
+        const text = image.diagnostic;
+        setDiagnosticShown((shown) => !shown);
+        if (!diagnosticShown && text && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
+      }
+    : undefined;
   const view = yourPieceView(image, THUMB_MAX.width, THUMB_MAX.height);
   const picture = (
     <Image
@@ -58,6 +70,7 @@ export function YourPiece({ image, action, actionPlace = false }: { image: YourP
       <Pressable
         style={[styles.row, styles.button]}
         onPress={action.onPress}
+        onLongPress={toggleDiagnostic}
         accessibilityRole="button"
         accessibilityLabel={action.accessibilityLabel}
         testID="votre-piece"
@@ -65,6 +78,7 @@ export function YourPiece({ image, action, actionPlace = false }: { image: YourP
         {frame}
         <View style={styles.texts}>
           <Text style={styles.label}>{t.result.yourPiece}</Text>
+          {diagnostic ? <Text style={styles.diagnostic}>{diagnostic}</Text> : null}
           <Text style={twoLines ? styles.actionWrapped : styles.action} onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}>
             {action.label}
           </Text>
@@ -73,21 +87,39 @@ export function YourPiece({ image, action, actionPlace = false }: { image: YourP
     );
   }
 
-  return (
+  const plain = (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece">
       {frame}
-      <PieceLabel actionPlace={actionPlace} />
+      <PieceLabel actionPlace={actionPlace} diagnostic={diagnostic} />
     </View>
+  );
+  // Sans action, l'appui long passe par une enveloppe transparente pour VoiceOver (l'image reste un seul élément).
+  return toggleDiagnostic ? (
+    <Pressable onLongPress={toggleDiagnostic} accessible={false} style={styles.longPress}>
+      {plain}
+    </Pressable>
+  ) : (
+    plain
   );
 }
 
 /** « Votre pièce », et pendant l'attente (`actionPlace`) la place vide de la ligne d'action qui viendra avec les
- * résultats : « Votre pièce » est déjà à sa hauteur définitive, rien ne bouge à l'arrivée. */
-function PieceLabel({ actionPlace }: { actionPlace: boolean }) {
-  if (!actionPlace) return <Text style={styles.label}>{t.result.yourPiece}</Text>;
+ * résultats : « Votre pièce » est déjà à sa hauteur définitive, rien ne bouge à l'arrivée. Build 9 (lot 7a) : la ligne
+ * locale d'une capture d'iOS, après un appui long. */
+function PieceLabel({ actionPlace, diagnostic = null }: { actionPlace: boolean; diagnostic?: string | null }) {
+  if (!actionPlace && !diagnostic) return <Text style={styles.label}>{t.result.yourPiece}</Text>;
+  if (!actionPlace) {
+    return (
+      <View style={styles.texts}>
+        <Text style={styles.label}>{t.result.yourPiece}</Text>
+        <Text style={styles.diagnostic}>{diagnostic}</Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.texts}>
       <Text style={styles.label}>{t.result.yourPiece}</Text>
+      {diagnostic ? <Text style={styles.diagnostic}>{diagnostic}</Text> : null}
       <Text style={styles.actionPlace} accessibilityElementsHidden importantForAccessibility="no">
         {"\u00a0"}
       </Text>
@@ -124,4 +156,8 @@ const styles = themedStyles(() => ({
   actionWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
   // Sa place vide pendant l'attente : la même hauteur (le trait du lien compris), sans trait.
   actionPlace: { fontSize: font.caption, lineHeight: 18 },
+  // Build 9 (lot 7a) : la ligne locale d'une capture d'iOS (appui long), discrète, chiffres alignés.
+  diagnostic: { fontSize: font.caption, lineHeight: 18, color: color.acier, fontVariant: ["tabular-nums"] },
+  // L'enveloppe de l'appui long sans action : elle ne rétrécit pas plus que la rangée.
+  longPress: { flexShrink: 0 },
 }));

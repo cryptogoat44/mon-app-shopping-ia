@@ -37,6 +37,11 @@ import { describe, expect, it } from "vitest";
 // l'hébergeur des fichiers d'Instagram pour n'admettre QUE lui. UN SEUL fichier
 // de l'app peut le nommer : apps/mobile/src/lib/instagram-media.ts (APP_MEDIA_HOSTS).
 // Le serveur principal et les types partagés restent tenus par la règle telle quelle.
+//
+// Revu pour le build 9 (lot « branchement ») : l'app ne lit plus aucun fichier
+// d'Instagram (le lecteur officiel EST le lecteur ; instagram-media.ts est
+// retiré). L'exception de la voie B est retirée avec lui : plus AUCUN fichier
+// de l'app ne peut nommer l'hébergeur des fichiers d'Instagram.
 const REPO = join(__dirname, "../../..");
 const SCANNED_DIRS = ["apps/backend/src", "apps/mobile/src", "packages/shared-types/src"] as const;
 const EXCLUDED_DIRS = ["apps/mobile/src/legal/"] as const;
@@ -104,16 +109,11 @@ const ALLOWED_LINES: readonly { file: string; name: string; line: string; why: s
   },
 ];
 
-/** Voie B (build 7) : le seul fichier de l'app qui peut nommer l'hébergeur des
- * fichiers d'Instagram (il n'admet que ces hôtes pour les médias lus par le
- * téléphone). Jamais un fichier du serveur ni des types partagés. */
-const APP_MEDIA_HOSTS: readonly { file: string; names: readonly string[]; why: string }[] = [
-  {
-    file: "apps/mobile/src/lib/instagram-media.ts",
-    names: ["cdninstagram", "fbcdn"],
-    why: "voie B : la liste fermée des hôtes admis pour les médias d'Instagram lus par le téléphone",
-  },
-];
+/** Voie B (build 7) : le fichier de l'app qui pouvait nommer l'hébergeur des
+ * fichiers d'Instagram. Build 9 (lot « branchement ») : VIDE, l'app ne lit plus
+ * aucun fichier d'Instagram (instagram-media.ts est retiré). Jamais un fichier du
+ * serveur ni des types partagés. */
+const APP_MEDIA_HOSTS: readonly { file: string; names: readonly string[]; why: string }[] = [];
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -188,11 +188,12 @@ describe("aucune image, vignette ni vidéo de TikTok ou d'Instagram : le code du
     expect(forbiddenIn("apps/mobile/src/lib/exemple.ts", "// formes relevées par yt-dlp").map((hit) => hit.name)).toEqual([]);
   });
 
-  it("voie B : l'hébergeur des fichiers d'Instagram n'est permis QUE dans apps/mobile/src/lib/instagram-media.ts", () => {
+  it("build 9 : l'hébergeur des fichiers d'Instagram n'est plus permis nulle part (l'exception de la voie B est retirée avec instagram-media.ts)", () => {
     const hit = (file: string, name: string): Hit => ({ file, line: 1, name, text: "x" });
-    // Permis : le module pur de l'app qui n'admet que ces hôtes.
-    expect(isAllowed(hit("apps/mobile/src/lib/instagram-media.ts", "cdninstagram"))).toBe(true);
-    expect(isAllowed(hit("apps/mobile/src/lib/instagram-media.ts", "fbcdn"))).toBe(true);
+    // Refusé, désormais : même l'ancien fichier de la voie B.
+    expect(isAllowed(hit("apps/mobile/src/lib/instagram-media.ts", "cdninstagram"))).toBe(false);
+    expect(isAllowed(hit("apps/mobile/src/lib/instagram-media.ts", "fbcdn"))).toBe(false);
+    expect(APP_MEDIA_HOSTS).toEqual([]);
     // Refusé : tout autre fichier de l'app, le serveur, les types partagés, et TikTok même dans ce fichier.
     expect(isAllowed(hit("apps/mobile/src/lib/instagram-fetch.ts", "cdninstagram"))).toBe(false);
     expect(isAllowed(hit("apps/mobile/src/app/(app)/spot/lecteur.tsx", "fbcdn"))).toBe(false);

@@ -38,7 +38,19 @@ import { fetchSearchCapacity } from "@/lib/api";
 import { blocksLaunch, limitsNotice } from "@/lib/search-limits";
 import { WHOLE_IMAGE } from "@/lib/crop-geometry";
 import { updateDraft } from "@/lib/spot-draft";
-import { CAPACITY_WAIT_MS, VISUAL_CAPTURE_WIDE_CHECK, settleWithin, visualCaptureLooksWide, visualCaptureOpening, visualCaptureStart } from "@/lib/visual-search-link";
+import {
+  CAPACITY_WAIT_MS,
+  VISUAL_CAPTURE_WIDE_CHECK,
+  settleWithin,
+  visualCaptureLooksWide,
+  visualCaptureOpening,
+  visualCaptureShape,
+  type VisualCaptureFacts,
+  type VisualCaptureInfo,
+  type VisualCaptureOutcome,
+  type VisualCaptureShape,
+} from "@/lib/visual-search-link";
+import { trackVisualCaptureOpened } from "@/lib/visual-capture-stats";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { firstRunHelps } from "@/lib/first-run-guide";
 import { themedStyles } from "@/theme/themed-styles";
@@ -54,6 +66,35 @@ import {
   historyStickyIndices,
   type HistoryRow,
 } from "@/lib/history-rows";
+
+type Size = { width: number; height: number };
+
+/** Build 9 (lot 7a) : comment ouvrir une capture de la recherche d'image d'iOS, et ce qui en est mesuré.
+ * Tout l'écran (proportions exactes, personne n'a entouré) : « Entourez la pièce », toute l'image choisie, une phrase
+ * franche —
+ * rien ne part tout seul, donc nul besoin d'attendre le compteur (l'écran le lit lui-même et grise « Chercher cette
+ * pièce » s'il est épuisé). Taille illisible : l'écran d'aujourd'hui, rien de choisi. Une zone entourée : le compteur est
+ * relu AVANT de décider (à l'ouverture à froid, il n'est pas encore connu) ; épuisé ou en pause, toute l'image reste
+ * choisie et l'écran grise « Chercher cette pièce » avec son avis (jamais à réentourer) ; lecture en échec ou trop
+ * lente, on lance (le serveur reste le garde-fou). */
+async function decideVisualCapture(
+  picked: Size,
+  original: VisualCaptureInfo | null,
+  shape: VisualCaptureShape,
+  screen: Size,
+  screenPixels: Size
+): Promise<{ start?: { auto: boolean; wide?: boolean }; outcome: VisualCaptureOutcome }> {
+  if (shape === "unknown") return { outcome: "circle_unknown" };
+  if (shape === "full_screen") return { start: { auto: false, wide: true }, outcome: "circle_screen" };
+  // Retours du build 5 : capture LARGE (interrupteur allumé) — rien ne part tout seul, donc nul besoin d'attendre le
+  // compteur : l'écran le lit lui-même et grise « Chercher cette pièce » s'il est épuisé.
+  if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { start: { auto: false, wide: true }, outcome: "circle_whole" };
+  const status = await settleWithin(fetchSearchCapacity(), CAPACITY_WAIT_MS, null);
+  const blocked = blocksLaunch(limitsNotice(status, Date.now()));
+  const opening = visualCaptureOpening({ image: picked, original, screen, screenPixels, blocked });
+  if (opening.zone !== "whole") return { outcome: "circle_unknown" };
+  return { start: { auto: opening.auto }, outcome: blocked ? "blocked" : opening.auto ? "searched" : "circle_whole" };
+}
 
 // Site : le navigateur « ancre » la liste sur la roue du pied et la fait descendre
 // quand les résultats arrivent au-dessus d'elle (les premiers passaient sous le
@@ -159,11 +200,13 @@ function useSpotterEntries(reveal: () => void) {
     picked: ImportResult,
     unavailable: string,
     origin: PhotoOrigin,
-    options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean; wide?: boolean } }
+    options: { entry: PhotoJourneyEntry; discardImageAfterSearch?: boolean; wholeImage?: { auto: boolean; wide?: boolean }; visualCapture?: VisualCaptureFacts }
   ) {
     if (picked.kind === "unavailable") return setMessage(unavailable);
     if (picked.kind !== "picked") return;
     await beginPhotoSearch(picked, origin, options);
+    // Build 9 (lot 7a) : ce qu'iOS a envoyé reste avec le brouillon (phrase de « Entourez la pièce », ligne locale de « Votre pièce »).
+    if (options.visualCapture) updateDraft({ visualCapture: options.visualCapture });
     if (!options.wholeImage) return router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
     // Jamais l'ancienne zone centrale par défaut : l'image reçue EST la zone entourée.
     // Retours du build 5 : capture large, montrée d'abord — « Entourez la pièce » le dit sous le titre.
@@ -173,23 +216,34 @@ function useSpotterEntries(reveal: () => void) {
 
   /** Retours du build 4, point 8 : « qu'il n'entoure qu'une seule fois la pièce ».
    * Une capture entourée dans la feuille d'iOS part tout de suite (ou, constante
-   * VISUAL_CAPTURE_AUTO_SEARCH à faux, s'ouvre déjà cadrée). Le compteur de
-   * recherches est relu AVANT de décider (à l'ouverture à froid, il n'est pas
-   * encore connu) : épuisé ou en pause, l'écran d'aujourd'hui avec son avis ;
-   * lecture en échec ou trop lente, on lance (le serveur reste le garde-fou).
-   * Image aux proportions de l'écran (capture entière, non entourée) ou de
-   * taille inconnue : l'écran d'aujourd'hui, où l'on entoure. */
-  async function visualCaptureStartOptions(picked: ImportResult): Promise<{ auto: boolean; wide?: boolean } | undefined> {
-    if (picked.kind !== "picked") return undefined;
+   * VISUAL_CAPTURE_AUTO_SEARCH à faux, s'ouvre déjà cadrée). Build 9 (lot 7a) :
+   * tout l'écran, d'après les proportions de la taille d'origine notée par le
+   * Swift (sinon de l'image) → « Entourez la pièce », toute l'image choisie,
+   * une phrase franche (decideVisualCapture) ; jamais un second tracé après un
+   * vrai tracé dans iOS. Rend aussi
+   * ce qu'iOS a envoyé, pour le brouillon ; mesuré (visual_capture_opened) sans
+   * donnée personnelle. */
+  async function visualCaptureStartOptions(picked: ImportResult, capture: VisualCaptureInfo | null): Promise<{ start?: { auto: boolean; wide?: boolean }; facts?: VisualCaptureFacts }> {
     const screen = Dimensions.get("screen");
-    if (visualCaptureStart(picked, screen) === "circle") return undefined;
-    // Retours du build 5 : capture LARGE (interrupteur allumé) — rien ne part tout seul, donc nul besoin d'attendre le
-    // compteur : l'écran le lit lui-même et grise « Chercher cette pièce » s'il est épuisé.
     const screenPixels = { width: screen.width * PixelRatio.get(), height: screen.height * PixelRatio.get() };
-    if (VISUAL_CAPTURE_WIDE_CHECK && visualCaptureLooksWide(picked, screenPixels)) return { auto: false, wide: true };
-    const status = await settleWithin(fetchSearchCapacity(), CAPACITY_WAIT_MS, null);
-    const opening = visualCaptureOpening({ image: picked, screen, blocked: blocksLaunch(limitsNotice(status, Date.now())) });
-    return opening.zone === "whole" ? { auto: opening.auto } : undefined;
+    const report = (outcome: VisualCaptureOutcome, shape: VisualCaptureShape) => trackVisualCaptureOpened({ outcome, shape, info: capture, screenPixels, now: Date.now() });
+    if (picked.kind !== "picked") {
+      report("unreadable", "unknown");
+      return {};
+    }
+    const shape = visualCaptureShape(capture ?? picked, screen, { original: capture, screenPixels });
+    const facts: VisualCaptureFacts = {
+      sent: shape === "full_screen" ? shape : null,
+      original: capture ? { width: capture.width, height: capture.height } : null,
+      screen: { width: Math.round(screenPixels.width), height: Math.round(screenPixels.height) },
+      call: capture ? capture.call : null,
+      calls: capture ? capture.calls : null,
+      // Mots d'iOS : pour la ligne locale de « Votre pièce » seulement (jamais dans la statistique ni la recherche).
+      words: capture ? capture.words : null,
+    };
+    const decided = await decideVisualCapture(picked, capture, shape, screen, screenPixels);
+    report(decided.outcome, shape);
+    return { start: decided.start, facts };
   }
 
   const photoOrigin: PhotoOrigin = Platform.OS === "web" ? "web" : "app";
@@ -230,7 +284,14 @@ function useSpotterEntries(reveal: () => void) {
     setLinkHelp(false);
     // Spotter déjà défilé vers le bas : l'aide ou le message serait hors de vue.
     reveal();
-    if (item.kind === "refused") return setMessage(sharedRefusalMessage(item.reason));
+    if (item.kind === "refused") {
+      // Build 9 (lot 7a) : capture d'iOS introuvable ou illisible — dite, et mesurée sans donnée personnelle.
+      if (item.origin === "visual_intelligence") {
+        const outcome = item.reason === "captureGone" ? "missing" : "unreadable";
+        trackVisualCaptureOpened({ outcome, shape: "unknown", info: null, screenPixels: null, now: Date.now() });
+      }
+      return setMessage(sharedRefusalMessage(item.reason));
+    }
     if (item.kind === "video") return importSharedVideo(item.uri, item.sizeBytes);
     if (item.kind === "link") {
       const outcome = await openLink(item.text, "share");
@@ -251,11 +312,13 @@ function useSpotterEntries(reveal: () => void) {
       // rangée dans « recherche-image/ » du cache, vidé à chaque lancement (app fermée en plein parcours).
       const visual = item.origin === "visual_intelligence";
       const ready = visual && prepared.kind === "picked" ? { ...prepared, uri: await moveIntoCaptureCache(prepared.uri) } : prepared;
+      // Seulement la recherche d'image d'iOS : une image partagée d'ailleurs n'a pas été entourée.
+      const capture = visual ? await visualCaptureStartOptions(ready, item.capture ?? null) : null;
       await openPhoto(ready, t.share.imageUnreadable(t.spotter.tilePhoto), visual ? "visual_intelligence" : "share", {
         discardImageAfterSearch: visual,
         entry: visual ? "photo_visual_search" : "photo_share",
-        // Seulement la recherche d'image d'iOS : une image partagée d'ailleurs n'a pas été entourée.
-        wholeImage: visual ? await visualCaptureStartOptions(ready) : undefined,
+        wholeImage: capture?.start,
+        visualCapture: capture?.facts,
       });
     } finally {
       setBusy(null);

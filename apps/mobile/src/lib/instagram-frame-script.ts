@@ -1,0 +1,1094 @@
+// Build 9, lot « ig-pilotage » : le script que l'app injecte dans la carte
+// d'intégration officielle d'Instagram (vue web du lecteur, tous les cadres,
+// react-native-webview), pour que NOS commandes pilotent sa vidéo, comme
+// celles de TikTok (décision 1 = B du fondateur, variante A des croquis v3 :
+// l'en-tête d'Instagram reste visible, intact). Il remplacera, au lot de
+// branchement, l'ancien script des builds 4 à 6 (instagramFrameScript,
+// lib/player-host-page.ts), qui reste en place tant que rien n'est branché.
+//
+// Ce que fait le script, dans la seule page d'intégration d'Instagram placée
+// dans un cadre de NOTRE page hôte (il ne fait rien ailleurs) :
+// - dès qu'une vidéo paraît, AVANT tout play() : playsInline, les attributs
+//   playsinline et webkit-playsinline, controls à faux (sans eux, l'iPhone
+//   ouvrirait son lecteur plein écran) ; jamais preload = "auto" (WebKit
+//   garderait alors un saut sans jamais montrer l'image : étude Instagram du
+//   build 9, § 2.2, la panne « la barre bouge, l'image non » du build 6) ;
+// - « adopt » : l'en-tête d'Instagram (photo, @compte, « Voir le profil »,
+//   logo) reste à sa place, tel qu'Instagram l'a dessiné ; la vidéo (ou la
+//   photo montrée) prend tout le cadre sous l'en-tête, image entière
+//   (object-fit: contain) ; le reste de la carte (bas de la carte, ▶ et
+//   pictogrammes posés sur la vidéo) est caché : c'est la place de nos couches
+//   (tracé, barre, rangée) ; un bouclier transparent prend les touchers sur la
+//   vidéo seulement (l'en-tête reste touchable) ;
+// - amorçage muet sous le voile de l'app : play() son coupé, pause() à la
+//   première image affichée, puis saut à l'instant demandé ; « primed » quand
+//   l'image de cet instant est affichée ; lecture refusée (mode Économie
+//   d'énergie) → « prime_rejected », et le prochain toucher du bouclier fait
+//   l'amorçage dans ce toucher (« Touchez la vidéo pour la préparer ») ;
+// - sauts : jamais tant que readyState < 2 ; un seul à la fois, le dernier
+//   demandé gagne ; confirmés par « seeked » puis l'image affichée
+//   (requestVideoFrameCallback s'il existe, sinon un court délai) ; garde de
+//   800 ms, puis une relance muette (lecture d'une image, pause) et le même
+//   saut ; deuxième échec → « seek_stuck » ;
+// - taille de la vidéo (« found ») et rectangle de l'image affichée sous
+//   l'en-tête (« rect ») envoyés à l'app, qui y pose sa couche de tracé ;
+// - carrousel : le script presse lui-même les flèches d'Instagram, trouvées
+//   par leur position (un clic programmé : c'est un toucher simulé) ;
+// - en filet, relecture dans la page de quelques oui/non (« flags » : lisible
+//   ou non, sorte, nombre d'éléments, éléments verrouillés, format, durée,
+//   son coupé) ; la lecture principale est faite par le téléphone avant
+//   d'afficher (lot « ig-prévisible »).
+// Il n'envoie JAMAIS une adresse de média, ni rien d'autre de la page que des
+// nombres, des oui/non, des valeurs de nos listes fermées et le nom du compte
+// affiché dans l'en-tête (vérifié par sa forme). Il n'écrit qu'à notre page
+// hôte (origine exacte) et n'obéit qu'à elle. Tout est sous try/catch : aucun
+// élément de la page d'Instagram n'est supposé exister ; à chaque étape,
+// l'app a une minuterie et revient à la carte telle quelle.
+// Logique pure (une chaîne), testée par vitest : imports relatifs.
+import { isHostOrigin } from "./player-host-page";
+
+/** Réglages du script (écrits dans le script, partagés avec les tests et l'app). */
+export const IG_PILOT_SETTINGS = {
+  /** Saut sans « seeked » : une relance muette, puis « seek_stuck ». */
+  seekGuardMs: 800,
+  /** Après « seeked », l'image affichée (requestVideoFrameCallback) attendue au plus ce délai. */
+  frameGraceMs: 250,
+  /** Amorçage ou relance : la première image attendue au plus ce délai, puis pause quand même. */
+  primeFrameMs: 1_500,
+  /** Filet : page chargée et aucune balise vidéo ce délai plus tard (build 6 : 2 s) → « no_video ». */
+  noVideoMs: 1_000,
+  /** Hauteur admise de l'en-tête d'Instagram (≈ 51 pt) ; hors de ces bornes, pas d'« adopted ». */
+  headerMinPx: 30,
+  headerMaxPx: 120,
+  /** Carrousel : temps laissé à Instagram pour faire glisser l'élément, après chaque flèche. */
+  settleMs: 450,
+  /** Recherche de la vidéo : toutes les 300 ms, 40 fois au plus (12 s). */
+  lookEveryMs: 300,
+  lookTries: 40,
+  /** « time » au plus toutes les 100 ms pendant la lecture. */
+  timeEveryMs: 100,
+  /** Éléments d'un carrousel lus au plus. */
+  maxItems: 20,
+  /** La vidéo ou la photo montrée fait au moins cette part de la largeur du cadre (l'avatar de l'en-tête est écarté). */
+  mediaMinShare: 0.4,
+} as const;
+
+/** Messages du script vers la page hôte, en plus de ceux des builds 4 à 6 (liste fermée, relayée par
+ * INSTAGRAM_RELAY). */
+export const IG_PILOT_MESSAGES = ["flags", "rect", "primed", "frame", "item"] as const;
+
+/** Codes d'erreur du script, en plus de ceux des builds 4 à 6 (play_rejected, video_lost, no_video). */
+export const IG_PILOT_ERRORS = ["prime_rejected", "seek_stuck", "video_error", "item_lost"] as const;
+export type IgPilotError = (typeof IG_PILOT_ERRORS)[number];
+
+/** Les oui/non relus dans la page (même forme que le contrat de la pré-lecture du téléphone, previsibilite.md
+ * § 4.1, avec la sorte de chaque élément). Jamais une chaîne venue de la page. */
+export type IgFrameFlags =
+  | {
+      playable: true;
+      kind: "video" | "photos" | "mixed";
+      items: number;
+      itemKinds: ("photo" | "video")[];
+      aspect: number | null;
+      durationSeconds: number | null;
+      lockedItems: number[];
+      muted: boolean;
+    }
+  | { playable: false; reason: "music_locked" | "copyright_blocked" | "no_video_url" }
+  | { playable: "unknown"; reason: "page_changed" };
+
+export interface IgRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Messages propres au script du build 9, lus par lib/player-state.ts (parseHostMessage). */
+export type IgPilotMessage =
+  /** Les oui/non de la page, une fois (filet). */
+  | { kind: "igFlags"; flags: IgFrameFlags }
+  /** La hauteur de l'en-tête et le rectangle de l'image affichée sous lui, en points de la vue web. */
+  | { kind: "igRect"; header: number; rect: IgRect; view: { width: number; height: number } }
+  /** Amorçage fini : en pause, son coupé, l'image de cet instant affichée. */
+  | { kind: "igPrimed"; time: number }
+  /** Une image affichée et confirmée : après un saut (`target` = l'instant demandé), ou après une pause (`target` nul).
+   * `exact` : signalée par requestVideoFrameCallback ; `queued` : un autre saut part juste après. */
+  | { kind: "igFrame"; time: number; target: number | null; exact: boolean; queued: boolean }
+  /** L'élément montré d'un carrousel (après une flèche, ou à l'adoption). */
+  | { kind: "igItem"; index: number; media: "photo" | "video" }
+  | { kind: "igTrouble"; code: IgPilotError };
+
+/** Commandes de l'app au script, traduites par la page hôte (INSTAGRAM_RELAY). */
+export type IgCommandType = "adopt" | "play" | "pause" | "seekTo" | "mute" | "unMute" | "item";
+
+/** Une commande pour la page hôte (webRef.postMessage) : « adopt » porte l'instant d'ouverture, « seekTo » l'instant
+ * voulu, « item » le numéro de l'élément du carrousel. */
+export function igCommand(type: IgCommandType, value?: number): string {
+  return JSON.stringify(value === undefined ? { type } : { type, value });
+}
+
+// ---- Lecture des messages du script (liste fermée, nombres finis seulement) ----
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+/** Un instant de la vidéo, en secondes (même borne que IG_MAX_DURATION, lib/player-state.ts). */
+const isTime = (value: unknown): value is number => isFiniteNumber(value) && value >= 0 && value <= 600;
+/** Une longueur dans la vue web, en points. */
+const isLength = (value: unknown): value is number => isFiniteNumber(value) && value >= 0 && value <= 10_000;
+const isPosition = (value: unknown): value is number => isFiniteNumber(value) && value >= -10_000 && value <= 10_000;
+const isIndex = (value: unknown): value is number => isFiniteNumber(value) && Number.isInteger(value) && value >= 0 && value < IG_PILOT_SETTINGS.maxItems;
+const FLAG_REASONS = ["music_locked", "copyright_blocked", "no_video_url"] as const;
+const KINDS = ["video", "photos", "mixed"] as const;
+
+function parseFlags(value: unknown): IgFrameFlags | null {
+  if (!isRecord(value)) return null;
+  if (value.playable === "unknown") return value.reason === "page_changed" ? { playable: "unknown", reason: "page_changed" } : null;
+  if (value.playable === false) {
+    const reason = FLAG_REASONS.find((candidate) => candidate === value.reason);
+    return reason ? { playable: false, reason } : null;
+  }
+  if (value.playable !== true) return null;
+  const kind = KINDS.find((candidate) => candidate === value.kind);
+  const items = value.items;
+  if (!kind || !isFiniteNumber(items) || !Number.isInteger(items) || items < 1 || items > IG_PILOT_SETTINGS.maxItems) return null;
+  if (!Array.isArray(value.itemKinds) || value.itemKinds.length !== items) return null;
+  const itemKinds: ("photo" | "video")[] = [];
+  for (const entry of value.itemKinds) {
+    if (entry !== "photo" && entry !== "video") return null;
+    itemKinds.push(entry);
+  }
+  if (!Array.isArray(value.lockedItems) || value.lockedItems.length > items) return null;
+  const lockedItems: number[] = [];
+  for (const entry of value.lockedItems) {
+    if (!isIndex(entry) || entry >= items) return null;
+    lockedItems.push(entry);
+  }
+  const aspect = value.aspect === null ? null : isFiniteNumber(value.aspect) && value.aspect > 0.1 && value.aspect < 10 ? value.aspect : undefined;
+  const durationSeconds = value.durationSeconds === null ? null : isTime(value.durationSeconds) && value.durationSeconds > 0 ? value.durationSeconds : undefined;
+  if (aspect === undefined || durationSeconds === undefined || typeof value.muted !== "boolean") return null;
+  return { playable: true, kind, items, itemKinds, aspect, durationSeconds, lockedItems, muted: value.muted };
+}
+
+/** Un message du script du build 9 (type de IG_PILOT_MESSAGES, ou une erreur de IG_PILOT_ERRORS) ; sinon null. */
+export function parseIgPilotMessage(type: unknown, value: unknown): IgPilotMessage | null {
+  switch (type) {
+    case "flags": {
+      const flags = parseFlags(value);
+      return flags ? { kind: "igFlags", flags } : null;
+    }
+    case "rect":
+      return isRecord(value) &&
+        isLength(value.header) &&
+        isPosition(value.x) &&
+        isPosition(value.y) &&
+        isLength(value.width) &&
+        isLength(value.height) &&
+        value.width > 0 &&
+        value.height > 0 &&
+        isLength(value.viewWidth) &&
+        isLength(value.viewHeight)
+        ? { kind: "igRect", header: value.header, rect: { x: value.x, y: value.y, width: value.width, height: value.height }, view: { width: value.viewWidth, height: value.viewHeight } }
+        : null;
+    case "primed":
+      return isRecord(value) && isTime(value.time) ? { kind: "igPrimed", time: value.time } : null;
+    case "frame":
+      return isRecord(value) && isTime(value.time) && (value.target === null || isTime(value.target)) && typeof value.exact === "boolean" && typeof value.queued === "boolean"
+        ? { kind: "igFrame", time: value.time, target: value.target, exact: value.exact, queued: value.queued }
+        : null;
+    case "item":
+      return isRecord(value) && isIndex(value.index) && (value.media === "photo" || value.media === "video") ? { kind: "igItem", index: value.index, media: value.media } : null;
+    case "error": {
+      const code = IG_PILOT_ERRORS.find((candidate) => candidate === value);
+      return code ? { kind: "igTrouble", code } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+// ---- Le script ----
+// Écrit en String.raw : les barres obliques inversées des expressions régulières restent telles quelles. Aucun
+// « ${ » ni accent grave dedans. __HOST_ORIGIN__ et __SETTINGS__ sont remplacés par instagramPilotScript.
+const SCRIPT = String.raw`(function () {
+  try {
+    var HOST = __HOST_ORIGIN__;
+    var S = __SETTINGS__;
+    var IG = "https://www.instagram.com";
+    var MARK = "x-ig-frame";
+    var PATH = /^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]{5,64}\/embed(?:\/captioned)?\/?$/;
+    if (window.top === window || window.__igPilot) return;
+    if (location.origin !== IG || !PATH.test(location.pathname)) return;
+    var ancestors = location.ancestorOrigins;
+    if (!ancestors || ancestors.length < 1 || ancestors[0] !== HOST) return;
+    window.__igPilot = true;
+    var host = window.parent;
+    var doc = document;
+    var video = null;
+    var target = null;
+    var found = false;
+    var adopted = false;
+    var adoptPending = false;
+    var adoptAt = 0;
+    var wantPlay = false;
+    var priming = false;
+    var nudging = false;
+    // Le son demandé par le membre (« unmute ») ; seul notre script le recoupe tant qu'il est demandé.
+    var soundWanted = false;
+    var ourMute = false;
+    var primed = false;
+    var needTap = null;
+    var startAt = 0;
+    var itemIndex = 0;
+    var navigating = false;
+    var heads = [];
+    var top = 0;
+    var gap = 0;
+    var styled = [];
+    var shield = null;
+    var flags = null;
+    var flagsSent = false;
+    var noVideoSent = false;
+    var authorSent = false;
+    var seekBusy = false;
+    var seekTarget = null;
+    var seekQueued = null;
+    var seekAttempts = 0;
+    var seekPrime = false;
+    var seekStuck = false;
+    var waitingData = false;
+    var guardTimer = null;
+    var graceTimer = null;
+    var frameCall = null;
+    var frameToken = 0;
+    var firstToken = 0;
+    var cancelFirst = null;
+    var lastSent = 0;
+    var tries = 0;
+    var watcher = null;
+    var lookPending = false;
+    var lostTimer = null;
+
+    var finite = function (value) { return typeof value === "number" && isFinite(value); };
+    var round = function (value) { return Math.round(value * 100) / 100; };
+    var isObject = function (value) { return value !== null && typeof value === "object" && !Array.isArray(value); };
+    var send = function (type, value) {
+      try {
+        var message = {};
+        message[MARK] = 1;
+        message.type = type;
+        message.value = value === undefined ? null : value;
+        host.postMessage(message, HOST);
+      } catch (error) {}
+    };
+
+    // ---- Styles : posés un par un (« important », jamais de balise <style>), notés pour être défaits ----
+    var put = function (element, styles, group) {
+      for (var name in styles) {
+        if (!Object.prototype.hasOwnProperty.call(styles, name)) continue;
+        styled.push({ element: element, name: name, value: element.style.getPropertyValue(name), priority: element.style.getPropertyPriority(name), group: group });
+        element.style.setProperty(name, styles[name], "important");
+      }
+    };
+    // Les transitions sont rendues en dernier, après un calcul de la page : un carrousel retrouve sa place d'un coup,
+    // sans glisser.
+    var undo = function (group) {
+      var later = [];
+      for (var i = styled.length - 1; i >= 0; i -= 1) {
+        var entry = styled[i];
+        if (group && entry.group !== group) continue;
+        styled.splice(i, 1);
+        if (entry.name === "transition") later.push(entry);
+        else restore(entry);
+      }
+      if (later.length === 0) return;
+      try { doc.documentElement.getBoundingClientRect(); } catch (error) {}
+      for (var j = 0; j < later.length; j += 1) restore(later[j]);
+    };
+    var restore = function (entry) {
+      try {
+        if (entry.value) entry.element.style.setProperty(entry.name, entry.value, entry.priority);
+        else entry.element.style.removeProperty(entry.name);
+      } catch (error) {}
+    };
+
+    // ---- Les vidéos : en ligne, sans commandes, AVANT toute lecture ----
+    var inline = function (element) {
+      try { element.playsInline = true; } catch (error) {}
+      element.setAttribute("playsinline", "");
+      element.setAttribute("webkit-playsinline", "");
+      try { element.controls = false; } catch (error) {}
+      element.removeAttribute("controls");
+    };
+    var onAnyPlay = function (event) {
+      try {
+        // Instagram qui lance une vidéo de lui-même, après l'adoption : elle ne joue que sur notre commande.
+        if (!adopted) return;
+        if (event.target !== video || (!wantPlay && !priming && !nudging)) event.target.pause();
+      } catch (error) {}
+    };
+    // Le son : toujours par setMuted. Instagram recoupe le son des vidéos d'un carrousel dès qu'on le rend (vu sur la
+    // vraie page le 9 décembre) : tant que le membre a demandé le son, la vidéo montrée ignore les coupures venues
+    // d'Instagram. Le réglage natif est gardé tel quel (lecture et écriture), seule la coupure d'Instagram est ignorée.
+    var setMuted = function (element, value) {
+      if (!element) return;
+      ourMute = true;
+      try { element.muted = value; } catch (error) {}
+      ourMute = false;
+    };
+    var guardMute = function (element) {
+      try {
+        var owner = Object.getPrototypeOf(element);
+        var native = null;
+        while (owner && !native) {
+          native = Object.getOwnPropertyDescriptor(owner, "muted") || null;
+          owner = Object.getPrototypeOf(owner);
+        }
+        if (!native || typeof native.get !== "function" || typeof native.set !== "function") return;
+        Object.defineProperty(element, "muted", {
+          configurable: true,
+          enumerable: true,
+          get: function () { return native.get.call(this); },
+          set: function (value) {
+            if (value && soundWanted && !ourMute && this === video) return;
+            native.set.call(this, value);
+          }
+        });
+      } catch (error) {}
+    };
+    var arm = function (element) {
+      try {
+        if (element.__igArmed) return;
+        element.__igArmed = true;
+        guardMute(element);
+        inline(element);
+        // Jamais « auto » : seulement « metadata » quand la page n'en demande aucune (pour la durée et la taille).
+        if (element.readyState < 1 && element.preload === "none") element.preload = "metadata";
+        element.addEventListener("play", onAnyPlay);
+      } catch (error) {}
+    };
+    var startPlay = function () {
+      inline(video);
+      return video.play();
+    };
+
+    // ---- Ce qui est montré dans le cadre ----
+    // Partie visible dans le cadre ; un élément voisin d'un carrousel, qui dépasse d'un point, ne compte pas.
+    var visibleArea = function (element) {
+      var rect = element.getBoundingClientRect();
+      var width = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
+      var height = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+      return width >= window.innerWidth * S.mediaMinShare && height > 0 ? width * height : 0;
+    };
+    var shown = function (tag) {
+      var list = doc.getElementsByTagName(tag);
+      var best = null;
+      var bestArea = 0;
+      for (var i = 0; i < list.length; i += 1) {
+        var area = visibleArea(list[i]);
+        if (area > bestArea) { best = list[i]; bestArea = area; }
+      }
+      return best;
+    };
+    var currentMedia = function () {
+      var movie = shown("video");
+      var photo = shown("img");
+      if (photo && !(photo.naturalWidth > 0 && photo.naturalHeight > 0)) photo = null;
+      if (movie && photo) return visibleArea(movie) >= visibleArea(photo) ? movie : photo;
+      return movie || photo;
+    };
+    // Le nom du compte affiché dans l'en-tête (un lien vers son profil dont le texte est ce nom), une fois.
+    var sendAuthor = function () {
+      if (authorSent) return;
+      var links = doc.getElementsByTagName("a");
+      for (var i = 0; i < links.length && i < 60; i += 1) {
+        try {
+          var url = new URL(links[i].href);
+          var match = /^\/([A-Za-z0-9._]{1,30})\/?$/.exec(url.pathname);
+          var text = String(links[i].textContent || "").trim();
+          if (url.origin === IG && match && text === match[1]) {
+            authorSent = true;
+            return send("author", text);
+          }
+        } catch (error) {}
+      }
+    };
+    var look = function () {
+      try {
+        lookPending = false;
+        var list = doc.getElementsByTagName("video");
+        for (var i = 0; i < list.length; i += 1) arm(list[i]);
+        if (adoptPending && !adopted) adopt(adoptAt);
+        if (found || adopted) return;
+        var candidate = shown("video");
+        if (!candidate) return;
+        if (!(finite(candidate.duration) && candidate.duration > 0 && candidate.videoWidth > 0 && candidate.videoHeight > 0)) {
+          if (!candidate.__igWaits) {
+            candidate.__igWaits = true;
+            candidate.addEventListener("loadedmetadata", look);
+          }
+          return;
+        }
+        found = true;
+        video = candidate;
+        send("found", { duration: candidate.duration, width: candidate.videoWidth, height: candidate.videoHeight });
+        sendAuthor();
+      } catch (error) {}
+    };
+    var scheduleLook = function () {
+      if (lookPending) return;
+      lookPending = true;
+      setTimeout(look, 50);
+    };
+
+    // ---- Les oui/non de la page (filet ; jamais une adresse, jamais un texte de la page) ----
+    var stringEnd = function (text, start) {
+      for (var i = start + 1; i < text.length; i += 1) {
+        var code = text.charCodeAt(i);
+        if (code === 92) i += 1;
+        else if (code === 34) return i;
+      }
+      return -1;
+    };
+    var blockAt = function (text, index) {
+      var head = /^"\s*:\s*"/.exec(text.slice(index + 11, index + 27));
+      if (!head) return null;
+      var open = index + 11 + head[0].length - 1;
+      var close = stringEnd(text, open);
+      if (close < 0) return null;
+      var decoded = JSON.parse(text.slice(open, close + 1));
+      if (typeof decoded === "string") decoded = JSON.parse(decoded);
+      if (typeof decoded === "string") decoded = JSON.parse(decoded);
+      return isObject(decoded) ? decoded : null;
+    };
+    var hasFile = function (node) { return typeof node.video_url === "string" && node.video_url !== ""; };
+    var isVideoNode = function (node) { return node.is_video === true || (typeof node.__typename === "string" && /Video$/.test(node.__typename)); };
+    var flagsOf = function (block) {
+      var context = isObject(block.context) ? block.context : {};
+      if (context.copyright_blocked === true) return { playable: false, reason: "copyright_blocked" };
+      var gql = isObject(block.gql_data) ? block.gql_data : null;
+      var media = gql && isObject(gql.shortcode_media) ? gql.shortcode_media : null;
+      if (!media) return { playable: "unknown", reason: "page_changed" };
+      var music = isObject(media.clips_music_attribution_info) ? media.clips_music_attribution_info : {};
+      var sidecar = isObject(media.edge_sidecar_to_children) ? media.edge_sidecar_to_children : null;
+      var edges = sidecar && Array.isArray(sidecar.edges) && sidecar.edges.length > 0 ? sidecar.edges : null;
+      var nodes = [];
+      if (edges) {
+        if (edges.length > S.maxItems) return { playable: "unknown", reason: "page_changed" };
+        for (var i = 0; i < edges.length; i += 1) nodes.push(isObject(edges[i]) && isObject(edges[i].node) ? edges[i].node : {});
+      } else nodes.push(media);
+      var kinds = [];
+      var locked = [];
+      var videos = 0;
+      for (var j = 0; j < nodes.length; j += 1) {
+        if (isVideoNode(nodes[j])) {
+          videos += 1;
+          kinds.push("video");
+          if (!hasFile(nodes[j])) locked.push(j);
+        } else kinds.push("photo");
+      }
+      if (nodes.length === 1 && videos === 1 && locked.length === 1) return { playable: false, reason: music.uses_original_audio === false ? "music_locked" : "no_video_url" };
+      if (locked.length === nodes.length) return { playable: false, reason: "no_video_url" };
+      var first = nodes[0];
+      var dims = isObject(first.dimensions) ? first.dimensions : {};
+      var aspect = finite(dims.width) && finite(dims.height) && dims.width > 0 && dims.height > 0 ? Math.round((dims.width / dims.height) * 10000) / 10000 : null;
+      var duration = nodes.length === 1 && videos === 1 && finite(first.video_duration) && first.video_duration > 0 && first.video_duration <= 600 ? round(first.video_duration) : null;
+      return {
+        playable: true,
+        kind: nodes.length === 1 ? (videos === 1 ? "video" : "photos") : videos === 0 ? "photos" : "mixed",
+        items: nodes.length,
+        itemKinds: kinds,
+        aspect: aspect,
+        durationSeconds: duration,
+        lockedItems: locked,
+        muted: music.should_mute_audio === true,
+      };
+    };
+    var readFlags = function () {
+      try {
+        var scripts = doc.getElementsByTagName("script");
+        for (var i = 0; i < scripts.length && i < 300; i += 1) {
+          var text = String(scripts[i].textContent || "");
+          var index = text.indexOf("contextJSON");
+          for (var attempt = 0; index >= 0 && attempt < 4; attempt += 1) {
+            var block = null;
+            try { block = blockAt(text, index); } catch (error) { block = null; }
+            if (block) return flagsOf(block);
+            index = text.indexOf("contextJSON", index + 1);
+          }
+        }
+      } catch (error) {}
+      return { playable: "unknown", reason: "page_changed" };
+    };
+    var sendFlags = function (final) {
+      try {
+        if (flagsSent) return;
+        var read = readFlags();
+        if (read.playable === "unknown" && !final) return;
+        flags = read;
+        flagsSent = true;
+        send("flags", read);
+      } catch (error) {}
+    };
+    var checkNoVideo = function () {
+      try {
+        if (found || noVideoSent) return;
+        if (doc.getElementsByTagName("video").length > 0) return;
+        // Une publication de photos n'a pas de vidéo : rien à dire.
+        if (flags && flags.playable === true && flags.kind !== "video") return;
+        noVideoSent = true;
+        // Une seule photo : sa page d'intégration n'a pas le bloc de la publication (vraies pages, 9 décembre), seulement
+        // la photo montrée. Aucune vidéo une seconde après le chargement et une grande photo chargée : c'est une photo.
+        var photo = flags && flags.playable === "unknown" ? shown("img") : null;
+        if (photo && photo.naturalWidth > 0 && photo.naturalHeight > 0) {
+          var ratio = Math.round((photo.naturalWidth / photo.naturalHeight) * 10000) / 10000;
+          flags = { playable: true, kind: "photos", items: 1, itemKinds: ["photo"], aspect: ratio > 0.1 && ratio < 10 ? ratio : null, durationSeconds: null, lockedItems: [], muted: true };
+          return send("flags", flags);
+        }
+        send("error", "no_video");
+      } catch (error) {}
+    };
+    var onLoaded = function () {
+      sendFlags(true);
+      try { setTimeout(checkNoVideo, S.noVideoMs); } catch (error) {}
+    };
+
+    // ---- L'adoption : l'en-tête d'Instagram intact, l'élément montré dessous, le reste caché ----
+    // Les éléments entièrement au-dessus de l'élément montré (l'en-tête) restent visibles, tels quels ; ceux qui
+    // chevauchent la limite sont parcourus ; ceux qui sont dessous restent cachés (visibility hérite).
+    var collect = function (node, limit, out, depth) {
+      var children = node.children || [];
+      for (var i = 0; i < children.length; i += 1) {
+        var child = children[i];
+        if (child === shield || child === target) continue;
+        var rect = child.getBoundingClientRect();
+        if (rect.height > 0 && rect.bottom <= limit + 0.5) {
+          if (rect.top >= -0.5) out.push(child);
+          continue;
+        }
+        if ((rect.height <= 0 || rect.top < limit - 0.5) && depth < 40) collect(child, limit, out, depth + 1);
+      }
+    };
+    var headBottom = function () {
+      var bottom = 0;
+      for (var i = 0; i < heads.length; i += 1) bottom = Math.max(bottom, heads[i].getBoundingClientRect().bottom);
+      return bottom;
+    };
+    var place = function () {
+      put(target, {
+        visibility: "visible", position: "fixed", top: top + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
+        height: "calc(100% - " + top + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
+        margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": "contain",
+        "object-position": "50% 50%", background: "transparent", "z-index": "2147483646"
+      }, "media");
+    };
+    var landed = function () {
+      var rect = target.getBoundingClientRect();
+      return Math.abs(rect.top - top) <= 1 && Math.abs(rect.left) <= 1 && Math.abs(rect.width - window.innerWidth) <= 1 && Math.abs(rect.height - (window.innerHeight - top)) <= 1;
+    };
+    var placeChecked = function () {
+      place();
+      if (landed()) return true;
+      // Un ancêtre transformé fait du cadre sa référence : on le neutralise tout de suite, sans transition (défait avec
+      // l'élément montré).
+      for (var node = target.parentElement; node && node !== doc.documentElement; node = node.parentElement) put(node, { transition: "none", transform: "none", filter: "none", perspective: "none", contain: "none", "will-change": "auto" }, "media");
+      return landed();
+    };
+    var sendRect = function () {
+      try {
+        if (!target) return;
+        var rect = target.getBoundingClientRect();
+        var naturalWidth = target === video ? target.videoWidth : target.naturalWidth;
+        var naturalHeight = target === video ? target.videoHeight : target.naturalHeight;
+        var x = rect.left, y = rect.top, width = rect.width, height = rect.height;
+        if (naturalWidth > 0 && naturalHeight > 0 && width > 0 && height > 0) {
+          var scale = Math.min(width / naturalWidth, height / naturalHeight);
+          x += (width - naturalWidth * scale) / 2;
+          y += (height - naturalHeight * scale) / 2;
+          width = naturalWidth * scale;
+          height = naturalHeight * scale;
+        }
+        if (width > 0 && height > 0) send("rect", { header: top, x: round(x), y: round(y), width: round(width), height: round(height), viewWidth: window.innerWidth, viewHeight: window.innerHeight });
+      } catch (error) {}
+    };
+    var layout = function (element) {
+      try { window.scrollTo(0, 0); } catch (error) {}
+      var limit = element.getBoundingClientRect().top;
+      if (!(limit >= S.headerMinPx && limit <= S.headerMaxPx)) return false;
+      var list = [];
+      target = element;
+      collect(doc.body || doc.documentElement, limit, list, 0);
+      if (list.length === 0) { target = null; return false; }
+      heads = list;
+      top = Math.round(limit);
+      gap = Math.max(0, top - headBottom());
+      var root = doc.documentElement;
+      var body = doc.body || root;
+      put(root, { visibility: "hidden", overflow: "hidden", background: "#fff" }, "page");
+      if (body !== root) put(body, { overflow: "hidden", background: "#fff" }, "page");
+      for (var i = 0; i < heads.length; i += 1) put(heads[i], { visibility: "visible" }, "page");
+      if (!placeChecked()) {
+        undo(null);
+        target = null;
+        heads = [];
+        return false;
+      }
+      shield = doc.createElement("div");
+      put(shield, { visibility: "visible", position: "fixed", top: top + "px", left: "0", right: "0", bottom: "0", background: "transparent", cursor: "pointer", "z-index": "2147483647" }, "shield");
+      shield.addEventListener("click", onTap, true);
+      body.appendChild(shield);
+      return true;
+    };
+    var relayout = function () {
+      try {
+        if (!adopted || !target || navigating) return;
+        // La page hôte étire le cadre : l'en-tête peut se remettre en page d'un point ; l'élément montré le suit.
+        var next = Math.round(headBottom() + gap);
+        if (next !== top && next >= S.headerMinPx && next <= S.headerMaxPx) {
+          top = next;
+          target.style.setProperty("top", top + "px", "important");
+          target.style.setProperty("height", "calc(100% - " + top + "px)", "important");
+          if (shield) shield.style.setProperty("top", top + "px", "important");
+        }
+        sendRect();
+      } catch (error) {}
+    };
+
+    // ---- Les sauts : jamais sans données, un seul à la fois, le dernier gagne, confirmés par l'image ----
+    var afterFirstFrame = function (done) {
+      var token = ++firstToken;
+      var over = false;
+      var timer = null;
+      var onTime = function () { if (video.currentTime > 0) fire(); };
+      var stop = function () {
+        over = true;
+        clearTimeout(timer);
+        try { video.removeEventListener("timeupdate", onTime); } catch (error) {}
+      };
+      var fire = function () {
+        if (over || token !== firstToken) return;
+        stop();
+        done();
+      };
+      if (typeof video.requestVideoFrameCallback === "function") {
+        try { video.requestVideoFrameCallback(function () { fire(); }); } catch (error) {}
+      }
+      video.addEventListener("timeupdate", onTime);
+      timer = setTimeout(fire, S.primeFrameMs);
+      return stop;
+    };
+    var waitFrame = function (done) {
+      var token = ++frameToken;
+      var over = false;
+      var fire = function (time, exact) {
+        if (over || token !== frameToken) return;
+        over = true;
+        clearTimeout(graceTimer);
+        if (frameCall !== null && typeof video.cancelVideoFrameCallback === "function") {
+          try { video.cancelVideoFrameCallback(frameCall); } catch (error) {}
+        }
+        frameCall = null;
+        done(time, exact);
+      };
+      if (typeof video.requestVideoFrameCallback === "function") {
+        try {
+          frameCall = video.requestVideoFrameCallback(function (now, meta) {
+            frameCall = null;
+            fire(meta && finite(meta.mediaTime) ? meta.mediaTime : video.currentTime, true);
+          });
+        } catch (error) { frameCall = null; }
+      }
+      clearTimeout(graceTimer);
+      graceTimer = setTimeout(function () { fire(video.currentTime, false); }, S.frameGraceMs);
+    };
+    var armGuard = function () {
+      clearTimeout(guardTimer);
+      guardTimer = setTimeout(onGuard, S.seekGuardMs);
+    };
+    var applySeek = function () {
+      waitingData = false;
+      try { video.currentTime = seekTarget; } catch (error) {}
+    };
+    var startSeek = function (value) {
+      seekBusy = true;
+      seekStuck = false;
+      seekTarget = value;
+      seekAttempts = 0;
+      armGuard();
+      // Pas de saut tant que l'image n'est pas chargée : il partirait vers un lecteur qui n'existe pas encore.
+      if (video.readyState < 2) {
+        waitingData = true;
+        return;
+      }
+      applySeek();
+    };
+    var seekTo = function (value, fromPrime) {
+      if (!video) return;
+      var duration = video.duration;
+      var wanted = Math.max(0, finite(duration) && duration > 0 ? Math.min(value, duration) : value);
+      if (fromPrime) seekPrime = true;
+      if (seekBusy) {
+        seekQueued = wanted;
+        return;
+      }
+      startSeek(wanted);
+    };
+    var resetSeek = function () {
+      clearTimeout(guardTimer);
+      clearTimeout(graceTimer);
+      frameToken += 1;
+      seekBusy = false;
+      seekStuck = false;
+      seekQueued = null;
+      seekTarget = null;
+      seekPrime = false;
+      waitingData = false;
+    };
+    var finishPrime = function (time) {
+      if (!seekPrime) return;
+      seekPrime = false;
+      primed = true;
+      send("primed", { time: round(time) });
+    };
+    var confirmSeek = function (time, exact) {
+      var wanted = seekTarget;
+      seekBusy = false;
+      seekStuck = false;
+      clearTimeout(guardTimer);
+      if (seekQueued !== null) {
+        var next = seekQueued;
+        seekQueued = null;
+        send("frame", { time: round(time), target: wanted, exact: exact, queued: true });
+        startSeek(next);
+        return;
+      }
+      send("frame", { time: round(time), target: wanted, exact: exact, queued: false });
+      finishPrime(time);
+    };
+    var onSeeked = function () {
+      if (!seekBusy && !seekStuck) return sendTime(true);
+      if (waitingData) return;
+      clearTimeout(guardTimer);
+      waitFrame(confirmSeek);
+    };
+    var onData = function () {
+      if (seekBusy && waitingData && video.readyState >= 2) applySeek();
+    };
+    // Relance muette d'une image : lecture son coupé, pause à la première image, son rendu, puis « then ».
+    var nudge = function (then) {
+      var wasMuted = video.muted;
+      nudging = true;
+      setMuted(video, true);
+      var over = false;
+      var finish = function () {
+        if (over) return;
+        over = true;
+        try { video.pause(); } catch (error) {}
+        setMuted(video, wasMuted);
+        nudging = false;
+        then();
+      };
+      var stop = afterFirstFrame(finish);
+      var result;
+      try { result = startPlay(); } catch (error) { stop(); return finish(); }
+      if (result && typeof result.then === "function") result.then(null, function (error) {
+        if (error && error.name === "AbortError") return;
+        stop();
+        finish();
+      });
+    };
+    var onGuard = function () {
+      if (!seekBusy) return;
+      if (seekAttempts === 0) {
+        seekAttempts = 1;
+        return nudge(function () {
+          if (!seekBusy) return;
+          armGuard();
+          applySeek();
+        });
+      }
+      seekBusy = false;
+      seekStuck = true;
+      send("error", "seek_stuck");
+      if (seekQueued !== null) {
+        var next = seekQueued;
+        seekQueued = null;
+        startSeek(next);
+      }
+    };
+    var settle = function () {
+      waitFrame(function (time, exact) { send("frame", { time: round(time), target: null, exact: exact, queued: false }); });
+    };
+    var sendTime = function (force) {
+      var now = Date.now();
+      if (!force && now - lastSent < S.timeEveryMs) return;
+      if (!(finite(video.currentTime) && finite(video.duration) && video.duration > 0)) return;
+      lastSent = now;
+      send("time", { currentTime: video.currentTime, duration: video.duration });
+    };
+
+    // ---- Lecture : l'amorçage, puis seulement sur nos commandes ----
+    var primeRefused = function (error) {
+      if (error && error.name === "AbortError") return;
+      if (!priming) return;
+      if (cancelFirst) { cancelFirst(); cancelFirst = null; }
+      priming = false;
+      needTap = "prime";
+      send("error", "prime_rejected");
+    };
+    var prime = function () {
+      if (!video) return;
+      priming = true;
+      primed = false;
+      needTap = null;
+      wantPlay = false;
+      soundWanted = false;
+      setMuted(video, true);
+      if (cancelFirst) cancelFirst();
+      cancelFirst = afterFirstFrame(function () {
+        cancelFirst = null;
+        try { video.pause(); } catch (error) {}
+        priming = false;
+        seekTo(startAt, true);
+      });
+      var result;
+      try { result = startPlay(); } catch (error) { return primeRefused(error); }
+      if (result && typeof result.then === "function") result.then(null, primeRefused);
+    };
+    var refused = function (error, retried) {
+      if (error && error.name === "AbortError") return;
+      if (!wantPlay) return;
+      // Lecture refusée : le son coupé, puis un second essai ; refusée encore : le toucher du membre la lancera.
+      if (!retried && !video.muted) {
+        soundWanted = false;
+        setMuted(video, true);
+        return attempt(true);
+      }
+      wantPlay = false;
+      needTap = "play";
+      send("error", "play_rejected");
+    };
+    var attempt = function (retried) {
+      var result;
+      try { result = startPlay(); } catch (error) { return refused(error, retried); }
+      if (result && typeof result.then === "function") result.then(null, function (error) { refused(error, retried); });
+    };
+    var onTap = function (event) {
+      try {
+        event.preventDefault();
+        event.stopPropagation();
+      } catch (error) {}
+      // Après un refus, le toucher du membre (dans la page) permet la lecture : l'amorçage ou la lecture, dans ce toucher.
+      if (needTap === "prime") {
+        needTap = null;
+        return prime();
+      }
+      if (needTap === "play") {
+        needTap = null;
+        wantPlay = true;
+        return attempt(true);
+      }
+      send("tap", null);
+    };
+    var onEvent = function (event) {
+      try {
+        if (event.target !== video) return;
+        var type = event.type;
+        if (type === "playing") { if (wantPlay) send("state", "playing"); }
+        else if (type === "pause") {
+          if (priming || nudging || navigating) return;
+          send("state", "paused");
+          if (!seekBusy) settle();
+        } else if (type === "waiting") { if (wantPlay) send("state", "buffering"); }
+        else if (type === "ended") {
+          wantPlay = false;
+          send("state", "ended");
+          sendTime(true);
+        } else if (type === "volumechange") { if (!nudging) send("muted", Boolean(video.muted)); }
+        else if (type === "timeupdate") { if (wantPlay) sendTime(false); }
+        else if (type === "durationchange") sendTime(true);
+        else if (type === "seeked") onSeeked();
+        else if (type === "loadeddata" || type === "canplay") onData();
+        else if (type === "error") send("error", "video_error");
+      } catch (error) {}
+    };
+    var watch = function (element) {
+      if (element.__igWatched) return;
+      element.__igWatched = true;
+      element.loop = false;
+      element.removeAttribute("loop");
+      var events = ["playing", "pause", "waiting", "ended", "volumechange", "timeupdate", "durationchange", "seeked", "loadeddata", "canplay", "error"];
+      for (var i = 0; i < events.length; i += 1) element.addEventListener(events[i], onEvent);
+    };
+    var checkLost = function () {
+      try {
+        if (navigating || !target) return;
+        if (target.isConnected === false || !doc.documentElement.contains(target)) {
+          clearInterval(lostTimer);
+          send("error", "video_lost");
+        }
+      } catch (error) {}
+    };
+    var adopt = function (at) {
+      if (adopted) return;
+      var element = video || currentMedia();
+      // Rien de prêt (une photo pas encore chargée : elle vient d'un autre hôte) : l'adoption est retentée à chaque
+      // recherche (changement de la page, toutes les 300 ms) et au chargement d'une image ; l'app a sa minuterie.
+      if (!element) {
+        adoptPending = true;
+        adoptAt = at;
+        return;
+      }
+      adoptPending = false;
+      if (element.tagName === "VIDEO" && element !== video) return;
+      startAt = finite(at) && at >= 0 ? at : 0;
+      if (!layout(element)) return;
+      adopted = true;
+      if (video) watch(video);
+      lostTimer = setInterval(checkLost, 500);
+      send("adopted", { paused: true, currentTime: video && finite(video.currentTime) && video.currentTime >= 0 ? video.currentTime : 0 });
+      send("item", { index: itemIndex, media: video ? "video" : "photo" });
+      send("muted", video ? Boolean(video.muted) : true);
+      sendAuthor();
+      sendRect();
+      if (video) prime();
+      else primed = true;
+    };
+
+    // ---- Carrousel : les flèches d'Instagram, trouvées par leur position, pressées par le script ----
+    var arrow = function (direction, box) {
+      var list = doc.querySelectorAll ? doc.querySelectorAll("button,[role=button]") : [];
+      var width = box.right - box.left;
+      var height = box.bottom - box.top;
+      var best = null;
+      var bestDistance = Infinity;
+      for (var i = 0; i < list.length; i += 1) {
+        var element = list[i];
+        if (element.disabled || element.getAttribute("aria-disabled") === "true") continue;
+        var rect = element.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8 || rect.width > 96 || rect.height > 96) continue;
+        var middle = rect.top + rect.height / 2;
+        if (middle < box.top + height * 0.2 || middle > box.bottom - height * 0.2) continue;
+        var center = rect.left + rect.width / 2;
+        var distance = direction > 0 ? box.right - center : center - box.left;
+        if (distance < 0 || distance > width * 0.3) continue;
+        if (distance < bestDistance) { best = element; bestDistance = distance; }
+      }
+      return best;
+    };
+    var arrive = function () {
+      var element = currentMedia();
+      if (!element) {
+        navigating = false;
+        return send("error", "item_lost");
+      }
+      target = element;
+      video = element.tagName === "VIDEO" ? element : null;
+      if (video) { arm(video); watch(video); }
+      if (!placeChecked()) {
+        navigating = false;
+        return send("error", "item_lost");
+      }
+      navigating = false;
+      primed = !video;
+      startAt = 0;
+      send("item", { index: itemIndex, media: video ? "video" : "photo" });
+      if (video && finite(video.duration) && video.duration > 0 && video.videoWidth > 0) send("found", { duration: video.duration, width: video.videoWidth, height: video.videoHeight });
+      sendRect();
+      if (video) prime();
+    };
+    var go = function (index) {
+      if (navigating || !target || !finite(index) || index !== Math.floor(index) || index < 0 || index >= S.maxItems) return;
+      if (flags && flags.playable === true && index >= flags.items) return;
+      if (index === itemIndex) return send("item", { index: itemIndex, media: video ? "video" : "photo" });
+      navigating = true;
+      wantPlay = false;
+      priming = false;
+      if (cancelFirst) { cancelFirst(); cancelFirst = null; }
+      resetSeek();
+      if (video) { try { video.pause(); } catch (error) {} }
+      // Le carrousel retrouve sa géométrie (l'élément montré revient à sa place), sous la page toujours cachée.
+      undo("media");
+      var direction = index > itemIndex ? 1 : -1;
+      var step = function () {
+        var before = currentMedia() || target;
+        var rect = before.getBoundingClientRect();
+        var button = arrow(direction, { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth });
+        if (!button) return arrive();
+        // Toucher simulé : un clic programmé sur la flèche d'Instagram.
+        try { button.click(); } catch (error) {}
+        setTimeout(function () {
+          if ((currentMedia() || before) === before) return arrive();
+          itemIndex += direction;
+          if (itemIndex !== index) step();
+          else arrive();
+        }, S.settleMs);
+      };
+      step();
+    };
+
+    // ---- Commandes de notre page hôte (et d'elle seule) ----
+    window.addEventListener("message", function (event) {
+      try {
+        if (event.source !== host || event.origin !== HOST) return;
+        var data = event.data;
+        if (!data || typeof data !== "object" || data[MARK] !== 1) return;
+        var type = data.type;
+        if (type === "adopt") return adopt(data.value);
+        if (!adopted) return;
+        if (type === "item") return go(data.value);
+        if (!video || navigating) return;
+        if (type === "play") {
+          if (!primed) return;
+          wantPlay = true;
+          needTap = null;
+          attempt(false);
+        } else if (type === "pause") {
+          wantPlay = false;
+          video.pause();
+        } else if (type === "seek") {
+          if (!finite(data.value)) return;
+          // Pendant l'amorçage, l'instant demandé devient celui de l'amorçage.
+          if (!primed) startAt = Math.max(0, data.value);
+          else seekTo(data.value, false);
+        } else if (type === "mute") {
+          soundWanted = false;
+          setMuted(video, true);
+        } else if (type === "unmute") {
+          soundWanted = true;
+          setMuted(video, false);
+        }
+      } catch (error) {}
+    });
+    window.addEventListener("resize", relayout);
+
+    send("hello", { v: 2 });
+    look();
+    if (window.MutationObserver) {
+      // Au tout début de la page, l'élément racine peut ne pas encore exister : on observe le document lui-même.
+      var observer = new window.MutationObserver(scheduleLook);
+      observer.observe(doc, { childList: true, subtree: true });
+    }
+    // Une image chargée ne change pas la page : la recherche est relancée (une photo attendue pour l'adoption).
+    doc.addEventListener("load", function (event) {
+      try { if (event && event.target && event.target.tagName === "IMG") scheduleLook(); } catch (error) {}
+    }, true);
+    watcher = setInterval(function () {
+      tries += 1;
+      look();
+      if (tries >= S.lookTries) clearInterval(watcher);
+    }, S.lookEveryMs);
+    if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", function () { sendFlags(false); });
+    else sendFlags(false);
+    if (doc.readyState === "complete") onLoaded();
+    else window.addEventListener("load", onLoaded);
+  } catch (error) {}
+})();`;
+
+/** Le script à injecter dans la carte d'Instagram, avec l'origine de notre page hôte (seul destinataire de ses
+ * messages et seul expéditeur admis de ses commandes) ; null si l'origine est illisible : pas de script, la carte
+ * d'Instagram telle quelle. */
+export function instagramPilotScript(origin: string | null): string | null {
+  if (!origin || !isHostOrigin(origin)) return null;
+  return SCRIPT.replace("__HOST_ORIGIN__", JSON.stringify(origin)).replace("__SETTINGS__", JSON.stringify(IG_PILOT_SETTINGS));
+}
