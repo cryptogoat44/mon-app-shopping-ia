@@ -1026,6 +1026,18 @@ export const en: Catalog = {
         kind === "video" ? "Another piece from this video" : kind === "photo" ? "Another piece from this photo" : "Another piece from these photos",
       eraseAllKept: "Videos and photos kept on this phone are removed too.",
       eraseOneKept: "If it was the only search still linked to a video kept on this phone, the video is removed too.",
+      traces: {
+        reopenHint: "Reopens the post at the spotted moment.",
+        removeBody: (_kind: "video" | "photo" | "photos", date: string) => `The link and the spotted moment stay on this phone until ${date}. Your searches stay in your history.`,
+        settingsEntry: "Clear My videos",
+        settingsHint: (count: number) => (count === 1 ? "1 post, on this phone only, for up to 30 days." : `${count} posts, on this phone only, for up to 30 days.`),
+        removeAllTitle: "Clear My videos?",
+        removeAllBody: "Links and images of spotted moments are removed from this phone. Your history doesn't change.",
+        removeAllConfirm: "Clear",
+        removedAll: "My videos cleared.",
+        eraseAllKept: "My videos is cleared on this phone too.",
+        eraseOneKept: "Its spotted moment is removed from My videos on this phone too.",
+      },
     },
   },
   sendPiece: {

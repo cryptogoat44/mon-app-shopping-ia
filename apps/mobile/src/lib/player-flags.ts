@@ -66,3 +66,12 @@ export const IG_MUSIC_REASON_CONFIRMED = false;
  * vidéo est réservé à Instagram. » sous la vidéo (montée par le lot du lecteur Instagram ; ici, la clé et la constante
  * seulement). `false` : aucune ligne. */
 export const IG_MUTED_LINE_CONFIRMED = false;
+
+/** Build 9 (lot « traces ») : « Mes vidéos » et « Une autre pièce de cette vidéo » sans AUCUN fichier de TikTok ni
+ * d'Instagram (règle Apple 5.2.3). Par recherche faite dans un lecteur, le téléphone garde seulement une trace — le
+ * lien, l'instant au dixième, le numéro de l'élément — et la copie du moment spotté (l'image sur laquelle la personne
+ * a entouré, prise sur le téléphone), 30 jours, effacées par « Effacer l'historique » et à la déconnexion ; au premier
+ * passage, les fichiers gardés par les builds 7-8 sont effacés et leurs entrées deviennent des traces
+ * (lib/media-library.ts). ÉTEINT jusqu'au lot « branchement », avec les textes juridiques qui le décrivent : `false`
+ * = « Mes vidéos » du build 8, inchangé. Le site et Android ne gardent jamais rien. */
+export const MOMENT_TRACES = false;
