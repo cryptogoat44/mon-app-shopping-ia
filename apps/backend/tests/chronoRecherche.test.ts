@@ -4,6 +4,7 @@ import {
   CHRONO_STEPS,
   addStep,
   chronoLogLine,
+  chronoReply,
   flushParkedChronos,
   noteAppRequest,
   notePrepared,
@@ -80,6 +81,22 @@ describe("la ligne du chronomètre", () => {
     expect(startChrono(ID, 11_600).steps.prepareMs).toBeUndefined();
     notePrepared(ID, 180, 0);
     expect(startChrono(ID, 10 * 60_000 + 1).steps.prepareMs).toBeUndefined();
+  });
+});
+
+describe("le chronomètre rendu à l'app (lot « chrono dans les statistiques »)", () => {
+  it("la ligne sans l'identifiant, le code de réponse ni l'issue du lancement ; réponse pas encore partie : launchMs compté jusqu'à son envoi", () => {
+    const log = fakeLog();
+    const chrono = startChrono(ID, 1_000);
+    addStep(chrono, "lensMs", 4_200.4);
+    Object.assign(chrono, { lensFrom: "call", lens: "found", shopsAwaited: true });
+    const sent = chronoReply(chrono, 6_250);
+    expect(Object.keys(sent)).toEqual(["lensFrom", "lens", "shopsMode", "shops", ...CHRONO_STEPS]);
+    expect(sent).toMatchObject({ lensFrom: "call", lens: "found", shopsMode: null, shops: "pending", lensMs: 4_200, launchMs: 5_250, photoMs: null });
+    expect(JSON.stringify(sent)).not.toContain(ID.slice(0, 8));
+    // Réponse partie : le total réglé, celui de la ligne.
+    settleLaunch(chrono, log, 200, 6_400);
+    expect(chronoReply(chrono, 99_999).launchMs).toBe(5_400);
   });
 });
 

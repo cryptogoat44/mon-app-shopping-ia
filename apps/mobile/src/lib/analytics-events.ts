@@ -88,6 +88,44 @@ export const ANALYTICS_EVENTS = {
     wait_ms: duration,
     shops_wait_ms: duration,
   },
+  // Build 9, lot « chrono dans les statistiques » (rangé avec la recherche) : le chronomètre de notre serveur
+  // (SearchChronoReply, la ligne « Chrono recherche » de son journal), rendu dans la réponse du lancement puis
+  // dans celle qui apporte les boutiques ; UNE fois par lancement, avec spot_completed (api.ts,
+  // trackSearchChrono). La durée de chaque étape du serveur, sous son nom en minuscules (prepareMs : prepare_ms ;
+  // absente : l'étape n'a pas eu lieu) ; lens_from : Lens appelé ou servi par le cache ; lens : son issue ;
+  // shops_mode : où les boutiques ont été cherchées ; shops : leur issue (« pending » : leurs durées ne sont pas
+  // revenues, seulement celles du lancement). Jamais l'identifiant de la recherche, une adresse, un mot, une
+  // requête, un titre ni une image.
+  search_chrono: {
+    lens_from: oneOf(["call", "cache"]),
+    lens: oneOf(["found", "nothing_buyable", "empty_lens", "failure"]),
+    shops_mode: oneOf(["launch", "app", "early"]),
+    shops: oneOf([...COMPLEMENT_STATUSES, "none", "save_failed", "pending"]),
+    prepare_ms: duration,
+    gap_ms: duration,
+    auth_ms: duration,
+    photo_ms: duration,
+    checks_ms: duration,
+    image_ms: duration,
+    lock_ms: duration,
+    framing_ms: duration,
+    cache_ms: duration,
+    upload_ms: duration,
+    reserve_ms: duration,
+    lens_ms: duration,
+    discard_ms: duration,
+    save_ms: duration,
+    breaker_ms: duration,
+    launch_ms: duration,
+    app_request_ms: duration,
+    shops_start_ms: duration,
+    join_wait_ms: duration,
+    ai_ms: duration,
+    shopping_ms: duration,
+    shops_save_ms: duration,
+    shops_ms: duration,
+    shops_ready_ms: duration,
+  },
   // Voie C (lot c) : recherche par les mots — l'issue et un nombre, jamais les mots ni la requête.
   // Mesure du parcours : wait_ms, du départ de la recherche à son issue.
   text_search_launched: {},

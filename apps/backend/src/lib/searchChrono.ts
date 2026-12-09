@@ -13,67 +13,24 @@
 // ensuite) : le chronomètre d'un lancement qui attend ses boutiques est gardé
 // EN MÉMOIRE (une minute au plus, 500 au plus), complété par l'étape des
 // boutiques, puis écrit. Sans réseau ; horloge et délai injectables (tests).
-import type { ComplementStatus } from "@monapp/shared-types";
+//
+// Les mêmes durées et issues, sans l'identifiant, partent aussi vers l'app
+// (chronoReply) : dans la réponse du lancement, puis dans celle des boutiques
+// qui les apporte. L'app en fait UN événement de statistiques d'usage par
+// recherche (search_chrono, avec accord) : les médianes se lisent dans
+// PostHog, sans le journal de Render. La ligne, elle, ne change pas.
+import { SEARCH_CHRONO_STEPS, type ComplementStatus, type SearchChronoReply, type SearchChronoStep } from "@monapp/shared-types";
 import type { SearchOutcomeCode } from "./searchMeasure.js";
 
 /** Message de la ligne, lu par scripts/chrono-recherche.ts. */
 export const CHRONO_LOG_MESSAGE = "Chrono recherche";
 
-/** Les étapes mesurées, dans l'ordre du parcours, en millisecondes. Une étape
- * qui n'a pas eu lieu (cache trouvé, recherche refusée avant…) vaut null. */
-export const CHRONO_STEPS = [
-  // Préparation (POST /api/searches/prepare), puis le temps passé sur le
-  // téléphone et le réseau jusqu'à l'arrivée du lancement.
-  "prepareMs",
-  "gapMs",
-  // Lancement (POST /api/searches/:id/run).
-  /** Arrivée → début du traitement (session vérifiée auprès de Supabase, limites). */
-  "authMs",
-  /** Réception de la photo (formulaire lu en entier). */
-  "photoMs",
-  /** Recherche relue, disjoncteur. */
-  "checksMs",
-  /** Image prête (recadrée, réduite). */
-  "imageMs",
-  /** Verrou du lancement. */
-  "lockMs",
-  /** Cadrage par l'IA (lot 7B) ; quelques millisecondes quand il ne sert pas. */
-  "framingMs",
-  /** Cache de Lens (voie C) : lecture, ou attente d'un appel identique. */
-  "cacheMs",
-  /** Image déposée, lien signé. */
-  "uploadMs",
-  /** Place réservée dans les plafonds. */
-  "reserveMs",
-  /** Google Lens. */
-  "lensMs",
-  /** Image effacée. */
-  "discardMs",
-  /** Enregistrement des propositions et de la recherche. */
-  "saveMs",
-  /** Disjoncteur, après l'appel. */
-  "breakerMs",
-  /** Total du lancement : arrivée → réponse partie. */
-  "launchMs",
-  // Autres boutiques.
-  /** Réponse du lancement partie → arrivée de la demande des boutiques de l'app. */
-  "appRequestMs",
-  /** Réponse du lancement partie → début de l'étape payante (verrou posé). */
-  "shopsStartMs",
-  /** Boutiques lancées tôt : attente de la demande de l'app jointe au travail en cours. */
-  "joinWaitMs",
-  /** L'IA (requête des boutiques). */
-  "aiMs",
-  /** Google Shopping. */
-  "shoppingMs",
-  /** Enregistrement des boutiques. */
-  "shopsSaveMs",
-  /** Étape des boutiques entière. */
-  "shopsMs",
-  /** Réponse du lancement partie → boutiques enregistrées. */
-  "shopsReadyMs",
-] as const;
-export type ChronoStep = (typeof CHRONO_STEPS)[number];
+/** Les étapes mesurées, dans l'ordre du parcours, en millisecondes (la liste
+ * et le sens de chacune : packages/shared-types, SEARCH_CHRONO_STEPS, que
+ * l'app lit aussi). Une étape qui n'a pas eu lieu (cache trouvé, recherche
+ * refusée avant…) vaut null. */
+export const CHRONO_STEPS = SEARCH_CHRONO_STEPS;
+export type ChronoStep = SearchChronoStep;
 
 /** Issue du lancement, d'après son code de réponse (cancelled : connexion
  * coupée avant la réponse, « Annuler »). */
@@ -190,6 +147,18 @@ export function chronoLogLine(chrono: SearchChrono): ChronoLogLine {
     shops: chrono.shops ?? (chrono.shopsAwaited ? "pending" : null),
     ...steps,
   };
+}
+
+/** Lot « chrono dans les statistiques » : la ligne, rendue à l'app
+ * (SearchChronoReply) pour l'événement search_chrono de ses statistiques
+ * d'usage, sans l'identifiant (même tronqué), ni le code de réponse et
+ * l'issue du lancement (une réponse rendue est un lancement abouti).
+ * Réponse du lancement pas encore partie : `launchMs` est compté jusqu'à
+ * `now`, l'envoi de cette réponse. */
+export function chronoReply(chrono: SearchChrono, now: number = Date.now()): SearchChronoReply {
+  const { id: _id, launch: _launch, http: _http, ...reply } = chronoLogLine(chrono);
+  if (chrono.launchEndAt === null) reply.launchMs = Math.round(Math.max(0, now - chrono.arrivedAt));
+  return reply;
 }
 
 function launchOutcome(http: number | null): ChronoLaunch {

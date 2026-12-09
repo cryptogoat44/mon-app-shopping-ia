@@ -109,6 +109,7 @@ import type {
 import type { ShopOffer } from "@monapp/shared-types";
 import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
+import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -323,10 +324,16 @@ export async function runSearch(
     // s'en sert que si son interrupteur est allumé et qu'aucune proposition ne nomme la pièce.
     const shopWords = params.shopWords === true ? params.words : null;
     void requestShops(search.id, (shopsSignal) => fetchShops(search.id, shopsSignal, shopWords)).then((outcome) => {
-      if (sameAccount()) trackSpotCompleted(search, outcome.kind === "added" ? outcome.search : null, { waitMs, shopsWaitMs: waitSince(startedAt) });
+      if (!sameAccount()) return;
+      const shops = outcome.kind === "added" ? outcome.search : null;
+      trackSpotCompleted(search, shops, { waitMs, shopsWaitMs: waitSince(startedAt) });
+      // Chronomètre du serveur : celui de la réponse des boutiques (la ligne entière), sinon celui du lancement
+      // (boutiques jamais arrivées : refus, panne, délai de l'app dépassé).
+      trackSearchChrono(shops?.chrono ?? search.chrono);
     });
   } else if (sameAccount()) {
     trackSpotCompleted(search, search, { waitMs, shopsWaitMs: waitMs });
+    trackSearchChrono(search.chrono);
   }
   return search;
 }
@@ -349,6 +356,18 @@ function trackSpotCompleted(launched: ProductSearch, final: ProductSearch | null
     wait_ms: waits.waitMs,
     ...(final ? { shops_wait_ms: waits.shopsWaitMs } : {}),
   });
+}
+
+/** search_chrono (build 9, lot « chrono dans les statistiques »), une fois par lancement, au même moment que
+ * spot_completed : le chronomètre rendu par le serveur (SearchChronoReply), pour lire les médianes de chaque étape
+ * dans les statistiques plutôt que dans le journal du serveur. Chaque étape sous son nom en minuscules (prepareMs :
+ * prepare_ms), et quatre issues ; le catalogue fermé arrondit et borne les durées, et retire tout le reste. Rien
+ * sans chronomètre (serveur d'avant). */
+function trackSearchChrono(chrono: SearchChronoReply | undefined): void {
+  if (!chrono) return;
+  const props: Record<string, string | number | null> = { lens_from: chrono.lensFrom, lens: chrono.lens, shops_mode: chrono.shopsMode, shops: chrono.shops };
+  for (const step of SEARCH_CHRONO_STEPS) props[step.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)] = chrono[step];
+  track("search_chrono", props);
 }
 
 /** Boutiques ensuite (2026-11-08) : « Cette pièce dans d'autres boutiques »

@@ -441,6 +441,11 @@ export interface ProductSearch {
    * affichées sans prix, et lire 12 cartes au lieu de 8. Absent : interrupteur
    * éteint, ou ancien serveur (l'app ne demande rien). */
   shopOffers?: true;
+  /** Build 9 (lot « chrono dans les statistiques ») : le chronomètre de
+   * cette recherche (SearchChronoReply), dans la réponse du lancement et
+   * dans celle des boutiques qui les apporte ; absent ailleurs, et d'un
+   * ancien serveur. Une app plus ancienne l'ignore. */
+  chrono?: SearchChronoReply;
 }
 
 /** Seconde main de luxe : la maison retenue et les liens vers la recherche
@@ -511,6 +516,86 @@ export interface SearchComplement {
 export interface SearchComplementRequest {
   words?: string;
 }
+
+/** Chronomètre d'une recherche (build 9, lot « vitesse de la recherche ») :
+ * les étapes mesurées par notre serveur, dans l'ordre du parcours, en
+ * millisecondes (apps/backend/src/lib/searchChrono.ts, CHRONO_STEPS). */
+export const SEARCH_CHRONO_STEPS = [
+  // Préparation (POST /api/searches/prepare), puis le temps passé sur le
+  // téléphone et le réseau jusqu'à l'arrivée du lancement.
+  "prepareMs",
+  "gapMs",
+  // Lancement (POST /api/searches/:id/run).
+  /** Arrivée → début du traitement (session vérifiée auprès de Supabase, limites). */
+  "authMs",
+  /** Réception de la photo (formulaire lu en entier). */
+  "photoMs",
+  /** Recherche relue, disjoncteur. */
+  "checksMs",
+  /** Image prête (recadrée, réduite). */
+  "imageMs",
+  /** Verrou du lancement. */
+  "lockMs",
+  /** Cadrage par l'IA (lot 7B) ; quelques millisecondes quand il ne sert pas. */
+  "framingMs",
+  /** Cache de Lens (voie C) : lecture, ou attente d'un appel identique. */
+  "cacheMs",
+  /** Image déposée, lien signé. */
+  "uploadMs",
+  /** Place réservée dans les plafonds. */
+  "reserveMs",
+  /** Google Lens. */
+  "lensMs",
+  /** Image effacée. */
+  "discardMs",
+  /** Enregistrement des propositions et de la recherche. */
+  "saveMs",
+  /** Disjoncteur, après l'appel. */
+  "breakerMs",
+  /** Total du lancement : arrivée → réponse partie. */
+  "launchMs",
+  // Autres boutiques.
+  /** Réponse du lancement partie → arrivée de la demande des boutiques de l'app. */
+  "appRequestMs",
+  /** Réponse du lancement partie → début de l'étape payante (verrou posé). */
+  "shopsStartMs",
+  /** Boutiques lancées tôt : attente de la demande de l'app jointe au travail en cours. */
+  "joinWaitMs",
+  /** L'IA (requête des boutiques). */
+  "aiMs",
+  /** Google Shopping. */
+  "shoppingMs",
+  /** Enregistrement des boutiques. */
+  "shopsSaveMs",
+  /** Étape des boutiques entière. */
+  "shopsMs",
+  /** Réponse du lancement partie → boutiques enregistrées. */
+  "shopsReadyMs",
+] as const;
+export type SearchChronoStep = (typeof SEARCH_CHRONO_STEPS)[number];
+
+/** Build 9 (lot « chrono dans les statistiques ») : le chronomètre d'une
+ * recherche, tel que la ligne « Chrono recherche » du journal du serveur,
+ * sans l'identifiant ni le code de réponse. Rendu à l'app dans la réponse du
+ * lancement (les étapes faites jusque-là ; `launchMs` compté jusqu'à l'envoi
+ * de la réponse), puis, boutiques ensuite, dans la réponse de
+ * POST /api/searches/:id/complement qui apporte les boutiques (la ligne
+ * entière, une fois). L'app en fait UN événement de statistiques par
+ * recherche (search_chrono, avec accord seulement). Des millisecondes
+ * entières (null : étape qui n'a pas eu lieu) et des issues tirées de listes
+ * fermées : jamais un identifiant, un compte, des mots, une requête ni un
+ * titre. */
+export type SearchChronoReply = {
+  /** Google Lens appelé, ou sa réponse servie par le cache. */
+  lensFrom: "call" | "cache" | null;
+  /** Issue de Google Lens. */
+  lens: "found" | "nothing_buyable" | "empty_lens" | "failure" | null;
+  /** Où l'étape des boutiques a tourné : dans le lancement, dans la demande
+   * de l'app, ou lancée tôt par le serveur. */
+  shopsMode: "launch" | "app" | "early" | null;
+  /** Issue des boutiques ; « pending » : toujours attendues. */
+  shops: ComplementStatus | "none" | "save_failed" | "pending" | null;
+} & Record<SearchChronoStep, number | null>;
 
 /** Boutiques ensuite : valeur du champ « complement » du lancement
  * (POST /api/searches/:id/run). Avec elle, et la voie C en service, la

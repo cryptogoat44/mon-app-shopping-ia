@@ -427,6 +427,30 @@ Les temps sont en **millisecondes**, arrondis à 100 ms : `12300` veut dire
      celui qui attend le plus, attend davantage. C'est souvent là que des
      membres abandonnent.
 
+## Le chronomètre du serveur : `search_chrono` (build 9)
+
+Pour chaque recherche, le serveur chronomètre chaque étape (ce que dit la
+ligne « Chrono recherche » de son journal, que vous n'avez pas à lire).
+L'app reçoit ces durées et les envoie en **un seul** événement
+`search_chrono` par recherche, au même moment que `spot_completed`.
+
+- Une propriété par étape, en millisecondes arrondies à 100 ms : par
+  exemple `lens_ms` (Google Lens), `launch_ms` (tout le lancement, de
+  l'arrivée de la photo à la réponse), `shops_ms` (la recherche dans
+  d'autres boutiques), `shops_ready_ms` (de la réponse du lancement aux
+  boutiques prêtes). Une étape qui n'a pas eu lieu (Lens servi par le
+  cache…) est absente.
+- `lens_from` (`call` ou `cache`), `lens` (l'issue de Lens), `shops_mode`
+  (où les boutiques ont été cherchées : `launch`, `app` ou `early`) et
+  `shops` (leur issue ; `pending` : leurs durées ne sont pas revenues,
+  seulement celles du lancement).
+
+Pour une médiane : **New insight** → **Trends**, événement `search_chrono`,
+**Property value** → l'étape (par exemple `lens_ms`), puis **Median**, et
+la même série en **90th percentile**. Pour comparer des recherches qui ont
+trouvé quelque chose, filtrez sur `lens` = `found` ; pour les étapes des
+boutiques, ventilez par `shops_mode`.
+
 ## Le serveur endormi : `server_first_response`
 
 À partir de **9 secondes**, le serveur dormait presque sûrement.

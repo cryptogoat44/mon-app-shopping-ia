@@ -16,6 +16,7 @@ import {
   type MatchOrigin,
   type PlatformSource,
   type ProductSearch,
+  type SearchChronoReply,
   type SearchComplement,
   type SearchStatus,
 } from "@monapp/shared-types";
@@ -117,7 +118,7 @@ import {
   lensInGoogleOrder,
 } from "../lib/deferredComplement.js";
 import { earlyComplementWanted, hasEarlyJob, joinEarlyJob, startEarlyJob, type EarlyOutcome } from "../lib/earlyComplement.js";
-import { addStep, noteAppRequest, notePrepared, noteShopsDone, parkedChrono, settleLaunch, startChrono, timed, type SearchChrono } from "../lib/searchChrono.js";
+import { addStep, chronoReply, noteAppRequest, notePrepared, noteShopsDone, parkedChrono, settleLaunch, startChrono, timed, type SearchChrono } from "../lib/searchChrono.js";
 import { consumeRateLimit, RATE_LIMITED_MESSAGE } from "../plugins/rateLimit.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { aiQuotaFor } from "../lib/aiQuota.js";
@@ -873,6 +874,13 @@ function trackLaunch(fastify: FastifyInstance, request: FastifyRequest, reply: F
   return track;
 }
 
+/** Lot « chrono dans les statistiques » : le champ `chrono` d'une réponse
+ * (lib/searchChrono.ts, chronoReply : des durées et des issues, rien
+ * d'autre) ; sans chronomètre, aucun champ. */
+function chronoField(chrono: SearchChrono | null | undefined): { chrono?: SearchChronoReply } {
+  return chrono ? { chrono: chronoReply(chrono) } : {};
+}
+
 /** Ports du cache (lib/searchCache.ts), base et journal de la requête liés. */
 function cachePorts(fastify: FastifyInstance, request: FastifyRequest): CachePorts {
   return {
@@ -1090,7 +1098,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
       launch.track.chrono.shopsAwaited = true;
       launch.track.early = () => startEarlyJob(launch.id, launch.userId, () => runEarlyComplement(fastify, request, { id: launch.id, userId: launch.userId, words: launch.input.query }));
     }
-    const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply });
+    const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
     observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
     return sent;
   }
@@ -1120,7 +1128,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   }
   // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
   if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-  const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply });
+  const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
   observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
   // Les boutiques : seulement celles enregistrées, et jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", saved.complement.matches, saved.lensSaved && !saved.complement.measure.shoppingFromCache);
@@ -1423,31 +1431,42 @@ async function doDeferredComplement(fastify: FastifyInstance, request: FastifyRe
 }
 
 /** L'étape des boutiques faite par cette demande (verrou posé par elle),
- * puis la réponse avec la requête de l'IA (seulement là). */
-async function runDeferredComplement(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, target: DeferredTarget): Promise<FastifyReply> {
+ * puis la réponse avec la requête de l'IA (seulement là) et le chronomètre. */
+async function runDeferredComplement(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, target: DeferredTarget, chrono: SearchChrono | null): Promise<FastifyReply> {
   const done = await doDeferredComplement(fastify, request, target, "app");
   if (!done.saved) return reply.code(500).send(SAVE_FAILED);
-  return sendDeferredOutcome(fastify, request, reply, { id: target.row.id, userId: target.row.user_id }, done.final.reply, {
-    matches: done.final.matches,
-    fresh: done.savedCount > 0 && !done.final.measure.shoppingFromCache,
-  });
+  return sendDeferredOutcome(
+    fastify,
+    request,
+    reply,
+    { id: target.row.id, userId: target.row.user_id },
+    done.final.reply,
+    {
+      matches: done.final.matches,
+      fresh: done.savedCount > 0 && !done.final.measure.shoppingFromCache,
+    },
+    chrono
+  );
 }
 
 /** La recherche relue, avec le complément de l'étape qui vient d'être faite
  * (sa requête de l'IA comprise) ; puis les boutiques observées pour les
  * alertes. Pour la demande qui a fait l'étape, ou, boutiques lancées tôt, la
- * première demande de l'app qui la rejoint. */
+ * première demande de l'app qui la rejoint : la seule réponse des boutiques
+ * qui porte le chronomètre (`chrono`, pris à l'arrivée de la demande ; la
+ * ligne entière, puisque l'étape est finie). */
 async function sendDeferredOutcome(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
   search: { id: string; userId: string },
   complement: SearchComplement,
-  observed: { matches: readonly ShoppingMatch[]; fresh: boolean }
+  observed: { matches: readonly ShoppingMatch[]; fresh: boolean },
+  chrono: SearchChrono | null
 ): Promise<FastifyReply> {
   const result = await readSearchForReply(fastify, request, search.id, search.userId);
   if (!result) return reply.code(500).send(SAVE_FAILED);
-  const sent = reply.send({ ...result, complement });
+  const sent = reply.send({ ...result, complement, ...chronoField(chrono) });
   // Seulement les nouvelles propositions des boutiques, enregistrées, jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", observed.matches, observed.fresh);
   return sent;
@@ -1497,7 +1516,8 @@ async function joinEarlyComplement(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  target: { id: string; userId: string }
+  target: { id: string; userId: string },
+  chrono: SearchChrono | null
 ): Promise<FastifyReply | undefined | typeof JOIN_CONTINUE> {
   const joined = await joinEarlyJob(target.id, target.userId, COMPLEMENT_WAIT_MAX_MS);
   if (joined === null) return JOIN_CONTINUE;
@@ -1509,7 +1529,7 @@ async function joinEarlyComplement(
   if (outcome === null) return JOIN_CONTINUE;
   if (outcome.kind === "save_failed") return reply.code(500).send(SAVE_FAILED);
   if (!first) return sendSavedComplement(fastify, request, reply, target.id, target.userId);
-  return sendDeferredOutcome(fastify, request, reply, target, outcome.reply, { matches: outcome.matches, fresh: outcome.fresh });
+  return sendDeferredOutcome(fastify, request, reply, target, outcome.reply, { matches: outcome.matches, fresh: outcome.fresh }, chrono);
 }
 
 /** La boutique officielle de la marque passe devant (retours du build 5,
@@ -1544,16 +1564,20 @@ async function noteLensBrandPieces(fastify: FastifyInstance, searchId: string, m
  * Boutiques lancées tôt (build 9, lib/earlyComplement.ts) : d'abord, la
  * demande rejoint l'étape que le serveur a lancée pour cette recherche et ce
  * compte, s'il y en a une ; sinon (interrupteur éteint), rien ne change.
- * `arrivedAt` : l'arrivée de la demande, pour le chronomètre seulement. */
+ * `arrivedAt` : l'arrivée de la demande, pour le chronomètre seulement. Le
+ * chronomètre gardé est pris AVANT que la demande soit notée (noteAppRequest
+ * peut écrire la ligne et l'oublier) : la réponse qui apporte les boutiques
+ * le porte (lot « chrono dans les statistiques »). */
 async function serveDeferredComplement(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
   target: { id: string; userId: string; t0: number; arrivedAt: number; words?: string }
 ): Promise<FastifyReply | undefined> {
+  const chrono = parkedChrono(target.id);
   if (hasEarlyJob(target.id, target.userId)) {
     noteAppRequest(target.id, target.arrivedAt);
-    const joined = await joinEarlyComplement(fastify, request, reply, target);
+    const joined = await joinEarlyComplement(fastify, request, reply, target, chrono);
     if (joined !== JOIN_CONTINUE) return joined;
   }
   // Deux tours au plus : un verrou perdu ne se perd qu'une fois (l'étape est alors « running » ou close).
@@ -1581,7 +1605,7 @@ async function serveDeferredComplement(
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue, réessayez." });
     }
     if (request.raw.socket?.destroyed) return undefined;
-    if (await claimDeferred(fastify, row)) return runDeferredComplement(fastify, request, reply, { row, matches, t0: target.t0, ...(target.words ? { words: target.words } : {}) });
+    if (await claimDeferred(fastify, row)) return runDeferredComplement(fastify, request, reply, { row, matches, t0: target.t0, ...(target.words ? { words: target.words } : {}) }, chrono);
   }
   if (request.raw.socket?.destroyed) return undefined;
   return sendSavedComplement(fastify, request, reply, target.id, target.userId);
@@ -1972,7 +1996,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id));
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);
-      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches), ...aiCropReply(prepared.cropByAi) });
+      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches), ...aiCropReply(prepared.cropByAi), ...chronoField(chrono) });
       // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
       observeFresh(fastify, request, "lens", call.outcome.matches, saved);
       return sent;
