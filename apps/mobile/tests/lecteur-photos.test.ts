@@ -138,7 +138,7 @@ describe("changer de photo : sous la photo, jamais en glissant dessus", () => {
   });
 
   it("source : « ‹ 3 / 8 › » remplace la barre ; un toucher court sur une photo ne fait rien ; jamais de glissé pour changer", () => {
-    expect(spot).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly forwardDisabled={!hook.canGoForward} />");
+    expect(spot).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />");
     expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
     expect(stage).not.toMatch(/onSwipe|pagingEnabled|FlatList/);
     expect(spot).not.toMatch(/pagingEnabled/);
@@ -196,7 +196,8 @@ describe("robustesse : jamais d'impasse, jamais de message d'erreur", () => {
 describe("l'image cherchée = l'image de la photo affichée, prise sur le téléphone", () => {
   it("source : une photo d'abord par l'instantané de la vue (une photo est une image ordinaire de la page), effacée après ; jamais d'image demandée au serveur ; pas d'instant", () => {
     expect(spot).toContain('kind: isPhotos && !canPlay ? "photo" : "video"');
-    expect(spot).toContain("const seconds = isPhotos ? null : momentOfFrame(shot.seconds);");
+    expect(spot).toContain("const stillPhoto = isPhotos && !canPlay;");
+    expect(spot).toContain("const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);");
     expect(spot).toContain("discardImageAfterSearch: true,");
     expect(spot).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"/);
     expect(strip).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"|\btrack\(|https?:\/\//);

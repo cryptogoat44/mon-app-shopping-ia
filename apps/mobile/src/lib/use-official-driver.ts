@@ -17,16 +17,18 @@ import { canvasFrameScript, createCanvasChannel, joinFrameScripts, type CanvasCh
 import { hostOrigin } from "@/lib/player-host-page";
 import type { PlayerPlatform } from "@/lib/player-link";
 import type { HostMessage } from "@/lib/player-state";
-import { instagramWholeCrop, tiktokWholeCrop, type OfficialKind } from "@/lib/official-layout";
+import { instagramWholeCrop, officialFrame, tiktokWholeCrop, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_SEEK_SPACING_MS, type TikTokKind } from "@/lib/tiktok-official";
 import { useTikTokOfficial } from "@/lib/use-tiktok-official";
 import { useInstagramPlayer } from "@/lib/use-instagram-player";
-import type { IgCardReason } from "@/lib/instagram-official";
+import { igCanGoForward, igForwardEndAfter, igLayersShown, igRevealed, type IgCardReason } from "@/lib/instagram-official";
 
 /** L'état que l'écran lit (mêmes noms que la machine de TikTok, que l'écran lisait déjà). */
 export interface OfficialDriverState {
   /** La mise en page : une vidéo (notre barre) ou des photos (« ‹ 3 / 8 › »). */
   kind: OfficialKind;
+  /** Des photos dont un élément est une vidéo (carrousel d'Instagram) : la rangée « ‹ 3 / 8 › » et notre barre. */
+  mixed: boolean;
   /** L'élément montré se lit (une vidéo, ou l'élément vidéo d'un carrousel d'Instagram) : toucher = lecture/pause. */
   itemPlays: boolean;
   /** Les arrêts confirmés : l'écran prend l'image posée à chacun (jamais en lecture). */
@@ -131,6 +133,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     platform: "tiktok",
     state: {
       kind: tk.kind,
+      mixed: false,
       itemPlays: tk.kind === "video",
       still: tk.still,
       playing: tk.playing,
@@ -184,8 +187,9 @@ export interface InstagramDriverInput {
   startItem?: number;
   /** Faux : coupé par le serveur (`instagramControls: false`) : la carte telle quelle, sans script. */
   allowed: boolean;
-  /** La taille du cadre (pour « Toute l'image » : l'image de la vidéo, en proportions du cadre). */
-  frame: { width: number; height: number };
+  /** L'écran sans les encarts du système : le cadre MONTRÉ en découle, avec la sorte du pilote (« Toute l'image » :
+   * l'image de la vidéo, en proportions de ce cadre-là). */
+  safe: { width: number; height: number };
   onFallback: () => void;
   /** La vue web arrêtée par iOS (mémoire) : l'appelant rouvre le lecteur à l'instant montré (une fois), sinon le repli. */
   onCrash?: (seconds: number) => void;
@@ -199,9 +203,16 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
 
   // Des photos (ou un carrousel) : une fois connues, la mise en page des photos reste (rien ne saute).
   const photosSeen = useRef(input.kind === "photos");
-  const flagsKind = ig.flags && ig.flags.playable === true ? ig.flags.kind : null;
-  if (ig.media === "photo" || (ig.item.count ?? 0) > 1 || flagsKind === "photos" || flagsKind === "mixed") photosSeen.current = true;
+  const flags = ig.flags && ig.flags.playable === true ? ig.flags : null;
+  if (ig.media === "photo" || (ig.item.count ?? 0) > 1 || flags?.kind === "photos" || flags?.kind === "mixed") photosSeen.current = true;
   const kind: OfficialKind = photosSeen.current ? "photos" : "video";
+  // Un carrousel dont un élément est une vidéo : la rangée et notre barre (seek, pas de 0,1 s, son), réservées dès les
+  // oui/non ; sinon au premier élément vidéo, sous le voile de son amorçage. Une fois vu, cela reste.
+  const mixedSeen = useRef(false);
+  if (photosSeen.current && (ig.media === "video" || (flags !== null && flags.items > 1 && flags.itemKinds.includes("video")))) mixedSeen.current = true;
+  const mixed = mixedSeen.current;
+  // Le cadre réellement montré (le même calcul que l'écran) : « Toute l'image » est rapportée à lui.
+  const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed);
 
   // Les arrêts confirmés : chaque fois que l'image montrée devient entourable (pause, saut suivi, photo montrée).
   const [still, setStill] = useState(0);
@@ -211,11 +222,25 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     traced.current = ig.canTrace;
   }, [ig.canTrace]);
 
-  // La photo demandée, jusqu'à la réponse du script (ou la carte).
+  // La photo demandée, jusqu'à la réponse du script, quel que soit l'élément qu'il montre (flèche d'Instagram
+  // introuvable, élément inchangé), jusqu'au refus de la machine, ou jusqu'à la carte. Resté avant l'élément demandé
+  // sans nombre connu : « › » s'éteint au-delà (forwardEnd, comme pour TikTok).
   const [pending, setPending] = useState<number | null>(null);
+  const [forwardEnd, setForwardEnd] = useState<number | null>(null);
+  const answering = useRef(false);
   useEffect(() => {
-    if (pending !== null && (ig.item.index === pending || ig.phase === "card")) setPending(null);
-  }, [ig.item.index, ig.phase, pending]);
+    if (pending === null) return;
+    if (ig.navigating && ig.phase !== "card") {
+      answering.current = true;
+      return;
+    }
+    if (answering.current && ig.phase !== "card") {
+      const answer = { requested: pending, shown: ig.item.index, count: ig.item.count };
+      setForwardEnd((end) => igForwardEndAfter({ ...answer, forwardEnd: end }));
+    }
+    answering.current = false;
+    setPending(null);
+  }, [ig.navigating, ig.item.index, ig.item.count, ig.phase, pending]);
 
   // « Une autre pièce » dans un carrousel : l'élément gardé, une fois la publication prête.
   const startItemSent = useRef(false);
@@ -260,6 +285,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     platform: "instagram",
     state: {
       kind,
+      mixed,
       itemPlays: ig.media === "video",
       still,
       playing: ig.playing,
@@ -279,10 +305,12 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     frameScriptAtStart: scripted,
     captureChannel: canvas.channel,
     scale: 1,
-    wholeCrop: card ? { x: 0, y: 0, width: 1, height: 1 } : instagramWholeCrop(input.frame, ig.headerHeight, ig.videoRect),
-    revealed: ig.phase === "ready" || card || ig.phase === "needsTap",
-    layersShown: ig.phase === "ready" && ig.needsTap === null,
-    canGoForward: count === null ? true : ig.item.index < count - 1,
+    wholeCrop: card ? { x: 0, y: 0, width: 1, height: 1 } : instagramWholeCrop(frame, ig.headerHeight, ig.videoRect),
+    // Le voile couvre le chargement, l'adoption et l'amorçage ; nos couches aussi (doigt et VoiceOver loin de la page),
+    // sauf quand le doigt doit l'atteindre : refus de lecture, carte telle quelle.
+    revealed: igRevealed(ig),
+    layersShown: igLayersShown(ig),
+    canGoForward: igCanGoForward(ig.item, forwardEnd),
     frameConfirmed: ig.canTrace,
     card,
     cardReason: ig.cardReason,

@@ -144,6 +144,33 @@ export function igCanTrace(state: IgState): boolean {
   return state.phase === "ready" && !state.playing && state.frameReady && !state.loadingFrame;
 }
 
+/** Relecture finale du build 9 : le voile de l'écran est levé (la publication est prête, ou le doigt doit toucher la
+ * page : refus de lecture, carte telle quelle). Pendant le chargement, l'adoption et l'amorçage, il reste posé. */
+export function igRevealed(state: Pick<IgState, "phase">): boolean {
+  return state.phase === "ready" || state.phase === "card" || state.phase === "needsTap";
+}
+
+/** Relecture finale du build 9 : nos couches couvrent la carte (doigt et VoiceOver tenus loin de la page), y compris
+ * pendant le chargement, l'adoption et l'amorçage (sous le voile, avec la copie du moment spotté entourable tout de
+ * suite). Faux SEULEMENT quand le doigt doit atteindre la page : refus de lecture (« needsTap ») et carte telle quelle. */
+export function igLayersShown(state: Pick<IgState, "phase" | "needsTap">): boolean {
+  return state.phase !== "card" && state.phase !== "needsTap" && state.needsTap === null;
+}
+
+/** Relecture finale du build 9 : la réponse du script à une flèche du carrousel (« item » reçu) libère « ‹ › » quel que
+ * soit l'élément montré. Si le script est resté AVANT l'élément demandé alors que le nombre d'éléments est inconnu (la
+ * flèche « suivant » d'Instagram manque : dernier élément, ou flèche introuvable), « › » s'éteint au-delà de lui. */
+export function igForwardEndAfter(input: { requested: number; shown: number; count: number | null; forwardEnd: number | null }): number | null {
+  if (input.count !== null || input.shown >= input.requested) return input.forwardEnd;
+  return input.forwardEnd === null ? input.shown : Math.min(input.forwardEnd, input.shown);
+}
+
+/** « › » allumé : avant le dernier élément quand le nombre est connu ; sinon tant que la borne n'est pas atteinte. */
+export function igCanGoForward(item: { index: number; count: number | null }, forwardEnd: number | null): boolean {
+  if (item.count !== null) return item.index < item.count - 1;
+  return forwardEnd === null || item.index < forwardEnd;
+}
+
 /** Après « adopted » ou un changement d'élément : TOUTES les phases dont le repli recharge la vue web. */
 const TOUCHED: readonly IgPhase[] = ["adopting", "priming", "needsTap", "ready"];
 

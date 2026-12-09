@@ -52,6 +52,8 @@ export interface InstagramPlayer {
   flags: IgFrameFlags | null;
   author: string | null;
   item: { index: number; count: number | null };
+  /** Une flèche du carrousel est en cours (pas encore de réponse du script). */
+  navigating: boolean;
   play: () => void;
   pause: () => void;
   toggle: () => void;
@@ -141,6 +143,7 @@ export function useInstagramPlayer(options: InstagramPlayerOptions): InstagramPl
     flags: state.flags,
     author: state.author,
     item: state.item,
+    navigating: state.navigating,
     play,
     pause,
     toggle,

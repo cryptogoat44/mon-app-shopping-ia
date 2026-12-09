@@ -15,6 +15,7 @@
 //    suite) pendant que le lecteur se remet à l'instant dessous.
 // 2. Vidéo : toucher = lecture/pause ; notre barre (sauts espacés, le dernier gagne) et ‹ › ; le son au premier
 //    Lecture. Photos : « ‹ 3 / 8 › » (ou « ‹ 3 › » sans total), un toucher court ne fait rien, jamais de glissé.
+//    L'élément vidéo d'un carrousel d'Instagram : la rangée, puis notre barre (réservée dès l'ouverture : relecture finale).
 // 3. En pause : l'image posée (photo du lecteur prise sur le téléphone : redessin, puis script, lib/player-capture.ts)
 //    recouvre exactement le lecteur ; on entoure directement, ou après deux touchers / un pincement (×2,
 //    components/zoom-trace.tsx). « Toute l'image » : TikTok, sans sa colonne ni son en-tête ; Instagram, l'image sous
@@ -198,8 +199,10 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   const fallback = useOnce(onFallback);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const frame = officialFrame(windowWidth - insets.left - insets.right, windowHeight - insets.top - insets.bottom, kind);
-  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, frame, onFallback: () => fallback("webview_error"), onCrash });
+  // L'écran sûr, pas un cadre : le pilote en tire le cadre MONTRÉ avec sa propre sorte (photos, carrousel mêlé), comme
+  // l'écran, pour que « Toute l'image » soit rapportée au bon cadre.
+  const safe = { width: windowWidth - insets.left - insets.right, height: windowHeight - insets.top - insets.bottom };
+  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
   // Instagram ne laisse pas lire cette vidéo ici (relu par le script, ou aucune vidéo dans la page) : jamais une carte
   // morte, la carte « À voir dans Instagram » de l'appelant.
   const unplayable = useOnce(onUnplayable);
@@ -244,6 +247,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const isPhotos = tk.kind === "photos";
   // L'élément montré se lit (une vidéo, ou l'élément vidéo d'un carrousel d'Instagram) : toucher = lecture/pause.
   const canPlay = tk.itemPlays;
+  // Une photo est montrée (diaporama TikTok, photo d'un carrousel) : ni instant, ni barre. L'élément vidéo d'un carrousel
+  // garde notre barre et son instant, comme au build 8.
+  const stillPhoto = isPhotos && !canPlay;
 
   const [state, dispatch] = useReducer(viewerReducer, openKind === "photos" ? "photo" : "video", viewerStart);
   useEffect(() => {
@@ -425,7 +431,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     // L'image passe au brouillon de la recherche : c'est lui qui l'efface (« Fermer », brouillon suivant).
     capturer.searched(shot.uri);
     ownImages.current.add(shot.uri);
-    const seconds = isPhotos ? null : momentOfFrame(shot.seconds);
+    const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);
     const draft = beginFromPhoto(
       shot.uri,
       { width: shot.width, height: shot.height },
@@ -434,9 +440,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         discardImageAfterSearch: true,
       }
     );
-    onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: isPhotos ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });
+    onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: stillPhoto ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });
     setFrame({ status: "ready", draft, key: token, size: { width: shot.width, height: shot.height } });
-  }, [captureNow, capturer, url, platform, creatorHandle, isPhotos]);
+  }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, stillPhoto]);
 
   // ---- Les gestes ----
   const play = useCallback(() => {
@@ -577,7 +583,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 
   // ---- Les hauteurs ----
   const available = windowHeight - insets.top - insets.bottom;
-  const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind);
+  const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);
   const circled = state.phase === "circled";
   // Seule l'image posée rétrécit (la vue web ne change jamais de taille) : sans elle, le cadre garde sa place.
   const shrink = circled && posed !== null;
@@ -627,6 +633,28 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Une photo, la carte figée : un toucher court ne fait rien (le tracé seul compte, deux touchers agrandissent) ; la
   // carte figée revient à la carte d'Instagram.
   const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;
+  // Sous le cadre, à la même hauteur quoi qu'il s'affiche (rien ne saute) : notre barre (vidéo), la rangée (photos), ou
+  // la rangée puis notre barre (carrousel dont un élément est une vidéo).
+  const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;
+  const playerControls = (
+    <PlayerControls
+      key={isPhotos ? tk.photoIndex : undefined}
+      duration={tk.duration}
+      currentTime={tk.currentTime}
+      playing={tk.playing}
+      sound={tk.muted ? "muted" : "on"}
+      onPlay={play}
+      onPause={pause}
+      onSeek={seek}
+      onSound={hook.toggleSound}
+      onSettled={hook.settle}
+      step={PLAYER_STEP_SECONDS}
+      hint={t.player.scrub.hint}
+      locked={!hook.revealed}
+      onDraggingChange={setScrubbing}
+      seekSpacingMs={hook.seekSpacingMs}
+    />
+  );
 
   return (
     <View style={styles.root}>
@@ -690,7 +718,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               traceAllowed={hook.frameConfirmed || posed !== null}
               posed={posed}
               preparingSince={mountedAt}
-              preparingKind={isPhotos ? "photos" : "video"}
+              preparingKind={stillPhoto ? "photos" : "video"}
               currentTime={tk.currentTime}
               isPhoto={!canPlay}
               scrubbing={scrubbing}
@@ -765,7 +793,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                   <View onLayout={(event) => question.measureAsk("context", event.nativeEvent.layout.height)}>
                     <VideoContextLabel
                       label={contextLabel}
-                      preview={{ url, platform, creatorHandle, source: platform === "tiktok" ? "tiktok_player" : "instagram_player", momentSeconds: isPhotos ? null : momentOfFrame(tk.currentTime) }}
+                      preview={{ url, platform, creatorHandle, source: platform === "tiktok" ? "tiktok_player" : "instagram_player", momentSeconds: stillPhoto ? null : momentOfFrame(tk.currentTime) }}
                     />
                   </View>
                   <SpotQuestion key="pending" question={{ ...question, ask: { ...question.ask, canLaunch: false, frameHint: !isAdjustedCrop(state.zone?.crop ?? null) } }} photoShown={false} />
@@ -776,7 +804,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
             <>
               {notice ? (
                 // À la place de la barre, à la même hauteur (rien ne saute) : le message de la plateforme et son action.
-                <View style={[styles.noticeBlock, { minHeight: isPhotos ? STEPPER_HEIGHT : CONTROLS_HEIGHT }]} accessibilityLiveRegion="polite">
+                <View style={[styles.noticeBlock, { minHeight: controlsHeight }]} accessibilityLiveRegion="polite">
                   <Text style={styles.noticeText}>{notice}</Text>
                   {hook.notice?.action === "open" && openUrl ? (
                     <Pressable onPress={openInApp} style={styles.inlineAction} accessibilityRole="link">
@@ -797,7 +825,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               ) : hook.card ? (
                 // La carte d'Instagram telle quelle (script coupé ou en échec) : ses propres commandes ; à la place de
                 // notre barre, « Figer cette image » pour entourer sur l'image de la carte.
-                <View style={[styles.noticeBlock, { minHeight: isPhotos ? STEPPER_HEIGHT : CONTROLS_HEIGHT }]}>
+                <View style={[styles.noticeBlock, { minHeight: controlsHeight }]}>
                   {frozen ? (
                     <Pressable onPress={unfreeze} style={styles.inlineAction} accessibilityRole="button">
                       <Text style={styles.link}>{t.player.officialCard.unfreeze(platformName)}</Text>
@@ -815,27 +843,13 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 </View>
               ) : isPhotos ? (
                 <View style={styles.controls}>
-                  <PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly forwardDisabled={!hook.canGoForward} />
+                  <PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />
+                  {/* L'élément vidéo d'un carrousel : notre barre (seek, pas de 0,1 s, son) sous la rangée, comme au build 8 ;
+                      sous une photo du même carrousel, sa place reste réservée. */}
+                  {canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}
                 </View>
               ) : (
-                <View style={styles.controls}>
-                  <PlayerControls
-                    duration={tk.duration}
-                    currentTime={tk.currentTime}
-                    playing={tk.playing}
-                    sound={tk.muted ? "muted" : "on"}
-                    onPlay={play}
-                    onPause={pause}
-                    onSeek={seek}
-                    onSound={hook.toggleSound}
-                    onSettled={hook.settle}
-                    step={PLAYER_STEP_SECONDS}
-                    hint={t.player.scrub.hint}
-                    locked={!hook.revealed}
-                    onDraggingChange={setScrubbing}
-                    seekSpacingMs={hook.seekSpacingMs}
-                  />
-                </View>
+                <View style={styles.controls}>{playerControls}</View>
               )}
               {/* La ligne de 44 pt : l'attribution (le compte, « Ouvrir dans … ») et « Toute l'image », en pause
                   seulement (sa place reste en lecture : rien ne saute). */}
@@ -910,6 +924,7 @@ const styles = themedStyles(() => ({
   navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   controls: { marginTop: OFFICIAL_GAP },
+  reserved: { height: CONTROLS_HEIGHT },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
   caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },

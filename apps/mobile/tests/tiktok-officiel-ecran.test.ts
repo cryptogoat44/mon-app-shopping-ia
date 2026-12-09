@@ -68,7 +68,8 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
 
 describe("l'écran : la géométrie, les gestes et les textes des croquis v3", () => {
   it("le cadre vient de officialFrame (316 × 563 à 390 × 844) ; seule l'image posée rétrécit, la vue web jamais", () => {
-    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind);");
+    // Relecture finale : un carrousel dont un élément est une vidéo (Instagram) réserve aussi notre barre (`tk.mixed`).
+    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);");
     expect(SCREEN).toContain("const shrink = circled && posed !== null;");
     expect(SCREEN).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
     expect(STAGE).toContain("width={p.frame.width}");
@@ -95,7 +96,7 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
   it("barre : les sauts espacés du lecteur officiel ; photos : « ‹ 3 / 8 › » (ou « ‹ 3 › », « › » éteint)", () => {
     expect(SCREEN).toContain("seekSpacingMs={hook.seekSpacingMs}");
     expect(DRIVER).toContain("seekSpacingMs: TIKTOK_SEEK_SPACING_MS,");
-    expect(SCREEN).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly forwardDisabled={!hook.canGoForward} />");
+    expect(SCREEN).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />");
     expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
     const stepper = read("src/components/photo-strip.tsx");
     expect(stepper).toContain("{count === null ? photoPositionText(index, null) : positionText(index, count)}");
@@ -206,7 +207,9 @@ describe("corrections après relecture", () => {
     // Le titre de la page suit le lien : la page ne se recharge pas au basculement.
     expect(SCREEN).toContain('title: kind === "photos" ? t.player.photos.photosTitle(platformName) : t.player.frameTitle(platformName),');
     // Le cadre, la rangée « ‹ 3 / 8 › », le toucher et le contexte de la recherche suivent isPhotos.
-    expect(SCREEN).toContain("const seconds = isPhotos ? null : momentOfFrame(shot.seconds);");
+    // Relecture finale : une photo n'a pas d'instant ; l'élément vidéo d'un carrousel garde le sien.
+    expect(SCREEN).toContain("const stillPhoto = isPhotos && !canPlay;");
+    expect(SCREEN).toContain("const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);");
     expect(SCREEN).toContain(") : isPhotos ? (\n");
   });
 });

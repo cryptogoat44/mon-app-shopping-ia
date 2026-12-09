@@ -219,7 +219,7 @@ describe("l'écran commun : la trace et l'image cherchée", () => {
   });
 
   it("l'image cherchée dit son élément et son instant exact (onShot) ; la source dit le lecteur de la plateforme", () => {
-    expect(spot).toContain('onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: isPhotos ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });');
+    expect(spot).toContain('onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: stillPhoto ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });');
     expect(spot).toContain('source: platform === "tiktok" ? "tiktok_player" : "instagram_player"');
   });
 

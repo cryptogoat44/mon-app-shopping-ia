@@ -7,7 +7,7 @@
 // 316 × 563 pt sur un iPhone de 390 × 844, 251 × 447 sur l'iPhone SE. Des photos : le cadre prend aussi la place de la
 // barre (56), « ‹ 3 / 8 › » à la place de la rangée : 348 × 619.
 import type { CropRect } from "@monapp/shared-types";
-import { CONTROLS_HEIGHT, SCRUB_ZONE_HEIGHT, type FrameRect } from "./player-state";
+import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, SCRUB_ZONE_HEIGHT, type FrameRect } from "./player-state";
 import { positionText } from "./viewer-state";
 
 /** La barre du haut (« ‹ Retour / Fermer »). */
@@ -20,6 +20,10 @@ export const OFFICIAL_LINE_HEIGHT = 44;
 export const OFFICIAL_BELOW_VIDEO = OFFICIAL_GAP + CONTROLS_HEIGHT + OFFICIAL_LINE_HEIGHT;
 /** Des photos : le cadre prend aussi la place de la barre (la rangée « ‹ 3 / 8 › » reste). */
 export const OFFICIAL_PHOTO_EXTRA = SCRUB_ZONE_HEIGHT;
+/** Relecture finale du build 9 : une publication à plusieurs éléments dont une vidéo (Instagram). Sous le cadre, la
+ * rangée « ‹ 3 / 8 › » PUIS notre barre pour l'élément vidéo (sa place reste réservée sous une photo : rien ne saute
+ * d'un élément à l'autre) : 4 + 52 + 108 + 44 = 208, et tout tient sur l'écran. */
+export const OFFICIAL_BELOW_MIXED = OFFICIAL_BELOW_VIDEO + CONTROLS_ROW_HEIGHT;
 /** Les marges de l'écran, de chaque côté. */
 export const OFFICIAL_SIDE_GUTTER = 16;
 /** Plancher de lisibilité (comme le lecteur du build 6) : en dessous seulement, l'écran défile. */
@@ -30,11 +34,13 @@ export type OfficialKind = "video" | "photos";
 
 /** Le cadre du lecteur officiel : hauteur = hauteur sûre − 44 − 156 (+ 56 pour des photos) ; largeur = 9/16 de la
  * hauteur, arrondie vers le bas ; bornée par la largeur sûre moins les marges (alors la hauteur suit). Jamais sous le
- * plancher quand la largeur le permet. `safeWidth`, `safeHeight` : l'écran sans les encarts du système. */
-export function officialFrame(safeWidth: number, safeHeight: number, kind: OfficialKind): { width: number; height: number } {
+ * plancher quand la largeur le permet. `safeWidth`, `safeHeight` : l'écran sans les encarts du système. `mixed` (des
+ * photos seulement) : une publication dont un élément est une vidéo, la rangée et notre barre sous le cadre. */
+export function officialFrame(safeWidth: number, safeHeight: number, kind: OfficialKind, mixed = false): { width: number; height: number } {
   const maxWidth = Math.max(0, safeWidth - 2 * OFFICIAL_SIDE_GUTTER);
   const maxByWidth = Math.floor(maxWidth / PORTRAIT);
-  const wanted = safeHeight - OFFICIAL_NAV_HEIGHT - OFFICIAL_BELOW_VIDEO + (kind === "photos" ? OFFICIAL_PHOTO_EXTRA : 0);
+  const below = kind !== "photos" ? OFFICIAL_BELOW_VIDEO : mixed ? OFFICIAL_BELOW_MIXED : OFFICIAL_BELOW_VIDEO - OFFICIAL_PHOTO_EXTRA;
+  const wanted = safeHeight - OFFICIAL_NAV_HEIGHT - below;
   // Bornée par maxByWidth, la largeur (9/16 de la hauteur, vers le bas) ne dépasse jamais la largeur sûre.
   const height = Math.max(0, Math.min(maxByWidth, Math.max(wanted, Math.min(OFFICIAL_MIN_HEIGHT, maxByWidth))));
   return { width: Math.floor(height * PORTRAIT), height };

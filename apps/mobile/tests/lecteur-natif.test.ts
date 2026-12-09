@@ -401,7 +401,7 @@ describe("corrections après relecture", () => {
     expect(circledBranch).not.toMatch(/\{frameReady \? <SpotQuestion[^>]*\/> : null\}/);
     // La pastille à sa place, mesurée comme celle du bloc, à l'instant du lecteur ; sa croix attend le brouillon.
     expect(circledBranch).toContain('question.measureAsk("context", event.nativeEvent.layout.height)');
-    expect(circledBranch).toContain("momentSeconds: isPhotos ? null : momentOfFrame(tk.currentTime) }}");
+    expect(circledBranch).toContain("momentSeconds: stillPhoto ? null : momentOfFrame(tk.currentTime) }}");
     const label = code("src/components/video-context-label.tsx");
     expect(label).toContain("useState(() => preview ?? draftVideo())");
     expect(label).toContain("disabled={preview !== undefined}");
