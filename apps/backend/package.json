@@ -32,6 +32,7 @@
     "essai-photo": "tsx scripts/essai-photo.ts",
     "mesure-texte": "tsx scripts/mesure-texte.ts",
     "mesure-categorie": "tsx scripts/mesure-categorie.ts",
+    "chrono-recherche": "tsx scripts/chrono-recherche.ts",
     "essai-type-recherche": "tsx scripts/essai-type-recherche.ts",
     "parcours-ecran": "tsx scripts/parcours-ecran/index.ts",
     "images-marque": "tsx scripts/images-marque.ts",
