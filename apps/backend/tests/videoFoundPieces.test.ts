@@ -161,14 +161,18 @@ let memoryVersion = 2;
 let counter = 0;
 const uuid = (prefix: string) => `${prefix}0000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
 
-/** Une recherche terminée de `userId` (le 3 décembre), ses résultats dans l'ordre, et son spot pour la vidéo. */
-function spotted(userId: string, source: string, pages: (string | { page: string; origin: string })[], minutesAgo = 0): { searchId: string; spotId: string } {
+type Page = string | { page: string; origin: string; url?: string; price?: string };
+
+/** Une recherche terminée de `userId` (le 3 décembre, sauf `searchedAt`), ses résultats dans l'ordre, et son spot pour la vidéo. */
+function spotted(userId: string, source: string, pages: Page[], minutesAgo = 0, searchedAt = "2026-12-03T21:30:00.000Z"): { searchId: string; spotId: string } {
   const searchId = uuid("5");
   const spotId = uuid("8");
-  fake.table("product_searches").push({ id: searchId, user_id: userId, status: "completed", created_at: "2026-12-03T21:30:00.000Z" });
+  fake.table("product_searches").push({ id: searchId, user_id: userId, status: "completed", created_at: searchedAt });
   pages.forEach((entry, index) => {
     const page = typeof entry === "string" ? entry : entry.page;
     const origin = typeof entry === "string" ? "lens" : entry.origin;
+    const url = (typeof entry === "string" ? undefined : entry.url) ?? shopUrl(page);
+    const price = (typeof entry === "string" ? undefined : entry.price) ?? "89.00";
     const matchId = uuid("6");
     fake.table("product_matches").push({
       id: matchId,
@@ -178,14 +182,14 @@ function spotted(userId: string, source: string, pages: (string | { page: string
       brand: null,
       image_url: `https://images.example/${page}.jpg`,
       image_hd_url: null,
-      price_min: "89.00",
+      price_min: price,
       currency: "EUR",
       merchant_name: `Boutique ${page}`,
-      merchant_url: shopUrl(page),
+      merchant_url: url,
       origin,
     });
     // Comme recordVideoSpot : les pièces rattachées sont celles de la recherche (hors mots tapés, ici toutes).
-    fake.table("video_spot_items").push({ video_spot_id: spotId, product_match_id: matchId, video_source_id: SOURCE, product_key: productKeyOf(shopUrl(page)) });
+    fake.table("video_spot_items").push({ video_spot_id: spotId, product_match_id: matchId, video_source_id: SOURCE, product_key: productKeyOf(url) });
   });
   fake.table("video_spots").push({ id: spotId, video_source_id: SOURCE, user_id: userId, search_id: searchId, source, created_at: at(minutesAgo) });
   return { searchId, spotId };
@@ -412,9 +416,9 @@ describe("GET /api/video-links/pieces", () => {
 });
 
 describe("GET /api/video-links/piece", () => {
-  it("la pièce et toutes les boutiques de la recherche choisie, dans l'ordre, sans les résultats trouvés avec des mots, sans identifiant ; « prix relevés le » = jour de la recherche", async () => {
+  it("la pièce et « Cette pièce dans d'autres boutiques » de la recherche choisie, dans l'ordre, sans les résultats trouvés avec des mots, sans identifiant ; « prix relevés le » = jour de la recherche", async () => {
     const target = await buildApp();
-    spotted(ALICE, "instagram_player", ["sac", { page: "mots", origin: "words" }, "sac-bis", "sac-ter"]);
+    spotted(ALICE, "instagram_player", ["sac", { page: "mots", origin: "words" }, { page: "sac-bis", origin: "shopping" }, { page: "sac-ter", origin: "shopping" }]);
     const res = await pieceOf(target, productKeyOf(shopUrl("sac")));
     expect(res.statusCode).toBe(200);
     const detail = res.json() as VideoFoundPieceDetail;
@@ -430,9 +434,82 @@ describe("GET /api/video-links/piece", () => {
       merchantName: "Boutique sac-bis",
       merchantUrl: shopUrl("sac-bis"),
       isAffiliate: false,
+      mark: null,
     });
     expect(res.body).not.toMatch(UUID);
     expect(res.body).not.toContain("mots");
+  });
+
+  it("refusé : les propositions visuelles (des pièces qui se ressemblent seulement) ne sont jamais présentées comme « Cette pièce dans d'autres boutiques »", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", ["sac", "sac-voisin", "sac-autre", { page: "sac-bis", origin: "shopping" }]);
+    for (const page of ["sac", "sac-voisin"]) {
+      const detail = (await pieceOf(target, productKeyOf(shopUrl(page)))).json() as VideoFoundPieceDetail;
+      expect(detail.piece.productKey).toBe(productKeyOf(shopUrl("sac")));
+      expect(detail.offers.map((offer) => offer.merchantName)).toEqual(["Boutique sac-bis"]);
+    }
+  });
+
+  it("refusé : une pièce que la recherche n'a pas identifiée (ni la première proposition visuelle, ni une de ses boutiques) est montrée seule, sans boutiques", async () => {
+    const target = await buildApp();
+    spotted(CAROL, "share", ["autre", "jupe"], 30);
+    spotted(BOB, "tiktok_player", ["jupe-premiere", "jupe", { page: "jupe-bis", origin: "shopping" }]);
+    // « jupe » : trouvée par deux membres, elle représente la pièce ; la recherche montrée est celle de Bob (lecteur).
+    const detail = (await pieceOf(target, productKeyOf(shopUrl("jupe")))).json() as VideoFoundPieceDetail;
+    expect(detail.piece).toMatchObject({ productName: "Pièce jupe", finders: 2 });
+    expect(detail.offers).toEqual([]);
+  });
+
+  it("boutiques douteuses relues comme sur l'écran Résultat : boutique masquée retirée (la pièce de tête aussi), mention « Prix inhabituellement bas » gardée", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", [
+      "sac",
+      { page: "masquee", origin: "shopping", url: "https://replica-sacs.example/sac" },
+      { page: "a", origin: "shopping", price: "300.00" },
+      { page: "b", origin: "shopping", price: "310.00" },
+      { page: "c", origin: "shopping", price: "320.00" },
+      { page: "bas", origin: "shopping", price: "20.00" },
+    ]);
+    const detail = (await pieceOf(target, productKeyOf(shopUrl("sac")))).json() as VideoFoundPieceDetail;
+    expect(detail.offers.map((offer) => [offer.merchantName, offer.mark])).toEqual([
+      ["Boutique a", null],
+      ["Boutique b", null],
+      ["Boutique c", null],
+      ["Boutique bas", "unusual_price"],
+    ]);
+    // Une pièce dont la boutique a été masquée depuis n'est plus montrée du tout.
+    const target2 = await buildApp();
+    spotted(ALICE, "instagram_player", [{ page: "seule", origin: "lens", url: "https://replica-sacs.example/seule" }]);
+    expect((await piecesOf(target2)).json().pieces).toEqual([]);
+  });
+
+  it("les prix comparés sur toute la recherche, comme l'écran Résultat : les résultats trouvés avec des mots comptent pour la mention, jamais montrés", async () => {
+    const target = await buildApp();
+    // Sans les deux résultats « mots », deux prix seulement : aucune médiane. Avec eux (comme sur l'écran Résultat de la
+    // personne), 90 € est sous le tiers de la médiane (305 €) : « Prix inhabituellement bas ».
+    spotted(ALICE, "instagram_player", [
+      { page: "sac", origin: "lens", price: "300.00" },
+      { page: "bas", origin: "shopping", price: "90.00" },
+      { page: "mots-un", origin: "words", price: "310.00" },
+      { page: "mots-deux", origin: "words", price: "320.00" },
+    ]);
+    const res = await pieceOf(target, productKeyOf(shopUrl("sac")));
+    expect((res.json() as VideoFoundPieceDetail).offers.map((offer) => [offer.merchantName, offer.mark])).toEqual([["Boutique bas", "unusual_price"]]);
+    expect(res.body).not.toContain("mots-");
+  });
+
+  it("toute la recherche est lue : les 20 boutiques, rangées après 40 propositions visuelles (le plus grand cas), sont toutes là", async () => {
+    const target = await buildApp();
+    const shops = Array.from({ length: 20 }, (_, index) => `boutique-${index}`);
+    spotted(ALICE, "instagram_player", ["sac", ...Array.from({ length: 39 }, (_, index) => `visuelle-${index}`), ...shops.map((page) => ({ page, origin: "shopping" }))]);
+    const detail = (await pieceOf(target, productKeyOf(shopUrl("sac")))).json() as VideoFoundPieceDetail;
+    expect(detail.offers.map((offer) => offer.merchantName)).toEqual(shops.map((page) => `Boutique ${page}`));
+  });
+
+  it("« prix relevés le » : le jour de Paris (recherche à 0 h 30 le 4 décembre, 23 h 30 le 3 en temps universel)", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", ["sac"], 0, "2026-12-03T23:30:00.000Z");
+    expect(((await pieceOf(target, productKeyOf(shopUrl("sac")))).json() as VideoFoundPieceDetail).notedOn).toBe("2026-12-04");
   });
 
   it("n'importe quelle page de la pièce l'ouvre (le groupe entier) ; une pièce cachée ou inconnue : 404", async () => {

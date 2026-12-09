@@ -36,13 +36,17 @@ import type { VideoFoundPiece, VideoFoundPieceDetail, VideoLink, VideoPieceOffer
 import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
 import { env } from "../env.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
+import { parisDayOf } from "./lookPages.js";
+import { displayedSection, keptMatchRows, trustOfferOf } from "./searchRows.js";
 import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
 import { VIDEO_MEMORY_MIN_MEMBERS, confirmVideoProduct, productKeyOf } from "./videoMemory.js";
 
 /** Spots lus au plus par vidéo, les plus récents (tenue en charge). */
 export const FOUND_PIECES_SPOTS_MAX = 200;
-/** Résultats de la recherche choisie, au plus, sur la page d'une pièce. */
-export const FOUND_PIECE_OFFERS_MAX = 40;
+/** Lignes lues au plus de la recherche choisie, sur la page d'une pièce : toutes celles d'une recherche (aujourd'hui 80
+ * au plus : 40 de la recherche visuelle, 20 boutiques, 20 pour les mots), pour la relire comme l'écran Résultat (les
+ * prix se comparent sur toute la recherche ; les boutiques, rangées après la recherche visuelle, ne sont jamais coupées). */
+export const FOUND_PIECE_ROWS_MAX = 100;
 /** Confirmations lues au plus par vidéo. */
 const CONFIRMATIONS_MAX = 1_000;
 /** Taille des paquets d'identifiants d'un filtre « in » (adresse de la requête bornée). */
@@ -268,6 +272,8 @@ const OFFER_ROWS = z.array(
     merchant_name: z.string().nullable(),
     merchant_url: z.string(),
     origin: z.string().nullable().optional(),
+    // Ordre des boutiques (0054) : absente sans la migration (d'où select("*"), comme GET /api/searches/:id).
+    brand_shop: z.boolean().nullable().optional(),
   })
 );
 const SEARCH_DAY_ROWS = z.array(z.object({ created_at: z.string() }));
@@ -364,7 +370,8 @@ async function piecesOf(fastify: FastifyInstance, groups: readonly FoundGroup[])
       ),
     "Pièces trouvées : résultats"
   );
-  const byId = new Map(rows.filter((row) => webUrlOrNull(row.merchant_url) !== null).map((row) => [row.id, row]));
+  // Boutique masquée depuis par le fondateur (lib/shopTrust.ts) : la pièce n'est plus montrée, comme sur l'écran Résultat.
+  const byId = new Map(rows.filter((row) => webUrlOrNull(row.merchant_url) !== null && keptMatchRows([row]).length === 1).map((row) => [row.id, row]));
   const affiliateUrls = await fetchAffiliateUrls(fastify, [...byId.keys()]);
   return groups.flatMap((group) => {
     const row = byId.get(group.productMatchId);
@@ -393,8 +400,13 @@ export async function readFoundPieces(fastify: FastifyInstance, link: VideoLink)
   return (await piecesOf(fastify, await readGroups(fastify, link))).map(({ piece }) => piece);
 }
 
-/** La page d'une pièce : la pièce montrée qui contient cette clé, et les résultats de la recherche choisie (sans ceux
- * trouvés avec les mots tapés d'une personne), au plus FOUND_PIECE_OFFERS_MAX. Pièce non montrée : null. */
+/** La page d'une pièce : la pièce montrée qui contient cette clé, et « Cette pièce dans d'autres boutiques » de la
+ * recherche choisie, relue comme l'écran Résultat la montre (boutiques douteuses : retirées, mentions, ordre ;
+ * FOUND_PIECE_ROWS_MAX lignes lues au plus). Comme la page look (lookPages.ts, buildLookContent) : seulement les offres
+ * d'origine « shopping » (la même pièce dans d'autres boutiques), et seulement si la pièce est celle que la recherche a
+ * identifiée (une de ces boutiques, ou la première proposition visuelle) ; les autres propositions visuelles sont des
+ * pièces qui se ressemblent seulement : jamais présentées comme la même pièce. Jamais les résultats trouvés avec les
+ * mots tapés d'une personne. Pièce non montrée : null. */
 export async function readFoundPiece(fastify: FastifyInstance, link: VideoLink, productKey: string): Promise<VideoFoundPieceDetail | null> {
   const groups = await readGroups(fastify, link);
   const group = groups.find((candidate) => candidate.keys.includes(productKey));
@@ -402,22 +414,34 @@ export async function readFoundPiece(fastify: FastifyInstance, link: VideoLink, 
   const [shown] = await piecesOf(fastify, [group]);
   if (!shown) return null;
   const days = parseDbRows(SEARCH_DAY_ROWS, await fastify.supabaseAdmin.from("product_searches").select("created_at").eq("id", group.searchId).limit(1), "Pièces trouvées : jour de la recherche");
-  const searchedAt = days[0] ? time(days[0].created_at) : 0;
-  if (searchedAt === 0) throw new DatabaseReadError("Pièces trouvées : jour de la recherche illisible");
+  // Le jour de Paris, comme la page look : une recherche faite à 0 h 30 le 4 décembre est « du 4 décembre ».
+  const notedOn = days[0] ? parisDayOf(days[0].created_at) : null;
+  if (notedOn === null) throw new DatabaseReadError("Pièces trouvées : jour de la recherche illisible");
   const rows = parseDbRows(
     OFFER_ROWS,
-    await fastify.supabaseAdmin
-      .from("product_matches")
-      .select(`${PIECE_COLUMNS}, rank, origin`)
-      .eq("search_id", group.searchId)
-      .order("rank", { ascending: true })
-      .limit(FOUND_PIECE_OFFERS_MAX),
+    await fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", group.searchId).order("rank", { ascending: true }).limit(FOUND_PIECE_ROWS_MAX),
     "Pièces trouvées : boutiques"
   );
-  const seen = new Set([shown.piece.productKey]);
-  const offered = rows.filter((row) => {
-    // Jamais les résultats trouvés avec les mots tapés d'une personne ; une boutique une seule fois.
-    if (row.origin === "words" || webUrlOrNull(row.merchant_url) === null) return false;
+  // Chaque section jugée parmi toutes les propositions de la recherche, comme l'écran Résultat (searchRows.ts,
+  // trustedMatches) : mêmes offres retirées, mêmes mentions, même ordre. Les résultats trouvés avec les mots tapés
+  // d'une personne ne servent qu'à comparer les prix, comme sur son écran : jamais montrés.
+  const originOf = (row: (typeof rows)[number]) => row.origin ?? "lens";
+  const othersThan = (origin: string) => rows.filter((row) => originOf(row) !== origin).map(trustOfferOf);
+  const shownLens = displayedSection(
+    "lens",
+    rows.filter((row) => originOf(row) === "lens"),
+    othersThan("lens")
+  );
+  const shownShopping = displayedSection(
+    "shopping",
+    rows.filter((row) => originOf(row) === "shopping"),
+    othersThan("shopping")
+  ).filter(({ row }) => webUrlOrNull(row.merchant_url) !== null);
+  const pieceKey = shown.piece.productKey;
+  const identified = shownShopping.some(({ row }) => productKeyOf(row.merchant_url) === pieceKey) || (shownLens[0] !== undefined && productKeyOf(shownLens[0].row.merchant_url) === pieceKey);
+  const seen = new Set([pieceKey]);
+  const offered = (identified ? shownShopping : []).filter(({ row }) => {
+    // Une boutique une seule fois, jamais la pièce elle-même.
     const key = productKeyOf(row.merchant_url);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -425,9 +449,9 @@ export async function readFoundPiece(fastify: FastifyInstance, link: VideoLink, 
   });
   const affiliateUrls = await fetchAffiliateUrls(
     fastify,
-    offered.map((row) => row.id)
+    offered.map(({ row }) => row.id)
   );
-  const offers: VideoPieceOffer[] = offered.map((row) => {
+  const offers: VideoPieceOffer[] = offered.map(({ row, review }) => {
     const affiliateUrl = affiliateUrls.get(row.id) ?? null;
     return {
       productName: row.product_name,
@@ -438,9 +462,10 @@ export async function readFoundPiece(fastify: FastifyInstance, link: VideoLink, 
       merchantName: row.merchant_name,
       merchantUrl: affiliateUrl ?? row.merchant_url,
       isAffiliate: isAffiliateLink(affiliateUrl, row.merchant_url),
+      mark: review.mark,
     };
   });
-  return { piece: shown.piece, offers, notedOn: new Date(searchedAt).toISOString().slice(0, 10) };
+  return { piece: shown.piece, offers, notedOn };
 }
 
 export type AttestOutcome = "attested" | "not_needed" | "spot_not_found";

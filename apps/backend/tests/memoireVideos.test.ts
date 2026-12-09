@@ -234,15 +234,16 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
   const before = env.VIDEO_FOUND_PIECES_ENABLED;
   const ruleBefore = CERTAIN_RULE.since;
 
-  /** Une recherche terminée de `who` ; `words` : les pièces trouvées avec des mots tapés (origine « words »). */
-  async function searchOf(who: TestUser, pieces: string[], words: string[] = []): Promise<string> {
+  /** Une recherche terminée de `who` ; `words` : les pièces trouvées avec des mots tapés (origine « words ») ;
+   * `shops` : « Cette pièce dans d'autres boutiques » (origine « shopping »). */
+  async function searchOf(who: TestUser, pieces: string[], words: string[] = [], shops: string[] = []): Promise<string> {
     const { data: search, error } = await app.supabaseAdmin
       .from("product_searches")
       .insert({ user_id: who.id, source_platform: "photo", method: "manual_screenshot", status: "completed" })
       .select("id")
       .single();
     if (error) throw error;
-    const rows = [...pieces.map((piece) => ({ piece, origin: "lens" })), ...words.map((piece) => ({ piece, origin: "words" }))];
+    const rows = [...pieces.map((piece) => ({ piece, origin: "lens" })), ...words.map((piece) => ({ piece, origin: "words" })), ...shops.map((piece) => ({ piece, origin: "shopping" }))];
     const { error: matchError } = await app.supabaseAdmin.from("product_matches").insert(
       rows.map(({ piece, origin }, index) => ({
         search_id: search!.id,
@@ -289,7 +290,7 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
   });
 
   it("lien certain : la pièce d'Alice (notre lecteur) est montrée à Bob dès le premier membre ; lookup garde la règle des deux membres", async () => {
-    aliceSearch = await searchOf(alice, ["sac", "sac-bis"], ["mots"]);
+    aliceSearch = await searchOf(alice, ["sac", "sac-voisin"], ["mots"], ["sac-bis"]);
     expect((await post(alice, "/api/video-links/spots", { url: REEL_URL, searchId: aliceSearch, source: "instagram_player", momentSeconds: 4 })).statusCode).toBe(200);
     const body = await pieces(bob);
     expect(names(body)).toEqual(["sac"]);
@@ -298,14 +299,15 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
     expect((lookup.json() as VideoLookupResponse).products).toEqual([]);
   });
 
-  it("la page de la pièce : les autres boutiques de la recherche, jamais celles trouvées avec des mots ; « prix relevés le » = jour de la recherche", async () => {
+  it("la page de la pièce : « Cette pièce dans d'autres boutiques » de la recherche, jamais une proposition visuelle ni un résultat trouvé avec des mots ; « prix relevés le » = jour (Paris) de la recherche", async () => {
     const key = (await pieces(bob)).pieces[0]!.productKey;
     const res = await get(bob, `/api/video-links/piece?url=${encodeURIComponent(REEL_URL)}&key=${key}`);
     expect(res.statusCode).toBe(200);
     const detail = res.json() as { offers: { merchantName: string }[]; notedOn: string };
     expect(detail.offers.map((offer) => offer.merchantName)).toEqual(["Boutique sac-bis"]);
-    expect(detail.notedOn).toBe(new Date().toISOString().slice(0, 10));
+    expect(detail.notedOn).toBe(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
     expect(res.body).not.toContain("mots");
+    expect(res.body).not.toContain("sac-voisin");
   });
 
   it("lien probable : la jupe de Carol (capture) est cachée ; attestée par Carol, elle apparaît ; la recherche de quelqu'un d'autre est refusée", async () => {

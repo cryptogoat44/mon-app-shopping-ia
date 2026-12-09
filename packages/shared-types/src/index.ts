@@ -2566,14 +2566,17 @@ export interface VideoPieceOffer {
   merchantUrl: string;
   isAffiliate: boolean;
   inStock?: boolean | null;
+  /** Mention des boutiques douteuses (OFFER_MARKS), comme sur l'écran Résultat ; absente : aucune. */
+  mark?: OfferMark | null;
 }
 
 /** GET /api/video-links/piece?url=&key= : la pièce, et tous les résultats déjà trouvés pour elle. */
 export interface VideoFoundPieceDetail {
   piece: VideoFoundPiece;
-  /** Les autres boutiques de la même recherche, dans son ordre (sans les résultats trouvés avec des mots tapés). */
+  /** « Cette pièce dans d'autres boutiques » de la recherche (origine « shopping » seulement, boutiques douteuses
+   * relues), dans l'ordre de l'écran Résultat ; vide si la pièce n'est pas celle que la recherche a identifiée. */
   offers: VideoPieceOffer[];
-  /** Jour de la recherche d'origine (AAAA-MM-JJ, UTC) : « prix relevés le … ». */
+  /** Jour de la recherche d'origine (AAAA-MM-JJ, heure de Paris) : « prix relevés le … ». */
   notedOn: string;
 }
 
