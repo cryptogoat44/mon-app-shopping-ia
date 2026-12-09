@@ -478,6 +478,8 @@ interface ScriptOptions {
   misplaced?: boolean;
   iframes?: { src: string }[];
   noContext?: boolean;
+  /** Carrousel : une vidéo voisine de même taille, posée hors du cadre (écran 390 × 844), listée AVANT la vidéo montrée. */
+  neighbour?: { readyState: number; box: { left: number; top: number; width: number; height: number } };
 }
 
 function runScript(options: ScriptOptions = {}) {
@@ -518,6 +520,10 @@ function runScript(options: ScriptOptions = {}) {
           getBoundingClientRect: () => box,
         };
   if (video) parent.children.push(video);
+  const neighbour = options.neighbour
+    ? { readyState: options.neighbour.readyState, videoWidth: 720, videoHeight: 1280, offsetWidth: options.neighbour.box.width, offsetHeight: options.neighbour.box.height, parentNode: parent, nextSibling: null, getBoundingClientRect: () => options.neighbour!.box }
+    : null;
+  const videos = [...(neighbour ? [neighbour] : []), ...(video ? [video] : [])];
   const canvases: FakeElement[] = [];
   const iframeWindows = (options.iframes ?? []).map((frame) => {
     const posted: { message: Record<string, unknown>; target: string }[] = [];
@@ -527,7 +533,7 @@ function runScript(options: ScriptOptions = {}) {
   });
   const document = {
     body: { tag: "body" },
-    getElementsByTagName: (name: string) => (name === "video" ? (video ? [video] : []) : name === "iframe" ? iframeWindows.map((one) => one.frame) : []),
+    getElementsByTagName: (name: string) => (name === "video" ? videos : name === "iframe" ? iframeWindows.map((one) => one.frame) : []),
     createElement: (tag: string) => {
       const element: FakeElement = {
         tag,
@@ -575,6 +581,7 @@ function runScript(options: ScriptOptions = {}) {
   const fakeWindow: Record<string, unknown> = {
     parent: parentWindow,
     devicePixelRatio: 3,
+    ...(options.neighbour ? { innerWidth: 390, innerHeight: 844 } : {}),
     addEventListener: (type: string, fn: (event: unknown) => void) => {
       if (type === "message") listeners.push(fn);
     },
@@ -678,6 +685,14 @@ describe("script du canevas : dans le cadre du lecteur", () => {
     expect(h).toBeCloseTo(533.33, 1);
     expect(x).toBeCloseTo(0);
     expect(y).toBeCloseTo(-16.67, 1);
+  });
+
+  it("carrousel (vraie page, 9 décembre) : la vidéo montrée est copiée, pas la voisine de même taille hors du cadre", () => {
+    const run = runScript({ neighbour: { readyState: 0, box: { left: 400, top: 20, width: 300, height: 500 } } });
+    run.command("freeze", 5);
+    expect(run.canvases[0]!.draws[0]![0]).toBe(run.video);
+    run.runTimeouts(120);
+    expect(run.toParent).toEqual([{ message: { [CANVAS_MARK]: 1, type: "frozen", id: 5, reason: null }, target: HOST }]);
   });
 
   it("refusé, avec sa raison (rien n'est posé) : pas de vidéo, vidéo sans image décodée, pas de contexte, canevas mal placé", () => {

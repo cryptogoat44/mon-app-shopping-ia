@@ -233,6 +233,9 @@ const SCRIPT = String.raw`(function () {
     var wantPlay = false;
     var priming = false;
     var nudging = false;
+    // Le son demandé par le membre (« unmute ») ; seul notre script le recoupe tant qu'il est demandé.
+    var soundWanted = false;
+    var ourMute = false;
     var primed = false;
     var needTap = null;
     var startAt = 0;
@@ -324,10 +327,40 @@ const SCRIPT = String.raw`(function () {
         if (event.target !== video || (!wantPlay && !priming && !nudging)) event.target.pause();
       } catch (error) {}
     };
+    // Le son : toujours par setMuted. Instagram recoupe le son des vidéos d'un carrousel dès qu'on le rend (vu sur la
+    // vraie page le 9 décembre) : tant que le membre a demandé le son, la vidéo montrée ignore les coupures venues
+    // d'Instagram. Le réglage natif est gardé tel quel (lecture et écriture), seule la coupure d'Instagram est ignorée.
+    var setMuted = function (element, value) {
+      if (!element) return;
+      ourMute = true;
+      try { element.muted = value; } catch (error) {}
+      ourMute = false;
+    };
+    var guardMute = function (element) {
+      try {
+        var owner = Object.getPrototypeOf(element);
+        var native = null;
+        while (owner && !native) {
+          native = Object.getOwnPropertyDescriptor(owner, "muted") || null;
+          owner = Object.getPrototypeOf(owner);
+        }
+        if (!native || typeof native.get !== "function" || typeof native.set !== "function") return;
+        Object.defineProperty(element, "muted", {
+          configurable: true,
+          enumerable: true,
+          get: function () { return native.get.call(this); },
+          set: function (value) {
+            if (value && soundWanted && !ourMute && this === video) return;
+            native.set.call(this, value);
+          }
+        });
+      } catch (error) {}
+    };
     var arm = function (element) {
       try {
         if (element.__igArmed) return;
         element.__igArmed = true;
+        guardMute(element);
         inline(element);
         // Jamais « auto » : seulement « metadata » quand la page n'en demande aucune (pour la durée et la taille).
         if (element.readyState < 1 && element.preload === "none") element.preload = "metadata";
@@ -504,6 +537,14 @@ const SCRIPT = String.raw`(function () {
         // Une publication de photos n'a pas de vidéo : rien à dire.
         if (flags && flags.playable === true && flags.kind !== "video") return;
         noVideoSent = true;
+        // Une seule photo : sa page d'intégration n'a pas le bloc de la publication (vraies pages, 9 décembre), seulement
+        // la photo montrée. Aucune vidéo une seconde après le chargement et une grande photo chargée : c'est une photo.
+        var photo = flags && flags.playable === "unknown" ? shown("img") : null;
+        if (photo && photo.naturalWidth > 0 && photo.naturalHeight > 0) {
+          var ratio = Math.round((photo.naturalWidth / photo.naturalHeight) * 10000) / 10000;
+          flags = { playable: true, kind: "photos", items: 1, itemKinds: ["photo"], aspect: ratio > 0.1 && ratio < 10 ? ratio : null, durationSeconds: null, lockedItems: [], muted: true };
+          return send("flags", flags);
+        }
         send("error", "no_video");
       } catch (error) {}
     };
@@ -737,13 +778,13 @@ const SCRIPT = String.raw`(function () {
     var nudge = function (then) {
       var wasMuted = video.muted;
       nudging = true;
-      try { video.muted = true; } catch (error) {}
+      setMuted(video, true);
       var over = false;
       var finish = function () {
         if (over) return;
         over = true;
         try { video.pause(); } catch (error) {}
-        try { video.muted = wasMuted; } catch (error) {}
+        setMuted(video, wasMuted);
         nudging = false;
         then();
       };
@@ -801,7 +842,8 @@ const SCRIPT = String.raw`(function () {
       primed = false;
       needTap = null;
       wantPlay = false;
-      try { video.muted = true; } catch (error) {}
+      soundWanted = false;
+      setMuted(video, true);
       if (cancelFirst) cancelFirst();
       cancelFirst = afterFirstFrame(function () {
         cancelFirst = null;
@@ -818,7 +860,8 @@ const SCRIPT = String.raw`(function () {
       if (!wantPlay) return;
       // Lecture refusée : le son coupé, puis un second essai ; refusée encore : le toucher du membre la lancera.
       if (!retried && !video.muted) {
-        video.muted = true;
+        soundWanted = false;
+        setMuted(video, true);
         return attempt(true);
       }
       wantPlay = false;
@@ -1008,8 +1051,13 @@ const SCRIPT = String.raw`(function () {
           // Pendant l'amorçage, l'instant demandé devient celui de l'amorçage.
           if (!primed) startAt = Math.max(0, data.value);
           else seekTo(data.value, false);
-        } else if (type === "mute") video.muted = true;
-        else if (type === "unmute") video.muted = false;
+        } else if (type === "mute") {
+          soundWanted = false;
+          setMuted(video, true);
+        } else if (type === "unmute") {
+          soundWanted = true;
+          setMuted(video, false);
+        }
       } catch (error) {}
     });
     window.addEventListener("resize", relayout);

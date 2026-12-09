@@ -77,6 +77,16 @@ describe("parseInstagramPlayability : inconnu (passager : on ne conclut rien)", 
     expect(read("<html><head><title>Connexion • Instagram</title></head></html>")).toEqual({ playable: "unknown", reason: "login_wall" });
   });
 
+  it("une seule photo (vraies pages, 9 décembre) : pas de bloc de la publication, seulement le réglage de page et la photo → photos, 1 élément", () => {
+    const settings = `<script>{"contextJSON":${JSON.stringify(JSON.stringify({ page: "embed", page_type: "media", page_uri: "/p/x/embed/" }))}}</script>`;
+    const single = `<html><head><title>Instagram</title></head><body>${settings}<img class="EmbeddedMediaImage" alt=""></body></html>`;
+    expect(read(single)).toEqual({ playable: true, kind: "photos", items: 1, aspect: null, durationSeconds: null, lockedItems: [], muted: false });
+    expect(read(`<html><body><img class="EmbeddedMediaImage"></body></html>`)).toMatchObject({ playable: true, kind: "photos" });
+    // Page blanche (aucune photo) ou une balise vidéo : on ne conclut rien.
+    expect(read(`<html><body>${settings}</body></html>`)).toEqual({ playable: "unknown", reason: "page_changed" });
+    expect(read(`<html><body><img class="EmbeddedMediaImage"><video playsinline></video></body></html>`)).toEqual({ playable: "unknown", reason: "page_changed" });
+  });
+
   it("page lue sans bloc, bloc illisible ou sans publication → page_changed", () => {
     expect(read("<html><head><title>Instagram</title></head><body></body></html>")).toEqual({ playable: "unknown", reason: "page_changed" });
     expect(read('<script>{"contextJSON":"{pas du json"}</script>')).toEqual({ playable: "unknown", reason: "page_changed" });

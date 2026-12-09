@@ -95,6 +95,15 @@ describe("ouverture : trouver, adopter, amorcer sous le voile", () => {
     expect(run([...READY, message({ kind: "igError", code: "no_video" })]).state.phase).toBe("ready");
   });
 
+  it("une seule photo (vraies pages, 9 décembre) : « inconnu », puis les oui/non « photos, 1 élément » du filet → la photo adoptée, prête", () => {
+    const single = { playable: true as const, kind: "photos" as const, items: 1, itemKinds: ["photo" as const], aspect: 0.8, durationSeconds: null, lockedItems: [], muted: true };
+    const asked = run([message({ kind: "embedReady" }), message({ kind: "igFlags", flags: { playable: "unknown", reason: "page_changed" } }), message({ kind: "igFlags", flags: single })]);
+    expect(asked.state).toMatchObject({ phase: "adopting", media: "photo" });
+    expect(asked.commands.some((command) => command.includes('"adopt"'))).toBe(true);
+    const ready = run([message({ kind: "embedReady" }), message({ kind: "igFlags", flags: { playable: "unknown", reason: "page_changed" } }), message({ kind: "igFlags", flags: single }), message({ kind: "igAdopted", currentTime: 0 })]);
+    expect(ready.state).toMatchObject({ phase: "ready", media: "photo", frameReady: true });
+  });
+
   it("script coupé (interrupteur, origine illisible) : la carte telle quelle dès le départ, aucune commande", () => {
     const off = run([...READY, { type: "play" }], igInitialState({ scripted: false }));
     expect(off.state).toMatchObject({ phase: "card", cardReason: "script_off" });

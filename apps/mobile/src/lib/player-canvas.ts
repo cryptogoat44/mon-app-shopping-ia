@@ -83,13 +83,19 @@ const CANVAS_FRAME_SCRIPT = String.raw`(function () {
       try { if (held.canvas.parentNode) held.canvas.parentNode.removeChild(held.canvas); } catch (error) {}
       held = null;
     };
+    // La vidéo la plus visible dans le cadre : dans un carrousel, les vidéos voisines ont la même taille mais sont
+    // posées hors du cadre (vu sur la vraie page le 9 décembre : l'image était cherchée sur une voisine pas chargée).
     var largest = function () {
       var list = document.getElementsByTagName("video");
       var best = null;
       var bestArea = 0;
+      var viewWidth = window.innerWidth || 0;
+      var viewHeight = window.innerHeight || 0;
       for (var i = 0; i < list.length; i += 1) {
         var rect = list[i].getBoundingClientRect();
-        var area = rect.width * rect.height;
+        var width = viewWidth > 0 ? Math.min(rect.left + rect.width, viewWidth) - Math.max(rect.left, 0) : rect.width;
+        var height = viewHeight > 0 ? Math.min(rect.top + rect.height, viewHeight) - Math.max(rect.top, 0) : rect.height;
+        var area = width > 0 && height > 0 ? width * height : 0;
         if (area > bestArea) { best = list[i]; bestArea = area; }
       }
       return best;

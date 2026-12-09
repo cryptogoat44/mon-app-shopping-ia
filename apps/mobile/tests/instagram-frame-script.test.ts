@@ -286,6 +286,8 @@ interface PageOptions extends VideoOptions {
   arrowsDead?: boolean;
   /** Carrousel dont la première photo n'est pas encore chargée (naturalWidth à 0, comme sur un réseau lent). */
   photoPending?: boolean;
+  /** Une seule photo (vraie page, 9 décembre) : ni vidéo ni carrousel, la photo montrée sous l'en-tête. */
+  singlePhoto?: boolean;
   fixedNeedsNeutralAncestors?: boolean;
   fixedNeverLands?: boolean;
 }
@@ -395,6 +397,12 @@ function page(options: PageOptions = {}) {
     header.append(more);
     media.append(track, previous, next);
     buttons.push(more, previous, next);
+  } else if (options.singlePhoto) {
+    const photo = new FakeElement(env, "IMG", at({ top: head, left: 1, width: 314, height: 392 })) as FakeElement & { naturalWidth: number; naturalHeight: number };
+    photo.naturalWidth = 1080;
+    photo.naturalHeight = 1350;
+    images.push(photo);
+    media.append(photo);
   } else if (!options.noVideo) {
     video = new FakeVideo(env, at(options.videoOffscreen ? { top: head, left: 400, width: 314, height: 400 } : { top: head, left: 1, width: 314, height: 400 }), options);
     const pictogram = new FakeElement(env, "DIV", at({ top: head + 170, left: 128, width: 60, height: 60 }));
@@ -823,6 +831,33 @@ describe("lecture, pause, son : seulement sur nos commandes", () => {
     expect(frame.video!.muted).toBe(true);
   });
 
+  it("carrousel : Instagram qui recoupe le son rendu (vraie page, 9 décembre) → le son demandé reste ; « mute » coupe encore", async () => {
+    const frame = await primedPage();
+    const video = frame.video!;
+    // Le lecteur d'Instagram des carrousels : toute vidéo rendue sonore est aussitôt recoupée.
+    video.addEventListener("volumechange", () => {
+      if (!video.muted) video.muted = true;
+    });
+    frame.command("unmute");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(video.muted).toBe(false);
+    expect(frame.all("muted").at(-1)).toBe(false);
+    frame.command("mute");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(video.muted).toBe(true);
+    expect(frame.all("muted").at(-1)).toBe(true);
+  });
+
+  it("son non demandé : les coupures d'Instagram passent (rien n'est retenu hors du son demandé)", async () => {
+    const frame = await primedPage();
+    const video = frame.video!;
+    frame.command("mute");
+    await vi.advanceTimersByTimeAsync(50);
+    video.muted = false;
+    video.muted = true;
+    expect(video.muted).toBe(true);
+  });
+
   it("refusé : Instagram qui relance la vidéo de lui-même après l'adoption → remise en pause", async () => {
     const frame = await primedPage();
     const pauses = frame.video!.pauseCalls;
@@ -921,6 +956,21 @@ describe("vidéo absente de la page (filet du build 6, raccourci à 1 s)", () =>
     expect(frame.all("error")).toEqual([]);
     await vi.advanceTimersByTimeAsync(20);
     expect(frame.all("error")).toEqual(["no_video"]);
+  });
+
+  it("une seule photo, page sans bloc de la publication (vraies pages, 9 décembre) → oui/non « photos, 1 élément », adoptée ; sans photo → no_video", async () => {
+    const frame = page({ singlePhoto: true, block: null });
+    expect(frame.all("flags")).toEqual([{ playable: "unknown", reason: "page_changed" }]);
+    await vi.advanceTimersByTimeAsync(S.noVideoMs + 10);
+    expect(frame.all("error")).toEqual([]);
+    expect(frame.last("flags")).toEqual({ playable: true, kind: "photos", items: 1, itemKinds: ["photo"], aspect: 0.8, durationSeconds: null, lockedItems: [], muted: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    expect(frame.images[1]!.style.props.position?.value).toBe("fixed");
+    const blank = page({ noVideo: true, block: null });
+    await vi.advanceTimersByTimeAsync(S.noVideoMs + 10);
+    expect(blank.all("error")).toEqual(["no_video"]);
   });
 
   it("refusé : une publication de photos (aucune vidéo attendue), ou une vidéo présente → jamais no_video", async () => {

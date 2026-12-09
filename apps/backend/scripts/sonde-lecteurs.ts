@@ -1250,10 +1250,13 @@ async function sonderTiktok(outils: Outils, lien: Lien, releve: Releve, etat: { 
   await tt.executer(depart.commands);
   await page.goto(`${outils.origine}/`, { waitUntil: "commit", timeout: DELAIS.pageMs });
 
+  // Après un 3002, l'app recharge le lecteur avec les commandes de TikTok, à sa taille (pas de réduction ×0,5).
+  let lecteurNatif = false;
   const recharger = async () => {
     while (tt.recharges.length > 0) {
       const params = tt.recharges.shift()!;
       const natif = params === "native";
+      if (natif) lecteurNatif = true;
       html = app.hostPage.tiktokHostPage(cible.videoId, titre, natif ? app.link.TIKTOK_PLAYER_PARAMS_NATIVE : app.link.TIKTOK_OFFICIAL_PARAMS, natif ? undefined : app.layout.TIKTOK_PLAYER_SCALE);
       releve.incident(natif ? "3002 : lecture automatique refusée → page rechargée avec les commandes de TikTok" : "page rechargée (3001 ou arrêt)");
       await page.goto(`${outils.origine}/`, { waitUntil: "commit", timeout: DELAIS.pageMs }).catch(() => {});
@@ -1420,8 +1423,12 @@ async function sonderTiktok(outils: Outils, lien: Lien, releve: Releve, etat: { 
       DELAIS.evaluateMs,
       "colonne"
     );
-    const ok = taille !== null && Math.abs(taille.css - 2) < 0.1 && Math.abs(taille.montre - 1) < 0.05;
-    releve.noter("colonne réduite ×0,5", ok ? "OK" : "ÉCHEC", taille ? `cadre rendu à ${unite(taille.css * 100, "%", 0)}, montré à ${unite(taille.montre * 100, "%", 0)}` : null, "lu dans notre page hôte ; voir la capture");
+    const valeur = taille ? `cadre rendu à ${unite(taille.css * 100, "%", 0)}, montré à ${unite(taille.montre * 100, "%", 0)}` : null;
+    if (lecteurNatif) releve.noter("colonne réduite ×0,5", "N/A", valeur, "lecteur rechargé avec les commandes de TikTok après un 3002 : l'app le montre à sa taille, voulu");
+    else {
+      const ok = taille !== null && Math.abs(taille.css - 2) < 0.1 && Math.abs(taille.montre - 1) < 0.05;
+      releve.noter("colonne réduite ×0,5", ok ? "OK" : "ÉCHEC", valeur, "lu dans notre page hôte ; voir la capture");
+    }
     await capture(outils, page, releve, "colonne");
   } catch (erreur) {
     releve.noter("colonne réduite ×0,5", "ÉCHEC", null, court(erreur));

@@ -32,6 +32,10 @@ const BLOCK_TRIES = 4;
 const ITEMS_MAX = 50;
 const DIMENSION_MAX = 10_000;
 const DURATION_MAX = 3 * 3600;
+/** Une seule photo : sa page d'intégration n'a pas le bloc de la publication (vraies pages, 9 décembre), seulement la
+ * photo montrée, sous cette classe (absente d'une page blanche). */
+const SINGLE_PHOTO_MARK = /EmbeddedMediaImage/;
+const VIDEO_TAG = /<video[\s>]/i;
 /** Le titre d'une page de connexion (sonde du 8 décembre). */
 const LOGIN_TITLE = /<title>[^<]*(log ?in|connexion|se connecter)/i;
 
@@ -127,8 +131,11 @@ export function parseInstagramPlayability(input: { status: number; finalUrl: str
     const html = input.html;
     if (typeof html !== "string" || html.length > IG_PLAYABILITY_MAX_CHARS) return IG_UNREACHABLE;
     const block = findBlock(html);
-    if (!block) return LOGIN_TITLE.test(html) ? { playable: "unknown", reason: "login_wall" } : { playable: "unknown", reason: "page_changed" };
-    return fromBlock(block);
+    if (!block && LOGIN_TITLE.test(html)) return { playable: "unknown", reason: "login_wall" };
+    const read = block ? fromBlock(block) : null;
+    if (read && read.playable !== "unknown") return read;
+    if (SINGLE_PHOTO_MARK.test(html) && !VIDEO_TAG.test(html)) return { playable: true, kind: "photos", items: 1, aspect: null, durationSeconds: null, lockedItems: [], muted: false };
+    return read ?? { playable: "unknown", reason: "page_changed" };
   } catch {
     return { playable: "unknown", reason: "page_changed" };
   }
