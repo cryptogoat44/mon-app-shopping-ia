@@ -4,12 +4,12 @@
 // vidéo « à voir dans Instagram », quelles valeurs ont les oui/non que lit l'app ?
 //
 //   pnpm --filter backend sonde:lecteurs -- --instagram <lien> [--instagram <lien>…] --tiktok <lien> [--tiktok <lien>…]
-//        [--sortie <dossier>] [--banc] [--agent safari|vue-web] [--visible]
+//        [--sortie <dossier>] [--banc] [--agent vue-web|safari] [--visible]
 //
 // Elle éprouve CE QUI PART DANS L'APP : les modules de l'app sont importés par un chemin calculé, comme dans les bancs
 // (tests/bancLecteurInstagram.test.ts, tests/bancLecteurTiktok.test.ts), et rien de leur logique n'est recopié ici :
-// - Instagram : la pré-lecture du téléphone (precheckInstagram, lancée en Node avec l'agent d'un Safari d'iPhone,
-//   react-native réduit à « Platform.OS = ios »), le code d'intégration du serveur (instagramEmbed, l'appel à Meta),
+// - Instagram : la pré-lecture du téléphone (precheckInstagram, lancée en Node avec l'agent d'un Safari d'iPhone comme
+//   dans l'app, react-native réduit à « Platform.OS = ios »), le code d'intégration du serveur (instagramEmbed, l'appel à Meta),
 //   notre page hôte (instagramHostPage) servie à l'origine de l'app, le script de l'app injecté dans tous les cadres dès
 //   le début (instagramPilotScript puis canvasFrameScript, comme la vue web de l'iPhone), et la machine igStep ;
 // - TikTok : notre page hôte (tiktokHostPage, réduction ×0,5) et l'iframe officielle player/v1, la machine
@@ -20,6 +20,9 @@
 // part sur le vrai réseau. Délais bornés partout ; un lien qui échoue n'arrête pas les autres ; le rapport (JSON) et les
 // captures sont TOUJOURS écrits, HORS du dépôt (par défaut /tmp/sonde-lecteurs-<horodatage>). La console ne montre que
 // le code ou l'identifiant du lien : ni légende, ni nom de compte, ni texte de la publication.
+//
+// Le navigateur envoie par défaut l'agent de la VUE WEB de l'app (WKWebView sans réglage : ni « Version/ » ni
+// « Safari/ ») : c'est lui qui charge le cadre d'intégration sur l'iPhone. --agent safari : comparaison facultative.
 //
 // --banc : la MÊME sonde contre les fausses pages et la mire des bancs (tests/bancLecteurs.ts), réseau entièrement
 // coupé (Chromium sans mandataire, toute autre requête abandonnée ; fetch de Node remplacé par un faux) : cela prouve
@@ -32,7 +35,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Frame, type Page, type Route } from "playwright-core";
 import { normalizeVideoLink } from "@monapp/shared-types";
 import { instagramEmbed } from "../src/lib/instagramEmbed.js";
-import { BLOCKQUOTE, CHEMINS_CHROME, FAUX_EMBED_JS, IG, MIRE, PHOTO, PHOTOS_ID, VIDEO_ID, fauxLecteurTiktok, pageIntegration, servirMedia } from "../tests/bancLecteurs.js";
+import { BLOCKQUOTE, CHEMINS_CHROME, FAUX_EMBED_JS, IG, MIRE, PHOTO, PHOTOS_ID, RVFC_IMAGES, VIDEO_ID, fauxLecteurTiktok, pageIntegration, servirMedia } from "../tests/bancLecteurs.js";
 
 // Les fonctions passées à evaluate() tournent dans Chromium ; le serveur se vérifie sans les types du navigateur.
 declare const document: any;
@@ -218,13 +221,14 @@ interface Options {
   tiktok: string[];
   sortie: string | null;
   banc: boolean;
+  /** L'agent du NAVIGATEUR (le cadre d'intégration) ; la pré-lecture en Node garde celui de Safari, comme l'app. */
   agent: "safari" | "vue-web";
   visible: boolean;
   aide: boolean;
 }
 
 function lireArguments(argv: string[]): Options {
-  const options: Options = { instagram: [], tiktok: [], sortie: null, banc: false, agent: "safari", visible: false, aide: false };
+  const options: Options = { instagram: [], tiktok: [], sortie: null, banc: false, agent: "vue-web", visible: false, aide: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
     const suivant = () => {
@@ -241,7 +245,7 @@ function lireArguments(argv: string[]): Options {
     else if (arg === "--visible") options.visible = true;
     else if (arg === "--agent") {
       const valeur = suivant();
-      if (valeur !== "safari" && valeur !== "vue-web") throw new Error("--agent : safari ou vue-web");
+      if (valeur !== "safari" && valeur !== "vue-web") throw new Error("--agent : vue-web ou safari");
       options.agent = valeur;
     } else if (arg === "--aide" || arg === "--help" || arg === "-h") options.aide = true;
     else throw new Error(`argument inconnu : ${arg}`);
@@ -251,9 +255,10 @@ function lireArguments(argv: string[]): Options {
 
 const AIDE = `Sonde des lecteurs officiels (Instagram, TikTok)
   pnpm --filter backend sonde:lecteurs -- --instagram <lien> [--instagram <lien>…] --tiktok <lien> [--tiktok <lien>…]
-       [--sortie <dossier hors du dépôt>] [--banc] [--agent safari|vue-web] [--visible]
+       [--sortie <dossier hors du dépôt>] [--banc] [--agent vue-web|safari] [--visible]
   --banc     : la même sonde contre les fausses pages des bancs, réseau coupé (prouve la sonde elle-même)
-  --agent    : safari (défaut, l'agent d'un Safari d'iPhone) ou vue-web (celui d'une vue web d'iPhone, sans « Safari »)
+  --agent    : agent du navigateur : vue-web (défaut, celui de la vue web de l'app, sans « Safari ») ou safari
+               (comparaison) ; la pré-lecture en Node envoie toujours celui de Safari, comme l'app
   --visible  : Chrome à l'écran (sinon sans fenêtre)
   CHROME_PATH=<chemin> : un autre navigateur Chromium`;
 
@@ -825,6 +830,9 @@ async function sonderInstagram(outils: Outils, lien: Lien, releve: Releve, verdi
   const pageHote = html;
   await router(outils, contexte, () => pageHote);
   await contexte.addInitScript({ content: PONT(outils.origine) });
+  // Banc seulement : requestVideoFrameCallback simulé (horodatage de l'image), que le Chromium sans fenêtre ne
+  // déclenche jamais après un saut en pause.
+  if (outils.options.banc && lien.code.startsWith("Horodatage")) await contexte.addInitScript({ content: RVFC_IMAGES() });
   const scripts = app.canvas.joinFrameScripts(app.frameScript.instagramPilotScript(outils.origine), app.canvas.canvasFrameScript(outils.origine));
   if (!scripts) {
     releve.reste("ÉCHEC", "script de l'app refusé pour cette origine");
@@ -882,7 +890,15 @@ async function sonderInstagram(outils: Outils, lien: Lien, releve: Releve, verdi
   const flags = ig.state.flags;
   releve.rapport.donnees.relectureDansLaPage = flags;
   const attendue = verdict?.playable === false;
-  if (ig.state.phase === "ready") releve.noter("adoption", "OK", `prête (${String(ig.state.media)})`, attendue ? "la pré-lecture disait « non lisible »" : null);
+  // Le navigateur lit ce que la pré-lecture déclarait non lisible : notre règle se tromperait dans ce sens-là (question
+  // E2). Dit dans la VALEUR, pour paraître dans le résumé (qui ne montre pas les notes des étapes OK).
+  if (ig.state.phase === "ready")
+    releve.noter(
+      "adoption",
+      "OK",
+      `prête (${String(ig.state.media)})${attendue ? ` ; DÉSACCORD : la pré-lecture disait « non lisible : ${String(verdict?.reason)} »` : ""}`,
+      attendue ? "le navigateur lit une publication que la pré-lecture déclarait non lisible : voir « lecture 2 s »" : null
+    );
   else if (ig.state.phase === "card" && attendue && ["not_playable", "no_video"].includes(ig.state.cardReason)) releve.noter("adoption", "OK", `carte attendue : ${String(ig.state.cardReason)}`, "non lisible ici, comme la pré-lecture l'a dit");
   else releve.noter("adoption", "ÉCHEC", ig.state.phase === "card" ? `carte : ${String(ig.state.cardReason)}` : String(ig.state.phase));
   await capture(outils, page, releve, "adoption");
@@ -891,13 +907,24 @@ async function sonderInstagram(outils: Outils, lien: Lien, releve: Releve, verdi
   const textes = await textesContextJSON(cadreInstagram(page));
   const brutsNavigateur = textes.map((texte) => ouiNonBruts(app, texte)).find((un) => un.blocContextJSON === true) ?? (textes.length > 0 ? { blocContextJSON: false } : null);
   releve.rapport.donnees.ouiNonBrutsNavigateur = brutsNavigateur;
-  if (brutsNavigateur && brutsNavigateur.blocContextJSON === true) releve.noter("oui/non dans le navigateur", "OK", resumeOuiNon(brutsNavigateur));
+  // Comparés à ceux de la pré-lecture (Node, agent Safari) : le navigateur envoie l'agent de la vue web.
+  const brutsNode = enObjet(enObjet(releve.rapport.donnees.preLecture)?.ouiNonBruts);
+  if (brutsNavigateur && brutsNavigateur.blocContextJSON === true) {
+    const ligne = resumeOuiNon(brutsNavigateur);
+    const comparaison = brutsNode?.blocContextJSON === true ? (resumeOuiNon(brutsNode) === ligne ? "" : " ; DIFFÈRE de la pré-lecture") : " ; la pré-lecture n'en a lu aucun";
+    releve.noter("oui/non dans le navigateur", "OK", `${ligne}${comparaison}`);
+  }
   else releve.noter("oui/non dans le navigateur", "ÉCHEC", null, cadreInstagram(page) ? "aucun bloc contextJSON lisible dans la page d'Instagram du navigateur" : "pas de page d'Instagram");
 
   if (flags) {
     const sorte = flags.playable === true ? String(flags.kind) : `non lisible : ${String(flags.reason)}`;
-    const accord = verdict && verdict.playable === true && flags.playable === true ? (verdict.kind === flags.kind ? "comme la pré-lecture" : `pré-lecture : ${String(verdict.kind)}`) : null;
-    releve.noter("sorte détectée", flags.playable === "unknown" ? "ÉCHEC" : "OK", sorte, accord);
+    // Un désaccord avec la pré-lecture va dans la valeur (le résumé ne montre pas les notes des étapes OK).
+    let desaccord: string | null = null;
+    if (verdict && (verdict.playable === true || verdict.playable === false) && flags.playable !== "unknown") {
+      const avant = verdict.playable === true ? `lisible : ${String(verdict.kind)}` : `non lisible : ${String(verdict.reason)}`;
+      if (verdict.playable !== flags.playable || (verdict.playable === true ? verdict.kind !== flags.kind : verdict.reason !== flags.reason)) desaccord = `la pré-lecture disait « ${avant} »`;
+    }
+    releve.noter("sorte détectée", flags.playable === "unknown" ? "ÉCHEC" : "OK", desaccord ? `${sorte} ; DÉSACCORD : ${desaccord}` : sorte, desaccord ? null : verdict ? "comme la pré-lecture" : null);
   } else releve.noter("sorte détectée", "ÉCHEC", null, "aucun oui/non relu par le script dans la page");
 
   if (ig.state.phase !== "ready") {
@@ -1043,12 +1070,22 @@ async function sonderVideoInstagram(outils: Outils, page: Page, ig: AppInstagram
     `image confirmée par ${ig.dernierCadre?.exact ? "requestVideoFrameCallback" : "le délai de grâce"}${ig.state.loadingFrame ? " ; seek_stuck (« Image en chargement… »)" : ""}`
   );
 
-  // Pas de +0,1 s.
-  const base = ig.state.shownTime ?? 1.5;
+  // Pas de +0,1 s, depuis la MÊME base que la machine (igStep, « step ») : le dernier saut demandé, sinon l'image
+  // montrée. L'image montrée peut être l'horodatage de l'image (requestVideoFrameCallback : 1,48 s après un saut à
+  // 1,5 s pour 25 images/s) : le pas demande alors 1,6 s, pas 1,58 s.
+  const base = ig.state.requested ?? ig.state.shownTime ?? 1.5;
+  const montreAvant: number | null = ig.state.shownTime ?? null;
+  const ciblePas = Math.round((base + 0.1) * 1000) / 1000;
   await ig.geste({ type: "step", direction: 1 });
-  const pas = await ig.attendre((s) => pret(s) && s.requested !== null && Math.abs(s.requested - (base + 0.1)) < 0.002, DELAIS.pretMs);
+  const pas = await ig.attendre((s) => pret(s) && s.requested !== null && Math.abs(s.requested - ciblePas) < 0.002, DELAIS.pretMs);
   const montre = ig.state.shownTime ?? null;
-  releve.noter("pas de +0,1 s", pas && montre !== null && montre > base && Math.abs(montre - (base + 0.1)) <= 0.07 ? "OK" : "ÉCHEC", montre !== null ? unite(montre, "s", 3) : null, `demandé ${unite(base + 0.1, "s", 3)}`);
+  const avance = montre !== null && (montreAvant === null || montre > montreAvant);
+  releve.noter(
+    "pas de +0,1 s",
+    pas && montre !== null && avance && Math.abs(montre - ciblePas) <= 0.07 ? "OK" : "ÉCHEC",
+    montre !== null ? unite(montre, "s", 3) : null,
+    `demandé ${unite(ciblePas, "s", 3)} (depuis ${unite(base, "s", 3)}) ; image confirmée par ${ig.dernierCadre?.exact ? "requestVideoFrameCallback" : "le délai de grâce"}`
+  );
 
   // Son coupé puis remis.
   await ig.geste({ type: "mute", muted: true });
@@ -1175,7 +1212,7 @@ const TT_ETAPES = [
   "amorçage",
   "play (onCurrentTime avance)",
   "pause",
-  "seekTo 2",
+  "seekTo (saut de 1,5 s)",
   "mute",
   "unMute",
   "photos : nombre (protocole)",
@@ -1274,24 +1311,49 @@ async function sonderTiktok(outils: Outils, lien: Lien, releve: Releve, etat: { 
     const immobile = apres.length < 2 || Math.max(...apres.map((un) => un.t)) - Math.min(...apres.map((un) => un.t)) < 0.3;
     releve.noter("pause", enPause && immobile ? "OK" : "ÉCHEC", tt.temps.at(-1)?.t !== undefined ? `à ${unite(tt.temps.at(-1)!.t, "s")}` : null, `onStateChange « en pause » : ${ouiNon(enPause)} ; temps immobile : ${ouiNon(immobile)}`);
 
-    // seekTo 2 : un temps proche reçu en pause, sinon vu à une courte lecture.
+    // seekTo : un saut LOIN de la position de la pause (1,5 s en arrière, en avant si la pause est avant 1,5 s), pour
+    // qu'un saut sans effet ne puisse pas passer pour réussi. OK seulement pour un temps à ±0,35 s de la cible ET à
+    // plus de 0,5 s de la position d'avant le saut : reçu en pause, sinon dans les 600 ms qui suivent le premier temps
+    // d'une courte lecture (un temps resté d'avant le saut peut arriver en tête ; en 600 ms, la lecture d'une vidéo
+    // dont le saut n'a rien fait reste à plus de 0,9 s de la cible).
+    const SAUT = "seekTo (saut de 1,5 s)";
+    const avantSaut: number = tt.temps.at(-1)?.t ?? tt.state.currentTime ?? 0;
+    const cible = arrondi(avantSaut >= 1.5 ? avantSaut - 1.5 : avantSaut + 1.5, 2);
+    const juste = (t: number) => Math.abs(t - cible) <= 0.35 && Math.abs(t - avantSaut) > 0.5;
+    const demande = `demandé ${unite(cible, "s")}, pause à ${unite(avantSaut, "s")}`;
     const momentSaut = tt.maintenant();
-    await tt.evenement({ type: "seek", seconds: 2, now: Date.now() });
-    await tt.evenement({ type: "settle", seconds: 2, now: Date.now() });
+    await tt.evenement({ type: "seek", seconds: cible, now: Date.now() });
+    await tt.evenement({ type: "settle", seconds: cible, now: Date.now() });
     await tt.pendant(1_500);
-    const proche = tt.temps.find((un) => un.ms >= momentSaut && Math.abs(un.t - 2) <= 0.35);
-    if (proche) releve.noter("seekTo 2", "OK", unite(proche.t, "s"), "temps reçu en pause");
+    // Saut en avant (pause avant 1,5 s) : seulement la première seconde, où une vidéo qui n'aurait pas obéi à la pause
+    // ne peut pas avoir rejoint la cible en jouant (au plus +1,1 s, soit à plus de 0,35 s d'une cible à +1,5 s).
+    const fenetre = cible > avantSaut ? 1_000 : 1_500;
+    const proche = tt.temps.find((un) => un.ms >= momentSaut && un.ms <= momentSaut + fenetre && juste(un.t));
+    if (proche) releve.noter(SAUT, "OK", `${unite(proche.t, "s")} (${demande})`, "temps reçu en pause");
     else {
       const momentLecture = tt.maintenant();
       await tt.evenement({ type: "play", now: Date.now() });
       await tt.attendre(() => tt.temps.some((un) => un.ms >= momentLecture), 2_500);
-      const vu = tt.temps.find((un) => un.ms >= momentLecture);
+      const premier = tt.temps.find((un) => un.ms >= momentLecture);
+      if (premier) await tt.pendant(Math.max(0, premier.ms + 600 - tt.maintenant()));
+      const vus = premier ? tt.temps.filter((un) => un.ms >= premier.ms && un.ms <= premier.ms + 600) : [];
       await tt.evenement({ type: "pause", now: Date.now() });
       await tt.pendant(800);
-      releve.noter("seekTo 2", vu && vu.t >= 1.7 && vu.t <= 3.2 ? "OK" : "ÉCHEC", vu ? unite(vu.t, "s") : null, "aucun temps reçu en pause ; vu au début d'une courte lecture");
+      const bon = vus.find((un) => juste(un.t));
+      const valeur = bon ? unite(bon.t, "s") : premier ? unite(premier.t, "s") : null;
+      releve.noter(
+        SAUT,
+        bon ? "OK" : "ÉCHEC",
+        valeur !== null ? `${valeur} (${demande})` : demande,
+        bon
+          ? `aucun temps reçu en pause ; vu au début d'une courte lecture${premier && premier !== bon ? ` (premier temps reçu : ${unite(premier.t, "s")})` : ""}`
+          : premier
+            ? `le lecteur n'est pas allé à la cible : au début d'une courte lecture, temps reçus ${vus.map((un) => unite(un.t, "s")).join(", ")}`
+            : "aucun temps reçu, ni en pause ni à la courte lecture"
+      );
     }
-    await capture(outils, page, releve, "saut-2");
-  } else for (const nom of ["play (onCurrentTime avance)", "pause", "seekTo 2"]) releve.noter(nom, "N/A", null, "photos");
+    await capture(outils, page, releve, "saut");
+  } else for (const nom of ["play (onCurrentTime avance)", "pause", "seekTo (saut de 1,5 s)"]) releve.noter(nom, "N/A", null, "photos");
 
   // mute puis unMute (ou l'inverse selon l'état), par onMute.
   const sonUne = async (attendu: boolean) => {
@@ -1311,7 +1373,19 @@ async function sonderTiktok(outils: Outils, lien: Lien, releve: Releve, etat: { 
 
   if (kind === "photos") {
     const nombre: number | null = tt.state.photoCount;
-    releve.noter("photos : nombre (protocole)", nombre !== null && nombre >= 1 ? "OK" : "ÉCHEC", nombre, nombre === null ? "navigateTo(99) sans réponse : nombre inconnu" : "navigateTo(99) puis onImageChange");
+    // TikTok permet 35 photos au plus : au-delà, le lecteur a sans doute renvoyé l'index demandé (99) sans le borner,
+    // et le nombre que l'app afficherait est faux.
+    const PLAFOND_PHOTOS = 35;
+    releve.noter(
+      "photos : nombre (protocole)",
+      nombre !== null && nombre >= 1 && nombre <= PLAFOND_PHOTOS ? "OK" : "ÉCHEC",
+      nombre,
+      nombre === null
+        ? "navigateTo(99) sans réponse : nombre inconnu"
+        : nombre > PLAFOND_PHOTOS
+          ? `nombre douteux : TikTok permet ${PLAFOND_PHOTOS} photos au plus (index demandé renvoyé sans être borné ?)`
+          : "navigateTo(99) puis onImageChange ; à comparer aux photos vues (capture de la dernière)"
+    );
     const dernier = nombre !== null ? nombre - 1 : 1;
     if (nombre === 1) releve.noter("photos : navigation", "N/A", null, "une seule photo");
     else {
@@ -1324,7 +1398,12 @@ async function sonderTiktok(outils: Outils, lien: Lien, releve: Releve, etat: { 
       const versUn = await allerA(1);
       await tt.pendant(DELAIS.tiktokImageMs);
       await capture(outils, page, releve, "photo-1");
-      const versFin = nombre !== null && dernier > 1 ? await allerA(dernier) : versUn;
+      let versFin = versUn;
+      if (nombre !== null && dernier > 1) {
+        versFin = await allerA(dernier);
+        await tt.pendant(DELAIS.tiktokImageMs);
+        await capture(outils, page, releve, "photo-derniere");
+      }
       const retour = await allerA(0);
       releve.noter("photos : navigation", versUn && versFin && retour ? "OK" : "ÉCHEC", `› 1 : ${ouiNon(versUn)} · › ${dernier} : ${ouiNon(versFin)} · ‹ 0 : ${ouiNon(retour)}`, "onImageChange reçu pour chaque photo demandée");
     }
@@ -1364,6 +1443,8 @@ function totaux(rapport: Rapport) {
   return t;
 }
 
+/** rapport.json ET resume.txt, réécrits à chaque étape du déroulé (après chaque lien) et à l'interruption : une
+ * commande coupée (délai de l'outil, Ctrl-C) laisse toujours un résumé des liens déjà faits. */
 function ecrireRapport(): void {
   const rapport = rapportCourant;
   if (!rapport) return;
@@ -1371,6 +1452,7 @@ function ecrireRapport(): void {
     rapport.totaux = totaux(rapport);
     mkdirSync(rapport.sortie, { recursive: true });
     writeFileSync(join(rapport.sortie, "rapport.json"), `${JSON.stringify(rapport, null, 2)}\n`);
+    writeFileSync(join(rapport.sortie, "resume.txt"), `${resume(rapport)}\n`);
   } catch (erreur) {
     console.error(`Rapport non écrit : ${court(erreur)}`);
   }
@@ -1379,9 +1461,12 @@ function ecrireRapport(): void {
 function resume(rapport: Rapport): string {
   const lignes: string[] = [];
   lignes.push(`Sonde des lecteurs officiels — mode ${rapport.mode} — ${rapport.debut.slice(0, 16).replace("T", " ")}`);
-  lignes.push(`Navigateur : ${rapport.navigateur ? `${rapport.navigateur.sorte} ${rapport.navigateur.version ?? ""}`.trim() : "aucun"} · iPhone ${ECRAN.width}×${ECRAN.height} émulé`);
+  lignes.push(
+    `Navigateur : ${rapport.navigateur ? `${rapport.navigateur.sorte} ${rapport.navigateur.version ?? ""}`.trim() : "aucun"} · iPhone ${ECRAN.width}×${ECRAN.height} émulé · agent ${rapport.appareil.agent === "safari" ? "Safari (comparaison)" : "de la vue web de l'app"} (pré-lecture : agent Safari, comme l'app)`
+  );
   if (rapport.erreur) lignes.push(`ERREUR : ${rapport.erreur}`);
   const largeurNom = Math.max(...rapport.liens.flatMap((lien) => lien.etapes.map((etape) => etape.nom.length)), 10);
+  if (rapport.fin === null && !rapport.erreur) lignes.push(`EN COURS : ${rapport.liens.filter((lien) => lien.dureeMs !== null).length} lien(s) fini(s) sur ${rapport.liens.length}`);
   for (const lien of rapport.liens) {
     const tete = `${lien.plateforme === "instagram" ? "IG" : "TT"} ${lien.code}`;
     for (const etape of lien.etapes) {
@@ -1442,7 +1527,8 @@ async function sonder(options: Options): Promise<number> {
   const abandonnees: string[] = [];
   const liens: Lien[] = [];
   if (options.banc) {
-    for (const code of ["AbCdE12345", "Verrouille1", "Carrousel1"]) liens.push(lienDe("instagram", `${IG}/reel/${code}/`, liens.length));
+    // Horodatage1 : le reel lisible, avec un requestVideoFrameCallback simulé qui rend l'horodatage de l'image.
+    for (const code of ["AbCdE12345", "Horodatage1", "Verrouille1", "Carrousel1"]) liens.push(lienDe("instagram", `${IG}/reel/${code}/`, liens.length));
   }
   options.instagram.forEach((url) => liens.push(lienDe("instagram", url, liens.length)));
   if (options.banc) {
@@ -1464,9 +1550,14 @@ async function sonder(options: Options): Promise<number> {
     const origine: string | null = app.hostPage.hostOrigin(app.link.playerBaseUrl(app.brand.PUBLIC_WEB_URL));
     if (!origine) throw new Error("origine de la page hôte illisible");
     rapport.origineHote = origine;
+    // La pré-lecture (fetch de l'app) envoie l'agent de Safari ; le cadre d'intégration, lui, est chargé par la vue web
+    // de l'app (WKWebView sans réglage d'agent) : le même sans « Version/ » ni « Safari/ ». C'est le défaut du navigateur.
     const agentSafari: string = app.fetchIg.INSTAGRAM_EMBED_USER_AGENT;
-    const agent = options.agent === "safari" ? agentSafari : agentSafari.replace(/ Version\/[\d.]+/, "").replace(/ Safari\/[\d.]+$/, "");
+    const agentVueWeb = agentSafari.replace(/ Version\/[\d.]+/, "").replace(/ Safari\/[\d.]+$/, "");
+    const agent = options.agent === "safari" ? agentSafari : agentVueWeb;
+    if (options.agent === "vue-web" && (agent === agentSafari || /Safari\/|Version\//.test(agent))) throw new Error("agent de la vue web illisible");
     rapport.appareil.userAgent = agent;
+    rapport.appareil.userAgentPreLecture = agentSafari;
 
     // 1. La pré-lecture de chaque publication Instagram, en Node (question E2) : elle tourne même sans navigateur.
     const releves = new Map<Lien, { releve: Releve; verdict: Record<string, unknown> | null }>();
@@ -1547,11 +1638,7 @@ async function sonder(options: Options): Promise<number> {
     rapport.fin = new Date().toISOString();
     rapport.abandonnees = { nombre: abandonnees.length, hotes: [...new Set(abandonnees)].slice(0, 30) };
     ecrireRapport();
-    const texte = resume(rapport);
-    try {
-      writeFileSync(join(sortie, "resume.txt"), `${texte}\n`);
-    } catch {}
-    console.log(`\n${texte}`);
+    console.log(`\n${resume(rapport)}`);
   }
   if (rapport.erreur) return 1;
   return totaux(rapport).echec > 0 ? 1 : 0;
@@ -1582,15 +1669,17 @@ async function main(): Promise<number> {
   }
 }
 
-// Le rapport est écrit même si le processus est interrompu.
+// Le rapport ET le résumé sont écrits même si le processus est interrompu (Ctrl-C : 130 ; arrêt demandé, par exemple
+// le délai de l'outil qui lance la commande : 143).
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     if (rapportCourant) {
-      rapportCourant.erreur = signal === "SIGINT" ? "interrompue (Ctrl-C)" : "interrompue";
+      const finis = rapportCourant.liens.filter((lien) => lien.dureeMs !== null).length;
+      rapportCourant.erreur = `${signal === "SIGINT" ? "interrompue (Ctrl-C)" : "interrompue (arrêt demandé)"} après ${finis} lien(s) fini(s) sur ${rapportCourant.liens.length}`;
       rapportCourant.fin = new Date().toISOString();
       ecrireRapport();
     }
-    process.exit(130);
+    process.exit(signal === "SIGINT" ? 130 : 143);
   });
 }
 process.on("unhandledRejection", () => {

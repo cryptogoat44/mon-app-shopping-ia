@@ -111,6 +111,34 @@ document.querySelector(".Next").addEventListener("click", function () { aller(1)
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style>${contexte(reel({ video_url: `${IG}/banc/mire.webm`, clips_music_attribution_info: { uses_original_audio: true, should_mute_audio: false } }))}</head><body><div class="Embed">${ENTETE}<div class="Media"><video src="/banc/mire.webm" preload="none"></video><div class="Play"></div></div>${BAS}</div></body></html>`;
 }
 
+/** Sonde en mode banc seulement : requestVideoFrameCallback SIMULÉ dans les cadres d'Instagram, qui rend
+ * l'horodatage de l'IMAGE montrée (aligné sur les images de la mire, 25 par seconde : 1,48 s et non 1,5 s après un
+ * saut à 1,5 s), comme Chrome ou Safari quand il se déclenche après un saut en pause. Le Chromium sans fenêtre ne le
+ * déclenche jamais après un tel saut : sans cette simulation, ce chemin du script de l'app ne serait jamais éprouvé. */
+export const RVFC_IMAGES = (imagesParSeconde = 25) => `(function () {
+  try {
+    if (location.origin !== ${JSON.stringify(IG)} || typeof HTMLVideoElement === "undefined") return;
+    var suivant = 1;
+    var attente = {};
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (rappel) {
+      var video = this;
+      var id = suivant++;
+      attente[id] = true;
+      var tirer = function () {
+        if (!attente[id]) return;
+        if (video.seeking || video.readyState < 2) return requestAnimationFrame(tirer);
+        delete attente[id];
+        var image = Math.floor(video.currentTime * ${imagesParSeconde} + 1e-6) / ${imagesParSeconde};
+        var maintenant = performance.now();
+        rappel(maintenant, { mediaTime: image, presentationTime: maintenant, expectedDisplayTime: maintenant, width: video.videoWidth, height: video.videoHeight, presentedFrames: 1, processingDuration: 0 });
+      };
+      requestAnimationFrame(function () { requestAnimationFrame(tirer); });
+      return id;
+    };
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = function (id) { delete attente[id]; };
+  } catch (erreur) {}
+})();`;
+
 /** Sert un média, avec les demandes de plage d'octets (Range) comme un vrai serveur de vidéos. */
 export function servirMedia(route: Route, body: Buffer, type: string) {
   const range = /bytes=(\d*)-(\d*)/.exec(route.request().headers().range ?? "");
@@ -130,15 +158,19 @@ export const VIDEO_ID = "7300000000000000001";
 export const PHOTOS_ID = "7300000000000000002";
 export const SILENT_PHOTOS_ID = "7300000000000000003";
 export const AUTOPLAY_REFUSED_ID = "7300000000000000004";
+/** Sonde en mode banc seulement (`avance`) : un lecteur qui IGNORE seekTo, pour prouver que la sonde le voit. */
+export const SEEK_IGNORED_ID = "7300000000000000005";
 
 /** Le faux cadre de TikTok. `avance` (sonde en mode banc seulement) : pendant la lecture, le temps avance et
- * onCurrentTime part toutes les 250 ms, comme le vrai lecteur ; sans lui (les bancs), la page est celle des bancs,
- * octet pour octet. */
+ * onCurrentTime part toutes les 250 ms, comme le vrai lecteur, et le lecteur SEEK_IGNORED_ID ignore seekTo ; sans
+ * lui (les bancs), la page est celle des bancs, octet pour octet. */
 export function fauxLecteurTiktok(options: { avance?: boolean } = {}): string {
   const avance = options.avance
     ? `
   setInterval(function () { if (!state.playing) return; state.time = Math.min(state.duration, state.time + 0.25); send("onCurrentTime", { currentTime: state.time, duration: state.duration }); }, 250);`
     : "";
+  const sautIgnore = options.avance ? `
+    if (data.type === "seekTo" && id === "${SEEK_IGNORED_ID}") return;` : "";
   return `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#111"><script>
 (function () {
   var id = location.pathname.split("/").pop();
@@ -154,7 +186,7 @@ export function fauxLecteurTiktok(options: { avance?: boolean } = {}): string {
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || data["x-tiktok-player"] !== true) return;
-    window.__received.push({ type: data.type, value: data.value === undefined ? null : data.value, origin: event.origin });
+    window.__received.push({ type: data.type, value: data.value === undefined ? null : data.value, origin: event.origin });${sautIgnore}
     if (data.type === "pause") { state.playing = false; send("onStateChange", 2); }
     if (data.type === "play") playing();
     if (data.type === "mute") { state.muted = true; send("onMute", true); }
