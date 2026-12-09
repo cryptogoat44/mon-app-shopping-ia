@@ -14,6 +14,9 @@
 // publique d'un lien peut être récupérée, sans être gardée, mais seulement par
 // le service vidéo séparé (apps/video-worker), pour l'analyse automatique d'un
 // lien : routes/videoLinkAnalysis.ts, qui ne reçoit de lui que des images.
+// Build 9 (lot « Instagram prévisible ») : les pièces déjà trouvées depuis une
+// vidéo, la page d'une pièce et l'attestation (lib/videoFoundPieces.ts),
+// derrière VIDEO_FOUND_PIECES_ENABLED, éteint par défaut.
 // Toutes les routes demandent un compte connecté et ont leur limite de débit ;
 // toutes, sauf /status, refusent un compte suspendu (revue de sécurité : un
 // compte suspendu ne fait plus partir aucun appel vers TikTok ni Meta).
@@ -23,9 +26,12 @@ import {
   VIDEO_LINK_INPUT_MAX_LENGTH,
   VIDEO_SPOT_SOURCES,
   type InstagramEmbedResponse,
+  type VideoFoundPieceDetail,
+  type VideoFoundPiecesResponse,
   type VideoLink,
   type VideoLinksStatus,
   type VideoLookupResponse,
+  type VideoPieceAttestResponse,
   type VideoProduct,
 } from "@monapp/shared-types";
 import { instagramEmbed } from "../lib/instagramEmbed.js";
@@ -35,6 +41,7 @@ import { DatabaseReadError, parseInput } from "../lib/validation.js";
 import { resolveVideoLink, type ResolvedVideoLink } from "../lib/videoLinks.js";
 import { confirmVideoProduct, readVideoProducts, recordVideoSpot, removeVideoProduct, videoMemoryReady } from "../lib/videoMemory.js";
 import { videoPlayers } from "../lib/videoPlayers.js";
+import { attestVideoPiece, readFoundPiece, readFoundPieces, videoFoundPiecesEnabled } from "../lib/videoFoundPieces.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 
 const INVALID_LINK = { error: "invalid_link", message: "Lien invalide." } as const;
@@ -51,6 +58,9 @@ const PLAYER_OFF = { error: "player_off", message: "Le lecteur Instagram est dé
 const EMBED_UNAVAILABLE = { error: "embed_unavailable", message: "Cette publication ne peut pas être affichée ici." } as const;
 const EMBED_BUSY = { error: "embed_busy", message: "Le lecteur Instagram est momentanément indisponible." } as const;
 const SEARCH_TOO_OLD = { error: "search_too_old", message: "Cette recherche est trop ancienne pour être associée à une vidéo." } as const;
+const FOUND_PIECES_OFF = { error: "found_pieces_off", message: "Les pièces trouvées depuis une vidéo ne sont pas disponibles." } as const;
+const INVALID_PIECE = { error: "invalid_query", message: "Requête invalide." } as const;
+const SPOT_NOT_FOUND = { error: "spot_not_found", message: "Cette recherche n'est pas associée à cette vidéo." } as const;
 
 const urlField = z.string().min(1).max(VIDEO_LINK_INPUT_MAX_LENGTH);
 const lookupQuerySchema = z.object({ url: urlField });
@@ -61,6 +71,8 @@ const spotSchema = z.strictObject({
   momentSeconds: z.number().int().min(0).max(86_400).nullish(),
 });
 const confirmSchema = z.strictObject({ url: urlField, productKey: z.string().regex(/^[0-9a-f]{64}$/) });
+const pieceQuerySchema = z.object({ url: urlField, key: z.string().regex(/^[0-9a-f]{64}$/) });
+const attestSchema = z.strictObject({ url: urlField, searchId: z.guid() });
 
 export default async function videoLinksRoutes(fastify: FastifyInstance) {
   /** Reconnaît le lien reçu ; un lien court TikTok fait partir un appel
@@ -194,6 +206,84 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
       } catch (error) {
         if (!(error instanceof DatabaseReadError)) throw error;
         request.log.error({ error }, "Liens vidéo : confirmation non enregistrée");
+        return reply.code(500).send(SERVER_ERROR);
+      }
+    }
+  );
+
+  // Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis
+  // une vidéo (carte « À voir dans Instagram »), sans aucun identifiant ni
+  // nom, selon les règles de certitude de lib/videoFoundPieces.ts. Trois
+  // routes ADDITIVES (lookup ne change pas), derrière VIDEO_FOUND_PIECES_ENABLED,
+  // éteint par défaut : 404 « found_pieces_off », rien n'est lu.
+  // Un lien non reconnu n'est pas une erreur : `link` null, liste vide.
+  fastify.get(
+    "/api/video-links/pieces",
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("videoPieces")], config: { rateLimitName: "videoPieces" as const } },
+    async (request, reply) => {
+      if (!videoFoundPiecesEnabled()) return reply.code(404).send(FOUND_PIECES_OFF);
+      const query = parseInput(lookupQuerySchema, request.query, reply, INVALID_LINK);
+      if (!query) return;
+      if (!(await videoMemoryReady(fastify))) return reply.code(404).send(MEMORY_UNAVAILABLE);
+      const resolved = await resolve(request, query.url);
+      if (!resolved.link) return reply.send({ link: null, pieces: [] } satisfies VideoFoundPiecesResponse);
+      try {
+        const response: VideoFoundPiecesResponse = { link: resolved.link, pieces: await readFoundPieces(fastify, resolved.link) };
+        return reply.send(response);
+      } catch (error) {
+        if (!(error instanceof DatabaseReadError)) throw error;
+        request.log.error({ error }, "Liens vidéo : pièces trouvées illisibles");
+        return reply.code(500).send(SERVER_ERROR);
+      }
+    }
+  );
+
+  // La page d'une pièce : tous les résultats déjà trouvés pour elle (aucune
+  // nouvelle recherche, aucun crédit), sans ceux trouvés avec des mots tapés.
+  fastify.get(
+    "/api/video-links/piece",
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("videoPieces")], config: { rateLimitName: "videoPieces" as const } },
+    async (request, reply) => {
+      if (!videoFoundPiecesEnabled()) return reply.code(404).send(FOUND_PIECES_OFF);
+      const query = parseInput(pieceQuerySchema, request.query, reply, INVALID_PIECE);
+      if (!query) return;
+      if (!(await videoMemoryReady(fastify))) return reply.code(404).send(MEMORY_UNAVAILABLE);
+      const link = await videoOf(request, reply, query.url);
+      if (!link) return;
+      try {
+        const detail: VideoFoundPieceDetail | null = await readFoundPiece(fastify, link, query.key);
+        if (!detail) return reply.code(404).send(PRODUCT_NOT_FOUND);
+        return reply.send(detail);
+      } catch (error) {
+        if (!(error instanceof DatabaseReadError)) throw error;
+        request.log.error({ error }, "Liens vidéo : page d'une pièce trouvée illisible");
+        return reply.code(500).send(SERVER_ERROR);
+      }
+    }
+  );
+
+  // « C'est bien cette pièce » sur SES propres résultats (recherche associée
+  // à la vidéo par une capture : lien probable) : la pièce pourra être
+  // montrée, sans nom. Recherche lancée depuis notre lecteur : rien à écrire.
+  // Refusé à un compte suspendu : il change ce que les autres membres voient.
+  fastify.post(
+    "/api/video-links/attest",
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("videoConfirm")], config: { rateLimitName: "videoConfirm" as const } },
+    async (request, reply) => {
+      if (!videoFoundPiecesEnabled()) return reply.code(404).send(FOUND_PIECES_OFF);
+      const body = parseInput(attestSchema, request.body, reply, INVALID_BODY);
+      if (!body) return;
+      if (!(await videoMemoryReady(fastify))) return reply.code(404).send(MEMORY_UNAVAILABLE);
+      const link = await videoOf(request, reply, body.url);
+      if (!link) return;
+      try {
+        const outcome = await attestVideoPiece(fastify, request.user!.id, link, body.searchId);
+        if (outcome === "spot_not_found") return reply.code(404).send(SPOT_NOT_FOUND);
+        const response: VideoPieceAttestResponse = outcome === "attested" ? { attested: true } : { attested: false, reason: "not_needed" };
+        return reply.send(response);
+      } catch (error) {
+        if (!(error instanceof DatabaseReadError)) throw error;
+        request.log.error({ error }, "Liens vidéo : attestation non enregistrée");
         return reply.code(500).send(SERVER_ERROR);
       }
     }

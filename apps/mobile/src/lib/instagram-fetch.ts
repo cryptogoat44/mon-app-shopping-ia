@@ -35,8 +35,9 @@ export function instagramEmbedUrl(url: string): string | null {
   return `https://${EMBED_HOST}/${match[1]}/${match[2]}/embed/${match[1] === "p" ? "captioned/" : ""}`;
 }
 
-/** L'adresse finale (après redirection éventuelle) est-elle encore la page d'Instagram ? */
-function sameHost(finalUrl: string | undefined | null): boolean {
+/** L'adresse finale (après redirection éventuelle) est-elle encore la page d'Instagram ? (Aussi pour la pré-lecture du
+ * build 9, lib/instagram-precheck.ts.) */
+export function sameHost(finalUrl: string | undefined | null): boolean {
   if (!finalUrl) return true;
   try {
     const url = new URL(finalUrl);
@@ -46,8 +47,9 @@ function sameHost(finalUrl: string | undefined | null): boolean {
   }
 }
 
-/** Le corps, lu au plus jusqu'à la borne (par morceaux quand le moteur le permet), ou null s'il la dépasse. */
-async function boundedText(response: Response): Promise<string | null> {
+/** Le corps, lu au plus jusqu'à la borne (par morceaux quand le moteur le permet), ou null s'il la dépasse. (Aussi pour
+ * la pré-lecture du build 9.) */
+export async function boundedText(response: Response): Promise<string | null> {
   const announced = Number(response.headers.get("content-length"));
   if (Number.isFinite(announced) && announced > INSTAGRAM_EMBED_MAX_BYTES) return null;
   // React Native ne donne en général pas le flux (ni toujours TextDecoder) : le texte entier, puis la borne.

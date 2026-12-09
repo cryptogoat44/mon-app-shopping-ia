@@ -184,6 +184,16 @@ const surfaces: Surface[] = [
     form: "explain",
   },
   {
+    // Build 9 (lot « Instagram prévisible ») : « La pièce trouvée depuis cette vidéo » — le bouton commun pour la pièce,
+    // et chaque autre boutique, ouverte par openMerchantLink, avec sa mention (« isAffiliate » calculé par le serveur).
+    name: "Pièce trouvée depuis une vidéo — la pièce et ses autres boutiques",
+    file: "app/(app)/spot/piece-video.tsx",
+    wiring: ["<MerchantLinkButton", "isAffiliate={piece.isAffiliate}", "openMerchantLink(", "<AffiliateMention isAffiliate={offer.isAffiliate} />", "offer.isAffiliate ? t.result.affiliateDisclosure : null"],
+    flag: serverFlag,
+    options: viaButton,
+    form: "explain",
+  },
+  {
     // Mission « liens vidéo » : « isAffiliate » calculé par le serveur pour chaque pièce de la mémoire collective.
     name: "Vidéo partagée — pièce déjà repérée",
     file: "components/video-products.tsx",
@@ -219,7 +229,7 @@ describe("aucun endroit oublié", () => {
   });
 
   it("les fichiers qui ouvrent une boutique sans passer par le bouton commun affichent la mention eux-mêmes", () => {
-    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx"]) {
+    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx", "app/(app)/spot/piece-video.tsx"]) {
       const source = read(file);
       expect(source, file).toContain("openMerchantLink(");
       expect(source, file).toContain("<AffiliateMention isAffiliate={");

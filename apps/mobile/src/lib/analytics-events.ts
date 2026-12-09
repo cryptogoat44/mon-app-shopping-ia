@@ -330,6 +330,19 @@ export const ANALYTICS_EVENTS = {
   player_error: { link_platform: PLAYER_PLATFORM, code: oneOf(["1001", "2001", "3001", "3002"]) },
   player_capture: { link_platform: PLAYER_PLATFORM, method: oneOf(["snapshot", "redraw", "canvas"]), result: oneOf(["ok", "blank", "blurry", "failed"]) },
   player_zoom: { gesture: oneOf(["double_tap", "pinch"]) },
+  // Build 9, lot « Instagram prévisible » (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) :
+  // ce que la pré-lecture de la page d'intégration d'Instagram a dit d'une publication (verdict : lisible, ou la
+  // raison ; source : la pré-lecture du téléphone, ou l'oEmbed de notre serveur ; kind : la sorte, « unknown » sans
+  // verdict lisible ; late : verdict arrivé après l'attente de 1,5 s, donc pas appliqué) ; puis, sur la carte « À voir
+  // dans Instagram », le geste de la personne. Jamais le lien, le code de la publication, le compte, la musique, la
+  // pièce ni une adresse.
+  ig_playability: {
+    verdict: oneOf(["playable", "music_locked", "copyright_blocked", "no_video_url", "not_embeddable", "login_wall", "unreachable", "timeout", "page_changed"]),
+    source: oneOf(["precheck", "oembed"]),
+    kind: oneOf(["video", "photos", "mixed", "unknown"]),
+    late: oneOf(["yes", "no"]),
+  },
+  ig_not_playable_action: { action: oneOf(["open_instagram", "open_piece", "screenshot_steps", "back"]) },
   // Parcours 3 (« Vous l'avez achetée ? », lib/purchase-question.ts) : un
   // retour de la boutique repéré, depuis l'écran Résultat (result, similar)
   // ou la fiche d'une Envie (wishlist, price_alert), question posée ou non,

@@ -85,6 +85,9 @@ import type {
   WishAlertsStatus,
   InstagramEmbedResponse,
   VideoConfirmRequest,
+  VideoFoundPiece,
+  VideoFoundPieceDetail,
+  VideoPieceAttestRequest,
   VideoLinkAnalysisRequest,
   VideoLinkFrameRequest,
   VideoLinkFilmstripResponse,
@@ -136,6 +139,7 @@ import { parseVideoLinkFrame } from "./spot-moment";
 import { parseFilmstrip } from "./filmstrip";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
+import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
 import { readShopOffer } from "./shop-offer";
 import { fetchWithUploadSteps, uploadStepsAvailable } from "./upload-request";
 import { uploadPorts } from "./upload-body";
@@ -1433,6 +1437,49 @@ export async function recordVideoSpot(request: VideoSpotRequest): Promise<void> 
 /** « C'est bien cette pièce ». */
 export async function confirmVideoProduct(request: VideoConfirmRequest): Promise<void> {
   await authorizedFetch("/api/video-links/confirm", { method: "POST", body: JSON.stringify(request) });
+}
+
+// Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis une vidéo (routes additives, derrière
+// l'interrupteur du serveur VIDEO_FOUND_PIECES_ENABLED). Réponses relues par lib/found-pieces.ts ; interrupteur
+// coupé, mémoire absente ou serveur plus ancien sans ces routes : foundPiecesOff (rien à montrer, aucune erreur).
+
+/** Les pièces déjà trouvées depuis cette vidéo, ou null quand le serveur ne les donne pas (l'app n'affiche alors pas la
+ * section). Une autre erreur remonte (« Réessayer »). */
+export async function fetchFoundPieces(url: string, signal?: AbortSignal): Promise<VideoFoundPiece[] | null> {
+  try {
+    const response = await authorizedFetch(`/api/video-links/pieces?url=${encodeURIComponent(url)}`, signal ? { signal } : undefined);
+    return readFoundPieces(await response.json());
+  } catch (error) {
+    if (foundPiecesOff(error)) return null;
+    throw error;
+  }
+}
+
+/** La page d'une pièce trouvée depuis la vidéo, ou null si elle n'est plus montrée (« Cette pièce n'est plus
+ * disponible. »). Une autre erreur remonte. */
+export async function fetchFoundPiece(url: string, key: string, signal?: AbortSignal): Promise<VideoFoundPieceDetail | null> {
+  try {
+    const response = await authorizedFetch(`/api/video-links/piece?url=${encodeURIComponent(url)}&key=${encodeURIComponent(key)}`, signal ? { signal } : undefined);
+    return readFoundPieceDetail(await response.json());
+  } catch (error) {
+    if (foundPiecesOff(error) || (error instanceof ApiError && error.status === 404 && error.body?.error === "video_product_not_found")) return null;
+    throw error;
+  }
+}
+
+/** « C'est bien cette pièce » sur ses propres résultats (lien probable). « spot_not_found » : le spot n'est pas (encore)
+ * noté pour cette recherche et cette vidéo ; « off » : le serveur ne le propose pas (foundPiecesOff). Une autre erreur
+ * remonte. */
+export async function attestVideoPiece(request: VideoPieceAttestRequest): Promise<AttestAnswer> {
+  try {
+    const response = await authorizedFetch("/api/video-links/attest", { method: "POST", body: JSON.stringify(request) });
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && "attested" in body && body.attested === true ? "attested" : "not_needed";
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404 && error.body?.error === "spot_not_found") return "spot_not_found";
+    if (foundPiecesOff(error)) return "off";
+    throw error;
+  }
 }
 
 export async function fetchVideoAiEnabled(): Promise<boolean> {

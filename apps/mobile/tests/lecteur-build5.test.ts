@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
+import { IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED, INSTAGRAM_ELSEWHERE_CARD, INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, PROBABLE_PIECE_ATTEST, VIDEO_TAP_TOGGLES } from "../src/lib/player-flags";
 import { PLAYER_TIMINGS, formatPlayerTime } from "../src/lib/player-state";
 const PLAYER_TIMINGS_BACKSTOP = PLAYER_TIMINGS.primeBackstopMs;
 import { fr } from "../src/i18n/fr";
@@ -47,8 +47,11 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
     // Build 7 : le lecteur de Spotto, allumé par le lot « branchement » (repli automatique sur le build 6).
     expect(NATIVE_VIEWER).toBe(true);
-    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER, huit depuis OFFICIAL_TIKTOK_SPOT, build 9).
-    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(8);
+    // Build 9 (lot « Instagram prévisible ») : quatre interrupteurs de plus, tous éteints tant que le build 9 n'est pas assemblé.
+    expect([INSTAGRAM_ELSEWHERE_CARD, PROBABLE_PIECE_ATTEST, IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED]).toEqual([false, false, false, false]);
+    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER, huit avec OFFICIAL_TIKTOK_SPOT, puis
+    // douze avec les quatre du lot « Instagram prévisible », build 9).
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(12);
   });
 });
 

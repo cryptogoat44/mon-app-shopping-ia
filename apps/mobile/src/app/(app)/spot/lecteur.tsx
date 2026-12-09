@@ -88,6 +88,7 @@ import { ConsentView } from "@/components/spot-launch-views";
 import { VideoFallback } from "@/components/video-fallback";
 import { SpotViewerGate } from "@/components/spot-viewer-gate";
 import { OfficialTikTokEntry } from "@/components/official-spot";
+import { InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { LinkAskView, LinkFailureView, LinkMomentsView, LinkWaitingView } from "@/components/video-link-analysis";
 import { VideoProducts } from "@/components/video-products";
 import { track } from "@/lib/analytics";
@@ -100,7 +101,7 @@ import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries"
 import { detectLink } from "@/lib/link-detection";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
 import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerStaysOffered, retryOffered, type FallbackReason } from "@/lib/player-decision";
-import { INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, OFFICIAL_TIKTOK_SPOT, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
+import { INSTAGRAM_ELSEWHERE_CARD, INSTAGRAM_OUR_CONTROLS, LINK_AI_OFFERED, NATIVE_VIEWER, OFFICIAL_TIKTOK_SPOT, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
 import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { snapshotAvailable, snapshotPlayer, type PlayerSnapshot } from "@/lib/player-snapshot";
@@ -262,7 +263,18 @@ export default function VideoScreen() {
   // inchangé. Ailleurs (site, Android, constante éteinte) : le corps du build 6, seul.
   if (NATIVE_VIEWER && Platform.OS === "ios" && platform !== null) {
     const search = typeof params.search === "string" && params.search.length > 0 ? params.search : null;
-    return <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay, consentJustGiven, downloaded }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} downloaded={downloaded} />} />;
+    const viewer = <SpotViewerGate key={url} url={url} platform={platform} search={search} renderBuild6={({ onConsentPlay, consentJustGiven, downloaded }) => <SharedVideo key={url} url={url} platform={platform} onConsentPlay={onConsentPlay} consentJustGiven={consentJustGiven} downloaded={downloaded} />} />;
+    // Build 9 (lot « Instagram prévisible ») : un lien Instagram, dans l'app iPhone seulement, passe d'abord par la
+    // pré-lecture des oui/non (components/instagram-precheck-gate.tsx) : non lisible → la carte « À voir dans
+    // Instagram » ; lisible ou inconnu → l'écran ci-dessus, tel quel. INSTAGRAM_ELSEWHERE_CARD éteint : rien ne change.
+    if (INSTAGRAM_ELSEWHERE_CARD && Platform.OS === "ios" && platform === "instagram") {
+      return (
+        <InstagramPrecheckGate key={url} url={url}>
+          {viewer}
+        </InstagramPrecheckGate>
+      );
+    }
+    return viewer;
   }
   // Un lien par ouverture de l'écran : un autre lien ouvre un nouvel écran.
   return <SharedVideo key={url} url={url} platform={platform} />;

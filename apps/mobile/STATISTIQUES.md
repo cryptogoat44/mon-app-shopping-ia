@@ -805,6 +805,43 @@ l'image. Rapport utile : `player_capture`, ventilé par `result` (la part
 d'images refusées dit si l'instantané voit la vidéo sur l'iPhone) ; et
 `player_error` par `code`.
 
+## Instagram : savoir avant d'afficher (build 9, lot « Instagram prévisible »)
+
+Derrière l'interrupteur `INSTAGRAM_ELSEWHERE_CARD` (éteint tant que le build 9
+n'est pas assemblé). Dans l'app iPhone, pour un lien Instagram, le téléphone
+lit une fois la page d'intégration de la publication et n'en garde que
+quelques oui/non. Deux événements :
+
+- **`ig_playability`** : ce que cette lecture a dit.
+  - `verdict` = `playable` (la publication se lira), ou la raison :
+    `music_locked` (pas de fichier, musique du catalogue d'Instagram — règle à
+    confirmer par la sonde), `copyright_blocked` (signalée pour droit
+    d'auteur), `no_video_url` (pas de fichier, autre cause),
+    `not_embeddable` (page d'intégration introuvable : compte privé,
+    publication retirée, partage coupé) ; ou un cas passager, qui ne conclut
+    rien : `login_wall` (Instagram a montré sa page de connexion),
+    `unreachable` (réseau, ou page trop lourde), `timeout` (8 s),
+    `page_changed` (la page ne contient plus le bloc attendu : Instagram l'a
+    changée). Sans l'accord donné au lecteur d'Instagram, le téléphone ne lit
+    rien et rien n'est compté.
+  - `source` = `precheck` (la lecture du téléphone) ; `oembed` (la réponse de
+    notre serveur) est prévu pour le lot du lecteur Instagram.
+  - `kind` = `video`, `photos`, `mixed`, ou `unknown` (pas de verdict lisible).
+  - `late` = `yes` quand le verdict est arrivé après l'attente de 1,5 s : il
+    est seulement compté, l'écran ne change pas.
+- **`ig_not_playable_action`** : sur la carte « À voir dans Instagram »,
+  `action` = `open_instagram` (« Ouvrir dans Instagram »), `open_piece` (une
+  pièce déjà trouvée touchée), `screenshot_steps` (« Ou revenir avec une
+  capture d'écran, en 3 gestes » déplié), `back` (« ‹ Retour »).
+
+Jamais le lien, le code de la publication, le compte, la musique, la pièce ni
+une adresse. Rapports utiles : la **part non lisible** = (`music_locked` +
+`copyright_blocked` + `no_video_url` + `not_embeddable`) ÷ tous les
+`ig_playability`, détaillée par `verdict` ; l'**alarme** : `page_changed` ou
+`login_wall` au-dessus de 10 % sur une journée (Instagram a changé sa page, ou
+nous limite) ; et, sur la carte, `open_piece` ÷ cartes montrées (les pièces
+déjà trouvées servent-elles ?).
+
 ## Les limites
 
 - **Un parcours n'a pas d'identifiant à lui** : les entonnoirs se font par
