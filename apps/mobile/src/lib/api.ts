@@ -139,7 +139,7 @@ import { parseVideoLinkFrame } from "./spot-moment";
 import { parseFilmstrip } from "./filmstrip";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
-import { readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
+import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
 import { readShopOffer } from "./shop-offer";
 import { fetchWithUploadSteps, uploadStepsAvailable } from "./upload-request";
 import { uploadPorts } from "./upload-body";
@@ -1440,12 +1440,8 @@ export async function confirmVideoProduct(request: VideoConfirmRequest): Promise
 }
 
 // Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis une vidéo (routes additives, derrière
-// l'interrupteur du serveur VIDEO_FOUND_PIECES_ENABLED). Réponses relues par lib/found-pieces.ts.
-
-/** Les 404 qui veulent dire « rien à montrer » : interrupteur éteint, ou mémoire des vidéos absente. */
-function foundPiecesOff(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404 && (error.body?.error === "found_pieces_off" || error.body?.error === "video_memory_unavailable");
-}
+// l'interrupteur du serveur VIDEO_FOUND_PIECES_ENABLED). Réponses relues par lib/found-pieces.ts ; interrupteur
+// coupé, mémoire absente ou serveur plus ancien sans ces routes : foundPiecesOff (rien à montrer, aucune erreur).
 
 /** Les pièces déjà trouvées depuis cette vidéo, ou null quand le serveur ne les donne pas (l'app n'affiche alors pas la
  * section). Une autre erreur remonte (« Réessayer »). */
@@ -1472,7 +1468,8 @@ export async function fetchFoundPiece(url: string, key: string, signal?: AbortSi
 }
 
 /** « C'est bien cette pièce » sur ses propres résultats (lien probable). « spot_not_found » : le spot n'est pas (encore)
- * noté pour cette recherche et cette vidéo. Une autre erreur remonte. */
+ * noté pour cette recherche et cette vidéo ; « off » : le serveur ne le propose pas (foundPiecesOff). Une autre erreur
+ * remonte. */
 export async function attestVideoPiece(request: VideoPieceAttestRequest): Promise<AttestAnswer> {
   try {
     const response = await authorizedFetch("/api/video-links/attest", { method: "POST", body: JSON.stringify(request) });
@@ -1480,6 +1477,7 @@ export async function attestVideoPiece(request: VideoPieceAttestRequest): Promis
     return typeof body === "object" && body !== null && "attested" in body && body.attested === true ? "attested" : "not_needed";
   } catch (error) {
     if (error instanceof ApiError && error.status === 404 && error.body?.error === "spot_not_found") return "spot_not_found";
+    if (foundPiecesOff(error)) return "off";
     throw error;
   }
 }

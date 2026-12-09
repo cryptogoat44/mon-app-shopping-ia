@@ -11,14 +11,17 @@ import { color, font, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { attestVideoPiece } from "@/lib/api";
-import { attestLineShown, attestWithRetry } from "@/lib/found-pieces";
+import { attestLineAfter, attestLineShown, attestWithRetry } from "@/lib/found-pieces";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** `video` : la vidéo associée au brouillon, lue au montage de l'écran Résultat (null pour un résultat rouvert). */
 export function VideoAttestLine({ video, searchId, fromLaunch, hasResults }: { video: DraftVideoContext | null; searchId: string | null; fromLaunch: boolean; hasResults: boolean }) {
-  const [state, setState] = useState<"idle" | "sending" | "done" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "done" | "gone" | "failed">("idle");
   if (!video || !searchId || !attestLineShown({ fromLaunch, source: video.source, hasResults, searchId })) return null;
+  // Rien à attester (sa recherche précédente sur cette vidéo est déjà notée, résultats tous trouvés avec des mots) ou
+  // serveur qui ne le propose pas : la ligne disparaît, sans phrase d'échec (un nouveau toucher échouerait pareil).
+  if (state === "gone") return null;
   const target = { url: video.url, searchId };
 
   async function attest() {
@@ -26,8 +29,9 @@ export function VideoAttestLine({ video, searchId, fromLaunch, hasResults }: { v
     try {
       // Le spot de cette recherche part juste avant (lib/video-context.ts) : une seule nouvelle tentative après 1 s.
       const answer = await attestWithRetry(() => attestVideoPiece(target));
-      setState(answer === "spot_not_found" ? "failed" : "done");
+      setState(attestLineAfter(answer));
     } catch {
+      // Vrai échec du réseau ou du serveur : la phrase d'échec, et l'on peut retoucher.
       setState("failed");
     }
   }

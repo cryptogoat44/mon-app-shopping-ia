@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { ATTEST_RETRY_MS, PROBABLE_SOURCES, attestLineShown, attestWithRetry, readFoundPieceDetail, readFoundPieces } from "../src/lib/found-pieces";
+import { ApiError } from "../src/lib/api-error";
+import { ATTEST_RETRY_MS, PROBABLE_SOURCES, attestLineAfter, attestLineShown, attestWithRetry, foundPiecesOff, readFoundPieceDetail, readFoundPieces } from "../src/lib/found-pieces";
 import { INSTAGRAM_ELSEWHERE_CARD, PROBABLE_PIECE_ATTEST } from "../src/lib/player-flags";
 
 // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram », les pièces déjà trouvées depuis la vidéo,
@@ -47,10 +48,29 @@ describe("réponses du serveur, relues avant d'être affichées", () => {
 
   it("la page d'une pièce : la pièce, ses autres boutiques, le jour des prix ; illisible → null", () => {
     const detail = readFoundPieceDetail({ piece: piece(), offers: [{ productName: "Sac", brand: null, imageUrl: "https://images.example/b.jpg", priceValue: 92, currency: "EUR", merchantName: "Galeries du Port", merchantUrl: "https://port.example/sac", isAffiliate: true }, { productName: "" }], notedOn: "2026-12-03" });
-    expect(detail?.offers).toEqual([{ productName: "Sac", brand: null, imageUrl: "https://images.example/b.jpg", priceValue: 92, currency: "EUR", merchantName: "Galeries du Port", merchantUrl: "https://port.example/sac", isAffiliate: true }]);
+    expect(detail?.offers).toEqual([{ productName: "Sac", brand: null, imageUrl: "https://images.example/b.jpg", priceValue: 92, currency: "EUR", merchantName: "Galeries du Port", merchantUrl: "https://port.example/sac", isAffiliate: true, mark: null }]);
     expect(detail?.notedOn).toBe("2026-12-03");
     expect(readFoundPieceDetail({ piece: piece(), offers: [], notedOn: "3 décembre" })).toBeNull();
     expect(readFoundPieceDetail({ piece: piece({ productKey: "x" }), offers: [], notedOn: "2026-12-03" })).toBeNull();
+  });
+
+  it("la mention des boutiques douteuses d'une offre (« Prix inhabituellement bas »…) est gardée ; une valeur inconnue est ignorée", () => {
+    const offer = (mark: unknown) => ({ productName: "Sac", brand: null, imageUrl: "https://images.example/b.jpg", priceValue: 20, currency: "EUR", merchantName: "Comptoir", merchantUrl: "https://comptoir.example/sac", isAffiliate: false, mark });
+    const detail = readFoundPieceDetail({ piece: piece(), offers: [offer("unusual_price"), offer("official_shop"), offer("vraie boutique"), offer(undefined)], notedOn: "2026-12-04" });
+    expect(detail?.offers.map((one) => one.mark)).toEqual(["unusual_price", "official_shop", null, null]);
+  });
+
+  it("serveur coupé ou plus ancien : « found_pieces_off », « video_memory_unavailable » et « Not Found » (adresse inconnue d'un serveur d'avant) veulent dire « rien à montrer »", () => {
+    for (const error of ["found_pieces_off", "video_memory_unavailable", "Not Found"]) expect(foundPiecesOff(new ApiError(404, { error, message: "x" })), error).toBe(true);
+    // Refusé : une autre erreur reste une erreur (« Réessayer »).
+    expect(foundPiecesOff(new ApiError(404, { error: "video_product_not_found", message: "x" }))).toBe(false);
+    expect(foundPiecesOff(new ApiError(500, { error: "internal_error", message: "x" }))).toBe(false);
+    expect(foundPiecesOff(new ApiError(503, { error: "Not Found", message: "x" }))).toBe(false);
+    expect(foundPiecesOff(new TypeError("Network request failed"))).toBe(false);
+    const api = read("lib/api.ts");
+    expect(api).toContain("if (foundPiecesOff(error)) return null;");
+    expect(api).toContain('if (foundPiecesOff(error)) return "off";');
+    expect(api).not.toContain("function foundPiecesOff");
   });
 });
 
@@ -84,6 +104,25 @@ describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable 
     const once = vi.fn().mockResolvedValue("not_needed");
     expect(await attestWithRetry(once, wait)).toBe("not_needed");
     expect(once).toHaveBeenCalledTimes(1);
+  });
+
+  it("refusé : « spot_not_found » deux fois (sa recherche précédente sur cette vidéo est déjà notée) ou serveur coupé → la ligne disparaît, jamais la phrase d'échec", async () => {
+    const wait = vi.fn(async () => {});
+    const twice = vi.fn().mockResolvedValue("spot_not_found");
+    expect(attestLineAfter(await attestWithRetry(twice, wait))).toBe("gone");
+    const off = vi.fn().mockResolvedValue("off");
+    expect(attestLineAfter(await attestWithRetry(off, wait))).toBe("gone");
+    // Serveur coupé : aucune nouvelle tentative.
+    expect(off).toHaveBeenCalledTimes(1);
+    // Permis : la réponse du serveur donne le « Merci ».
+    expect(attestLineAfter("attested")).toBe("done");
+    expect(attestLineAfter("not_needed")).toBe("done");
+    const line = read("components/video-attest-line.tsx");
+    expect(line).toContain("setState(attestLineAfter(answer));");
+    expect(line).toContain('if (state === "gone") return null;');
+    // La phrase d'échec seulement pour un vrai échec (une erreur levée).
+    expect(line.match(/setState\("failed"\)/g)).toHaveLength(1);
+    expect(line.indexOf('setState("failed")')).toBeGreaterThan(line.indexOf("} catch {"));
   });
 
   it("la ligne est montée sur l'écran Résultat avec la vidéo lue au lancement, derrière PROBABLE_PIECE_ATTEST", () => {
@@ -170,6 +209,9 @@ describe("la page « La pièce trouvée depuis cette vidéo »", () => {
     expect(page).toContain('<MerchantLinkButton url={piece.merchantUrl} merchantName={piece.merchantName} matchId={null} context="result" isAffiliate={piece.isAffiliate} primary externalIcon />');
     expect(page).toContain('shop.open("result", () => openMerchantLink({ matchId: null, url: offer.merchantUrl, context: "result" }))');
     expect(page).toContain("t.result.complementTitleAi");
+    // La mention des boutiques douteuses, hors de la zone du lien, comme sur la page look.
+    expect(page).toContain("{offer.mark ? <OfferMarkNote piece={{ offerMark: offer.mark }} /> : null}");
+    expect(page.indexOf("<OfferMarkNote")).toBeGreaterThan(page.indexOf("</Pressable>"));
   });
 
   it("chaque état : chargement (ligne fine), pièce plus montrée, erreur, hors ligne avec « Réessayer » ; prix datés du jour de la recherche", () => {

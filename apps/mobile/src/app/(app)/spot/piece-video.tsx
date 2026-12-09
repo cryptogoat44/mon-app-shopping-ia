@@ -26,6 +26,7 @@ import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { useShopWatch } from "@/lib/use-purchase-question";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
+import { OfferMarkNote } from "@/components/offer-mark";
 import { ResultTabBar } from "@/components/result-tab-bar";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
@@ -34,28 +35,33 @@ const KEY = /^[0-9a-f]{64}$/;
 
 type PageState = { kind: "loading" } | { kind: "ready"; detail: VideoFoundPieceDetail } | { kind: "gone" } | { kind: "failed"; offline: boolean };
 
-/** Une autre boutique de la même pièce : « boutique — prix › », ouverte comme tous les liens marchands. */
+/** Une autre boutique de la même pièce : « boutique — prix › », ouverte comme tous les liens marchands ; dessous, hors de
+ * la zone du lien, la mention des boutiques douteuses décidée par le serveur (« Prix inhabituellement bas »…), comme sur
+ * l'écran Résultat et la page look. */
 function OfferRow({ offer }: { offer: VideoPieceOffer }) {
   const shop = useShopWatch();
   const name = offer.merchantName ?? offer.brand ?? offer.productName;
   const price = offer.priceValue !== null ? formatPrice(offer.priceValue, offer.currency, getActiveLocale()) : null;
   const label = [t.merchant.viewAt(name), price, offer.isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ");
   return (
-    <Pressable
-      onPress={() => void shop.open("result", () => openMerchantLink({ matchId: null, url: offer.merchantUrl, context: "result" }))}
-      style={({ pressed }) => [styles.offer, pressed ? styles.offerPressed : null]}
-      accessibilityRole="link"
-      accessibilityLabel={label}
-    >
-      <View style={styles.offerText}>
-        <Text style={styles.offerName} numberOfLines={2}>
-          {name}
-        </Text>
-        <AffiliateMention isAffiliate={offer.isAffiliate} />
-      </View>
-      {price ? <Text style={styles.offerPrice}>{price}</Text> : null}
-      <Text style={styles.chevron}>›</Text>
-    </Pressable>
+    <View>
+      <Pressable
+        onPress={() => void shop.open("result", () => openMerchantLink({ matchId: null, url: offer.merchantUrl, context: "result" }))}
+        style={({ pressed }) => [styles.offer, pressed ? styles.offerPressed : null]}
+        accessibilityRole="link"
+        accessibilityLabel={label}
+      >
+        <View style={styles.offerText}>
+          <Text style={styles.offerName} numberOfLines={2}>
+            {name}
+          </Text>
+          <AffiliateMention isAffiliate={offer.isAffiliate} />
+        </View>
+        {price ? <Text style={styles.offerPrice}>{price}</Text> : null}
+        <Text style={styles.chevron}>›</Text>
+      </Pressable>
+      {offer.mark ? <OfferMarkNote piece={{ offerMark: offer.mark }} /> : null}
+    </View>
   );
 }
 

@@ -5,9 +5,13 @@
 // - quand montrer « C'est bien cette pièce » sous « Votre pièce » (lien
 //   probable seulement : recherche associée à une vidéo par une capture) ;
 // - l'envoi de l'attestation, avec UNE nouvelle tentative après 1 s si le
-//   spot n'est pas encore noté (il part juste avant, lib/video-context.ts).
+//   spot n'est pas encore noté (il part juste avant, lib/video-context.ts) ;
+// - les réponses qui veulent dire « rien à montrer » (interrupteur du serveur
+//   coupé, mémoire absente, serveur plus ancien sans ces routes) : la section
+//   ou la ligne disparaît, jamais une phrase d'échec.
 // Rien ici n'est gardé sur l'appareil ; aucun identifiant de membre n'arrive.
-import type { VideoFoundPiece, VideoFoundPieceDetail, VideoPieceOffer, VideoSpotSource } from "@monapp/shared-types";
+import { OFFER_MARKS, type OfferMark, type VideoFoundPiece, type VideoFoundPieceDetail, type VideoPieceOffer, type VideoSpotSource } from "@monapp/shared-types";
+import { ApiError } from "./api-error";
 import { PROBABLE_PIECE_ATTEST } from "./player-flags";
 
 /** Sources d'un lien probable : une recherche associée à la vidéo hors de notre lecteur (capture dans les 10 minutes). */
@@ -26,6 +30,16 @@ const text = (value: unknown): string | null => (typeof value === "string" && va
 const webUrl = (value: unknown): string | null => (typeof value === "string" && /^https?:\/\//i.test(value) ? value : null);
 const price = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 const count = (value: unknown): number => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0);
+const markOf = (value: unknown): OfferMark | null => (typeof value === "string" && (OFFER_MARKS as readonly string[]).includes(value) ? (value as OfferMark) : null);
+
+/** Les 404 qui veulent dire « rien à montrer » : interrupteur du serveur coupé (« found_pieces_off »), mémoire des
+ * vidéos absente (« video_memory_unavailable »), ou serveur plus ancien qui n'a pas ces routes (« Not Found » : sa
+ * réponse à une adresse inconnue). L'app cache alors la section ou la ligne, sans message d'erreur. */
+export function foundPiecesOff(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 404) return false;
+  const code = error.body?.error;
+  return code === "found_pieces_off" || code === "video_memory_unavailable" || code === "Not Found";
+}
 
 /** Une pièce lue dans la réponse, ou null si elle est inutilisable (nom, image ou lien manquants). */
 export function readFoundPiece(value: unknown): VideoFoundPiece | null {
@@ -74,6 +88,7 @@ function readOffer(value: unknown): VideoPieceOffer | null {
     merchantName: text(value.merchantName),
     merchantUrl,
     isAffiliate: value.isAffiliate === true,
+    mark: markOf(value.mark),
   };
 }
 
@@ -100,7 +115,17 @@ export function attestLineShown(
   return enabled && input.fromLaunch && input.hasResults && input.searchId !== null && input.source !== null && PROBABLE_SOURCES.includes(input.source);
 }
 
-export type AttestAnswer = "attested" | "not_needed" | "spot_not_found";
+/** « off » : interrupteur du serveur coupé, mémoire absente ou serveur plus ancien (foundPiecesOff). */
+export type AttestAnswer = "attested" | "not_needed" | "spot_not_found" | "off";
+
+/** La ligne après la réponse finale : « done » (« Merci… ») ; « gone » (elle disparaît) quand il n'y a rien à attester
+ * — « spot_not_found » même après la nouvelle tentative (un spot par membre et par vidéo : sa recherche précédente sur
+ * cette vidéo est déjà notée ; ou tous ses résultats viennent de mots tapés) — ou que le serveur ne le propose pas
+ * (« off »). Jamais la phrase d'échec dans ces cas : un nouveau toucher échouerait de la même façon. Elle reste pour
+ * un vrai échec du réseau ou du serveur (une erreur levée). */
+export function attestLineAfter(answer: AttestAnswer): "done" | "gone" {
+  return answer === "attested" || answer === "not_needed" ? "done" : "gone";
+}
 
 /** Envoie l'attestation ; si le serveur répond « spot_not_found » (le spot part juste avant et peut ne pas être encore
  * noté), une seule nouvelle tentative après ATTEST_RETRY_MS. Une autre erreur remonte telle quelle. */
