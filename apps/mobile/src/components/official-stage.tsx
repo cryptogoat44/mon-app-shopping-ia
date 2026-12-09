@@ -1,0 +1,167 @@
+// Build 9, lot « TikTok officiel » : le cadre de l'écran du lecteur officiel (components/official-spot.tsx), frère de
+// components/media-stage.tsx. Le lecteur officiel de TikTok (vue web, components/embedded-player.tsx) à la place de la
+// vidéo du téléphone ; par-dessus, nos couches seulement :
+// - l'image posée : la photo du lecteur en pause, prise sur le téléphone (lib/player-capture.ts), posée exactement à
+//   sa place et à sa taille ; c'est sur elle qu'on entoure, elle qu'on agrandit ×2 (components/zoom-trace.tsx), elle
+//   qui rétrécit quand la zone est choisie. La vue web n'est JAMAIS redimensionnée (le lecteur se remettrait en page) :
+//   elle reste montée à sa taille, en pause, et devient transparente une fois la pièce entourée. Seule exception, sous
+//   le voile : un lien de vidéo qui se révèle être des photos prend le cadre des photos avant d'être montré ;
+// - en lecture, une surface « toucher = pause » ; à l'ouverture, l'attente (MediaPreparing) sur le cadre ;
+// - la consigne « Entourez la pièce avec votre doigt » (en pause, par la couche de tracé) ; la pastille du zoom.
+// Le doigt n'atteint jamais la vue web tant que nos couches sont là ; VoiceOver non plus (hiddenFromAccessibility) :
+// il activerait les boutons de TikTok sans passer par notre écran. Seule exception : après un refus de lecture
+// automatique (3002), nos couches se retirent pour que le doigt touche le bouton Lecture de TikTok (`layersShown`).
+// Les marques de TikTok (logo, colonne, en-tête) ne sont jamais recouvertes en permanence : l'image posée les montre
+// telles quelles, la consigne est en bas au centre, la pastille du zoom en haut au centre, et seulement à ×2.
+// Instagram (lot suivant, variante A) : `headerHeight` (la hauteur de son en-tête, comptée dans le cadre) est prévu,
+// 0 pour TikTok ; rien d'Instagram ici.
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
+import type { WebView } from "react-native-webview";
+import { radius } from "@/theme/tokens";
+import { t } from "@/i18n";
+import type { Size } from "@/lib/crop-geometry";
+import type { PieceZone } from "@/lib/piece-trace";
+import { formatPlayerTime, type HostMessage } from "@/lib/player-state";
+import { traceActive, type ViewerPhase } from "@/lib/viewer-state";
+import { EmbeddedPlayer } from "@/components/embedded-player";
+import { MediaPreparing } from "@/components/media-preparing";
+import { ZoomTrace } from "@/components/zoom-trace";
+import { themedStyles } from "@/theme/themed-styles";
+
+/** Le fondu de l'attente quand le lecteur prêt la remplace. */
+const REVEAL_MS = 180;
+
+export interface OfficialStageProps {
+  /** Le cadre à l'ouverture : la taille de la vue web, qui ne change jamais. */
+  frame: Size;
+  /** La hauteur montrée (elle glisse quand la zone est choisie). */
+  height: number;
+  /** Instagram (lot suivant) : la hauteur de son en-tête, comptée dans le cadre ; 0 pour TikTok. */
+  headerHeight?: number;
+  /** La vue web du lecteur officiel. */
+  html: string;
+  baseUrl: string;
+  /** Change à chaque rechargement de la page (une nouvelle vue web). */
+  generation: number;
+  webRef: RefObject<WebView | null>;
+  frameRef: RefObject<View | null>;
+  onMessage: (message: HostMessage) => void;
+  onLeave: () => void;
+  onLoadFailure: () => void;
+  onCrash: () => void;
+  phase: ViewerPhase;
+  zone: PieceZone | null;
+  /** Le voile est levé (le lecteur est prêt). */
+  revealed: boolean;
+  /** Nos couches couvrent le lecteur (faux seulement pendant le repli 3002). */
+  layersShown: boolean;
+  /** L'image posée (fichier du téléphone), ou null tant qu'elle n'est pas prise. */
+  posed: { uri: string } | null;
+  preparingSince: number;
+  preparingKind: "video" | "photos";
+  /** L'instant montré (VoiceOver : « Vidéo, en pause à 0:03 »). */
+  currentTime: number;
+  isPhoto: boolean;
+  scrubbing: boolean;
+  zoomEnabled: boolean;
+  zoomResetKey: number;
+  onZone: (zone: PieceZone) => void;
+  /** Un toucher simple en pause (à ×1) : la vidéo repart (rien pour une photo). */
+  onTapPaused: () => void;
+  /** Un toucher en lecture : pause. */
+  onTapPlaying: () => void;
+  onDragChange: (dragging: boolean) => void;
+  onZoom: (gesture: "double_tap" | "pinch") => void;
+}
+
+export function OfficialStage(p: OfficialStageProps) {
+  const header = Math.max(0, p.headerHeight ?? 0);
+  const veil = useRef(new Animated.Value(p.revealed ? 0 : 1)).current;
+  const [veilShown, setVeilShown] = useState(!p.revealed);
+  useEffect(() => {
+    if (!p.revealed) {
+      // Rechargement (3001, arrêt de la vue web) : l'attente revient à sa place.
+      veil.stopAnimation();
+      veil.setValue(1);
+      setVeilShown(true);
+      return;
+    }
+    Animated.timing(veil, { toValue: 0, duration: REVEAL_MS, useNativeDriver: true }).start(({ finished }) => finished && setVeilShown(false));
+  }, [p.revealed, veil]);
+
+  const playing = p.phase === "playing";
+  const circled = p.phase === "circled";
+  const shownHeight = Math.min(p.height, p.frame.height);
+  // Sous la vue web : la place exacte du cadre (rien ne saute quand nos couches se retirent ou reviennent).
+  return (
+    <View style={[styles.stage, { height: shownHeight }]}>
+      {/* Le lecteur officiel, à sa taille, jamais redimensionné ; transparent une fois la pièce entourée (l'image posée,
+          identique, rétrécit à sa place). Il ne reçoit le doigt que pendant le repli 3002. */}
+      <View pointerEvents={p.layersShown ? "none" : "box-none"} style={[StyleSheet.absoluteFill, styles.center]}>
+        <View style={[styles.clip, { width: p.frame.width, height: shownHeight, opacity: circled && p.posed ? 0 : 1 }]}>
+          <EmbeddedPlayer
+            key={p.generation}
+            html={p.html}
+            baseUrl={p.baseUrl}
+            width={p.frame.width}
+            height={p.frame.height}
+            scrollable={false}
+            webRef={p.webRef}
+            frameRef={p.frameRef}
+            onMessage={p.onMessage}
+            onLeave={p.onLeave}
+            onLoadFailure={p.onLoadFailure}
+            onCrash={p.onCrash}
+            hiddenFromAccessibility={p.layersShown}
+          />
+        </View>
+      </View>
+      {p.layersShown ? (
+        <View style={header > 0 ? { paddingTop: header } : null}>
+          <ZoomTrace
+            frame={{ width: p.frame.width, height: p.frame.height - header }}
+            height={shownHeight - header}
+            zone={p.zone}
+            active={traceActive(p.phase) && p.revealed && !p.scrubbing}
+            zoomEnabled={p.zoomEnabled}
+            resetKey={p.zoomResetKey}
+            onZone={p.onZone}
+            onTap={p.onTapPaused}
+            onDragChange={p.onDragChange}
+            onZoom={p.onZoom}
+            // Une photo : l'image « Zone analysée » et l'aide pour entourer ; une vidéo : un bouton qui la relance.
+            accessibilityRole={p.isPhoto ? undefined : "button"}
+            accessibilityLabel={p.isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}
+            accessibilityHint={p.isPhoto ? undefined : circled ? t.player.native.resumeClearsHint : t.player.native.playHint}
+            zoomed={p.posed ? <Image source={{ uri: p.posed.uri }} style={StyleSheet.absoluteFill} contentFit="fill" cachePolicy="none" accessible={false} /> : null}
+          >
+            {playing ? (
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={p.onTapPlaying}
+                accessibilityRole="button"
+                accessibilityLabel={t.player.native.videoPlaying}
+                accessibilityHint={t.player.native.pauseHint}
+              />
+            ) : null}
+          </ZoomTrace>
+        </View>
+      ) : null}
+      {veilShown ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.center]}>
+          <Animated.View style={{ opacity: veil }}>
+            <MediaPreparing key={p.preparingSince} kind={p.preparingKind} progress={null} since={p.preparingSince} width={p.frame.width} height={p.frame.height} />
+          </Animated.View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = themedStyles(() => ({
+  stage: { width: "100%" },
+  center: { alignItems: "center" },
+  clip: { overflow: "hidden", borderRadius: radius.piece, borderCurve: "continuous" },
+}));

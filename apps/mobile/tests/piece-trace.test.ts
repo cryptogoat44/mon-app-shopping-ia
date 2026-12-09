@@ -692,7 +692,8 @@ describe("la couche de tracé sortie de « Entourez la pièce » (lot « socle �
     expect(layer).toContain('const crop = current && box && kind === "loop" ? zoneFromTrace(current.trace, box) : null;');
     const tap = layer.slice(layer.indexOf('if (kind === "tap" && tap) {'), layer.indexOf("if (!current || current.trace.length <= 1)"));
     expect(tap).toContain("glow.setValue(0);");
-    expect(tap).toContain("tap();");
+    // Build 9 (zoom ×2 par deux touchers) : le toucher donne sa place, dans le cadre de l'image.
+    expect(tap).toContain("tap(current && box ? { x: current.start.x - box.left, y: current.start.y - box.top } : { x: 0, y: 0 });");
     expect(tap).toContain("return;");
     expect(tap).not.toMatch(/setRejected|setFading\(current|onChange/);
     // Le toucher est décidé APRÈS la zone retenue et AVANT le chemin du tracé refusé.

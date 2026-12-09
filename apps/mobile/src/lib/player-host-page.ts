@@ -35,11 +35,12 @@ export function escapeHtmlAttribute(value: string): string {
 // on l'ignore), marqué → relayé à l'app ; commande de l'app (MessageEvent
 // sans source) → transmise au lecteur, à sa seule origine, sous la forme
 // { type, value, "x-tiktok-player": true }. Une commande sans valeur n'en
-// porte aucune.
+// porte aucune. Build 9 : « navigateTo » (photo montrée d'une publication de
+// photos), seulement avec un entier de 0 à 99 ; sinon rien n'est envoyé.
 export const TIKTOK_RELAY = `(function () {
   var frame = document.getElementById("player");
   var ORIGIN = "${TIKTOK_ORIGIN}";
-  var COMMANDS = ["play", "pause", "seekTo", "mute", "unMute"];
+  var COMMANDS = ["play", "pause", "seekTo", "mute", "unMute", "navigateTo"];
   function toApp(message) {
     message.source = "${HOST_MESSAGE_SOURCE}";
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
@@ -58,6 +59,10 @@ export const TIKTOK_RELAY = `(function () {
     if (!command || COMMANDS.indexOf(command.type) < 0 || !frame || !frame.contentWindow) return;
     var out = { "x-tiktok-player": true, type: command.type };
     if (command.type === "seekTo" && typeof command.value === "number") out.value = command.value;
+    if (command.type === "navigateTo") {
+      if (typeof command.value !== "number" || command.value % 1 !== 0 || command.value < 0 || command.value > 99) return;
+      out.value = command.value;
+    }
     frame.contentWindow.postMessage(out, ORIGIN);
   });
 })();`;
@@ -430,7 +435,7 @@ export function instagramFrameScript(origin: string | null): string | null {
 // d'Instagram n'est pas dans la page : la vue web le donne elle-même). À recalculer à chaque
 // modification d'un script : tests/player-host-page.test.ts compare et donne
 // la bonne valeur.
-export const TIKTOK_RELAY_SHA256 = "lSyRWY0mEaOyRvs3p4mTbjTubE4aVijcssn11WVfetQ=";
+export const TIKTOK_RELAY_SHA256 = "vJD2hpRbjO/FmYQooHOSC0XnW+3eLhaAp4gaj6CbjAA=";
 export const INSTAGRAM_RELAY_SHA256 = "SjRsDBimkIZkVvu9DYNL5ZjqRu+s05fKsSS/xFNxN54=";
 
 // Règles communes : aucun attribut onerror/onload, aucun lien javascript:,
@@ -452,14 +457,28 @@ export const INSTAGRAM_PAGE_CSP = [
 const head = (csp: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">`;
 
+/** Build 9 : le lecteur rendu plus grand puis réduit à l'écran (colonne, en-tête et logo de TikTok plus petits, tous
+ * visibles). Bornes admises de la réduction ; hors bornes (ou 1) : aucune règle ajoutée. */
+const TIKTOK_SCALE_MIN = 0.25;
+
+/** La règle CSS de la réduction (`scale` 0,5 : le cadre fait 200 % × 200 %, puis il est réduit de moitié depuis son
+ * coin) ; "" sans réduction. CSS seulement : ni le relais, ni son empreinte, ni la règle de sécurité ne changent. */
+export function tiktokScaleRule(scale: number | undefined): string {
+  if (scale === undefined || !Number.isFinite(scale) || scale < TIKTOK_SCALE_MIN || scale >= 1) return "";
+  const size = `${Math.round((100 / scale) * 1000) / 1000}%`;
+  return `#player{width:${size};height:${size};transform:scale(${scale});transform-origin:0 0}`;
+}
+
 /** TikTok : le lecteur officiel en plein cadre, construit depuis l'identifiant seul ; `params` : ses
  * réglages (lib/player-link.ts, commandes cachées par défaut). Coins arrondis à 14 px (retours du build 3),
  * en CSS seulement, en plus du cadre natif arrondi : la règle de sécurité n'a pas de style-src et les
- * empreintes des scripts ne changent pas. null : identifiant refusé. */
-export function tiktokHostPage(videoId: string, title: string, params?: string): string | null {
+ * empreintes des scripts ne changent pas. Build 9 : `scale` (facultatif, lib/official-layout.ts
+ * TIKTOK_PLAYER_SCALE) ajoute seulement la règle de tiktokScaleRule ; sans lui, la page est identique,
+ * octet pour octet, à celle du build 6 (qui l'utilise toujours). null : identifiant refusé. */
+export function tiktokHostPage(videoId: string, title: string, params?: string, scale?: number): string | null {
   const src = tiktokPlayerUrl(videoId, params);
   if (!src) return null;
-  return `${head(TIKTOK_PAGE_CSP)}<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;border-radius:14px}#player{position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:14px}</style></head><body><iframe id="player" src="${escapeHtmlAttribute(src)}" allow="autoplay; encrypted-media" title="${escapeHtmlAttribute(title)}"></iframe><script>${TIKTOK_RELAY}</script></body></html>`;
+  return `${head(TIKTOK_PAGE_CSP)}<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;border-radius:14px}#player{position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:14px}${tiktokScaleRule(scale)}</style></head><body><iframe id="player" src="${escapeHtmlAttribute(src)}" allow="autoplay; encrypted-media" title="${escapeHtmlAttribute(title)}"></iframe><script>${TIKTOK_RELAY}</script></body></html>`;
 }
 
 // ---- Code d'intégration Instagram : vérifié avant d'être écrit ----

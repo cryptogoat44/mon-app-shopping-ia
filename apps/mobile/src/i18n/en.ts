@@ -471,6 +471,17 @@ export const en: Catalog = {
       next: "Next item",
       sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this post.",
     },
+    // Build 9, "official TikTok" batch: TikTok's official player, driven by our screen (×2 zoom, errors).
+    official: {
+      wholeImageShort: "Whole image",
+      zoomPill: "×2 · double-tap to go back",
+      photoPosition: (i: number, n: number) => `Photo ${i} of ${n}`,
+      photoPositionUnknown: (i: number) => `Photo ${i}`,
+      gone: "This TikTok post is no longer available here.",
+      busy: "TikTok isn't responding right now.",
+      tapPlay: "Tap Play to start the video.",
+      screenshotInstead: "Take a screenshot instead",
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",

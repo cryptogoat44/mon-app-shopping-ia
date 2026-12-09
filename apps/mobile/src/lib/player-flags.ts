@@ -36,3 +36,11 @@ export const INSTAGRAM_OUR_CONTROLS = false;
  * télécharger, afficher), et tout échec rend l'écran du build 6, inchangé. Le site et Android ne le voient jamais.
  * `false` = l'écran du build 6 partout, inchangé. */
 export const NATIVE_VIEWER = true;
+
+/** Build 9, lot « TikTok officiel » : un lien TikTok, dans l'app iPhone, s'ouvre dans le lecteur OFFICIEL de TikTok
+ * (chargé chez TikTok, rien n'est téléchargé), entouré de notre écran (components/official-spot.tsx) : ouverture en
+ * pause, notre barre, ‹ ›, toucher = lecture/pause, « ‹ 3 / 8 › » pour des photos, entourer directement en pause ou sur
+ * l'image agrandie ×2. Tout repli (publication introuvable, lecteur muet, image impossible…) rend l'écran du build 8,
+ * inchangé, sans message. ÉTEINT : l'écran du build 8 partout (le site et Android ne voient jamais ce lecteur). Allumé
+ * seulement par le lot de branchement, après le prototype sur l'iPhone et le redessin (lot 2). */
+export const OFFICIAL_TIKTOK_SPOT = false;

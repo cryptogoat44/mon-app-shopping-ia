@@ -51,7 +51,10 @@ describe("lien → écran « vidéo partagée »", () => {
 describe("statistiques du lecteur : jamais le lien ni l'image", () => {
   it("valeurs admises seulement", () => {
     expect(sanitizeProps("player_opened", { platform: "tiktok", source: "share", url: "https://vm.tiktok.com/x" })).toEqual({ platform: "tiktok", source: "share" });
-    expect(Object.keys(ANALYTICS_EVENTS)).not.toContain("player_capture");
+    // Build 9 (lot « TikTok officiel ») : « player_capture » revient avec une autre forme — la méthode et le résultat
+    // seulement, jamais l'image, son adresse ni l'instant (l'ancien événement du même nom est parti au premier build).
+    expect(Object.keys(ANALYTICS_EVENTS.player_capture).sort()).toEqual(["link_platform", "method", "result"]);
+    expect(sanitizeProps("player_capture", { link_platform: "tiktok", method: "snapshot", result: "ok", uri: "file:///x.jpg", at: 3.2 })).toEqual({ link_platform: "tiktok", method: "snapshot", result: "ok" });
     expect(sanitizeProps("player_unavailable", { platform: "pinterest", reason: "server_off" })).toEqual({ reason: "server_off" });
     expect(sanitizeProps("player_unavailable", { platform: "tiktok", reason: "libre" })).toEqual({ platform: "tiktok" });
     expect(sanitizeProps("player_fallback", { platform: "tiktok", choice: "embed" })).toEqual({ platform: "tiktok" });

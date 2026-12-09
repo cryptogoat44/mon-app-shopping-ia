@@ -15,6 +15,7 @@ import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import type { LocalMediaItem } from "@/lib/spot-media";
 import { STEPPER_HEIGHT, STRIP_HEIGHT, positionText } from "@/lib/viewer-state";
+import { photoPositionText } from "@/lib/official-layout";
 import { ChevronIcon, PlayIcon } from "@/components/player-controls";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
@@ -105,15 +106,19 @@ export function PhotoStrip({ items, index, unreadable, posters, onSelect, onUnre
 
 export interface PhotoStepperProps {
   index: number;
-  count: number;
+  /** Build 9 (lecteur officiel de TikTok) : null quand le nombre de photos n'est pas connu — « 3 » sans total, et
+   * « › » éteint par l'appelant (`forwardDisabled`). Un nombre : le rendu d'avant. */
+  count: number | null;
   onStep: (delta: 1 | -1) => void;
   /** Que des photos : « Photo précédente / suivante » ; publication mêlée : « Élément précédent / suivant ». */
   photosOnly: boolean;
+  /** Nombre inconnu : « › » éteint (la photo suivante n'a pas répondu). */
+  forwardDisabled?: boolean;
 }
 
-export function PhotoStepper({ index, count, onStep, photosOnly }: PhotoStepperProps) {
+export function PhotoStepper({ index, count, onStep, photosOnly, forwardDisabled = false }: PhotoStepperProps) {
   const canBack = index > 0;
-  const canForward = index < count - 1;
+  const canForward = !forwardDisabled && (count === null || index < count - 1);
   return (
     <View style={styles.stepper}>
       <Pressable
@@ -127,7 +132,7 @@ export function PhotoStepper({ index, count, onStep, photosOnly }: PhotoStepperP
         <ChevronIcon back stroke={canBack ? color.encre : color.acier} />
       </Pressable>
       <Text style={styles.counter} numberOfLines={1} maxFontSizeMultiplier={1.3} importantForAccessibility="no" accessibilityElementsHidden>
-        {positionText(index, count)}
+        {count === null ? photoPositionText(index, null) : positionText(index, count)}
       </Text>
       <Pressable
         onPress={() => onStep(1)}

@@ -776,6 +776,35 @@ ouverte : « Reçu d'iOS : 1 260 × 2 574 px · écran 1 260 × 2 736 · appel 1
 sur 2 », puis les mots d'iOS (5 au plus) : « Mots d'iOS : bag, handbag » ou
 « Mots d'iOS : aucun ».
 
+## Le lecteur officiel de TikTok, piloté par Spotto (build 9)
+
+Derrière l'interrupteur `OFFICIAL_TIKTOK_SPOT` (éteint tant que le build 9
+n'est pas assemblé) : dans l'app iPhone, une vidéo ou des photos TikTok
+s'ouvrent dans le lecteur officiel de TikTok, entouré de l'écran de Spotto.
+Trois événements :
+
+- **`player_error`** : le lecteur de TikTok a signalé une erreur ;
+  `link_platform` (`tiktok`) et `code`, son code officiel : `1001` (publication
+  introuvable : « Cette publication TikTok n'est plus disponible ici. »),
+  `2001` (serveurs de TikTok : « TikTok ne répond pas pour le moment. »,
+  « Réessayer »), `3001` (lecture : un rechargement, puis l'écran d'avant),
+  `3002` (lecture automatique refusée, souvent le mode Économie d'énergie :
+  « Touchez Lecture pour lancer la vidéo. »).
+- **`player_capture`** : l'image posée sur le lecteur en pause, prise sur le
+  téléphone ; `link_platform`, `method` (`snapshot` : l'instantané de la vue,
+  aujourd'hui ; `redraw` et `canvas` : réservés aux méthodes du lot suivant)
+  et `result` (`ok`, `blank` : noire ou blanche, `blurry` : floue, `failed` :
+  autre échec). Cet événement porte le nom d'un ancien événement retiré au
+  premier build, avec d'autres propriétés : ne lisez que les valeurs à partir
+  du build 9.
+- **`player_zoom`** : l'image en pause a été agrandie ×2 ; `gesture` =
+  `double_tap` (deux touchers) ou `pinch` (pincement).
+
+Jamais l'adresse, l'identifiant de la vidéo, l'instant, le compte ni
+l'image. Rapport utile : `player_capture`, ventilé par `result` (la part
+d'images refusées dit si l'instantané voit la vidéo sur l'iPhone) ; et
+`player_error` par `code`.
+
 ## Les limites
 
 - **Un parcours n'a pas d'identifiant à lui** : les entonnoirs se font par

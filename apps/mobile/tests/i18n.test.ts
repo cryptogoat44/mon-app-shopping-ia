@@ -37,8 +37,9 @@ describe("langues de l'interface (lot 3)", () => {
   });
 
   it("aucun texte laissé identique à l'anglais dans le catalogue français, sauf noms propres", () => {
-    const allowed = new Set(["Spotter", "TikTok", "Instagram", "Pinterest", "Vault", "Lifestyle", "Bio", "Spam", "OK", "Public", "English", "Français", "Documents", "Email", "Message", "Messages", "Invitations", "Conversations", "Collections", "Photo", "Moment TikTok"]);
+    const allowed = new Set(["Spotter", "TikTok", "Instagram", "Pinterest", "Vault", "Lifestyle", "Bio", "Spam", "OK", "Public", "English", "Français", "Documents", "Email", "Message", "Messages", "Invitations", "Conversations", "Collections", "Photo", "Moment TikTok", "Photo TikTok"]);
     // « Moment TikTok » : `player.moment.title` (« Moment 0:07,4 », lot 4b) appelé avec l'exemple ; « moment » est le même mot dans les deux langues.
+    // « Photo TikTok » : `player.official.photoPositionUnknown` (« Photo 3 », build 9) appelé avec l'exemple ; « photo » aussi.
     const enTexts = texts(en);
     const same = texts(fr).filter((text, index) => text === enTexts[index] && !allowed.has(text) && !/^[\d\s·(),.]+$/.test(text));
     expect(same).toEqual([]);

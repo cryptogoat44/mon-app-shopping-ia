@@ -47,8 +47,8 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
     // Build 7 : le lecteur de Spotto, allumé par le lot « branchement » (repli automatique sur le build 6).
     expect(NATIVE_VIEWER).toBe(true);
-    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER).
-    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(7);
+    // Chacune a sa ligne d'explication en français (sept depuis NATIVE_VIEWER, huit depuis OFFICIAL_TIKTOK_SPOT, build 9).
+    expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(8);
   });
 });
 
