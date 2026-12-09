@@ -60,6 +60,13 @@ describe("interrupteur allumé : la catégorie part pour toute l'image d'iOS, ja
     expect(launched()).toMatchObject({ category_sent: false });
   });
 
+  it("refusé : capture d'iOS entière, mots d'iOS « dress », mais « le sac » écrit dans le champ → aucun champ « category »", async () => {
+    const parts = await launch({ visualCapture: facts(["dress"]), words: "le sac" });
+    expect(parts.some((part) => part.startsWith("category="))).toBe(false);
+    expect(parts.join("\n")).not.toMatch(/dress|robe/i);
+    expect(launched()).toMatchObject({ category_sent: false });
+  });
+
   it("refusé : photo choisie ou partagée (aucune capture d'iOS), zone de l'IA, mots de deux pièces → aucun champ « category »", async () => {
     for (const patch of [{}, { visualCapture: facts(["bag"]), zoneByAi: true }, { visualCapture: facts(["dress", "shoe"]) }, { visualCapture: facts(null) }] as Partial<SpotDraft>[]) {
       fetchMock.mockClear();

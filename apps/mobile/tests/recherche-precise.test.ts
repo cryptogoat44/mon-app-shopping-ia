@@ -141,6 +141,18 @@ describe("captureCategoryFor : seulement pour toute l'image remise par iOS, inte
     expect(captureCategoryFor({ ...capture, visualCapture: facts(["dress", "shoe"]) }, true)).toBeNull();
   });
 
+  it("refusé : la personne a écrit la pièce dans le champ → null (ses mots passent avant ceux d'iOS) ; champ vide ou blanc → permis", () => {
+    const dress = { crop: WHOLE_IMAGE, visualCapture: facts(["Dress"]) };
+    expect(captureCategoryFor(dress, true)).toBe("dress");
+    expect(captureCategoryFor({ ...dress, words: "le sac" }, true)).toBeNull();
+    expect(captureCategoryFor({ ...dress, words: "les chaussures" }, true)).toBeNull();
+    // Même quand ses mots disent la même pièce : ils ne partent pas vers Lens, la catégorie non plus.
+    expect(captureCategoryFor({ ...dress, words: "la robe" }, true)).toBeNull();
+    expect(captureCategoryFor({ ...dress, words: null }, true)).toBe("dress");
+    expect(captureCategoryFor({ ...dress, words: "" }, true)).toBe("dress");
+    expect(captureCategoryFor({ ...dress, words: "   " }, true)).toBe("dress");
+  });
+
   it("toute l'image : aucune zone, ou chaque bord à 1 % près ; une zone illisible n'est jamais toute l'image", () => {
     expect(WHOLE_IMAGE_MARGIN).toBe(0.01);
     expect(coversWholeImage(null)).toBe(true);

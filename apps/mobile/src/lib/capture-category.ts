@@ -180,11 +180,14 @@ export function coversWholeImage(crop: CropRect | null): boolean {
 /** La catégorie à envoyer avec l'image, ou null (rien ne part, comme avant) : interrupteur éteint ; brouillon qui ne
  * vient pas de la recherche d'image d'iOS (photo partagée ou choisie, lecteur, vidéo) ; zone trouvée par l'IA ; zone
  * entourée par la personne (« Entourez la pièce », « Entourer à nouveau ») — les mots décrivaient l'image d'iOS, pas
- * cette zone ; mots inconnus, absents ou qui désignent plusieurs pièces. */
+ * cette zone ; mots inconnus, absents ou qui désignent plusieurs pièces ; mots écrits par la personne dans le champ
+ * (« Plusieurs pièces dans la zone ? Précisez laquelle. ») — ses mots passent avant ceux d'iOS, qui pourraient
+ * désigner une autre pièce (« le sac » écrit, « Dress » d'iOS). */
 export function captureCategoryFor(
-  draft: { crop: CropRect | null; zoneByAi?: boolean; visualCapture?: VisualCaptureFacts | null },
+  draft: { crop: CropRect | null; zoneByAi?: boolean; words?: string | null; visualCapture?: VisualCaptureFacts | null },
   enabled: boolean = CAPTURE_CATEGORY_SENT
 ): LensCategory | null {
   if (!enabled || !draft.visualCapture || draft.zoneByAi === true || !coversWholeImage(draft.crop)) return null;
+  if ((draft.words?.trim() ?? "") !== "") return null;
   return categoryFromIosWords(draft.visualCapture.words);
 }
