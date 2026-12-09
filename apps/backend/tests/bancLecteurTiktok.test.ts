@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { AUTOPLAY_REFUSED_ID, PHOTOS_ID, SILENT_PHOTOS_ID, VIDEO_ID, cheminChrome, fauxLecteurTiktok } from "./bancLecteurs.js";
 
 // Build 9, lot « TikTok officiel » : le BANC WEB du lecteur officiel de TikTok piloté par l'app. Dans un vrai Chromium,
 // la page hôte écrite par l'app (apps/mobile/src/lib/player-host-page.ts, tiktokHostPage) est servie à une fausse
@@ -13,15 +13,10 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 // (apps/mobile/src/lib/tiktok-official.ts) pilote la boucle. RIEN NE SORT : toute autre requête est abandonnée
 // (context.route), Chromium ne passe par aucun mandataire (--no-proxy-server) ; aucune adresse de TikTok n'est jointe.
 // Les fichiers de l'app sont importés dynamiquement (chemin calculé) : `typecheck:tests` du serveur ne les suit pas.
-const CHROME = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"].find(
-  (chemin): chemin is string => Boolean(chemin) && existsSync(chemin!)
-);
+// Le faux cadre, ses identifiants et les chemins de Chrome : tests/bancLecteurs.ts (partagés avec la sonde en direct).
+const CHROME = cheminChrome();
 const MOBILE_LIB = join(__dirname, "..", "..", "mobile", "src", "lib");
 const HOST = "https://spotto.test/";
-const VIDEO_ID = "7300000000000000001";
-const PHOTOS_ID = "7300000000000000002";
-const SILENT_PHOTOS_ID = "7300000000000000003";
-const AUTOPLAY_REFUSED_ID = "7300000000000000004";
 
 // ---- Les modules de l'app (types minimaux : le serveur ne suit pas leurs sources) ----
 type Command = { kind: "send"; command: string } | { kind: "seek"; seconds: number } | { kind: "navigate"; index: number } | { kind: "reload"; params: string } | { kind: "timer"; name: string; ms: number } | { kind: "cancel"; name: string };
@@ -52,38 +47,8 @@ async function loadApp(): Promise<AppModules> {
   return { ...hostPage, ...link, ...layout, ...state, ...machine } as unknown as AppModules;
 }
 
-// ---- Le faux cadre de TikTok : le protocole officiel, selon l'identifiant demandé ----
-const FAKE_PLAYER = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#111"><script>
-(function () {
-  var id = location.pathname.split("/").pop();
-  var params = new URLSearchParams(location.search);
-  window.__received = [];
-  var state = { time: 0, duration: 10, playing: false, muted: false, image: 0 };
-  function send(type, value) {
-    var message = { "x-tiktok-player": true, type: type };
-    if (value !== undefined) message.value = value;
-    parent.postMessage(message, "*");
-  }
-  function playing() { state.playing = true; send("onStateChange", 1); send("onCurrentTime", { currentTime: state.time, duration: state.duration }); }
-  window.addEventListener("message", function (event) {
-    var data = event.data;
-    if (!data || data["x-tiktok-player"] !== true) return;
-    window.__received.push({ type: data.type, value: data.value === undefined ? null : data.value, origin: event.origin });
-    if (data.type === "pause") { state.playing = false; send("onStateChange", 2); }
-    if (data.type === "play") playing();
-    if (data.type === "mute") { state.muted = true; send("onMute", true); }
-    if (data.type === "unMute") { state.muted = false; send("onMute", false); }
-    if (data.type === "seekTo") { state.time = data.value; if (state.playing) send("onCurrentTime", { currentTime: state.time, duration: state.duration }); }
-    if (data.type === "navigateTo" && id === "${PHOTOS_ID}") { state.image = Math.min(data.value, 5); send("onImageChange", state.image); }
-  });
-  setTimeout(function () {
-    if (id === "${AUTOPLAY_REFUSED_ID}" && params.get("controls") === "0") return send("onPlayerError", { errorCode: 3002, errorType: "AUTOPLAY_ERROR" });
-    send("onPlayerReady");
-    // La lecture automatique : la vidéo (ou la musique d'un diaporama) part seule.
-    if (params.get("autoplay") === "1" && id !== "${AUTOPLAY_REFUSED_ID}") setTimeout(playing, 30);
-  }, 30);
-})();
-</script></body></html>`;
+// ---- Le faux cadre de TikTok : le protocole officiel, selon l'identifiant demandé (tests/bancLecteurs.ts) ----
+const FAKE_PLAYER = fauxLecteurTiktok();
 
 let browser: Browser;
 
