@@ -4,7 +4,8 @@
 // - l'image posée : la photo du lecteur en pause, prise sur le téléphone (lib/player-capture.ts), posée exactement à
 //   sa place et à sa taille ; c'est sur elle qu'on entoure, elle qu'on agrandit ×2 (components/zoom-trace.tsx), elle
 //   qui rétrécit quand la zone est choisie. La vue web n'est JAMAIS redimensionnée (le lecteur se remettrait en page) :
-//   elle reste montée à sa taille, en pause, et devient transparente une fois la pièce entourée ;
+//   elle reste montée à sa taille, en pause, et devient transparente une fois la pièce entourée. Seule exception, sous
+//   le voile : un lien de vidéo qui se révèle être des photos prend le cadre des photos avant d'être montré ;
 // - en lecture, une surface « toucher = pause » ; à l'ouverture, l'attente (MediaPreparing) sur le cadre ;
 // - la consigne « Entourez la pièce avec votre doigt » (en pause, par la couche de tracé) ; la pastille du zoom.
 // Le doigt n'atteint jamais la vue web tant que nos couches sont là ; VoiceOver non plus (hiddenFromAccessibility) :

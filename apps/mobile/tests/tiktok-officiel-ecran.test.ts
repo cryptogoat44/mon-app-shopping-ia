@@ -60,7 +60,7 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
 
 describe("l'écran : la géométrie, les gestes et les textes des croquis v3", () => {
   it("le cadre vient de officialFrame (316 × 563 à 390 × 844) ; seule l'image posée rétrécit, la vue web jamais", () => {
-    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, kind);");
+    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind);");
     expect(SCREEN).toContain("const shrink = circled && posed !== null;");
     expect(SCREEN).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
     expect(STAGE).toContain("width={p.frame.width}");
@@ -154,6 +154,48 @@ describe("le zoom ×2 : deux touchers ou pincement, la poudre à l'échelle de l
     expect(ZOOM).toContain("const ZOOM_MS = 240;");
     expect(ZOOM).toContain("if (!animate || motion.current) {");
     expect(SCREEN).toContain('onZoom={(gesture) => track("player_zoom", { gesture })}');
+  });
+});
+
+describe("corrections après relecture", () => {
+  it("la recherche ne démonte jamais le cadre : l'attente est un calque par-dessus, la vue web de TikTok reste montée (plan 2.3)", () => {
+    // Refusé : rendre l'attente À LA PLACE de l'écran (la vue web serait recréée au retour des résultats : rechargement
+    // chez TikTok, lecture automatique, retour à 0:00).
+    expect(SCREEN).not.toMatch(/phase\.kind === "working"\) return/);
+    expect(SCREEN.match(/<SpotQuestionWaiting/g)).toHaveLength(1);
+    // Permis : l'écran toujours rendu, l'attente en calque après lui.
+    const tree = SCREEN.slice(SCREEN.indexOf("    <View style={styles.root}>"), SCREEN.indexOf("const noop = () => {};"));
+    expect(tree.indexOf("<OfficialStage")).toBeGreaterThan(0);
+    expect(tree.indexOf("<OfficialStage")).toBeLessThan(tree.indexOf("<SpotQuestionWaiting question={question} />"));
+    expect(tree).toContain("{working ? (\n        <View style={StyleSheet.absoluteFill}>\n          <SpotQuestionWaiting question={question} />");
+    expect(tree.slice(0, tree.indexOf("<OfficialStage"))).not.toMatch(/working \?\s*\(|working &&|!working/);
+    // Dessous, pendant l'attente : ni le doigt ni VoiceOver.
+    expect(tree).toContain('pointerEvents={working ? "none" : "auto"}');
+    expect(tree).toContain("accessibilityElementsHidden={working}");
+    expect(tree).toContain('importantForAccessibility={working ? "no-hide-descendants" : "auto"}');
+  });
+
+  it("l'image posée attend l'arrêt confirmé : l'arrêt pendant lequel elle a été jetée n'en reprend pas (saut, lecture, photo)", () => {
+    expect(SCREEN).toContain("const droppedStill = useRef<number | null>(tk.still);");
+    const drop = between(SCREEN, "const dropPosed = useCallback(() => {", "/** Une prise (une seule à la fois)");
+    expect(drop).toContain("droppedStill.current = tkRef.current.still;");
+    expect(SCREEN).toContain("if (!stillWantsImage({ still: tk.still, posedStill: posedRef.current?.still ?? null, droppedStill: droppedStill.current })) return;");
+    expect(SCREEN).not.toContain("if (posedRef.current?.still === tk.still) return;");
+    // Un saut jette toujours (même sans image posée, après une prise refusée).
+    const seek = between(SCREEN, "const seek = useCallback(", "const chooseZone = useCallback(");
+    expect(seek).toContain("dropPosed();");
+    expect(seek).not.toContain("if (posedRef.current || inflight.current) dropPosed();");
+  });
+
+  it("la sorte vient de la machine : un lien « /video/ » qui mène à des photos devient des photos à l'écran", () => {
+    expect(SCREEN).toContain('const isPhotos = tk.kind === "photos";');
+    expect(SCREEN).not.toContain('const isPhotos = kind === "photos";');
+    expect(SCREEN).toContain('if (tk.kind === "photos" && kind === "video") dispatch({ type: "item", kind: "photo" });');
+    // Le titre de la page suit le lien : la page ne se recharge pas au basculement.
+    expect(SCREEN).toContain('title: kind === "photos" ? t.player.photos.photosTitle(platformName) : t.player.frameTitle(platformName),');
+    // Le cadre, la rangée « ‹ 3 / 8 › », le toucher et le contexte de la recherche suivent isPhotos.
+    expect(SCREEN).toContain("momentSeconds: isPhotos ? null : momentOfFrame(shot.seconds)");
+    expect(SCREEN).toContain(") : isPhotos ? (\n");
   });
 });
 

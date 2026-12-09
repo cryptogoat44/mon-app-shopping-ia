@@ -43,7 +43,7 @@ import {
   zoneToImage,
   zoomAround,
 } from "../src/lib/zoom-view";
-import { captureAllowed, createPosedImageKeeper, createSnapshotCapture, snapshotFailure } from "../src/lib/player-capture";
+import { captureAllowed, createPosedImageKeeper, createSnapshotCapture, snapshotFailure, stillWantsImage } from "../src/lib/player-capture";
 import { BLANK_ZONE, PLAYER_TIMINGS, navigateCommand, parseHostMessage, isPlayerAnswer, type HostMessage } from "../src/lib/player-state";
 import { HOST_MESSAGE_SOURCE } from "../src/lib/player-host-page";
 import { MIN_CROP } from "../src/lib/crop-geometry";
@@ -576,6 +576,35 @@ describe("l'image posée : une seule non cherchée, aucune prise hors du premier
     expect(captureAllowed({ appState: "active", focused: true })).toBe(true);
     for (const appState of ["background", "inactive"]) expect(captureAllowed({ appState, focused: true })).toBe(false);
     expect(captureAllowed({ appState: "active", focused: false })).toBe(false);
+  });
+
+  it("corrections après relecture : l'image posée attend l'arrêt confirmé (jamais au lâcher de la barre, ni à la pause)", () => {
+    // Une vidéo prête : l'arrêt d'ouverture a son image.
+    const ready = primedVideo(3);
+    expect(stillWantsImage({ still: ready.still, posedStill: null, droppedStill: 0 })).toBe(true);
+    // Glissé : l'image est jetée au premier saut (arrêt noté) ; au lâcher, le dernier saut n'est peut-être pas encore
+    // parti (espacement de 250 ms) ni peint → aucune prise, même si l'écran n'a plus d'image.
+    const dropped = ready.still;
+    const released = play(ready, [{ type: "seek", seconds: 5, now: 0 }, { type: "seek", seconds: 6, now: 100 }, { type: "settle", seconds: 6, now: 120 }]);
+    expect(released.state.still).toBe(dropped);
+    expect(stillWantsImage({ still: released.state.still, posedStill: null, droppedStill: dropped })).toBe(false);
+    // L'arrêt confirmé (600 ms après le lâcher) : une prise, une seule.
+    expect(released.commands).toContainEqual({ kind: "timer", name: "still", ms: TIKTOK_PRIME_SEEK_WAIT_MS });
+    const settled = tiktokStep(released.state, timerEvent("still")).state;
+    expect(stillWantsImage({ still: settled.still, posedStill: null, droppedStill: dropped })).toBe(true);
+    expect(stillWantsImage({ still: settled.still, posedStill: settled.still, droppedStill: dropped })).toBe(false);
+    // Pause après une lecture : l'image a été jetée à la lecture ; rien à la pause demandée, la prise à son arrêt.
+    const playing = tiktokStep(settled, { type: "play", now: 1_000 }).state;
+    const atPlay = playing.still;
+    const paused = tiktokStep(playing, { type: "pause", now: 5_000 }).state;
+    expect(stillWantsImage({ still: paused.still, posedStill: null, droppedStill: atPlay })).toBe(false);
+    expect(stillWantsImage({ still: tiktokStep(paused, timerEvent("still")).state.still, posedStill: null, droppedStill: atPlay })).toBe(true);
+    // Photos : la photo demandée n'est prise qu'une fois montrée (onImageChange, puis son fondu).
+    const photos = readyPhotos(0);
+    const asked = tiktokStep(photos, { type: "photo", index: 2, now: 0 }).state;
+    expect(stillWantsImage({ still: asked.still, posedStill: null, droppedStill: photos.still })).toBe(false);
+    const shown = play(asked, [message(image(2)), timerEvent("still")]).state;
+    expect(stillWantsImage({ still: shown.still, posedStill: null, droppedStill: photos.still })).toBe(true);
   });
 
   it("la première réalisation : l'instantané d'aujourd'hui, ses refus (noire, floue) traduits ; module absent → « unavailable »", async () => {

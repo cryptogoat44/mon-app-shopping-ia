@@ -58,6 +58,13 @@ export function captureAllowed(input: { appState: string; focused: boolean }): b
   return input.appState === "active" && input.focused;
 }
 
+/** Cet arrêt confirmé (`still`, lib/tiktok-official.ts) attend-il son image posée ? Pas s'il l'a déjà (`posedStill`),
+ * ni si l'image a été jetée pendant ce même arrêt (`droppedStill` : saut, fin d'un glissé, lecture, autre photo) :
+ * l'image peinte n'est pas encore la bonne, on attend l'arrêt suivant (le saut en file, la pause, la photo montrée). */
+export function stillWantsImage(input: { still: number; posedStill: number | null; droppedStill: number | null }): boolean {
+  return input.still !== input.posedStill && input.still !== input.droppedStill;
+}
+
 /** Le gardien de l'image posée : au plus UNE image posée non cherchée. `discard` efface un fichier du téléphone. */
 export function createPosedImageKeeper(discard: (uri: string) => void) {
   let posed: string | null = null;
