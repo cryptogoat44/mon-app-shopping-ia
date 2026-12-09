@@ -502,6 +502,12 @@ export const fr = {
       tapPlay: "Touchez Lecture pour lancer la vidéo.",
       screenshotInstead: "Faire une capture à la place",
     },
+    // Build 9, lot « ig-pilotage » : le lecteur officiel d'Instagram piloté par nos commandes (lib/use-instagram-player.ts).
+    // Lecture refusée à l'ouverture (mode Économie d'énergie) : le toucher dans la vidéo la prépare ; saut pas encore suivi.
+    igPilot: {
+      tapToPrepare: "Touchez la vidéo pour la préparer.",
+      frameLoading: "Image en chargement…",
+    },
   },
   // Mission « liens vidéo » : écran de secours, pièces déjà repérées par
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.

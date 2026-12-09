@@ -482,6 +482,10 @@ export const en: Catalog = {
       tapPlay: "Tap Play to start the video.",
       screenshotInstead: "Take a screenshot instead",
     },
+    igPilot: {
+      tapToPrepare: "Tap the video to get it ready.",
+      frameLoading: "Loading the frame…",
+    },
   },
   videoLink: {
     fallbackTitle: "Spot this video",

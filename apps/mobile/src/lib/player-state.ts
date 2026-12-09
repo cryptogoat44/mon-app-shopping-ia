@@ -3,6 +3,7 @@
 // pure, testée. Imports relatifs : fichier testé par vitest.
 import { normalizeVideoLink } from "@monapp/shared-types";
 import type { FrameSample } from "./frame-sample";
+import { parseIgPilotMessage, type IgPilotMessage } from "./instagram-frame-script";
 import { HOST_MESSAGE_SOURCE } from "./player-host-page";
 import { PLAYER_PLATFORM_LIST, type PlayerPlatform } from "./player-link";
 
@@ -58,6 +59,9 @@ export type HostMessage =
   /** Instagram : lecture refusée deux fois (avec puis sans le son), ou vidéo retirée de la page ; retours du
    * build 5 : « no_video », page d'Instagram chargée sans aucune balise vidéo (lecture réservée à son application). */
   | { kind: "igError"; code: "play_rejected" | "video_lost" | "no_video" }
+  /** Instagram, build 9 (script de lib/instagram-frame-script.ts) : oui/non de la page, rectangle de la vidéo,
+   * amorçage fini, image confirmée, élément du carrousel, autres erreurs. */
+  | IgPilotMessage
   /** Événement non prévu (onVolumeChange…) : journalisé en développement. */
   | { kind: "other"; type: string; origin: string };
 
@@ -73,7 +77,8 @@ const isIgDuration = (value: unknown): value is number => isFiniteNumber(value) 
 const isIgTime = (value: unknown): value is number => isFiniteNumber(value) && value >= 0;
 
 /** Messages du script injecté dans le cadre d'Instagram, relayés par la page hôte (`kind: "ig"`) : liste
- * fermée, nombres finis seulement ; tout autre message → null. « hello » : seulement journalisé. */
+ * fermée, nombres finis seulement ; tout autre message → null. « hello » : seulement journalisé. Build 9 : les
+ * messages propres au nouveau script sont lus par parseIgPilotMessage (lib/instagram-frame-script.ts). */
 function parseInstagramMessage(type: unknown, value: unknown): HostMessage | null {
   switch (type) {
     case "hello":
@@ -97,9 +102,9 @@ function parseInstagramMessage(type: unknown, value: unknown): HostMessage | nul
     case "author":
       return typeof value === "string" && IG_HANDLE.test(value) ? { kind: "author", handle: value } : null;
     case "error":
-      return value === "play_rejected" || value === "video_lost" || value === "no_video" ? { kind: "igError", code: value } : null;
+      return value === "play_rejected" || value === "video_lost" || value === "no_video" ? { kind: "igError", code: value } : parseIgPilotMessage(type, value);
     default:
-      return null;
+      return parseIgPilotMessage(type, value);
   }
 }
 
