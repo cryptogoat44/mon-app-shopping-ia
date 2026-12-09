@@ -43,7 +43,7 @@ import {
   zoneToImage,
   zoomAround,
 } from "../src/lib/zoom-view";
-import { captureAllowed, createPosedImageKeeper, createSnapshotCapture, snapshotFailure, stillWantsImage } from "../src/lib/player-capture";
+import { captureAllowed, createPosedImageKeeper, createSnapshotCapture, snapshotFailure, stillWantsImage } from "../src/lib/player-capture-rules";
 import { BLANK_ZONE, PLAYER_TIMINGS, navigateCommand, parseHostMessage, isPlayerAnswer, type HostMessage } from "../src/lib/player-state";
 import { HOST_MESSAGE_SOURCE } from "../src/lib/player-host-page";
 import { MIN_CROP } from "../src/lib/crop-geometry";

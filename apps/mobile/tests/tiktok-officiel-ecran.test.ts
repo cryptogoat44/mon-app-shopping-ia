@@ -23,6 +23,8 @@ const NEW_FILES = {
   "use-tiktok-official.ts": HOOK,
   "tiktok-official.ts": MACHINE,
   "player-capture.ts": CAPTURE,
+  // Assemblage du build 9 : les règles pures de l'image posée de cet écran sont dans le fichier pur du lot 2.
+  "player-capture-rules.ts": read("src/lib/player-capture-rules.ts"),
   "official-layout.ts": read("src/lib/official-layout.ts"),
   "zoom-view.ts": read("src/lib/zoom-view.ts"),
 };
@@ -233,11 +235,12 @@ describe("l'interrupteur : éteint, l'écran du build 8 reste celui de la produc
 describe("statistiques : trois événements, des listes fermées, jamais de contenu", () => {
   it("permis : les valeurs de la liste ; refusé : adresse, identifiant, instant, compte, platform", () => {
     expect(Object.keys(ANALYTICS_EVENTS.player_error).sort()).toEqual(["code", "link_platform"]);
-    expect(Object.keys(ANALYTICS_EVENTS.player_capture).sort()).toEqual(["link_platform", "method", "result"]);
+    // « player_capture » a la forme du lot 2 (assemblage du build 9) : l'issue s'appelle « outcome », la durée « ms ».
+    expect(Object.keys(ANALYTICS_EVENTS.player_capture).sort()).toEqual(["link_platform", "method", "ms", "outcome"]);
     expect(Object.keys(ANALYTICS_EVENTS.player_zoom)).toEqual(["gesture"]);
     expect(sanitizeProps("player_error", { link_platform: "tiktok", code: "3002", platform: "tiktok", url: "https://www.tiktok.com/@a/video/1", id: "1" })).toEqual({ link_platform: "tiktok", code: "3002" });
     expect(sanitizeProps("player_error", { code: "9999" })).toEqual({});
-    expect(sanitizeProps("player_capture", { link_platform: "tiktok", method: "redraw", result: "blurry", seconds: 3.2 })).toEqual({ link_platform: "tiktok", method: "redraw", result: "blurry" });
+    expect(sanitizeProps("player_capture", { link_platform: "tiktok", method: "redraw", outcome: "blurry", seconds: 3.2 })).toEqual({ link_platform: "tiktok", method: "redraw", outcome: "blurry" });
     expect(sanitizeProps("player_zoom", { gesture: "pinch", handle: "compte" })).toEqual({ gesture: "pinch" });
     expect(sanitizeProps("player_zoom", { gesture: "triple" })).toEqual({});
   });

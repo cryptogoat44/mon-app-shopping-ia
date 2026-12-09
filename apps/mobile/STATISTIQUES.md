@@ -798,17 +798,18 @@ Trois événements :
   `3002` (lecture automatique refusée, souvent le mode Économie d'énergie :
   « Touchez Lecture pour lancer la vidéo. »).
 - **`player_capture`** : l'image posée sur le lecteur en pause, prise sur le
-  téléphone ; `link_platform`, `method` (`snapshot` : l'instantané de la vue,
-  aujourd'hui ; `redraw` et `canvas` : réservés aux méthodes du lot suivant)
-  et `result` (`ok`, `blank` : noire ou blanche, `blurry` : floue, `failed` :
-  autre échec). Cet événement porte le nom d'un ancien événement retiré au
-  premier build, avec d'autres propriétés : ne lisez que les valeurs à partir
-  du build 9.
+  téléphone ; mêmes propriétés que pour toute image du lecteur officiel
+  (partie « L'image du lecteur officiel (build 9) », plus bas) : cet écran
+  envoie `link_platform`, `method` (`snapshot` : l'instantané de la vue,
+  aujourd'hui) et `outcome` (`ok`, `blank` : noire ou blanche, `blurry` :
+  floue, `failed` : autre échec). Cet événement porte le nom d'un ancien
+  événement retiré au premier build, avec d'autres propriétés : ne lisez que
+  les valeurs à partir du build 9.
 - **`player_zoom`** : l'image en pause a été agrandie ×2 ; `gesture` =
   `double_tap` (deux touchers) ou `pinch` (pincement).
 
 Jamais l'adresse, l'identifiant de la vidéo, l'instant, le compte ni
-l'image. Rapport utile : `player_capture`, ventilé par `result` (la part
+l'image. Rapport utile : `player_capture`, ventilé par `outcome` (la part
 d'images refusées dit si l'instantané voit la vidéo sur l'iPhone) ; et
 `player_error` par `code`.
 
@@ -848,6 +849,36 @@ une adresse. Rapports utiles : la **part non lisible** = (`music_locked` +
 `login_wall` au-dessus de 10 % sur une journée (Instagram a changé sa page, ou
 nous limite) ; et, sur la carte, `open_piece` ÷ cartes montrées (les pièces
 déjà trouvées servent-elles ?).
+
+## L'image du lecteur officiel (build 9)
+
+Quand la personne met en pause une vidéo dans le lecteur officiel de TikTok
+ou d'Instagram, l'app prend une image de ce qui est à l'écran, sur le
+téléphone, sans rien télécharger. Trois façons, dans cet ordre (décision du
+8 décembre : « redessin puis script ») : l'iPhone redessine le lecteur ; à
+défaut, un petit script de l'app copie l'image de la vidéo dans un canevas,
+le temps d'une photo de l'écran ; en dernier, la personne fait elle-même une
+capture d'écran (le guide).
+
+- **`player_capture`** : une façon essayée, une fois par essai (une pause
+  peut donc en compter deux).
+  - `link_platform` = `tiktok` ou `instagram` ;
+  - `method` = `redraw` (le redessin), `canvas` (le script, puis la photo de
+    l'écran) ou `snapshot` (la photo de l'écran seule : les photos d'un
+    diaporama ou d'un carrousel) ;
+  - `outcome` = `ok` (image gardée), `blank` (image noire ou blanche : la
+    vidéo n'y était pas), `blurry` (fond flou de TikTok : la vidéo n'y était
+    pas), `failed` (rien rendu) ou `timeout` (pas de réponse à temps) ;
+  - `ms` = durée de l'essai, contrôles compris (arrondie à 100 ms).
+
+Rapport utile : `player_capture` ventilé par `method` puis par `outcome`.
+Beaucoup de `redraw` + `blank` ou `blurry` veut dire que le redessin ne voit
+plus la vidéo (par exemple après une mise à jour d'iOS) : c'est alors le
+script qui prend le relais (`canvas`). Des `canvas` en échec à leur tour
+veulent dire que les membres passent par la capture d'écran. La moyenne de
+`ms` pour `outcome` = `ok` dit si l'image arrive vite (objectif : moins
+d'une demi-seconde). Jamais l'image, son adresse, l'instant de la vidéo, la
+publication ni le compte.
 
 ## Les limites
 

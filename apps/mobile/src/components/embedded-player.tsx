@@ -42,11 +42,15 @@ export interface EmbeddedPlayerProps {
   /** La page hôte n'a pas pu se charger (la page d'erreur anglaise de la vue web n'est jamais montrée). */
   onLoadFailure: () => void;
   onCrash: () => void;
-  /** Lot 4c, Instagram seulement : script injecté dans tous les cadres (lib/player-host-page.ts, instagramFrameScript). */
+  /** Lot 4c, Instagram seulement : script injecté dans tous les cadres (lib/player-host-page.ts, instagramFrameScript).
+   * Build 9, lot 2 : peut porter aussi le script du canevas (lib/player-canvas.ts, joinFrameScripts). */
   frameScript?: string;
   /** Build 9 (components/official-stage.tsx) : nos couches couvrent le lecteur ; VoiceOver ne doit atteindre aucun
    * bouton de la plateforme (il les activerait sans passer par notre écran). Absent : le rendu d'avant. */
   hiddenFromAccessibility?: boolean;
+  /** Build 9, lot 2 : canal du canevas (lib/player-canvas.ts) ; reçoit d'abord chaque message de la page hôte et
+   * garde les siens (réponses du canevas). Absent : rendu et messages d'aujourd'hui. */
+  captureChannel?: { receive(raw: string): boolean };
 }
 
 export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
@@ -55,6 +59,7 @@ export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
     // principal ; un cadre tiers qui appellerait window.webkit.messageHandlers
     // est écarté par son adresse (nativeEvent.url = cadre émetteur).
     if (!sameDocument(event.nativeEvent.url, p.baseUrl)) return;
+    if (p.captureChannel?.receive(event.nativeEvent.data)) return;
     const message = parseHostMessage(event.nativeEvent.data);
     if (message) p.onMessage(message);
   }

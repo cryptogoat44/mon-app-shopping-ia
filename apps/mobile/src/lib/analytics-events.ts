@@ -28,6 +28,7 @@ import { JOURNEY_ENTRIES } from "./journey-entries";
 import { PURCHASE_CONTEXTS } from "./purchase-question";
 import { FRAME_FAILURES } from "./spot-moment";
 import { VISUAL_CAPTURE_OUTCOMES, VISUAL_CAPTURE_SHAPES } from "./visual-search-link";
+import { CAPTURE_METHODS, CAPTURE_OUTCOMES } from "./player-capture-rules";
 
 type Rule = { kind: "enum"; values: readonly string[] } | { kind: "count" } | { kind: "bool" } | { kind: "duration" };
 
@@ -178,8 +179,8 @@ export const ANALYTICS_EVENTS = {
   // Lot « lecteur intégré » (app iPhone) : la plateforme et l'origine du lien
   // (collé ou partagé) — jamais le lien, la vidéo ni l'image. L'événement de
   // la capture (« player_capture ») est parti avec le module natif de capture
-  // (lot « nettoyage avant le premier build ») ; le build 9 le reprend sous
-  // une autre forme (en bas du catalogue).
+  // (lot « nettoyage avant le premier build ») ; il revient au build 9 (lot 2),
+  // avec d'autres propriétés, après visual_capture_opened.
   // Mesure du parcours : link_platform, la même plateforme, la seule des deux
   // qui arrive chez PostHog (voir l'en-tête) ; « platform » reste, inchangée,
   // pour les séries existantes.
@@ -323,14 +324,20 @@ export const ANALYTICS_EVENTS = {
     since_call_ms: duration,
     labels_count: count,
   },
+  // Build 9, lot 2 (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) : l'image du
+  // lecteur officiel prise sur le téléphone (lib/player-capture-rules.ts), une fois par méthode essayée.
+  // method : redraw (la vue web redessinée par l'iPhone), canvas (le script du canevas, puis l'instantané) ou
+  // snapshot (l'instantané) ; outcome : ok, blank (image noire ou blanche), blurry (fond flou : vidéo TikTok
+  // absente), failed (rien rendu), timeout (4 s sans réponse, 0,8 s pour poser le canevas) ; ms : durée de la
+  // méthode, contrôles compris. Jamais l'image, son adresse, l'instant, la publication ni le compte. (Revient sous
+  // ce nom : l'ancien « player_capture » était parti avec le premier module de capture.)
+  player_capture: { link_platform: PLAYER_PLATFORM, method: oneOf(CAPTURE_METHODS), outcome: oneOf(CAPTURE_OUTCOMES), ms: duration },
   // Build 9, lot « TikTok officiel » (derrière OFFICIAL_TIKTOK_SPOT, éteint ; rangé ici, avant les événements que
   // leurs tests veulent en fin de catalogue) : le lecteur officiel de TikTok piloté
-  // par notre écran. Une erreur du lecteur (son code officiel) ; l'image posée sur le lecteur en pause, prise sur le
-  // téléphone (la méthode, et ce qu'elle a donné) ; un agrandissement ×2 (deux touchers, ou un pincement). Le nom
-  // « player_capture » revient avec une autre forme que l'ancien événement du même nom (retiré au premier build) :
-  // ses propriétés sont nouvelles. Jamais d'adresse, d'identifiant de vidéo, d'instant ni de compte.
+  // par notre écran. Une erreur du lecteur (son code officiel) ; un agrandissement ×2 (deux touchers, ou un
+  // pincement). L'image posée sur le lecteur en pause, prise sur le téléphone, est comptée par « player_capture »
+  // (ci-dessus, lot 2 : la méthode et son issue). Jamais d'adresse, d'identifiant de vidéo, d'instant ni de compte.
   player_error: { link_platform: PLAYER_PLATFORM, code: oneOf(["1001", "2001", "3001", "3002"]) },
-  player_capture: { link_platform: PLAYER_PLATFORM, method: oneOf(["snapshot", "redraw", "canvas"]), result: oneOf(["ok", "blank", "blurry", "failed"]) },
   player_zoom: { gesture: oneOf(["double_tap", "pinch"]) },
   // Build 9, lot « Instagram prévisible » (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) :
   // ce que la pré-lecture de la page d'intégration d'Instagram a dit d'une publication (verdict : lisible, ou la

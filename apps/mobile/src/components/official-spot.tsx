@@ -39,7 +39,7 @@ import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { playerBaseUrl, videoOpenUrl } from "@/lib/player-link";
 import { readPlayerConsent } from "@/lib/player-access";
 import { snapshotAvailable, snapshotPlayer } from "@/lib/player-snapshot";
-import { captureAllowed, createPosedImageKeeper, createSnapshotCapture, stillWantsImage } from "@/lib/player-capture";
+import { captureAllowed, createPosedImageKeeper, createSnapshotCapture, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, tiktokWholeCrop } from "@/lib/official-layout";
 import { TIKTOK_SEEK_SPACING_MS, officialTikTokTarget, type TikTokKind } from "@/lib/tiktok-official";
 import { useTikTokOfficial } from "@/lib/use-tiktok-official";
@@ -226,7 +226,7 @@ export function OfficialSpot({ videoId, url, kind, creatorHandle, startAt, onFal
     holder.task = (async () => {
       const result = await capturer.capture({ viewTag: tag, platform: "tiktok" });
       if (inflight.current === holder.task) inflight.current = null;
-      track("player_capture", { link_platform: "tiktok", method: capturer.method, result: result.ok ? "ok" : result.reason === "unavailable" ? "failed" : result.reason });
+      track("player_capture", { link_platform: "tiktok", method: capturer.method, outcome: result.ok ? "ok" : result.reason === "unavailable" ? "failed" : result.reason });
       if (token !== captureToken.current || !alive.current) {
         // La vidéo est repartie, la photo a changé (ou l'écran est parti) : cette image ne sert pas.
         if (result.ok) discardLocalFile(result.uri);

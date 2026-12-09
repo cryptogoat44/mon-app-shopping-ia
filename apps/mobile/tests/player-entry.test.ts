@@ -51,10 +51,12 @@ describe("lien → écran « vidéo partagée »", () => {
 describe("statistiques du lecteur : jamais le lien ni l'image", () => {
   it("valeurs admises seulement", () => {
     expect(sanitizeProps("player_opened", { platform: "tiktok", source: "share", url: "https://vm.tiktok.com/x" })).toEqual({ platform: "tiktok", source: "share" });
-    // Build 9 (lot « TikTok officiel ») : « player_capture » revient avec une autre forme — la méthode et le résultat
-    // seulement, jamais l'image, son adresse ni l'instant (l'ancien événement du même nom est parti au premier build).
-    expect(Object.keys(ANALYTICS_EVENTS.player_capture).sort()).toEqual(["link_platform", "method", "result"]);
-    expect(sanitizeProps("player_capture", { link_platform: "tiktok", method: "snapshot", result: "ok", uri: "file:///x.jpg", at: 3.2 })).toEqual({ link_platform: "tiktok", method: "snapshot", result: "ok" });
+    // Build 9 (lots « TikTok officiel » et 2) : « player_capture » revient avec une autre forme — la plateforme du lien,
+    // la méthode, son issue et sa durée seulement, en liste fermée : jamais l'image, son adresse ni l'instant (l'ancien
+    // événement du même nom est parti au premier build).
+    expect(Object.keys(ANALYTICS_EVENTS.player_capture).sort()).toEqual(["link_platform", "method", "ms", "outcome"]);
+    expect(sanitizeProps("player_capture", { link_platform: "tiktok", method: "snapshot", outcome: "ok", uri: "file:///x.jpg", at: 3.2 })).toEqual({ link_platform: "tiktok", method: "snapshot", outcome: "ok" });
+    expect(sanitizeProps("player_capture", { link_platform: "tiktok", method: "redraw", outcome: "ok", ms: 312, uri: "file:///x.jpg", platform: "tiktok" })).toEqual({ link_platform: "tiktok", method: "redraw", outcome: "ok", ms: 300 });
     expect(sanitizeProps("player_unavailable", { platform: "pinterest", reason: "server_off" })).toEqual({ reason: "server_off" });
     expect(sanitizeProps("player_unavailable", { platform: "tiktok", reason: "libre" })).toEqual({ platform: "tiktok" });
     expect(sanitizeProps("player_fallback", { platform: "tiktok", choice: "embed" })).toEqual({ platform: "tiktok" });
