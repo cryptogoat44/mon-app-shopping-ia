@@ -786,11 +786,22 @@ describe("module natif, fonction `capture` (build 9, lot 2) : source", () => {
   it("arguments : numéro de vue, zone (points), méthode, image posée précédente ; deux méthodes seulement (le canevas est un script de l'app)", () => {
     expect(swift).toContain('AsyncFunction("capture") { (viewTag: Int, rect: CaptureRect, method: String, replaces: String?, promise: Promise) in');
     expect(swift).toMatch(/struct CaptureRect: Record \{\s*@Field var x: Double = 0\s*@Field var y: Double = 0\s*@Field var width: Double = 0\s*@Field var height: Double = 0\s*\}/);
-    const fn = between('AsyncFunction("capture")', "private func findWebView");
-    expect([...fn.matchAll(/case "([a-z]+)":/g)].map((match) => match[1])).toEqual(["redraw", "snapshot"]);
+    const fn = between('AsyncFunction("capture")', 'AsyncFunction("hold")');
+    // Deux méthodes seulement : le redessin et l'instantané. Les mots qui suivent (build 10) ne changent que l'ordre
+    // de la pause et de la prise ("live", "now", un délai d'essai) ou la taille de l'image ("full").
+    expect(fn).toContain('var known = base == "redraw" || base == "snapshot"');
+    expect([...fn.matchAll(/word == "([a-z]+)"/g)].map((match) => match[1])).toEqual(["live", "now", "full"]);
+    expect(fn).toContain("guard known, !(live && now) else {");
     expect(fn).toContain("promise.reject(UnknownMethodException(method))");
-    // Les médias de la vue web mis en pause avant chacune.
-    expect(fn.match(/webView\.pauseAllMediaPlayback \{/g)).toHaveLength(2);
+    const take = between("private func take(", "private func redraw(");
+    expect(take).toContain('if base == "redraw" {');
+    expect(take.match(/redraw\(webView|snapshotArea\(webView/g)).toHaveLength(2);
+    // Par défaut, les médias de la vue web sont mis en pause AVANT la prise (une fois, pour les deux méthodes).
+    // "now" (constat du 11 décembre : l'iPhone ne peint la vidéo qu'à l'arrêt, et TikTok dessine ses vidéos
+    // suggérées juste après) : la pause est demandée et l'image prise sans en attendre la fin.
+    expect(fn.match(/webView\.pauseAllMediaPlayback \{/g)).toHaveLength(1);
+    expect(fn.match(/webView\.pauseAllMediaPlayback\(completionHandler: nil\)/g)).toHaveLength(1);
+    expect(fn.indexOf("webView.pauseAllMediaPlayback(completionHandler: nil)")).toBeLessThan(fn.indexOf("DispatchQueue.main.asyncAfter"));
   });
 
   it("aucune prise si l'app n'est pas au premier plan (au départ, et quand l'image revient), ni si le lecteur n'est pas à l'écran", () => {
@@ -810,7 +821,10 @@ describe("module natif, fonction `capture` (build 9, lot 2) : source", () => {
     expect(redraw).toContain("webView.createPDF(configuration: configuration) { result in");
     expect(redraw).toContain("guard let page = PDFDocument(data: data)?.page(at: 0) else {");
     expect(redraw).toContain("let box = page.bounds(for: .mediaBox)");
-    expect(redraw).toContain("let longSide = min(max(area.width, area.height) * scale, SpottoPlayerSnapshotModule.maxSide)");
+    expect(redraw).toContain("let longSide = min(max(area.width, area.height) * scale, maxSide)");
+    // 1 600 px au plus, sauf "full" (image posée sur le lecteur, build 10) : tous les pixels de l'écran.
+    expect(swift).toContain("let maxSide = full ? Self.fullSide : Self.maxSide");
+    expect(swift).toContain("let quality = full ? Self.fullQuality : Self.quality");
     expect(redraw).toContain("format.scale = longSide / max(box.width, box.height)");
     expect(redraw).toContain("UIColor.black.setFill()");
     expect(swift).toContain("let scale = max(webView.traitCollection.displayScale, 1)");

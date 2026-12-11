@@ -56,15 +56,22 @@ interface PlayerSnapshotModule {
    * nouvelle est écrite. Refusée si l'app n'est pas au premier plan (ERR_APP_NOT_ACTIVE). Absente d'une app
    * installée avant le build 9. */
   capture?: (viewTag: number, rect: CaptureRect, method: RawCaptureMethod, replaces: string | null) => Promise<string>;
+  /** Build 10 : « la vue figée ». Une copie de ce que le lecteur MONTRE (une vue d'iOS : aucun pixel lu, aucun
+   * fichier) posée par-dessus lui le temps de la pause ; `release` la retire (fondu en millisecondes). Absentes
+   * d'une app installée avant le build 10. */
+  hold?: (viewTag: number) => Promise<boolean>;
+  release?: (viewTag: number, fadeMs: number) => Promise<boolean>;
 }
 
 /** Les deux méthodes du module natif (le canevas est un script de l'app suivi de "snapshot"). */
 export type NativeCaptureMethod = "redraw" | "snapshot";
 
-/** Prototype du build 10 : les mêmes prises SANS pause avant ("redraw-live", "snapshot-live"), en plus des deux
- * d'origine. TikTok dessine ses vidéos suggérées dès que sa vidéo est à l'arrêt : l'image doit être prise pendant la
- * lecture, la pause vient ensuite. Seul l'écran d'essai de développement (dev/tiktok-essai) les appelle pour l'instant. */
-export type RawCaptureMethod = NativeCaptureMethod | "redraw-live" | "snapshot-live";
+/** Prototype du build 10 : les deux méthodes d'origine, suivies de mots qui règlent l'ordre de la pause et de la
+ * prise. "-live" : aucune pause (constat du 11 décembre : l'image ne contient alors PAS la vidéo, seulement le fond
+ * flou de TikTok ; l'iPhone ne peint une vidéo qu'à l'arrêt). "-now" : la pause est demandée et l'image prise
+ * aussitôt, avant que TikTok dessine ses vidéos suggérées ; "-full" : tous les pixels de l'écran. Seul l'écran
+ * d'essai de développement (dev/tiktok-essai) les appelle pour l'instant. */
+export type RawCaptureMethod = NativeCaptureMethod | `${NativeCaptureMethod}-${string}`;
 
 const native = requireOptionalNativeModule<PlayerSnapshotModule>(NATIVE_MODULE);
 
@@ -166,4 +173,29 @@ export async function capturePlayerRaw(viewTag: number, method: RawCaptureMethod
   const uri = await native.capture(viewTag, rect ?? { x: 0, y: 0, width: 0, height: 0 }, method, null);
   if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player capture: unexpected answer");
   return uri;
+}
+
+/** Build 10 : la vue figée existe-t-elle dans cette app (module natif du build 10) ? */
+export function playerHoldAvailable(): boolean {
+  return !!native && typeof native.hold === "function" && typeof native.release === "function";
+}
+
+/** Build 10 : pose la vue figée sur le lecteur. false : rien n'a été posé (app trop ancienne, lecteur hors écran). */
+export async function holdPlayerFrame(viewTag: number): Promise<boolean> {
+  if (!native || typeof native.hold !== "function") return false;
+  try {
+    return (await native.hold(viewTag)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Build 10 : retire la vue figée (fondu de `fadeMs` millisecondes, 0 : d'un coup). */
+export async function releasePlayerFrame(viewTag: number, fadeMs = 0): Promise<boolean> {
+  if (!native || typeof native.release !== "function") return false;
+  try {
+    return (await native.release(viewTag, fadeMs)) === true;
+  } catch {
+    return false;
+  }
 }

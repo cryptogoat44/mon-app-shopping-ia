@@ -30,3 +30,16 @@ export async function capturePlayer(_input: {
 export async function capturePlayerRaw(_viewTag: number, _method: RawCaptureMethod, _rect?: { x: number; y: number; width: number; height: number }): Promise<string> {
   throw new Error("player capture unsupported on the web");
 }
+
+/** Build 10 : jamais de vue figée sur le site. */
+export function playerHoldAvailable(): boolean {
+  return false;
+}
+
+export async function holdPlayerFrame(_viewTag: number): Promise<boolean> {
+  return false;
+}
+
+export async function releasePlayerFrame(_viewTag: number, _fadeMs = 0): Promise<boolean> {
+  return false;
+}

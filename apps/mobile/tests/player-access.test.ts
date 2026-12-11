@@ -83,7 +83,13 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
 
   it("deux fonctions, `snapshot` puis `capture` (build 9, lot 2) : pause des médias de la vue web, puis WKWebView.takeSnapshot ou WKWebView.createPDF ; JPEG 1 600 px, qualité 0,8", () => {
     const code = swiftCode(SWIFT);
-    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot", "capture"]);
+    // Build 10 : `hold` et `release` posent et retirent « la vue figée » (une vue d'iOS par-dessus le lecteur) : ni
+    // image écrite, ni pixel lu.
+    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "hold", "release"]);
+    const hold = code.slice(code.indexOf('AsyncFunction("hold")'), code.indexOf("private func findWebView"));
+    expect(hold).toContain("webView.snapshotView(afterScreenUpdates: false)");
+    expect(hold).toContain("replica.isUserInteractionEnabled = false");
+    expect(hold).not.toMatch(/writeJPEG|jpegData|UIGraphicsImageRenderer|takeSnapshot|createPDF|FileManager/);
     expect(code).toContain("webView.pauseAllMediaPlayback");
     expect(code).toContain("webView.takeSnapshot(with: configuration)");
     expect(code).toContain("webView.createPDF(configuration: configuration)");
@@ -116,7 +122,8 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     expect(bridge).toContain('return isBlurryFrame(sample) ? "blurry_frame" : null;');
     // Le pont n'appelle que `snapshot`, puis `capture` (build 9, lot 2), puis `capture` encore pour la prise brute du
     // prototype du build 10 (capturePlayerRaw) ; aucun autre appel natif, aucun téléchargement.
-    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "capture"]);
+    // Build 10 : `hold` et `release` (la vue figée : aucune image n'en sort).
+    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "capture", "hold", "release"]);
     // Le Swift ne lit aucun pixel (les contrôles restent en JS). Build 9, lot 2 : le contexte de dessin (cgContext) est
     // admis pour le seul dessin de la page redessinée — retournement du repère, puis la page — et nulle part ailleurs.
     const swift = swiftCode(SWIFT);

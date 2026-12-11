@@ -34,6 +34,21 @@
 // au lecteur. Raison : TikTok dessine ses vidéos suggérées dès que sa vidéo
 // est à l'arrêt, donc une image prise APRÈS la pause contient cet écran.
 // Mêmes API d'Apple, même zone, même fichier : seul l'ordre change.
+// CONSTAT DU 11 DÉCEMBRE 2026 (captures d'écran du fondateur) : prises pendant la
+// lecture, ces deux images ne contiennent PAS la vidéo, seulement le fond flou
+// que TikTok dessine derrière elle. L'iPhone ne peint l'image d'une vidéo qu'à
+// l'arrêt. D'où "redraw-now" et "snapshot-now" : la mise en pause est demandée
+// et l'image prise aussitôt, SANS attendre la fin de la mise en pause (la vidéo
+// est arrêtée quand WebKit peint, et TikTok n'a pas encore dessiné ses vidéos
+// suggérées). Un nombre après "now" retarde la prise d'autant de millisecondes
+// (réglage d'essai) ; "full" garde tous les pixels de l'écran (image posée sur
+// le lecteur : 4 096 px au plus, qualité 0,95) au lieu de 1 600 px.
+//
+// `hold(viewTag)` et `release(viewTag, fadeMs)` (build 10) : « la vue figée ».
+// Une copie de ce que la vue web MONTRE à cet instant (UIView.snapshotView :
+// une vue d'iOS, aucun pixel lu, aucun fichier, rien ne sort de l'écran) est
+// posée par-dessus la vue web le temps de la pause, puis retirée. Elle cache
+// les vidéos suggérées de TikTok sans toucher à sa page.
 // Une seule image posée à la fois : `replaces` (adresse de l'image posée
 // précédente, rendue par cette fonction) est effacée dès que la nouvelle est
 // écrite, et seulement si c'est bien une image de ce module dans
@@ -70,6 +85,11 @@ public final class SpottoPlayerSnapshotModule: Module {
   static let maxSide: CGFloat = 1600
   /// Qualité du JPEG écrit.
   static let quality: CGFloat = 0.8
+  /// Image posée sur le lecteur ("full") : tous les pixels de l'écran, à peine compressés.
+  static let fullSide: CGFloat = 4096
+  static let fullQuality: CGFloat = 0.95
+  /// Marque de la vue figée posée par `hold` (pour la retrouver et la retirer).
+  static let holdTag = 0x5350_4F54
   /// Sous-dossier du cache, vidé par l'app à chaque lancement (même nom que
   /// PLAYER_SNAPSHOT_FOLDER, src/lib/player-snapshot-files.ts).
   static let folder = "lecteur-instantane"
@@ -143,23 +163,108 @@ public final class SpottoPlayerSnapshotModule: Module {
         }
         let previous = ownedImage(replaces, in: directory)
         let scale = max(webView.traitCollection.displayScale, 1)
-        switch method {
-        case "redraw":
-          webView.pauseAllMediaPlayback {
-            redraw(webView, area: area, scale: scale, into: directory, replacing: previous, promise: promise)
+        // "redraw" ou "snapshot", puis au plus : "live" (aucune pause), "now" (pause demandée, image prise aussitôt),
+        // un nombre de millisecondes après "now", "full" (tous les pixels de l'écran).
+        let words = method.split(separator: "-").map(String.init)
+        let base = words.first ?? ""
+        var live = false
+        var now = false
+        var full = false
+        var delay = 0
+        var known = base == "redraw" || base == "snapshot"
+        for word in words.dropFirst() {
+          if word == "live" {
+            live = true
+          } else if word == "now" {
+            now = true
+          } else if word == "full" {
+            full = true
+          } else if now, let value = Int(word), value >= 0, value <= 500 {
+            delay = value
+          } else {
+            known = false
           }
-        case "snapshot":
-          webView.pauseAllMediaPlayback {
-            snapshotArea(webView, area: area, into: directory, replacing: previous, promise: promise)
-          }
-        // Build 10 : les mêmes prises, sans arrêter la vidéo avant (le JS envoie « pause » ensuite).
-        case "redraw-live":
-          redraw(webView, area: area, scale: scale, into: directory, replacing: previous, promise: promise)
-        case "snapshot-live":
-          snapshotArea(webView, area: area, into: directory, replacing: previous, promise: promise)
-        default:
-          promise.reject(UnknownMethodException(method))
         }
+        guard known, !(live && now) else {
+          promise.reject(UnknownMethodException(method))
+          return
+        }
+        let maxSide = full ? Self.fullSide : Self.maxSide
+        let quality = full ? Self.fullQuality : Self.quality
+        if live {
+          // Build 10, 10 décembre : sans arrêter la vidéo (ne contient pas la vidéo : voir l'en-tête).
+          take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+        } else if now {
+          // Build 10, 11 décembre : la pause est demandée, l'image prise sans en attendre la fin.
+          webView.pauseAllMediaPlayback(completionHandler: nil)
+          if delay > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) {
+              MainActor.assumeIsolated {
+                take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+              }
+            }
+          } else {
+            take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+          }
+        } else {
+          webView.pauseAllMediaPlayback {
+            take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+          }
+        }
+      }
+    }
+    .runOnQueue(.main)
+
+    // Build 10 : la vue figée. Rend true si elle est posée. Une nouvelle vue figée remplace la précédente
+    // (la nouvelle est posée AVANT que l'ancienne soit retirée : aucun trou). Elle ne reçoit aucun geste.
+    AsyncFunction("hold") { (viewTag: Int, promise: Promise) in
+      MainActor.assumeIsolated {
+        guard UIApplication.shared.applicationState == .active,
+              let webView = self.findWebView(viewTag: viewTag),
+              webView.window != nil,
+              let host = webView.superview,
+              let replica = webView.snapshotView(afterScreenUpdates: false) else {
+          promise.resolve(false)
+          return
+        }
+        let previous = host.subviews.filter { $0.tag == Self.holdTag }
+        replica.tag = Self.holdTag
+        replica.frame = webView.frame
+        replica.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        replica.isUserInteractionEnabled = false
+        replica.isAccessibilityElement = false
+        host.addSubview(replica)
+        previous.forEach { $0.removeFromSuperview() }
+        promise.resolve(true)
+      }
+    }
+    .runOnQueue(.main)
+
+    // Retire la vue figée, en fondu de `fadeMs` millisecondes (0 : d'un coup). Rend true s'il y en avait une.
+    AsyncFunction("release") { (viewTag: Int, fadeMs: Double, promise: Promise) in
+      MainActor.assumeIsolated {
+        guard let webView = self.findWebView(viewTag: viewTag), let host = webView.superview else {
+          promise.resolve(false)
+          return
+        }
+        let held = host.subviews.filter { $0.tag == Self.holdTag }
+        guard !held.isEmpty else {
+          promise.resolve(false)
+          return
+        }
+        let duration = min(max(fadeMs, 0), 400) / 1000
+        if duration > 0 {
+          UIView.animate(
+            withDuration: duration,
+            delay: 0,
+            options: [.curveEaseOut, .allowUserInteraction],
+            animations: { held.forEach { $0.alpha = 0 } },
+            completion: { _ in held.forEach { $0.removeFromSuperview() } }
+          )
+        } else {
+          held.forEach { $0.removeFromSuperview() }
+        }
+        promise.resolve(true)
       }
     }
     .runOnQueue(.main)
@@ -209,12 +314,22 @@ private func ownedImage(_ replaces: String?, in directory: URL) -> URL? {
   return file
 }
 
+/// La prise elle-même, par l'une des deux méthodes.
+@MainActor
+private func take(_ base: String, _ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
+  if base == "redraw" {
+    redraw(webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+  } else {
+    snapshotArea(webView, area: area, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+  }
+}
+
 /// Redessin : WebKit repeint la zone dans un PDF (la vidéo y est peinte avec l'image qu'elle affiche), puis la
 /// première page est rendue en image : autant de pixels que l'écran en montre pour cette zone (points × échelle
 /// de l'écran), 1 600 px au plus sur le plus grand côté. Fond noir sous la page (une page vide sort noire : le JS
 /// la refuse). Aucune lecture de pixels.
 @MainActor
-private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
+private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
   let configuration = WKPDFConfiguration()
   configuration.rect = area
   webView.createPDF(configuration: configuration) { result in
@@ -226,7 +341,7 @@ private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, into dir
     case .failure(let error):
       promise.reject(CaptureFailedException("redraw: \(error.localizedDescription)"))
     case .success(let data):
-      let longSide = min(max(area.width, area.height) * scale, SpottoPlayerSnapshotModule.maxSide)
+      let longSide = min(max(area.width, area.height) * scale, maxSide)
       DispatchQueue.global(qos: .userInitiated).async {
         guard let page = PDFDocument(data: data)?.page(at: 0) else {
           promise.reject(CaptureFailedException("redraw: no page"))
@@ -248,7 +363,7 @@ private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, into dir
           context.cgContext.scaleBy(x: 1, y: -1)
           page.draw(with: .mediaBox, to: context.cgContext)
         }
-        writeJPEG(image, maxSide: SpottoPlayerSnapshotModule.maxSide, quality: SpottoPlayerSnapshotModule.quality, into: directory, replacing: previous, promise: promise)
+        writeJPEG(image, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
       }
     }
   }
@@ -257,7 +372,7 @@ private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, into dir
 /// Instantané de la zone (photos, témoin, canevas du JS) : largeur en points, image à l'échelle de l'écran,
 /// après la mise à jour de l'écran.
 @MainActor
-private func snapshotArea(_ webView: WKWebView, area: CGRect, into directory: URL, replacing previous: URL?, promise: Promise) {
+private func snapshotArea(_ webView: WKWebView, area: CGRect, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
   let configuration = WKSnapshotConfiguration()
   configuration.rect = area
   configuration.afterScreenUpdates = true
@@ -271,7 +386,7 @@ private func snapshotArea(_ webView: WKWebView, area: CGRect, into directory: UR
       promise.reject(SnapshotFailedException(error?.localizedDescription ?? "no image"))
       return
     }
-    writeJPEG(image, maxSide: SpottoPlayerSnapshotModule.maxSide, quality: SpottoPlayerSnapshotModule.quality, into: directory, replacing: previous, promise: promise)
+    writeJPEG(image, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
   }
 }
 
@@ -363,7 +478,7 @@ final class PlayerNotVisibleException: Exception, @unchecked Sendable {
   }
 }
 
-/// ERR_UNKNOWN_METHOD : seulement "redraw", "snapshot", "redraw-live" et "snapshot-live".
+/// ERR_UNKNOWN_METHOD : "redraw" ou "snapshot", suivis au plus de "live", ou de "now" (et d'un délai), et de "full".
 final class UnknownMethodException: GenericException<String>, @unchecked Sendable {
   override var reason: String {
     "Unknown capture method (\(param))"

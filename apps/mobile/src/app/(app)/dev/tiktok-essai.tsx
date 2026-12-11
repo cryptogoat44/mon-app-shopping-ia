@@ -21,14 +21,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Image, PixelRatio, Platform, Pressable, ScrollView, Text, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { WebView } from "react-native-webview";
 import { EmbeddedPlayer } from "@/components/embedded-player";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_OFFICIAL_PARAMS, TIKTOK_PLAYER_PARAMS, playerBaseUrl } from "@/lib/player-link";
-import { capturePlayerRaw, type RawCaptureMethod } from "@/lib/player-snapshot";
+import { capturePlayerRaw, holdPlayerFrame, playerHoldAvailable, releasePlayerFrame, type RawCaptureMethod } from "@/lib/player-snapshot";
 import { playerCommand, seekCommand, type HostMessage } from "@/lib/player-state";
 import { base64ToBytes, decodePngSample } from "@/lib/png-pixels";
 import { discardLocalFile } from "@/lib/video-frames";
@@ -105,13 +104,6 @@ interface CoverLayer {
   parts: CoverPart[];
 }
 
-interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 /** Retard estimé entre la demande d'image et l'image prise (l'instantané attend le prochain rafraîchissement). */
 const FRAME_DELAY_S = 0.03;
 
@@ -157,17 +149,6 @@ async function logChunks(name: string, data: string, bytes: number): Promise<voi
   console.info(`[tiktok-essai] IMAGE-FIN ${name}`);
 }
 
-/** Le fichier entier, tel qu'il a été posé. */
-async function exportFile(uri: string | null | undefined, name: string): Promise<void> {
-  if (!uri) return;
-  try {
-    const file = new File(uri);
-    await logChunks(name, await file.base64(), file.size);
-  } catch (error) {
-    console.info(`[tiktok-essai] IMAGE-ECHEC ${name} ${error instanceof Error ? error.message.slice(0, 80) : "erreur"}`);
-  }
-}
-
 /** Un carré de 320 px découpé au centre, à pleine résolution (aucune réduction). */
 async function exportCrop(uri: string | null | undefined, name: string): Promise<void> {
   if (!uri) return;
@@ -185,28 +166,19 @@ async function exportCrop(uri: string | null | undefined, name: string): Promise
   }
 }
 
-/** Petite copie grise (48 px de large) : pour comparer deux instants de la vidéo. */
-async function tinyGray(uri: string | null | undefined): Promise<Uint8Array | null> {
-  if (!uri) return null;
+/** Toute l'image, réduite à 360 px de large : pour voir depuis le Mac ce qu'elle contient. */
+async function exportSmall(uri: string | null | undefined, name: string): Promise<void> {
+  if (!uri) return;
   try {
     const context = ImageManipulator.manipulate(uri);
-    context.resize({ width: 48 });
+    context.resize({ width: 360 });
     const rendered = await context.renderAsync();
-    const saved = await rendered.saveAsync({ format: SaveFormat.PNG, base64: true });
+    const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
     discardLocalFile(saved.uri);
-    if (!saved.base64) return null;
-    return decodePngSample(base64ToBytes(saved.base64)).gray;
-  } catch {
-    return null;
+    if (saved.base64) await logChunks(name, saved.base64, 0);
+  } catch (error) {
+    console.info(`[tiktok-essai] IMAGE-ECHEC ${name} ${error instanceof Error ? error.message.slice(0, 80) : "erreur"}`);
   }
-}
-
-/** Écart moyen (0 à 255) entre deux petites copies : proche de 0 = même image. */
-function grayDiff(a: Uint8Array | null, b: Uint8Array | null): number | null {
-  if (!a || !b || a.length === 0 || a.length !== b.length) return null;
-  let sum = 0;
-  for (let index = 0; index < a.length; index += 1) sum += Math.abs((a[index] ?? 0) - (b[index] ?? 0));
-  return Math.round((sum / a.length) * 10) / 10;
 }
 
 function imageSize(uri: string): Promise<{ width: number; height: number }> {
@@ -278,6 +250,8 @@ function Essai() {
   const layerLoads = useRef(new Map<number, { left: number; resolve: () => void }>());
   /** Le temps de la vidéo montré par notre image posée (pour reprendre exactement là). */
   const coverTime = useRef<number | null>(null);
+  /** La vue figée (module natif du build 10) est-elle posée ? */
+  const frozen = useRef(false);
 
   const playerWidth = Math.min(Math.round(screenWidth - space.md * 2), 343);
   const playerHeight = Math.round((playerWidth * 16) / 9);
@@ -613,54 +587,61 @@ function Essai() {
     return last.time + elapsed;
   }
 
-  /** Les morceaux demandés, pris ENSEMBLE (même instant) par l'instantané, sans arrêter la vidéo. Deux moitiés
-   * restent chacune sous le plafond de 1 600 px du module : l'image garde tous les pixels de l'écran. */
-  async function captureParts(rects: Rect[]): Promise<CoverPart[] | null> {
-    const viewTag = frameRef.current ? findNodeHandle(frameRef.current) : null;
-    if (typeof viewTag !== "number") return null;
-    try {
-      const uris = await Promise.all(rects.map((rect) => capturePlayerRaw(viewTag, "snapshot-live", rect)));
-      return uris.map((uri, index) => ({ uri, top: rects[index]!.y, height: rects[index]!.height }));
-    } catch (error) {
-      log(`image non prise : ${error instanceof Error ? error.message.slice(0, 80) : "erreur"}`);
-      return null;
-    }
-  }
-
-  const wholeRect = (): Rect[] => [{ x: 0, y: 0, width: playerWidth, height: playerHeight }];
-  const halfRects = (): Rect[] => {
-    const half = Math.round(playerHeight / 2);
-    return [
-      { x: 0, y: 0, width: playerWidth, height: half },
-      { x: 0, y: half, width: playerWidth, height: playerHeight - half },
-    ];
-  };
-
-  /** La pause propre : l'image (prise en lecture), AFFICHÉE, puis seulement « pause ». Aucune mesure pendant. */
-  async function pauseClean(sharp: boolean, forcedTime?: number): Promise<{ parts: CoverPart[] | null; takenMs: number; shownMs: number }> {
+  /** LA PAUSE DU BUILD 10. La vue figée d'abord (une copie de ce que le lecteur montre, posée d'un coup), puis, du
+   * même geste, la mise en pause et l'image nette (l'iPhone ne peint la vidéo qu'à l'arrêt) : les vidéos suggérées
+   * de TikTok apparaissent SOUS la vue figée, jamais à l'écran. */
+  async function freeze(method: Method = "redraw-now-full"): Promise<{ held: boolean; heldMs: number; uri: string | null; shotMs: number; error?: string }> {
+    const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
     const tapAt = Date.now();
-    const time = forcedTime ?? estimateTime(tapAt);
-    const parts = await captureParts(sharp ? halfRects() : wholeRect());
-    const takenMs = Date.now() - tapAt;
-    if (parts) {
-      await mountCover(parts);
-      coverTime.current = time === null ? null : time + (forcedTime === undefined ? FRAME_DELAY_S : 0);
-    }
-    const shownMs = Date.now() - tapAt;
-    send(playerCommand("pause"), "pause (après l'image affichée)");
-    return { parts, takenMs, shownMs };
+    const time = estimateTime(tapAt);
+    if (typeof tag !== "number") return { held: false, heldMs: 0, uri: null, shotMs: 0, error: "vue absente" };
+    // Les deux demandes partent l'une derrière l'autre : la vue figée est posée avant que la vidéo s'arrête.
+    const holding = holdPlayerFrame(tag);
+    let error: string | undefined;
+    const shooting = capturePlayerRaw(tag, method).catch((reason: unknown) => {
+      error = reason instanceof Error ? reason.message.slice(0, 80) : "erreur";
+      return null;
+    });
+    const held = await holding;
+    const heldMs = Date.now() - tapAt;
+    const uri = await shooting;
+    const shotMs = Date.now() - tapAt;
+    frozen.current = held;
+    coverTime.current = time === null ? null : time + FRAME_DELAY_S;
+    log(`pause : vue figée ${held ? "posée" : "ABSENTE"} en ${heldMs} ms · image ${uri ? "prise" : `NON prise (${error ?? "?"})`} en ${shotMs} ms`);
+    return { held, heldMs, uri, shotMs, error };
   }
 
-  /** La démonstration. Partie 1, pour les yeux : la vidéo joue, une pause propre (image à pleine résolution), deux
-   * moments annoncés pour une capture d'écran de l'iPhone. Partie 2, automatique : la même image de la vidéo atteinte
-   * de trois façons, l'écart entre notre image et la vidéo à la pause et à la reprise, puis l'envoi des images au
-   * journal du Mac. */
+  /** La reprise : la vidéo repart un peu avant l'image figée, et la vue figée est retirée quand elle y est. */
+  async function thaw(): Promise<number | null> {
+    const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
+    const from = Date.now();
+    const at = coverTime.current;
+    if (at !== null) seekTo(Math.max(0, at - LIFT_AFTER_PLAYING_MS / 1000), "seekTo (reprise)");
+    send(playerCommand("play"), "play (reprise)");
+    const playing = await waitFor(() => live.current.state === "playing" && live.current.playingAt >= from, 2_000);
+    await wait(LIFT_AFTER_PLAYING_MS);
+    if (typeof tag === "number") await releasePlayerFrame(tag, 0);
+    frozen.current = false;
+    coverTime.current = null;
+    log("vue figée retirée (lecture reprise)");
+    return playing ? Date.now() - from : null;
+  }
+
+  /** La démonstration (module natif du build 10). Partie 1, pour les yeux : deux pauses par la vue figée, un moment
+   * annoncé pour une capture d'écran, puis des pas de 0,1 s. Partie 2, automatique : la netteté de l'image prise par
+   * chaque façon de faire, et l'envoi des images au journal du Mac. */
   async function runDemo() {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    const summary: Record<string, unknown> = { reglage: SETTINGS[0]!.label, densite: PixelRatio.get(), lecteurPt: [playerWidth, playerHeight] };
+    const summary: Record<string, unknown> = { reglage: SETTINGS[0]!.label, densite: PixelRatio.get(), lecteurPt: [playerWidth, playerHeight], vueFigee: playerHoldAvailable() };
     try {
+      if (!playerHoldAvailable()) {
+        summary.arret = "ancienne app";
+        setBanner("Il faut d'abord installer la NOUVELLE version de développement");
+        return;
+      }
       setBanner("Démonstration · ne touchez à rien");
       await mountSetting(SETTINGS[0]!);
       if (!(await waitFor(() => live.current.ready, 15_000))) {
@@ -670,112 +651,81 @@ function Essai() {
       send(playerCommand("mute"), "mute");
       await ensurePlaying(true);
 
-      // PARTIE 1 · pour les yeux, et deux captures d'écran de l'iPhone (la seule preuve de ce que l'écran montre).
+      // PARTIE 1 · pour les yeux.
       setBanner("La vidéo joue");
-      await wait(2_500);
-      setBanner("CAPTURE D'ÉCRAN n° 1 MAINTENANT (la vidéo joue)");
-      await wait(4_500);
-      const first = await pauseClean(true);
-      setBanner("CAPTURE D'ÉCRAN n° 2 MAINTENANT (en pause)");
+      await wait(4_000);
+      const first = await freeze();
+      setBanner("EN PAUSE · CAPTURE D'ÉCRAN MAINTENANT");
       await wait(6_000);
       setBanner("Reprise");
-      const firstResume = await resumeUnderCover();
-      await wait(2_500);
-      const second = await pauseClean(true);
-      setBanner("En pause");
-      await wait(2_500);
+      const firstResume = await thaw();
+      await wait(3_000);
+      const second = await freeze();
+      setBanner("EN PAUSE");
+      await wait(3_000);
       setBanner("Reprise");
-      const secondResume = await resumeUnderCover();
-      await wait(1_200);
-      summary.partie1 = [
-        { imagePriseMs: first.takenMs, imageAfficheeMs: first.shownMs, repriseMs: firstResume },
-        { imagePriseMs: second.takenMs, imageAfficheeMs: second.shownMs, repriseMs: secondResume },
-      ];
+      const secondResume = await thaw();
+      await wait(2_000);
 
-      // PARTIE 2 · mesures automatiques : plus rien à regarder.
-      setBanner("Mesures automatiques (40 s) · vous pouvez poser l'iPhone");
-      const top = halfRects()[0]!;
-      const takeTop = async () => (await captureParts([top]))?.[0]?.uri ?? null;
-      const duration = live.current.duration > 0 ? live.current.duration : 10;
-      const mark = Math.max(2, Math.min(8, Math.floor(duration - 2)));
-
-      // a) La MÊME image de la vidéo, atteinte de trois façons : après 5 s de lecture continue, 0,5 s après un saut,
-      // et par le pas (pause, saut, courte lecture). Si l'image est plus molle juste après un saut, on le verra.
-      const reach = async (from: number) => {
-        seekTo(from, `seekTo ${from.toFixed(1)}`);
-        send(playerCommand("play"), "play");
-        const reached = await waitFor(() => (estimateTime(Date.now()) ?? -1) >= mark, (mark - from) * 1000 + 5_000);
-        return { reached, uri: await takeTop(), time: live.current.time };
-      };
-      const long = await reach(Math.max(0, mark - 5));
-      const short = await reach(Math.max(0, mark - 0.5));
-      send(playerCommand("pause"), "pause");
-      await wait(500);
-      const stepAt = Date.now();
-      seekTo(mark, `seekTo ${mark.toFixed(1)}`);
-      send(playerCommand("play"), "play (courte lecture)");
-      await waitFor(() => live.current.state === "playing" && live.current.playingAt >= stepAt, 1_500);
-      await wait(120);
-      const step = { reached: true, uri: await takeTop(), time: live.current.time };
-      const same: Record<string, unknown> = { repere: mark, duree: duration };
-      for (const [name, one] of [["longue", long], ["courte", short], ["pas", step]] as const) {
-        same[name] = { atteint: one.reached, tempsAnnonce: one.time, detail: one.uri ? await centerDetail(one.uri) : null, luminosite: one.uri ? await meanLight(one.uri) : null };
+      // Des pas de 0,1 s : sous la vue figée, saut, courte lecture, nouvelle vue figée.
+      const base = Math.max(1, Math.floor(estimateTime(Date.now()) ?? 2));
+      await freeze();
+      await wait(800);
+      const steps: unknown[] = [];
+      for (let index = 0; index < 5; index += 1) {
+        const target = base + (index + 1) * 0.1;
+        setBanner(`Pas de 0,1 s · image ${index + 1} sur 5`);
+        const stepAt = Date.now();
+        seekTo(target, `seekTo ${target.toFixed(1)}`);
+        send(playerCommand("play"), "play (courte lecture)");
+        const playing = await waitFor(() => live.current.state === "playing" && live.current.playingAt >= stepAt, 1_500);
+        await wait(120);
+        const done = await freeze();
+        coverTime.current = target;
+        steps.push({ cible: Number(target.toFixed(1)), lectureAnnoncee: playing, dureeMs: Date.now() - stepAt, figee: done.held, prise: done.uri !== null });
+        await wait(650);
       }
-      summary.memeImage = same;
+      summary.pas = steps;
+      await wait(1_000);
+      setBanner("Reprise après les pas");
+      await thaw();
+      await wait(1_500);
 
-      // b) La pause et la reprise : l'image qui joue SOUS la nôtre quand elle apparaît, puis quand on la retire.
-      const variants = [
-        { name: "saut 0,15 s, retrait 150 ms", seek: true, lead: 0.15, lift: 150 },
-        { name: "sans saut, retrait 150 ms", seek: false, lead: 0, lift: 150 },
-        { name: "saut 0,30 s, retrait 300 ms", seek: true, lead: 0.3, lift: 300 },
-        { name: "saut 0,05 s, retrait 50 ms", seek: true, lead: 0.05, lift: 50 },
-      ];
-      const transitions: unknown[] = [];
-      for (const variant of variants) {
-        if (live.current.state !== "playing") await ensurePlaying(live.current.state === "ended");
-        await wait(1_600);
-        const tapAt = Date.now();
-        const time = estimateTime(tapAt);
-        const parts = await captureParts(halfRects());
-        if (!parts) continue;
-        await mountCover(parts);
-        const shownMs = Date.now() - tapAt;
-        const under = await takeTop();
-        send(playerCommand("pause"), "pause (après l'image affichée)");
-        await wait(1_200);
-        const from = Date.now();
-        if (variant.seek && time !== null) seekTo(Math.max(0, time + FRAME_DELAY_S - variant.lead), "seekTo (reprise)");
-        send(playerCommand("play"), "play (reprise)");
-        const playing = await waitFor(() => live.current.state === "playing" && live.current.playingAt >= from, 2_000);
-        const playingMs = Date.now() - from;
-        await wait(variant.lift);
-        const atLift = await takeTop();
-        clearCover();
-        await wait(200);
-        const after = await takeTop();
-        const coverGray = await tinyGray(parts[0]?.uri);
-        const liftGray = await tinyGray(atLift);
-        transitions.push({
-          variante: variant.name,
-          imageAfficheeMs: shownMs,
-          lectureAnnoncee: playing,
-          lectureMs: playingMs,
-          ecartPause: grayDiff(coverGray, await tinyGray(under)),
-          ecartRetrait: grayDiff(coverGray, liftGray),
-          ecart200ms: grayDiff(liftGray, await tinyGray(after)),
-          luminositeRetrait: atLift ? await meanLight(atLift) : null,
-        });
+      // PARTIE 2 · mesures automatiques : la netteté de l'image prise par chaque façon de faire (la dernière, prise
+      // pendant la lecture, est le fond flou connu : elle sert de repère).
+      setBanner("Mesures automatiques (25 s) · vous pouvez poser l'iPhone");
+      const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
+      const methods: Method[] = ["redraw-now-full", "redraw-now-8-full", "redraw-now-33-full", "redraw-full", "snapshot-now-full", "redraw-live"];
+      const measures: unknown[] = [];
+      const kept: { name: string; uri: string }[] = [];
+      for (const [index, method] of methods.entries()) {
+        await ensurePlaying(live.current.state === "ended");
+        await wait(1_800);
+        const startedAt = Date.now();
+        let uri: string | null = null;
+        let error: string | undefined;
+        try {
+          if (typeof tag === "number") uri = await capturePlayerRaw(tag, method);
+        } catch (reason) {
+          error = reason instanceof Error ? reason.message.slice(0, 80) : "erreur";
+        }
+        const ms = Date.now() - startedAt;
+        measures.push({ methode: method, ms, luminosite: uri ? await meanLight(uri) : null, detail: uri ? await centerDetail(uri) : null, erreur: error });
+        if (uri) kept.push({ name: `m${index}`, uri });
+        await wait(500);
       }
-      summary.transitions = transitions;
+      summary.mesures = measures;
+      summary.pauses = [
+        { figee: first.held, figeeMs: first.heldMs, imageMs: first.shotMs, luminosite: first.uri ? await meanLight(first.uri) : null, detail: first.uri ? await centerDetail(first.uri) : null, repriseMs: firstResume, erreur: first.error },
+        { figee: second.held, figeeMs: second.heldMs, imageMs: second.shotMs, luminosite: second.uri ? await meanLight(second.uri) : null, detail: second.uri ? await centerDetail(second.uri) : null, repriseMs: secondResume, erreur: second.error },
+      ];
       send(playerCommand("pause"), "pause (fin)");
 
-      // c) Les images elles-mêmes partent dans le journal du Mac.
+      // Les images elles-mêmes partent dans le journal du Mac.
       setBanner("Envoi des images au Mac (10 s)");
-      await exportFile(first.parts?.[0]?.uri, "pause1-haut");
-      await exportFile(first.parts?.[1]?.uri, "pause1-bas");
-      await exportCrop(long.uri, "meme-longue");
-      await exportCrop(short.uri, "meme-courte");
-      await exportCrop(step.uri, "meme-pas");
+      await exportSmall(first.uri, "pause1-entiere");
+      await exportCrop(first.uri, "pause1-centre");
+      for (const one of kept) await exportCrop(one.uri, one.name);
       summary.erreurs = live.current.errors;
       setBanner("TERMINÉ : vous pouvez me l'écrire");
     } catch (error) {
@@ -807,15 +757,14 @@ function Essai() {
   async function cleanPause() {
     setBusy(true);
     try {
-      const done = await pauseClean(true);
-      log(`pause propre : image prise en ${done.takenMs} ms, affichée en ${done.shownMs} ms`);
+      await freeze();
     } finally {
       setBusy(false);
     }
   }
 
   function resume() {
-    void resumeUnderCover();
+    void (frozen.current ? thaw() : resumeUnderCover());
   }
 
   function choose(next: Setting) {
