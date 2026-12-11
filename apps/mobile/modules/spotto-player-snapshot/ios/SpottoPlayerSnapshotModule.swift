@@ -26,6 +26,14 @@
 //     il sert aux photos, de témoin, et au « canevas » du JS (un script de
 //     l'app pose l'image arrêtée sur la vidéo le temps de l'instantané :
 //     src/lib/player-canvas.ts ; rien de ce script n'est ici).
+// Build 10 (décision du fondateur du 10 décembre 2026 : à la pause d'une vidéo
+// TikTok, l'image du moment est posée par-dessus le lecteur, « mieux encore
+// que ça ne se voit pas du tout ») : les deux mêmes méthodes existent SANS
+// mise en pause préalable, "redraw-live" et "snapshot-live". La vidéo joue
+// encore quand l'image est prise ; c'est le JS qui envoie ensuite « pause »
+// au lecteur. Raison : TikTok dessine ses vidéos suggérées dès que sa vidéo
+// est à l'arrêt, donc une image prise APRÈS la pause contient cet écran.
+// Mêmes API d'Apple, même zone, même fichier : seul l'ordre change.
 // Une seule image posée à la fois : `replaces` (adresse de l'image posée
 // précédente, rendue par cette fonction) est effacée dès que la nouvelle est
 // écrite, et seulement si c'est bien une image de ce module dans
@@ -107,7 +115,8 @@ public final class SpottoPlayerSnapshotModule: Module {
     .runOnQueue(.main)
 
     // Build 9, lot 2. rect : zone de la vue web, en points (largeur ou hauteur nulle : toute la vue) ;
-    // method : "redraw" ou "snapshot" ; replaces : adresse de l'image posée précédente (ou null).
+    // method : "redraw" ou "snapshot" (vidéo mise en pause avant), "redraw-live" ou "snapshot-live" (sans pause
+    // avant, build 10) ; replaces : adresse de l'image posée précédente (ou null).
     AsyncFunction("capture") { (viewTag: Int, rect: CaptureRect, method: String, replaces: String?, promise: Promise) in
       MainActor.assumeIsolated {
         guard UIApplication.shared.applicationState == .active else {
@@ -143,6 +152,11 @@ public final class SpottoPlayerSnapshotModule: Module {
           webView.pauseAllMediaPlayback {
             snapshotArea(webView, area: area, into: directory, replacing: previous, promise: promise)
           }
+        // Build 10 : les mêmes prises, sans arrêter la vidéo avant (le JS envoie « pause » ensuite).
+        case "redraw-live":
+          redraw(webView, area: area, scale: scale, into: directory, replacing: previous, promise: promise)
+        case "snapshot-live":
+          snapshotArea(webView, area: area, into: directory, replacing: previous, promise: promise)
         default:
           promise.reject(UnknownMethodException(method))
         }
@@ -349,7 +363,7 @@ final class PlayerNotVisibleException: Exception, @unchecked Sendable {
   }
 }
 
-/// ERR_UNKNOWN_METHOD : seulement "redraw" et "snapshot".
+/// ERR_UNKNOWN_METHOD : seulement "redraw", "snapshot", "redraw-live" et "snapshot-live".
 final class UnknownMethodException: GenericException<String>, @unchecked Sendable {
   override var reason: String {
     "Unknown capture method (\(param))"
