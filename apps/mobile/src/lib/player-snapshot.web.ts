@@ -27,6 +27,6 @@ export async function capturePlayer(_input: {
 }
 
 /** Prototype du build 10 : jamais de prise d'image sur le site. */
-export async function capturePlayerRaw(_viewTag: number, _method: RawCaptureMethod): Promise<string> {
+export async function capturePlayerRaw(_viewTag: number, _method: RawCaptureMethod, _rect?: { x: number; y: number; width: number; height: number }): Promise<string> {
   throw new Error("player capture unsupported on the web");
 }

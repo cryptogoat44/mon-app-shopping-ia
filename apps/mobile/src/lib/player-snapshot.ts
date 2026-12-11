@@ -161,9 +161,9 @@ export async function capturePlayer(input: {
 /** Prototype du build 10 : la prise brute de toute la vue web du lecteur par `method`, sans contrôle de l'image
  * (l'écran d'essai mesure lui-même sa luminosité). L'adresse rendue (file://) est à effacer par l'appelant ; le
  * dossier est de toute façon vidé à chaque lancement. Absente d'une app installée avant le build 9. */
-export async function capturePlayerRaw(viewTag: number, method: RawCaptureMethod): Promise<string> {
+export async function capturePlayerRaw(viewTag: number, method: RawCaptureMethod, rect?: { x: number; y: number; width: number; height: number }): Promise<string> {
   if (!native || typeof native.capture !== "function") throw new Error("player capture unavailable");
-  const uri = await native.capture(viewTag, { x: 0, y: 0, width: 0, height: 0 }, method, null);
+  const uri = await native.capture(viewTag, rect ?? { x: 0, y: 0, width: 0, height: 0 }, method, null);
   if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player capture: unexpected answer");
   return uri;
 }

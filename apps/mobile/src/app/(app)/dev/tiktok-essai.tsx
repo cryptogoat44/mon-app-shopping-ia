@@ -19,7 +19,7 @@
 // rien n'est envoyé ailleurs. Les images restent dans le cache de l'app (dossier vidé à chaque lancement). Rien n'est
 // lu dans la page de TikTok : seulement ses messages officiels et des images de NOTRE vue web.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, Text, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
+import { Image, PixelRatio, Platform, Pressable, ScrollView, Text, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { WebView } from "react-native-webview";
@@ -86,6 +86,30 @@ interface Live {
   playingAt: number;
   coverUntilTime: boolean;
 }
+
+/** Un morceau de notre image posée sur le lecteur : sa place (en points) dans le cadre. */
+interface CoverPart {
+  uri: string;
+  top: number;
+  height: number;
+}
+
+/** Une image posée (un ou deux morceaux). La nouvelle se monte PAR-DESSUS l'ancienne, retirée une fois la nouvelle
+ * affichée : aucun trou entre deux images. */
+interface CoverLayer {
+  id: number;
+  parts: CoverPart[];
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Retard estimé entre la demande d'image et l'image prise (l'instantané attend le prochain rafraîchissement). */
+const FRAME_DELAY_S = 0.03;
 
 const freshLive = (): Live => ({ startedAt: Date.now(), ready: false, state: "?", time: -1, duration: 0, times: [], errors: [], playingAt: 0, coverUntilTime: false });
 
@@ -169,7 +193,7 @@ function Essai() {
   const [lines, setLines] = useState<string[]>([]);
   const [shots, setShots] = useState<Shot[]>([]);
   const [busy, setBusy] = useState(false);
-  const [cover, setCover] = useState<string | null>(null);
+  const [layers, setLayers] = useState<CoverLayer[]>([]);
   const [shownTime, setShownTime] = useState<string>("—");
   const [banner, setBanner] = useState<string>("");
 
@@ -179,6 +203,13 @@ function Essai() {
   const running = useRef(false);
   const autoStarted = useRef(false);
   const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const layerSeq = useRef(0);
+  const layerLoads = useRef(new Map<number, { left: number; resolve: () => void }>());
+  /** Le temps de la vidéo montré par notre image posée (pour reprendre exactement là). */
+  const coverTime = useRef<number | null>(null);
+
+  const playerWidth = Math.min(Math.round(screenWidth - space.md * 2), 343);
+  const playerHeight = Math.round((playerWidth * 16) / 9);
 
   const log = (text: string) => {
     const line = `${String(Date.now() - live.current.startedAt).padStart(6, " ")} ms  ${text}`;
@@ -186,9 +217,39 @@ function Essai() {
     setLines((list) => [...list.slice(-11), line]);
   };
 
+  /** Pose une image (ses morceaux) sur le lecteur ; la promesse est tenue quand elle est VRAIMENT affichée (ou
+   * après 500 ms), et les images précédentes sont alors retirées. */
+  function mountCover(parts: CoverPart[]): Promise<void> {
+    layerSeq.current += 1;
+    const id = layerSeq.current;
+    coverShown.current = true;
+    const shown = new Promise<void>((resolve) => {
+      layerLoads.current.set(id, { left: parts.length, resolve });
+    });
+    setLayers((list) => [...list, { id, parts }]);
+    return Promise.race([shown, wait(500)]).then(() => {
+      layerLoads.current.delete(id);
+      setLayers((list) => list.filter((layer) => layer.id >= id));
+    });
+  }
+
+  function onPartLoad(id: number) {
+    const entry = layerLoads.current.get(id);
+    if (!entry) return;
+    entry.left -= 1;
+    if (entry.left <= 0) entry.resolve();
+  }
+
+  function clearCover() {
+    coverShown.current = false;
+    coverTime.current = null;
+    layerLoads.current.clear();
+    setLayers([]);
+  }
+
   const showCover = (uri: string | null) => {
-    coverShown.current = uri !== null;
-    setCover(uri);
+    if (uri === null) clearCover();
+    else void mountCover([{ uri, top: 0, height: playerHeight }]);
   };
 
   const html = useMemo(() => tiktokHostPage(videoId, "TikTok", setting.params, setting.scale < 1 ? setting.scale : undefined), [videoId, setting]);
@@ -199,7 +260,9 @@ function Essai() {
     live.current = freshLive();
     setLines([]);
     coverShown.current = false;
-    setCover(null);
+    coverTime.current = null;
+    layerLoads.current.clear();
+    setLayers([]);
     setShownTime("—");
     console.info("[tiktok-essai]", `=== réglage ${setting.label} · vidéo ${videoId} · montage ${mount}`);
   }, [videoId, setting, mount]);
@@ -443,6 +506,12 @@ function Essai() {
   async function resumeUnderCover(): Promise<number | null> {
     const from = Date.now();
     live.current.coverUntilTime = coverShown.current;
+    // Reprendre un peu AVANT l'image posée : quand notre image est retirée, la vidéo est à cet instant précis.
+    const at = coverTime.current;
+    if (coverShown.current && at !== null) {
+      const target = Math.max(0, at - LIFT_AFTER_PLAYING_MS / 1000);
+      send(seekCommand(target), `seekTo ${target.toFixed(2)} (reprise)`);
+    }
     send(playerCommand("play"), "play (reprise)");
     const lifted = await waitFor(() => !live.current.coverUntilTime, 2_000);
     if (!lifted) {
@@ -452,12 +521,66 @@ function Essai() {
     return lifted ? Date.now() - from : null;
   }
 
-  /** La démonstration : la « pause propre » avec les deux façons de prendre l'image, puis des pas de 0,1 s. */
+  /** Le temps de la vidéo à l'instant `at` : dernier temps annoncé (toutes les 0,5 s) plus le temps écoulé. */
+  function estimateTime(at: number): number | null {
+    const last = live.current.times[live.current.times.length - 1];
+    if (!last) return null;
+    const elapsed = live.current.state === "playing" ? Math.min(Math.max(0, at - last.at) / 1000, 1) : 0;
+    return last.time + elapsed;
+  }
+
+  /** Les morceaux demandés, pris ENSEMBLE (même instant) par l'instantané, sans arrêter la vidéo. Deux moitiés
+   * restent chacune sous le plafond de 1 600 px du module : l'image garde tous les pixels de l'écran. */
+  async function captureParts(rects: Rect[]): Promise<CoverPart[] | null> {
+    const viewTag = frameRef.current ? findNodeHandle(frameRef.current) : null;
+    if (typeof viewTag !== "number") return null;
+    try {
+      const uris = await Promise.all(rects.map((rect) => capturePlayerRaw(viewTag, "snapshot-live", rect)));
+      return uris.map((uri, index) => ({ uri, top: rects[index]!.y, height: rects[index]!.height }));
+    } catch (error) {
+      log(`image non prise : ${error instanceof Error ? error.message.slice(0, 80) : "erreur"}`);
+      return null;
+    }
+  }
+
+  const wholeRect = (): Rect[] => [{ x: 0, y: 0, width: playerWidth, height: playerHeight }];
+  const halfRects = (): Rect[] => {
+    const half = Math.round(playerHeight / 2);
+    return [
+      { x: 0, y: 0, width: playerWidth, height: half },
+      { x: 0, y: half, width: playerWidth, height: playerHeight - half },
+    ];
+  };
+
+  /** La pause propre : l'image (prise en lecture), AFFICHÉE, puis seulement « pause ». Aucune mesure pendant. */
+  async function pauseClean(sharp: boolean, forcedTime?: number): Promise<{ parts: CoverPart[] | null; takenMs: number; shownMs: number }> {
+    const tapAt = Date.now();
+    const time = forcedTime ?? estimateTime(tapAt);
+    const parts = await captureParts(sharp ? halfRects() : wholeRect());
+    const takenMs = Date.now() - tapAt;
+    if (parts) {
+      await mountCover(parts);
+      coverTime.current = time === null ? null : time + (forcedTime === undefined ? FRAME_DELAY_S : 0);
+    }
+    const shownMs = Date.now() - tapAt;
+    send(playerCommand("pause"), "pause (après l'image affichée)");
+    return { parts, takenMs, shownMs };
+  }
+
+  /** Après la démonstration seulement : taille réelle (pixels) et luminosité d'un morceau. */
+  async function describe(part: CoverPart | undefined): Promise<Record<string, unknown>> {
+    if (!part) return {};
+    const size = await imageSize(part.uri).catch(() => null);
+    return { largeurPx: size?.width ?? null, hauteurPx: size?.height ?? null, luminosite: await meanLight(part.uri) };
+  }
+
+  /** La démonstration : la « pause propre » avec l'ancienne image (réduite à 1 600 px, donc agrandie à l'écran), puis
+   * deux fois avec la nouvelle (deux moitiés : tous les pixels de l'écran), puis des pas de 0,1 s. */
   async function runDemo() {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    const summary: Record<string, unknown> = { reglage: SETTINGS[0]!.label };
+    const summary: Record<string, unknown> = { reglage: SETTINGS[0]!.label, video: videoId, densite: PixelRatio.get(), lecteurPt: [playerWidth, playerHeight] };
     try {
       setBanner("Démonstration · ne touchez à rien");
       await mountSetting(SETTINGS[0]!);
@@ -467,61 +590,55 @@ function Essai() {
       }
       send(playerCommand("mute"), "mute");
       await ensurePlaying(true);
-      const cycles: unknown[] = [];
-      const methods: { method: Method; name: string }[] = [
-        { method: "snapshot-live", name: "Méthode 1" },
-        { method: "snapshot-live", name: "Méthode 1" },
-        { method: "redraw-live", name: "Méthode 2" },
-        { method: "redraw-live", name: "Méthode 2" },
+      const plan: { sharp: boolean; name: string }[] = [
+        { sharp: false, name: "ESSAI 1 (ancienne image)" },
+        { sharp: true, name: "ESSAI 2 (nouvelle image)" },
+        { sharp: true, name: "ESSAI 3 (nouvelle image)" },
       ];
-      for (const [index, one] of methods.entries()) {
+      const taken: { name: string; parts: CoverPart[] | null; takenMs: number; shownMs: number; repriseMs: number | null }[] = [];
+      for (const one of plan) {
         if (live.current.state !== "playing") await ensurePlaying(live.current.state === "ended");
         setBanner(`${one.name} · la vidéo joue`);
-        await wait(1_600);
-        const tapAt = Date.now();
-        const taken = await capture(one.method, `${one.name} n° ${index + 1}`);
-        if (taken.uri) showCover(taken.uri);
-        const coverMs = Date.now() - tapAt;
-        send(playerCommand("pause"), "pause (après l'image)");
-        setBanner(`${one.name} · EN PAUSE : l'image est-elle nette ?`);
-        const shot = await taken.done;
-        await wait(2_600);
+        await wait(1_800);
+        const done = await pauseClean(one.sharp);
+        setBanner(`${one.name} · EN PAUSE`);
+        await wait(3_000);
         setBanner(`${one.name} · reprise`);
-        const liftMs = await resumeUnderCover();
-        cycles.push({ methode: one.method, imagePoseeMs: coverMs, luminosite: shot.light, detail: shot.detail, repriseMs: liftMs, erreur: shot.error ?? undefined });
+        const repriseMs = await resumeUnderCover();
+        taken.push({ name: one.name, ...done, repriseMs });
       }
-      summary.cycles = cycles;
 
       // Des pas de 0,1 s en pause : saut, courte lecture (l'écran de TikTok disparaît), image, pause.
       if (live.current.state !== "playing") await ensurePlaying(live.current.state === "ended");
-      await wait(800);
-      const first = await capture("snapshot-live", "avant les pas");
-      if (first.uri) showCover(first.uri);
-      send(playerCommand("pause"), "pause (après l'image)");
-      await first.done;
       await wait(1_000);
+      const base = Math.max(1, Math.floor(estimateTime(Date.now()) ?? 2));
+      await pauseClean(true);
+      await wait(800);
       const steps: unknown[] = [];
       for (let index = 0; index < 6; index += 1) {
-        const target = 2 + index * 0.1;
+        const target = base + index * 0.1;
         setBanner(`Pas de 0,1 s · image ${index + 1} sur 6`);
         const stepAt = Date.now();
         send(seekCommand(target), `seekTo ${target.toFixed(1)}`);
         send(playerCommand("play"), "play (courte lecture)");
         const playing = await waitFor(() => live.current.state === "playing" && live.current.playingAt >= stepAt, 1_500);
         await wait(120);
-        const taken = await capture("snapshot-live", `pas ${target.toFixed(1)} s`);
-        if (taken.uri) showCover(taken.uri);
-        send(playerCommand("pause"), "pause (après l'image)");
-        const stepMs = Date.now() - stepAt;
-        const shot = await taken.done;
-        steps.push({ cible: Number(target.toFixed(1)), lectureAnnoncee: playing, dureeMs: stepMs, luminosite: shot.light, detail: shot.detail, tempsAnnonce: live.current.time });
-        await wait(700);
+        const done = await pauseClean(true, target);
+        steps.push({ cible: Number(target.toFixed(1)), lectureAnnoncee: playing, dureeMs: Date.now() - stepAt, prise: done.parts !== null });
+        await wait(650);
       }
       summary.pas = steps;
-      await wait(1_500);
+      await wait(1_200);
+      setBanner("Reprise après les pas");
       await resumeUnderCover();
-      await wait(800);
+      await wait(1_500);
       send(playerCommand("pause"), "pause (fin)");
+      // Les mesures viennent APRÈS : rien ne tourne pendant que vous regardez.
+      const cycles: unknown[] = [];
+      for (const one of taken) {
+        cycles.push({ essai: one.name, morceaux: one.parts?.length ?? 0, imagePriseMs: one.takenMs, imageAfficheeMs: one.shownMs, repriseMs: one.repriseMs, ...(await describe(one.parts?.[0])) });
+      }
+      summary.cycles = cycles;
       summary.erreurs = live.current.errors;
       setBanner("TERMINÉ : vous pouvez me l'écrire");
     } catch (error) {
@@ -549,10 +666,8 @@ function Essai() {
   async function cleanPause() {
     setBusy(true);
     try {
-      const taken = await capture("snapshot-live", "pause propre");
-      if (taken.uri) showCover(taken.uri);
-      send(playerCommand("pause"), "pause (après l'image)");
-      await taken.done;
+      const done = await pauseClean(true);
+      log(`pause propre : image prise en ${done.takenMs} ms, affichée en ${done.shownMs} ms`);
     } finally {
       setBusy(false);
     }
@@ -576,11 +691,8 @@ function Essai() {
     setMount((value) => value + 1);
   }
 
-  const playerWidth = Math.min(Math.round(screenWidth - space.md * 2), 343);
-  const playerHeight = Math.round((playerWidth * 16) / 9);
-
   const actions: { label: string; onPress: () => void; always?: boolean }[] = [
-    { label: "DÉMONSTRATION (40 s)", onPress: () => void runDemo() },
+    { label: "DÉMONSTRATION (30 s)", onPress: () => void runDemo() },
     { label: "Tout mesurer (2 min)", onPress: () => void runSettings(SETTINGS, true) },
     { label: "Essayer ce réglage", onPress: () => void runSettings([setting], false) },
     { label: "Pause propre", onPress: () => void cleanPause() },
@@ -612,9 +724,24 @@ function Essai() {
             onCrash={() => log("vue web arrêtée")}
           />
         ) : null}
-        {cover ? <Image source={{ uri: cover }} style={styles.cover} resizeMode="stretch" /> : null}
+        {layers.length > 0 ? (
+          <View pointerEvents="none" style={styles.cover}>
+            {layers.map((layer) =>
+              layer.parts.map((part) => (
+                <Image
+                  key={`${layer.id}-${part.top}`}
+                  source={{ uri: part.uri }}
+                  onLoad={() => onPartLoad(layer.id)}
+                  onError={() => onPartLoad(layer.id)}
+                  style={{ position: "absolute", left: 0, top: part.top, width: playerWidth, height: part.height }}
+                  resizeMode="stretch"
+                />
+              )),
+            )}
+          </View>
+        ) : null}
       </View>
-      <Text style={styles.caption}>{`temps annoncé : ${shownTime}${cover ? " · NOTRE IMAGE est posée" : ""}`}</Text>
+      <Text style={styles.caption}>{`temps annoncé : ${shownTime}${layers.length > 0 ? " · NOTRE IMAGE est posée" : ""}`}</Text>
       <View style={styles.row}>
         {SETTINGS.map((one) => (
           <Pressable key={one.key} accessibilityRole="button" disabled={busy} onPress={() => choose(one)} style={[styles.button, one.key === setting.key ? styles.buttonOn : null]}>
@@ -664,7 +791,7 @@ const styles = themedStyles(() => ({
   button: { paddingHorizontal: space.sm, paddingVertical: space.sm, borderRadius: radius.piece, borderWidth: 1, borderColor: color.filet, backgroundColor: color.surface },
   buttonOn: { borderColor: color.vert, borderWidth: 2 },
   buttonLabel: { fontSize: font.caption, color: color.encre },
-  cover: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, width: "100%", height: "100%", borderRadius: 14 },
+  cover: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden", borderRadius: radius.piece, borderCurve: "continuous" },
   caption: { fontSize: font.caption, color: color.acier },
   input: { minWidth: 200, borderWidth: 1, borderColor: color.filet, borderRadius: radius.piece, paddingHorizontal: space.sm, paddingVertical: space.sm, fontSize: font.caption, color: color.encre, backgroundColor: color.surface },
   shots: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, justifyContent: "center" },
