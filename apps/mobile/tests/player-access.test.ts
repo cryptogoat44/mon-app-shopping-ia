@@ -114,8 +114,9 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     expect(bridge).toContain("const sample = decodePngSample(base64ToBytes(saved.base64));");
     expect(bridge).toContain('if (isBlankFrame(sample)) return "blank_frame";');
     expect(bridge).toContain('return isBlurryFrame(sample) ? "blurry_frame" : null;');
-    // Le pont n'appelle que `snapshot`, puis `capture` (build 9, lot 2) ; aucun autre appel natif, aucun téléchargement.
-    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture"]);
+    // Le pont n'appelle que `snapshot`, puis `capture` (build 9, lot 2), puis `capture` encore pour la prise brute du
+    // prototype du build 10 (capturePlayerRaw) ; aucun autre appel natif, aucun téléchargement.
+    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "capture"]);
     // Le Swift ne lit aucun pixel (les contrôles restent en JS). Build 9, lot 2 : le contexte de dessin (cgContext) est
     // admis pour le seul dessin de la page redessinée — retournement du repère, puis la page — et nulle part ailleurs.
     const swift = swiftCode(SWIFT);

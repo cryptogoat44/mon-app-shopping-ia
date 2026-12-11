@@ -8,9 +8,12 @@ import { describe, expect, it } from "vitest";
 // (un texte complet par langue), les données de démonstration et les
 // messages destinés aux développeurs (throw new Error, console). Les ajouts
 // à la politique de confidentialité propres au site (legal-extra/, lot du
-// 2026-11-15) sont des documents juridiques eux aussi.
+// 2026-11-15) sont des documents juridiques eux aussi. Les écrans d'essai de
+// développement (app/(app)/dev/) ne sont jamais rendus dans un build publié
+// (garde `__DEV__`, vérifiée ci-dessous) : leurs textes sont pour l'équipe.
 const ROOT = join(__dirname, "../src");
-const EXCLUDED = ["i18n/", "legal/", "legal-extra/", "api/mock.ts", "lib/format.ts"];
+const DEV_SCREENS = "app/(app)/dev/";
+const EXCLUDED = ["i18n/", "legal/", "legal-extra/", "api/mock.ts", "lib/format.ts", DEV_SCREENS];
 const FRENCH = /[àâçéèêëîïôûùüÿœÉÈÀ]|\b(le|la|les|de|des|du|un|une|et|est|sur|vous|votre|vos|pour|avec|aux|Retour|Annuler|Fermer|Suivre|Profil|Profils|Fil|Rechercher|Aucun|Voir|Plus|Aimer|Publier|Garder|Envies|Partager|Supprimer|Continuer|Enregistrer)\b|[dlnqs]'[a-zà-ÿ]/;
 
 function files(dir: string): string[] {
@@ -42,5 +45,17 @@ describe("aucun texte d'interface en dur (lot 3)", () => {
       });
     }
     expect(found).toEqual([]);
+  });
+
+  it("permis : un écran d'essai de développement peut avoir ses textes en dur ; refusé : sans la garde `__DEV__` en première ligne", () => {
+    const screens = files(join(ROOT, DEV_SCREENS));
+    expect(screens.length).toBeGreaterThan(0);
+    for (const file of screens) {
+      const body = withoutComments(readFileSync(file, "utf8"));
+      const guard = body.indexOf('if (!__DEV__) return <Redirect href="/" />;');
+      expect(guard, relative(ROOT, file)).toBeGreaterThan(-1);
+      // La garde est la première instruction du composant exporté par défaut.
+      expect(/export default function \w+\(\) \{\s*if \(!__DEV__\) return <Redirect href="\/" \/>;/.test(body), relative(ROOT, file)).toBe(true);
+    }
   });
 });

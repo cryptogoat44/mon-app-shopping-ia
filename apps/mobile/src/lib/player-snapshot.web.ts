@@ -1,10 +1,10 @@
 // Site : jamais de lecteur intégré, donc jamais d'instantané. Version app
 // iPhone : player-snapshot.ts.
-import type { NativeCaptureMethod, PlayerSnapshot } from "./player-snapshot";
+import type { NativeCaptureMethod, PlayerSnapshot, RawCaptureMethod } from "./player-snapshot";
 import type { CaptureKind, CaptureRect } from "./player-capture-rules";
 import type { PlayerPlatform } from "./player-link";
 
-export type { NativeCaptureMethod, PlayerSnapshot };
+export type { NativeCaptureMethod, PlayerSnapshot, RawCaptureMethod };
 
 export const snapshotAvailable = false;
 
@@ -23,5 +23,10 @@ export async function capturePlayer(_input: {
   platform: PlayerPlatform;
   kind: CaptureKind;
 }): Promise<PlayerSnapshot> {
+  throw new Error("player capture unsupported on the web");
+}
+
+/** Prototype du build 10 : jamais de prise d'image sur le site. */
+export async function capturePlayerRaw(_viewTag: number, _method: RawCaptureMethod): Promise<string> {
   throw new Error("player capture unsupported on the web");
 }

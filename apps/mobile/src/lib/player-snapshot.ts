@@ -55,11 +55,16 @@ interface PlayerSnapshotModule {
    * vue web ("redraw") ou l'instantané ("snapshot") ; `replaces` (image posée précédente) est effacée dès que la
    * nouvelle est écrite. Refusée si l'app n'est pas au premier plan (ERR_APP_NOT_ACTIVE). Absente d'une app
    * installée avant le build 9. */
-  capture?: (viewTag: number, rect: CaptureRect, method: NativeCaptureMethod, replaces: string | null) => Promise<string>;
+  capture?: (viewTag: number, rect: CaptureRect, method: RawCaptureMethod, replaces: string | null) => Promise<string>;
 }
 
 /** Les deux méthodes du module natif (le canevas est un script de l'app suivi de "snapshot"). */
 export type NativeCaptureMethod = "redraw" | "snapshot";
+
+/** Prototype du build 10 : les mêmes prises SANS pause avant ("redraw-live", "snapshot-live"), en plus des deux
+ * d'origine. TikTok dessine ses vidéos suggérées dès que sa vidéo est à l'arrêt : l'image doit être prise pendant la
+ * lecture, la pause vient ensuite. Seul l'écran d'essai de développement (dev/tiktok-essai) les appelle pour l'instant. */
+export type RawCaptureMethod = NativeCaptureMethod | "redraw-live" | "snapshot-live";
 
 const native = requireOptionalNativeModule<PlayerSnapshotModule>(NATIVE_MODULE);
 
@@ -151,4 +156,14 @@ export async function capturePlayer(input: {
     discardLocalFile(uri);
     throw error;
   }
+}
+
+/** Prototype du build 10 : la prise brute de toute la vue web du lecteur par `method`, sans contrôle de l'image
+ * (l'écran d'essai mesure lui-même sa luminosité). L'adresse rendue (file://) est à effacer par l'appelant ; le
+ * dossier est de toute façon vidé à chaque lancement. Absente d'une app installée avant le build 9. */
+export async function capturePlayerRaw(viewTag: number, method: RawCaptureMethod): Promise<string> {
+  if (!native || typeof native.capture !== "function") throw new Error("player capture unavailable");
+  const uri = await native.capture(viewTag, { x: 0, y: 0, width: 0, height: 0 }, method, null);
+  if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player capture: unexpected answer");
+  return uri;
 }
