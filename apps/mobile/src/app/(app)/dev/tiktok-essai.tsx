@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Image, PixelRatio, Platform, Pressable, ScrollView, Text, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
+import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { WebView } from "react-native-webview";
 import { EmbeddedPlayer } from "@/components/embedded-player";
@@ -28,6 +29,7 @@ import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_OFFICIAL_PARAMS, TIKTOK_PLAYER_PARAMS, playerBaseUrl } from "@/lib/player-link";
 import { capturePlayerRaw, type RawCaptureMethod } from "@/lib/player-snapshot";
+import { PLAYER_SNAPSHOT_FOLDER } from "@/lib/player-snapshot-files";
 import { playerCommand, seekCommand, type HostMessage } from "@/lib/player-state";
 import { base64ToBytes, decodePngSample } from "@/lib/png-pixels";
 import { discardLocalFile } from "@/lib/video-frames";
@@ -135,6 +137,55 @@ async function meanLight(uri: string): Promise<number | null> {
     return Math.round(sum / sample.gray.length);
   } catch {
     return null;
+  }
+}
+
+/** Taille d'une ligne du journal quand une image y est recopiée. */
+const EXPORT_CHUNK = 6000;
+/** Une seule recopie automatique par chargement du code. */
+let storedExported = false;
+
+/** Recopie un fichier image dans le journal de Metro (base64, par lignes) : le seul moyen de VOIR, depuis le Mac,
+ * l'image exacte que l'iPhone a posée sur le lecteur. Développement seulement, rien ne quitte le Mac. */
+async function exportFile(uri: string, name: string): Promise<void> {
+  try {
+    const file = new File(uri);
+    const data = await file.base64();
+    const total = Math.ceil(data.length / EXPORT_CHUNK);
+    console.info(`[tiktok-essai] IMAGE-DEBUT ${name} octets=${file.size} lettres=${data.length} lignes=${total}`);
+    for (let index = 0; index < total; index += 1) {
+      console.info(`[tiktok-essai] IMAGE-PART ${name} ${index} ${data.slice(index * EXPORT_CHUNK, (index + 1) * EXPORT_CHUNK)}`);
+      if (index % 6 === 5) await wait(25);
+    }
+    console.info(`[tiktok-essai] IMAGE-FIN ${name}`);
+  } catch (error) {
+    console.info(`[tiktok-essai] IMAGE-ECHEC ${name} ${error instanceof Error ? error.message.slice(0, 80) : "erreur"}`);
+  }
+}
+
+/** Les images déjà prises (dossier du cache, vidé à chaque lancement) : leur liste, et celles de la dernière
+ * démonstration (rangs 14 à 18 depuis la plus récente : essai 3, essai 2, essai 1). */
+async function exportStored(): Promise<void> {
+  try {
+    const folder = new Directory(Paths.cache, PLAYER_SNAPSHOT_FOLDER);
+    if (!folder.exists) {
+      console.info("[tiktok-essai] FICHIERS aucun dossier");
+      return;
+    }
+    const files = folder
+      .list()
+      .filter((entry): entry is File => entry instanceof File)
+      .map((file) => ({ file, at: file.lastModified ?? 0, size: file.size }))
+      .sort((a, b) => b.at - a.at);
+    console.info("[tiktok-essai] FICHIERS", JSON.stringify(files.slice(0, 40).map((one, index) => ({ i: index, t: one.at, o: one.size }))));
+    for (const index of [14, 15, 16, 17, 18]) {
+      const one = files[index];
+      if (one) await exportFile(one.file.uri, `stock-${index}`);
+    }
+  } catch (error) {
+    console.info(`[tiktok-essai] FICHIERS échec ${error instanceof Error ? error.message.slice(0, 80) : "erreur"}`);
+  } finally {
+    console.info("[tiktok-essai] EXPORT-FINI");
   }
 }
 
@@ -254,6 +305,13 @@ function Essai() {
 
   const html = useMemo(() => tiktokHostPage(videoId, "TikTok", setting.params, setting.scale < 1 ? setting.scale : undefined), [videoId, setting]);
   const baseUrl = playerBaseUrl(PUBLIC_WEB_URL);
+
+  // Une fois par chargement du code : les images de la dernière démonstration partent dans le journal du Mac.
+  useEffect(() => {
+    if (storedExported) return;
+    storedExported = true;
+    void exportStored();
+  }, []);
 
   // Chaque réglage (ou vidéo) recharge la page : l'état repart de zéro.
   useEffect(() => {
