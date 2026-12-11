@@ -3,6 +3,7 @@
 // sert sur un VRAI iPhone (build de développement relié au Mac) : TikTok refuse le Mac, donc seul l'iPhone montre son
 // lecteur.
 //   spotto://dev/tiktok-essai?auto=1                tout se déroule seul : les cinq réglages, l'un après l'autre
+//   spotto://dev/tiktok-essai?demo=1                la démonstration de la « pause propre » (40 s), seule elle aussi
 //   spotto://dev/tiktok-essai                       l'écran et ses boutons, sans rien lancer
 //   spotto://dev/tiktok-essai?id=<identifiant>      une autre vidéo (au moins 10 secondes)
 // Ce qu'elle mesure (retours du build 9 : en pause, TikTok assombrit sa vidéo et affiche « More videos on TikTok ») :
@@ -66,6 +67,8 @@ interface Shot {
   uri: string | null;
   /** Luminosité moyenne (0 noir, 255 blanc) ; null : illisible. */
   light: number | null;
+  /** Finesse des détails au centre de l'image, à sa pleine résolution (plus grand = plus net) ; null : illisible. */
+  detail: number | null;
   /** Durée de la prise seule, en ms. */
   ms: number;
   error: string | null;
@@ -79,10 +82,16 @@ interface Live {
   duration: number;
   times: { at: number; time: number }[];
   errors: number[];
+  /** Heure (ms) du dernier « lecture » annoncé par TikTok. */
+  playingAt: number;
   coverUntilTime: boolean;
 }
 
-const freshLive = (): Live => ({ startedAt: Date.now(), ready: false, state: "?", time: -1, duration: 0, times: [], errors: [], coverUntilTime: false });
+const freshLive = (): Live => ({ startedAt: Date.now(), ready: false, state: "?", time: -1, duration: 0, times: [], errors: [], playingAt: 0, coverUntilTime: false });
+
+/** Délai entre « lecture » annoncé par TikTok et le retrait de notre image : l'écran de pause de TikTok a disparu
+ * 100 ms après « play » (mesures du 11 décembre sur iPhone). */
+const LIFT_AFTER_PLAYING_MS = 150;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -105,6 +114,42 @@ async function meanLight(uri: string): Promise<number | null> {
   }
 }
 
+function imageSize(uri: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => Image.getSize(uri, (width, height) => resolve({ width, height }), reject));
+}
+
+/** Finesse des détails : écart moyen entre pixels voisins dans un carré de 320 px découpé au centre de l'image, à sa
+ * pleine résolution (aucune réduction). Une image agrandie depuis peu de pixels (floue) donne un nombre bien plus
+ * petit que la même image nette. La copie est effacée aussitôt. */
+async function centerDetail(uri: string): Promise<number | null> {
+  try {
+    const { width, height } = await imageSize(uri);
+    const side = Math.min(320, width, height);
+    if (side < 64) return null;
+    const context = ImageManipulator.manipulate(uri);
+    context.crop({ originX: Math.round((width - side) / 2), originY: Math.round((height - side) / 2), width: side, height: side });
+    const rendered = await context.renderAsync();
+    const saved = await rendered.saveAsync({ format: SaveFormat.PNG, base64: true });
+    discardLocalFile(saved.uri);
+    if (!saved.base64) return null;
+    const sample = decodePngSample(base64ToBytes(saved.base64));
+    const { gray, width: w, height: h } = sample;
+    if (w < 8 || h < 8) return null;
+    let sum = 0;
+    let count = 0;
+    for (let y = 0; y < h - 1; y += 1) {
+      for (let x = 0; x < w - 1; x += 1) {
+        const here = gray[y * w + x] ?? 0;
+        sum += Math.abs(here - (gray[y * w + x + 1] ?? 0)) + Math.abs(here - (gray[(y + 1) * w + x] ?? 0));
+        count += 2;
+      }
+    }
+    return count > 0 ? Math.round((sum / count) * 100) / 100 : null;
+  } catch {
+    return null;
+  }
+}
+
 function idFrom(raw: string): string | null {
   const text = raw.trim();
   const inLink = /\/(?:video|photo)\/(\d{6,25})/.exec(text);
@@ -113,7 +158,7 @@ function idFrom(raw: string): string | null {
 }
 
 function Essai() {
-  const params = useLocalSearchParams<{ id?: string; auto?: string }>();
+  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string }>();
   const { width: screenWidth } = useWindowDimensions();
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -133,6 +178,7 @@ function Essai() {
   const coverShown = useRef(false);
   const running = useRef(false);
   const autoStarted = useRef(false);
+  const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const log = (text: string) => {
     const line = `${String(Date.now() - live.current.startedAt).padStart(6, " ")} ms  ${text}`;
@@ -171,19 +217,26 @@ function Essai() {
     } else if (message.kind === "state") {
       live.current.state = message.state;
       log(`← état : ${message.state}`);
+      if (message.state === "playing") {
+        live.current.playingAt = now;
+        // « Pause propre », à la reprise : notre image est retirée peu après « lecture » (TikTok n'annonce le temps que
+        // toutes les 0,5 s : l'attendre ferait sauter l'image).
+        if (live.current.coverUntilTime) {
+          if (liftTimer.current) clearTimeout(liftTimer.current);
+          liftTimer.current = setTimeout(() => {
+            if (!live.current.coverUntilTime) return;
+            live.current.coverUntilTime = false;
+            showCover(null);
+            log("image retirée (lecture reprise)");
+          }, LIFT_AFTER_PLAYING_MS);
+        }
+      }
     } else if (message.kind === "time") {
-      const advanced = message.currentTime > live.current.time + 0.01;
       live.current.time = message.currentTime;
       live.current.duration = message.duration;
       live.current.times.push({ at: now, time: message.currentTime });
       if (live.current.times.length > 600) live.current.times.shift();
       setShownTime(`${message.currentTime.toFixed(2)} / ${message.duration.toFixed(1)} s`);
-      // « Pause propre », à la reprise : notre image reste jusqu'à ce qu'un temps prouve que la vidéo avance.
-      if (live.current.coverUntilTime && advanced && live.current.state === "playing") {
-        live.current.coverUntilTime = false;
-        showCover(null);
-        log("image retirée (la vidéo avance)");
-      }
     } else if (message.kind === "muted") {
       log(`← son coupé : ${message.muted ? "oui" : "non"}`);
     } else if (message.kind === "error") {
@@ -201,7 +254,7 @@ function Essai() {
     const base = { key: `${label}-${started}`, label, method };
     const viewTag = frameRef.current ? findNodeHandle(frameRef.current) : null;
     const failed = (reason: string, ms: number): { uri: null; done: Promise<Shot> } => {
-      const shot: Shot = { ...base, uri: null, light: null, ms, error: reason };
+      const shot: Shot = { ...base, uri: null, light: null, detail: null, ms, error: reason };
       setShots((list) => [...list, shot]);
       log(`image « ${label} » (${method}) : ÉCHEC ${reason} (${ms} ms)`);
       return { uri: null, done: Promise.resolve(shot) };
@@ -214,10 +267,10 @@ function Essai() {
       return failed(error instanceof Error ? error.message.slice(0, 80) : "erreur", Date.now() - started);
     }
     const ms = Date.now() - started;
-    const done = meanLight(uri).then((light) => {
-      const shot: Shot = { ...base, uri, light, ms, error: null };
+    const done = Promise.all([meanLight(uri), centerDetail(uri)]).then(([light, detail]) => {
+      const shot: Shot = { ...base, uri, light, detail, ms, error: null };
       setShots((list) => [...list, shot]);
-      log(`image « ${label} » (${method}) : ${ms} ms · luminosité ${light ?? "?"}`);
+      log(`image « ${label} » (${method}) : ${ms} ms · luminosité ${light ?? "?"} · détail ${detail ?? "?"}`);
       return shot;
     });
     return { uri, done };
@@ -263,7 +316,7 @@ function Essai() {
     };
   }
 
-  const brief = (shot: Shot) => ({ image: shot.label, luminosite: shot.light, ms: shot.ms, erreur: shot.error ?? undefined });
+  const brief = (shot: Shot) => ({ image: shot.label, luminosite: shot.light, detail: shot.detail, ms: shot.ms, erreur: shot.error ?? undefined });
 
   /** Un réglage, de bout en bout. La vidéo doit être chargée (page montée avec ce réglage). */
   async function runOne(current: Setting): Promise<Record<string, unknown>> {
@@ -337,13 +390,7 @@ function Essai() {
     summary.pausePropre = { image: brief(clean), imagePoseeMs: coverMs, dessous: under[0]?.light ?? null };
     await wait(1_500);
     // Reprise : notre image reste jusqu'à ce qu'un temps prouve que la vidéo avance.
-    const backAt = Date.now();
-    live.current.coverUntilTime = coverShown.current;
-    send(playerCommand("play"), "play (reprise après la pause propre)");
-    const lifted = await waitFor(() => !live.current.coverUntilTime, 2_500);
-    summary.repriseApresPausePropre = { imageRetireeMs: lifted ? Date.now() - backAt : null };
-    live.current.coverUntilTime = false;
-    showCover(null);
+    summary.repriseApresPausePropre = { imageRetireeMs: await resumeUnderCover() };
     await wait(800);
     send(playerCommand("pause"), "pause (fin)");
     summary.erreurs = live.current.errors;
@@ -384,20 +431,125 @@ function Essai() {
     }
   }
 
-  // Ouverture avec ?auto=1 : les cinq réglages s'enchaînent seuls, une seule fois.
+  /** Remet la vidéo en lecture si elle s'est arrêtée (vidéo d'exemple courte), et attend qu'elle joue. */
+  async function ensurePlaying(restart: boolean) {
+    const from = Date.now();
+    if (restart || live.current.state === "ended") send(seekCommand(0), "seekTo 0");
+    send(playerCommand("play"), "play");
+    await waitFor(() => live.current.state === "playing" && live.current.playingAt >= from - 50, 3_000);
+  }
+
+  /** Reprise après une pause propre : « play », puis notre image retirée peu après « lecture ». Rend le délai (ms). */
+  async function resumeUnderCover(): Promise<number | null> {
+    const from = Date.now();
+    live.current.coverUntilTime = coverShown.current;
+    send(playerCommand("play"), "play (reprise)");
+    const lifted = await waitFor(() => !live.current.coverUntilTime, 2_000);
+    if (!lifted) {
+      live.current.coverUntilTime = false;
+      showCover(null);
+    }
+    return lifted ? Date.now() - from : null;
+  }
+
+  /** La démonstration : la « pause propre » avec les deux façons de prendre l'image, puis des pas de 0,1 s. */
+  async function runDemo() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    const summary: Record<string, unknown> = { reglage: SETTINGS[0]!.label };
+    try {
+      setBanner("Démonstration · ne touchez à rien");
+      await mountSetting(SETTINGS[0]!);
+      if (!(await waitFor(() => live.current.ready, 15_000))) {
+        summary.arret = "pas pret";
+        return;
+      }
+      send(playerCommand("mute"), "mute");
+      await ensurePlaying(true);
+      const cycles: unknown[] = [];
+      const methods: { method: Method; name: string }[] = [
+        { method: "snapshot-live", name: "Méthode 1" },
+        { method: "snapshot-live", name: "Méthode 1" },
+        { method: "redraw-live", name: "Méthode 2" },
+        { method: "redraw-live", name: "Méthode 2" },
+      ];
+      for (const [index, one] of methods.entries()) {
+        if (live.current.state !== "playing") await ensurePlaying(live.current.state === "ended");
+        setBanner(`${one.name} · la vidéo joue`);
+        await wait(1_600);
+        const tapAt = Date.now();
+        const taken = await capture(one.method, `${one.name} n° ${index + 1}`);
+        if (taken.uri) showCover(taken.uri);
+        const coverMs = Date.now() - tapAt;
+        send(playerCommand("pause"), "pause (après l'image)");
+        setBanner(`${one.name} · EN PAUSE : l'image est-elle nette ?`);
+        const shot = await taken.done;
+        await wait(2_600);
+        setBanner(`${one.name} · reprise`);
+        const liftMs = await resumeUnderCover();
+        cycles.push({ methode: one.method, imagePoseeMs: coverMs, luminosite: shot.light, detail: shot.detail, repriseMs: liftMs, erreur: shot.error ?? undefined });
+      }
+      summary.cycles = cycles;
+
+      // Des pas de 0,1 s en pause : saut, courte lecture (l'écran de TikTok disparaît), image, pause.
+      if (live.current.state !== "playing") await ensurePlaying(live.current.state === "ended");
+      await wait(800);
+      const first = await capture("snapshot-live", "avant les pas");
+      if (first.uri) showCover(first.uri);
+      send(playerCommand("pause"), "pause (après l'image)");
+      await first.done;
+      await wait(1_000);
+      const steps: unknown[] = [];
+      for (let index = 0; index < 6; index += 1) {
+        const target = 2 + index * 0.1;
+        setBanner(`Pas de 0,1 s · image ${index + 1} sur 6`);
+        const stepAt = Date.now();
+        send(seekCommand(target), `seekTo ${target.toFixed(1)}`);
+        send(playerCommand("play"), "play (courte lecture)");
+        const playing = await waitFor(() => live.current.state === "playing" && live.current.playingAt >= stepAt, 1_500);
+        await wait(120);
+        const taken = await capture("snapshot-live", `pas ${target.toFixed(1)} s`);
+        if (taken.uri) showCover(taken.uri);
+        send(playerCommand("pause"), "pause (après l'image)");
+        const stepMs = Date.now() - stepAt;
+        const shot = await taken.done;
+        steps.push({ cible: Number(target.toFixed(1)), lectureAnnoncee: playing, dureeMs: stepMs, luminosite: shot.light, detail: shot.detail, tempsAnnonce: live.current.time });
+        await wait(700);
+      }
+      summary.pas = steps;
+      await wait(1_500);
+      await resumeUnderCover();
+      await wait(800);
+      send(playerCommand("pause"), "pause (fin)");
+      summary.erreurs = live.current.errors;
+      setBanner("TERMINÉ : vous pouvez me l'écrire");
+    } catch (error) {
+      summary.arret = "exception";
+      summary.message = error instanceof Error ? error.message.slice(0, 120) : "erreur";
+    } finally {
+      console.info("[tiktok-essai] RESULTAT-DEMO", JSON.stringify(summary));
+      console.info("[tiktok-essai] LA DEMONSTRATION EST FINIE");
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  // Ouverture avec ?auto=1 (les cinq réglages) ou ?demo=1 (la démonstration) : une seule fois.
   useEffect(() => {
-    if (params.auto !== "1" || autoStarted.current) return;
+    if (autoStarted.current) return;
+    if (params.auto !== "1" && params.demo !== "1") return;
     autoStarted.current = true;
-    const timer = setTimeout(() => void runSettings(SETTINGS, true), 800);
+    const timer = setTimeout(() => void (params.demo === "1" ? runDemo() : runSettings(SETTINGS, true)), 800);
     return () => clearTimeout(timer);
-    // Une seule fois par ouverture : runSettings ne lit que des références et des réglages fixes.
-  }, [params.auto]);
+    // Une seule fois par ouverture : les essais ne lisent que des références et des réglages fixes.
+  }, [params.auto, params.demo]);
 
   /** La solution décidée : l'image d'abord (prise pendant la lecture), posée sur le lecteur, PUIS « pause ». */
   async function cleanPause() {
     setBusy(true);
     try {
-      const taken = await capture("redraw-live", "pause propre");
+      const taken = await capture("snapshot-live", "pause propre");
       if (taken.uri) showCover(taken.uri);
       send(playerCommand("pause"), "pause (après l'image)");
       await taken.done;
@@ -407,14 +559,7 @@ function Essai() {
   }
 
   function resume() {
-    live.current.coverUntilTime = coverShown.current;
-    send(playerCommand("play"), "play");
-    // Filet : si aucun temps n'arrive, l'image ne reste pas indéfiniment.
-    setTimeout(() => {
-      if (!live.current.coverUntilTime) return;
-      live.current.coverUntilTime = false;
-      showCover(null);
-    }, 1_500);
+    void resumeUnderCover();
   }
 
   function choose(next: Setting) {
@@ -435,7 +580,8 @@ function Essai() {
   const playerHeight = Math.round((playerWidth * 16) / 9);
 
   const actions: { label: string; onPress: () => void; always?: boolean }[] = [
-    { label: "TOUT ESSAYER (2 min)", onPress: () => void runSettings(SETTINGS, true) },
+    { label: "DÉMONSTRATION (40 s)", onPress: () => void runDemo() },
+    { label: "Tout mesurer (2 min)", onPress: () => void runSettings(SETTINGS, true) },
     { label: "Essayer ce réglage", onPress: () => void runSettings([setting], false) },
     { label: "Pause propre", onPress: () => void cleanPause() },
     { label: "Reprendre", onPress: resume, always: true },
@@ -494,7 +640,7 @@ function Essai() {
           <View key={shot.key} style={styles.shot}>
             {shot.uri ? <Image source={{ uri: shot.uri }} style={{ width: 96, height: 171 }} resizeMode="contain" /> : <View style={{ width: 96, height: 171 }} />}
             <Text style={styles.shotCaption}>{shot.label}</Text>
-            <Text style={styles.shotCaption}>{shot.error ? `ÉCHEC ${shot.error}` : `lum. ${shot.light ?? "?"} · ${shot.ms} ms`}</Text>
+            <Text style={styles.shotCaption}>{shot.error ? `ÉCHEC ${shot.error}` : `lum. ${shot.light ?? "?"} · dét. ${shot.detail ?? "?"} · ${shot.ms} ms`}</Text>
           </View>
         ))}
       </View>
