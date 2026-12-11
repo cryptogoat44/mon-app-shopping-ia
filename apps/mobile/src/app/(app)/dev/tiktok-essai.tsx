@@ -182,7 +182,7 @@ function idFrom(raw: string): string | null {
 }
 
 function Essai() {
-  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string }>();
+  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string; n?: string }>();
   const { width: screenWidth } = useWindowDimensions();
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -201,7 +201,7 @@ function Essai() {
   const live = useRef<Live>(freshLive());
   const coverShown = useRef(false);
   const running = useRef(false);
-  const autoStarted = useRef(false);
+  const autoStarted = useRef<string | null>(null);
   const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layerSeq = useRef(0);
   const layerLoads = useRef(new Map<number, { left: number; resolve: () => void }>());
@@ -580,7 +580,7 @@ function Essai() {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    const summary: Record<string, unknown> = { reglage: SETTINGS[0]!.label, video: videoId, densite: PixelRatio.get(), lecteurPt: [playerWidth, playerHeight] };
+    const summary: Record<string, unknown> = { reglage: SETTINGS[0]!.label, densite: PixelRatio.get(), lecteurPt: [playerWidth, playerHeight] };
     try {
       setBanner("Démonstration · ne touchez à rien");
       await mountSetting(SETTINGS[0]!);
@@ -652,15 +652,19 @@ function Essai() {
     }
   }
 
-  // Ouverture avec ?auto=1 (les cinq réglages) ou ?demo=1 (la démonstration) : une seule fois.
+  // Ouverture avec ?auto=1 (les cinq réglages) ou ?demo=1 (la démonstration) : une fois par lien. Un lien différent
+  // (autre vidéo ?id=, ou &n= pour recommencer) relance l'essai même si l'écran est déjà ouvert.
+  const autoKey = `${params.auto ?? ""}|${params.demo ?? ""}|${params.id ?? ""}|${params.n ?? ""}`;
   useEffect(() => {
-    if (autoStarted.current) return;
     if (params.auto !== "1" && params.demo !== "1") return;
-    autoStarted.current = true;
+    if (autoStarted.current === autoKey) return;
+    autoStarted.current = autoKey;
+    const id = typeof params.id === "string" ? idFrom(params.id) : null;
+    if (id) setVideoId(id);
     const timer = setTimeout(() => void (params.demo === "1" ? runDemo() : runSettings(SETTINGS, true)), 800);
     return () => clearTimeout(timer);
-    // Une seule fois par ouverture : les essais ne lisent que des références et des réglages fixes.
-  }, [params.auto, params.demo]);
+    // Une fois par lien : les essais ne lisent que des références et des réglages fixes.
+  }, [autoKey]);
 
   /** La solution décidée : l'image d'abord (prise pendant la lecture), posée sur le lecteur, PUIS « pause ». */
   async function cleanPause() {
