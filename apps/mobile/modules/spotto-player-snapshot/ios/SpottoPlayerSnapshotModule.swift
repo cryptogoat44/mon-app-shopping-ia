@@ -193,22 +193,22 @@ public final class SpottoPlayerSnapshotModule: Module {
         let quality = full ? Self.fullQuality : Self.quality
         if live {
           // Build 10, 10 décembre : sans arrêter la vidéo (ne contient pas la vidéo : voir l'en-tête).
-          take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+          takeImage(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
         } else if now {
           // Build 10, 11 décembre : la pause est demandée, l'image prise sans en attendre la fin.
           webView.pauseAllMediaPlayback(completionHandler: nil)
           if delay > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) {
               MainActor.assumeIsolated {
-                take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+                takeImage(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
               }
             }
           } else {
-            take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+            takeImage(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
           }
         } else {
           webView.pauseAllMediaPlayback {
-            take(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+            takeImage(base, webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
           }
         }
       }
@@ -316,7 +316,7 @@ private func ownedImage(_ replaces: String?, in directory: URL) -> URL? {
 
 /// La prise elle-même, par l'une des deux méthodes.
 @MainActor
-private func take(_ base: String, _ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
+private func takeImage(_ base: String, _ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
   if base == "redraw" {
     redraw(webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
   } else {

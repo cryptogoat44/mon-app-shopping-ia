@@ -793,7 +793,7 @@ describe("module natif, fonction `capture` (build 9, lot 2) : source", () => {
     expect([...fn.matchAll(/word == "([a-z]+)"/g)].map((match) => match[1])).toEqual(["live", "now", "full"]);
     expect(fn).toContain("guard known, !(live && now) else {");
     expect(fn).toContain("promise.reject(UnknownMethodException(method))");
-    const take = between("private func take(", "private func redraw(");
+    const take = between("private func takeImage(", "private func redraw(");
     expect(take).toContain('if base == "redraw" {');
     expect(take.match(/redraw\(webView|snapshotArea\(webView/g)).toHaveLength(2);
     // Par défaut, les médias de la vue web sont mis en pause AVANT la prise (une fois, pour les deux méthodes).
