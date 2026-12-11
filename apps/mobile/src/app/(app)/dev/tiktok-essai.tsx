@@ -513,7 +513,7 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   content: { padding: space.md, paddingTop: space.xl * 2, gap: space.sm, alignItems: "center" },
   title: { fontSize: font.secondary, color: color.encre },
-  banner: { fontSize: font.secondary, color: color.vert, textAlign: "center" },
+  banner: { fontSize: font.secondary, fontWeight: "600", color: color.encre, textAlign: "center" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, justifyContent: "center", alignItems: "center" },
   button: { paddingHorizontal: space.sm, paddingVertical: space.sm, borderRadius: radius.piece, borderWidth: 1, borderColor: color.filet, backgroundColor: color.surface },
   buttonOn: { borderColor: color.vert, borderWidth: 2 },
