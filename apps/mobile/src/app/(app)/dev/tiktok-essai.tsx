@@ -21,11 +21,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, PixelRatio, Platform, Pressable, ScrollView, Text, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
+import * as Clipboard from "expo-clipboard";
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { EmbeddedPlayer } from "@/components/embedded-player";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
+import { lookupVideoLink } from "@/lib/api";
 import { tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_OFFICIAL_PARAMS, TIKTOK_PLAYER_PARAMS, playerBaseUrl } from "@/lib/player-link";
 import { capturePlayerRaw, holdPlayerFrame, playerHoldAvailable, releasePlayerFrame, type RawCaptureMethod } from "@/lib/player-snapshot";
@@ -44,7 +46,7 @@ export default function TiktokEssai() {
 
 /** Numéro de cette version de l'écran d'essai, affiché dans son titre. Un lien qui demande une version plus récente
  * (&v=) n'est pas exécuté par une app restée sur un ancien code : elle dit de fermer et de rouvrir l'app. */
-const ESSAI_VERSION = 8;
+const ESSAI_VERSION = 9;
 
 /** La vidéo d'exemple de la documentation du lecteur intégré de TikTok (10,6 s). */
 const EXAMPLE_ID = "6718335390845095173";
@@ -376,8 +378,24 @@ function idFrom(raw: string): string | null {
   return /^\d{6,25}$/.test(text) ? text : null;
 }
 
+/** L'identifiant d'une vidéo TikTok depuis un texte : un lien complet, un identifiant, ou un lien court de TikTok
+ * (« Copier le lien » dans TikTok), que notre serveur sait reconnaître comme pour un partage dans l'app. */
+async function resolveVideoId(text: string): Promise<string | null> {
+  const direct = idFrom(text);
+  if (direct) return direct;
+  const link = /https?:\/\/\S+/.exec(text)?.[0];
+  if (!link) return null;
+  try {
+    const found = await lookupVideoLink(link);
+    if (found.link?.platform === "tiktok" && /^\d{6,25}$/.test(found.link.videoKey)) return found.link.videoKey;
+  } catch {
+    // Serveur injoignable ou lien refusé : rien à ouvrir.
+  }
+  return null;
+}
+
 function Essai() {
-  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string; taille?: string; n?: string; v?: string }>();
+  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string; taille?: string; coller?: string; n?: string; v?: string }>();
   const { width: screenWidth } = useWindowDimensions();
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -942,6 +960,8 @@ function Essai() {
       }
       summary.fiabilite = counts;
       summary.essais = verdicts;
+      // La finesse réelle de la vidéo (image de la première pause), pour comparer les vidéos entre elles.
+      summary.finesse = await fineness(plainUri);
 
       // Les images elles-mêmes partent dans le journal du Mac.
       setBanner("Envoi des images au Mac (10 s)");
@@ -1022,7 +1042,7 @@ function Essai() {
 
   // Ouverture avec ?auto=1 (les cinq réglages) ou ?demo=1 (la démonstration) : une fois par lien. Un lien différent
   // (autre vidéo ?id=, ou &n= pour recommencer) relance l'essai même si l'écran est déjà ouvert.
-  const autoKey = `${params.auto ?? ""}|${params.demo ?? ""}|${params.taille ?? ""}|${params.id ?? ""}|${params.n ?? ""}`;
+  const autoKey = `${params.auto ?? ""}|${params.demo ?? ""}|${params.taille ?? ""}|${params.coller ?? ""}|${params.id ?? ""}|${params.n ?? ""}`;
   useEffect(() => {
     if (params.auto !== "1" && params.demo !== "1" && params.taille !== "1") return;
     if (autoStarted.current === autoKey) return;
@@ -1034,7 +1054,30 @@ function Essai() {
     }
     const id = typeof params.id === "string" ? idFrom(params.id) : null;
     if (id) setVideoId(id);
-    const timer = setTimeout(() => void (params.taille === "1" ? runSizes() : params.demo === "1" ? runDemo() : runSettings(SETTINGS, true)), 800);
+    const start = () => void (params.taille === "1" ? runSizes() : params.demo === "1" ? runDemo() : runSettings(SETTINGS, true));
+    // &coller=1 : la vidéo est celle dont le lien vient d'être copié dans TikTok (iOS demande d'autoriser le collage).
+    if (params.coller === "1") {
+      let cancelled = false;
+      void (async () => {
+        setBanner("Lecture du lien copié…");
+        const text = await Clipboard.getStringAsync().catch(() => "");
+        const pasted = await resolveVideoId(text);
+        if (cancelled) return;
+        if (!pasted) {
+          console.info("[tiktok-essai] COLLER aucun lien TikTok reconnu");
+          setBanner("Aucun lien TikTok copié : dans TikTok, Partager puis Copier le lien, et rouvrez ce lien");
+          return;
+        }
+        console.info("[tiktok-essai] COLLER vidéo", pasted);
+        setVideoId(pasted);
+        await wait(600);
+        if (!cancelled) start();
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(start, 800);
     return () => clearTimeout(timer);
     // Une fois par lien : les essais ne lisent que des références et des réglages fixes.
   }, [autoKey]);
@@ -1059,9 +1102,13 @@ function Essai() {
     setMount((value) => value + 1);
   }
 
-  function openTyped() {
-    const id = idFrom(typed);
-    if (!id) return;
+  async function openTyped() {
+    const id = await resolveVideoId(typed);
+    if (!id) {
+      setBanner("Lien TikTok non reconnu");
+      return;
+    }
+    setBanner("");
     setVideoId(id);
     setShots([]);
     setMount((value) => value + 1);
