@@ -55,6 +55,9 @@ export interface EmbeddedPlayerProps {
    * de la fin, pour lire les oui/non de la carte d'Instagram dès qu'ils sont là (lib/instagram-frame-script.ts).
    * Absent : l'injection d'aujourd'hui. */
   frameScriptAtStart?: boolean;
+  /** Essai de développement seulement (dev/tiktok-essai) : l'identité de navigateur que la vue web annonce.
+   * Absent (toujours, dans l'app) : celle d'iOS, inchangée. */
+  userAgent?: string;
 }
 
 export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
@@ -112,6 +115,7 @@ export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
         dataDetectorTypes="none"
         textInteractionEnabled={false}
         webviewDebuggingEnabled={__DEV__}
+        {...(__DEV__ && p.userAgent ? { userAgent: p.userAgent } : null)}
         {...(p.frameScript
           ? p.frameScriptAtStart
             ? { injectedJavaScriptBeforeContentLoaded: p.frameScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }

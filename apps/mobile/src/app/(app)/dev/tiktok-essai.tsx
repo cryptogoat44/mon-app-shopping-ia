@@ -44,7 +44,7 @@ export default function TiktokEssai() {
 
 /** Numéro de cette version de l'écran d'essai, affiché dans son titre. Un lien qui demande une version plus récente
  * (&v=) n'est pas exécuté par une app restée sur un ancien code : elle dit de fermer et de rouvrir l'app. */
-const ESSAI_VERSION = 7;
+const ESSAI_VERSION = 8;
 
 /** La vidéo d'exemple de la documentation du lecteur intégré de TikTok (10,6 s). */
 const EXAMPLE_ID = "6718335390845095173";
@@ -56,7 +56,12 @@ interface Setting {
   label: string;
   scale: number;
   params: string;
+  /** Identité de navigateur annoncée (essai) ; absent : celle d'iOS. */
+  userAgent?: string;
 }
+
+/** L'identité de Safari sur un ordinateur : TikTok envoie-t-il alors une vidéo plus fine à son lecteur ? */
+const DESKTOP_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15";
 
 const SETTINGS: Setting[] = [
   { key: "A", label: "A · 0,5 · build 9", scale: 0.5, params: TIKTOK_OFFICIAL_PARAMS },
@@ -69,6 +74,8 @@ const SETTINGS: Setting[] = [
   // Le lecteur de TikTok se croit trois fois plus grand (autant de points que l'écran a de pixels) : envoie-t-il alors
   // une vidéo plus fine ?
   { key: "G", label: "G · 0,33 · en boucle", scale: 1 / 3, params: TIKTOK_OFFICIAL_PARAMS.replace("loop=0", "loop=1") },
+  // Le même, annoncé comme un ordinateur.
+  { key: "H", label: "H · 0,33 · ordinateur", scale: 1 / 3, params: TIKTOK_OFFICIAL_PARAMS.replace("loop=0", "loop=1"), userAgent: DESKTOP_AGENT },
 ];
 
 /** ESSAI « image renforcée » : une page de l'app, sans réseau, qui accentue les contours d'une image (masque flou
@@ -957,7 +964,8 @@ function Essai() {
   }
 
   /** TikTok envoie-t-il une vidéo plus fine quand son lecteur se croit plus grand ? La même vidéo, aux mêmes instants,
-   * avec le lecteur à sa taille (B), deux fois plus grand (F) et trois fois plus grand (G) ; la finesse de l'image
+   * avec le lecteur à sa taille (B), deux fois plus grand (F), trois fois plus grand (G), puis annoncé comme un
+   * ordinateur (H) ; la finesse de l'image
    * nette prise à la pause est mesurée pour chacun. Tout se passe sous la vue figée. */
   async function runSizes() {
     if (running.current) return;
@@ -970,7 +978,7 @@ function Essai() {
         setBanner("Il faut d'abord installer la NOUVELLE version de développement");
         return;
       }
-      const tested = ["B", "F", "G"].map((key) => SETTINGS.find((one) => one.key === key)).filter((one): one is Setting => one !== undefined);
+      const tested = ["B", "F", "G", "H"].map((key) => SETTINGS.find((one) => one.key === key)).filter((one): one is Setting => one !== undefined);
       const taken: { setting: Setting; mark: number; time: number; uri: string | null; held: boolean }[] = [];
       for (const [index, one] of tested.entries()) {
         setBanner(`Mesure de la qualité · taille ${index + 1} sur ${tested.length} · ne touchez à rien`);
@@ -1090,6 +1098,7 @@ function Essai() {
             onLeave={() => log("lien du lecteur ignoré")}
             onLoadFailure={() => log("page non chargée")}
             onCrash={() => log("vue web arrêtée")}
+            userAgent={setting.userAgent}
           />
         ) : null}
         {layers.length > 0 ? (
