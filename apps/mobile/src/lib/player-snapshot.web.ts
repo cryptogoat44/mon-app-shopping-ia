@@ -49,6 +49,15 @@ export function playerFreezeAvailable(): boolean {
   return false;
 }
 
-export async function freezePlayerRaw(_viewTag: number, _full: boolean, _rect?: { x: number; y: number; width: number; height: number }): Promise<{ uri: string; held: boolean }> {
+export class FreezeError extends Error {
+  readonly held: boolean;
+  constructor(message: string, held: boolean) {
+    super(message);
+    this.name = "FreezeError";
+    this.held = held;
+  }
+}
+
+export async function freezePlayer(_input: { viewTag: number; rect: unknown; full: boolean; replaces: string | null; platform: unknown }): Promise<PlayerSnapshot & { held: boolean }> {
   throw new Error("player freeze unsupported on the web");
 }

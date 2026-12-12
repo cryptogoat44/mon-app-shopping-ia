@@ -19,7 +19,8 @@ import type { PlayerPlatform } from "@/lib/player-link";
 import type { HostMessage } from "@/lib/player-state";
 import { instagramWholeCrop, officialFrame, tiktokWholeCrop, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_SEEK_SPACING_MS, type TikTokKind } from "@/lib/tiktok-official";
-import { useTikTokOfficial } from "@/lib/use-tiktok-official";
+import { useTikTokOfficial, type PlayerHolder } from "@/lib/use-tiktok-official";
+import { freezeAvailable } from "@/lib/player-capture";
 import { useInstagramPlayer } from "@/lib/use-instagram-player";
 import { igCanGoForward, igForwardEndAfter, igLayersShown, igRevealed, type IgCardReason } from "@/lib/instagram-official";
 
@@ -98,6 +99,14 @@ export interface OfficialDriver {
   toggleSound: () => void;
   goToPhoto: (index: number) => void;
   retry: () => void;
+  /** Build 10, TikTok seulement : la vidéo est arrêtée par la vue figée (lib/tiktok-official.ts, « pause tenue »). */
+  holds: boolean;
+  /** Build 10 : l'écran fournit de quoi figer et relâcher (null : il part). Sans effet pour Instagram. */
+  setHolder: (holder: PlayerHolder | null) => void;
+  /** Build 10 : l'écran n'a pas d'image pour cet arrêt ; une nouvelle est prise. Sans effet pour Instagram. */
+  refresh: () => void;
+  /** L'arrêt et l'instant montré, à cet instant (pas ceux du dernier rendu). */
+  peek: () => { still: number; seconds: number };
 }
 
 /** Le canal du canevas d'une vue web (une par écran) et son script. */
@@ -118,7 +127,13 @@ export interface TikTokDriverInput {
 }
 
 export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
-  const hook = useTikTokOfficial({ videoId: input.videoId, kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, title: input.title, onFallback: input.onFallback });
+  // Build 10 : la pause tenue, seulement si l'app installée porte le module natif du build 10.
+  const hook = useTikTokOfficial({ videoId: input.videoId, kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, title: input.title, onFallback: input.onFallback, hold: freezeAvailable() });
+  const peekTikTok = hook.peek;
+  const peek = useCallback(() => {
+    const now = peekTikTok();
+    return { still: now.still, seconds: now.currentTime };
+  }, [peekTikTok]);
   const tk = hook.state;
   const canvas = useCanvas(hook.webRef, input.baseUrl);
   const notice: OfficialNotice | null =
@@ -173,6 +188,10 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     toggleSound: hook.toggleSound,
     goToPhoto: hook.goToPhoto,
     retry: hook.retry,
+    holds: hook.holds,
+    setHolder: hook.setHolder,
+    refresh: hook.refresh,
+    peek,
   };
 }
 
@@ -281,6 +300,10 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   const needsTap = ig.phase === "needsTap" || ig.needsTap !== null;
   const notice: OfficialNotice | null = needsTap ? { text: ig.needsTap === "play" ? t.player.tapToPlay : t.player.igPilot.tapToPrepare, action: null, terminal: false } : null;
   const count = ig.item.count;
+  const peekStill = useRef(still);
+  peekStill.current = still;
+  const peekShown = useRef(ig.shownTime ?? input.startAt ?? 0);
+  peekShown.current = ig.shownTime ?? input.startAt ?? 0;
   return {
     platform: "instagram",
     state: {
@@ -335,6 +358,11 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
       [ig.goToItem]
     ),
     retry: noop,
+    // La pause tenue est celle du lecteur de TikTok ; Instagram garde sa pause (aucune vidéo suggérée).
+    holds: false,
+    setHolder: noop,
+    refresh: noop,
+    peek: useCallback(() => ({ still: peekStill.current, seconds: peekShown.current }), []),
   };
 }
 

@@ -14,6 +14,15 @@
 //   SON bouton Lecture, et notre couche revient à la première lecture ; rien en 12 s → le repli.
 // - `still` compte les arrêts confirmés (prête, pause, fin d'un glissé, photo montrée) : l'écran prend l'image posée
 //   à chacun (lib/player-capture.ts), jamais en lecture.
+// - Build 10, « PAUSE TENUE » (`hold`, seulement avec le module natif du build 10 ; sans lui, tout ce qui précède vaut
+//   tel quel). Depuis sa mise à jour du 7 décembre 2026, le lecteur de TikTok dessine ses vidéos suggérées moins de
+//   4 ms après tout arrêt (mesures sur iPhone du 12 décembre). La vidéo n'est donc plus jamais arrêtée par le message
+//   « pause » : la commande `freeze` demande au téléphone, d'un seul geste, l'arrêt, l'image nette prise au même
+//   instant, et la vue figée posée sur le lecteur (elle cache les vidéos suggérées). Reprise : saut un rien avant
+//   l'image, lecture, et la vue figée est retirée quand le lecteur annonce qu'il joue (`release`). Un pas ou un
+//   glissé en pause : son coupé, saut, courte lecture sous la vue figée, puis `freeze`. Ouverture : la vidéo joue
+//   sous le voile jusqu'à l'instant voulu, puis `freeze`. Fin : `freeze` juste avant la fin (l'écran de fin de TikTok
+//   n'apparaît pas). Si le téléphone ne peut pas figer (app en retrait) : le chemin du build 9.
 import { normalizeVideoLink } from "@monapp/shared-types";
 import type { HostMessage } from "./player-state";
 import { PLAYER_TIMINGS } from "./player-state";
@@ -41,6 +50,21 @@ export const TIKTOK_STILL_AFTER_PHOTO_MS = 300;
 export const TIKTOK_PLAY_SETTLE_MS = 1_000;
 /** Fin de la vidéo : la dernière image, juste avant la fin. */
 const END_GAP_S = 0.1;
+/** Pause tenue, reprise : la vidéo repart ce temps AVANT l'image figée (elle y est quand la vue figée s'en va). */
+export const HOLD_RESUME_LEAD_S = 0.15;
+/** Pause tenue, reprise : la vue figée est retirée ce délai après « lecture » annoncée, en fondu. */
+export const HOLD_RELEASE_AFTER_MS = 150;
+export const HOLD_RELEASE_FADE_MS = 140;
+/** Pause tenue, reprise : sans annonce du lecteur, la vue figée est retirée quand même après ce délai. */
+export const HOLD_RELEASE_BACKSTOP_MS = 1_200;
+/** Pause tenue, pas ou glissé : après « lecture » annoncée, le temps que l'image du saut soit à l'écran. */
+export const HOLD_STEP_SETTLE_MS = 120;
+/** Pause tenue, pas ou glissé : sans annonce du lecteur, l'image est figée quand même après ce délai. */
+export const HOLD_STEP_BACKSTOP_MS = 1_000;
+/** Pause tenue, fin : la vidéo est figée ce temps avant sa fin. */
+export const HOLD_END_GAP_S = 0.3;
+/** Pause tenue, ouverture à 0 : le temps que la première image soit à l'écran. */
+export const HOLD_PRIME_FIRST_MS = 350;
 /** Après un saut demandé, un temps du lecteur loin de la cible est ignoré pendant ce délai (comme le build 6). */
 const SEEK_SETTLE_MS = 400;
 
@@ -50,8 +74,21 @@ export type TikTokParams = "official" | "native";
  *   (voile) ; ready : prête, nos commandes ; tapPlay : 3002, les commandes de TikTok, en attente du toucher du membre ;
  * - gone (1001), busy (2001) : un message et son bouton ; fallback : le repli (l'appelant rend l'écran d'avant). */
 export type TikTokPhase = "loading" | "priming" | "probing" | "ready" | "tapPlay" | "gone" | "busy" | "fallback";
-export type TikTokTimer = "noAnswer" | "primeBackstop" | "primePause" | "primeSeek" | "probe" | "navigate" | "tapPlay" | "still";
-const ALL_TIMERS: readonly TikTokTimer[] = ["noAnswer", "primeBackstop", "primePause", "primeSeek", "probe", "navigate", "tapPlay", "still"];
+export type TikTokTimer =
+  | "noAnswer"
+  | "primeBackstop"
+  | "primePause"
+  | "primeSeek"
+  | "probe"
+  | "navigate"
+  | "tapPlay"
+  | "still"
+  /** Pause tenue : figer après un pas, son repli, le retrait de la vue figée sans annonce, la fin de la vidéo. */
+  | "stepFreeze"
+  | "stepBackstop"
+  | "holdRelease"
+  | "end";
+const ALL_TIMERS: readonly TikTokTimer[] = ["noAnswer", "primeBackstop", "primePause", "primeSeek", "probe", "navigate", "tapPlay", "still", "stepFreeze", "stepBackstop", "holdRelease", "end"];
 
 export interface TikTokState {
   phase: TikTokPhase;
@@ -87,6 +124,22 @@ export interface TikTokState {
   retries: number;
   /** Les arrêts confirmés (l'image posée est prise à chacun). */
   still: number;
+  /** Build 10 : la pause tenue est possible (module natif du build 10). */
+  hold: boolean;
+  /** Pause tenue : une image figée est demandée au téléphone, sa réponse est attendue ; pour quoi. */
+  freezing: "pause" | "step" | "prime" | "end" | null;
+  /** Pause tenue : la vue figée est posée sur le lecteur. */
+  held: boolean;
+  /** Pause tenue : un pas ou un glissé en pause est en cours (saut et courte lecture sous la vue figée). */
+  stepping: boolean;
+  /** Pause tenue : le lecteur a annoncé la lecture de ce pas. */
+  stepPlaying: boolean;
+  /** Pause tenue : le son coupé le temps d'un pas, rouvert après l'image. */
+  stepMuted: boolean;
+  /** Pause tenue : un saut demandé pendant qu'une image se figeait, rejoué dès sa réponse. */
+  stepAgain: number | null;
+  /** L'heure (ms) du dernier temps reçu en lecture : l'instant montré est estimé entre deux temps (toutes les 0,5 s). */
+  timeAt: number | null;
 }
 
 export type TikTokEvent =
@@ -102,6 +155,10 @@ export type TikTokEvent =
   | { type: "photo"; index: number; now: number }
   /** « Réessayer » (après 2001). */
   | { type: "retry" }
+  /** Pause tenue : la réponse du téléphone à `freeze` (ok : la vidéo est arrêtée ; held : la vue figée est posée). */
+  | { type: "frozen"; ok: boolean; held: boolean; now: number }
+  /** Pause tenue : l'écran n'a pas d'image pour cet arrêt (retour au premier plan, repli) : une nouvelle est prise. */
+  | { type: "refresh"; now: number }
   /** La vue web a été arrêtée par iOS. */
   | { type: "crash" }
   /** La page hôte n'a pas pu se charger : le repli. */
@@ -110,6 +167,12 @@ export type TikTokEvent =
 export type TikTokCommand =
   | { kind: "send"; command: "play" | "pause" | "mute" | "unMute" }
   | { kind: "seek"; seconds: number }
+  /** Pause tenue : un saut envoyé tout de suite, hors de la file des sauts (une lecture le suit). */
+  | { kind: "seekNow"; seconds: number }
+  /** Pause tenue : arrêt, image nette et vue figée, d'un seul geste ; la réponse revient par « frozen ». */
+  | { kind: "freeze" }
+  /** Pause tenue : la vue figée est retirée après `afterMs`, en fondu de `fadeMs`. */
+  | { kind: "release"; afterMs: number; fadeMs: number }
   | { kind: "navigate"; index: number }
   | { kind: "reload"; params: TikTokParams }
   | { kind: "timer"; name: TikTokTimer; ms: number }
@@ -130,7 +193,7 @@ const stay = (state: TikTokState): TikTokStep => ({ state, commands: [] });
 const loadTimers = (): TikTokCommand[] => [timer("noAnswer", PLAYER_TIMINGS.noAnswerMs), timer("primeBackstop", PLAYER_TIMINGS.primeBackstopMs)];
 
 /** L'état de départ et ses commandes (les minuteries de l'ouverture). */
-export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIndex?: number }): TikTokStep {
+export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIndex?: number; hold?: boolean }): TikTokStep {
   const startAt = typeof input.startAt === "number" && Number.isFinite(input.startAt) ? Math.max(0, input.startAt) : 0;
   const photoIndex = typeof input.photoIndex === "number" && Number.isInteger(input.photoIndex) && input.photoIndex > 0 ? input.photoIndex : 0;
   const state: TikTokState = {
@@ -158,6 +221,14 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     reloads: 0,
     retries: 0,
     still: 0,
+    hold: input.hold === true && input.kind === "video",
+    freezing: null,
+    held: false,
+    stepping: false,
+    stepPlaying: false,
+    stepMuted: false,
+    stepAgain: null,
+    timeAt: null,
   };
   return { state, commands: loadTimers() };
 }
@@ -184,6 +255,13 @@ function reload(state: TikTokState, params: TikTokParams, extra: Partial<TikTokS
     playing: false,
     pendingPhoto: null,
     ended: false,
+    freezing: null,
+    held: false,
+    stepping: false,
+    stepPlaying: false,
+    stepMuted: false,
+    stepAgain: null,
+    timeAt: null,
   };
   const timers = params === "native" ? [timer("tapPlay", PLAYER_TIMINGS.noAnswerMs)] : loadTimers();
   return { state: next, commands: [...cancelAll(), { kind: "reload", params }, ...timers] };
@@ -199,6 +277,113 @@ function onError(state: TikTokState, code: number): TikTokStep {
   if (code === 3001) return state.reloads >= 1 ? toFallback(state) : reload(state, "official", { reloads: state.reloads + 1 });
   if (code === 3002) return state.params === "native" ? stay(state) : reload(state, "native", {});
   return toFallback(state);
+}
+
+// ---- Build 10 : la pause tenue ----
+
+const freeze = (): TikTokCommand => ({ kind: "freeze" });
+const release = (): TikTokCommand => ({ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS });
+const seekNow = (seconds: number): TikTokCommand => ({ kind: "seekNow", seconds });
+
+/** L'instant montré à `now` : en lecture, le dernier temps reçu plus le temps écoulé depuis (TikTok n'annonce le temps
+ * que toutes les 0,5 s) ; sinon l'instant connu. */
+export function shownTime(state: TikTokState, now: number): number {
+  if (!state.playing || state.timeAt === null) return state.currentTime;
+  const elapsed = Math.min(Math.max(0, now - state.timeAt) / 1000, 1);
+  const at = state.currentTime + elapsed;
+  return state.duration !== null ? Math.min(at, state.duration) : at;
+}
+
+/** Pause tenue : la vidéo est-elle arrêtée par la vue figée (et non par le message « pause ») ? */
+const holds = (state: TikTokState) => state.hold && state.kind === "video";
+
+/** Pause tenue, un pas ou un glissé en pause (ou une image à reprendre) : le son coupé, le saut, une courte lecture
+ * sous la vue figée ; l'image sera figée quand le lecteur aura annoncé qu'il joue. Une image en train de se figer :
+ * le saut attend sa réponse. */
+function stepCycle(state: TikTokState, seconds: number, now: number): TikTokStep {
+  const target = Math.max(0, seconds);
+  const base: TikTokState = { ...state, seekTarget: target, lastSeekAt: now, currentTime: target, ended: false, timeAt: null };
+  if (state.freezing !== null) return { state: { ...base, stepAgain: target }, commands: [cancel("still")] };
+  const commands: TikTokCommand[] = [cancel("still"), cancel("end"), cancel("stepFreeze")];
+  let next: TikTokState = { ...base, stepping: true, stepAgain: null };
+  if (!state.muted && !state.stepMuted) {
+    commands.push(send("mute"));
+    next = { ...next, stepMuted: true };
+  }
+  commands.push(seekNow(target));
+  if (state.stepping && state.stepPlaying) {
+    // La courte lecture du pas précédent court encore : le saut suffit, l'image suit.
+    commands.push(timer("stepFreeze", HOLD_STEP_SETTLE_MS + 40));
+  } else {
+    commands.push(send("play"));
+    next = { ...next, stepPlaying: false };
+  }
+  commands.push(timer("stepBackstop", HOLD_STEP_BACKSTOP_MS));
+  return { state: next, commands };
+}
+
+/** Pause tenue : l'image du pas est demandée au téléphone. */
+function stepFreeze(state: TikTokState): TikTokStep {
+  if (!holds(state) || state.phase !== "ready" || !state.stepping || state.freezing !== null || state.playing) return stay(state);
+  return { state: { ...state, freezing: "step" }, commands: [cancel("stepFreeze"), cancel("stepBackstop"), freeze()] };
+}
+
+/** Pause tenue, ouverture : la vidéo joue sous le voile jusqu'à l'instant voulu (saut si besoin), puis l'image est
+ * figée. */
+function primeHeld(state: TikTokState, now: number): TikTokStep {
+  const target = startSeconds(state.startAt, state.duration);
+  const next: TikTokState = { ...state, primeStep: "seeking", seekTarget: target, lastSeekAt: now, currentTime: target };
+  if (target <= TIKTOK_PRIME_NEAR_S) return { state: next, commands: [cancel("primePause"), timer("primeSeek", HOLD_PRIME_FIRST_MS)] };
+  return { state: next, commands: [cancel("primePause"), seekNow(target), timer("primeSeek", TIKTOK_PRIME_SEEK_WAIT_MS)] };
+}
+
+/** Pause tenue, ouverture : l'instant voulu est à l'écran, l'image est demandée au téléphone (toujours sous le voile). */
+function primeFreeze(state: TikTokState): TikTokStep {
+  if (state.freezing !== null) return stay(state);
+  return { state: { ...state, freezing: "prime" }, commands: [cancel("primeSeek"), freeze()] };
+}
+
+/** Pause tenue : la réponse du téléphone. */
+function onFrozen(state: TikTokState, ok: boolean, held: boolean, now: number): TikTokStep {
+  const why = state.freezing;
+  if (why === null) return stay(state);
+  const commands: TikTokCommand[] = [cancel("stepFreeze"), cancel("stepBackstop")];
+  let next: TikTokState = { ...state, freezing: null, held: ok && held, stepping: false, stepPlaying: false };
+  // Lecture redemandée pendant que l'image se figeait : la vue figée repart aussitôt.
+  if (state.playing) {
+    if (state.stepMuted) {
+      commands.push(send("unMute"));
+      next = { ...next, stepMuted: false };
+    }
+    return { state: { ...next, held: false, stepAgain: null }, commands: [...commands, cancel("holdRelease"), release()] };
+  }
+  // Un saut est arrivé entre-temps : il part maintenant (le son reste coupé jusqu'à son image).
+  if (ok && state.stepAgain !== null && why !== "prime") {
+    const again = stepCycle({ ...next, stepAgain: null }, state.stepAgain, now);
+    return { state: again.state, commands: [...commands, ...again.commands] };
+  }
+  if (state.stepMuted) {
+    commands.push(send("unMute"));
+    next = { ...next, stepMuted: false };
+  }
+  next = { ...next, stepAgain: null };
+  if (why === "prime") {
+    if (!ok) {
+      // Le téléphone n'a pas pu figer : la fin d'amorçage du build 9 (pause, prête, l'image prise à l'arrêt).
+      const done = primed(next);
+      return { state: done.state, commands: [...commands, send("pause"), ...done.commands] };
+    }
+    // L'instant figé : l'instant voulu, plus ce que la vidéo a joué depuis (le saut d'ouverture prend ~0,15 s).
+    const target = next.seekTarget ?? next.currentTime;
+    const played = next.lastSeekAt === null ? 0 : Math.min(Math.max(0, (now - next.lastSeekAt) / 1000 - (target > TIKTOK_PRIME_NEAR_S ? 0.15 : 0)), 1);
+    return {
+      state: { ...next, phase: "ready", primeStep: null, playing: false, currentTime: Math.round((target + played) * 100) / 100 },
+      commands: [...commands, cancel("primeBackstop"), cancel("primePause"), cancel("primeSeek")],
+    };
+  }
+  // Le téléphone n'a pas pu figer (app en retrait) : la pause du build 9, et son arrêt confirmé.
+  if (!ok) return { state: next, commands: [...commands, send("pause"), timer("still", why === "pause" ? TIKTOK_STILL_AFTER_PAUSE_MS : TIKTOK_STILL_AFTER_SEEK_MS)] };
+  return { state: next, commands };
 }
 
 /** Fin de l'amorçage d'une vidéo : prête, en pause à l'instant voulu ; l'image posée peut être prise. */
@@ -241,7 +426,8 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
   const heard = state.answered ? state : { ...state, answered: true };
   if (message.kind === "error") return onError(heard, message.code);
   if (heard.phase === "gone" || heard.phase === "busy" || heard.phase === "fallback") return stay(state);
-  if (message.kind === "muted") return stay({ ...heard, muted: message.muted });
+  // Pause tenue : le son coupé le temps d'un pas n'est pas un choix du membre, son annonce n'est pas montrée.
+  if (message.kind === "muted") return heard.stepMuted ? stay(heard) : stay({ ...heard, muted: message.muted });
   // La durée, dès qu'elle arrive (jamais 0).
   const timed = message.kind === "time" && message.duration > 0 ? { ...heard, duration: message.duration } : heard;
   // Une adresse de vidéo qui était en fait une publication de photos (le premier onImageChange le dit) : le chemin des
@@ -252,7 +438,7 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
   }
   switch (timed.phase) {
     case "loading":
-      return onLoading(timed, message);
+      return onLoading(timed, message, now);
     case "priming":
       return onPriming(timed, message, now);
     case "probing":
@@ -268,7 +454,7 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
   }
 }
 
-function onLoading(state: TikTokState, message: HostMessage): TikTokStep {
+function onLoading(state: TikTokState, message: HostMessage, now: number): TikTokStep {
   if (state.kind === "photos") {
     if (message.kind === "ready") return startProbe(state);
     // La musique partie avant le « prêt » : coupée et arrêtée tout de suite.
@@ -278,6 +464,11 @@ function onLoading(state: TikTokState, message: HostMessage): TikTokStep {
   if (message.kind === "ready") return { state: { ...state, phase: "priming", primeStep: "awaitBuilt", muted: true, mutedByUs: true }, commands: [send("mute")] };
   // Prêt jamais annoncé, mais la vidéo joue déjà (ou a une durée) : le son d'abord, puis la pause.
   if ((message.kind === "state" && message.state === "playing") || (message.kind === "time" && message.duration > 0)) {
+    if (holds(state)) {
+      // Pause tenue : la vidéo continue de jouer sous le voile jusqu'à l'instant voulu.
+      const held = primeHeld({ ...state, phase: "priming", muted: true, mutedByUs: true }, now);
+      return { state: held.state, commands: [send("mute"), ...held.commands] };
+    }
     return {
       state: { ...state, phase: "priming", primeStep: "pausing", muted: true, mutedByUs: true },
       commands: [send("mute"), send("pause"), timer("primePause", TIKTOK_PRIME_PAUSE_WAIT_MS)],
@@ -290,8 +481,11 @@ function onPriming(state: TikTokState, message: HostMessage, now: number): TikTo
   const playing = message.kind === "state" && message.state === "playing";
   switch (state.primeStep) {
     case "awaitBuilt":
-      // La première lecture (ou la première durée) : pause.
-      if (playing || (message.kind === "time" && message.duration > 0)) return { state: { ...state, primeStep: "pausing" }, commands: [send("pause"), timer("primePause", TIKTOK_PRIME_PAUSE_WAIT_MS)] };
+      // La première lecture (ou la première durée) : pause. Pause tenue : la vidéo joue jusqu'à l'instant voulu.
+      if (playing || (message.kind === "time" && message.duration > 0)) {
+        if (holds(state)) return primeHeld(state, now);
+        return { state: { ...state, primeStep: "pausing" }, commands: [send("pause"), timer("primePause", TIKTOK_PRIME_PAUSE_WAIT_MS)] };
+      }
       return stay(state);
     case "pausing":
       if (message.kind === "state" && message.state === "paused") return primeSeek(state, now);
@@ -299,6 +493,11 @@ function onPriming(state: TikTokState, message: HostMessage, now: number): TikTo
       if (playing) return { state, commands: [send("pause")] };
       return stay(state);
     case "seeking":
+      if (holds(state)) {
+        // Pause tenue : la lecture est voulue ; l'instant voulu atteint, l'image est figée.
+        if (message.kind === "time" && state.seekTarget !== null && Math.abs(message.currentTime - state.seekTarget) <= TIKTOK_PRIME_NEAR_S) return primeFreeze(state);
+        return stay(state);
+      }
       if (playing) return { state, commands: [send("pause")] };
       if (message.kind === "time" && state.seekTarget !== null && Math.abs(message.currentTime - state.seekTarget) <= TIKTOK_PRIME_NEAR_S) return primed(state);
       return stay(state);
@@ -323,6 +522,14 @@ function onTapPlay(state: TikTokState, message: HostMessage, now: number): TikTo
 function onVideoReady(state: TikTokState, message: HostMessage, now: number): TikTokStep {
   if (message.kind === "state") {
     if (message.state === "playing") {
+      if (holds(state)) {
+        // Pause tenue. La courte lecture d'un pas : son image est figée dès qu'elle est à l'écran.
+        if (!state.playing && state.stepping) return state.freezing === null ? { state: { ...state, stepPlaying: true }, commands: [timer("stepFreeze", HOLD_STEP_SETTLE_MS)] } : stay(state);
+        // La reprise : la vidéo joue, la vue figée peut partir.
+        if (state.playing && state.held) return { state: { ...state, held: false }, commands: [cancel("holdRelease"), release()] };
+        // Une image se fige : rien à défaire.
+        if (!state.playing && state.freezing !== null) return stay(state);
+      }
       // Lecture non demandée (fin de l'amorçage, relance de TikTok) : remise en pause ; demandée : rien à faire.
       return state.playing ? stay(state) : { state, commands: [send("pause")] };
     }
@@ -331,9 +538,18 @@ function onVideoReady(state: TikTokState, message: HostMessage, now: number): Ti
       if (!state.playing) return stay(state);
       // Juste après notre Lecture : un état de passage. Plus tard : la vidéo s'est arrêtée (appel, arrière-plan).
       if (state.lastPlayAt !== null && now - state.lastPlayAt < TIKTOK_PLAY_SETTLE_MS) return stay(state);
+      // Pause tenue : la vidéo s'est arrêtée sans nous (TikTok montre ses vidéos suggérées) ; une image propre est
+      // reprise par une courte lecture.
+      if (holds(state)) return stepCycle({ ...state, playing: false }, shownTime(state, now), now);
       return { state: { ...state, playing: false }, commands: [timer("still", TIKTOK_STILL_AFTER_PAUSE_MS)] };
     }
     if (message.state === "ended") {
+      if (holds(state)) {
+        // Pause tenue : la fin a été atteinte malgré l'arrêt prévu juste avant ; une image propre de la fin est reprise.
+        const near = state.duration !== null ? Math.max(0, state.duration - HOLD_END_GAP_S - 0.1) : state.currentTime;
+        const again = stepCycle({ ...state, playing: false }, near, now);
+        return { state: { ...again.state, ended: true }, commands: again.commands };
+      }
       // Fin : la dernière image, en pause (l'écran de fin de TikTok n'apparaît pas) ; Lecture repartira de 0.
       const last = state.duration !== null ? Math.max(0, Math.round((state.duration - END_GAP_S) * 1000) / 1000) : state.currentTime;
       const commands: TikTokCommand[] = state.duration !== null ? [{ kind: "seek", seconds: last }, send("pause")] : [send("pause")];
@@ -343,9 +559,23 @@ function onVideoReady(state: TikTokState, message: HostMessage, now: number): Ti
   }
   if (message.kind === "time") {
     const fresh = state.lastSeekAt === null || state.seekTarget === null || now - state.lastSeekAt >= SEEK_SETTLE_MS || Math.abs(message.currentTime - state.seekTarget) <= 0.25;
-    return fresh && state.playing ? stay({ ...state, currentTime: message.currentTime }) : stay(state);
+    if (!fresh || !state.playing) return stay(state);
+    const next: TikTokState = { ...state, currentTime: message.currentTime, timeAt: now };
+    // Pause tenue : la vidéo sera figée juste avant sa fin (l'écran de fin de TikTok n'apparaît pas).
+    if (holds(state) && state.duration !== null) {
+      const left = state.duration - HOLD_END_GAP_S - message.currentTime;
+      return left <= 0 ? endHeld(next) : { state: next, commands: [timer("end", Math.round(left * 1000))] };
+    }
+    return stay(next);
   }
   return stay(state);
+}
+
+/** Pause tenue : la vidéo est figée juste avant sa fin ; Lecture repartira de 0. */
+function endHeld(state: TikTokState): TikTokStep {
+  if (!holds(state) || state.phase !== "ready" || !state.playing || state.freezing !== null) return stay(state);
+  const last = state.duration !== null ? Math.max(0, Math.round((state.duration - HOLD_END_GAP_S) * 1000) / 1000) : state.currentTime;
+  return { state: { ...state, playing: false, ended: true, currentTime: last, timeAt: null, freezing: "end" }, commands: [cancel("end"), cancel("still"), freeze()] };
 }
 
 function onPhotosReady(state: TikTokState, message: HostMessage): TikTokStep {
@@ -382,6 +612,7 @@ function onTimer(state: TikTokState, name: TikTokTimer, now: number): TikTokStep
     case "primePause":
       return state.phase === "priming" && state.primeStep === "pausing" ? primeSeek(state, now) : stay(state);
     case "primeSeek":
+      if (state.phase === "priming" && state.primeStep === "seeking" && holds(state)) return primeFreeze(state);
       return state.phase === "priming" && state.primeStep === "seeking" ? primed(state) : stay(state);
     case "probe":
       return state.phase === "probing" ? photosReady(state, null, 0) : stay(state);
@@ -398,6 +629,14 @@ function onTimer(state: TikTokState, name: TikTokTimer, now: number): TikTokStep
       return state.phase === "tapPlay" ? toFallback(state) : stay(state);
     case "still":
       return state.phase === "ready" && !state.playing && state.pendingPhoto === null ? stay({ ...state, still: state.still + 1 }) : stay(state);
+    case "stepFreeze":
+    case "stepBackstop":
+      return stepFreeze(state);
+    case "holdRelease":
+      // Le lecteur n'a pas annoncé la lecture : la vue figée part quand même.
+      return holds(state) && state.held && state.playing ? { state: { ...state, held: false }, commands: [release()] } : stay(state);
+    case "end":
+      return endHeld(state);
   }
 }
 
@@ -424,32 +663,64 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       return state.reloads >= 1 ? toFallback(state) : reload(state, state.params, { reloads: state.reloads + 1 });
     case "play": {
       if (state.phase !== "ready" || state.kind !== "video" || state.playing) return stay(state);
-      const commands: TikTokCommand[] = [cancel("still")];
-      let next: TikTokState = { ...state, playing: true, lastPlayAt: event.now, ended: false };
+      const tenu = holds(state);
+      const commands: TikTokCommand[] = tenu ? [cancel("still"), cancel("stepFreeze"), cancel("stepBackstop")] : [cancel("still")];
+      let next: TikTokState = { ...state, playing: true, lastPlayAt: event.now, ended: false, stepping: false, stepPlaying: false, stepAgain: null, timeAt: null };
       // Lecture depuis la toute fin : elle repart de 0.
-      if (state.ended || (state.duration !== null && state.currentTime >= state.duration - 0.15)) {
-        commands.push({ kind: "seek", seconds: 0 });
+      if (state.ended || (state.duration !== null && state.currentTime >= state.duration - (tenu ? HOLD_END_GAP_S + 0.05 : 0.15))) {
+        commands.push(tenu ? seekNow(0) : { kind: "seek", seconds: 0 });
         next = { ...next, currentTime: 0, seekTarget: 0, lastSeekAt: event.now };
+      } else if (tenu && (state.held || state.freezing !== null)) {
+        // Pause tenue : la vidéo repart un rien AVANT l'image figée ; elle y est quand la vue figée s'en va.
+        const back = Math.max(0, state.currentTime - HOLD_RESUME_LEAD_S);
+        commands.push(seekNow(back));
+        next = { ...next, seekTarget: back, lastSeekAt: event.now };
       }
       // Le son coupé par l'amorçage s'ouvre au premier Lecture, sauf si le membre a déjà choisi.
       if (state.mutedByUs && !state.soundTouched) {
         commands.push(send("unMute"));
-        next = { ...next, muted: false, mutedByUs: false, soundTouched: true };
+        next = { ...next, muted: false, mutedByUs: false, soundTouched: true, stepMuted: false };
+      } else if (state.stepMuted) {
+        // Le son coupé le temps d'un pas se rouvre avec la lecture.
+        commands.push(send("unMute"));
+        next = { ...next, stepMuted: false };
       }
       commands.push(send("play"));
+      // La vue figée attend l'annonce du lecteur (ou ce délai) pour partir.
+      if (tenu && state.held) commands.push(timer("holdRelease", HOLD_RELEASE_BACKSTOP_MS));
       return { state: next, commands };
     }
     case "pause":
       if (state.phase !== "ready" || state.kind !== "video" || !state.playing) return stay(state);
+      // Pause tenue : jamais le message « pause » (TikTok dessinerait ses vidéos suggérées avant l'image).
+      if (holds(state)) {
+        // Une image se fige déjà (pause, lecture, pause, coup sur coup) : la vidéo a été relancée entre-temps ; dès
+        // la réponse, une nouvelle image est prise à cet instant.
+        if (state.freezing !== null) {
+          const at = shownTime(state, event.now);
+          return stay({ ...state, playing: false, currentTime: at, timeAt: null, stepAgain: at });
+        }
+        return { state: { ...state, playing: false, currentTime: shownTime(state, event.now), timeAt: null, freezing: "pause" }, commands: [cancel("still"), cancel("end"), cancel("holdRelease"), freeze()] };
+      }
       return { state: { ...state, playing: false }, commands: [send("pause"), timer("still", TIKTOK_STILL_AFTER_PAUSE_MS)] };
     case "seek": {
       if (state.phase !== "ready" || state.kind !== "video") return stay(state);
       const seconds = Math.max(0, event.seconds);
-      return { state: { ...state, seekTarget: seconds, lastSeekAt: event.now, ended: false }, commands: [cancel("still"), { kind: "seek", seconds }] };
+      // Pause tenue, en pause : un pas (saut, courte lecture, image figée), jamais un saut sous les vidéos suggérées.
+      if (holds(state) && !state.playing) return stepCycle(state, seconds, event.now);
+      return { state: { ...state, seekTarget: seconds, lastSeekAt: event.now, ended: false, timeAt: null }, commands: [cancel("still"), cancel("end"), { kind: "seek", seconds }] };
     }
     case "settle":
       if (state.phase !== "ready" || state.kind !== "video") return stay(state);
+      // Pause tenue : l'image du dernier saut vient de son pas, pas d'une minuterie.
+      if (holds(state) && !state.playing) return stay({ ...state, currentTime: Math.max(0, event.seconds) });
       return { state: { ...state, currentTime: Math.max(0, event.seconds) }, commands: state.playing ? [] : [timer("still", TIKTOK_STILL_AFTER_SEEK_MS)] };
+    case "frozen":
+      return onFrozen(state, event.ok, event.held, event.now);
+    case "refresh":
+      // L'écran n'a pas d'image pour cet arrêt : une courte lecture en reprend une propre.
+      if (!holds(state) || state.phase !== "ready" || state.playing || state.freezing !== null || state.stepping) return stay(state);
+      return stepCycle(state, state.currentTime, event.now);
     case "sound": {
       if (state.phase !== "ready") return stay(state);
       const muted = !state.muted;

@@ -47,7 +47,17 @@ import {
   type PlayerCapture,
 } from "./player-capture-rules";
 import type { PlayerPlatform } from "./player-link";
-import { captureAvailable, capturePlayer, snapshotAvailable, snapshotPlayer, type NativeCaptureMethod } from "./player-snapshot";
+import {
+  FreezeError,
+  captureAvailable,
+  capturePlayer,
+  freezePlayer,
+  playerFreezeAvailable,
+  releasePlayerFrame,
+  snapshotAvailable,
+  snapshotPlayer,
+  type NativeCaptureMethod,
+} from "./player-snapshot";
 import { discardLocalFile } from "./video-frames";
 
 export {
@@ -167,4 +177,40 @@ export function clearPosedImage(capturer: FrameCapturer = shared): void {
 /** « Fermer » : toutes les images de ce preneur sont effacées, image cherchée comprise. */
 export function closeCaptures(capturer: FrameCapturer = shared): void {
   capturer.close();
+}
+
+// ---- Build 10 : la pause tenue d'une vidéo TikTok ----
+
+/** Le module natif du build 10 est-il là (pause en un seul geste, vue figée) ? */
+export function freezeAvailable(): boolean {
+  return playerFreezeAvailable();
+}
+
+/** LA PAUSE d'une vidéo TikTok : d'un seul geste, le téléphone arrête la vidéo, prend l'image nette au même instant
+ * (avant les vidéos suggérées de TikTok) et pose la vue figée sur le lecteur. L'image suit les règles de toute image
+ * posée (une seule à la fois, contrôles, statistique « redraw »). `held` : la vue figée est posée, que l'image soit
+ * bonne ou non. */
+export async function freezeFrame(input: { viewRef: RefObject<View | null>; platform: PlayerPlatform }, capturer: FrameCapturer = shared): Promise<CaptureFrameResult & { held: boolean }> {
+  let held = false;
+  const frozen: PlayerCapture = {
+    method: "redraw",
+    async capture(request) {
+      try {
+        const image = await freezePlayer({ viewTag: request.viewTag, rect: cleanRect(request.rect), full: true, replaces: request.replaces ?? null, platform: request.platform });
+        held = image.held;
+        return { ok: true, uri: image.uri, width: image.width, height: image.height };
+      } catch (error) {
+        if (error instanceof FreezeError) held = error.held;
+        return { ok: false, reason: failureOf(error) };
+      }
+    },
+  };
+  const result = await capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind: "video", rect: null, captures: [frozen] });
+  return { ...result, held };
+}
+
+/** La vue figée s'en va (fondu de `fadeMs` millisecondes ; 0 : d'un coup). */
+export function releaseHeldFrame(viewRef: RefObject<View | null>, fadeMs: number): void {
+  const viewTag = viewTagOf(viewRef);
+  if (viewTag !== null) void releasePlayerFrame(viewTag, fadeMs);
 }

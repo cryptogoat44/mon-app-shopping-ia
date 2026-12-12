@@ -209,12 +209,40 @@ export function playerFreezeAvailable(): boolean {
   return !!native && typeof native.freeze === "function" && typeof native.release === "function";
 }
 
-/** Build 10, prototype : la pause en un seul geste, sans contrôle de l'image (l'écran d'essai la mesure lui-même).
- * Rend l'adresse de l'image (file://, à effacer par l'appelant) et si la vue figée a été posée. */
-export async function freezePlayerRaw(viewTag: number, full: boolean, rect?: { x: number; y: number; width: number; height: number }): Promise<{ uri: string; held: boolean }> {
+/** Build 10 : l'erreur d'une pause en un seul geste. `held` : la vue figée a quand même été posée (la vidéo est
+ * arrêtée et cachée ; seule l'image ne vaut rien). */
+export class FreezeError extends Error {
+  readonly held: boolean;
+  constructor(message: string, held: boolean) {
+    super(message);
+    this.name = "FreezeError";
+    this.held = held;
+  }
+}
+
+/** Build 10 : LA PAUSE d'une vidéo TikTok en un seul geste (arrêt, image nette prise au même instant, vue figée
+ * posée). `full` : tous les pixels de l'écran (l'image posée sur le lecteur doit être celle de la vue figée, au pixel
+ * près). L'image est contrôlée comme celle de capturePlayer : noire, blanche ou illisible → effacée, puis
+ * « blank_frame » ; fond flou → effacée, puis « blurry_frame » ; l'erreur dit alors si la vue figée est posée. */
+export async function freezePlayer(input: {
+  viewTag: number;
+  rect: CaptureRect | null;
+  full: boolean;
+  replaces: string | null;
+  platform: PlayerPlatform;
+}): Promise<PlayerSnapshot & { held: boolean }> {
   if (!native || typeof native.freeze !== "function") throw new Error("player freeze unavailable");
-  const answer = await native.freeze(viewTag, rect ?? { x: 0, y: 0, width: 0, height: 0 }, full, null);
+  const answer = await native.freeze(input.viewTag, input.rect ?? { x: 0, y: 0, width: 0, height: 0 }, input.full, input.replaces);
   const uri = answer?.uri;
-  if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player freeze: unexpected answer");
-  return { uri, held: answer.held === true };
+  const held = answer?.held === true;
+  if (typeof uri !== "string" || !uri.startsWith("file://")) throw new FreezeError("player freeze: unexpected answer", held);
+  try {
+    const { width, height } = await imageSize(uri);
+    const unusable = await looksUnusable(uri, blurCheckApplies(input.platform));
+    if (unusable) throw new Error(unusable);
+    return { uri, width, height, held };
+  } catch (error) {
+    discardLocalFile(uri);
+    throw new FreezeError(error instanceof Error ? error.message : "failed", held);
+  }
 }

@@ -30,6 +30,13 @@ import {
 /** Les codes officiels comptés (player_error) ; tout autre code n'est pas envoyé. */
 const COUNTED_ERRORS = [1001, 2001, 3001, 3002];
 
+/** Build 10, pause tenue : ce que l'écran fournit au crochet. `freeze` : arrêt, image nette et vue figée d'un seul
+ * geste (ok : la vidéo est arrêtée ; held : la vue figée est posée) ; `release` : la vue figée s'en va (fondu). */
+export interface PlayerHolder {
+  freeze(): Promise<{ ok: boolean; held: boolean }>;
+  release(fadeMs: number): void;
+}
+
 export interface UseTikTokOfficialInput {
   /** L'identifiant de la publication (des chiffres seulement : tiktokPlayerUrl le revérifie). */
   videoId: string;
@@ -41,19 +48,24 @@ export interface UseTikTokOfficialInput {
   title: string;
   /** Appelé une seule fois : l'appelant rend l'écran d'avant. */
   onFallback: () => void;
+  /** Build 10 : la pause tenue est possible (module natif du build 10 présent). */
+  hold?: boolean;
 }
 
 export function useTikTokOfficial(input: UseTikTokOfficialInput) {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
   const first = useRef<ReturnType<typeof tiktokStart> | null>(null);
-  if (first.current === null) first.current = tiktokStart({ kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex });
+  if (first.current === null) first.current = tiktokStart({ kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, hold: input.hold === true });
   const [state, setState] = useState<TikTokState>(first.current.state);
   const stateRef = useRef<TikTokState>(first.current.state);
   const [generation, setGeneration] = useState(0);
   const timers = useRef(new Map<TikTokTimer, ReturnType<typeof setTimeout>>());
   const fellBack = useRef(false);
   const alive = useRef(true);
+  // Pause tenue : ce que l'écran fournit, et le retrait de la vue figée en attente (annulé par une nouvelle image).
+  const holder = useRef<PlayerHolder | null>(null);
+  const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(input);
   latest.current = input;
 
@@ -80,6 +92,41 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
           case "seek":
             scheduler.request(command.seconds);
             break;
+          case "seekNow":
+            // Hors de la file : ce saut précède une lecture, il part tout de suite (ceux qui attendaient ne partent pas).
+            scheduler.cancel();
+            post(seekCommand(command.seconds));
+            break;
+          case "freeze": {
+            // Un retrait en attente retirerait la NOUVELLE vue figée.
+            if (releaseTimer.current) clearTimeout(releaseTimer.current);
+            releaseTimer.current = null;
+            const answer = (ok: boolean, held: boolean) => {
+              // Rien n'a pu être figé : aucune vue figée ne doit rester sur le lecteur.
+              if (!ok) holder.current?.release(0);
+              if (alive.current) dispatchRef.current({ type: "frozen", ok, held: ok && held, now: Date.now() });
+            };
+            const current = holder.current;
+            if (!current) {
+              // Jamais dans le même pas que la commande : la machine finit d'abord le sien.
+              void Promise.resolve().then(() => answer(false, false));
+              break;
+            }
+            current.freeze().then(
+              (result) => answer(result.ok, result.held),
+              () => answer(false, false)
+            );
+            break;
+          }
+          case "release": {
+            if (releaseTimer.current) clearTimeout(releaseTimer.current);
+            const fadeMs = command.fadeMs;
+            releaseTimer.current = setTimeout(() => {
+              releaseTimer.current = null;
+              holder.current?.release(fadeMs);
+            }, command.afterMs);
+            break;
+          }
           case "navigate":
             post(navigateCommand(command.index));
             break;
@@ -141,6 +188,8 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
       for (const handle of owned.values()) clearTimeout(handle);
       owned.clear();
       scheduler.cancel();
+      if (releaseTimer.current) clearTimeout(releaseTimer.current);
+      releaseTimer.current = null;
     };
     // Une fois par écran.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,6 +237,16 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
     toggleSound: useCallback(() => dispatch({ type: "sound" }), [dispatch]),
     goToPhoto: useCallback((index: number) => dispatch({ type: "photo", index, now: Date.now() }), [dispatch]),
     retry: useCallback(() => dispatch({ type: "retry" }), [dispatch]),
+    /** Build 10 : la vidéo est arrêtée par la vue figée (jamais par le message « pause »). */
+    holds: state.hold && state.kind === "video",
+    /** Build 10 : l'écran fournit de quoi figer et relâcher (null : il part). */
+    setHolder: useCallback((next: PlayerHolder | null) => {
+      holder.current = next;
+    }, []),
+    /** Build 10 : l'écran n'a pas d'image pour cet arrêt ; une nouvelle est prise. */
+    refresh: useCallback(() => dispatch({ type: "refresh", now: Date.now() }), [dispatch]),
+    /** Build 10 : l'état de la machine à cet instant (l'instant montré, l'arrêt), lu par l'écran quand il fige. */
+    peek: useCallback(() => stateRef.current, []),
   };
 }
 

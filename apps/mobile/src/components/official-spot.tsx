@@ -47,7 +47,7 @@ import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
-import { captureFrame, createPlayerCapturer } from "@/lib/player-capture";
+import { captureFrame, createPlayerCapturer, freezeFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
 import type { TikTokKind } from "@/lib/tiktok-official";
@@ -305,9 +305,66 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     setCaptureFailed(false);
   }, [capturer, forgetEarly]);
 
+  // ---- Build 10 : la pause tenue (vidéo TikTok) ----
+  // Le lecteur de TikTok dessine ses vidéos suggérées moins de 4 ms après tout arrêt : la vidéo n'est plus jamais
+  // arrêtée par le message « pause ». Le téléphone l'arrête, prend l'image nette au même instant et pose la vue figée
+  // sur le lecteur (lib/tiktok-official.ts, « pause tenue ») ; cet écran fournit de quoi figer (l'image devient
+  // l'image posée) et relâcher. Sans le module natif du build 10 : tout se passe comme au build 9.
+  const tenu = hook.holds && canPlay;
+  const playerRef = hook.frameRef;
+  const peek = hook.peek;
+  const refresh = hook.refresh;
+  const setHolder = hook.setHolder;
+  const freezeHeld = useCallback(async (): Promise<{ ok: boolean; held: boolean }> => {
+    if (!playerRef.current || !captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })) return { ok: false, held: false };
+    const token = ++captureToken.current;
+    const result = await freezeFrame({ viewRef: playerRef, platform }, capturer);
+    if (!alive.current) return { ok: false, held: false };
+    if ("error" in result) {
+      // Rien n'a été arrêté (app en retrait), ou aucune vue figée : le chemin du build 9 reprend.
+      if (result.error === "inactive" || !result.held) return { ok: false, held: false };
+      // La vidéo est arrêtée et cachée par la vue figée, mais son image ne vaut rien : « Faire une capture à la place ».
+      if (result.error === "needs_screenshot") {
+        droppedStill.current = peek().still;
+        setCaptureFailed(true);
+      }
+      return { ok: true, held: true };
+    }
+    if (token !== captureToken.current) {
+      // La vidéo est repartie, ou un saut est parti, pendant la prise : cette image ne sert pas.
+      capturer.clear();
+      return { ok: true, held: result.held };
+    }
+    const at = peek();
+    forgetEarly(result.uri);
+    const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.seconds, photoIndex: tkRef.current.photoIndex };
+    posedRef.current = next;
+    setPosed(next);
+    setCaptureFailed(false);
+    return { ok: true, held: result.held };
+  }, [playerRef, peek, platform, capturer, forgetEarly]);
+  useEffect(() => {
+    if (!tenu) return;
+    setHolder({ freeze: freezeHeld, release: (fadeMs) => releaseHeldFrame(playerRef, fadeMs) });
+    return () => setHolder(null);
+  }, [tenu, setHolder, playerRef, freezeHeld]);
+  /** Pause tenue : l'image propre redemandée à la machine, attendue un instant. */
+  const waitForPosed = useCallback(async (): Promise<Posed | null> => {
+    for (let waited = 0; waited < 1_600 && !posedRef.current; waited += 80) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      if (!alive.current) return null;
+    }
+    return posedRef.current;
+  }, []);
+
   /** Une prise (une seule à la fois) : seulement l'app au premier plan et l'écran visible. */
   const captureNow = useCallback((): Promise<Posed | null> => {
     if (inflight.current) return inflight.current;
+    if (tenu) {
+      // Pause tenue : jamais de prise après l'arrêt (elle montrerait les vidéos suggérées) ; la machine en reprend une.
+      refresh();
+      return waitForPosed();
+    }
     if (!hook.frameRef.current || !captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })) return Promise.resolve(null);
     const token = ++captureToken.current;
     const at = tkRef.current;
@@ -336,7 +393,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     })();
     inflight.current = holder.task;
     return holder.task;
-  }, [capturer, hook.frameRef, hook.captureChannel, platform, isPhotos, canPlay, forgetEarly]);
+  }, [capturer, hook.frameRef, hook.captureChannel, platform, isPhotos, canPlay, forgetEarly, tenu, refresh, waitForPosed]);
 
   // À chaque arrêt confirmé (prête, pause, fin d'un glissé, photo montrée), une prise ; au retour au premier plan, une
   // seule, si l'arrêt n'a pas encore son image. Jamais avant l'arrêt confirmé : au lâcher de la barre ou à la pause,
