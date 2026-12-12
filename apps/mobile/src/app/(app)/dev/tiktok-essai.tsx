@@ -44,7 +44,7 @@ export default function TiktokEssai() {
 
 /** Numéro de cette version de l'écran d'essai, affiché dans son titre. Un lien qui demande une version plus récente
  * (&v=) n'est pas exécuté par une app restée sur un ancien code : elle dit de fermer et de rouvrir l'app. */
-const ESSAI_VERSION = 6;
+const ESSAI_VERSION = 7;
 
 /** La vidéo d'exemple de la documentation du lecteur intégré de TikTok (10,6 s). */
 const EXAMPLE_ID = "6718335390845095173";
@@ -66,6 +66,9 @@ const SETTINGS: Setting[] = [
   { key: "E", label: "E · 0,75 · build 9", scale: 0.75, params: TIKTOK_OFFICIAL_PARAMS },
   // La vidéo reprend au début (comme dans TikTok) au lieu de finir sur l'écran des vidéos suggérées.
   { key: "F", label: "F · 0,5 · en boucle", scale: 0.5, params: TIKTOK_OFFICIAL_PARAMS.replace("loop=0", "loop=1") },
+  // Le lecteur de TikTok se croit trois fois plus grand (autant de points que l'écran a de pixels) : envoie-t-il alors
+  // une vidéo plus fine ?
+  { key: "G", label: "G · 0,33 · en boucle", scale: 1 / 3, params: TIKTOK_OFFICIAL_PARAMS.replace("loop=0", "loop=1") },
 ];
 
 /** ESSAI « image renforcée » : une page de l'app, sans réseau, qui accentue les contours d'une image (masque flou
@@ -285,6 +288,44 @@ async function exportSmall(uri: string | null | undefined, name: string): Promis
   }
 }
 
+/** Finesse réelle d'une image : l'écart moyen entre pixels voisins dans un carré central de 512 px, à pleine taille
+ * puis réduit de moitié. Une image agrandie depuis peu de pixels (vidéo en basse définition) perd peu de détail à la
+ * réduction : le rapport « pleine / moitié » reste près de 0,5 ; une image vraiment fine monte vers 0,7 et plus. */
+async function fineness(uri: string | null | undefined): Promise<{ full: number; half: number; ratio: number } | null> {
+  if (!uri) return null;
+  try {
+    const { width, height } = await imageSize(uri);
+    const side = Math.min(512, width, height);
+    if (side < 128) return null;
+    const measure = async (target: number): Promise<number | null> => {
+      const context = ImageManipulator.manipulate(uri);
+      context.crop({ originX: Math.round((width - side) / 2), originY: Math.round((height - side) / 2), width: side, height: side });
+      if (target !== side) context.resize({ width: target, height: target });
+      const rendered = await context.renderAsync();
+      const saved = await rendered.saveAsync({ format: SaveFormat.PNG, base64: true });
+      discardLocalFile(saved.uri);
+      if (!saved.base64) return null;
+      const { gray, width: w, height: h } = decodePngSample(base64ToBytes(saved.base64));
+      let sum = 0;
+      let count = 0;
+      for (let y = 0; y < h - 1; y += 1) {
+        for (let x = 0; x < w - 1; x += 1) {
+          const here = gray[y * w + x] ?? 0;
+          sum += Math.abs(here - (gray[y * w + x + 1] ?? 0)) + Math.abs(here - (gray[(y + 1) * w + x] ?? 0));
+          count += 2;
+        }
+      }
+      return count > 0 ? sum / count : null;
+    };
+    const full = await measure(side);
+    const half = await measure(Math.round(side / 2));
+    if (full === null || half === null || half <= 0) return null;
+    return { full: Math.round(full * 100) / 100, half: Math.round(half * 100) / 100, ratio: Math.round((full / half) * 100) / 100 };
+  } catch {
+    return null;
+  }
+}
+
 function imageSize(uri: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => Image.getSize(uri, (width, height) => resolve({ width, height }), reject));
 }
@@ -329,7 +370,7 @@ function idFrom(raw: string): string | null {
 }
 
 function Essai() {
-  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string; n?: string; v?: string }>();
+  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string; taille?: string; n?: string; v?: string }>();
   const { width: screenWidth } = useWindowDimensions();
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -915,11 +956,67 @@ function Essai() {
     }
   }
 
+  /** TikTok envoie-t-il une vidéo plus fine quand son lecteur se croit plus grand ? La même vidéo, aux mêmes instants,
+   * avec le lecteur à sa taille (B), deux fois plus grand (F) et trois fois plus grand (G) ; la finesse de l'image
+   * nette prise à la pause est mesurée pour chacun. Tout se passe sous la vue figée. */
+  async function runSizes() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    const summary: Record<string, unknown> = { densite: PixelRatio.get(), lecteurPt: [playerWidth, playerHeight] };
+    try {
+      if (!playerHoldAvailable()) {
+        summary.arret = "ancienne app";
+        setBanner("Il faut d'abord installer la NOUVELLE version de développement");
+        return;
+      }
+      const tested = ["B", "F", "G"].map((key) => SETTINGS.find((one) => one.key === key)).filter((one): one is Setting => one !== undefined);
+      const taken: { setting: Setting; mark: number; time: number; uri: string | null; held: boolean }[] = [];
+      for (const [index, one] of tested.entries()) {
+        setBanner(`Mesure de la qualité · taille ${index + 1} sur ${tested.length} · ne touchez à rien`);
+        await mountSetting(one);
+        if (!(await waitFor(() => live.current.ready, 15_000))) continue;
+        send(playerCommand("mute"), "mute");
+        await ensurePlaying(true);
+        await waitFor(() => live.current.duration > 0, 3_000);
+        const duration = live.current.duration > 0 ? live.current.duration : 10;
+        const marks = duration >= 12 ? [7.2, 10.2] : [Math.max(1.5, duration / 2)];
+        for (const mark of marks) {
+          await waitFor(() => (estimateTime(Date.now()) ?? -1) >= mark, 14_000);
+          const done = await freeze();
+          taken.push({ setting: one, mark, time: live.current.time, uri: done.uri, held: done.held });
+          await wait(900);
+          if (mark !== marks[marks.length - 1]) await thaw();
+        }
+      }
+      setBanner("Calcul (10 s) · vous pouvez poser l'iPhone");
+      const sizes: unknown[] = [];
+      for (const [index, one] of taken.entries()) {
+        const fine = await fineness(one.uri);
+        const seen = await judge(one.uri);
+        const size = one.uri ? await imageSize(one.uri).catch(() => null) : null;
+        sizes.push({ reglage: one.setting.label, echelle: Math.round(one.setting.scale * 100) / 100, repere: one.mark, tempsAnnonce: one.time, figee: one.held, pixels: size ? [size.width, size.height] : null, detail: fine?.full ?? null, moitie: fine?.half ?? null, rapport: fine?.ratio ?? null, luminosite: seen?.light ?? null, nettete: seen?.sharpness ?? null });
+        await exportCrop(one.uri, `taille-${one.setting.key}-${index}`);
+      }
+      summary.tailles = sizes;
+      summary.erreurs = live.current.errors;
+      setBanner("TERMINÉ : vous pouvez me l'écrire");
+    } catch (error) {
+      summary.arret = "exception";
+      summary.message = error instanceof Error ? error.message.slice(0, 120) : "erreur";
+    } finally {
+      console.info("[tiktok-essai] RESULTAT-TAILLES", JSON.stringify(summary));
+      console.info("[tiktok-essai] LA MESURE DES TAILLES EST FINIE");
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
   // Ouverture avec ?auto=1 (les cinq réglages) ou ?demo=1 (la démonstration) : une fois par lien. Un lien différent
   // (autre vidéo ?id=, ou &n= pour recommencer) relance l'essai même si l'écran est déjà ouvert.
-  const autoKey = `${params.auto ?? ""}|${params.demo ?? ""}|${params.id ?? ""}|${params.n ?? ""}`;
+  const autoKey = `${params.auto ?? ""}|${params.demo ?? ""}|${params.taille ?? ""}|${params.id ?? ""}|${params.n ?? ""}`;
   useEffect(() => {
-    if (params.auto !== "1" && params.demo !== "1") return;
+    if (params.auto !== "1" && params.demo !== "1" && params.taille !== "1") return;
     if (autoStarted.current === autoKey) return;
     autoStarted.current = autoKey;
     console.info("[tiktok-essai] VERSION", ESSAI_VERSION, "lien", params.v ?? "-");
@@ -929,7 +1026,7 @@ function Essai() {
     }
     const id = typeof params.id === "string" ? idFrom(params.id) : null;
     if (id) setVideoId(id);
-    const timer = setTimeout(() => void (params.demo === "1" ? runDemo() : runSettings(SETTINGS, true)), 800);
+    const timer = setTimeout(() => void (params.taille === "1" ? runSizes() : params.demo === "1" ? runDemo() : runSettings(SETTINGS, true)), 800);
     return () => clearTimeout(timer);
     // Une fois par lien : les essais ne lisent que des références et des réglages fixes.
   }, [autoKey]);
