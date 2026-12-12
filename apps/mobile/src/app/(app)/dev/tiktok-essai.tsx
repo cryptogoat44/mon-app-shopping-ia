@@ -19,19 +19,17 @@
 // rien n'est envoyé ailleurs. Les images restent dans le cache de l'app (dossier vidé à chaque lancement). Rien n'est
 // lu dans la page de TikTok : seulement ses messages officiels et des images de NOTRE vue web.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, PixelRatio, Platform, Pressable, ScrollView, Text, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
+import { Image, PixelRatio, Platform, Pressable, ScrollView, Text, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import * as Clipboard from "expo-clipboard";
-import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import type { WebView } from "react-native-webview";
 import { EmbeddedPlayer } from "@/components/embedded-player";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { lookupVideoLink } from "@/lib/api";
 import { tiktokHostPage } from "@/lib/player-host-page";
 import { TIKTOK_OFFICIAL_PARAMS, TIKTOK_PLAYER_PARAMS, playerBaseUrl } from "@/lib/player-link";
 import { capturePlayerRaw, holdPlayerFrame, playerHoldAvailable, releasePlayerFrame, type RawCaptureMethod } from "@/lib/player-snapshot";
-import { PLAYER_SNAPSHOT_FOLDER } from "@/lib/player-snapshot-files";
 import { frameSharpness, isBlurryFrame, playerCommand, seekCommand, type HostMessage } from "@/lib/player-state";
 import { base64ToBytes, decodePngSample } from "@/lib/png-pixels";
 import { discardLocalFile } from "@/lib/video-frames";
@@ -46,7 +44,7 @@ export default function TiktokEssai() {
 
 /** Numéro de cette version de l'écran d'essai, affiché dans son titre. Un lien qui demande une version plus récente
  * (&v=) n'est pas exécuté par une app restée sur un ancien code : elle dit de fermer et de rouvrir l'app. */
-const ESSAI_VERSION = 9;
+const ESSAI_VERSION = 10;
 
 /** La vidéo d'exemple de la documentation du lecteur intégré de TikTok (10,6 s). */
 const EXAMPLE_ID = "6718335390845095173";
@@ -80,65 +78,6 @@ const SETTINGS: Setting[] = [
   { key: "H", label: "H · 0,33 · ordinateur", scale: 1 / 3, params: TIKTOK_OFFICIAL_PARAMS.replace("loop=0", "loop=1"), userAgent: DESKTOP_AGENT },
 ];
 
-/** ESSAI « image renforcée » : une page de l'app, sans réseau, qui accentue les contours d'une image (masque flou
- * sur la luminance : flou binomial 5 points appliqué deux fois, puis image + quantité × (image − flou)). Lent ici
- * (quelques dixièmes de seconde) ; la vraie version serait dans la partie native, instantanée. */
-const ENHANCE_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><script>
-(function () {
-  var seen = {};
-  function post(o) { window.ReactNativeWebView.postMessage(JSON.stringify(o)); }
-  function blur(src, dst, tmp, w, h) {
-    var x, y, r;
-    for (y = 0; y < h; y++) {
-      r = y * w;
-      for (x = 0; x < w; x++) {
-        var a = x > 1 ? x - 2 : 0, b = x > 0 ? x - 1 : 0, c = x < w - 1 ? x + 1 : w - 1, d = x < w - 2 ? x + 2 : w - 1;
-        tmp[r + x] = (src[r + a] + 4 * src[r + b] + 6 * src[r + x] + 4 * src[r + c] + src[r + d]) / 16;
-      }
-    }
-    for (y = 0; y < h; y++) {
-      var ya = (y > 1 ? y - 2 : 0) * w, yb = (y > 0 ? y - 1 : 0) * w, yc = (y < h - 1 ? y + 1 : h - 1) * w, yd = (y < h - 2 ? y + 2 : h - 1) * w;
-      r = y * w;
-      for (x = 0; x < w; x++) dst[r + x] = (tmp[ya + x] + 4 * tmp[yb + x] + 6 * tmp[r + x] + 4 * tmp[yc + x] + tmp[yd + x]) / 16;
-    }
-  }
-  function sharpen(img, amount) {
-    var w = img.naturalWidth, h = img.naturalHeight, n = w * h;
-    var c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    var g = c.getContext('2d');
-    g.drawImage(img, 0, 0);
-    var d = g.getImageData(0, 0, w, h), p = d.data;
-    var L = new Float32Array(n), B = new Float32Array(n), B2 = new Float32Array(n), T = new Float32Array(n);
-    var i, j, k;
-    for (i = 0, j = 0; i < n; i++, j += 4) L[i] = 0.299 * p[j] + 0.587 * p[j + 1] + 0.114 * p[j + 2];
-    blur(L, B, T, w, h);
-    blur(B, B2, T, w, h);
-    for (i = 0, j = 0; i < n; i++, j += 4) {
-      k = (L[i] - B2[i]) * amount;
-      if (k > 48) k = 48; else if (k < -48) k = -48;
-      p[j] = p[j] + k; p[j + 1] = p[j + 1] + k; p[j + 2] = p[j + 2] + k;
-    }
-    g.putImageData(d, 0, 0);
-    return c.toDataURL('image/jpeg', 0.95);
-  }
-  function onMessage(e) {
-    var m;
-    try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (!m || !m.id || seen[m.id]) return;
-    seen[m.id] = true;
-    var img = new Image();
-    img.onload = function () {
-      var t = Date.now();
-      try { var out = sharpen(img, m.amount); post({ id: m.id, ms: Date.now() - t, width: img.naturalWidth, data: out }); } catch (err) { post({ id: m.id, error: String(err) }); }
-    };
-    img.onerror = function () { post({ id: m.id, error: 'image' }); };
-    img.src = 'data:image/jpeg;base64,' + m.data;
-  }
-  window.addEventListener('message', onMessage);
-  document.addEventListener('message', onMessage);
-})();
-</script></body></html>`;
 
 interface Shot {
   key: string;
@@ -192,22 +131,10 @@ const freshLive = (): Live => ({ startedAt: Date.now(), ready: false, state: "?"
 /** Délai entre « lecture » annoncé par TikTok et le retrait de notre image : l'écran de pause de TikTok a disparu
  * 100 ms après « play » (mesures du 11 décembre sur iPhone). */
 const LIFT_AFTER_PLAYING_MS = 150;
+/** À la reprise, la vue figée s'efface en fondu : l'image arrêtée glisse dans la vidéo qui repart, sans à-coup. */
+const RESUME_FADE_MS = 140;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Range une image « data: » dans le dossier des instantanés (vidé à chaque lancement) et rend son adresse. */
-function saveDataImage(dataUri: string): string | null {
-  try {
-    const folder = new Directory(Paths.cache, PLAYER_SNAPSHOT_FOLDER);
-    folder.create({ idempotent: true, intermediates: true });
-    const file = new File(folder, `essai-renforcee-${Date.now()}.jpg`);
-    file.create({ overwrite: true });
-    file.write(base64ToBytes(dataUri.slice(dataUri.indexOf(",") + 1)));
-    return file.uri;
-  } catch {
-    return null;
-  }
-}
 
 /** Les mesures du contrôle de l'app sur une petite copie de 96 px : luminosité moyenne, netteté des bords, et son
  * verdict « fond flou » (isBlurryFrame, lib/player-state.ts). */
@@ -275,21 +202,6 @@ async function exportCrop(uri: string | null | undefined, name: string): Promise
     context.crop({ originX: Math.round((width - side) / 2), originY: Math.round((height - side) / 2), width: side, height: side });
     const rendered = await context.renderAsync();
     const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.92, base64: true });
-    discardLocalFile(saved.uri);
-    if (saved.base64) await logChunks(name, saved.base64, 0);
-  } catch (error) {
-    console.info(`[tiktok-essai] IMAGE-ECHEC ${name} ${error instanceof Error ? error.message.slice(0, 80) : "erreur"}`);
-  }
-}
-
-/** Toute l'image, réduite à 360 px de large : pour voir depuis le Mac ce qu'elle contient. */
-async function exportSmall(uri: string | null | undefined, name: string): Promise<void> {
-  if (!uri) return;
-  try {
-    const context = ImageManipulator.manipulate(uri);
-    context.resize({ width: 360 });
-    const rendered = await context.renderAsync();
-    const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
     discardLocalFile(saved.uri);
     if (saved.base64) await logChunks(name, saved.base64, 0);
   } catch (error) {
@@ -422,12 +334,6 @@ function Essai() {
   const coverTime = useRef<number | null>(null);
   /** La vue figée (module natif du build 10) est-elle posée ? */
   const frozen = useRef(false);
-  /** La page cachée qui renforce une image, et ses demandes en cours. */
-  const enhanceRef = useRef<WebView>(null);
-  const enhancePending = useRef(new Map<number, (out: { data: string; ms: number } | null) => void>());
-  const enhanceSeq = useRef(0);
-  /** Opacité de notre image posée (fondu de l'image renforcée). */
-  const [coverOpacity] = useState(() => new Animated.Value(1));
 
   const playerWidth = Math.min(Math.round(screenWidth - space.md * 2), 343);
   const playerHeight = Math.round((playerWidth * 16) / 9);
@@ -440,11 +346,10 @@ function Essai() {
 
   /** Pose une image (ses morceaux) sur le lecteur ; la promesse est tenue quand elle est VRAIMENT affichée (ou
    * après 500 ms), et les images précédentes sont alors retirées. */
-  function mountCover(parts: CoverPart[], fade = false): Promise<void> {
+  function mountCover(parts: CoverPart[]): Promise<void> {
     layerSeq.current += 1;
     const id = layerSeq.current;
     coverShown.current = true;
-    coverOpacity.setValue(fade ? 0 : 1);
     const shown = new Promise<void>((resolve) => {
       layerLoads.current.set(id, { left: parts.length, resolve });
     });
@@ -452,7 +357,6 @@ function Essai() {
     return Promise.race([shown, wait(500)]).then(() => {
       layerLoads.current.delete(id);
       setLayers((list) => list.filter((layer) => layer.id >= id));
-      if (fade) Animated.timing(coverOpacity, { toValue: 1, duration: 180, useNativeDriver: true }).start();
     });
   }
 
@@ -768,21 +672,24 @@ function Essai() {
     return last.time + elapsed;
   }
 
-  /** LA PAUSE DU BUILD 10. La vue figée d'abord (une copie de ce que le lecteur montre, posée d'un coup), puis, du
-   * même geste, la mise en pause et l'image nette (l'iPhone ne peint la vidéo qu'à l'arrêt) : les vidéos suggérées
-   * de TikTok apparaissent SOUS la vue figée, jamais à l'écran. */
+  /** LA PAUSE DU BUILD 10. Du même geste : la mise en pause avec l'image nette (l'iPhone ne peint la vidéo qu'à
+   * l'arrêt), et la vue figée (une copie de ce que le lecteur montre, posée d'un coup) : les vidéos suggérées de
+   * TikTok apparaissent SOUS la vue figée, jamais à l'écran. */
   async function freeze(method: Method = "redraw-now-full"): Promise<{ held: boolean; heldMs: number; uri: string | null; shotMs: number; error?: string }> {
     const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
     const tapAt = Date.now();
     const time = estimateTime(tapAt);
     if (typeof tag !== "number") return { held: false, heldMs: 0, uri: null, shotMs: 0, error: "vue absente" };
-    // Les deux demandes partent l'une derrière l'autre : la vue figée est posée avant que la vidéo s'arrête.
-    const holding = holdPlayerFrame(tag);
+    // Les deux demandes partent l'une derrière l'autre. L'ARRÊT D'ABORD (avec l'image nette), la vue figée aussitôt
+    // après : elle est prise une milliseconde plus tard, quand TikTok n'a encore rien dessiné, et la vidéo s'arrête
+    // avant d'avoir pu avancer d'une image sous elle (posée d'abord, elle montrait souvent l'image d'avant : un
+    // léger recul à l'œil, retour du fondateur du 12 décembre).
     let error: string | undefined;
     const shooting = capturePlayerRaw(tag, method).catch((reason: unknown) => {
       error = reason instanceof Error ? reason.message.slice(0, 80) : "erreur";
       return null;
     });
+    const holding = holdPlayerFrame(tag);
     const held = await holding;
     const heldMs = Date.now() - tapAt;
     const uri = await shooting;
@@ -796,58 +703,6 @@ function Essai() {
     return { held, heldMs, uri, shotMs, error };
   }
 
-  /** ESSAI : renforce les contours d'une image (page cachée de l'app). null : pas de réponse en 4 s. */
-  function enhance(base64: string, amount: number): Promise<{ data: string; ms: number } | null> {
-    enhanceSeq.current += 1;
-    const id = enhanceSeq.current;
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        enhancePending.current.delete(id);
-        resolve(null);
-      }, 4_000);
-      enhancePending.current.set(id, (out) => {
-        clearTimeout(timer);
-        resolve(out);
-      });
-      enhanceRef.current?.postMessage(JSON.stringify({ id, amount, data: base64 }));
-    });
-  }
-
-  function onEnhanced(event: WebViewMessageEvent) {
-    try {
-      const message = JSON.parse(event.nativeEvent.data) as { id?: number; data?: string; ms?: number; error?: string };
-      if (typeof message.id !== "number") return;
-      const done = enhancePending.current.get(message.id);
-      if (!done) return;
-      enhancePending.current.delete(message.id);
-      if (message.error) log(`image renforcée : ${message.error}`);
-      done(typeof message.data === "string" ? { data: message.data, ms: message.ms ?? 0 } : null);
-    } catch {
-      // Message illisible : la demande expirera.
-    }
-  }
-
-  /** ESSAI : la pause du build 10, puis l'image nette RENFORCÉE posée en fondu par-dessus la vue figée. */
-  async function freezeEnhanced(amount: number): Promise<{ held: boolean; uri: string | null; enhancedMs: number | null; data: string | null }> {
-    const done = await freeze();
-    if (!done.uri) return { held: done.held, uri: null, enhancedMs: null, data: null };
-    const from = Date.now();
-    let data: string | null = null;
-    try {
-      const out = await enhance(await new File(done.uri).base64(), amount);
-      if (out) {
-        // Rangée dans un fichier (plus léger à afficher qu'une adresse « data: » d'un mégaoctet).
-        data = saveDataImage(out.data) ?? out.data;
-        await mountCover([{ uri: data, top: 0, height: playerHeight }], true);
-      }
-    } catch (reason) {
-      log(`image renforcée : ${reason instanceof Error ? reason.message.slice(0, 80) : "erreur"}`);
-    }
-    const enhancedMs = data ? Date.now() - from : null;
-    log(`image renforcée ${data ? `posée en ${enhancedMs} ms` : "ABSENTE"}`);
-    return { held: done.held, uri: done.uri, enhancedMs, data };
-  }
-
   /** La reprise : la vidéo repart un peu avant l'image figée, et la vue figée est retirée quand elle y est. */
   async function thaw(): Promise<number | null> {
     const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
@@ -857,7 +712,7 @@ function Essai() {
     send(playerCommand("play"), "play (reprise)");
     const playing = await waitFor(() => live.current.state === "playing" && live.current.playingAt >= from, 2_000);
     await wait(LIFT_AFTER_PLAYING_MS);
-    if (typeof tag === "number") await releasePlayerFrame(tag, 0);
+    if (typeof tag === "number") await releasePlayerFrame(tag, RESUME_FADE_MS);
     if (coverShown.current) clearCover();
     frozen.current = false;
     coverTime.current = null;
@@ -865,10 +720,10 @@ function Essai() {
     return playing ? Date.now() - from : null;
   }
 
-  /** La démonstration (module natif du build 10), sur la vidéo en boucle. Partie 1, pour les yeux : quatre pauses,
-   * en alternant l'image telle quelle (la vue figée) et l'image renforcée (essai). Partie 2, automatique : huit pauses
-   * de suite pour compter combien d'images sortent propres (ni vidéos suggérées, ni fond flou), puis l'envoi de
-   * quelques images au journal du Mac. */
+  /** La démonstration (module natif du build 10), sur la vidéo en boucle. Partie 1, pour les yeux : quatre pauses par
+   * la vue figée, reprises en fondu. Partie 2, automatique : combien de millisecondes après l'arrêt TikTok dessine-t-il
+   * ses vidéos suggérées ? L'image est prise 0, 4, 8, 12, 16 et 24 ms après la demande d'arrêt, trois fois chacune,
+   * toujours sous la vue figée (rien ne se voit). */
   async function runDemo() {
     if (running.current) return;
     running.current = true;
@@ -890,86 +745,68 @@ function Essai() {
       send(playerCommand("mute"), "mute");
       await ensurePlaying(true);
 
-      // PARTIE 1 · pour les yeux : la même pause, telle quelle puis renforcée, deux fois.
+      // PARTIE 1 · pour les yeux : quatre pauses, quatre reprises.
       const shown: unknown[] = [];
       let plainUri: string | null = null;
-      let enhancedData: string | null = null;
-      let enhancedFrom: string | null = null;
       for (let index = 0; index < 4; index += 1) {
-        const enhanced = index % 2 === 1;
         setBanner("La vidéo joue");
         await wait(index === 0 ? 3_500 : 3_000);
-        if (enhanced) {
-          const done = await freezeEnhanced(0.9);
-          setBanner(`PAUSE ${index + 1} · image RENFORCÉE (essai)`);
-          if (done.data && !enhancedData) {
-            enhancedData = done.data;
-            enhancedFrom = done.uri;
-          }
-          await wait(5_000);
-          shown.push({ pause: index + 1, renforcee: true, figee: done.held, prise: done.uri !== null, renforceeMs: done.enhancedMs });
-        } else {
-          const done = await freeze();
-          setBanner(`PAUSE ${index + 1} · image telle quelle`);
-          if (done.uri && !plainUri) plainUri = done.uri;
-          await wait(4_500);
-          shown.push({ pause: index + 1, renforcee: false, figee: done.held, figeeMs: done.heldMs, prise: done.uri !== null, imageMs: done.shotMs, erreur: done.error });
-        }
+        const done = await freeze();
+        setBanner(`PAUSE ${index + 1} sur 4`);
+        if (done.uri && !plainUri) plainUri = done.uri;
+        await wait(4_000);
         setBanner("Reprise");
         const resumedMs = await thaw();
-        (shown[shown.length - 1] as Record<string, unknown>).repriseMs = resumedMs;
+        shown.push({ pause: index + 1, figee: done.held, figeeMs: done.heldMs, prise: done.uri !== null, imageMs: done.shotMs, repriseMs: resumedMs, erreur: done.error });
       }
       summary.pauses = shown;
 
-      // PARTIE 2 · fiabilité : huit pauses de suite. Avant chacune, une image prise en lecture (le fond flou, de même
-      // luminosité que la vidéo) sert de repère : une image bien plus sombre contient les vidéos suggérées.
-      setBanner("Essai de fiabilité (35 s) · posez l'iPhone, pas de capture d'écran");
+      // PARTIE 2 · le délai de TikTok. Avant chaque pause, une image prise en lecture (le fond flou, de même luminosité
+      // que la vidéo) sert de repère : une image bien plus sombre contient les vidéos suggérées.
+      setBanner("Mesures automatiques (45 s) · posez l'iPhone, pas de capture d'écran");
       const tag = frameRef.current ? findNodeHandle(frameRef.current) : null;
-      const trials: { reference: string | null; held: boolean; heldMs: number; uri: string | null; shotMs: number; error?: string; resumedMs: number | null }[] = [];
-      for (let index = 0; index < 8; index += 1) {
-        await ensurePlaying(false);
-        await wait(1_300 + (index % 3) * 250);
-        let reference: string | null = null;
-        try {
-          if (typeof tag === "number") reference = await capturePlayerRaw(tag, "redraw-live");
-        } catch {
-          reference = null;
+      const delays = [0, 4, 8, 12, 16, 24];
+      const trials: { delay: number; reference: string | null; held: boolean; uri: string | null; shotMs: number; error?: string }[] = [];
+      for (let round = 0; round < 3; round += 1) {
+        for (const delay of delays) {
+          await ensurePlaying(false);
+          await wait(1_100 + ((round + delay) % 3) * 200);
+          let reference: string | null = null;
+          try {
+            if (typeof tag === "number") reference = await capturePlayerRaw(tag, "redraw-live");
+          } catch {
+            reference = null;
+          }
+          const done = await freeze(delay === 0 ? "redraw-now-full" : `redraw-now-${delay}-full`);
+          trials.push({ delay, reference, held: done.held, uri: done.uri, shotMs: done.shotMs, error: done.error });
+          await wait(350);
+          await thaw();
         }
-        const done = await freeze();
-        await wait(700);
-        const resumedMs = await thaw();
-        trials.push({ reference, held: done.held, heldMs: done.heldMs, uri: done.uri, shotMs: done.shotMs, error: done.error, resumedMs });
       }
-      // La fin se fait sur une vue figée : aucune vidéo suggérée à l'écran pendant les mesures.
+      // La fin se fait sur une vue figée : aucune vidéo suggérée à l'écran pendant les calculs.
       await ensurePlaying(false);
       await wait(1_000);
       await freeze();
+      setBanner("Calcul (10 s)");
+      const byDelay: Record<string, { propre: number; suggestions: number; floue: number; echec: number }> = {};
       const verdicts: unknown[] = [];
-      const counts = { propre: 0, suggestions: 0, floue: 0, echec: 0 };
-      let firstBad: string | null = null;
-      for (const [index, trial] of trials.entries()) {
+      for (const trial of trials) {
         const reference = await judge(trial.reference);
         const image = await judge(trial.uri);
-        let verdict: keyof typeof counts = "propre";
+        let verdict: "propre" | "suggestions" | "floue" | "echec" = "propre";
         if (!image) verdict = "echec";
         else if (reference && reference.light > 20 && image.light < reference.light * 0.6) verdict = "suggestions";
         else if (image.blurry) verdict = "floue";
-        counts[verdict] += 1;
-        if (verdict !== "propre" && verdict !== "echec" && !firstBad) firstBad = trial.uri;
-        verdicts.push({ essai: index + 1, verdict, figee: trial.held, figeeMs: trial.heldMs, imageMs: trial.shotMs, repriseMs: trial.resumedMs, luminosite: image?.light ?? null, repere: reference?.light ?? null, nettete: image?.sharpness ?? null, erreur: trial.error });
+        const key = `${trial.delay} ms`;
+        const count = byDelay[key] ?? { propre: 0, suggestions: 0, floue: 0, echec: 0 };
+        count[verdict] += 1;
+        byDelay[key] = count;
+        verdicts.push({ delai: trial.delay, verdict, figee: trial.held, imageMs: trial.shotMs, luminosite: image?.light ?? null, repere: reference?.light ?? null, nettete: image?.sharpness ?? null, erreur: trial.error });
       }
-      summary.fiabilite = counts;
+      summary.parDelai = byDelay;
       summary.essais = verdicts;
       // La finesse réelle de la vidéo (image de la première pause), pour comparer les vidéos entre elles.
       summary.finesse = await fineness(plainUri);
-
-      // Les images elles-mêmes partent dans le journal du Mac.
-      setBanner("Envoi des images au Mac (10 s)");
-      await exportSmall(plainUri, "telle-entiere");
-      await exportCrop(plainUri, "telle-centre");
-      await exportCrop(enhancedFrom, "avant-renfort-centre");
-      await exportCrop(enhancedData, "renforcee-centre");
-      await exportSmall(firstBad, "mauvaise-entiere");
       summary.erreurs = live.current.errors;
       setBanner("TERMINÉ : vous pouvez me l'écrire");
     } catch (error) {
@@ -1115,7 +952,7 @@ function Essai() {
   }
 
   const actions: { label: string; onPress: () => void; always?: boolean }[] = [
-    { label: "DÉMONSTRATION (1 min 20)", onPress: () => void runDemo() },
+    { label: "DÉMONSTRATION (1 min 30)", onPress: () => void runDemo() },
     { label: "Tout mesurer (2 min)", onPress: () => void runSettings(SETTINGS, true) },
     { label: "Essayer ce réglage", onPress: () => void runSettings([setting], false) },
     { label: "Pause propre", onPress: () => void cleanPause() },
@@ -1149,7 +986,7 @@ function Essai() {
           />
         ) : null}
         {layers.length > 0 ? (
-          <Animated.View pointerEvents="none" style={[styles.cover, { opacity: coverOpacity }]}>
+          <View pointerEvents="none" style={styles.cover}>
             {layers.map((layer) =>
               layer.parts.map((part) => (
                 <Image
@@ -1162,10 +999,9 @@ function Essai() {
                 />
               )),
             )}
-          </Animated.View>
+          </View>
         ) : null}
       </View>
-      <WebView ref={enhanceRef} source={{ html: ENHANCE_HTML }} originWhitelist={["*"]} onMessage={onEnhanced} pointerEvents="none" style={styles.hidden} />
       <Text style={styles.caption}>{`temps annoncé : ${shownTime}${layers.length > 0 ? " · NOTRE IMAGE est posée" : ""}`}</Text>
       <View style={styles.row}>
         {SETTINGS.map((one) => (
@@ -1217,7 +1053,6 @@ const styles = themedStyles(() => ({
   buttonOn: { borderColor: color.vert, borderWidth: 2 },
   buttonLabel: { fontSize: font.caption, color: color.encre },
   cover: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden", borderRadius: radius.piece, borderCurve: "continuous" },
-  hidden: { position: "absolute", width: 1, height: 1, opacity: 0 },
   caption: { fontSize: font.caption, color: color.acier },
   input: { minWidth: 200, borderWidth: 1, borderColor: color.filet, borderRadius: radius.piece, paddingHorizontal: space.sm, paddingVertical: space.sm, fontSize: font.caption, color: color.encre, backgroundColor: color.surface },
   shots: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, justifyContent: "center" },
