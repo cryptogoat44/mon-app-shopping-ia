@@ -42,6 +42,10 @@ export default function TiktokEssai() {
   return <Essai />;
 }
 
+/** Numéro de cette version de l'écran d'essai, affiché dans son titre. Un lien qui demande une version plus récente
+ * (&v=) n'est pas exécuté par une app restée sur un ancien code : elle dit de fermer et de rouvrir Spotto. */
+const ESSAI_VERSION = 6;
+
 /** La vidéo d'exemple de la documentation du lecteur intégré de TikTok (10,6 s). */
 const EXAMPLE_ID = "6718335390845095173";
 
@@ -325,7 +329,7 @@ function idFrom(raw: string): string | null {
 }
 
 function Essai() {
-  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string; n?: string }>();
+  const params = useLocalSearchParams<{ id?: string; auto?: string; demo?: string; n?: string; v?: string }>();
   const { width: screenWidth } = useWindowDimensions();
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -918,6 +922,11 @@ function Essai() {
     if (params.auto !== "1" && params.demo !== "1") return;
     if (autoStarted.current === autoKey) return;
     autoStarted.current = autoKey;
+    console.info("[tiktok-essai] VERSION", ESSAI_VERSION, "lien", params.v ?? "-");
+    if (Number(params.v ?? 0) > ESSAI_VERSION) {
+      setBanner("ANCIENNE VERSION : fermez Spotto, rouvrez-le, puis rouvrez le lien");
+      return;
+    }
     const id = typeof params.id === "string" ? idFrom(params.id) : null;
     if (id) setVideoId(id);
     const timer = setTimeout(() => void (params.demo === "1" ? runDemo() : runSettings(SETTINGS, true)), 800);
@@ -967,7 +976,7 @@ function Essai() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>{`Essai TikTok · ${setting.label}`}</Text>
+      <Text style={styles.title}>{`Essai TikTok · version ${ESSAI_VERSION} · ${setting.label}`}</Text>
       {banner ? <Text style={styles.banner}>{banner}</Text> : null}
       <View style={{ width: playerWidth, height: playerHeight }}>
         {html ? (
