@@ -270,9 +270,11 @@ public final class SpottoPlayerSnapshotModule: Module {
 
     // Build 10 : la vue figée seule. Rend true si elle est posée. Une nouvelle vue figée remplace la précédente
     // (la nouvelle est posée AVANT que l'ancienne soit retirée : aucun trou). Elle ne reçoit aucun geste.
+    // Permise aussi quand l'app est « en retrait » mais encore à l'écran (capture d'écran d'iOS, Centre de
+    // contrôle, appel) : aucune image n'est prise alors, la vue figée cache seulement les vidéos suggérées.
     AsyncFunction("hold") { (viewTag: Int, promise: Promise) in
       MainActor.assumeIsolated {
-        guard UIApplication.shared.applicationState == .active,
+        guard UIApplication.shared.applicationState != .background,
               let webView = self.findWebView(viewTag: viewTag),
               webView.window != nil else {
           promise.resolve(false)

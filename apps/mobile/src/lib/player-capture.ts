@@ -52,6 +52,7 @@ import {
   captureAvailable,
   capturePlayer,
   freezePlayer,
+  holdPlayerFrame,
   playerFreezeAvailable,
   releasePlayerFrame,
   snapshotAvailable,
@@ -207,6 +208,13 @@ export async function freezeFrame(input: { viewRef: RefObject<View | null>; plat
   };
   const result = await capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind: "video", rect: null, captures: [frozen] });
   return { ...result, held };
+}
+
+/** La vue figée seule, sans image (app « en retrait » mais encore à l'écran : capture d'écran d'iOS, Centre de
+ * contrôle) : elle cache les vidéos suggérées de TikTok le temps que l'app revienne. true : elle est posée. */
+export async function holdFrame(viewRef: RefObject<View | null>): Promise<boolean> {
+  const viewTag = viewTagOf(viewRef);
+  return viewTag === null ? false : holdPlayerFrame(viewTag);
 }
 
 /** La vue figée s'en va (fondu de `fadeMs` millisecondes ; 0 : d'un coup). */

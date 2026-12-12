@@ -31,7 +31,8 @@ import {
 const COUNTED_ERRORS = [1001, 2001, 3001, 3002];
 
 /** Build 10, pause tenue : ce que l'écran fournit au crochet. `freeze` : arrêt, image nette et vue figée d'un seul
- * geste (ok : la vidéo est arrêtée ; held : la vue figée est posée) ; `release` : la vue figée s'en va (fondu). */
+ * geste (ok : la vidéo est arrêtée par le téléphone ; held : la vue figée est posée, ce qui peut arriver sans arrêt
+ * quand l'app est en retrait) ; `release` : la vue figée s'en va (fondu). */
 export interface PlayerHolder {
   freeze(): Promise<{ ok: boolean; held: boolean }>;
   release(fadeMs: number): void;
@@ -102,9 +103,9 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
             if (releaseTimer.current) clearTimeout(releaseTimer.current);
             releaseTimer.current = null;
             const answer = (ok: boolean, held: boolean) => {
-              // Rien n'a pu être figé : aucune vue figée ne doit rester sur le lecteur.
-              if (!ok) holder.current?.release(0);
-              if (alive.current) dispatchRef.current({ type: "frozen", ok, held: ok && held, now: Date.now() });
+              // Rien n'a pu être figé ni posé : aucune vue figée ne doit rester sur le lecteur.
+              if (!ok && !held) holder.current?.release(0);
+              if (alive.current) dispatchRef.current({ type: "frozen", ok, held, now: Date.now() });
             };
             const current = holder.current;
             if (!current) {

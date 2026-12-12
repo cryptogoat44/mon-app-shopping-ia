@@ -167,6 +167,16 @@ describe("pause tenue : la pause", () => {
     ]);
   });
 
+  it("app en retrait (capture d'écran d'iOS) : la vue figée est posée sans arrêt du téléphone ; la pause du build 9 part dessous, et la reprise la relâche", () => {
+    const step = tiktokStep(playingAt(3, 10_000), { type: "pause", now: 10_300 });
+    const done = tiktokStep(step.state, frozen(false, true, 10_310));
+    expect(done.state).toMatchObject({ held: true, freezing: null, playing: false });
+    expect(sendsPause(done.commands)).toBe(true);
+    const resumed = tiktokStep(done.state, { type: "play", now: 12_000 });
+    expect(kinds(resumed.commands)).toEqual(["seekNow", "play", "timer:holdRelease"]);
+    expect(sent(tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080)).commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }]);
+  });
+
   it("le temps du lecteur n'est plus suivi une fois figé (l'instant montré reste celui de l'image)", () => {
     const step = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400), message({ kind: "time", currentTime: 3.6, duration: 20 }, 10_500)]);
     expect(step.state.currentTime).toBeCloseTo(3.3, 5);
@@ -350,8 +360,8 @@ describe("pause tenue : le crochet et l'écran", () => {
     const freeze = hook.slice(hook.indexOf('case "freeze": {'), hook.indexOf('case "release": {'));
     expect(freeze.indexOf("clearTimeout(releaseTimer.current)")).toBeGreaterThan(0);
     expect(freeze.indexOf("clearTimeout(releaseTimer.current)")).toBeLessThan(freeze.indexOf("current.freeze()"));
-    expect(freeze).toContain("if (!ok) holder.current?.release(0);");
-    expect(freeze).toContain('dispatchRef.current({ type: "frozen", ok, held: ok && held, now: Date.now() });');
+    expect(freeze).toContain("if (!ok && !held) holder.current?.release(0);");
+    expect(freeze).toContain('dispatchRef.current({ type: "frozen", ok, held, now: Date.now() });');
     expect(hook).toContain("hold: input.hold === true");
     expect(hook).toContain('holds: state.hold && state.kind === "video",');
   });
@@ -368,8 +378,10 @@ describe("pause tenue : le crochet et l'écran", () => {
     expect(screen).toContain("const result = await freezeFrame({ viewRef: playerRef, platform }, capturer);");
     expect(screen).toContain("setHolder({ freeze: freezeHeld, release: (fadeMs) => releaseHeldFrame(playerRef, fadeMs) });");
     expect(screen).toContain("return () => setHolder(null);");
-    // Rien n'a été arrêté (app en retrait) ou aucune vue figée : le chemin du build 9.
-    expect(screen).toContain('if (result.error === "inactive" || !result.held) return { ok: false, held: false };');
+    // App en retrait : aucune image, mais la vue figée est posée quand même (elle cache la pause du build 9).
+    expect(screen).toContain("if (!captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })) return { ok: false, held: await holdFrame(playerRef) };");
+    expect(screen).toContain('if (result.error === "inactive") return { ok: false, held: await holdFrame(playerRef) };');
+    expect(read("modules", "spotto-player-snapshot", "ios", "SpottoPlayerSnapshotModule.swift")).toContain("guard UIApplication.shared.applicationState != .background,");
     // Dans la prise : pause tenue → la machine reprend une image (jamais le redessin après l'arrêt).
     const captureNow = screen.slice(screen.indexOf("const captureNow = useCallback("), screen.indexOf("// À chaque arrêt confirmé"));
     expect(captureNow.indexOf("if (tenu) {")).toBeGreaterThan(0);

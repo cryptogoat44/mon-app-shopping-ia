@@ -155,7 +155,7 @@ export type TikTokEvent =
   | { type: "photo"; index: number; now: number }
   /** « Réessayer » (après 2001). */
   | { type: "retry" }
-  /** Pause tenue : la réponse du téléphone à `freeze` (ok : la vidéo est arrêtée ; held : la vue figée est posée). */
+  /** Pause tenue : la réponse du téléphone à `freeze` (ok : il a arrêté la vidéo ; held : la vue figée est posée). */
   | { type: "frozen"; ok: boolean; held: boolean; now: number }
   /** Pause tenue : l'écran n'a pas d'image pour cet arrêt (retour au premier plan, repli) : une nouvelle est prise. */
   | { type: "refresh"; now: number }
@@ -348,7 +348,9 @@ function onFrozen(state: TikTokState, ok: boolean, held: boolean, now: number): 
   const why = state.freezing;
   if (why === null) return stay(state);
   const commands: TikTokCommand[] = [cancel("stepFreeze"), cancel("stepBackstop")];
-  let next: TikTokState = { ...state, freezing: null, held: ok && held, stepping: false, stepPlaying: false };
+  // `held` sans `ok` : l'app est en retrait, la vue figée est posée mais la vidéo n'a pas été arrêtée par le
+  // téléphone ; la pause du build 9 suit, ses vidéos suggérées restent sous la vue figée.
+  let next: TikTokState = { ...state, freezing: null, held, stepping: false, stepPlaying: false };
   // Lecture redemandée pendant que l'image se figeait : la vue figée repart aussitôt.
   if (state.playing) {
     if (state.stepMuted) {

@@ -47,7 +47,7 @@ import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
-import { captureFrame, createPlayerCapturer, freezeFrame, releaseHeldFrame } from "@/lib/player-capture";
+import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
 import type { TikTokKind } from "@/lib/tiktok-official";
@@ -316,13 +316,17 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const refresh = hook.refresh;
   const setHolder = hook.setHolder;
   const freezeHeld = useCallback(async (): Promise<{ ok: boolean; held: boolean }> => {
-    if (!playerRef.current || !captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })) return { ok: false, held: false };
+    if (!playerRef.current) return { ok: false, held: false };
+    // App en retrait (capture d'écran d'iOS, Centre de contrôle, écran recouvert) : aucune image n'est prise, mais la
+    // vue figée est posée quand même ; la pause du build 9 suit, et ses vidéos suggérées restent dessous.
+    if (!captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })) return { ok: false, held: await holdFrame(playerRef) };
     const token = ++captureToken.current;
     const result = await freezeFrame({ viewRef: playerRef, platform }, capturer);
     if (!alive.current) return { ok: false, held: false };
     if ("error" in result) {
-      // Rien n'a été arrêté (app en retrait), ou aucune vue figée : le chemin du build 9 reprend.
-      if (result.error === "inactive" || !result.held) return { ok: false, held: false };
+      if (result.error === "inactive") return { ok: false, held: await holdFrame(playerRef) };
+      // Aucune vue figée : le chemin du build 9 reprend.
+      if (!result.held) return { ok: false, held: false };
       // La vidéo est arrêtée et cachée par la vue figée, mais son image ne vaut rien : « Faire une capture à la place ».
       if (result.error === "needs_screenshot") {
         droppedStill.current = peek().still;
