@@ -44,6 +44,14 @@
 // (réglage d'essai) ; "full" garde tous les pixels de l'écran (image posée sur
 // le lecteur : 4 096 px au plus, qualité 0,95) au lieu de 1 600 px.
 //
+// `freeze(viewTag, rect, full, replaces)` (build 10) : LA PAUSE d'une vidéo
+// TikTok, d'un seul geste. Mesures du 12 décembre 2026 sur iPhone : TikTok
+// dessine ses vidéos suggérées moins de 4 ms après l'arrêt ; seule une image
+// demandée au même instant que l'arrêt en est exempte. Dans l'ordre, sans rien
+// attendre : la mise en pause est demandée, le redessin est demandé, puis la
+// vue figée est posée (voir `hold`). Rend l'adresse de l'image et si la vue
+// figée a pu être posée.
+//
 // `hold(viewTag)` et `release(viewTag, fadeMs)` (build 10) : « la vue figée ».
 // Une copie de ce que la vue web MONTRE à cet instant (UIView.snapshotView :
 // une vue d'iOS, aucun pixel lu, aucun fichier, rien ne sort de l'écran) est
@@ -215,27 +223,62 @@ public final class SpottoPlayerSnapshotModule: Module {
     }
     .runOnQueue(.main)
 
-    // Build 10 : la vue figée. Rend true si elle est posée. Une nouvelle vue figée remplace la précédente
+    // Build 10 : LA PAUSE d'une vidéo TikTok, d'un seul geste, dans cet ordre et sans rien attendre :
+    //   1. la mise en pause des médias est demandée ;
+    //   2. le redessin de la zone est demandé (il arrive juste derrière la pause : la vidéo est arrêtée quand WebKit
+    //      la peint, et TikTok n'a encore rien dessiné) ;
+    //   3. la vue figée est posée : elle cache les vidéos suggérées que TikTok dessine ensuite.
+    // `full` : image de tous les pixels de l'écran (posée sur le lecteur) au lieu de 1 600 px.
+    // Rend { uri, held } : l'adresse de l'image, et si la vue figée a pu être posée.
+    AsyncFunction("freeze") { (viewTag: Int, rect: CaptureRect, full: Bool, replaces: String?, promise: Promise) in
+      MainActor.assumeIsolated {
+        guard UIApplication.shared.applicationState == .active else {
+          promise.reject(AppNotActiveException())
+          return
+        }
+        guard let webView = self.findWebView(viewTag: viewTag) else {
+          promise.reject(WebViewNotFoundException())
+          return
+        }
+        guard webView.window != nil else {
+          promise.reject(PlayerNotVisibleException())
+          return
+        }
+        guard let cache = self.appContext?.config.cacheDirectory else {
+          promise.reject(Exceptions.AppContextLost())
+          return
+        }
+        let directory = cache.appendingPathComponent(Self.folder, isDirectory: true)
+        let area = captureArea(rect, in: webView.bounds)
+        guard area.width >= 1, area.height >= 1 else {
+          promise.reject(EmptyAreaException())
+          return
+        }
+        let previous = ownedImage(replaces, in: directory)
+        let scale = max(webView.traitCollection.displayScale, 1)
+        let maxSide = full ? Self.fullSide : Self.maxSide
+        let quality = full ? Self.fullQuality : Self.quality
+        webView.pauseAllMediaPlayback(completionHandler: nil)
+        // Le redessin est demandé AVANT de poser la vue figée (qui prend quelques millisecondes) : passé 4 ms,
+        // l'image contiendrait les vidéos suggérées. `held` est connu quand l'image revient.
+        let outcome = HoldOutcome()
+        redraw(webView, area: area, scale: scale, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise, outcome: outcome)
+        outcome.held = placeHold(over: webView)
+      }
+    }
+    .runOnQueue(.main)
+
+    // Build 10 : la vue figée seule. Rend true si elle est posée. Une nouvelle vue figée remplace la précédente
     // (la nouvelle est posée AVANT que l'ancienne soit retirée : aucun trou). Elle ne reçoit aucun geste.
     AsyncFunction("hold") { (viewTag: Int, promise: Promise) in
       MainActor.assumeIsolated {
         guard UIApplication.shared.applicationState == .active,
               let webView = self.findWebView(viewTag: viewTag),
-              webView.window != nil,
-              let host = webView.superview,
-              let replica = webView.snapshotView(afterScreenUpdates: false) else {
+              webView.window != nil else {
           promise.resolve(false)
           return
         }
-        let previous = host.subviews.filter { $0.tag == Self.holdTag }
-        replica.tag = Self.holdTag
-        replica.frame = webView.frame
-        replica.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        replica.isUserInteractionEnabled = false
-        replica.isAccessibilityElement = false
-        host.addSubview(replica)
-        previous.forEach { $0.removeFromSuperview() }
-        promise.resolve(true)
+        promise.resolve(placeHold(over: webView))
       }
     }
     .runOnQueue(.main)
@@ -314,6 +357,30 @@ private func ownedImage(_ replaces: String?, in directory: URL) -> URL? {
   return file
 }
 
+/// Ce que `freeze` rend avec l'image : la vue figée a-t-elle pu être posée ? Écrit sur le fil principal juste
+/// après la demande de redessin, lu bien plus tard, quand l'image est écrite.
+final class HoldOutcome: @unchecked Sendable {
+  var held = false
+}
+
+/// Pose la vue figée par-dessus la vue web : une copie de ce qu'elle MONTRE (UIView.snapshotView : une vue d'iOS,
+/// aucun pixel lu, aucun fichier). La précédente est retirée après (aucun trou). Elle ne reçoit aucun geste.
+@MainActor
+private func placeHold(over webView: WKWebView) -> Bool {
+  guard let host = webView.superview, let replica = webView.snapshotView(afterScreenUpdates: false) else {
+    return false
+  }
+  let previous = host.subviews.filter { $0.tag == SpottoPlayerSnapshotModule.holdTag }
+  replica.tag = SpottoPlayerSnapshotModule.holdTag
+  replica.frame = webView.frame
+  replica.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+  replica.isUserInteractionEnabled = false
+  replica.isAccessibilityElement = false
+  host.addSubview(replica)
+  previous.forEach { $0.removeFromSuperview() }
+  return true
+}
+
 /// La prise elle-même, par l'une des deux méthodes.
 @MainActor
 private func takeImage(_ base: String, _ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
@@ -329,7 +396,7 @@ private func takeImage(_ base: String, _ webView: WKWebView, area: CGRect, scale
 /// de l'écran), 1 600 px au plus sur le plus grand côté. Fond noir sous la page (une page vide sort noire : le JS
 /// la refuse). Aucune lecture de pixels.
 @MainActor
-private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
+private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise, outcome: HoldOutcome? = nil) {
   let configuration = WKPDFConfiguration()
   configuration.rect = area
   webView.createPDF(configuration: configuration) { result in
@@ -363,7 +430,7 @@ private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide:
           context.cgContext.scaleBy(x: 1, y: -1)
           page.draw(with: .mediaBox, to: context.cgContext)
         }
-        writeJPEG(image, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise)
+        writeJPEG(image, maxSide: maxSide, quality: quality, into: directory, replacing: previous, promise: promise, outcome: outcome)
       }
     }
   }
@@ -394,7 +461,7 @@ private func snapshotArea(_ webView: WKWebView, area: CGRect, maxSide: CGFloat, 
 /// hors du fil principal, l'écrit dans le sous-dossier du cache (créé au
 /// besoin), efface l'image posée précédente (`previous`, déjà vérifiée par
 /// ownedImage) une fois la nouvelle écrite, puis rend l'adresse du fichier.
-private func writeJPEG(_ image: UIImage, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise) {
+private func writeJPEG(_ image: UIImage, maxSide: CGFloat, quality: CGFloat, into directory: URL, replacing previous: URL?, promise: Promise, outcome: HoldOutcome? = nil) {
   DispatchQueue.global(qos: .userInitiated).async {
     let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
     let factor = min(1, maxSide / max(pixels.width, pixels.height, 1))
@@ -421,7 +488,12 @@ private func writeJPEG(_ image: UIImage, maxSide: CGFloat, quality: CGFloat, int
       // Déjà effacée (par le JS ou par le système) : rien à faire.
       try? FileManager.default.removeItem(at: previous)
     }
-    promise.resolve(file.absoluteString)
+    if let outcome {
+      // `freeze` : l'adresse de l'image, et si la vue figée a été posée.
+      promise.resolve(["uri": file.absoluteString, "held": outcome.held] as [String: Any])
+    } else {
+      promise.resolve(file.absoluteString)
+    }
   }
 }
 

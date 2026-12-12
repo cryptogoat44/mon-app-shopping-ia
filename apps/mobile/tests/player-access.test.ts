@@ -85,11 +85,25 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     const code = swiftCode(SWIFT);
     // Build 10 : `hold` et `release` posent et retirent « la vue figée » (une vue d'iOS par-dessus le lecteur) : ni
     // image écrite, ni pixel lu.
-    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "hold", "release"]);
+    // `freeze` (12 décembre) : la pause en un seul geste (arrêt, redessin au même instant, vue figée).
+    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "freeze", "hold", "release"]);
     const hold = code.slice(code.indexOf('AsyncFunction("hold")'), code.indexOf("private func findWebView"));
-    expect(hold).toContain("webView.snapshotView(afterScreenUpdates: false)");
-    expect(hold).toContain("replica.isUserInteractionEnabled = false");
+    expect(hold).toContain("promise.resolve(placeHold(over: webView))");
     expect(hold).not.toMatch(/writeJPEG|jpegData|UIGraphicsImageRenderer|takeSnapshot|createPDF|FileManager/);
+    const placeHold = code.slice(code.indexOf("private func placeHold("), code.indexOf("private func takeImage("));
+    expect(placeHold).toContain("webView.snapshotView(afterScreenUpdates: false)");
+    expect(placeHold).toContain("replica.isUserInteractionEnabled = false");
+    expect(placeHold).not.toMatch(/writeJPEG|jpegData|UIGraphicsImageRenderer|takeSnapshot|createPDF|FileManager/);
+    // L'ordre de `freeze` : arrêt demandé, redessin demandé AUSSITÔT (passé 4 ms, TikTok a dessiné ses vidéos
+    // suggérées), vue figée ensuite.
+    const freeze = code.slice(code.indexOf('AsyncFunction("freeze")'), code.indexOf('AsyncFunction("hold")'));
+    const pauseAt = freeze.indexOf("webView.pauseAllMediaPlayback(completionHandler: nil)");
+    const redrawAt = freeze.indexOf("redraw(webView, area: area");
+    const holdAt = freeze.indexOf("outcome.held = placeHold(over: webView)");
+    expect(pauseAt).toBeGreaterThan(0);
+    expect(redrawAt).toBeGreaterThan(pauseAt);
+    expect(holdAt).toBeGreaterThan(redrawAt);
+    expect(freeze).not.toMatch(/asyncAfter|pauseAllMediaPlayback \{/);
     expect(code).toContain("webView.pauseAllMediaPlayback");
     expect(code).toContain("webView.takeSnapshot(with: configuration)");
     expect(code).toContain("webView.createPDF(configuration: configuration)");
@@ -123,7 +137,7 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     // Le pont n'appelle que `snapshot`, puis `capture` (build 9, lot 2), puis `capture` encore pour la prise brute du
     // prototype du build 10 (capturePlayerRaw) ; aucun autre appel natif, aucun téléchargement.
     // Build 10 : `hold` et `release` (la vue figée : aucune image n'en sort).
-    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "capture", "hold", "release"]);
+    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "capture", "hold", "release", "freeze"]);
     // Le Swift ne lit aucun pixel (les contrôles restent en JS). Build 9, lot 2 : le contexte de dessin (cgContext) est
     // admis pour le seul dessin de la page redessinée — retournement du repère, puis la page — et nulle part ailleurs.
     const swift = swiftCode(SWIFT);

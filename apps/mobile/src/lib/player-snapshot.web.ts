@@ -43,3 +43,12 @@ export async function holdPlayerFrame(_viewTag: number): Promise<boolean> {
 export async function releasePlayerFrame(_viewTag: number, _fadeMs = 0): Promise<boolean> {
   return false;
 }
+
+/** Build 10 : jamais de pause « en un seul geste » sur le site. */
+export function playerFreezeAvailable(): boolean {
+  return false;
+}
+
+export async function freezePlayerRaw(_viewTag: number, _full: boolean, _rect?: { x: number; y: number; width: number; height: number }): Promise<{ uri: string; held: boolean }> {
+  throw new Error("player freeze unsupported on the web");
+}

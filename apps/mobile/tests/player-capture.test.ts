@@ -786,7 +786,7 @@ describe("module natif, fonction `capture` (build 9, lot 2) : source", () => {
   it("arguments : numéro de vue, zone (points), méthode, image posée précédente ; deux méthodes seulement (le canevas est un script de l'app)", () => {
     expect(swift).toContain('AsyncFunction("capture") { (viewTag: Int, rect: CaptureRect, method: String, replaces: String?, promise: Promise) in');
     expect(swift).toMatch(/struct CaptureRect: Record \{\s*@Field var x: Double = 0\s*@Field var y: Double = 0\s*@Field var width: Double = 0\s*@Field var height: Double = 0\s*\}/);
-    const fn = between('AsyncFunction("capture")', 'AsyncFunction("hold")');
+    const fn = between('AsyncFunction("capture")', 'AsyncFunction("freeze")');
     // Deux méthodes seulement : le redessin et l'instantané. Les mots qui suivent (build 10) ne changent que l'ordre
     // de la pause et de la prise ("live", "now", un délai d'essai) ou la taille de l'image ("full").
     expect(fn).toContain('var known = base == "redraw" || base == "snapshot"');

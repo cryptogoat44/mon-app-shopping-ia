@@ -61,6 +61,10 @@ interface PlayerSnapshotModule {
    * d'une app installée avant le build 10. */
   hold?: (viewTag: number) => Promise<boolean>;
   release?: (viewTag: number, fadeMs: number) => Promise<boolean>;
+  /** Build 10 : LA PAUSE d'une vidéo TikTok, d'un seul geste : arrêt demandé, image nette demandée au même instant
+   * (avant les vidéos suggérées de TikTok, dessinées moins de 4 ms après l'arrêt), puis vue figée posée. `full` :
+   * tous les pixels de l'écran au lieu de 1 600 px. Absente d'une app installée avant le build 10. */
+  freeze?: (viewTag: number, rect: CaptureRect, full: boolean, replaces: string | null) => Promise<{ uri?: unknown; held?: unknown }>;
 }
 
 /** Les deux méthodes du module natif (le canevas est un script de l'app suivi de "snapshot"). */
@@ -198,4 +202,19 @@ export async function releasePlayerFrame(viewTag: number, fadeMs = 0): Promise<b
   } catch {
     return false;
   }
+}
+
+/** Build 10 : la pause en un seul geste existe-t-elle dans cette app ? */
+export function playerFreezeAvailable(): boolean {
+  return !!native && typeof native.freeze === "function" && typeof native.release === "function";
+}
+
+/** Build 10, prototype : la pause en un seul geste, sans contrôle de l'image (l'écran d'essai la mesure lui-même).
+ * Rend l'adresse de l'image (file://, à effacer par l'appelant) et si la vue figée a été posée. */
+export async function freezePlayerRaw(viewTag: number, full: boolean, rect?: { x: number; y: number; width: number; height: number }): Promise<{ uri: string; held: boolean }> {
+  if (!native || typeof native.freeze !== "function") throw new Error("player freeze unavailable");
+  const answer = await native.freeze(viewTag, rect ?? { x: 0, y: 0, width: 0, height: 0 }, full, null);
+  const uri = answer?.uri;
+  if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player freeze: unexpected answer");
+  return { uri, held: answer.held === true };
 }
