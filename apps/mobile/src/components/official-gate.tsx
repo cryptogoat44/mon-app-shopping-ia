@@ -10,7 +10,8 @@
 //     coupe-circuits des lecteurs, les pièces déjà repérées), l'accord et la trace d'une recherche à rouvrir (« Une
 //     autre pièce de cette vidéo », « Mes vidéos ») sont lus ensemble, sous la page déjà dessinée ;
 //  2. l'accord (règle CNIL du build 6, TikTok compris désormais) : la toute première fois pour une plateforme, rien
-//     n'est chargé chez elle ; notre bouton Lecture vaut accord (une fois), puis la vidéo joue ;
+//     n'est chargé chez elle ; notre bouton Lecture vaut accord (une fois), puis la vidéo joue ; les fois suivantes
+//     (build 10), un lien partagé se lit tout seul à l'arrivée, sans toucher ;
 //  3. la décision (lib/player-decision.ts) : lecteur coupé par le build ou le serveur, serveur injoignable, module de
 //     l'image absent → le guide de capture ;
 //  4. TikTok : l'écran commun (components/official-spot.tsx, OfficialSpot) sur la publication résolue ;
@@ -152,8 +153,11 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 
   useEffect(() => {
     if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;
-    decide(lookup, consent, false);
-  }, [stage.kind, lookup, consent, start.pending, decide]);
+    // Build 10 (décision du fondateur du 12 décembre 2026) : un lien partagé se lit tout seul à l'arrivée ; une
+    // recherche rouverte (« Une autre pièce de cette vidéo », « Mes vidéos ») s'ouvre en pause à son moment. L'accord
+    // de la toute première fois (règle CNIL) n'est pas touché : sans lui, rien n'est chargé chez la plateforme.
+    decide(lookup, consent, start.trace === null);
+  }, [stage.kind, lookup, consent, start.pending, start.trace, decide]);
 
   // Instagram : le code d'intégration officiel, demandé à notre serveur (oEmbed de Meta), comme au build 6.
   const igCanonical = stage.kind === "instagram" ? stage.canonicalUrl : null;

@@ -10,7 +10,11 @@
 // - retour à ×1 quand la zone est retenue, à la lecture, au changement de photo (resetKey), et dès que l'agrandissement
 //   n'est plus permis : un mouvement de 240 ms, aucun sous « Réduire les animations » ;
 // - pastille « ×2 · touchez deux fois pour revenir » en haut du cadre. VoiceOver n'agrandit pas : il passe par
-//   « Utiliser toute l'image ».
+//   « Utiliser toute l'image » ;
+// - build 10, pause tenue d'une vidéo TikTok (`restHidden`) : à ×1, l'image posée reste cachée (opacité 0, toujours
+//   montée) ; c'est la vue figée du lecteur, dessous, qui est l'image de la pause — rien ne bouge. L'image posée se
+//   montre dès le premier instant d'un agrandissement et jusqu'à la FIN du retour à ×1. Une zone tracée à ×1, donc sur
+//   la vue figée, est rapportée à l'image posée par `restZone` avant d'être rendue.
 // Gestes : PanResponder et Animated seulement. Statistique : player_zoom (le geste seulement), par l'appelant (onZoom).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
@@ -67,6 +71,10 @@ export interface ZoomTraceProps {
   accessibilityHint?: string;
   /** Ce qui s'agrandit : l'image posée (à la taille du cadre). */
   zoomed: ReactNode;
+  /** Build 10 : à ×1, l'image posée n'est pas montrée (la vue figée du lecteur, dessous, est l'image de la pause). */
+  restHidden?: boolean;
+  /** Build 10 : une zone tracée à ×1 pendant que l'image posée est cachée → la même zone dans l'image posée. */
+  restZone?: (zone: PieceZone) => PieceZone;
   /** Ce qui ne s'agrandit pas, par-dessus (la surface « toucher = pause » en lecture). */
   children?: ReactNode;
 }
@@ -84,6 +92,8 @@ export function ZoomTrace(p: ZoomTraceProps) {
   const reduceMotion = useReduceMotion();
   const transform = useRef<ZoomTransform>(ZOOM_IDENTITY);
   const [zoomedNow, setZoomedNow] = useState(false);
+  // L'image posée est à montrer parce qu'elle est agrandie, ou revient à ×1 (jusqu'à la fin du mouvement).
+  const [zoomShown, setZoomShown] = useState(false);
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
@@ -101,7 +111,9 @@ export function ZoomTrace(p: ZoomTraceProps) {
   const show = useCallback(
     (next: ZoomTransform, animate: boolean) => {
       transform.current = next;
-      setZoomedNow(isZoomed(next));
+      const zoomed = isZoomed(next);
+      setZoomedNow(zoomed);
+      if (zoomed) setZoomShown(true);
       const values = viewTransform(next, latest.current.frame);
       const pairs: [Animated.Value, number][] = [
         [scale, values.scale],
@@ -111,9 +123,13 @@ export function ZoomTrace(p: ZoomTraceProps) {
       for (const [value] of pairs) value.stopAnimation();
       if (!animate || motion.current) {
         for (const [value, to] of pairs) value.setValue(to);
+        if (!zoomed) setZoomShown(false);
         return;
       }
-      Animated.parallel(pairs.map(([value, toValue]) => Animated.timing(value, { toValue, duration: ZOOM_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }))).start();
+      Animated.parallel(pairs.map(([value, toValue]) => Animated.timing(value, { toValue, duration: ZOOM_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }))).start(({ finished }) => {
+        // Revenue à ×1 (et aucun agrandissement reparti entre-temps) : l'image posée peut se cacher de nouveau.
+        if (finished && !isZoomed(transform.current)) setZoomShown(false);
+      });
     },
     [scale, tx, ty]
   );
@@ -173,9 +189,11 @@ export function ZoomTrace(p: ZoomTraceProps) {
   /** La zone tracée (proportions du cadre, peut-être agrandi) → l'image entière ; puis retour à ×1. */
   const handleZone = (zone: PieceZone) => {
     clearTap();
+    // Tracée à ×1 pendant que l'image posée est cachée : elle l'a été sur la vue figée du lecteur.
+    const onHeld = !isZoomed(transform.current) && latest.current.restHidden === true;
     const whole = zoneToImage(zone, transform.current, latest.current.frame);
     backToOne();
-    latest.current.onZone(whole);
+    latest.current.onZone(onHeld && latest.current.restZone ? latest.current.restZone(whole) : whole);
   };
 
   const measure = () => {
@@ -243,7 +261,9 @@ export function ZoomTrace(p: ZoomTraceProps) {
         accessibilityHint={p.accessibilityHint}
       >
         <View ref={originView} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: tx }, { translateY: ty }, { scale }] }]}>{p.zoomed}</Animated.View>
+          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: tx }, { translateY: ty }, { scale }] }, p.restHidden === true && !zoomShown ? styles.rest : null]}>
+            {p.zoomed}
+          </Animated.View>
         </View>
         {p.children}
         {zoomedNow ? (
@@ -272,4 +292,6 @@ const styles = themedStyles(() => ({
     paddingVertical: 6,
   },
   pillText: { color: MESSAGE_PILL.text, fontSize: font.caption - 1, fontWeight: "500" },
+  // L'image posée cachée à ×1 (pause tenue) : toujours montée, donc déjà décodée quand on agrandit.
+  rest: { opacity: 0 },
 }));

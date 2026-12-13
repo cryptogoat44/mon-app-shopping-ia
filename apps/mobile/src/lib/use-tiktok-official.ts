@@ -51,13 +51,15 @@ export interface UseTikTokOfficialInput {
   onFallback: () => void;
   /** Build 10 : la pause tenue est possible (module natif du build 10 présent). */
   hold?: boolean;
+  /** Build 10 : lecture d'arrivée (le voile se lève sur la vidéo qui joue), lue une fois, à l'ouverture. */
+  autoplay?: boolean;
 }
 
 export function useTikTokOfficial(input: UseTikTokOfficialInput) {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
   const first = useRef<ReturnType<typeof tiktokStart> | null>(null);
-  if (first.current === null) first.current = tiktokStart({ kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, hold: input.hold === true });
+  if (first.current === null) first.current = tiktokStart({ kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, hold: input.hold === true, autoplay: input.autoplay === true });
   const [state, setState] = useState<TikTokState>(first.current.state);
   const stateRef = useRef<TikTokState>(first.current.state);
   const [generation, setGeneration] = useState(0);

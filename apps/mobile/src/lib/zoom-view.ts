@@ -125,6 +125,18 @@ export function zoneToImage(zone: PieceZone, transform: ZoomTransform, frame: Si
   return { crop: { x, y, width, height }, trace: zone.trace ? zone.trace.map((point) => fraction(point.x, point.y)) : null };
 }
 
+/** Build 10, pause tenue d'une vidéo TikTok : une zone tracée à ×1 sur la vue figée (le lecteur tel qu'il JOUAIT)
+ * rapportée à l'image posée (le lecteur EN PAUSE : TikTok y grossit l'image de la vidéo de `scale` autour du centre du
+ * cadre). Chaque point s'écarte du centre d'autant, borné à l'image ; le rectangle n'est jamais plus petit que
+ * MIN_CROP. `scale` 1 (ou invalide) : la zone ne change pas. */
+export function zoneAboutCentre(zone: PieceZone, scale: number): PieceZone {
+  if (!Number.isFinite(scale) || scale <= 0 || scale === 1) return zone;
+  const move = (value: number) => clamp(0.5 + (value - 0.5) * scale, 0, 1);
+  const [x, width] = side(move(zone.crop.x), move(zone.crop.x + zone.crop.width));
+  const [y, height] = side(move(zone.crop.y), move(zone.crop.y + zone.crop.height));
+  return { crop: { x, y, width, height }, trace: zone.trace ? zone.trace.map((point) => ({ x: move(point.x), y: move(point.y) })) : null };
+}
+
 // ---- Un toucher, ou deux touchers ----
 
 /** Un toucher simple sur la couche de tracé : son heure (ms) et sa place dans le cadre. */

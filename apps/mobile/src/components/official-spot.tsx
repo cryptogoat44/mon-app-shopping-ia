@@ -9,7 +9,10 @@
 // lib/use-instagram-player.ts), ramené à la même forme.
 //
 // 1. Ouverture : la page déjà dessinée (barre du haut, cadre 316 × 563 sur un iPhone de 390 × 844, barre au repos,
-//    la ligne de l'attribution) ; l'attente (MediaPreparing) pendant que le pilote amorce le lecteur sous le voile : la
+//    la ligne de l'attribution) ; l'attente (MediaPreparing) pendant que le pilote amorce le lecteur sous le voile.
+//    Build 10 (décision du fondateur du 12 décembre 2026) : un lien partagé SE LIT TOUT SEUL à l'arrivée (`playWhenReady`,
+//    components/official-gate.tsx) ; avec la pause tenue de TikTok, le voile se lève sur la vidéo qui joue déjà.
+//    Une recherche rouverte (« Une autre pièce », « Mes vidéos ») : la
 //    vidéo s'ouvre EN PAUSE à l'instant voulu, son coupé ; des photos, sur la photo voulue, avec leur nombre quand il
 //    est connu. « Une autre pièce de cette vidéo » : la copie du moment spotté est posée AUSSITÔT (entourable tout de
 //    suite) pendant que le lecteur se remet à l'instant dessous.
@@ -20,6 +23,11 @@
 //    recouvre exactement le lecteur ; on entoure directement, ou après deux touchers / un pincement (×2,
 //    components/zoom-trace.tsx). « Toute l'image » : TikTok, sans sa colonne ni son en-tête ; Instagram, l'image sous
 //    son en-tête.
+//    Build 10, vidéo TikTok (« pause tenue ») : le téléphone arrête la vidéo, prend l'image et pose sur le lecteur
+//    une vue figée de ce qu'il montrait ; c'est ELLE, l'image de la pause (rien ne bouge). L'image posée (la page de
+//    TikTok en pause : image de la vidéo grossie de 5 %, en-tête, bande du bas) reste cachée dessous à ×1 ; elle se
+//    montre agrandie, et une fois la pièce entourée. Une zone tracée sur la vue figée lui est rapportée (×1,05 autour
+//    du centre). Aucun chemin ne laisse la page de TikTok en pause à l'écran : sans image, la vue figée est posée seule.
 // 4. Entourée : l'image posée rétrécit (240 ms) ; « Reprendre la vidéo » (ou « Changer de photo ») · « Utiliser toute
 //    l'image », la pastille « Associée à la vidéo TikTok · 0:03 », la question, « Chercher cette pièce » sans défiler.
 //    La recherche part avec la source « tiktok_player » ou « instagram_player ».
@@ -50,10 +58,11 @@ import type { FallbackReason } from "@/lib/player-decision";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
-import type { TikTokKind } from "@/lib/tiktok-official";
+import { TIKTOK_PAUSED_PICTURE_SCALE, type TikTokKind } from "@/lib/tiktok-official";
 import { useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
 import { CONTROLS_HEIGHT } from "@/lib/player-state";
 import { STEPPER_HEIGHT, circledHeight, frameStillCurrent, momentOfFrame, viewerReducer, viewerStart } from "@/lib/viewer-state";
+import { zoneAboutCentre } from "@/lib/zoom-view";
 import { discardLocalFile } from "@/lib/video-frames";
 import { beginFromPhoto } from "@/lib/spot-flow";
 import { clearDraft, getDraft, type SpotDraft } from "@/lib/spot-draft";
@@ -100,7 +109,8 @@ interface CommonProps {
   startAt?: OfficialStart;
   /** La copie du moment spotté, posée aussitôt (entourable tout de suite) pendant que le lecteur se charge. */
   momentImage?: OfficialMomentImage | null;
-  /** L'accord vient d'être donné par « Lecture » : la vidéo joue dès qu'elle est prête (comme au build 6). */
+  /** La vidéo joue dès qu'elle est prête : l'accord vient d'être donné par « Lecture », ou (build 10) un lien partagé
+   * vient d'arriver. Faux pour une recherche rouverte, qui s'ouvre en pause à son moment. */
   playWhenReady?: boolean;
   /** Appelé une seule fois, sans rien afficher : l'appelant rend le guide de capture (avec la raison, si elle est
    * connue : l'image n'a pas pu être prise, le lecteur ne répond pas). */
@@ -131,6 +141,13 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   /** La vue web arrêtée par iOS : l'appelant rouvre le lecteur à l'instant montré. */
   onCrash?: (seconds: number) => void;
 }
+
+/** Build 10, pause tenue : une zone tracée sur la vue figée (le lecteur tel qu'il jouait) rapportée à l'image posée
+ * (la page de TikTok en pause, image de la vidéo grossie autour du centre). */
+const heldZone = (zone: PieceZone): PieceZone => zoneAboutCentre(zone, TIKTOK_PAUSED_PICTURE_SCALE);
+/** Pause tenue : le téléphone n'a pas pu donner d'image ; après ce nombre de reprises pour un même arrêt, l'écran
+ * n'en redemande plus (« L'image n'a pas pu être prise »). */
+const HOLD_REFRESH_TRIES = 2;
 
 /** Appelle `onFallback` une seule fois, quoi qu'il arrive ensuite. */
 function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
@@ -174,11 +191,16 @@ interface Posed {
   seconds: number;
   photoIndex: number;
   early?: true;
+  /** Build 10, pause tenue : cette image est venue avec la vue figée posée sur le lecteur ; tant qu'elle vit, la vue
+   * figée est l'image de la pause (elle part avec la lecture, qui efface d'abord cette image). */
+  held?: true;
 }
 type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready"; draft: SpotDraft; key: number; size: Size };
 
 /** Le lecteur officiel de TikTok (player/v1) dans l'écran commun. */
 export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: OfficialSpotProps) {
+  // Lu une fois, à l'ouverture : la lecture d'arrivée est une affaire de premier chargement.
+  const autoplay = useRef(rest.playWhenReady === true).current;
   const fallback = useOnce(onFallback);
   const platformName = t.spotter.platformName.tiktok;
   const driver = useTikTokDriver({
@@ -190,6 +212,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
     title: kind === "photos" ? t.player.photos.photosTitle(platformName) : t.player.frameTitle(platformName),
     baseUrl: BASE_URL,
     onFallback: () => fallback(),
+    autoplay,
   });
   return <OfficialSpotView driver={driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
 }
@@ -291,8 +314,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (current?.early && current.uri !== keep && !ownImages.current.has(current.uri)) discardLocalFile(current.uri);
   }, []);
 
+  // Pause tenue : les reprises d'image demandées pour cet arrêt sans qu'aucune image n'arrive (jamais sans fin).
+  const refreshTries = useRef(0);
+
   /** L'image posée ne vaut plus (lecture, saut, autre photo) : effacée, et toute prise en cours ne sert plus. */
   const dropPosed = useCallback(() => {
+    refreshTries.current = 0;
     droppedStill.current = tkRef.current.still;
     captureToken.current += 1;
     inflight.current = null;
@@ -325,8 +352,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (!alive.current) return { ok: false, held: false };
     if ("error" in result) {
       if (result.error === "inactive") return { ok: false, held: await holdFrame(playerRef) };
-      // Aucune vue figée : le chemin du build 9 reprend.
-      if (!result.held) return { ok: false, held: false };
+      // Aucune vue figée n'a été posée (prise annulée, lecteur pas encore à l'écran) : elle est posée seule, pour que
+      // la page de TikTok en pause (ses vidéos suggérées) ne se voie jamais ; la machine reprendra une image dessous.
+      if (!result.held) return { ok: false, held: await holdFrame(playerRef) };
       // La vidéo est arrêtée et cachée par la vue figée, mais son image ne vaut rien : « Faire une capture à la place ».
       if (result.error === "needs_screenshot") {
         droppedStill.current = peek().still;
@@ -341,10 +369,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     }
     const at = peek();
     forgetEarly(result.uri);
-    const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.seconds, photoIndex: tkRef.current.photoIndex };
+    const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.seconds, photoIndex: tkRef.current.photoIndex, ...(result.held ? { held: true as const } : {}) };
     posedRef.current = next;
     setPosed(next);
     setCaptureFailed(false);
+    refreshTries.current = 0;
     return { ok: true, held: result.held };
   }, [playerRef, peek, platform, capturer, forgetEarly]);
   useEffect(() => {
@@ -365,7 +394,13 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const captureNow = useCallback((): Promise<Posed | null> => {
     if (inflight.current) return inflight.current;
     if (tenu) {
-      // Pause tenue : jamais de prise après l'arrêt (elle montrerait les vidéos suggérées) ; la machine en reprend une.
+      // Pause tenue : jamais de prise après l'arrêt (elle montrerait les vidéos suggérées) ; la machine en reprend une,
+      // un nombre borné de fois par arrêt (un téléphone qui ne peut pas figer ne relance pas la vidéo sans fin).
+      if (refreshTries.current >= HOLD_REFRESH_TRIES) {
+        setCaptureFailed(true);
+        return Promise.resolve(null);
+      }
+      refreshTries.current += 1;
       refresh();
       return waitForPosed();
     }
@@ -422,9 +457,18 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   );
 
   // ---- L'état de l'écran suit le lecteur ----
+  // L'accord vient d'être donné, ou le lien vient d'arriver : la vidéo joue dès qu'elle est prête (une fois).
+  const playedOnReady = useRef(false);
   useEffect(() => {
     // La copie du moment spotté est entourable tout de suite, avant que le lecteur soit prêt.
-    if ((revealed || posedRef.current?.early) && phaseRef.current === "opening") dispatch({ type: "ready" });
+    if (!(revealed || posedRef.current?.early) || phaseRef.current !== "opening") return;
+    dispatch({ type: "ready" });
+    // Build 10, lecture d'arrivée : le voile se lève sur la vidéo qui joue déjà (lib/tiktok-official.ts) ; l'écran passe
+    // droit à « lecture », sans montrer la pause, et ne relancera pas la vidéo à la première pause.
+    if (tkRef.current.playing) {
+      playedOnReady.current = true;
+      dispatch({ type: "play" });
+    }
   }, [revealed]);
   useEffect(() => {
     if (tk.playing && (phaseRef.current === "paused" || phaseRef.current === "circled")) {
@@ -532,8 +576,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     [hook, invalidateFrame, dropPosed]
   );
 
-  // L'accord vient d'être donné par « Lecture » : la vidéo joue dès qu'elle est prête (une fois).
-  const playedOnReady = useRef(false);
+  // Lecture d'arrivée sans la pause tenue (Instagram, téléphone sans le module du build 10) : la vidéo, ouverte en
+  // pause, est lancée dès qu'elle est prête (une fois).
   useEffect(() => {
     if (!playWhenReady || playedOnReady.current || !hook.revealed || !hook.layersShown || !canPlay || state.phase !== "paused") return;
     playedOnReady.current = true;
@@ -778,6 +822,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               layersShown={layersShown}
               traceAllowed={hook.frameConfirmed || posed !== null}
               posed={posed}
+              // Pause tenue : la vue figée est l'image de la pause ; l'image posée venue avec elle reste cachée à ×1
+              // (dès son premier rendu : jamais un instant à l'écran), et la zone tracée dessus lui est rapportée.
+              heldVisual={tenu && posed?.held === true}
+              restZone={tenu ? heldZone : undefined}
               preparingSince={mountedAt}
               preparingKind={stillPhoto ? "photos" : "video"}
               currentTime={tk.currentTime}

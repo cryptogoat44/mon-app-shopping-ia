@@ -20,6 +20,11 @@
 // défile dans le cadre (`scrollable`).
 // « Une autre pièce de cette vidéo » : la copie du moment spotté est posée avant que le lecteur soit prêt ; le voile
 // ne la cache pas, et l'on peut déjà entourer dessus.
+// Build 10, pause tenue d'une vidéo TikTok (`heldVisual`) : la vue figée posée sur le lecteur par le téléphone EST
+// l'image de la pause (le lecteur tel qu'il jouait : rien ne bouge). L'image posée, elle, est la page de TikTok en
+// pause (image de la vidéo grossie de 5 %, en-tête du créateur, bande du bas) : la montrer à ×1 faisait « changer le
+// cadre ». Elle reste donc cachée à ×1 et ne se montre qu'agrandie (components/zoom-trace.tsx) ou quand elle couvre
+// le lecteur : pièce entourée (elle rétrécit) et retour à la pleine hauteur.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
@@ -74,6 +79,10 @@ export interface OfficialStageProps {
   traceAllowed?: boolean;
   /** L'image posée (fichier du téléphone), ou null tant qu'elle n'est pas prise. */
   posed: { uri: string } | null;
+  /** Build 10 : la vue figée du lecteur est l'image de la pause ; l'image posée reste cachée à ×1. */
+  heldVisual?: boolean;
+  /** Build 10 : une zone tracée sur la vue figée → la même zone dans l'image posée. */
+  restZone?: (zone: PieceZone) => PieceZone;
   preparingSince: number;
   preparingKind: "video" | "photos";
   /** L'instant montré (VoiceOver : « Vidéo, en pause à 0:03 »). */
@@ -111,13 +120,17 @@ export function OfficialStage(p: OfficialStageProps) {
   const playing = p.phase === "playing";
   const circled = p.phase === "circled";
   const shownHeight = Math.min(p.height, p.frame.height);
+  const heldVisual = p.heldVisual === true;
+  // L'image posée couvre le lecteur : la pièce entourée (elle rétrécit) ; pause tenue : aussi le retour à la pleine
+  // hauteur (au point près : la hauteur qui glisse est arrondie).
+  const covering = p.posed !== null && (circled || (heldVisual && shownHeight < p.frame.height - 1));
   // Sous la vue web : la place exacte du cadre (rien ne saute quand nos couches se retirent ou reviennent).
   return (
     <View style={[styles.stage, { height: shownHeight }]}>
       {/* Le lecteur officiel, à sa taille, jamais redimensionné ; transparent une fois la pièce entourée (l'image posée,
           identique, rétrécit à sa place). Il ne reçoit le doigt que pendant le repli 3002. */}
       <View pointerEvents={p.layersShown ? "none" : "box-none"} style={[StyleSheet.absoluteFill, styles.center]}>
-        <View style={[styles.clip, { width: p.frame.width, height: shownHeight, opacity: circled && p.posed ? 0 : 1 }]}>
+        <View style={[styles.clip, { width: p.frame.width, height: shownHeight, opacity: covering ? 0 : 1 }]}>
           <EmbeddedPlayer
             key={p.generation}
             html={p.html}
@@ -156,6 +169,8 @@ export function OfficialStage(p: OfficialStageProps) {
             accessibilityLabel={p.isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}
             accessibilityHint={p.isPhoto ? undefined : circled ? t.player.native.resumeClearsHint : t.player.native.playHint}
             zoomed={p.posed ? <Image source={{ uri: p.posed.uri }} style={StyleSheet.absoluteFill} contentFit="fill" cachePolicy="none" accessible={false} /> : null}
+            restHidden={heldVisual && !covering}
+            restZone={p.restZone}
           >
             {playing ? (
               <Pressable

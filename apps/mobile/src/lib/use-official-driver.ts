@@ -124,11 +124,13 @@ export interface TikTokDriverInput {
   title: string;
   baseUrl: string;
   onFallback: () => void;
+  /** Build 10 : lecture d'arrivée (le voile se lève sur la vidéo qui joue). */
+  autoplay?: boolean;
 }
 
 export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
   // Build 10 : la pause tenue, seulement si l'app installée porte le module natif du build 10.
-  const hook = useTikTokOfficial({ videoId: input.videoId, kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, title: input.title, onFallback: input.onFallback, hold: freezeAvailable() });
+  const hook = useTikTokOfficial({ videoId: input.videoId, kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, title: input.title, onFallback: input.onFallback, hold: freezeAvailable(), autoplay: input.autoplay === true });
   const peekTikTok = hook.peek;
   const peek = useCallback(() => {
     const now = peekTikTok();

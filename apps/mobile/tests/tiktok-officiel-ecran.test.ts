@@ -74,7 +74,10 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
     expect(SCREEN).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
     expect(STAGE).toContain("width={p.frame.width}");
     expect(STAGE).toContain("height={p.frame.height}");
-    expect(STAGE).toContain("opacity: circled && p.posed ? 0 : 1");
+    // La vue web devient transparente quand l'image posée la couvre : la pièce entourée ; build 10, pause tenue : aussi
+    // le retour à la pleine hauteur (sans pause tenue, rien ne change : seulement la pièce entourée).
+    expect(STAGE).toContain("const covering = p.posed !== null && (circled || (heldVisual && shownHeight < p.frame.height - 1));");
+    expect(STAGE).toContain("opacity: covering ? 0 : 1");
   });
 
   it("la ligne de 44 pt : l'attribution (rôle lien, libellé « Ouvrir dans TikTok ») et « Toute l'image » (libellé « Utiliser toute l'image »)", () => {
@@ -143,7 +146,9 @@ describe("le zoom ×2 : deux touchers ou pincement, la poudre à l'échelle de l
     const handle = between(ZOOM, "const handleZone = (zone: PieceZone) => {", "const measure = () => {");
     expect(handle).toContain("const whole = zoneToImage(zone, transform.current, latest.current.frame);");
     expect(handle).toContain("backToOne();");
-    expect(handle).toContain("latest.current.onZone(whole);");
+    // Build 10 : tracée à ×1 sur la vue figée (image posée cachée), elle est d'abord rapportée à l'image posée.
+    expect(handle).toContain("const onHeld = !isZoomed(transform.current) && latest.current.restHidden === true;");
+    expect(handle).toContain("latest.current.onZone(onHeld && latest.current.restZone ? latest.current.restZone(whole) : whole);");
   });
 
   it("le pincement ne prend la main qu'à deux doigts ; la couche de tracé lui cède alors (yieldToPinch)", () => {

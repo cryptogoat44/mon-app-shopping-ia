@@ -63,6 +63,12 @@ export const HOLD_STEP_SETTLE_MS = 120;
 export const HOLD_STEP_BACKSTOP_MS = 1_000;
 /** Pause tenue, fin : la vidéo est figée ce temps avant sa fin. */
 export const HOLD_END_GAP_S = 0.3;
+/** Pause tenue : dans sa page EN PAUSE, TikTok grossit l'image de la vidéo de ce facteur autour du centre du cadre
+ * (mesure du 12 décembre 2026 sur l'iPhone, 78 points : 1,0509 sur les deux axes, centre à moins de 1 pt ; ses
+ * boutons, eux, ne bougent pas). L'image posée (le redessin de la page en pause) a donc ce grossissement, pas la vue
+ * figée (le lecteur tel qu'il jouait) : une zone tracée sur la vue figée est rapportée à l'image posée par ce facteur
+ * (lib/zoom-view.ts, zoneAboutCentre). */
+export const TIKTOK_PAUSED_PICTURE_SCALE = 1.05;
 /** Pause tenue, ouverture à 0 : le temps que la première image soit à l'écran. */
 export const HOLD_PRIME_FIRST_MS = 350;
 /** Après un saut demandé, un temps du lecteur loin de la cible est ignoré pendant ce délai (comme le build 6). */
@@ -126,6 +132,10 @@ export interface TikTokState {
   still: number;
   /** Build 10 : la pause tenue est possible (module natif du build 10). */
   hold: boolean;
+  /** Build 10, lecture d'arrivée (décision du fondateur du 12 décembre 2026) : le voile se lève sur la vidéo qui JOUE
+   * (plus d'ouverture en pause) ; vrai jusqu'à ce que ce soit fait. Seulement avec la pause tenue, pour un lien ouvert
+   * à son début (une recherche rouverte s'ouvre toujours en pause, à son moment). */
+  autoplay: boolean;
   /** Pause tenue : une image figée est demandée au téléphone, sa réponse est attendue ; pour quoi. */
   freezing: "pause" | "step" | "prime" | "end" | null;
   /** Pause tenue : la vue figée est posée sur le lecteur. */
@@ -193,7 +203,7 @@ const stay = (state: TikTokState): TikTokStep => ({ state, commands: [] });
 const loadTimers = (): TikTokCommand[] => [timer("noAnswer", PLAYER_TIMINGS.noAnswerMs), timer("primeBackstop", PLAYER_TIMINGS.primeBackstopMs)];
 
 /** L'état de départ et ses commandes (les minuteries de l'ouverture). */
-export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIndex?: number; hold?: boolean }): TikTokStep {
+export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIndex?: number; hold?: boolean; autoplay?: boolean }): TikTokStep {
   const startAt = typeof input.startAt === "number" && Number.isFinite(input.startAt) ? Math.max(0, input.startAt) : 0;
   const photoIndex = typeof input.photoIndex === "number" && Number.isInteger(input.photoIndex) && input.photoIndex > 0 ? input.photoIndex : 0;
   const state: TikTokState = {
@@ -222,6 +232,7 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     retries: 0,
     still: 0,
     hold: input.hold === true && input.kind === "video",
+    autoplay: input.autoplay === true && input.hold === true && input.kind === "video" && startAt <= TIKTOK_PRIME_NEAR_S,
     freezing: null,
     held: false,
     stepping: false,
@@ -255,6 +266,8 @@ function reload(state: TikTokState, params: TikTokParams, extra: Partial<TikTokS
     playing: false,
     pendingPhoto: null,
     ended: false,
+    // Après un rechargement, la vidéo reprend en pause à l'instant montré : jamais la lecture d'arrivée.
+    autoplay: false,
     freezing: null,
     held: false,
     stepping: false,
@@ -341,6 +354,38 @@ function primeHeld(state: TikTokState, now: number): TikTokStep {
 function primeFreeze(state: TikTokState): TikTokStep {
   if (state.freezing !== null) return stay(state);
   return { state: { ...state, freezing: "prime" }, commands: [cancel("primeSeek"), freeze()] };
+}
+
+/** Pause tenue, ouverture : l'instant voulu est à l'écran. Lecture d'arrivée : la vidéo continue et le voile se lève
+ * sur elle ; sinon, l'image est figée. */
+function primeDone(state: TikTokState, now: number): TikTokStep {
+  return state.autoplay ? primePlaying(state, now) : primeFreeze(state);
+}
+
+/** Build 10, lecture d'arrivée : prête ET en lecture, sans image figée ni vue figée ; le son coupé par l'amorçage
+ * s'ouvre comme au premier Lecture (sauf si le membre a déjà choisi). L'instant montré : ce que la vidéo a joué sous
+ * le voile. */
+function primePlaying(state: TikTokState, now: number): TikTokStep {
+  if (state.freezing !== null) return stay(state);
+  const commands: TikTokCommand[] = [cancel("primeBackstop"), cancel("primePause"), cancel("primeSeek")];
+  const target = state.seekTarget ?? state.currentTime;
+  const played = state.lastSeekAt === null ? 0 : Math.min(Math.max(0, (now - state.lastSeekAt) / 1000), 1);
+  let next: TikTokState = {
+    ...state,
+    phase: "ready",
+    primeStep: null,
+    autoplay: false,
+    playing: true,
+    lastPlayAt: now,
+    ended: false,
+    currentTime: Math.round((target + played) * 100) / 100,
+    timeAt: now,
+  };
+  if (state.mutedByUs && !state.soundTouched) {
+    commands.push(send("unMute"));
+    next = { ...next, muted: false, mutedByUs: false, soundTouched: true };
+  }
+  return { state: next, commands };
 }
 
 /** Pause tenue : la réponse du téléphone. */
@@ -496,8 +541,11 @@ function onPriming(state: TikTokState, message: HostMessage, now: number): TikTo
       return stay(state);
     case "seeking":
       if (holds(state)) {
-        // Pause tenue : la lecture est voulue ; l'instant voulu atteint, l'image est figée.
-        if (message.kind === "time" && state.seekTarget !== null && Math.abs(message.currentTime - state.seekTarget) <= TIKTOK_PRIME_NEAR_S) return primeFreeze(state);
+        // Pause tenue : la lecture est voulue ; l'instant voulu atteint, l'image est figée. Lecture d'arrivée : le voile
+        // ne se lève que sur une vidéo qui a vraiment avancé (un temps à 0 ne prouve pas qu'une image est à l'écran).
+        if (message.kind === "time" && state.seekTarget !== null && Math.abs(message.currentTime - state.seekTarget) <= TIKTOK_PRIME_NEAR_S) {
+          return state.autoplay && message.currentTime <= 0 ? stay(state) : primeDone(state, now);
+        }
         return stay(state);
       }
       if (playing) return { state, commands: [send("pause")] };
@@ -614,7 +662,7 @@ function onTimer(state: TikTokState, name: TikTokTimer, now: number): TikTokStep
     case "primePause":
       return state.phase === "priming" && state.primeStep === "pausing" ? primeSeek(state, now) : stay(state);
     case "primeSeek":
-      if (state.phase === "priming" && state.primeStep === "seeking" && holds(state)) return primeFreeze(state);
+      if (state.phase === "priming" && state.primeStep === "seeking" && holds(state)) return primeDone(state, now);
       return state.phase === "priming" && state.primeStep === "seeking" ? primed(state) : stay(state);
     case "probe":
       return state.phase === "probing" ? photosReady(state, null, 0) : stay(state);

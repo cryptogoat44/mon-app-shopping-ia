@@ -10,6 +10,7 @@ import {
   HOLD_RESUME_LEAD_S,
   HOLD_STEP_BACKSTOP_MS,
   HOLD_STEP_SETTLE_MS,
+  TIKTOK_PAUSED_PICTURE_SCALE,
   TIKTOK_PRIME_SEEK_WAIT_MS,
   TIKTOK_STILL_AFTER_PAUSE_MS,
   shownTime,
@@ -22,6 +23,7 @@ import {
   type TikTokTimer,
 } from "../src/lib/tiktok-official";
 import type { HostMessage } from "../src/lib/player-state";
+import { zoneAboutCentre } from "../src/lib/zoom-view";
 
 // Build 10, « pause tenue » : depuis sa mise à jour du 7 décembre 2026, le lecteur de TikTok dessine ses vidéos
 // suggérées moins de 4 ms après tout arrêt (mesures sur iPhone du 12 décembre). La machine n'arrête donc plus jamais la
@@ -386,8 +388,103 @@ describe("pause tenue : le crochet et l'écran", () => {
     const captureNow = screen.slice(screen.indexOf("const captureNow = useCallback("), screen.indexOf("// À chaque arrêt confirmé"));
     expect(captureNow.indexOf("if (tenu) {")).toBeGreaterThan(0);
     expect(captureNow.indexOf("if (tenu) {")).toBeLessThan(captureNow.indexOf("captureFrame("));
-    expect(captureNow).toMatch(/if \(tenu\) \{[\s\S]{0,260}refresh\(\);\s*return waitForPosed\(\);/);
+    expect(captureNow).toMatch(/if \(tenu\) \{[\s\S]{0,700}refresh\(\);\s*return waitForPosed\(\);/);
+    // … un nombre borné de fois par arrêt : un téléphone qui ne peut pas figer ne relance pas la vidéo sans fin.
+    expect(screen).toContain("const HOLD_REFRESH_TRIES = 2;");
+    expect(captureNow).toMatch(/if \(refreshTries\.current >= HOLD_REFRESH_TRIES\) \{\s*setCaptureFailed\(true\);\s*return Promise\.resolve\(null\);\s*\}\s*refreshTries\.current \+= 1;\s*refresh\(\);/);
+    const drop = screen.slice(screen.indexOf("const dropPosed = useCallback("), screen.indexOf("// ---- Build 10 : la pause tenue"));
+    expect(drop).toContain("refreshTries.current = 0;");
+    const held = screen.slice(screen.indexOf("const freezeHeld = useCallback("), screen.indexOf("/** Pause tenue : l'image propre redemandée"));
+    expect(held).toMatch(/setCaptureFailed\(false\);\s*refreshTries\.current = 0;\s*return \{ ok: true, held: result\.held \};/);
   });
+
+  it("aucun chemin ne laisse la page de TikTok en pause à l'écran : sans image ni vue figée, la vue figée est posée seule", () => {
+    const held = screen.slice(screen.indexOf("const freezeHeld = useCallback("), screen.indexOf("/** Pause tenue : l'image propre redemandée"));
+    expect(held).toContain("if (!result.held) return { ok: false, held: await holdFrame(playerRef) };");
+    expect(held).not.toContain("return { ok: false, held: false };\n      //");
+    // Seul le lecteur absent de l'écran rend « rien de posé ».
+    expect(held.match(/return \{ ok: false, held: false \};/g)).toHaveLength(2);
+    expect(held).toContain("if (!playerRef.current) return { ok: false, held: false };");
+    expect(held).toContain("if (!alive.current) return { ok: false, held: false };");
+  });
+});
+
+describe("pause tenue : la vue figée EST l'image de la pause (le cadre ne change plus)", () => {
+  const stage = read("src", "components", "official-stage.tsx");
+  const zoom = read("src", "components", "zoom-trace.tsx");
+  const screen = read("src", "components", "official-spot.tsx");
+
+  it("la mesure : dans sa page en pause, TikTok grossit l'image de la vidéo de 5 % autour du centre", () => {
+    expect(TIKTOK_PAUSED_PICTURE_SCALE).toBe(1.05);
+  });
+
+  it("une zone tracée sur la vue figée est rapportée à l'image posée : chaque point s'écarte du centre", () => {
+    const zone = { crop: { x: 0.4, y: 0.3, width: 0.2, height: 0.2 }, trace: [{ x: 0.5, y: 0.5 }, { x: 0.4, y: 0.3 }, { x: 0.6, y: 0.5 }] };
+    const moved = zoneAboutCentre(zone, 1.05);
+    expect(moved.crop.x).toBeCloseTo(0.395, 6);
+    expect(moved.crop.y).toBeCloseTo(0.29, 6);
+    expect(moved.crop.width).toBeCloseTo(0.21, 6);
+    expect(moved.crop.height).toBeCloseTo(0.21, 6);
+    // Le centre ne bouge pas ; les autres points s'en écartent de 5 %.
+    expect(moved.trace?.[0]).toEqual({ x: 0.5, y: 0.5 });
+    expect(moved.trace?.[1]?.x).toBeCloseTo(0.395, 6);
+    expect(moved.trace?.[1]?.y).toBeCloseTo(0.29, 6);
+    expect(moved.trace?.[2]?.x).toBeCloseTo(0.605, 6);
+  });
+
+  it("la zone reste dans l'image (bords bornés), jamais plus petite que le minimum ; facteur 1 ou invalide : inchangée", () => {
+    const edge = zoneAboutCentre({ crop: { x: 0, y: 0.8, width: 1, height: 0.2 }, trace: [{ x: 0, y: 1 }, { x: 1, y: 0.8 }] }, 1.05);
+    expect(edge.crop.x).toBe(0);
+    expect(edge.crop.width).toBe(1);
+    expect(edge.crop.y).toBeCloseTo(0.815, 6);
+    expect(edge.crop.y + edge.crop.height).toBeCloseTo(1, 6);
+    expect(edge.trace?.[0]).toEqual({ x: 0, y: 1 });
+    expect(edge.trace?.[1]?.x).toBe(1);
+    expect(edge.trace?.[1]?.y).toBeCloseTo(0.815, 6);
+    const tiny = zoneAboutCentre({ crop: { x: 0.49, y: 0.49, width: 0.02, height: 0.02 }, trace: null }, 1.05);
+    expect(tiny.crop.width).toBeGreaterThanOrEqual(0.12);
+    expect(tiny.crop.height).toBeGreaterThanOrEqual(0.12);
+    expect(tiny.trace).toBeNull();
+    const same = { crop: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }, trace: null };
+    expect(zoneAboutCentre(same, 1)).toBe(same);
+    expect(zoneAboutCentre(same, 0)).toBe(same);
+    expect(zoneAboutCentre(same, Number.NaN)).toBe(same);
+  });
+
+  it("l'écran : la vue figée est l'image de la pause, sauf pour la copie du moment spotté ; la zone tracée dessus est rapportée ×1,05", () => {
+    expect(screen).toContain("const heldZone = (zone: PieceZone): PieceZone => zoneAboutCentre(zone, TIKTOK_PAUSED_PICTURE_SCALE);");
+    // L'image venue avec la vue figée le dit elle-même (aucun rendu où elle serait montrée avant d'être cachée) ; la
+    // copie du moment spotté et une image sans vue figée restent montrées, comme au build 9.
+    expect(screen).toContain("...(result.held ? { held: true as const } : {}) };");
+    expect(screen).toContain("heldVisual={tenu && posed?.held === true}");
+    expect(screen).toContain("restZone={tenu ? heldZone : undefined}");
+  });
+
+  it("le cadre : l'image posée reste cachée à ×1 tant qu'elle ne couvre pas le lecteur ; Instagram et les photos ne changent pas", () => {
+    expect(stage).toContain("const heldVisual = p.heldVisual === true;");
+    expect(stage).toContain("restHidden={heldVisual && !covering}");
+    expect(stage).toContain("restZone={p.restZone}");
+    // Sans pause tenue : heldVisual est faux, donc « covering » vaut « circled && posed », comme au build 9.
+    expect(stage).toContain("(circled || (heldVisual && shownHeight < p.frame.height - 1))");
+  });
+
+  it("la couche de zoom : cachée à ×1, montrée dès qu'on agrandit et jusqu'à la FIN du retour à ×1", () => {
+    expect(zoom).toContain("const [zoomShown, setZoomShown] = useState(false);");
+    const show = zoom.slice(zoom.indexOf("const show = useCallback("), zoom.indexOf("const backToOne = useCallback("));
+    expect(show).toContain("if (zoomed) setZoomShown(true);");
+    // Sans mouvement (pincement, « Réduire les animations ») : cachée aussitôt revenue à ×1.
+    expect(show).toMatch(/for \(const \[value, to\] of pairs\) value\.setValue\(to\);\s*if \(!zoomed\) setZoomShown\(false\);\s*return;/);
+    // Avec le mouvement de 240 ms : seulement à sa fin, et si aucun agrandissement n'est reparti.
+    expect(show).toMatch(/\.start\(\(\{ finished \}\) => \{[\s\S]{0,200}if \(finished && !isZoomed\(transform\.current\)\) setZoomShown\(false\);/);
+    expect(zoom).toContain("p.restHidden === true && !zoomShown ? styles.rest : null");
+    expect(zoom).toContain("rest: { opacity: 0 },");
+    // L'état de la pastille « ×2 » et des touchers garde son rythme d'avant.
+    expect(show).toContain("setZoomedNow(zoomed);");
+  });
+});
+
+describe("pause tenue : le preneur d'images", () => {
+  const capture = read("src", "lib", "player-capture.ts");
 
   it("le preneur d'images : la pause en un seul geste compte comme le redessin, en pleine résolution", () => {
     const freeze = capture.slice(capture.indexOf("export async function freezeFrame("), capture.indexOf("export function releaseHeldFrame("));
@@ -395,5 +492,81 @@ describe("pause tenue : le crochet et l'écran", () => {
     expect(freeze).toContain("full: true");
     expect(freeze).toContain("if (error instanceof FreezeError) held = error.held;");
     expect(freeze).toContain('captures: [frozen] });');
+  });
+});
+
+// Build 10, décision du fondateur du 12 décembre 2026 : « j'aimerais que la vidéo se joue toute seule et que les gens
+// mettent en pause d'eux-mêmes ». Un lien partagé se lit tout seul à l'arrivée ; avec la pause tenue, le voile se lève
+// sur la vidéo qui joue déjà (aucune image figée, aucun saut). L'accord de la toute première fois n'est pas touché.
+describe("lecture d'arrivée : le voile se lève sur la vidéo qui joue", () => {
+  const opening = () => tiktokStart({ kind: "video", hold: true, autoplay: true }).state;
+
+  it("seulement avec la pause tenue, pour une vidéo ouverte à son début", () => {
+    expect(opening().autoplay).toBe(true);
+    expect(tiktokStart({ kind: "video", hold: true }).state.autoplay).toBe(false);
+    expect(tiktokStart({ kind: "video", autoplay: true }).state.autoplay).toBe(false);
+    expect(tiktokStart({ kind: "video", hold: true, autoplay: true, startAt: 5 }).state.autoplay).toBe(false);
+    expect(tiktokStart({ kind: "photos", hold: true, autoplay: true }).state.autoplay).toBe(false);
+  });
+
+  it("la vidéo a avancé sous le voile : prête ET en lecture, le son ouvert, sans image figée ni message « pause »", () => {
+    const playing = run(opening(), [message({ kind: "ready" }), message({ kind: "state", state: "playing" }, 1_000)]);
+    expect(playing.state).toMatchObject({ phase: "priming", primeStep: "seeking" });
+    // Un temps à 0 ne prouve pas qu'une image est à l'écran : le voile reste.
+    const still = tiktokStep(playing.state, message({ kind: "time", currentTime: 0, duration: 20 }, 1_100));
+    expect(still.state.phase).toBe("priming");
+    expect(sent(still.commands)).toEqual([]);
+    const open = tiktokStep(still.state, message({ kind: "time", currentTime: 0.2, duration: 20 }, 1_250));
+    expect(open.state).toMatchObject({ phase: "ready", playing: true, autoplay: false, freezing: null, held: false, muted: false, mutedByUs: false, soundTouched: true, timeAt: 1_250 });
+    expect(open.state.currentTime).toBeCloseTo(0.25, 2);
+    expect(tiktokRevealed(open.state)).toBe(true);
+    expect(kinds(open.commands)).toEqual(["unMute"]);
+    expect(sendsPause(open.commands)).toBe(false);
+    expect(open.commands.some((command) => command.kind === "freeze")).toBe(false);
+  });
+
+  it("sans temps reçu, le voile se lève quand même après le délai de la première image", () => {
+    const open = run(opening(), [message({ kind: "ready" }), message({ kind: "state", state: "playing" }, 1_000), timerEvent("primeSeek", 1_000 + HOLD_PRIME_FIRST_MS)]);
+    expect(open.state).toMatchObject({ phase: "ready", playing: true, autoplay: false });
+    expect(kinds(open.commands)).toEqual(["unMute"]);
+  });
+
+  it("ensuite tout se passe comme après un Lecture : la pause fige, la fin est figée juste avant", () => {
+    const open = run(opening(), [message({ kind: "ready" }), message({ kind: "state", state: "playing" }, 1_000), message({ kind: "time", currentTime: 0.2, duration: 20 }, 1_250)]).state;
+    const timed = tiktokStep(open, message({ kind: "time", currentTime: 3, duration: 20 }, 4_000));
+    expect(sent(timed.commands)).toEqual([{ kind: "timer", name: "end", ms: Math.round((20 - HOLD_END_GAP_S - 3) * 1000) }]);
+    const paused = tiktokStep(timed.state, { type: "pause", now: 4_200 });
+    expect(paused.state).toMatchObject({ playing: false, freezing: "pause" });
+    expect(paused.state.currentTime).toBeCloseTo(3.2, 2);
+    expect(sent(paused.commands)).toEqual([{ kind: "freeze" }]);
+    expect(sendsPause(paused.commands)).toBe(false);
+  });
+
+  it("le son déjà choisi par le membre n'est pas rouvert ; un rechargement oublie la lecture d'arrivée", () => {
+    const chosen = { ...run(opening(), [message({ kind: "ready" }), message({ kind: "state", state: "playing" }, 1_000)]).state, soundTouched: true };
+    const open = tiktokStep(chosen, timerEvent("primeSeek", 1_400));
+    expect(open.state).toMatchObject({ phase: "ready", playing: true, muted: true });
+    expect(kinds(open.commands)).toEqual([]);
+    const reloaded = tiktokStep(run(opening(), [message({ kind: "ready" })]).state, { type: "crash" });
+    expect(reloaded.state.autoplay).toBe(false);
+  });
+
+  it("le branchement : l'aiguillage lance la lecture pour un lien partagé, jamais pour une recherche rouverte ; l'accord reste", () => {
+    const gate = read("src", "components", "official-gate.tsx");
+    const screen = read("src", "components", "official-spot.tsx");
+    const driver = read("src", "lib", "use-official-driver.ts");
+    const hook = read("src", "lib", "use-tiktok-official.ts");
+    expect(gate).toContain("decide(lookup, consent, start.trace === null);");
+    // L'accord de la toute première fois : rien n'est chargé chez la plateforme avant le toucher du membre.
+    expect(gate).toContain('if (decision.kind === "consent") return setStage({ kind: "consent" });');
+    expect(gate).toContain("decide(lookup ?? null, true, true);");
+    expect(gate).toContain("playWhenReady={stage.playNow}");
+    expect(gate).toContain("playWhenReady={stage.playNow && stage.mount === 0}");
+    expect(screen).toContain("const autoplay = useRef(rest.playWhenReady === true).current;");
+    expect(driver).toContain("autoplay: input.autoplay === true });");
+    expect(hook).toContain("autoplay: input.autoplay === true });");
+    // L'écran : le voile levé sur une vidéo qui joue → droit à « lecture », et jamais de relance à la première pause.
+    const ready = screen.slice(screen.indexOf("// ---- L'état de l'écran suit le lecteur ----"), screen.indexOf("// Arrière-plan, appel, Centre de contrôle"));
+    expect(ready).toMatch(/dispatch\(\{ type: "ready" \}\);[\s\S]{0,400}if \(tkRef\.current\.playing\) \{\s*playedOnReady\.current = true;\s*dispatch\(\{ type: "play" \}\);/);
   });
 });
