@@ -365,6 +365,8 @@ export const fr = {
     linkLabel: "Lien TikTok ou Instagram",
     linkHintWeb: "Les pièces déjà repérées dans cette vidéo s'affichent ici, avec la marche à suivre.",
     open: "Ouvrir la vidéo",
+    // Build 10 (textes FR + EN) : une publication de photos, ou une publication Instagram.
+    openPost: "Ouvrir la publication",
     opening: "Ouverture de la vidéo…",
     instruction: "Mettez la vidéo en pause quand la pièce est bien visible.",
     frameTitle: (platform: string) => `Vidéo ${platform}`,
@@ -520,6 +522,7 @@ export const fr = {
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
   videoLink: {
     fallbackTitle: "Spottez cette vidéo",
+    fallbackTitlePost: "Spottez cette publication",
     fallbackLead: {
       notHere: "Cette vidéo ne peut pas être lue ici. Trois gestes suffisent :",
       refused: "La vidéo ne sera pas lue ici. Trois gestes suffisent :",
@@ -533,11 +536,14 @@ export const fr = {
       `Choisissez ${BRAND} (iPhone compatibles, iOS 26 et suivants), ou partagez la capture vers ${BRAND}.`,
     ],
     held: "Pendant 10 minutes, votre prochaine recherche sera associée à cette vidéo.",
+    heldPost: "Pendant 10 minutes, votre prochaine recherche sera associée à cette publication.",
     productsTitle: "Pièces déjà repérées dans cette vidéo",
+    productsTitlePost: "Pièces déjà repérées dans cette publication",
     confirm: "C'est bien cette pièce",
     thanks: "Merci",
     confirmFailed: "Votre confirmation n'a pas pu être envoyée. Réessayez dans un instant.",
     firstToSpot: "Aucune pièce n'a encore été repérée dans cette vidéo : à vous de commencer.",
+    firstToSpotPost: "Aucune pièce n'a encore été repérée dans cette publication : à vous de commencer.",
     attached: (handle: string) => `Associée à la vidéo de @${handle}`,
     attachedPlatform: (platform: string) => `Associée à la vidéo ${platform}`,
     detach: "Ne plus associer cette recherche à la vidéo",
@@ -547,7 +553,9 @@ export const fr = {
     notAnImage: "Ce fichier n'est pas une image. Déposez ou collez une capture d'écran.",
     // Retours du build 5 (lot « lecteur Instagram ») : la vraie raison, et « Réessayer » quand c'est passager.
     leadNotPlayable: "Instagram ne permet pas de lire cette vidéo en dehors de son application. Trois gestes suffisent :",
+    leadNotPlayablePost: "Instagram ne permet pas d'afficher cette publication en dehors de son application. Trois gestes suffisent :",
     leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
+    leadRefusedPost: "Instagram ne permet pas d'afficher cette publication ici (compte privé, publication retirée ou partage désactivé). Trois gestes suffisent :",
     leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
     retry: "Réessayer",
     // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram » (vidéo qu'Instagram ne laisse lire

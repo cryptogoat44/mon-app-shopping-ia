@@ -345,6 +345,7 @@ export const en: Catalog = {
     linkLabel: "TikTok or Instagram link",
     linkHintWeb: "Pieces already spotted in this video appear here, with what to do next.",
     open: "Open the video",
+    openPost: "Open the post",
     opening: "Opening the video…",
     instruction: "Pause the video when the piece is clearly visible.",
     frameTitle: (platform: string) => `${platform} video`,
@@ -494,6 +495,7 @@ export const en: Catalog = {
   },
   videoLink: {
     fallbackTitle: "Spot this video",
+    fallbackTitlePost: "Spot this post",
     fallbackLead: {
       notHere: "This video can't be played here. Three steps are enough:",
       refused: "The video won't be played here. Three steps are enough:",
@@ -507,11 +509,14 @@ export const en: Catalog = {
       `Choose ${BRAND} (compatible iPhones, iOS 26 and later), or share the screenshot to ${BRAND}.`,
     ],
     held: "For 10 minutes, your next search will be linked to this video.",
+    heldPost: "For 10 minutes, your next search will be linked to this post.",
     productsTitle: "Pieces already spotted in this video",
+    productsTitlePost: "Pieces already spotted in this post",
     confirm: "That's the piece",
     thanks: "Thank you",
     confirmFailed: "Your confirmation couldn't be sent. Try again in a moment.",
     firstToSpot: "No pieces have been spotted in this video yet: you can be the first.",
+    firstToSpotPost: "No pieces have been spotted in this post yet: you can be the first.",
     attached: (handle: string) => `Linked to the video by @${handle}`,
     attachedPlatform: (platform: string) => `Linked to the ${platform} video`,
     detach: "Stop linking this search to the video",
@@ -521,7 +526,9 @@ export const en: Catalog = {
     notAnImage: "This file isn't an image. Drop or paste a screenshot.",
     // Build 5 feedback ("Instagram player" batch): the real reason, and "Try again" when it is temporary.
     leadNotPlayable: "Instagram only lets this video play in its own app. Three steps are enough:",
+    leadNotPlayablePost: "Instagram only lets this post be shown in its own app. Three steps are enough:",
     leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
+    leadRefusedPost: "Instagram doesn't allow this post to be shown here (private account, removed post or sharing turned off). Three steps are enough:",
     leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
     retry: "Try again",
     // Build 9, "Predictable Instagram" batch: the "Watch it on Instagram" card (a video Instagram only lets play in its

@@ -103,7 +103,7 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
   });
 
   it("le repli final : le guide de capture « Spottez cette vidéo », le lien en attente 10 minutes, « Réessayer » si la panne passe", () => {
-    expect(gate).toContain("<VideoFallback lead={fallbackLead(stage.reason, platformName)}");
+    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)}");
     expect(gate).toContain("void pendingVideoLinks.hold({ url: canonicalUrl, platform, creatorHandle: handle });");
     expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer"];');
     expect(gate).toContain("{TRANSIENT.includes(stage.reason) ? (");

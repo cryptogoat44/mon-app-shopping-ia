@@ -81,10 +81,10 @@ type Stage =
   | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; unplayable: IgCardReason | null; mount: number; resumeAt: number | null }
   | { kind: "fallback"; reason: FallbackReason };
 
-function fallbackLead(reason: FallbackReason, platformName: string): string {
+function fallbackLead(reason: FallbackReason, platformName: string, post = false): string {
   if (reason === "consent_refused") return t.videoLink.fallbackLead.refused;
-  if (reason === "embed_not_playable") return t.videoLink.leadNotPlayable;
-  if (reason === "embed_refused") return t.videoLink.leadRefused;
+  if (reason === "embed_not_playable") return post ? t.videoLink.leadNotPlayablePost : t.videoLink.leadNotPlayable;
+  if (reason === "embed_refused") return post ? t.videoLink.leadRefusedPost : t.videoLink.leadRefused;
   if (retryOffered(reason)) return t.videoLink.leadBusy(platformName);
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
   if (reason === "server_unknown") return t.videoLink.fallbackLead.unchecked;
@@ -253,11 +253,13 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const opening = lastStart.current;
 
   const products = lookup?.products ?? [];
-  const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} /> : null;
   // Build 10 : Instagram « /p/ » (des photos le plus souvent) : la mise en page des photos dès la toute première attente,
   // comme le lecteur qui prendra sa place (rien ne saute ; une vidéo « /p/ » est corrigée par la page d'Instagram).
   const playerKind: OfficialKind =
     (platform === "tiktok" && officialTikTokTarget(canonicalUrl)?.kind === "photos") || (platform === "instagram" && isInstagramPost(canonicalUrl)) ? "photos" : "video";
+  // Build 10 (textes FR + EN) : des photos, ou une publication Instagram (« /p/ ») — « cette publication », pas « cette vidéo ».
+  const post = playerKind === "photos";
+  const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} post={post} /> : null;
 
   if (stage.kind === "tiktok") {
     return (
@@ -316,7 +318,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     return (
       <GatePage>
         <View style={styles.content}>
-          <VideoFallback lead={fallbackLead(stage.reason, platformName)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
+          <VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
           {TRANSIENT.includes(stage.reason) ? (
             <Pressable style={styles.secondary} onPress={retry} accessibilityRole="button">
               <Text style={styles.secondaryLabel}>{t.videoLink.retry}</Text>
