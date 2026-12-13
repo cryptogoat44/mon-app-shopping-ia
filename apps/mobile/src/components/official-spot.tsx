@@ -516,8 +516,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   useEffect(() => {
     if (!hook.revealed || tk.playing || state.phase !== "paused" || scrubbing || !appActive || !focused || hook.card || !hook.frameConfirmed) return;
     if (!stillWantsImage({ still: tk.still, posedStill: posedRef.current?.still ?? null, droppedStill: droppedStill.current })) return;
+    // Vidéo Instagram rouverte au moment spotté (« Une autre pièce », historique) : sa copie reste l'image de la pause
+    // jusqu'à la lecture. Avant toute lecture, la carte d'Instagram ne peint que le début de la vidéo ; une prise
+    // remplaçait le bon moment par lui (retour du fondateur du 14 décembre 2026). Lecture, saut : la copie s'en va.
+    if (platform === "instagram" && canPlay && posedRef.current?.early) return;
     void captureNow();
-  }, [tk.still, tk.playing, hook.revealed, hook.card, hook.frameConfirmed, state.phase, scrubbing, appActive, focused, captureNow]);
+  }, [tk.still, tk.playing, hook.revealed, hook.card, hook.frameConfirmed, state.phase, scrubbing, appActive, focused, captureNow, platform, canPlay]);
 
   // L'écran part : l'image posée non cherchée est effacée ; l'image de la recherche (si le brouillon en cours est le
   // nôtre) part avec le brouillon.

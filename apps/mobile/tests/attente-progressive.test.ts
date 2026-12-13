@@ -252,7 +252,11 @@ describe("la ligne grise (components/result-sort-bar.tsx)", () => {
   });
 
   it("la place réservée : deux lignes au moins, jamais moins que la plus haute déjà montrée", () => {
-    expect(info).toContain("style={{ minHeight: reservedInfoHeight(fontScale, tallest) }}");
+    // Retour du fondateur du 14 décembre 2026 (« l'écart a grandi ») : la place n'est réservée que si la ligne a attendu
+    // les boutiques sur cet écran ; une recherche rouverte (historique) prend la hauteur de sa ligne, sans vide.
+    expect(info).toContain("style={awaitedHere ? { minHeight: reservedInfoHeight(fontScale, tallest) } : null}");
+    expect(info).toContain("const [awaitedHere, setAwaitedHere] = useState(shopsAwaited);");
+    expect(info).toContain("if (shopsAwaited && !awaitedHere) setAwaitedHere(true);");
     expect(info).toContain("setTallest((previous) => (height > previous ? height : previous));");
     // La zone annoncée et le repère du tri par prix restent les mêmes (lib/result-scroll.ts).
     expect(info).toContain('<View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">');

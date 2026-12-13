@@ -27,7 +27,6 @@ import {
   DOUBLE_TAP_MS,
   ZOOM_IDENTITY,
   isZoomed,
-  pinchEnd,
   pinchUpdate,
   registerTap,
   singleTapRelaunches,
@@ -42,6 +41,13 @@ import {
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { TraceLayer } from "@/components/trace-layer";
 import { themedStyles } from "@/theme/themed-styles";
+
+/** Retour du fondateur du 14 décembre 2026 : un pincement n'est qu'un coup d'œil. Quand les deux doigts sont levés (pas
+ * un seul), l'image revient à ×1 toute seule, d'un mouvement progressif et rapide : le même ressort que les photos des
+ * résultats (components/image-viewer.tsx). Le double toucher (photos) garde son ×2 tenu, pour entourer agrandi. */
+export const PINCH_RETURN_SPRING = { stiffness: 260, damping: 26, mass: 1 } as const;
+/** Filet : un doigt resté posé dont la levée n'arrive jamais ; l'image revient quand même à ×1 après ce délai. */
+const PINCH_LIFT_BACKSTOP_MS = 4_000;
 
 /** Le retour à ×1 et l'agrandissement par deux touchers : le même mouvement que le rétrécissement « entourée ». */
 const ZOOM_MS = 240;
@@ -141,6 +147,41 @@ export function ZoomTrace(p: ZoomTraceProps) {
     [scale, tx, ty]
   );
 
+  /** Le pincement fini (deux doigts levés) : retour à ×1 par le ressort des photos des résultats. */
+  const springHome = useCallback(() => {
+    transform.current = ZOOM_IDENTITY;
+    setZoomedNow(false);
+    const pairs: [Animated.Value, number][] = [
+      [scale, 1],
+      [tx, 0],
+      [ty, 0],
+    ];
+    for (const [value] of pairs) value.stopAnimation();
+    if (motion.current) {
+      for (const [value, to] of pairs) value.setValue(to);
+      setZoomShown(false);
+      return;
+    }
+    Animated.parallel(pairs.map(([value, toValue]) => Animated.spring(value, { toValue, useNativeDriver: true, ...PINCH_RETURN_SPRING }))).start(({ finished }) => {
+      if (finished && !isZoomed(transform.current)) setZoomShown(false);
+    });
+  }, [scale, tx, ty]);
+  // Un doigt encore posé après la fin annoncée du pincement (React Native l'annonce dès le PREMIER doigt levé) : le
+  // retour attend le dernier.
+  const [pinching, setPinching] = useState(false);
+  const awaitingLift = useRef(false);
+  const liftBackstop = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishPinch = useRef<() => void>(() => undefined);
+  const liftEnded = (event: GestureResponderEvent) => {
+    if (awaitingLift.current && event.nativeEvent.touches.length === 0) finishPinch.current();
+  };
+  useEffect(
+    () => () => {
+      if (liftBackstop.current) clearTimeout(liftBackstop.current);
+    },
+    []
+  );
+
   const backToOne = useCallback(() => {
     if (isZoomed(transform.current)) show(ZOOM_IDENTITY, true);
   }, [show]);
@@ -214,6 +255,17 @@ export function ZoomTrace(p: ZoomTraceProps) {
     let start: PinchStart | null = null;
     let count = 0;
     let startedZoomed = false;
+    let zoomedDuring = false;
+    const finish = () => {
+      awaitingLift.current = false;
+      if (liftBackstop.current) clearTimeout(liftBackstop.current);
+      liftBackstop.current = null;
+      setPinching(false);
+      springHome();
+      if (!startedZoomed && zoomedDuring) latest.current.onZoom?.("pinch");
+      latest.current.onDragChange(false);
+    };
+    finishPinch.current = finish;
     const local = (event: GestureResponderEvent): ZoomPoint => {
       const mid = middle(event);
       return { x: mid.x - origin.current.x, y: mid.y - origin.current.y };
@@ -222,21 +274,30 @@ export function ZoomTrace(p: ZoomTraceProps) {
       start = { transform: transform.current, center: local(event), distance: distance(event) };
       count = event.nativeEvent.touches.length;
     };
-    const end = () => {
+    const end = (event: GestureResponderEvent) => {
       if (start === null) return;
       start = null;
       count = 0;
-      const settled = pinchEnd(transform.current);
-      show(settled, settled !== transform.current);
-      if (!startedZoomed && isZoomed(settled)) latest.current.onZoom?.("pinch");
-      latest.current.onDragChange(false);
+      // Un doigt reste posé : l'image reste agrandie jusqu'à ce qu'il se lève (onTouchEnd de la vue, ou le filet).
+      if (event.nativeEvent.touches.length > 0) {
+        awaitingLift.current = true;
+        if (liftBackstop.current) clearTimeout(liftBackstop.current);
+        liftBackstop.current = setTimeout(() => finishPinch.current(), PINCH_LIFT_BACKSTOP_MS);
+        return;
+      }
+      finish();
     };
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: (event) => latest.current.zoomEnabled && event.nativeEvent.touches.length >= 2,
       onMoveShouldSetPanResponderCapture: (event) => latest.current.zoomEnabled && event.nativeEvent.touches.length >= 2,
       onPanResponderGrant: (event) => {
         clearTap();
+        awaitingLift.current = false;
+        if (liftBackstop.current) clearTimeout(liftBackstop.current);
+        liftBackstop.current = null;
+        setPinching(true);
         startedZoomed = isZoomed(transform.current);
+        zoomedDuring = false;
         begin(event);
         latest.current.onDragChange(true);
       },
@@ -244,16 +305,18 @@ export function ZoomTrace(p: ZoomTraceProps) {
         if (start === null || event.nativeEvent.touches.length < 2) return;
         // Un doigt levé puis reposé : on repart de l'image telle qu'elle est (jamais d'un ancien écart).
         if (event.nativeEvent.touches.length !== count) return begin(event);
-        show(pinchUpdate(start, { center: local(event), distance: distance(event) }, latest.current.frame), false);
+        const next = pinchUpdate(start, { center: local(event), distance: distance(event) }, latest.current.frame);
+        if (isZoomed(next)) zoomedDuring = true;
+        show(next, false);
       },
       onPanResponderRelease: end,
       onPanResponderTerminate: end,
       onPanResponderTerminationRequest: () => false,
     });
-  }, [show]);
+  }, [show, springHome]);
 
   return (
-    <View {...pinch.panHandlers} onTouchStart={measure}>
+    <View {...pinch.panHandlers} onTouchStart={measure} onTouchEnd={liftEnded} onTouchCancel={liftEnded}>
       <TraceLayer
         mediaSize={p.frame}
         zone={p.zone}
@@ -274,7 +337,9 @@ export function ZoomTrace(p: ZoomTraceProps) {
         </View>
         {p.children}
         {zoomedNow ? null : p.restOverlay}
-        {zoomedNow ? (
+        {/* La pastille « ×2 · touchez deux fois pour revenir » : le zoom tenu du double toucher, jamais un pincement
+            (il revient seul). */}
+        {zoomedNow && !pinching ? (
           <View pointerEvents="none" style={styles.pillRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={styles.pill}>
               <Text style={styles.pillText} numberOfLines={1} maxFontSizeMultiplier={PILL_MAX_FONT_SIZE_MULTIPLIER}>
