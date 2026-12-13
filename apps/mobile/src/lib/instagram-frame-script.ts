@@ -270,6 +270,7 @@ const SCRIPT = String.raw`(function () {
     var gap = 0;
     var styled = [];
     var shield = null;
+    var backdrop = null;
     var ghost = null;
     var keepPending = false;
     var flags = null;
@@ -608,7 +609,7 @@ const SCRIPT = String.raw`(function () {
       var children = node.children || [];
       for (var i = 0; i < children.length; i += 1) {
         var child = children[i];
-        if (child === shield || child === target) continue;
+        if (child === shield || child === backdrop || child === target) continue;
         var rect = child.getBoundingClientRect();
         if (rect.height > 0 && rect.bottom <= limit + 0.5) {
           if (rect.top >= -0.5) out.push(child);
@@ -688,6 +689,13 @@ const SCRIPT = String.raw`(function () {
       put(shield, { visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "0", bottom: "0", background: "transparent", cursor: "pointer", "z-index": "2147483647" }, "shield");
       shield.addEventListener("click", onTap, true);
       body.appendChild(shield);
+      // Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : « des blancs entre chaque photo ») : un fond
+      // sombre VISIBLE sur tout le cadre, sous l'élément montré et sous la copie d'un changement. Sur l'iPhone, la page
+      // cachée ne peint pas son propre fond : on voyait au travers le fond blanc que la carte d'Instagram pose sur son
+      // cadre, autour de la photo et pendant chaque changement.
+      backdrop = doc.createElement("div");
+      put(backdrop, { visibility: "visible", position: "fixed", top: "0", left: "0", right: "0", bottom: "0", margin: "0", padding: "0", border: "0", background: S.background, "pointer-events": "none", "z-index": "2147483644" }, "shield");
+      body.appendChild(backdrop);
       return true;
     };
     var relayout = function () {
@@ -714,6 +722,8 @@ const SCRIPT = String.raw`(function () {
       try {
         keepPending = false;
         if (!adopted || !target || navigating) return;
+        // Le fond sombre retiré par la page : remis.
+        if (backdrop && backdrop.isConnected === false) (doc.body || doc.documentElement).appendChild(backdrop);
         if (landed()) return;
         // Le cadre de l'élément est le même qu'avant (tout le cadre) : aucun rectangle à renvoyer à l'app.
         placeChecked();

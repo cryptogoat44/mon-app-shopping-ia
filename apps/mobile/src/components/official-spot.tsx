@@ -152,6 +152,9 @@ const heldZone = (zone: PieceZone): PieceZone => zoneAboutCentre(zone, TIKTOK_PA
 /** Pause tenue : le téléphone n'a pas pu donner d'image ; après ce nombre de reprises pour un même arrêt, l'écran
  * n'en redemande plus (« L'image n'a pas pu être prise »). */
 const HOLD_REFRESH_TRIES = 2;
+/** Photos Instagram : le pont (l'image de la photo d'avant) s'efface au plus ce délai après que la nouvelle photo est
+ * calée, même si son image n'est pas prise. */
+const BRIDGE_MAX_MS = 2_500;
 
 /** Appelle `onFallback` une seule fois, quoi qu'il arrive ensuite. */
 function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
@@ -327,6 +330,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Pause tenue : les reprises d'image demandées pour cet arrêt sans qu'aucune image n'arrive (jamais sans fin).
   const refreshTries = useRef(0);
 
+  // Build 10, photos Instagram (enregistrement d'écran du fondateur du 13 décembre 2026 : des cadres vides pendant les
+  // changements de photo) : pendant un changement, l'image de la photo d'avant reste à l'écran (`bridge`) jusqu'à celle
+  // de la nouvelle. Elle n'est qu'affichée : ni entourable, ni cherchée. Son fichier reste l'image posée du preneur, qui
+  // l'efface dès que la suivante est écrite (ou à la sortie de l'écran).
+  const [bridge, setBridge] = useState<{ uri: string } | null>(null);
+  const bridgeRef = useRef<{ uri: string } | null>(null);
+  bridgeRef.current = bridge;
+
   /** L'image posée ne vaut plus (lecture, saut, autre photo) : effacée, et toute prise en cours ne sert plus. */
   const dropPosed = useCallback(() => {
     refreshTries.current = 0;
@@ -339,8 +350,27 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       posedRef.current = null;
       setPosed(null);
     }
+    setBridge(null);
     setCaptureFailed(false);
   }, [capturer, forgetEarly]);
+
+  /** Photos Instagram, une autre photo demandée : l'image posée ne vaut plus pour entourer, mais reste affichée en pont
+   * (son fichier n'est pas effacé ici). Un pont déjà là (le doigt glisse sur plusieurs points) reste jusqu'à la dernière
+   * photo. Ni image prise ni pont (copie du moment spotté, rien encore) : comme dropPosed. */
+  const bridgePosed = useCallback(() => {
+    const kept = posedRef.current;
+    if (kept?.early || (!kept && !bridgeRef.current)) return dropPosed();
+    refreshTries.current = 0;
+    droppedStill.current = tkRef.current.still;
+    captureToken.current += 1;
+    inflight.current = null;
+    if (kept) {
+      posedRef.current = null;
+      setPosed(null);
+      setBridge({ uri: kept.uri });
+    }
+    setCaptureFailed(false);
+  }, [dropPosed]);
 
   // ---- Build 10 : la pause tenue (vidéo TikTok) ----
   // Le lecteur de TikTok dessine ses vidéos suggérées moins de 4 ms après tout arrêt : la vidéo n'est plus jamais
@@ -435,13 +465,17 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       if ("error" in result) {
         // Rien n'est pris hors du premier plan (« inactive ») : une seule prise au retour. Toutes les méthodes ont
         // échoué : « L'image n'a pas pu être prise » et « Faire une capture à la place ».
-        if (result.error === "needs_screenshot") setCaptureFailed(true);
+        if (result.error === "needs_screenshot") {
+          setCaptureFailed(true);
+          setBridge(null);
+        }
         return null;
       }
       forgetEarly(result.uri);
       const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.currentTime, photoIndex: at.photoIndex };
       posedRef.current = next;
       setPosed(next);
+      setBridge(null);
       setCaptureFailed(false);
       return next;
     })();
@@ -647,7 +681,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       if (current.photoCount !== null ? next >= current.photoCount : next > current.photoIndex && !hook.canGoForward) return;
       Keyboard.dismiss();
       invalidateFrame();
-      dropPosed();
+      if (platform === "instagram") bridgePosed();
+      else dropPosed();
       setZoomResetKey((value) => value + 1);
       dispatch({ type: "item", kind: "photo" });
       hook.goToPhoto(next);
@@ -655,7 +690,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         AccessibilityInfo.announceForAccessibility(current.photoCount !== null ? t.player.official.photoPosition(next + 1, current.photoCount) : t.player.official.photoPositionUnknown(next + 1));
       }
     },
-    [hook, invalidateFrame, dropPosed]
+    [hook, invalidateFrame, dropPosed, bridgePosed, platform]
   );
 
   // La musique joue : TikTok fait défiler les photos lui-même. L'image posée de la photo d'avant s'efface dès qu'il en
@@ -664,6 +699,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     const kept = posedRef.current;
     if (isPhotos && kept && !kept.early && kept.photoIndex !== tk.photoIndex) dropPosed();
   }, [isPhotos, tk.photoIndex, dropPosed]);
+
+  // Le pont ne reste jamais longtemps : la nouvelle photo est là (calée par le script) mais son image n'arrive pas (app
+  // en retrait, prise impossible) → on montre le lecteur tel quel.
+  useEffect(() => {
+    if (!bridge || !hook.frameConfirmed || tk.pendingPhoto !== null) return;
+    const timer = setTimeout(() => setBridge(null), BRIDGE_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [bridge, hook.frameConfirmed, tk.pendingPhoto]);
 
   // La photo en route est arrivée : la dernière demandée entre-temps part à son tour.
   useEffect(() => {
@@ -877,9 +920,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               revealed={revealed}
               layersShown={layersShown}
               traceAllowed={hook.frameConfirmed || posed !== null}
-              posed={posed}
+              posed={posed ?? bridge}
               // Instagram : le compte et « Instagram » écrits sur le cadre (jamais sur la carte d'Instagram telle quelle).
-              badge={platform === "instagram" && !hook.card ? { account: shownHandle, platform: platformName } : null}
+              badge={platform === "instagram" && !hook.card ? { account: shownHandle } : null}
               // Pause tenue : la vue figée est l'image de la pause ; l'image posée venue avec elle reste cachée à ×1
               // (dès son premier rendu : jamais un instant à l'écran), et la zone tracée dessus lui est rapportée.
               heldVisual={tenu && posed?.held === true}

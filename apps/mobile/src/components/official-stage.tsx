@@ -22,8 +22,9 @@
 // ne la cache pas, et l'on peut déjà entourer dessus.
 // Build 10, Instagram (`badge`) : l'élément montré prend tout le cadre, bandes sombres (lib/instagram-frame-script.ts,
 // « fullFrame ») ; l'en-tête d'Instagram n'est plus montré dans la vue web (sur l'iPhone, son texte ne paraissait pas).
-// L'app écrit elle-même, en haut du cadre, le compte à gauche et « Instagram » à droite, comme TikTok montre le
-// créateur et son logo : jamais sur l'image agrandie, ni une fois la pièce entourée, et jamais dans l'image cherchée.
+// L'app dessine elle-même, en haut à gauche du cadre, le logo d'Instagram (son glyphe, en blanc) suivi du compte, comme
+// TikTok montre son en-tête (demande du fondateur du 13 décembre 2026 : « on ne voit clairement que c'est Instagram, il
+// n'y a pas le logo ») : jamais sur l'image agrandie, ni une fois la pièce entourée, et jamais dans l'image cherchée.
 // Build 10, pause tenue d'une vidéo TikTok (`heldVisual`) : la vue figée posée sur le lecteur par le téléphone EST
 // l'image de la pause (le lecteur tel qu'il jouait : rien ne bouge). L'image posée, elle, est la page de TikTok en
 // pause (image de la vidéo grossie de 5 %, en-tête du créateur, bande du bas) : la montrer à ×1 faisait « changer le
@@ -32,6 +33,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
+import Svg, { Circle, Rect } from "react-native-svg";
 import type { WebView } from "react-native-webview";
 import { color, font, radius } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -84,8 +86,8 @@ export interface OfficialStageProps {
   traceAllowed?: boolean;
   /** L'image posée (fichier du téléphone), ou null tant qu'elle n'est pas prise. */
   posed: { uri: string } | null;
-  /** Build 10, Instagram : le compte (null : inconnu) et le nom de la plateforme, écrits par l'app en haut du cadre. */
-  badge?: { account: string | null; platform: string } | null;
+  /** Build 10, Instagram : le compte (null : inconnu), écrit par l'app en haut du cadre derrière le logo d'Instagram. */
+  badge?: { account: string | null } | null;
   /** Build 10 : la vue figée du lecteur est l'image de la pause ; l'image posée reste cachée à ×1. */
   heldVisual?: boolean;
   /** Build 10 : une zone tracée sur la vue figée → la même zone dans l'image posée. */
@@ -105,6 +107,22 @@ export interface OfficialStageProps {
   onTapPlaying: () => void;
   onDragChange: (dragging: boolean) => void;
   onZoom: (gesture: "double_tap" | "pinch") => void;
+}
+
+/** Le glyphe d'Instagram (le carré arrondi, l'objectif et le point), en blanc, comme le permettent les ressources de la
+ * marque pour désigner un contenu d'Instagram. Décoratif : le compte et « Instagram » sont dits sous le cadre. */
+const GLYPH = 22;
+function InstagramGlyph() {
+  // La même ombre que le texte du compte : lisible aussi sur une image claire.
+  return (
+    <View style={styles.glyph}>
+      <Svg width={GLYPH} height={GLYPH} viewBox="0 0 24 24" accessible={false}>
+        <Rect x={2.25} y={2.25} width={19.5} height={19.5} rx={5.5} fill="none" stroke={color.surNuit} strokeWidth={2} />
+        <Circle cx={12} cy={12} r={4.4} fill="none" stroke={color.surNuit} strokeWidth={2} />
+        <Circle cx={17.45} cy={6.55} r={1.25} fill={color.surNuit} />
+      </Svg>
+    </View>
+  );
 }
 
 export function OfficialStage(p: OfficialStageProps) {
@@ -181,12 +199,12 @@ export function OfficialStage(p: OfficialStageProps) {
             restOverlay={
               p.badge && !circled && shownHeight >= p.frame.height - 1 ? (
                 <View pointerEvents="none" style={styles.badge} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                    {p.badge.account ? accountTag(p.badge.account) : ""}
-                  </Text>
-                  <Text style={[styles.badgeText, styles.badgePlatform]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                    {p.badge.platform}
-                  </Text>
+                  <InstagramGlyph />
+                  {p.badge.account ? (
+                    <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                      {accountTag(p.badge.account)}
+                    </Text>
+                  ) : null}
                 </View>
               ) : null
             }
@@ -219,7 +237,8 @@ const styles = themedStyles(() => ({
   center: { alignItems: "center" },
   clip: { overflow: "hidden", borderRadius: radius.piece, borderCurve: "continuous" },
   // Sur l'image (photo, vidéo ou bande sombre) : clair, avec une ombre douce pour rester lisible sur une image claire.
-  badge: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 14, paddingTop: 12 },
+  // À droite, la place du bouton des réglages (44 pt) reste libre.
+  badge: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 58, paddingTop: 12 },
+  glyph: { shadowColor: color.voileImage, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 3 },
   badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit, textShadowColor: color.voileImage, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
-  badgePlatform: { flexShrink: 0 },
 }));

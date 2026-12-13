@@ -558,9 +558,11 @@ export function instagramHostPage(embedHtml: unknown, title: string): string | n
   return `${head(INSTAGRAM_PAGE_CSP)}<style>${INSTAGRAM_PAGE_STYLE}</style></head><body><div id="post" role="region" aria-label="${escapeHtmlAttribute(title)}">${markup}</div><script>${INSTAGRAM_RELAY}</script></body></html>`;
 }
 
-/** CSS de la page Instagram (carte, puis vidéo adoptée). */
+/** CSS de la page Instagram (carte, puis vidéo adoptée). Build 10 (enregistrement d'écran du fondateur du 13 décembre
+ * 2026) : une fois adoptée, le cadre de la carte prend le fond sombre du lecteur (#1E1C1A, `IG_PILOT_SETTINGS.background`)
+ * à la place du blanc qu'Instagram lui pose (`background-color: white`), qui se voyait autour des photos sur l'iPhone. */
 export const INSTAGRAM_PAGE_STYLE =
   "html,body{margin:0;background:#fff;border-radius:14px;overflow:hidden}#post{display:flex;justify-content:center}" +
   "#post .instagram-media,#post iframe{min-width:0!important}" +
-  "html.adopted,html.adopted body{background:#000;height:100%}" +
-  "html.adopted #post iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}";
+  "html.adopted,html.adopted body{background:#1E1C1A;height:100%}" +
+  "html.adopted #post iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#1E1C1A!important}";
