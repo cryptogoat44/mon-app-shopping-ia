@@ -207,7 +207,9 @@ describe("pause tenue : la reprise", () => {
     expect(resumed.state).toMatchObject({ playing: true, held: true, stepMuted: true, muted: false });
     const announced = tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080));
     expect(sent(announced.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }, { kind: "timer", name: "resumeSound", ms: HOLD_SOUND_AFTER_MS }]);
-    expect(HOLD_SOUND_AFTER_MS).toBe(HOLD_RELEASE_AFTER_MS + HOLD_RELEASE_FADE_MS);
+    // Enregistrement du 14 décembre, 00:06 : la vue figée part dès l'annonce (la vidéo ne doit pas avancer dessous) ;
+    // le son revient juste après, la vidéo ayant démarré sans lui.
+    expect([HOLD_RELEASE_AFTER_MS, HOLD_RELEASE_FADE_MS, HOLD_SOUND_AFTER_MS]).toEqual([30, 70, 150]);
     expect(announced.state.held).toBe(false);
     const heard = tiktokStep(announced.state, timerEvent("resumeSound", 12_370));
     expect(sent(heard.commands)).toEqual([{ kind: "send", command: "unMute" }]);

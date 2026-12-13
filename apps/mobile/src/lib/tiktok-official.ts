@@ -52,12 +52,16 @@ export const TIKTOK_STILL_AFTER_PHOTO_MS = 700;
 export const TIKTOK_PLAY_SETTLE_MS = 1_000;
 /** Fin de la vidéo : la dernière image, juste avant la fin. */
 const END_GAP_S = 0.1;
-/** Pause tenue, reprise : la vue figée est retirée ce délai après « lecture » annoncée, en fondu. */
-export const HOLD_RELEASE_AFTER_MS = 150;
-export const HOLD_RELEASE_FADE_MS = 140;
-/** Pause tenue, reprise : le son coupé sous la vue figée revient ce délai après « lecture » annoncée (la vue figée a
- * fini de partir : l'iPhone a relancé la lecture, l'image bouge). */
-export const HOLD_SOUND_AFTER_MS = HOLD_RELEASE_AFTER_MS + HOLD_RELEASE_FADE_MS;
+/** Pause tenue, reprise : la vue figée est retirée DÈS « lecture » annoncée, en un fondu très court (retour du
+ * fondateur, enregistrement du 14 décembre 2026, 00:06 : « la vidéo ne recommence toujours pas exactement au même
+ * moment »). Mesuré sur cet enregistrement : la vidéo repartait bien de l'image figée, mais sous elle ; retirée 0,15 s
+ * après l'annonce puis en fondu de 0,14 s, elle découvrait une vidéo déjà avancée de 4 à 7 images. Sur le vrai lecteur
+ * (banc), la page de TikTok est propre 0,04 s après l'annonce : aucune vidéo suggérée ne se montre. */
+export const HOLD_RELEASE_AFTER_MS = 30;
+export const HOLD_RELEASE_FADE_MS = 70;
+/** Pause tenue, reprise : le son coupé sous la vue figée revient ce délai après « lecture » annoncée (la vidéo a
+ * démarré sans le son : l'iPhone ne coupe plus la lecture un quart de seconde, enregistrement du 13 décembre, 23:42). */
+export const HOLD_SOUND_AFTER_MS = 150;
 /** Pause tenue : après une reprise, TikTok garde un court instant ses vidéos suggérées à l'écran ; aucune image n'est
  * figée avant ce délai après « lecture » annoncée (ou le second, plus long, après la commande, si l'annonce manque).
  * 0,2 s : à chaque reprise, la vue figée commence à partir 150 ms après l'annonce — le fondateur n'y a jamais vu les
