@@ -1238,11 +1238,25 @@ const SCRIPT = String.raw`(function () {
     // Instagram charge d'avance la voisine : sa copie est montrée dès le toucher, pendant que son carrousel suit en
     // coulisse (les flèches pressées d'un coup : il les suit, mesuré sur la vraie carte). Sans cette liste : la marche
     // flèche par flèche d'avant.
+    // Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : la deuxième photo d'une publication de DEUX
+    // photos ne s'affichait pas) : un conteneur intérieur d'Instagram (la photo et un calque par-dessus) a lui aussi deux
+    // enfants ; la liste du carrousel est celle dont les cases sont POSÉES CÔTE À CÔTE, d'une largeur chacune.
+    var sideBySide = function (parent) {
+      var kids = parent.children;
+      var lastLeft = null;
+      for (var i = 0; i < kids.length; i += 1) {
+        var rect = kids[i].getBoundingClientRect();
+        if (!(rect.width > 0)) return false;
+        if (lastLeft !== null && rect.left - lastLeft < rect.width * 0.5) return false;
+        lastLeft = rect.left;
+      }
+      return true;
+    };
     var slideList = function (element) {
       var count = flags && flags.playable === true ? flags.items : 0;
       if (!(count >= 2) || !element) return null;
       for (var node = element, depth = 0; node && node.parentElement && depth < 14; node = node.parentElement, depth += 1) {
-        if (node.parentElement.children.length === count) return node.parentElement;
+        if (node.parentElement.children.length === count && sideBySide(node.parentElement)) return node.parentElement;
       }
       return null;
     };

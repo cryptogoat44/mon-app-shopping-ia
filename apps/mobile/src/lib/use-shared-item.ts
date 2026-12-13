@@ -7,12 +7,19 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useIsFocused, useNavigationContainerRef, useRouter } from "expo-router";
 import { useToast } from "./toast-context";
 import { backToSpotterForShare } from "./spot-navigation";
-import { onSharedItemArrival, onSharedItemSignedOut, peekSharedItem, sharedMessageDurationMs, subscribeSharedItem, takeSharedItem, type SharedItem } from "./shared-item";
+import { isShareReading, onSharedItemArrival, onSharedItemSignedOut, peekSharedItem, sharedMessageDurationMs, subscribeSharedItem, takeSharedItem, type SharedItem } from "./shared-item";
 
 const nothingOnServer = () => null;
 
 export function usePendingSharedItem(): SharedItem | null {
   return useSyncExternalStore(subscribeSharedItem, peekSharedItem, nothingOnServer);
+}
+
+const notReading = () => false;
+
+/** Un partage est en cours de lecture (l'app vient d'être ouverte par l'extension). */
+export function useShareReading(): boolean {
+  return useSyncExternalStore(subscribeSharedItem, isShareReading, notReading);
 }
 
 /** Message du partage : il arrive au retour d'une autre app, on le laisse

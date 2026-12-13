@@ -88,6 +88,18 @@ class FakeElement {
   get parentNode() {
     return this.parentElement;
   }
+  /** Les descendants d'une balise donnée (comme dans une vraie page). */
+  getElementsByTagName(name: string): FakeElement[] {
+    const found: FakeElement[] = [];
+    const walk = (node: FakeElement) => {
+      for (const child of node.children) {
+        if (child.tagName === name.toUpperCase()) found.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return found;
+  }
   removeChild(child: FakeElement) {
     this.children = this.children.filter((other) => other !== child);
     child.parentElement = null;
@@ -303,6 +315,8 @@ interface PageOptions extends VideoOptions {
   carousel?: boolean;
   /** Build 10 : un carrousel de N photos seulement (sans vidéo). */
   carouselPhotos?: number;
+  /** Build 10 : chaque photo dans sa case, comme la vraie carte : LI > DIV > [DIV > IMG, DIV (calque)]. */
+  wrapped?: boolean;
   /** Carrousel dont la flèche ne fait rien. */
   arrowsDead?: boolean;
   /** Carrousel dont la première photo n'est pas encore chargée (naturalWidth à 0, comme sur un réseau lent). */
@@ -406,7 +420,16 @@ function page(options: PageOptions = {}) {
       element.naturalWidth = options.photoPending && index === 0 ? 0 : 1080;
       element.naturalHeight = options.photoPending && index === 0 ? 0 : 1350;
       images.push(element);
-      return element;
+      if (!options.wrapped) return element;
+      // La vraie carte : la photo dans un emballage qui a DEUX enfants (elle et un calque), le tout dans une case.
+      const holder = new FakeElement(env, "DIV", slideRect(index));
+      holder.append(element);
+      const veil = new FakeElement(env, "DIV", slideRect(index));
+      const inner = new FakeElement(env, "DIV", slideRect(index));
+      inner.append(holder, veil);
+      const cell = new FakeElement(env, "LI", slideRect(index));
+      cell.append(inner);
+      return cell;
     });
     track.append(...slides);
     const more = new FakeElement(env, "BUTTON", at({ top: 14, left: 270, width: 28, height: 28 }));
@@ -1279,6 +1302,21 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     expect(frame.images[5]!.style.props.position?.value).toBe("fixed");
     // La photo 2 n'a jamais été calée devant la copie des suivantes.
     expect(frame.images[2]!.style.props.position).toBeUndefined();
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10, enregistrement d'écran du fondateur (publication de DEUX photos : la deuxième ne s'affichait pas) : la liste du carrousel est celle aux cases côte à côte, pas un emballage intérieur qui a lui aussi deux enfants", async () => {
+    const frame = page({ carousel: true, carouselPhotos: 2, wrapped: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    frame.command("item", 1);
+    // La copie de la deuxième photo aussitôt, puis la photo elle-même calée à l'arrivée.
+    expect(frame.last("item")).toEqual({ index: 1, media: "photo" });
+    await vi.advanceTimersByTimeAsync(20 * S.itemPollMs + S.ghostMs);
+    expect(frame.shownSlide).toBe(1);
+    expect(frame.images[2]!.style.props.position?.value).toBe("fixed");
+    expect(frame.images[1]!.style.props.position).toBeUndefined();
     expect(frame.all("error")).toEqual([]);
   });
 

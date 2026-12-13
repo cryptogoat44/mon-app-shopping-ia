@@ -46,7 +46,7 @@
 // recherche envoie les siennes.
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { color, font, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
@@ -901,8 +901,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 
   return (
     <View style={styles.root}>
-      <SafeAreaView
-        style={styles.screen}
+      {/* Build 10 (enregistrements d'écran du fondateur du 13 décembre 2026 : « une espèce de sursaut » à l'ouverture) :
+          les marges de l'écran posées dès la première image (le conteneur natif ne les posait qu'à la suivante : toute la
+          page remontait d'une barre d'état, le temps d'une image). */}
+      <View
+        style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}
         pointerEvents={working ? "none" : "auto"}
         accessibilityElementsHidden={working}
         importantForAccessibility={working ? "no-hide-descendants" : "auto"}
@@ -1170,7 +1173,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
             </>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
       {working ? (
         <View style={StyleSheet.absoluteFill}>
           <SpotQuestionWaiting question={question} />

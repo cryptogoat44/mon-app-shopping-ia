@@ -29,7 +29,7 @@ import { beginPhotoSearch, type PhotoOrigin } from "@/lib/video-context";
 import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries";
 import { adoptSpotVideo, videoImportMessage } from "@/lib/spot-video";
 import { useLinkEntry } from "@/lib/use-link-entry";
-import { usePendingSharedItem, useSharedItemOpener } from "@/lib/use-shared-item";
+import { usePendingSharedItem, useShareReading, useSharedItemOpener } from "@/lib/use-shared-item";
 import { useVideoImport } from "@/lib/use-video-import";
 import { discardLocalFile } from "@/lib/video-frames";
 import { moveIntoCaptureCache } from "@/lib/visual-search-intake";
@@ -457,7 +457,8 @@ export default function SpotterScreen() {
   // Lot « partager vers Spotto » : l'élément partagé s'ouvre ici, Spotter affiché et libre.
   useSharedItemOpener(entries.openShared, entries.busy === null);
   const pendingShared = usePendingSharedItem();
-  const hiddenForShare = pendingShared?.kind === "link" || entries.openingShared;
+  const shareReading = useShareReading();
+  const hiddenForShare = shareReading || pendingShared?.kind === "link" || entries.openingShared;
   // Lot « recherche confiance » : le guide de la première recherche, une seule fois par appareil, pour un historique vide.
   const guide = useFirstRunGuide(recentLoaded ? history.empty : null);
   // Lot « simplicité » : une seule aide à la fois au premier lancement (lib/first-run-guide.ts).

@@ -26,7 +26,7 @@
 // gardé, la copie du moment posée aussitôt.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import type { VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, radius, size as sizes, space } from "@/theme/tokens";
@@ -254,7 +254,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 
   const products = lookup?.products ?? [];
   const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} /> : null;
-  const playerKind: OfficialKind = platform === "tiktok" && officialTikTokTarget(canonicalUrl)?.kind === "photos" ? "photos" : "video";
+  // Build 10 : Instagram « /p/ » (des photos le plus souvent) : la mise en page des photos dès la toute première attente,
+  // comme le lecteur qui prendra sa place (rien ne saute ; une vidéo « /p/ » est corrigée par la page d'Instagram).
+  const playerKind: OfficialKind =
+    (platform === "tiktok" && officialTikTokTarget(canonicalUrl)?.kind === "photos") || (platform === "instagram" && isInstagramPost(canonicalUrl)) ? "photos" : "video";
 
   if (stage.kind === "tiktok") {
     return (
@@ -330,8 +333,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 /** La barre du haut et la page (le geste « glisser pour revenir » est coupé sur le lecteur : « ‹ Retour » écrit). */
 function GatePage({ children }: { children: ReactNode }) {
   const router = useRouter();
+  // Les marges de l'écran dès la première image (comme le lecteur, qui prend sa place : rien ne saute).
+  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <View style={styles.nav}>
         <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
           <Text style={styles.navLabel}>‹ {t.common.back}</Text>
@@ -341,7 +346,7 @@ function GatePage({ children }: { children: ReactNode }) {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>{children}</ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

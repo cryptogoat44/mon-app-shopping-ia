@@ -108,6 +108,7 @@ describe("ouverture d'une publication de photos Instagram : la mise en page des 
     expect(SCREEN).toContain("const known = useContext(IgKnownKindContext);");
     expect(SCREEN).toContain('const guess = known ?? (rest.url && isInstagramPost(rest.url) ? "photos" : null);');
     expect(GATE).toContain('const guess = known ?? (isInstagramPost(url) ? "photos" : "video");');
+    expect(GATE).toContain('(platform === "instagram" && isInstagramPost(canonicalUrl)) ? "photos" : "video";');
     expect(GATE).toContain("<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />");
   });
 
@@ -131,7 +132,7 @@ describe("entrée par un partage depuis une autre app : le lecteur sans à-coup"
   });
 
   it("le Spotter ne se montre pas entre le démarrage et le lecteur ; de retour sur lui, il se montre de nouveau", () => {
-    expect(HOME).toContain('const hiddenForShare = pendingShared?.kind === "link" || entries.openingShared;');
+    expect(HOME).toContain('const hiddenForShare = shareReading || pendingShared?.kind === "link" || entries.openingShared;');
     expect(HOME).toContain("const HIDDEN_FOR_SHARE: ViewStyle = { opacity: 0 };");
     expect(HOME).toContain("useFocusEffect(useCallback(() => setOpeningShared(false), []));");
     expect(HOME).toMatch(/setOpeningShared\(true\);\s*const outcome = await openLink\(item\.text, "share"\);\s*if \(outcome\.kind !== "opened"\) setOpeningShared\(false\);/);

@@ -175,6 +175,25 @@ export function takeSharedItem(): SharedItem | null {
   return item;
 }
 
+/** Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : le Spotter apparaissait un instant au démarrage
+ * par un partage) : un partage en cours de lecture (l'app vient d'être ouverte par l'extension, l'élément n'est pas
+ * encore rangé) ; le Spotter ne se montre pas pendant ce temps. Jamais plus de `SHARE_READING_MAX_MS`. */
+export const SHARE_READING_MAX_MS = 2_500;
+let reading = false;
+let readingTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function markShareReading(on: boolean): void {
+  if (readingTimer) clearTimeout(readingTimer);
+  readingTimer = on ? setTimeout(() => markShareReading(false), SHARE_READING_MAX_MS) : null;
+  if (reading === on) return;
+  reading = on;
+  notify();
+}
+
+export function isShareReading(): boolean {
+  return reading;
+}
+
 export function subscribeSharedItem(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
