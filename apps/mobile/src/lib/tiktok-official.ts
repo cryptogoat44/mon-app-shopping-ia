@@ -652,8 +652,14 @@ function onVideoReady(state: TikTokState, message: HostMessage, now: number): Ti
       return { state: { ...state, playing: false }, commands: [timer("still", TIKTOK_STILL_AFTER_PAUSE_MS)] };
     }
     if (message.state === "ended") {
+      // La vidéo jouait : elle repart de 0 toute seule, avec le son (la boucle ; en pause tenue, la fin n'est atteinte
+      // que si le saut prévu juste avant elle a manqué).
+      if (state.playing && state.freezing === null) {
+        const restart: TikTokCommand[] = holds(state) ? [cancel("end"), seekNow(0), send("play")] : [{ kind: "seek", seconds: 0 }, send("play")];
+        return { state: { ...state, ended: false, currentTime: 0, seekTarget: 0, lastSeekAt: now, lastPlayAt: now, timeAt: null }, commands: restart };
+      }
       if (holds(state)) {
-        // Pause tenue : la fin a été atteinte malgré l'arrêt prévu juste avant ; une image propre de la fin est reprise.
+        // Pause tenue : la fin a été atteinte pendant la courte lecture d'un pas ; une image propre de la fin est reprise.
         const near = state.duration !== null ? Math.max(0, state.duration - HOLD_END_GAP_S - 0.1) : state.currentTime;
         const again = stepCycle({ ...state, playing: false }, near, now);
         return { state: { ...again.state, ended: true }, commands: again.commands };
@@ -669,29 +675,34 @@ function onVideoReady(state: TikTokState, message: HostMessage, now: number): Ti
     const fresh = state.lastSeekAt === null || state.seekTarget === null || now - state.lastSeekAt >= SEEK_SETTLE_MS || Math.abs(message.currentTime - state.seekTarget) <= 0.25;
     if (!fresh || !state.playing) return stay(state);
     const next: TikTokState = { ...state, currentTime: message.currentTime, timeAt: now };
-    // Pause tenue : la vidéo sera figée juste avant sa fin (l'écran de fin de TikTok n'apparaît pas).
+    // Pause tenue : la vidéo repart de 0 juste avant sa fin (l'écran de fin de TikTok n'apparaît pas).
     if (holds(state) && state.duration !== null) {
       const left = state.duration - HOLD_END_GAP_S - message.currentTime;
-      return left <= 0 ? endHeld(next) : { state: next, commands: [timer("end", Math.round(left * 1000))] };
+      return left <= 0 ? loopHeld(next, now) : { state: next, commands: [timer("end", Math.round(left * 1000))] };
     }
     return stay(next);
   }
   return stay(state);
 }
 
-/** Pause tenue : la vidéo est figée juste avant sa fin ; Lecture repartira de 0. */
-function endHeld(state: TikTokState): TikTokStep {
+/** La vidéo tourne en boucle (demande du fondateur du 13 décembre 2026 : « la vidéo recommence de zéro toute seule avec
+ * la musique »). Pause tenue : un saut à 0 juste avant la fin, sans aucun arrêt ; la vidéo n'atteint jamais sa fin,
+ * l'écran de fin de TikTok et ses vidéos suggérées n'apparaissent pas. Essai du même jour sur le vrai lecteur : il
+ * annonce « lecture » 10 ms après ce saut, sans pause ni fin ; sa propre boucle (loop=1) reste, elle, 1 s arrêtée sur
+ * la fin. */
+function loopHeld(state: TikTokState, now: number): TikTokStep {
   if (!holds(state) || state.phase !== "ready" || !state.playing || state.freezing !== null) return stay(state);
-  const last = state.duration !== null ? Math.max(0, Math.round((state.duration - HOLD_END_GAP_S) * 1000) / 1000) : state.currentTime;
-  return { state: { ...state, playing: false, ended: true, currentTime: last, timeAt: null, freezing: "end" }, commands: [cancel("end"), cancel("still"), freeze()] };
+  return { state: { ...state, ended: false, currentTime: 0, seekTarget: 0, lastSeekAt: now, timeAt: null }, commands: [cancel("end"), seekNow(0)] };
 }
 
 function onPhotosReady(state: TikTokState, message: HostMessage): TikTokStep {
   // La musique d'un diaporama ne joue que si elle est voulue (par défaut pour un lien partagé, ou par le bouton) ; sans
   // elle, le lecteur est remis en pause : sinon TikTok ferait défiler les photos tout seul. Un « en pause » n'arrête
-  // pas la musique voulue (le lecteur en annonce de passage juste après une lecture) ; seule la fin l'arrête.
+  // pas la musique voulue (le lecteur en annonce de passage juste après une lecture).
   if (message.kind === "state" && message.state === "playing") return state.music ? stay(state) : { state, commands: [send("pause")] };
-  if (message.kind === "state" && message.state === "ended") return state.music ? stay({ ...state, music: false, muted: true }) : stay(state);
+  // La musique voulue tourne en boucle : arrivée à sa fin, elle est relancée (jamais de pause avant : elle ferait
+  // échouer la lecture).
+  if (message.kind === "state" && message.state === "ended") return state.music ? { state, commands: [send("play")] } : stay(state);
   if (message.kind !== "image") return stay(state);
   const index = message.index;
   const count = state.photoCount !== null && index >= state.photoCount ? index + 1 : state.photoCount;
@@ -753,7 +764,7 @@ function onTimer(state: TikTokState, name: TikTokTimer, now: number): TikTokStep
         ? { state: { ...state, held: false, stepMuted: false }, commands: [release(), ...(state.stepMuted ? [send("unMute")] : [])] }
         : stay(state);
     case "end":
-      return endHeld(state);
+      return loopHeld(state, now);
     case "resumeSound":
       // La vue figée s'en va : le son coupé le temps de la reprise revient (sauf si la vidéo n'est plus en lecture : il
       // reviendra avec son image figée ; ou si le membre l'a coupé entre-temps).

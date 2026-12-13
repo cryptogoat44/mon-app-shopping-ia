@@ -81,6 +81,9 @@ export const IG_PILOT_SETTINGS = {
   background: "#1E1C1A",
   /** Build 10 : après un changement d'élément, la copie de l'élément d'avant reste ce temps sous le nouveau. */
   ghostMs: 120,
+  /** Build 10 (demande du fondateur du 13 décembre 2026 : « la vidéo recommence de zéro toute seule avec la
+   * musique ») : la vidéo tourne en boucle, par la boucle de la balise vidéo elle-même (aucun arrêt entre deux tours). */
+  loop: true,
 } as const;
 
 /** Messages du script vers la page hôte, en plus de ceux des builds 4 à 6 (liste fermée, relayée par
@@ -973,6 +976,13 @@ const SCRIPT = String.raw`(function () {
           if (!seekBusy) settle();
         } else if (type === "waiting") { if (wantPlay) send("state", "buffering"); }
         else if (type === "ended") {
+          // La boucle de la balise n'a pas joué (la page l'a retirée) : la vidéo qui jouait repart de 0, avec le son.
+          if (S.loop && wantPlay) {
+            video.currentTime = 0;
+            var again = startPlay();
+            if (again && typeof again.then === "function") again.then(null, function () {});
+            return;
+          }
           wantPlay = false;
           send("state", "ended");
           sendTime(true);
@@ -987,8 +997,8 @@ const SCRIPT = String.raw`(function () {
     var watch = function (element) {
       if (element.__igWatched) return;
       element.__igWatched = true;
-      element.loop = false;
-      element.removeAttribute("loop");
+      element.loop = S.loop === true;
+      if (!S.loop) element.removeAttribute("loop");
       var events = ["playing", "pause", "waiting", "ended", "volumechange", "timeupdate", "durationchange", "seeked", "loadeddata", "canplay", "error"];
       for (var i = 0; i < events.length; i += 1) element.addEventListener(events[i], onEvent);
     };

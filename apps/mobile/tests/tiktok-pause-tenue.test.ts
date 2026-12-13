@@ -342,36 +342,45 @@ describe("pause tenue : un pas ou un glissé en pause", () => {
 });
 
 describe("pause tenue : la fin de la vidéo et les arrêts non demandés", () => {
-  it("la vidéo est figée juste avant sa fin (l'écran de fin de TikTok n'apparaît pas) ; Lecture repart de 0", () => {
+  it("demande du fondateur du 13 décembre 2026 : la vidéo tourne en boucle ; juste avant sa fin, un saut à 0 sans aucun arrêt (l'écran de fin de TikTok n'apparaît pas)", () => {
     const state = playingAt(3, 10_000);
     const timed = tiktokStep(state, message({ kind: "time", currentTime: 19, duration: 20 }, 26_000));
     expect(sent(timed.commands)).toEqual([{ kind: "timer", name: "end", ms: Math.round((20 - HOLD_END_GAP_S - 19) * 1000) }]);
     const end = tiktokStep(timed.state, timerEvent("end", 26_700));
-    expect(sent(end.commands)).toEqual([{ kind: "freeze" }]);
-    expect(end.state).toMatchObject({ playing: false, ended: true, freezing: "end" });
-    expect(end.state.currentTime).toBeCloseTo(20 - HOLD_END_GAP_S, 5);
-    const done = tiktokStep(end.state, frozen(true, true, 26_800));
-    const again = tiktokStep(done.state, { type: "play", now: 30_000 });
-    expect(kinds(again.commands)).toEqual(["seekNow", "play", "timer:holdRelease"]);
-    expect(again.commands).toContainEqual({ kind: "seekNow", seconds: 0 });
-    expect(again.state).toMatchObject({ currentTime: 0, ended: false });
+    // Ni pause, ni image figée, ni son coupé : la vidéo continue, de 0.
+    expect(sent(end.commands)).toEqual([{ kind: "seekNow", seconds: 0 }]);
+    expect(end.commands).toContainEqual({ kind: "cancel", name: "end" });
+    expect(sendsPause(end.commands)).toBe(false);
+    expect(end.state).toMatchObject({ playing: true, ended: false, freezing: null, held: false, currentTime: 0, seekTarget: 0 });
+    // Le temps d'avant le saut est ignoré ; au tour suivant, la minuterie de fin est réglée de nouveau.
+    expect(tiktokStep(end.state, message({ kind: "time", currentTime: 19.7, duration: 20 }, 26_800)).commands).toEqual([]);
+    const round = tiktokStep(end.state, message({ kind: "time", currentTime: 0.2, duration: 20 }, 26_900));
+    expect(round.state.currentTime).toBe(0.2);
+    expect(sent(round.commands)).toEqual([{ kind: "timer", name: "end", ms: Math.round((20 - HOLD_END_GAP_S - 0.2) * 1000) }]);
+    // L'annonce « lecture » qui suit le saut ne change rien.
+    expect(tiktokStep(end.state, message({ kind: "state", state: "playing" }, 26_720)).commands).toEqual([]);
   });
 
-  it("un temps déjà dans la marge de fin fige tout de suite ; une pause annule la minuterie de fin", () => {
+  it("un temps déjà dans la marge de fin : le saut à 0 tout de suite ; une pause annule la minuterie de fin", () => {
     const state = playingAt(3, 10_000);
-    expect(sent(tiktokStep(state, message({ kind: "time", currentTime: 19.8, duration: 20 }, 26_800)).commands)).toEqual([{ kind: "freeze" }]);
+    expect(sent(tiktokStep(state, message({ kind: "time", currentTime: 19.8, duration: 20 }, 26_800)).commands)).toEqual([{ kind: "seekNow", seconds: 0 }]);
     const timed = tiktokStep(state, message({ kind: "time", currentTime: 19, duration: 20 }, 26_000));
     const paused = tiktokStep(timed.state, { type: "pause", now: 26_100 });
     expect(paused.commands).toContainEqual({ kind: "cancel", name: "end" });
     expect(tiktokStep(paused.state, timerEvent("end", 26_700)).commands).toEqual([]);
   });
 
-  it("la fin atteinte quand même, ou un arrêt que nous n'avons pas demandé : une image propre est reprise par une courte lecture", () => {
+  it("la fin atteinte quand même pendant la lecture (le saut a manqué) : la vidéo repart de 0, avec le son", () => {
     const state = playingAt(3, 10_000);
     const ended = tiktokStep(state, message({ kind: "state", state: "ended" }, 27_000));
-    expect(kinds(ended.commands)).toEqual(["mute", "seekNow", "play", "timer:stepBackstop"]);
-    expect(ended.state).toMatchObject({ playing: false, ended: true, stepping: true });
+    expect(kinds(ended.commands)).toEqual(["seekNow", "play"]);
+    expect(ended.commands).toContainEqual({ kind: "seekNow", seconds: 0 });
+    expect(ended.state).toMatchObject({ playing: true, ended: false, currentTime: 0 });
     expect(sendsPause(ended.commands)).toBe(false);
+  });
+
+  it("un arrêt que nous n'avons pas demandé : une image propre est reprise par une courte lecture", () => {
+    const state = playingAt(3, 10_000);
     const stopped = tiktokStep(state, message({ kind: "state", state: "paused" }, 12_000));
     expect(kinds(stopped.commands)).toEqual(["mute", "seekNow", "play", "timer:stepBackstop"]);
     expect(stopped.state).toMatchObject({ playing: false, stepping: true });
@@ -743,10 +752,14 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     expect(kinds(followed.commands)).toEqual(["timer:still"]);
   });
 
-  it("arrêtée par le lecteur (fin) ou par l'écran (app en retrait, écran recouvert) : le bouton le montre ; rien pour une vidéo", () => {
+  it("la musique tourne en boucle (demande du fondateur du 13 décembre 2026) : arrivée à sa fin, elle est relancée ; arrêtée par l'écran (app en retrait, écran recouvert) : le bouton le montre ; rien pour une vidéo", () => {
     const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null };
     const playing = tiktokStep(ready, { type: "music" }).state;
-    expect(tiktokStep(playing, message({ kind: "state", state: "ended" })).state).toMatchObject({ music: false, muted: true });
+    const round = tiktokStep(playing, message({ kind: "state", state: "ended" }));
+    expect(round.state.music).toBe(true);
+    expect(kinds(round.commands)).toEqual(["play"]);
+    // Sans musique voulue, une fin annoncée ne relance rien.
+    expect(tiktokStep(ready, message({ kind: "state", state: "ended" })).commands).toEqual([]);
     const covered = tiktokStep(playing, { type: "pause", now: 5_000 });
     expect(covered.state.music).toBe(false);
     expect(kinds(covered.commands)).toEqual(["pause", "mute"]);

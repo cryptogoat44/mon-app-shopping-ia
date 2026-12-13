@@ -632,7 +632,8 @@ describe("l'adoption : la vidéo dans tout le cadre, le reste de la carte caché
     const shield = frame.shield()!;
     expect(shield.style.props.top).toEqual(important("0px"));
     expect(shield.style.props.bottom).toEqual(important("0"));
-    expect(frame.video!.loop).toBe(false);
+    // Demande du fondateur du 13 décembre 2026 : la vidéo tourne en boucle (la boucle de la balise elle-même).
+    expect(frame.video!.loop).toBe(true);
   });
 
   it("messages : adopted, item (vidéo), muted, rect = l'image entière dans tout le cadre (format conservé), en-tête à 0", async () => {

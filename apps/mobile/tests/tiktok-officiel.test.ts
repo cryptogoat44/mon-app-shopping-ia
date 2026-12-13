@@ -176,14 +176,29 @@ describe("la machine : lecture, pause, gardes, fin", () => {
     expect(tiktokStep(playing, message(PAUSED, 5_000)).state.playing).toBe(false);
   });
 
-  it("fin de la vidéo : seekTo(durée − 0,1) puis pause (l'écran de fin de TikTok n'apparaît pas) ; Lecture repart de 0", () => {
+  it("fin de la vidéo (demande du fondateur du 13 décembre 2026 : elle tourne en boucle) : elle repart de 0 toute seule, avec le son", () => {
     const playing = play(primedVideo(), [message(time(2, 10)), { type: "play", now: 0 }]).state;
     const ended = tiktokStep(playing, message(ENDED, 9_000));
+    expect(outgoing(ended.commands)).toEqual([{ kind: "seek", seconds: 0 }, { kind: "send", command: "play" }]);
+    expect(ended.state.ended).toBe(false);
+    expect(ended.state.playing).toBe(true);
+    expect(ended.state.currentTime).toBe(0);
+    // Le temps d'avant le saut (la fin) est ignoré ; celui du nouveau tour est suivi.
+    expect(tiktokStep(ended.state, message(time(9.9, 10), 9_100)).state.currentTime).toBe(0);
+    expect(tiktokStep(ended.state, message(time(0.2, 10), 9_200)).state.currentTime).toBe(0.2);
+  });
+
+  it("une fin annoncée alors que la vidéo est en pause (jamais une relance) : la dernière image, en pause ; Lecture repart de 0", () => {
+    const paused = play(primedVideo(), [message(time(2, 10))]).state;
+    expect(paused.playing).toBe(false);
+    const ended = tiktokStep(paused, message(ENDED, 9_000));
     expect(outgoing(ended.commands)).toEqual([{ kind: "seek", seconds: 9.9 }, { kind: "send", command: "pause" }]);
     expect(ended.state.ended).toBe(true);
     expect(ended.state.playing).toBe(false);
-    const again = tiktokStep(ended.state, { type: "play", now: 10_000 });
-    expect(outgoing(again.commands)).toEqual([{ kind: "seek", seconds: 0 }, { kind: "send", command: "play" }]);
+    // (Première lecture : le son coupé par l'amorçage se rouvre aussi.)
+    const again = outgoing(tiktokStep(ended.state, { type: "play", now: 10_000 }).commands);
+    expect(again[0]).toEqual({ kind: "seek", seconds: 0 });
+    expect(again[again.length - 1]).toEqual({ kind: "send", command: "play" });
   });
 
   it("le temps du lecteur, en lecture ; un temps d'avant un saut demandé est ignoré 400 ms", () => {
