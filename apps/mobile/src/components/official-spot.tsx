@@ -761,7 +761,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const terminal = hook.notice?.terminal === true;
   // Une photo, la carte figée : un toucher court ne fait rien (le tracé seul compte, deux touchers agrandissent) ; la
   // carte figée revient à la carte d'Instagram.
-  const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;
+  const onTapPaused = hook.card ? unfreeze : canPlay && !hook.busy ? play : noop;
   // Sous le cadre, à la même hauteur quoi qu'il s'affiche (rien ne saute) : notre barre (vidéo), la rangée (photos), ou
   // la rangée puis notre barre (carrousel dont un élément est une vidéo).
   const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;

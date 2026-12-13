@@ -238,7 +238,10 @@ export async function freezePlayer(input: {
   if (typeof uri !== "string" || !uri.startsWith("file://")) throw new FreezeError("player freeze: unexpected answer", held);
   try {
     const { width, height } = await imageSize(uri);
-    const unusable = await looksUnusable(uri, blurCheckApplies(input.platform));
+    // Jamais refusée pour flou (retour du fondateur du 13 décembre 2026) : le contrôle du flou écarte une image prise
+    // PENDANT la lecture (le fond flou de TikTok) ; ici la vidéo est arrêtée avant la prise, et il refusait à tort
+    // l'image nette d'une vidéo au rendu doux — sans image, plus rien n'était possible (ni zoom, ni recherche).
+    const unusable = await looksUnusable(uri, false);
     if (unusable) throw new Error(unusable);
     return { uri, width, height, held };
   } catch (error) {

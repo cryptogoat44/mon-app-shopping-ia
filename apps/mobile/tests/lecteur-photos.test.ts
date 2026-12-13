@@ -139,7 +139,7 @@ describe("changer de photo : sous la photo, jamais en glissant dessus", () => {
 
   it("source : les points (build 10) remplacent la barre ; un toucher court sur une photo ne fait rien ; jamais de glissé sur la photo pour changer", () => {
     expect(spot).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
-    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay && !hook.busy ? play : noop;");
     expect(stage).not.toMatch(/onSwipe|pagingEnabled|FlatList/);
     expect(spot).not.toMatch(/pagingEnabled/);
     // Changer efface la zone et l'image déjà prise.

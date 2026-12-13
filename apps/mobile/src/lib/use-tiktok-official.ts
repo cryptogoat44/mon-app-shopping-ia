@@ -13,6 +13,8 @@ import { TIKTOK_OFFICIAL_PARAMS, TIKTOK_PLAYER_PARAMS_NATIVE } from "@/lib/playe
 import { navigateCommand, playerCommand, seekCommand, type HostMessage } from "@/lib/player-state";
 import { TIKTOK_PLAYER_SCALE } from "@/lib/official-layout";
 import {
+  HOLD_CLEAR_AFTER_PLAYING_MS,
+  HOLD_CLEAR_AFTER_PLAY_MS,
   TIKTOK_SEEK_SPACING_MS,
   canGoForward,
   createSeekScheduler,
@@ -69,6 +71,13 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
   // Pause tenue : ce que l'écran fournit, et le retrait de la vue figée en attente (annulé par une nouvelle image).
   const holder = useRef<PlayerHolder | null>(null);
   const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Pause tenue (retour du fondateur du 13 décembre 2026 : « quand je veux zoomer ou entourer les suggestions
+  // reviennent ») : après un arrêt, la page de TikTok porte ses vidéos suggérées, et les garde un court instant après la
+  // reprise. Une image figée pendant cet instant (pause redemandée aussitôt, pas en pause, image à reprendre) les
+  // montrerait : elle attend qu'elles soient parties. `stopped` : la page a été arrêtée au moins une fois ; `clearAt` :
+  // l'heure à partir de laquelle une image peut être figée.
+  const overlay = useRef({ stopped: false, clearAt: 0 });
+  const pendingFreeze = useRef<{ timer: ReturnType<typeof setTimeout>; cancel: () => void } | null>(null);
   const latest = useRef(input);
   latest.current = input;
 
@@ -90,6 +99,13 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
       for (const command of commands) {
         switch (command.kind) {
           case "send":
+            if (command.command === "play") {
+              if (overlay.current.stopped) overlay.current.clearAt = Date.now() + HOLD_CLEAR_AFTER_PLAY_MS;
+              // La lecture est redemandée pendant qu'une image attendait son tour : elle n'est plus figée.
+              pendingFreeze.current?.cancel();
+            } else if (command.command === "pause") {
+              overlay.current.stopped = true;
+            }
             post(playerCommand(command.command));
             break;
           case "seek":
@@ -115,10 +131,35 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
               void Promise.resolve().then(() => answer(false, false));
               break;
             }
-            current.freeze().then(
-              (result) => answer(result.ok, result.held),
-              () => answer(false, false)
-            );
+            const start = () => {
+              pendingFreeze.current = null;
+              current.freeze().then(
+                (result) => {
+                  // La vidéo est arrêtée : la page de TikTok porte ses vidéos suggérées jusqu'après la reprise suivante.
+                  if (result.ok || result.held) overlay.current.stopped = true;
+                  answer(result.ok, result.held);
+                },
+                () => answer(false, false)
+              );
+            };
+            pendingFreeze.current?.cancel();
+            const wait = overlay.current.stopped ? overlay.current.clearAt - Date.now() : 0;
+            if (wait <= 0) {
+              start();
+              break;
+            }
+            const waiting = setTimeout(start, wait);
+            pendingFreeze.current = {
+              timer: waiting,
+              cancel: () => {
+                clearTimeout(waiting);
+                pendingFreeze.current = null;
+                // Rien n'a été figé ni retiré : la machine le sait après son pas en cours.
+                void Promise.resolve().then(() => {
+                  if (alive.current) dispatchRef.current({ type: "unfreeze" });
+                });
+              },
+            };
             break;
           }
           case "release": {
@@ -134,7 +175,8 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
             post(navigateCommand(command.index));
             break;
           case "reload":
-            // Une nouvelle vue web (clé) : les sauts en attente de l'ancienne ne partent pas.
+            // Une nouvelle vue web (clé) : les sauts en attente de l'ancienne ne partent pas ; sa page n'a jamais été arrêtée.
+            overlay.current = { stopped: false, clearAt: 0 };
             scheduler.cancel();
             setGeneration((value) => value + 1);
             break;
@@ -193,6 +235,8 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
       scheduler.cancel();
       if (releaseTimer.current) clearTimeout(releaseTimer.current);
       releaseTimer.current = null;
+      if (pendingFreeze.current) clearTimeout(pendingFreeze.current.timer);
+      pendingFreeze.current = null;
     };
     // Une fois par écran.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -214,6 +258,10 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
   const onMessage = useCallback(
     (message: HostMessage) => {
       if (message.kind === "error" && COUNTED_ERRORS.includes(message.code)) track("player_error", { link_platform: "tiktok", code: String(message.code) });
+      // « Lecture » annoncée après un arrêt : les vidéos suggérées de TikTok s'en vont ; une image peut être figée peu après.
+      if (message.kind === "state" && message.state === "playing" && overlay.current.stopped) {
+        overlay.current.clearAt = Math.min(overlay.current.clearAt, Date.now() + HOLD_CLEAR_AFTER_PLAYING_MS);
+      }
       dispatch({ type: "message", message, now: Date.now() });
     },
     [dispatch]
@@ -242,6 +290,9 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
     retry: useCallback(() => dispatch({ type: "retry" }), [dispatch]),
     /** Build 10 : la vidéo est arrêtée par la vue figée (jamais par le message « pause »). */
     holds: state.hold && state.kind === "video",
+    /** Build 10 : une image se fige (ou attend son tour, ou un pas est en cours) : un toucher sur le lecteur ne relance
+     * pas la vidéo pendant ce temps (le premier toucher d'un double toucher la relançait). */
+    busy: state.freezing !== null || state.stepping,
     /** Build 10 : l'écran fournit de quoi figer et relâcher (null : il part). */
     setHolder: useCallback((next: PlayerHolder | null) => {
       holder.current = next;

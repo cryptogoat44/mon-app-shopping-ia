@@ -101,6 +101,9 @@ export interface OfficialDriver {
   retry: () => void;
   /** Build 10, TikTok seulement : la vidéo est arrêtée par la vue figée (lib/tiktok-official.ts, « pause tenue »). */
   holds: boolean;
+  /** Build 10, TikTok seulement : une image se fige ou un pas est en cours ; un toucher sur le lecteur ne relance pas la
+   * vidéo pendant ce temps. */
+  busy: boolean;
   /** Build 10 : l'écran fournit de quoi figer et relâcher (null : il part). Sans effet pour Instagram. */
   setHolder: (holder: PlayerHolder | null) => void;
   /** Build 10 : l'écran n'a pas d'image pour cet arrêt ; une nouvelle est prise. Sans effet pour Instagram. */
@@ -191,6 +194,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     goToPhoto: hook.goToPhoto,
     retry: hook.retry,
     holds: hook.holds,
+    busy: hook.busy,
     setHolder: hook.setHolder,
     refresh: hook.refresh,
     peek,
@@ -362,6 +366,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     retry: noop,
     // La pause tenue est celle du lecteur de TikTok ; Instagram garde sa pause (aucune vidéo suggérée).
     holds: false,
+    busy: false,
     setHolder: noop,
     refresh: noop,
     peek: useCallback(() => ({ still: peekStill.current, seconds: peekShown.current }), []),
