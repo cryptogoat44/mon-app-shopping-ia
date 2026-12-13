@@ -279,7 +279,7 @@ describe("l'écran du lecteur officiel : les mêmes pièces, rien de télécharg
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown />");
     expect(circledBranch).not.toContain("<PlayerControls");
     expect(spot).not.toMatch(/phase\.kind === "working"\) return/);
-    expect(spot).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
+    expect(spot).toContain("circledHeight({ questionPhotoHeight: question.photoTarget, openHeight: open.height, available })");
   });
 
   it("repli : onFallback une seule fois, sans message", () => {

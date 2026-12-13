@@ -227,7 +227,7 @@ describe("état « entourée » et textes", () => {
       expect(shown).toBeGreaterThan(photoHeight);
       expect(searchButtonVisible({ ...input, photo: photoHeight, keyboard: 0, after: 0, scrolledToEnd: false })).toBe(true);
     }
-    expect(spot).toContain("const shrink = circled && posed !== null;");
+    expect(spot).toContain("const shrink = circled && posed !== null && panelPlaced;");
   });
 
   it("VoiceOver : dans une publication, la photo est « réglable » (haut/bas = suivante/précédente), « Photo 3 sur 8 » ; jamais sur le site", () => {

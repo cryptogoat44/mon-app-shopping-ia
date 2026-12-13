@@ -365,6 +365,8 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
     blocked,
     /** La hauteur de l'image : elle rétrécit pour que « Chercher cette pièce » reste entièrement visible. */
     photoHeight,
+    /** La même, sans le mouvement doux : l'écran du lecteur fait glisser son cadre lui-même (useStageGlide). */
+    photoTarget,
     measureAsk,
     measureHint,
     measureCaption,

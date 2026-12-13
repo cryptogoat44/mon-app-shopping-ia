@@ -181,11 +181,17 @@ export function TraceLayer({
   // Vrai entre un tracé retenu et l'arrivée de sa zone : elle s'allume en fondu.
   const released = useRef(false);
 
-  // Où l'image s'affiche ; null tant que l'image et son cadre ne sont pas mesurés.
-  const shownBox = imageSize ? containBox(container, imageSize) : null;
+  // Une fois l'image mesurée, le cadre prend sa forme : pour une photo en
+  // largeur, il perd aussi sa hauteur vide (jamais plus haut que `height`).
+  const frameHeight = imageSize && container.width ? Math.min(height, (container.width * imageSize.height) / imageSize.width) : height;
+  // Où l'image s'affiche ; null tant que l'image et son cadre ne sont pas mesurés. La hauteur est celle que le cadre
+  // reçoit dans CE rendu (pas la dernière mesurée) : quand `height` change, l'image suit dans la même image d'écran,
+  // jamais une image trop grande ou trop petite le temps que la mesure revienne (retours du build 10, tracé).
+  const placed = { width: container.width, height: frameHeight };
+  const shownBox = imageSize ? containBox(placed, imageSize) : null;
   const imageBox = shownBox && shownBox.width > 0 && shownBox.height > 0 ? shownBox : null;
   // Ce qui prend le doigt : l'image et une petite marge autour.
-  const surface = imageBox ? traceSurface(imageBox, container) : null;
+  const surface = imageBox ? traceSurface(imageBox, placed) : null;
   const duration = reduceMotion ? 0 : FADE_MS;
 
   // Les gestionnaires de geste sont créés une fois ; ils lisent les valeurs
@@ -340,10 +346,6 @@ export function TraceLayer({
   const instruction = currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger;
   const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;
   const value = !zone ? t.crop.none : zone.trace ? t.crop.value(percent(zone.crop.width), percent(zone.crop.height)) : t.crop.whole;
-  // Une fois l'image mesurée, le cadre prend sa forme : pour une photo en
-  // largeur, il perd aussi sa hauteur vide (jamais plus haut que `height`).
-  const frameHeight = imageSize && container.width ? Math.min(height, (container.width * imageSize.height) / imageSize.width) : height;
-
   const messageView = message ? (
     <View pointerEvents="none" style={styles.messageRow}>
       <View style={styles.message}>

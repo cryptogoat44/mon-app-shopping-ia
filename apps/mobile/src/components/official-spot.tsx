@@ -173,24 +173,28 @@ function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
   }, []);
 }
 
-/** Un nombre qui suit sa cible d'un mouvement doux (240 ms) ; aussitôt sous « Réduire les animations ». */
-function useGlide(target: number, reduceMotion: boolean): number {
-  const [shown, setShown] = useState(target);
-  const value = useRef(new Animated.Value(target)).current;
+/** La hauteur du cadre (retours du build 10, enregistrement n° 5 : en entourant, le cadre rétrécissait par à-coups).
+ * La mise en page prend AUSSITÔT la hauteur d'arrivée ; ce qui se voit glisse sur le fil de l'affichage
+ * (useNativeDriver), jamais sur celui de JavaScript, occupé au même instant à monter le bas « entourée » : le cadre, mis
+ * à l'échelle depuis son bord haut (`scale`), et ce qui est dessous, décalé pour rester collé sous lui (`shift`). Les
+ * deux finissent à l'identique (échelle 1, décalage 0) : rien ne change au dernier instant. Une nouvelle hauteur en
+ * plein mouvement repart d'où le cadre est vraiment (la valeur suivie depuis le fil de l'affichage). Aussitôt sous
+ * « Réduire les animations ». */
+function useStageGlide(target: number, reduceMotion: boolean): { scale: Animated.AnimatedDivision<number>; shift: Animated.AnimatedAddition<number> } {
+  const shown = useRef(new Animated.Value(target)).current;
   useEffect(() => {
-    const id = value.addListener(({ value: next }) => setShown(Math.round(next)));
-    return () => value.removeListener(id);
-  }, [value]);
+    const id = shown.addListener(() => undefined);
+    return () => shown.removeListener(id);
+  }, [shown]);
   useEffect(() => {
-    value.stopAnimation();
     if (reduceMotion) {
-      value.setValue(target);
-      setShown(target);
+      shown.stopAnimation();
+      shown.setValue(target);
       return;
     }
-    Animated.timing(value, { toValue: target, duration: GLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [target, reduceMotion, value]);
-  return shown;
+    Animated.timing(shown, { toValue: target, duration: GLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [target, reduceMotion, shown]);
+  return useMemo(() => ({ scale: Animated.divide(shown, Math.max(1, target)), shift: Animated.add(shown, -target) }), [shown, target]);
 }
 
 /** L'image posée : un JPEG du cache (dossier vidé à chaque lancement), sa taille, l'arrêt et l'instant où elle a été
@@ -829,9 +833,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);
   const circled = state.phase === "circled";
   // Seule l'image posée rétrécit (la vue web ne change jamais de taille) : sans elle, le cadre garde sa place.
-  const shrink = circled && posed !== null;
-  const target = shrink ? circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available }) : open.height;
-  const stageHeight = useGlide(target, reduceMotion);
+  // Le bas « entourée » mesuré d'abord (sa première mise en page donne les hauteurs du bloc « question ») : le cadre
+  // rétrécit ensuite d'un seul mouvement, vers sa hauteur définitive (retours du build 10).
+  const [panelPlaced, setPanelPlaced] = useState(false);
+  if (!circled && panelPlaced) setPanelPlaced(false);
+  const shrink = circled && posed !== null && panelPlaced;
+  const target = shrink ? circledHeight({ questionPhotoHeight: question.photoTarget, openHeight: open.height, available }) : open.height;
+  const stageHeight = target;
+  const glide = useStageGlide(target, reduceMotion);
 
   // Le bas d'écran « entourée » apparaît en fondu (les fondus restent sous « Réduire les animations »).
   const panel = useRef(new Animated.Value(0)).current;
@@ -929,7 +938,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
           scrollEventThrottle={32}
           onContentSizeChange={question.onContentSizeChange}
         >
-          <View
+          <Animated.View
+            style={[styles.stageGlide, { transform: [{ scale: glide.scale }] }]}
             accessible={adjustable}
             accessibilityRole={adjustable ? "adjustable" : undefined}
             accessibilityLabel={adjustable ? stepLabel : undefined}
@@ -987,7 +997,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               }}
               onZoom={(gesture) => track("player_zoom", { gesture })}
             />
-          </View>
+          </Animated.View>
           {/* Champ touché (clavier ouvert) : un toucher sur l'image ferme seulement le clavier. */}
           {circled && question.wordsFocused ? (
             <Pressable
@@ -1002,7 +1012,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
             />
           ) : null}
           {circled ? (
-            <Animated.View style={{ opacity: panel }}>
+            <Animated.View style={{ opacity: panel, transform: [{ translateY: glide.shift }] }} onLayout={() => setPanelPlaced(true)}>
               <View style={styles.zoneRow}>
                 {hook.card ? (
                   <Pressable onPress={unfreeze} style={styles.resume} accessibilityRole="button">
@@ -1060,7 +1070,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               )}
             </Animated.View>
           ) : (
-            <>
+            // Collé sous le cadre quand il glisse (la mise en page est déjà à l'arrivée).
+            <Animated.View style={{ transform: [{ translateY: glide.shift }] }}>
               {notice ? (
                 // À la place de la barre, à la même hauteur (rien ne saute) : le message de la plateforme et son action.
                 <View style={[styles.noticeBlock, { minHeight: controlsHeight }]} accessibilityLiveRegion="polite">
@@ -1170,7 +1181,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 </View>
               ) : null}
               {belowFold}
-            </>
+            </Animated.View>
           )}
         </ScrollView>
       </View>
@@ -1191,6 +1202,8 @@ const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  // Le cadre glisse depuis son bord haut (useStageGlide).
+  stageGlide: { transformOrigin: "top" },
   nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   navRight: { alignItems: "flex-end" },
