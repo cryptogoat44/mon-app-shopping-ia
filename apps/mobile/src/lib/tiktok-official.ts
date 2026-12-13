@@ -44,8 +44,10 @@ export const TIKTOK_SEEK_SPACING_MS = 250;
 export const TIKTOK_STILL_AFTER_PAUSE_MS = 400;
 /** Arrêt confirmé : après la fin d'un glissé ou d'une série de pas (le temps que l'image soit peinte). */
 export const TIKTOK_STILL_AFTER_SEEK_MS = TIKTOK_PRIME_SEEK_WAIT_MS;
-/** Arrêt confirmé : après une photo montrée (son fondu). */
-export const TIKTOK_STILL_AFTER_PHOTO_MS = 300;
+/** Arrêt confirmé : après une photo montrée. Sur un téléphone, TikTok la fait GLISSER ≈ 0,9 s après l'avoir annoncée
+ * (mesuré le 13 décembre 2026) : la première prise part vers la fin du glissement, et l'image n'est gardée que lorsque
+ * le lecteur ne bouge plus (lib/player-snapshot.ts, `settle`). */
+export const TIKTOK_STILL_AFTER_PHOTO_MS = 700;
 /** Une pause annoncée par le lecteur moins de 1 s après notre Lecture est un état de passage, pas un arrêt. */
 export const TIKTOK_PLAY_SETTLE_MS = 1_000;
 /** Fin de la vidéo : la dernière image, juste avant la fin. */

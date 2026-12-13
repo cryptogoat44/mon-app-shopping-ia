@@ -246,11 +246,19 @@ describe("l'enchaînement des méthodes", () => {
     const capturer = createFrameCapturer(deps(disk).value);
     const first = method("redraw", disk, ["ok"]);
     await capturer.capture(request([first.capture], { rect: { x: 0, y: 51, width: 316, height: 512 }, platform: "instagram" }));
-    expect(first.calls).toEqual([{ viewTag: 12, platform: "instagram", kind: "video", rect: { x: 0, y: 51, width: 316, height: 512 }, replaces: null }]);
+    // Build 10 : avec en plus `stale` (« cette prise ne sert plus »), pour les méthodes qui reprennent leur image.
+    expect(first.calls).toEqual([{ viewTag: 12, platform: "instagram", kind: "video", rect: { x: 0, y: 51, width: 316, height: 512 }, replaces: null, stale: expect.any(Function) }]);
+    expect(first.calls[0]!.stale?.()).toBe(false);
     const second = method("redraw", disk, ["ok"]);
     await capturer.capture(request([second.capture]));
     expect(second.calls[0]!.replaces).toBe("file:///cache/lecteur-instantane/lecteur-instantane-1.jpg");
+    // Une prise plus récente est partie : la première ne sert plus.
+    expect(first.calls[0]!.stale?.()).toBe(true);
+    expect(second.calls[0]!.stale?.()).toBe(false);
     expect([...disk.files]).toEqual(["file:///cache/lecteur-instantane/lecteur-instantane-2.jpg"]);
+    // L'image est jetée (autre photo demandée) : la prise ne sert plus non plus.
+    capturer.clear();
+    expect(second.calls[0]!.stale?.()).toBe(true);
   });
 
   it("une méthode sans réponse en 4 s : « timeout », la suivante est essayée ; son image arrivée trop tard est effacée", async () => {

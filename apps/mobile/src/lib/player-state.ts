@@ -254,6 +254,22 @@ export function redrawCarriesOverlay(screen: FrameSample, redraw: FrameSample): 
   return luma < witness * OVERLAY_LIMITS.minLumaRatio;
 }
 
+/** Build 10, photos TikTok : le lecteur a-t-il fini de BOUGER ? Sur un téléphone, TikTok fait glisser ses photos
+ * (≈ 0,9 s par changement, mesuré le 13 décembre 2026) et annonce la nouvelle dès le DÉPART du glissement : une image
+ * prise à ce moment montre deux photos à cheval. Deux prises de suite sont comparées sur leur petite copie de 96 px :
+ * identiques (au repos, aucun pixel ne diffère ; en glissement, des centaines), le lecteur est arrêté. */
+export const SETTLE_LIMITS = { lumaStep: 12, maxMovedShare: 0.0025 } as const;
+export function framesMatch(before: FrameSample, after: FrameSample): boolean {
+  if (before.width !== after.width || before.height !== after.height || before.gray.length !== after.gray.length) return false;
+  const total = before.gray.length;
+  if (total === 0) return false;
+  let moved = 0;
+  for (let i = 0; i < total; i += 1) {
+    if (Math.abs((before.gray[i] ?? 0) - (after.gray[i] ?? 0)) > SETTLE_LIMITS.lumaStep) moved += 1;
+  }
+  return moved <= total * SETTLE_LIMITS.maxMovedShare;
+}
+
 // ---- Image floue (retours du build 3) ----
 // Second CONTRÔLE de l'instantané, sur la même petite copie de 96 px : une
 // image floue (capture 06 du fondateur : la vidéo floue, les pictogrammes de

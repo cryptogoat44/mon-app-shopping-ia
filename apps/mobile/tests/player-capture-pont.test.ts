@@ -171,6 +171,7 @@ describe("le pont (lib/player-snapshot.ts, capturePlayer)", () => {
     await expect(capturePlayer({ viewTag: 42, rect: null, method: "redraw", replaces: null, platform: "tiktok", kind: "video" })).rejects.toThrow("unexpected answer");
     getSize.mockImplementationOnce((_uri, _ok, fail) => fail(new Error("illisible")));
     await expect(capturePlayer({ viewTag: 42, rect: null, method: "redraw", replaces: null, platform: "tiktok", kind: "video" })).rejects.toThrow("illisible");
-    expect(discardLocalFile.mock.calls[0]![0]).toMatch(/lecteur-instantane-\d+\.jpg$/);
+    // (La petite copie de 96 px, examinée d'abord, est effacée elle aussi.)
+    expect(discardLocalFile.mock.calls.some(([file]) => /lecteur-instantane-\d+\.jpg$/.test(String(file)))).toBe(true);
   });
 });

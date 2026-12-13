@@ -54,7 +54,7 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
     // Build 9 (lot « branchement ») : la prise du lot 2 (décision du fondateur « redessin puis script »), un preneur par écran.
     expect(SCREEN).toContain("const capturer = useMemo(() => createPlayerCapturer(), []);");
     // Build 10 : `live` quand la musique d'un diaporama joue (la photo est prise sans arrêter les médias).
-    expect(SCREEN).toContain('const result = await captureFrame({ viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: tkRef.current.music === true }, capturer);');
+    expect(SCREEN).toContain('{ viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: tkRef.current.music === true, settle: platform === "tiktok" && isPhotos },');
     expect(DRIVER).toContain("frameScript: joinFrameScripts(canvas.script),");
     expect(SCREEN).toContain("!captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })");
     // La reprise de la lecture efface l'image posée ; l'image cherchée passe au brouillon (effacée à « Fermer »).

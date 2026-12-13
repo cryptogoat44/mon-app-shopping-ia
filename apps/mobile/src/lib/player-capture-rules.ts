@@ -65,6 +65,9 @@ export interface CaptureInput {
   rect?: CaptureRect | null;
   /** L'image posée précédente, effacée par le module natif dès que la nouvelle est écrite. */
   replaces?: string | null;
+  /** Build 10 : cette prise ne sert plus (une plus récente est partie, ou l'image a été jetée) : une méthode qui
+   * reprend son image plusieurs fois (photos TikTok, au repos) s'arrête là. */
+  stale?: () => boolean;
 }
 
 export type AttemptResult = { ok: true; uri: string; width: number; height: number } | { ok: false; reason: CaptureFailure };
@@ -262,7 +265,7 @@ export function createFrameCapturer(deps: FrameCapturerDeps): FrameCapturer {
         const started = deps.now();
         const result = await attemptWithin(
           capture,
-          { viewTag: request.viewTag, platform: request.platform, kind: request.kind, rect: request.rect, replaces: keeper.current() },
+          { viewTag: request.viewTag, platform: request.platform, kind: request.kind, rect: request.rect, replaces: keeper.current(), stale },
           deps
         );
         if (result.ok) {

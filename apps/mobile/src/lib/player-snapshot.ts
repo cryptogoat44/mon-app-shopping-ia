@@ -40,7 +40,7 @@ import { Image } from "react-native";
 import type { CaptureKind, CaptureRect } from "./player-capture-rules";
 import type { PlayerPlatform } from "./player-link";
 import type { FrameSample } from "./frame-sample";
-import { blurCheckApplies, frameLuma, frameSharpness, isBlankFrame, isBlurryFrame, redrawCarriesOverlay } from "./player-state";
+import { blurCheckApplies, frameLuma, frameSharpness, framesMatch, isBlankFrame, isBlurryFrame, redrawCarriesOverlay } from "./player-state";
 import { base64ToBytes, decodePngSample } from "./png-pixels";
 import { discardLocalFile } from "./video-frames";
 
@@ -158,6 +158,10 @@ export async function snapshotPlayer(viewTag: number, platform: PlayerPlatform):
   }
 }
 
+/** Build 10, photos TikTok : l'attente entre deux prises de suite, et le nombre de reprises au plus (la méthode
+ * entière reste sous CAPTURE_TIMINGS.nativeMs). */
+export const SETTLE_TIMINGS = { gapMs: 150, maxRetakes: 6 } as const;
+
 /** Build 9, lot 2 : image de la zone `rect` du lecteur (null : toute la vue), par `method`, l'image posée
  * précédente (`replaces`) effacée par le module dès que la nouvelle est écrite. Contrôlée comme l'instantané :
  * noire, blanche ou illisible → effacée, puis « blank_frame » ; fond flou (vidéo TikTok seulement : une photo
@@ -172,19 +176,36 @@ export async function capturePlayer(input: {
   kind: CaptureKind;
   /** Build 10 : sans arrêter les médias de la vue web (la musique d'un diaporama, lancée par le membre, continue). */
   live?: boolean;
+  /** Build 10, photos TikTok : l'image n'est gardée que lorsque le lecteur ne bouge plus (SETTLE_TIMINGS). */
+  settle?: boolean;
+  /** La prise ne sert plus (autre photo demandée entre-temps) : les reprises s'arrêtent. */
+  abandoned?: () => boolean;
 }): Promise<PlayerSnapshot> {
   if (!native || typeof native.capture !== "function") throw new Error("player capture unavailable");
   const rect = input.rect ?? { x: 0, y: 0, width: 0, height: 0 };
   const method: RawCaptureMethod = input.live ? `${input.method}-live` : input.method;
-  const uri = await native.capture(input.viewTag, rect, method, input.replaces);
-  if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player capture: unexpected answer");
+  let uri: string | null = null;
+  let sample: FrameSample | null = null;
   try {
+    // Photos TikTok (`settle`) : il les fait glisser ; l'image est reprise tant que deux prises de suite diffèrent
+    // (chaque nouvelle prise efface la précédente). Jamais sans fin : au bout des reprises, la dernière est gardée.
+    for (let retake = 0; ; retake += 1) {
+      const taken: unknown = await native.capture(input.viewTag, rect, method, uri ?? input.replaces);
+      if (typeof taken !== "string" || !taken.startsWith("file://")) throw new Error("player capture: unexpected answer");
+      uri = taken;
+      const next = await sampleOf(uri);
+      const still = sample !== null && next !== null && framesMatch(sample, next);
+      sample = next;
+      if (!input.settle || still || sample === null || retake >= SETTLE_TIMINGS.maxRetakes) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, SETTLE_TIMINGS.gapMs));
+      if (input.abandoned?.()) break;
+    }
     const { width, height } = await imageSize(uri);
-    const unusable = await looksUnusable(uri, input.kind === "video" && blurCheckApplies(input.platform));
+    const unusable = judgeSample(sample, input.kind === "video" && blurCheckApplies(input.platform));
     if (unusable) throw new Error(unusable);
     return { uri, width, height };
   } catch (error) {
-    discardLocalFile(uri);
+    if (uri !== null) discardLocalFile(uri);
     throw error;
   }
 }

@@ -419,8 +419,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     const at = tkRef.current;
     const holder: { task: Promise<Posed | null> | null } = { task: null };
     holder.task = (async () => {
-      // La musique d'un diaporama joue (lancée par le membre) : la photo est prise sans l'arrêter.
-      const result = await captureFrame({ viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: tkRef.current.music === true }, capturer);
+      // La musique d'un diaporama joue (lancée par le membre) : la photo est prise sans l'arrêter. Photos TikTok : il
+      // les fait GLISSER et annonce la nouvelle dès le départ ; l'image n'est gardée que lorsqu'il ne bouge plus.
+      const result = await captureFrame(
+        { viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: tkRef.current.music === true, settle: platform === "tiktok" && isPhotos },
+        capturer
+      );
       if (inflight.current === holder.task) inflight.current = null;
       if (token !== captureToken.current || !alive.current) {
         // La vidéo est repartie, la photo a changé (ou l'écran est parti) : cette image ne sert pas (le preneur l'a

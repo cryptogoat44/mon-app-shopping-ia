@@ -765,7 +765,7 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     expect(screen).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;");
     expect(screen).toContain('musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },');
     expect(screen).not.toContain("musicRow");
-    expect(capture).toContain("if (live && method !== \"canvas\") return nativeCapture(method, true);");
+    expect(capture).toContain("if ((live || settle) && method !== \"canvas\") return nativeCapture(method, live, settle);");
     expect(bridge).toContain("const method: RawCaptureMethod = input.live ? `${input.method}-live` : input.method;");
   });
 });
