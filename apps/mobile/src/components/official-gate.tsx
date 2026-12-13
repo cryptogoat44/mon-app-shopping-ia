@@ -24,7 +24,7 @@
 // La trace : chaque recherche montrée qui vient de ce lecteur est notée sur le téléphone (lib/use-moment-trace.ts) ;
 // « Une autre pièce » revient à ce même lecteur (le paramètre `search` change sans démontage) ou l'ouvre au moment
 // gardé, la copie du moment posée aussitôt.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -53,7 +53,7 @@ import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import type { IgCardReason } from "@/lib/instagram-playability";
 import { MediaPreparing } from "@/components/media-preparing";
 import { OfficialInstagramSpot, OfficialSpot, type OfficialShot, type OfficialStart } from "@/components/official-spot";
-import { InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
+import { IgKnownKindContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { PlayIcon, PlayerControls } from "@/components/player-controls";
 import { VideoFallback } from "@/components/video-fallback";
 import { VideoProducts } from "@/components/video-products";
@@ -297,7 +297,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
             belowFold={belowFold}
           />
         ) : (
-          <OfficialWaiting platform={platform} kind="video" url={url} handle={handle} openUrl={openUrl} />
+          <InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} />
         )}
       </InstagramPrecheckGate>
     );
@@ -384,6 +384,14 @@ function useFrame(kind: OfficialKind) {
 /** La page déjà dessinée pendant les lectures (le lien, l'accord, le code d'intégration) : le cadre et « Préparation de
  * la vidéo… » (rien la première seconde), la barre au repos, la ligne de l'attribution — rien ne saute quand le
  * lecteur prend la place. */
+/** Instagram, avant la page : la sorte lue par la pré-lecture, sinon celle du lien (« /p/ » : des photos le plus
+ * souvent) ; rien ne saute quand le lecteur prend la place. */
+function InstagramWaiting({ platform, url, handle, openUrl }: { platform: PlayerPlatform; url: string; handle: string | null; openUrl: string | null }) {
+  const known = useContext(IgKnownKindContext);
+  const guess = known ?? (isInstagramPost(url) ? "photos" : "video");
+  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} url={url} handle={handle} openUrl={openUrl} />;
+}
+
 function OfficialWaiting({ platform, kind, url, handle, openUrl }: { platform: PlayerPlatform; kind: OfficialKind; url: string; handle: string | null; openUrl: string | null }) {
   const frame = useFrame(kind);
   const since = useMemo(() => Date.now(), []);

@@ -11,7 +11,7 @@
 // - `unplayable` (de l'appelant : Meta refuse l'intégration, ou le script lit que la vidéo ne se lit pas ici) → la
 //   carte, avec sa raison.
 // - Cas inconnu (mur de connexion, réseau, page changée) : jamais la carte, on ne dit jamais « réservée ».
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -33,6 +33,11 @@ import { themedStyles } from "@/theme/themed-styles";
 
 /** L'attente la plus longue de la pré-lecture ; au-delà, l'écran du build 8, et le verdict tardif n'est que compté. */
 export const IG_PRECHECK_WAIT_MS = 1_500;
+
+/** Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : à l'ouverture d'une publication de photos, la
+ * mise en page d'une vidéo, « Vidéo Instagram », puis celle des photos) : la sorte de la publication lue par la
+ * pré-lecture, transmise au lecteur dès qu'elle est connue (null : pas encore, ou illisible). */
+export const IgKnownKindContext = createContext<"video" | "photos" | "mixed" | null>(null);
 /** Hauteur de la barre « ‹ Retour / Fermer » (croquis v3). */
 const NAV_HEIGHT = 44;
 const FADE_MS = 200;
@@ -71,6 +76,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
   const link = normalizeVideoLink(url);
   const openUrl = link?.canonicalUrl ?? url;
   const [state, setState] = useState<GateState>({ kind: "waiting" });
+  const [knownKind, setKnownKind] = useState<"video" | "photos" | "mixed" | null>(null);
   const [pieces, setPieces] = useState<FoundPiecesState>({ kind: "loading" });
   const piecesRun = useRef<AbortController | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -113,6 +119,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
       }
       const precheck = await precheckInstagram(url, { signal: run.signal });
       if (run.signal.aborted) return;
+      if (precheck.playable === true) setKnownKind(precheck.kind);
       track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: decided ? "yes" : "no" });
       if (decided) return;
       decided = true;
@@ -146,7 +153,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
   }, [cardReason, opacity]);
 
   // Pendant la pré-lecture et ensuite : le lecteur officiel, monté tout de suite (sous son propre voile).
-  if (cardReason === null) return <>{children}</>;
+  if (cardReason === null) return <IgKnownKindContext.Provider value={knownKind}>{children}</IgKnownKindContext.Provider>;
 
   const back = () => {
     track("ig_not_playable_action", { action: "back" });

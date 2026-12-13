@@ -78,8 +78,13 @@ describe("photos Instagram, doigt qui glisse vite sur les points : chaque photo 
     // Le carrousel d'Instagram est envoyé vers chaque photo demandée, aussitôt : il remet sa photo dans la page (il n'y
     // garde que la photo montrée et ses voisines), et sa copie s'affiche à la vérification suivante.
     expect(script).toMatch(/if \(settling && navList\) \{\s*goal = index;\s*pressTowards\(navList, heading, index\);\s*peek\(index\);\s*\} else queued = index;/);
-    // La nouvelle copie d'abord, puis l'ancienne s'en va : jamais de trou.
-    expect(script).toMatch(/var old = preview;\s*preview = copy;\s*try \{ if \(old && old\.parentNode\) old\.parentNode\.removeChild\(old\); \} catch \(error\) \{\}/);
+    // Enregistrement d'écran du fondateur (la première photo réapparaissait entre deux photos) : la nouvelle copie
+    // par-dessus, et les précédentes ne partent qu'une fois son image décodée (dessinée), 0,25 s au plus.
+    expect(script).toMatch(/preview = copy;\s*layers\.push\(copy\);\s*whenPainted\(copy, function \(\) \{/);
+    expect(script).toContain("copy.decode().then(once, once);");
+    expect(script).toContain("setTimeout(once, S.paintMs);");
+    // Le parcours en coulisse ne rend la photo au carrousel qu'une fois sa copie dessinée.
+    expect(script).toMatch(/whenPainted\(ghost, function \(\) \{\s*if \(mine !== nav\) return;\s*walk\(list, origin\);/);
     // L'attente suit la dernière photo visée ; la photo d'une case traversée n'est jamais calée devant la copie.
     expect(script).toContain("var want = goal;");
     expect(script).toContain("if (media && loaded(media)) showPreview(media, want);");
@@ -90,5 +95,26 @@ describe("photos Instagram, doigt qui glisse vite sur les points : chaque photo 
   it("la prise d'image attend que la photo reste un instant (pas une prise par photo traversée)", () => {
     expect(DRIVER).toContain("export const IG_STILL_AFTER_MS = 180;");
     expect(DRIVER).toMatch(/if \(!ig\.canTrace\) return;\s*const timer = setTimeout\(\(\) => setStill\(\(value\) => value \+ 1\), IG_STILL_AFTER_MS\);\s*return \(\) => clearTimeout\(timer\);\s*\}, \[ig\.canTrace, ig\.item\.index\]\);/);
+  });
+});
+
+describe("ouverture d'une publication de photos Instagram : la mise en page des photos dès le début", () => {
+  const GATE = read("src", "components", "official-gate.tsx");
+  const PRECHECK = read("src", "components", "instagram-precheck-gate.tsx");
+  const DRIVER = read("src", "lib", "use-official-driver.ts");
+
+  it("la sorte lue par la pré-lecture est transmise au lecteur ; avant elle, celle du lien (« /p/ » : des photos le plus souvent)", () => {
+    expect(PRECHECK).toContain("if (precheck.playable === true) setKnownKind(precheck.kind);");
+    expect(SCREEN).toContain("const known = useContext(IgKnownKindContext);");
+    expect(SCREEN).toContain('const guess = known ?? (rest.url && isInstagramPost(rest.url) ? "photos" : null);');
+    expect(GATE).toContain('const guess = known ?? (isInstagramPost(url) ? "photos" : "video");');
+    expect(GATE).toContain("<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} />");
+  });
+
+  it("une sorte devinée ne tient que tant que la page d'Instagram n'a rien dit : une vidéo annoncée l'emporte", () => {
+    expect(DRIVER).toContain("const pageSaid = flags !== null || ig.media !== null;");
+    expect(DRIVER).toContain('const guessed = !pageSaid && (input.guess === "photos" || input.guess === "mixed");');
+    expect(DRIVER).toContain('const kind: OfficialKind = photosSeen.current || guessed ? "photos" : "video";');
+    expect(DRIVER).toContain('const mixed = mixedSeen.current || (!pageSaid && input.guess === "mixed");');
   });
 });

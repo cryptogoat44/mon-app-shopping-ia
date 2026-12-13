@@ -44,7 +44,7 @@
 //    l'écran visible ; au retour, une seule prise.
 // Statistiques : player_error (pilote TikTok), player_capture (lib/player-capture.ts, avec la durée), player_zoom ; la
 // recherche envoie les siennes.
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
@@ -63,7 +63,7 @@ import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_PAUSED_PICTURE_SCALE, type TikTokKind } from "@/lib/tiktok-official";
 import { useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
-import { CONTROLS_HEIGHT } from "@/lib/player-state";
+import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
 import { STEPPER_HEIGHT, circledHeight, frameStillCurrent, momentOfFrame, viewerReducer, viewerStart } from "@/lib/viewer-state";
 import { zoneAboutCentre } from "@/lib/zoom-view";
 import { discardLocalFile } from "@/lib/video-frames";
@@ -75,6 +75,7 @@ import { useScreenReader } from "@/lib/use-screen-reader";
 import { ChevronIcon, PlayIcon, PlayerControls, SoundIcon } from "@/components/player-controls";
 import { PhotoDots } from "@/components/photo-strip";
 import { OfficialStage } from "@/components/official-stage";
+import { IgKnownKindContext } from "@/components/instagram-precheck-gate";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { VideoContextLabel } from "@/components/video-context-label";
 import { themedStyles } from "@/theme/themed-styles";
@@ -235,7 +236,11 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // L'écran sûr, pas un cadre : le pilote en tire le cadre MONTRÉ avec sa propre sorte (photos, carrousel mêlé), comme
   // l'écran, pour que « Toute l'image » soit rapportée au bon cadre.
   const safe = { width: windowWidth - insets.left - insets.right, height: windowHeight - insets.top - insets.bottom };
-  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
+  // Build 10 : la sorte lue par la pré-lecture dès qu'elle arrive ; avant, celle du lien (« /p/ » : le plus souvent des
+  // photos ; « /reel/ » : une vidéo).
+  const known = useContext(IgKnownKindContext);
+  const guess = known ?? (rest.url && isInstagramPost(rest.url) ? "photos" : null);
+  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
   // Instagram ne laisse pas lire cette vidéo ici (relu par le script, ou aucune vidéo dans la page) : jamais une carte
   // morte, la carte « À voir dans Instagram » de l'appelant.
   const unplayable = useOnce(onUnplayable);

@@ -1222,7 +1222,8 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
 
   it("build 10, « charger ces photos-là directement » : une publication de photos est parcourue une fois en coulisse juste après l'ouverture (Instagram charge chaque photo), puis le carrousel revient à la première ; la copie de la première reste à l'écran", async () => {
     expect(S.warmUp).toBe(true);
-    expect(S.warmAfterMs).toBe(100);
+    expect(S.warmAfterMs).toBe(700);
+    expect(S.warmBackMs).toBe(2_500);
     expect(S.warmStepMs).toBe(70);
     const frame = page({ carousel: true, carouselPhotos: 4 });
     frame.command("adopt", 0);

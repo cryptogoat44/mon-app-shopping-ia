@@ -213,6 +213,9 @@ export interface InstagramDriverInput {
   baseUrl: string;
   /** Une publication de photos (ou mêlée) déjà connue : le cadre des photos dès l'ouverture. */
   kind: OfficialKind;
+  /** Build 10 : la sorte devinée (lien « /p/ ») ou lue par la pré-lecture, montrée tant que la page d'Instagram n'a rien
+   * dit ; jamais retenue contre ce qu'elle dit ensuite. */
+  guess?: "video" | "photos" | "mixed" | null;
   startAt?: number;
   /** L'élément du carrousel où reprendre (« Une autre pièce de cette vidéo »). */
   startItem?: number;
@@ -239,12 +242,15 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   const photosSeen = useRef(input.kind === "photos");
   const flags = ig.flags && ig.flags.playable === true ? ig.flags : null;
   if (ig.media === "photo" || (ig.item.count ?? 0) > 1 || flags?.kind === "photos" || flags?.kind === "mixed") photosSeen.current = true;
-  const kind: OfficialKind = photosSeen.current ? "photos" : "video";
+  // Rien encore de la page : la sorte devinée (lien, pré-lecture) ; une vidéo annoncée par la page l'emporte.
+  const pageSaid = flags !== null || ig.media !== null;
+  const guessed = !pageSaid && (input.guess === "photos" || input.guess === "mixed");
+  const kind: OfficialKind = photosSeen.current || guessed ? "photos" : "video";
   // Un carrousel dont un élément est une vidéo : la rangée et notre barre (seek, pas de 0,1 s, son), réservées dès les
   // oui/non ; sinon au premier élément vidéo, sous le voile de son amorçage. Une fois vu, cela reste.
   const mixedSeen = useRef(false);
   if (photosSeen.current && (ig.media === "video" || (flags !== null && flags.items > 1 && flags.itemKinds.includes("video")))) mixedSeen.current = true;
-  const mixed = mixedSeen.current;
+  const mixed = mixedSeen.current || (!pageSaid && input.guess === "mixed");
   // Le cadre réellement montré (le même calcul que l'écran) : « Toute l'image » est rapportée à lui.
   const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed);
 

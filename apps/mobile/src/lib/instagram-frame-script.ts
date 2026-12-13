@@ -78,8 +78,14 @@ export const IG_PILOT_SETTINGS = {
    * copie reste à l'écran ; un point touché interrompt le parcours. Ensuite, un saut lointain est servi par la mémoire
    * du téléphone. Jamais pour un carrousel qui contient une vidéo. */
   warmUp: true,
-  warmAfterMs: 100,
+  warmAfterMs: 700,
   warmStepMs: 70,
+  /** Le retour du parcours à la photo montrée : attendu au plus ce délai (une photo déjà vue revient de la mémoire). */
+  warmBackMs: 2_500,
+  /** Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : la première photo réapparaissait entre deux
+   * photos pendant un glissé rapide) : sur l'iPhone, une copie neuve n'est dessinée qu'une fois son image décodée ;
+   * la copie d'avant reste dessous jusque-là (`paintMs` au plus). */
+  paintMs: 250,
   /** Build 10 : une photo dont Instagram a remplacé la balise est retrouvée et recalée ; si la nouvelle n'est pas
    * encore chargée, on l'attend ce nombre de contrôles (un toutes les 500 ms) avant de renoncer. */
   lostChecks: 20,
@@ -283,6 +289,7 @@ const SCRIPT = String.raw`(function () {
     var shield = null;
     var backdrop = null;
     var preview = null;
+    var layers = [];
     var queued = null;
     var announced = null;
     var copiesTimer = null;
@@ -787,8 +794,28 @@ const SCRIPT = String.raw`(function () {
       } catch (error) { return null; }
     };
     var dropPreview = function () {
-      try { if (preview && preview.parentNode) preview.parentNode.removeChild(preview); } catch (error) {}
+      for (var i = 0; i < layers.length; i += 1) {
+        try { if (layers[i].parentNode) layers[i].parentNode.removeChild(layers[i]); } catch (error) {}
+      }
+      layers = [];
       preview = null;
+    };
+    // Une fois l'image de la copie décodée (dessinée à la prochaine image), ou au plus tard après paintMs.
+    var whenPainted = function (copy, then) {
+      var done = false;
+      var once = function () {
+        if (done) return;
+        done = true;
+        then();
+      };
+      try {
+        if (copy && typeof copy.decode === "function") {
+          copy.decode().then(once, once);
+          setTimeout(once, S.paintMs);
+          return;
+        }
+      } catch (error) {}
+      once();
     };
     var dropCopies = function () {
       dropGhost();
@@ -1251,10 +1278,18 @@ const SCRIPT = String.raw`(function () {
       if ((preview && announced === index) || !element || element.tagName !== "IMG") return false;
       var copy = copyOf(element, "2147483645");
       if (!copy) return false;
-      // La nouvelle copie d'abord, puis l'ancienne s'en va : jamais de trou entre deux photos.
-      var old = preview;
+      // La nouvelle copie par-dessus ; les précédentes ne partent qu'une fois elle dessinée : jamais de trou, jamais la
+      // photo d'avant entre deux photos.
       preview = copy;
-      try { if (old && old.parentNode) old.parentNode.removeChild(old); } catch (error) {}
+      layers.push(copy);
+      whenPainted(copy, function () {
+        var at = layers.indexOf(copy);
+        if (at <= 0) return;
+        var older = layers.splice(0, at);
+        for (var i = 0; i < older.length; i += 1) {
+          try { if (older[i].parentNode) older[i].parentNode.removeChild(older[i]); } catch (error) {}
+        }
+      });
       announced = index;
       send("item", { index: index, media: "photo" });
       sendRect(copy);
@@ -1301,7 +1336,8 @@ const SCRIPT = String.raw`(function () {
     };
     // Le carrousel d'Instagram glisse vers la case demandée : la copie de sa photo est montrée dès qu'elle est chargée ;
     // l'arrivée, quand plus rien ne bouge (≈ 0,2 s par case traversée) et que la photo est chargée (itemWaitMs au plus).
-    var settleAt = function (list) {
+    var settleAt = function (list, limit) {
+      var most = limit || S.itemWaitMs;
       var mine = nav;
       var waited = 0;
       var lastLeft = null;
@@ -1317,6 +1353,7 @@ const SCRIPT = String.raw`(function () {
             aimed = want;
             waited = 0;
             lastLeft = null;
+            most = S.itemWaitMs;
           }
           waited += S.itemPollMs;
           var media = mediaOf(list.children[want]);
@@ -1326,8 +1363,8 @@ const SCRIPT = String.raw`(function () {
           var left = settledAt ? settledAt.getBoundingClientRect().left : null;
           var still = left !== null && lastLeft !== null && Math.abs(left - lastLeft) < 0.5;
           lastLeft = left;
-          if (!still && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
-          if (at === want && !loaded(settledAt) && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
+          if (!still && waited < most) return setTimeout(poll, S.itemPollMs);
+          if (at === want && !loaded(settledAt) && waited < most) return setTimeout(poll, S.itemPollMs);
           // Arrêté ailleurs (flèche absente) : on suit ce que montre Instagram.
           settling = false;
           goal = null;
@@ -1354,11 +1391,27 @@ const SCRIPT = String.raw`(function () {
         warmed = true;
         navigating = true;
         nav += 1;
+        var mine = nav;
         navList = list;
         clearTimeout(copiesTimer);
-        // La copie de la photo montrée reste à l'écran ; la photo elle-même retourne au carrousel, qui avance seul :
-        // jusqu'à la première photo, puis jusqu'à la dernière, puis retour.
+        // La copie de la photo montrée d'abord, dessinée ; alors seulement la photo elle-même retourne au carrousel, qui
+        // avance seul : jusqu'à la première photo, puis jusqu'à la dernière, puis retour. Pas de copie : pas de parcours.
         raiseGhost();
+        if (!ghost) {
+          navigating = false;
+          return;
+        }
+        whenPainted(ghost, function () {
+          if (mine !== nav) return;
+          walk(list, origin);
+        });
+      } catch (error) {
+        // Rien n'a encore quitté sa place : le parcours n'a pas lieu.
+        if (navigating && styled.length > 0) navigating = false;
+      }
+    };
+    var walk = function (list, origin) {
+      try {
         undo("media");
         dropPreview();
         var rect = target.getBoundingClientRect();
@@ -1369,10 +1422,11 @@ const SCRIPT = String.raw`(function () {
         // Fin du parcours, ou une photo demandée par le membre entre-temps (elle passe tout de suite, depuis la case où
         // en est le carrousel) : les flèches qu'il faut, d'un coup, puis l'arrivée comme pour tout changement.
         var finish = function () {
-          goal = queued !== null ? queued : origin;
+          var asked = queued !== null;
+          goal = asked ? queued : origin;
           queued = null;
           pressTowards(list, pos, goal);
-          settleAt(list);
+          settleAt(list, asked ? S.itemWaitMs : S.warmBackMs);
         };
         var step = function () {
           try {
@@ -1387,7 +1441,10 @@ const SCRIPT = String.raw`(function () {
           } catch (error) { finish(); }
         };
         step();
-      } catch (error) {}
+      } catch (error) {
+        // La photo est peut-être déjà rendue au carrousel : elle est recalée, comme à toute arrivée.
+        arrive();
+      }
     };
     var go = function (index) {
       if (!target || !finite(index) || index !== Math.floor(index) || index < 0 || index >= S.maxItems) return;
