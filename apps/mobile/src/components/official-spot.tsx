@@ -560,6 +560,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, stillPhoto]);
 
   // ---- Les gestes ----
+  // Un toucher reçu pendant qu'une image se fige : la relance attend la fin de la prise (plus bas).
+  const resumeWanted = useRef(false);
   const play = useCallback(() => {
     if (!canPlay || !hook.revealed || phaseRef.current === "opening" || phaseRef.current === "failed") return;
     Keyboard.dismiss();
@@ -571,6 +573,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [canPlay, hook, invalidateFrame, dropPosed]);
 
   const pause = useCallback(() => {
+    resumeWanted.current = false;
     hook.pause();
     dispatch({ type: "pause" });
   }, [hook]);
@@ -585,6 +588,20 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     },
     [hook, invalidateFrame, dropPosed]
   );
+
+  // Retour du fondateur du 13 décembre 2026 (« beaucoup de latence ») : un toucher sur le lecteur pendant qu'une image
+  // se fige n'est plus perdu ; la vidéo repart dès que l'image est là. Un second toucher l'annule (c'était un double
+  // toucher : la vidéo ne doit pas repartir).
+  const busy = hook.busy;
+  const tapPaused = useCallback(() => {
+    if (!busy) return play();
+    resumeWanted.current = !resumeWanted.current;
+  }, [busy, play]);
+  useEffect(() => {
+    if (busy || !resumeWanted.current) return;
+    resumeWanted.current = false;
+    if (phaseRef.current === "paused") play();
+  }, [busy, play]);
 
   // Lecture d'arrivée sans la pause tenue (Instagram, téléphone sans le module du build 10) : la vidéo, ouverte en
   // pause, est lancée dès qu'elle est prête (une fois).
@@ -764,7 +781,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const terminal = hook.notice?.terminal === true;
   // Une photo, la carte figée : un toucher court ne fait rien (le tracé seul compte, deux touchers agrandissent) ; la
   // carte figée revient à la carte d'Instagram.
-  const onTapPaused = hook.card ? unfreeze : canPlay && !hook.busy ? play : noop;
+  const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;
   // Sous le cadre, à la même hauteur quoi qu'il s'affiche (rien ne saute) : notre barre (vidéo), la rangée (photos), ou
   // la rangée puis notre barre (carrousel dont un élément est une vidéo).
   const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;

@@ -157,8 +157,8 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     // pas ; floue : seulement le fond de TikTok) ; refusée, elle est effacée et le redessin sert de secours.
     const freeze = bridge.slice(bridge.indexOf("export async function freezePlayer("));
     expect(freeze).toContain('typeof native.freezeScreen === "function" ? await native.freezeScreen(input.viewTag, rect, input.replaces) : await native.freeze(input.viewTag, rect, input.full, input.replaces);');
-    expect(freeze).toContain("const refused = await looksUnusable(screen, true);");
-    expect(freeze).toMatch(/if \(refused === null\) \{\s*if \(typeof uri === "string" && uri\.startsWith\("file:\/\/"\)\) discardLocalFile\(uri\);[\s\S]{0,40}return \{ uri: screen, width, height, held, screen: true \};/);
+    expect(freeze).toContain("const refused = judgeSample(witness, true);");
+    expect(freeze).toMatch(/note\("screen"\);\s*return \{ uri: screen, width, height, held, screen: true \};/);
     expect(freeze).toMatch(/\}\s*discardLocalFile\(screen\);\s*\} else \{/);
     // Le journal de développement dit laquelle des deux images sert (jamais l'image elle-même).
     expect(freeze).toContain('if (typeof __DEV__ !== "undefined" && __DEV__) console.info("[player] pause image:", which);');

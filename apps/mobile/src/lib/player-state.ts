@@ -225,6 +225,35 @@ export function isBlankFrame(sample: FrameSample): boolean {
   return percentile(0.99) <= BLANK_LIMITS.blackP99Max || percentile(0.01) >= BLANK_LIMITS.whiteP1Min;
 }
 
+/** La luminance moyenne (0-255) de la zone jugée (la vidéo, sans la colonne de boutons, l'en-tête, le bas ni le bouton
+ * central) ; null : rien à juger. */
+export function frameLuma(sample: FrameSample): number | null {
+  let sum = 0;
+  let count = 0;
+  for (let y = 0; y < sample.height; y += 1) {
+    const fy = (y + 0.5) / sample.height;
+    for (let x = 0; x < sample.width; x += 1) {
+      const fx = (x + 0.5) / sample.width;
+      if (!inside(fx, fy, BLANK_ZONE) || inside(fx, fy, BLANK_HOLE)) continue;
+      sum += sample.gray[y * sample.width + x] ?? 0;
+      count += 1;
+    }
+  }
+  return count === 0 ? null : sum / count;
+}
+
+/** Build 10 : le redessin de la page de TikTok en pause porte-t-il ses vidéos suggérées ? TikTok assombrit alors toute
+ * la vidéo (mesures du 12 décembre 2026 sur l'iPhone : luminosité × 0,29 à 0,40 ; sans elles : × 0,99 à 1,00). Le
+ * témoin est l'image de l'ÉCRAN, prise au même moment et toujours sans elles. Vrai aussi quand on ne peut pas juger
+ * (image très sombre, zone vide) : le doute écarte le redessin. */
+export const OVERLAY_LIMITS = { minLumaRatio: 0.8, minWitnessLuma: 16 } as const;
+export function redrawCarriesOverlay(screen: FrameSample, redraw: FrameSample): boolean {
+  const witness = frameLuma(screen);
+  const luma = frameLuma(redraw);
+  if (witness === null || luma === null || witness < OVERLAY_LIMITS.minWitnessLuma) return true;
+  return luma < witness * OVERLAY_LIMITS.minLumaRatio;
+}
+
 // ---- Image floue (retours du build 3) ----
 // Second CONTRÔLE de l'instantané, sur la même petite copie de 96 px : une
 // image floue (capture 06 du fondateur : la vidéo floue, les pictogrammes de

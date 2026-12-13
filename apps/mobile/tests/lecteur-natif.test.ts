@@ -250,7 +250,7 @@ describe("l'écran du lecteur officiel : les mêmes pièces, rien de télécharg
     expect(stage).toContain("onTap={p.onTapPaused}");
     expect(stage).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*?onPress=\{p\.onTapPlaying\}/);
     expect(spot).toContain("onTapPlaying={pause}");
-    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay && !hook.busy ? play : noop;");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
     expect(spot).toContain("seekSpacingMs={hook.seekSpacingMs}");
   });
 

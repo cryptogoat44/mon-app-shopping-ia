@@ -56,10 +56,12 @@ export const HOLD_RESUME_LEAD_S = 0.15;
 export const HOLD_RELEASE_AFTER_MS = 150;
 export const HOLD_RELEASE_FADE_MS = 140;
 /** Pause tenue : après une reprise, TikTok garde un court instant ses vidéos suggérées à l'écran ; aucune image n'est
- * figée avant ce délai après « lecture » annoncée (ou le second, plus long, après la commande, si l'annonce manque) :
+ * figée avant ce délai après « lecture » annoncée (ou le second, plus long, après la commande, si l'annonce manque).
+ * 0,3 s : le temps où la vue figée cache encore le lecteur à chaque reprise (retrait 150 ms après l'annonce, fondu de
+ * 140 ms) — le fondateur n'y a jamais vu les suggestions ; 0,6 s rendait chaque pas trop lent (son retour du 13 décembre) :
  * une pause redemandée tout de suite attend ce reste de temps (lib/use-tiktok-official.ts). */
-export const HOLD_CLEAR_AFTER_PLAYING_MS = 600;
-export const HOLD_CLEAR_AFTER_PLAY_MS = 1_100;
+export const HOLD_CLEAR_AFTER_PLAYING_MS = 300;
+export const HOLD_CLEAR_AFTER_PLAY_MS = 800;
 /** Pause tenue, reprise : sans annonce du lecteur, la vue figée est retirée quand même après ce délai. */
 export const HOLD_RELEASE_BACKSTOP_MS = 1_200;
 /** Pause tenue, pas ou glissé : après « lecture » annoncée, le temps que l'image du saut soit à l'écran. */

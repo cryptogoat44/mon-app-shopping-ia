@@ -24,7 +24,7 @@ import {
   type TikTokState,
   type TikTokTimer,
 } from "../src/lib/tiktok-official";
-import type { HostMessage } from "../src/lib/player-state";
+import { OVERLAY_LIMITS, frameLuma, redrawCarriesOverlay, type HostMessage } from "../src/lib/player-state";
 import { zoneAboutCentre } from "../src/lib/zoom-view";
 
 // Build 10, « pause tenue » : depuis sa mise à jour du 7 décembre 2026, le lecteur de TikTok dessine ses vidéos
@@ -621,7 +621,10 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
   const driver = read("src", "lib", "use-official-driver.ts");
 
   it("après une reprise, une image attend que les vidéos suggérées soient parties", () => {
-    expect(HOLD_CLEAR_AFTER_PLAYING_MS).toBeGreaterThanOrEqual(450);
+    // 0,3 s : le temps où la vue figée cache encore le lecteur à chaque reprise (150 ms puis le fondu de 140 ms) ; plus
+    // long, chaque pas en pause devenait trop lent (retour du fondateur du 13 décembre 2026).
+    expect(HOLD_CLEAR_AFTER_PLAYING_MS).toBe(300);
+    expect(HOLD_CLEAR_AFTER_PLAYING_MS).toBeGreaterThanOrEqual(HOLD_RELEASE_AFTER_MS + HOLD_RELEASE_FADE_MS);
     expect(HOLD_CLEAR_AFTER_PLAY_MS).toBeGreaterThan(HOLD_CLEAR_AFTER_PLAYING_MS);
     // La page n'a jamais été arrêtée (première pause) : aucune attente.
     expect(hook).toContain("const wait = overlay.current.stopped ? overlay.current.clearAt - Date.now() : 0;");
@@ -659,12 +662,51 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
     expect(snapshot).toContain("if (isBlankFrame(sample)) return \"blank_frame\";");
   });
 
-  it("un toucher sur le lecteur ne relance pas la vidéo pendant qu'une image se fige (le premier toucher d'un double toucher)", () => {
+  it("un toucher sur le lecteur pendant qu'une image se fige : la vidéo repart dès que l'image est là ; un second toucher l'annule (double toucher)", () => {
     expect(hook).toContain("busy: state.freezing !== null || state.stepping,");
     expect(driver).toContain("busy: hook.busy,");
     expect(driver).toContain("busy: false,");
-    expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay && !hook.busy ? play : noop;");
+    expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
+    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = !resumeWanted\.current;/);
+    expect(screen).toMatch(/if \(busy \|\| !resumeWanted\.current\) return;\s*resumeWanted\.current = false;\s*if \(phaseRef\.current === "paused"\) play\(\);/);
+    // Une pause demandée entre-temps oublie la relance en attente.
+    expect(screen).toMatch(/const pause = useCallback\(\(\) => \{\s*resumeWanted\.current = false;\s*hook\.pause\(\);/);
     // Le bouton Lecture de la barre, lui, relance toujours.
     expect(screen).toContain("onPlay={play}");
+  });
+});
+
+// Retour du fondateur du 13 décembre 2026, après le build de l'image de l'écran : « ça fonctionne désormais, mais […]
+// la netteté a largement baissé ». La copie de l'écran est plus douce que le redessin : le redessin, pris au même
+// instant, est préféré chaque fois qu'il est propre (pas assombri par les vidéos suggérées de TikTok).
+describe("pause tenue : la plus nette des deux images, si elle est propre", () => {
+  const gray = (value: number, width = 20, height = 30) => ({ gray: new Uint8Array(width * height).fill(value), width, height, colors: [] as number[] });
+
+  it("la luminance de la zone jugée ; le redessin assombri porte les vidéos suggérées (mesures : × 0,29 à 0,40 ; propre : × 1)", () => {
+    expect(frameLuma(gray(120))).toBeCloseTo(120, 5);
+    expect(OVERLAY_LIMITS).toEqual({ minLumaRatio: 0.8, minWitnessLuma: 16 });
+    expect(redrawCarriesOverlay(gray(133), gray(39))).toBe(true);
+    expect(redrawCarriesOverlay(gray(71), gray(25))).toBe(true);
+    expect(redrawCarriesOverlay(gray(115), gray(114))).toBe(false);
+    expect(redrawCarriesOverlay(gray(94), gray(90))).toBe(false);
+    // À la limite : × 0,8.
+    expect(redrawCarriesOverlay(gray(100), gray(79))).toBe(true);
+    expect(redrawCarriesOverlay(gray(100), gray(81))).toBe(false);
+  });
+
+  it("le doute écarte le redessin : image de l'écran très sombre, ou rien à juger", () => {
+    expect(redrawCarriesOverlay(gray(10), gray(10))).toBe(true);
+    expect(redrawCarriesOverlay(gray(120, 0, 0), gray(120))).toBe(true);
+    expect(frameLuma(gray(120, 0, 0))).toBeNull();
+  });
+
+  it("le pont : l'image de l'écran d'abord jugée (elle sert de témoin), puis le redessin s'il est propre, sinon elle", () => {
+    const bridge = read("src", "lib", "player-snapshot.ts");
+    const freeze = bridge.slice(bridge.indexOf("export async function freezePlayer("));
+    expect(freeze).toContain("const witness = await sampleOf(screen);");
+    expect(freeze).toContain("const refused = judgeSample(witness, true);");
+    expect(freeze).toContain("const clean = redraw !== null && !isBlankFrame(redraw) && !redrawCarriesOverlay(witness, redraw);");
+    expect(freeze).toMatch(/if \(clean\) \{\s*discardLocalFile\(screen\);[\s\S]{0,120}return \{ uri, width: size\.width, height: size\.height, held, screen: false \};\s*\}\s*discardLocalFile\(uri\);/);
+    expect(freeze).toMatch(/note\("screen"\);\s*return \{ uri: screen, width, height, held, screen: true \};/);
   });
 });

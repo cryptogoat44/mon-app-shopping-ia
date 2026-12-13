@@ -39,7 +39,8 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Image } from "react-native";
 import type { CaptureKind, CaptureRect } from "./player-capture-rules";
 import type { PlayerPlatform } from "./player-link";
-import { blurCheckApplies, frameSharpness, isBlankFrame, isBlurryFrame } from "./player-state";
+import type { FrameSample } from "./frame-sample";
+import { blurCheckApplies, frameLuma, frameSharpness, isBlankFrame, isBlurryFrame, redrawCarriesOverlay } from "./player-state";
 import { base64ToBytes, decodePngSample } from "./png-pixels";
 import { discardLocalFile } from "./video-frames";
 
@@ -106,22 +107,33 @@ const BLANK_CHECK_EDGE = 96;
  * noire ou blanche (« blank_frame »), floue (« blurry_frame »), ou bonne
  * (null) ? Sa copie est effacée aussitôt. Illisible : traitée comme vide. */
 async function looksUnusable(uri: string, checkBlur: boolean): Promise<"blank_frame" | "blurry_frame" | null> {
+  return judgeSample(await sampleOf(uri), checkBlur);
+}
+
+/** La petite copie (96 px) d'une image, décodée dans l'app ; null : illisible. Sa copie PNG est effacée aussitôt. */
+async function sampleOf(uri: string): Promise<FrameSample | null> {
   try {
     const context = ImageManipulator.manipulate(uri);
     context.resize({ width: BLANK_CHECK_EDGE });
     const rendered = await context.renderAsync();
     const saved = await rendered.saveAsync({ format: SaveFormat.PNG, base64: true });
     discardLocalFile(saved.uri);
-    if (!saved.base64) return "blank_frame";
+    if (!saved.base64) return null;
     const sample = decodePngSample(base64ToBytes(saved.base64));
-    if (isBlankFrame(sample)) return "blank_frame";
-    if (!checkBlur) return null;
-    // Calibrage du seuil sur l'iPhone (BLUR_LIMITS) : la valeur seule, jamais l'image.
-    if (typeof __DEV__ !== "undefined" && __DEV__) console.info("[player] netteté", frameSharpness(sample)?.toFixed(3) ?? "rien à juger");
-    return isBlurryFrame(sample) ? "blurry_frame" : null;
+    return sample;
   } catch {
-    return "blank_frame";
+    return null;
   }
+}
+
+/** Le contrôle d'une petite copie : noire, blanche ou illisible (« blank_frame »), floue (« blurry_frame »), ou bonne. */
+function judgeSample(sample: FrameSample | null, checkBlur: boolean): "blank_frame" | "blurry_frame" | null {
+  if (!sample) return "blank_frame";
+  if (isBlankFrame(sample)) return "blank_frame";
+  if (!checkBlur) return null;
+  // Calibrage du seuil sur l'iPhone (BLUR_LIMITS) : la valeur seule, jamais l'image.
+  if (typeof __DEV__ !== "undefined" && __DEV__) console.info("[player] netteté", frameSharpness(sample)?.toFixed(3) ?? "rien à juger");
+  return isBlurryFrame(sample) ? "blurry_frame" : null;
 }
 
 /** Instantané du conteneur natif `viewTag` (celui qui entoure la vue web du
@@ -257,10 +269,27 @@ export async function freezePlayer(input: {
   };
   if (typeof screen === "string" && screen.startsWith("file://")) {
     try {
-      const { width, height } = await imageSize(screen);
-      const refused = await looksUnusable(screen, true);
-      if (refused === null) {
-        if (typeof uri === "string" && uri.startsWith("file://")) discardLocalFile(uri);
+      const witness = await sampleOf(screen);
+      const refused = judgeSample(witness, true);
+      if (refused === null && witness) {
+        // Retour du fondateur du 13 décembre 2026 (« la netteté a largement baissé ») : la copie de l'écran est plus
+        // douce que le redessin. Le redessin, pris au même instant, est donc préféré CHAQUE FOIS qu'il est propre :
+        // comparé à l'image de l'écran, il n'est pas assombri par les vidéos suggérées de TikTok.
+        if (typeof uri === "string" && uri.startsWith("file://")) {
+          const redraw = await sampleOf(uri);
+          const clean = redraw !== null && !isBlankFrame(redraw) && !redrawCarriesOverlay(witness, redraw);
+          if (typeof __DEV__ !== "undefined" && __DEV__) {
+            console.info("[player] pause luma:", frameLuma(witness)?.toFixed(0) ?? "-", frameLuma(redraw ?? witness)?.toFixed(0) ?? "-", "sharp:", frameSharpness(redraw ?? witness)?.toFixed(3) ?? "-");
+          }
+          if (clean) {
+            discardLocalFile(screen);
+            const size = await imageSize(uri);
+            note("redraw (clean)");
+            return { uri, width: size.width, height: size.height, held, screen: false };
+          }
+          discardLocalFile(uri);
+        }
+        const { width, height } = await imageSize(screen);
         note("screen");
         return { uri: screen, width, height, held, screen: true };
       }
