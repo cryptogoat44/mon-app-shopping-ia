@@ -2,7 +2,7 @@
 // l'écran « regarder et entourer » autour du lecteur OFFICIEL de TikTok ET d'Instagram — un seul écran, identique pour
 // les deux (même cadre, mêmes commandes, même ligne) ; seul ce que la plateforme dessine dans le cadre change (en-tête
 // et colonne de TikTok ; en-tête d'Instagram, gardé : variante A). Il est bâti comme l'écran du build 8, avec les mêmes
-// pièces (PlayerControls, PhotoStepper, useSpotQuestion / SpotQuestion, VideoContextLabel, viewerReducer) ; seul le
+// pièces (PlayerControls, PhotoDots, useSpotQuestion / SpotQuestion, VideoContextLabel, viewerReducer) ; seul le
 // cadre change (components/official-stage.tsx). iPhone seulement, monté par components/official-gate.tsx (lot
 // « branchement »). Le lecteur est chargé chez la plateforme par la vue web ; l'app ne télécharge rien. Chaque
 // plateforme a son pilote (lib/use-official-driver.ts : TikTok, lib/use-tiktok-official.ts ; Instagram,
@@ -17,7 +17,10 @@
 //    est connu. « Une autre pièce de cette vidéo » : la copie du moment spotté est posée AUSSITÔT (entourable tout de
 //    suite) pendant que le lecteur se remet à l'instant dessous.
 // 2. Vidéo : toucher = lecture/pause ; notre barre (sauts espacés, le dernier gagne) et ‹ › ; le son au premier
-//    Lecture. Photos : « ‹ 3 / 8 › » (ou « ‹ 3 › » sans total), un toucher court ne fait rien, jamais de glissé.
+//    Lecture. Photos (build 10) : des POINTS sous la photo (components/photo-strip.tsx : glisser le doigt dessus ou
+//    toucher un point ; la dernière photo demandée gagne), un toucher court sur la photo ne fait rien, jamais de glissé
+//    sur elle. « Toute l'image » (build 10, décision du fondateur) n'est plus montrée ; elle reste offerte à VoiceOver,
+//    qui ne peut pas entourer.
 //    L'élément vidéo d'un carrousel d'Instagram : la rangée, puis notre barre (réservée dès l'ouverture : relecture finale).
 // 3. En pause : l'image posée (photo du lecteur prise sur le téléphone : redessin, puis script, lib/player-capture.ts)
 //    recouvre exactement le lecteur ; on entoure directement, ou après deux touchers / un pincement (×2,
@@ -68,8 +71,9 @@ import { beginFromPhoto } from "@/lib/spot-flow";
 import { clearDraft, getDraft, type SpotDraft } from "@/lib/spot-draft";
 import { useSpotQuestion } from "@/lib/use-spot-question";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useScreenReader } from "@/lib/use-screen-reader";
 import { ChevronIcon, PlayIcon, PlayerControls } from "@/components/player-controls";
-import { PhotoStepper } from "@/components/photo-strip";
+import { PhotoDots } from "@/components/photo-strip";
 import { OfficialStage } from "@/components/official-stage";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { VideoContextLabel } from "@/components/video-context-label";
@@ -246,6 +250,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
+  // Build 10 (décision du fondateur) : « Toute l'image » n'est plus montrée dans le lecteur ; VoiceOver, qui ne peut pas
+  // entourer, la garde.
+  const screenReader = useScreenReader();
   const focused = useIsFocused();
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
@@ -598,11 +605,20 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
    * Instagram, l'image sous son en-tête. */
   const chooseWhole = useCallback(() => chooseZone(zoneFromCrop(hook.wholeCrop)), [chooseZone, hook.wholeCrop]);
 
+  // Build 10, les points : une photo demandée pendant qu'une autre est en route (le doigt glisse le long des points)
+  // attend son tour ; la dernière demandée gagne.
+  const wantedPhoto = useRef<number | null>(null);
+
   /** Photos : une autre photo (la zone s'efface, l'image posée aussi). */
   const goTo = useCallback(
     (next: number) => {
       const current = tkRef.current;
-      if (!hook.revealed || current.pendingPhoto !== null || next < 0 || next === current.photoIndex) return;
+      if (hook.revealed && current.pendingPhoto !== null && next >= 0) {
+        wantedPhoto.current = next;
+        return;
+      }
+      wantedPhoto.current = null;
+      if (!hook.revealed || next < 0 || next === current.photoIndex) return;
       if (current.photoCount !== null ? next >= current.photoCount : next > current.photoIndex && !hook.canGoForward) return;
       Keyboard.dismiss();
       invalidateFrame();
@@ -616,6 +632,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     },
     [hook, invalidateFrame, dropPosed]
   );
+
+  // La photo en route est arrivée : la dernière demandée entre-temps part à son tour.
+  useEffect(() => {
+    if (tk.pendingPhoto !== null || wantedPhoto.current === null) return;
+    const wanted = wantedPhoto.current;
+    wantedPhoto.current = null;
+    if (wanted !== tk.photoIndex) goTo(wanted);
+  }, [tk.pendingPhoto, tk.photoIndex, goTo]);
 
   /** « ‹ Changer de photo » : la zone s'efface, la rangée revient. */
   const clearZone = useCallback(() => {
@@ -717,7 +741,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   };
   const paused = state.phase === "paused";
   const card = hook.card && !frozen;
-  const wholeShown = paused && revealed && layersShown && !card;
+  const wholeShown = screenReader && paused && revealed && layersShown && !card;
   // Le compte : celui du lien ou du serveur ; sinon, pour la ligne seulement, celui de l'en-tête d'Instagram.
   const shownHandle = creatorHandle ?? hook.pageAuthor;
   const caption = isPhotos
@@ -872,9 +896,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     <Text style={styles.link}>{t.player.native.resume}</Text>
                   </Pressable>
                 )}
-                <Pressable onPress={chooseWhole} style={styles.wholeRight} accessibilityRole="button">
-                  <Text style={styles.link}>{t.targeting.wholeImage}</Text>
-                </Pressable>
+                {screenReader ? (
+                  <Pressable onPress={chooseWhole} style={styles.wholeRight} accessibilityRole="button">
+                    <Text style={styles.link}>{t.targeting.wholeImage}</Text>
+                  </Pressable>
+                ) : null}
               </View>
               {frame.status === "failed" ? (
                 <View style={styles.failedBlock}>
@@ -952,7 +978,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 </View>
               ) : isPhotos ? (
                 <View style={styles.controls}>
-                  <PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />
+                  <PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />
                   {/* L'élément vidéo d'un carrousel : notre barre (seek, pas de 0,1 s, son) sous la rangée, comme au build 8 ;
                       sous une photo du même carrousel, sa place reste réservée. */}
                   {canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}

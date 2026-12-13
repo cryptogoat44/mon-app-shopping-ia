@@ -99,11 +99,11 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
   it("barre : les sauts espacés du lecteur officiel ; photos : « ‹ 3 / 8 › » (ou « ‹ 3 › », « › » éteint)", () => {
     expect(SCREEN).toContain("seekSpacingMs={hook.seekSpacingMs}");
     expect(DRIVER).toContain("seekSpacingMs: TIKTOK_SEEK_SPACING_MS,");
-    expect(SCREEN).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />");
+    // Build 10 : des points à la place de « ‹ 3 / 8 › » (nombre inconnu : un petit point pour la photo suivante).
+    expect(SCREEN).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
     expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
-    const stepper = read("src/components/photo-strip.tsx");
-    expect(stepper).toContain("{count === null ? photoPositionText(index, null) : positionText(index, count)}");
-    expect(stepper).toContain("const canForward = !forwardDisabled && (count === null || index < count - 1);");
+    const dots = read("src/components/photo-strip.tsx");
+    expect(dots).toContain("const dots = photoDots({ index, count, canForward: !forwardDisabled });");
   });
 
   it("les messages de TikTok et leurs actions : plus disponible + Ouvrir dans TikTok, ne répond pas + Réessayer, Touchez Lecture", () => {

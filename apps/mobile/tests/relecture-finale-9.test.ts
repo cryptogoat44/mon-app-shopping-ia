@@ -118,7 +118,7 @@ describe("F0-3 : l'élément vidéo d'un carrousel garde notre barre, son pas de
 
   it("l'écran : sous « ‹ 3 / 8 › », notre barre (saut, réglage, son) pour l'élément vidéo, sa place réservée sous une photo ; la recherche garde l'instant", () => {
     const photos = between(SCREEN, ") : isPhotos ? (\n", "{/* La ligne de 44 pt");
-    expect(photos).toContain("photosOnly={!tk.mixed}");
+    expect(photos).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
     expect(photos).toContain("{canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}");
     const controls = between(SCREEN, "const playerControls = (", "  );\n");
     for (const prop of ["onSeek={seek}", "onSound={hook.toggleSound}", "onSettled={hook.settle}", "step={PLAYER_STEP_SECONDS}", "onDraggingChange={setScrubbing}"]) expect(controls).toContain(prop);
