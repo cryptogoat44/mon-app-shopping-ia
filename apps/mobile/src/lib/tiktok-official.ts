@@ -55,6 +55,9 @@ const END_GAP_S = 0.1;
 /** Pause tenue, reprise : la vue figée est retirée ce délai après « lecture » annoncée, en fondu. */
 export const HOLD_RELEASE_AFTER_MS = 150;
 export const HOLD_RELEASE_FADE_MS = 140;
+/** Pause tenue, reprise : le son coupé sous la vue figée revient ce délai après « lecture » annoncée (la vue figée a
+ * fini de partir : l'iPhone a relancé la lecture, l'image bouge). */
+export const HOLD_SOUND_AFTER_MS = HOLD_RELEASE_AFTER_MS + HOLD_RELEASE_FADE_MS;
 /** Pause tenue : après une reprise, TikTok garde un court instant ses vidéos suggérées à l'écran ; aucune image n'est
  * figée avant ce délai après « lecture » annoncée (ou le second, plus long, après la commande, si l'annonce manque).
  * 0,2 s : à chaque reprise, la vue figée commence à partir 150 ms après l'annonce — le fondateur n'y a jamais vu les
@@ -631,7 +634,7 @@ function onVideoReady(state: TikTokState, message: HostMessage, now: number): Ti
         if (!state.playing && state.stepping) return state.freezing === null ? { state: { ...state, stepPlaying: true }, commands: [timer("stepFreeze", HOLD_STEP_SETTLE_MS)] } : stay(state);
         // La reprise : la vidéo joue, la vue figée peut partir.
         if (state.playing && state.held) {
-          return { state: { ...state, held: false }, commands: [cancel("holdRelease"), release(), ...(state.stepMuted ? [timer("resumeSound", HOLD_RELEASE_AFTER_MS)] : [])] };
+          return { state: { ...state, held: false }, commands: [cancel("holdRelease"), release(), ...(state.stepMuted ? [timer("resumeSound", HOLD_SOUND_AFTER_MS)] : [])] };
         }
         // Une image se fige : rien à défaire.
         if (!state.playing && state.freezing !== null) return stay(state);
@@ -804,16 +807,26 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       // Pause tenue : la vidéo repart d'où elle s'est arrêtée, sans aucun saut (retour du fondateur, enregistrement du
       // 13 décembre 2026, 23:28 : « quand je mets en pause ce n'est toujours pas assez fluide »). Arrêtée par le
       // téléphone, elle est déjà à l'image figée. Le recul de 0,15 s d'avant la faisait revenir de 0,15 à 0,45 s en
-      // arrière sous les yeux du membre (TikTok repart d'une image clé), s'immobiliser, puis rejouer le même passage ;
-      // il n'y a plus rien de déjà entendu à cacher : le son revient avec la lecture.
+      // arrière sous les yeux du membre (TikTok repart d'une image clé), s'immobiliser, puis rejouer le même passage.
+      // Le son, lui, reste coupé sous la vue figée (enregistrement de 23:42 : sans cela, à chaque reprise, le son joue
+      // 0,1 s, se coupe 0,25 s — l'iPhone relance la lecture — puis revient) : il revient quand la vue figée a fini de
+      // partir, avec l'image qui bouge (minuterie « resumeSound »). Première lecture à l'ouverture et retour au début :
+      // le son part avec la lecture (aucune coupure mesurée).
+      const opening = state.mutedByUs && !state.soundTouched;
+      const quiet = tenu && state.held && !opening && next.currentTime > 0;
       if (state.mutedByUs && !state.soundTouched) {
         // Le son coupé par l'amorçage s'ouvre au premier Lecture, sauf si le membre a déjà choisi.
-        commands.push(send("unMute"));
-        next = { ...next, muted: false, mutedByUs: false, soundTouched: true, stepMuted: false };
+        if (!quiet) commands.push(send("unMute"));
+        next = { ...next, muted: false, mutedByUs: false, soundTouched: true, stepMuted: quiet };
       } else if (state.stepMuted) {
-        // Le son coupé le temps d'un pas se rouvre avec la lecture.
-        commands.push(send("unMute"));
-        next = { ...next, stepMuted: false };
+        // Le son coupé le temps d'un pas se rouvre avec la lecture (sous la vue figée : à son départ).
+        if (!quiet) {
+          commands.push(send("unMute"));
+          next = { ...next, stepMuted: false };
+        }
+      } else if (quiet && !state.muted) {
+        commands.push(send("mute"));
+        next = { ...next, stepMuted: true };
       }
       commands.push(send("play"));
       // La vue figée attend l'annonce du lecteur (ou ce délai) pour partir.
