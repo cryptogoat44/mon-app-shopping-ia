@@ -9,7 +9,6 @@ import {
   HOLD_RELEASE_AFTER_MS,
   HOLD_RELEASE_BACKSTOP_MS,
   HOLD_RELEASE_FADE_MS,
-  HOLD_RESUME_LEAD_S,
   HOLD_STEP_BACKSTOP_MS,
   HOLD_STEP_SETTLE_MS,
   TIKTOK_PAUSED_PICTURE_SCALE,
@@ -179,8 +178,8 @@ describe("pause tenue : la pause", () => {
     expect(done.state).toMatchObject({ held: true, freezing: null, playing: false });
     expect(sendsPause(done.commands)).toBe(true);
     const resumed = tiktokStep(done.state, { type: "play", now: 12_000 });
-    expect(kinds(resumed.commands)).toEqual(["seekNow", "mute", "play", "timer:holdRelease"]);
-    expect(sent(tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080)).commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }, { kind: "timer", name: "resumeSound", ms: HOLD_RELEASE_AFTER_MS }]);
+    expect(kinds(resumed.commands)).toEqual(["play", "timer:holdRelease"]);
+    expect(sent(tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080)).commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }]);
   });
 
   it("le temps du lecteur n'est plus suivi une fois figé (l'instant montré reste celui de l'image)", () => {
@@ -190,34 +189,30 @@ describe("pause tenue : la pause", () => {
 });
 
 describe("pause tenue : la reprise", () => {
-  it("un saut un rien avant l'image, la lecture, et la vue figée part quand le lecteur annonce qu'il joue", () => {
+  it("la vidéo repart de l'image figée, sans aucun saut ; le son avec elle ; la vue figée part quand le lecteur annonce qu'il joue", () => {
     const paused = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
     const resumed = tiktokStep(paused, { type: "play", now: 12_000 });
-    // Retour du fondateur du 13 décembre 2026 (« un léger bug de son ») : le son est coupé le temps du recul (le court
-    // passage déjà entendu ne se rejoue pas), puis revient quand la vue figée s'en va : l'image et le son ensemble.
+    // Retour du fondateur (enregistrement du 13 décembre 2026, 23:28, « pas assez fluide ») : le recul de 0,15 s
+    // ramenait la vidéo de 0,15 à 0,45 s en arrière à chaque reprise, puis la rejouait. Arrêtée par le téléphone, elle
+    // est déjà à l'image figée : aucun saut, et rien de déjà entendu, donc le son n'est plus coupé.
     expect(sent(resumed.commands)).toEqual([
-      { kind: "seekNow", seconds: Math.max(0, paused.currentTime - HOLD_RESUME_LEAD_S) },
-      { kind: "send", command: "mute" },
       { kind: "send", command: "play" },
       { kind: "timer", name: "holdRelease", ms: HOLD_RELEASE_BACKSTOP_MS },
     ]);
-    expect(resumed.state).toMatchObject({ playing: true, held: true, stepMuted: true, muted: false });
+    expect(resumed.commands.some((command) => command.kind === "seekNow" || command.kind === "seek")).toBe(false);
+    expect(resumed.state).toMatchObject({ playing: true, held: true, stepMuted: false, muted: false });
     const announced = tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080));
-    expect(sent(announced.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }, { kind: "timer", name: "resumeSound", ms: HOLD_RELEASE_AFTER_MS }]);
+    expect(sent(announced.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }]);
     expect(announced.state.held).toBe(false);
-    const heard = tiktokStep(announced.state, timerEvent("resumeSound", 12_230));
-    expect(sent(heard.commands)).toEqual([{ kind: "send", command: "unMute" }]);
-    expect(heard.state.stepMuted).toBe(false);
-    // Une seconde annonce ne relâche pas deux fois ; le son ne revient qu'une fois.
-    expect(tiktokStep(heard.state, message({ kind: "state", state: "playing" }, 12_300)).commands).toEqual([]);
-    expect(tiktokStep(heard.state, timerEvent("resumeSound", 12_400)).commands).toEqual([]);
+    // Une seconde annonce ne relâche pas deux fois.
+    expect(tiktokStep(announced.state, message({ kind: "state", state: "playing" }, 12_300)).commands).toEqual([]);
   });
 
   it("le son coupé par le membre reste coupé à la reprise ; son choix pendant la reprise l'emporte", () => {
     const paused = run(playingAt(3, 10_000), [{ type: "sound" }, { type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
     expect(paused.muted).toBe(true);
     const resumed = tiktokStep(paused, { type: "play", now: 12_000 });
-    expect(kinds(resumed.commands)).toEqual(["seekNow", "play", "timer:holdRelease"]);
+    expect(kinds(resumed.commands)).toEqual(["play", "timer:holdRelease"]);
     expect(sent(tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080)).commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }]);
     // Avec le son : il le coupe pendant la reprise ; la minuterie ne le rouvre pas.
     const withSound = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400), { type: "play", now: 12_000 }, { type: "sound" }]);
@@ -225,29 +220,28 @@ describe("pause tenue : la reprise", () => {
     expect(sent(tiktokStep(withSound.state, timerEvent("resumeSound", 12_230)).commands)).toEqual([]);
   });
 
-  it("une pause pendant la reprise : la minuterie du son ne le rouvre pas sur une vidéo arrêtée ; il revient avec l'image figée", () => {
+  it("une pause pendant la reprise : le son revenu avec la lecture n'est pas recoupé, et rien ne le rouvre plus tard", () => {
     const paused = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
     const again = run(paused, [{ type: "play", now: 12_000 }, message({ kind: "state", state: "playing" }, 12_080), { type: "pause", now: 12_120 }]);
-    expect(again.state).toMatchObject({ playing: false, freezing: "pause", stepMuted: true });
+    expect(again.state).toMatchObject({ playing: false, freezing: "pause", stepMuted: false, muted: false });
     expect(tiktokStep(again.state, timerEvent("resumeSound", 12_230)).commands).toEqual([]);
-    expect(sent(tiktokStep(again.state, frozen(true, true, 12_800)).commands)).toEqual([{ kind: "send", command: "unMute" }]);
+    expect(sent(tiktokStep(again.state, frozen(true, true, 12_800)).commands)).toEqual([]);
   });
 
   it("sans annonce du lecteur, la vue figée part quand même après le délai", () => {
     const paused = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
     const resumed = tiktokStep(paused, { type: "play", now: 12_000 });
     const late = tiktokStep(resumed.state, timerEvent("holdRelease", 13_200));
-    expect(sent(late.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }, { kind: "send", command: "unMute" }]);
+    expect(sent(late.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }]);
     expect(late.state).toMatchObject({ held: false, stepMuted: false });
   });
 
-  it("la première lecture rouvre le son coupé par l'ouverture, quand la vue figée s'en va ; l'état de passage « en pause » juste après est ignoré", () => {
+  it("la première lecture rouvre le son coupé par l'ouverture, avec la lecture ; l'état de passage « en pause » juste après est ignoré", () => {
     const state = ready(0);
     const resumed = tiktokStep(state, { type: "play", now: 5_000 });
-    expect(kinds(resumed.commands)).toEqual(["seekNow", "play", "timer:holdRelease"]);
-    expect(resumed.state).toMatchObject({ muted: false, mutedByUs: false, soundTouched: true, stepMuted: true });
-    const heard = run(resumed.state, [message({ kind: "state", state: "playing" }, 5_300), timerEvent("resumeSound", 5_450)]);
-    expect(kinds(heard.commands)).toEqual(["unMute"]);
+    expect(kinds(resumed.commands)).toEqual(["unMute", "play", "timer:holdRelease"]);
+    expect(resumed.state).toMatchObject({ muted: false, mutedByUs: false, soundTouched: true, stepMuted: false });
+    expect(kinds(tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 5_300)).commands)).toEqual(["release"]);
     expect(tiktokStep(resumed.state, message({ kind: "state", state: "paused" }, 5_050)).commands).toEqual([]);
   });
 
@@ -255,7 +249,7 @@ describe("pause tenue : la reprise", () => {
     const freezing = tiktokStep(playingAt(3, 10_000), { type: "pause", now: 10_300 }).state;
     const resumed = tiktokStep(freezing, { type: "play", now: 10_350 });
     expect(resumed.state).toMatchObject({ playing: true, freezing: "pause" });
-    expect(kinds(resumed.commands)).toEqual(["seekNow", "play"]);
+    expect(kinds(resumed.commands)).toEqual(["play"]);
     const done = tiktokStep(resumed.state, frozen(true, true, 10_420));
     expect(sent(done.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }]);
     expect(done.state).toMatchObject({ playing: true, held: false, freezing: null });
@@ -659,7 +653,7 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
     // La vue figée d'une pause d'avant, encore là : elle reste, et part avec l'annonce de la lecture.
     const held = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400), { type: "play", now: 12_000 }, { type: "pause", now: 12_050 }, { type: "play", now: 12_200 }, { type: "unfreeze" }]);
     expect(held.state).toMatchObject({ playing: true, freezing: null, held: true });
-    expect(kinds(tiktokStep(held.state, message({ kind: "state", state: "playing" }, 12_400)).commands)).toEqual(["release", "timer:resumeSound"]);
+    expect(kinds(tiktokStep(held.state, message({ kind: "state", state: "playing" }, 12_400)).commands)).toEqual(["release"]);
     // Sans image en attente : rien.
     expect(tiktokStep(playingAt(3, 10_000), { type: "unfreeze" }).commands).toEqual([]);
   });

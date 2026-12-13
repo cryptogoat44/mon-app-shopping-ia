@@ -52,8 +52,6 @@ export const TIKTOK_STILL_AFTER_PHOTO_MS = 700;
 export const TIKTOK_PLAY_SETTLE_MS = 1_000;
 /** Fin de la vidéo : la dernière image, juste avant la fin. */
 const END_GAP_S = 0.1;
-/** Pause tenue, reprise : la vidéo repart ce temps AVANT l'image figée (elle y est quand la vue figée s'en va). */
-export const HOLD_RESUME_LEAD_S = 0.15;
 /** Pause tenue, reprise : la vue figée est retirée ce délai après « lecture » annoncée, en fondu. */
 export const HOLD_RELEASE_AFTER_MS = 150;
 export const HOLD_RELEASE_FADE_MS = 140;
@@ -802,29 +800,20 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       if (state.ended || (state.duration !== null && state.currentTime >= state.duration - (tenu ? HOLD_END_GAP_S + 0.05 : 0.15))) {
         commands.push(tenu ? seekNow(0) : { kind: "seek", seconds: 0 });
         next = { ...next, currentTime: 0, seekTarget: 0, lastSeekAt: event.now };
-      } else if (tenu && (state.held || state.freezing !== null)) {
-        // Pause tenue : la vidéo repart un rien AVANT l'image figée ; elle y est quand la vue figée s'en va.
-        const back = Math.max(0, state.currentTime - HOLD_RESUME_LEAD_S);
-        commands.push(seekNow(back));
-        next = { ...next, seekTarget: back, lastSeekAt: event.now };
       }
-      // Pause tenue, reprise sous la vue figée (retour du fondateur du 13 décembre 2026 : « un léger bug de son ») : la
-      // vidéo repart un rien AVANT l'image figée ; avec le son, ce court passage déjà entendu se rejouait. Le son reste
-      // donc coupé jusqu'au départ de la vue figée : l'image et le son reprennent ensemble (minuterie « resumeSound »).
-      const quiet = tenu && state.held && next.seekTarget !== 0;
-      // Le son coupé par l'amorçage s'ouvre au premier Lecture, sauf si le membre a déjà choisi.
+      // Pause tenue : la vidéo repart d'où elle s'est arrêtée, sans aucun saut (retour du fondateur, enregistrement du
+      // 13 décembre 2026, 23:28 : « quand je mets en pause ce n'est toujours pas assez fluide »). Arrêtée par le
+      // téléphone, elle est déjà à l'image figée. Le recul de 0,15 s d'avant la faisait revenir de 0,15 à 0,45 s en
+      // arrière sous les yeux du membre (TikTok repart d'une image clé), s'immobiliser, puis rejouer le même passage ;
+      // il n'y a plus rien de déjà entendu à cacher : le son revient avec la lecture.
       if (state.mutedByUs && !state.soundTouched) {
-        if (!quiet) commands.push(send("unMute"));
-        next = { ...next, muted: false, mutedByUs: false, soundTouched: true, stepMuted: quiet };
+        // Le son coupé par l'amorçage s'ouvre au premier Lecture, sauf si le membre a déjà choisi.
+        commands.push(send("unMute"));
+        next = { ...next, muted: false, mutedByUs: false, soundTouched: true, stepMuted: false };
       } else if (state.stepMuted) {
-        // Le son coupé le temps d'un pas se rouvre avec la lecture (sous la vue figée : à son départ).
-        if (!quiet) {
-          commands.push(send("unMute"));
-          next = { ...next, stepMuted: false };
-        }
-      } else if (quiet && !state.muted) {
-        commands.push(send("mute"));
-        next = { ...next, stepMuted: true };
+        // Le son coupé le temps d'un pas se rouvre avec la lecture.
+        commands.push(send("unMute"));
+        next = { ...next, stepMuted: false };
       }
       commands.push(send("play"));
       // La vue figée attend l'annonce du lecteur (ou ce délai) pour partir.
