@@ -108,7 +108,7 @@ describe("ouverture d'une publication de photos Instagram : la mise en page des 
     expect(SCREEN).toContain("const known = useContext(IgKnownKindContext);");
     expect(SCREEN).toContain('const guess = known ?? (rest.url && isInstagramPost(rest.url) ? "photos" : null);');
     expect(GATE).toContain('const guess = known ?? (isInstagramPost(url) ? "photos" : "video");');
-    expect(GATE).toContain("<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} />");
+    expect(GATE).toContain("<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />");
   });
 
   it("une sorte devinée ne tient que tant que la page d'Instagram n'a rien dit : une vidéo annoncée l'emporte", () => {
@@ -137,3 +137,36 @@ describe("entrée par un partage depuis une autre app : le lecteur sans à-coup"
     expect(HOME).toMatch(/setOpeningShared\(true\);\s*const outcome = await openLink\(item\.text, "share"\);\s*if \(outcome\.kind !== "opened"\) setOpeningShared\(false\);/);
   });
 });
+
+describe("vidéos Instagram (troisième enregistrement d'écran du fondateur) : la pause et la préparation", () => {
+  const GATE = read("src", "components", "official-gate.tsx");
+
+  it("la prise de la page qui ne montre que le fond sombre du lecteur est une image ratée (plus jamais un cadre sombre à la pause)", async () => {
+    const { BLANK_LIMITS, isBlankFrame } = await import("../src/lib/player-state");
+    const uniform = (value: number): FrameSampleLike => ({ gray: new Uint8Array(96 * 171).fill(value), width: 96, height: 171, colors: [] });
+    // Le fond du lecteur (#1E1C1A, luminance ≈ 28), un peu plus ou moins clair selon l'écran : raté.
+    for (const value of [17, 24, 28, 33, 39]) expect(isBlankFrame(uniform(value)), String(value)).toBe(true);
+    expect(BLANK_LIMITS).toEqual({ blackP99Max: 24, whiteP1Min: 245, backdropP1Min: 16, backdropP99Max: 40 });
+    // Une vraie image, même sombre, reste une image : des points plus clairs (un visage, un vêtement).
+    const scene = uniform(28);
+    for (let i = 0; i < scene.gray.length; i += 7) scene.gray[i] = 120;
+    expect(isBlankFrame(scene)).toBe(false);
+    // Un gris moyen uni (un mur) reste une image.
+    expect(isBlankFrame(uniform(90))).toBe(false);
+  });
+
+  it("Instagram : une prise ratée (rien de dessiné encore) est retentée une fois, 0,4 s plus tard, avant d'afficher l'échec", () => {
+    expect(SCREEN).toContain("const CAPTURE_RETRY_MS = 400;");
+    expect(SCREEN).toMatch(/if \(platform === "instagram" && retriedStill\.current !== at\.still\) \{\s*retriedStill\.current = at\.still;/);
+    expect(SCREEN).toContain("if (alive.current && token === captureToken.current) void captureNowRef.current();");
+  });
+
+  it("« Préparation… » part de l'ouverture du lien, pas de l'arrivée du lecteur (plus de cadre vide sans message)", () => {
+    expect(GATE).toContain("const openedAt = useRef(Date.now()).current;");
+    expect(GATE.match(/waitingSince=\{openedAt\}/g)).toHaveLength(2);
+    expect(SCREEN).toContain("const mountedAt = useRef(waitingSince ?? Date.now()).current;");
+    expect(SCREEN).toContain("preparingSince={mountedAt}");
+  });
+});
+
+type FrameSampleLike = { gray: Uint8Array; width: number; height: number; colors: number[] };

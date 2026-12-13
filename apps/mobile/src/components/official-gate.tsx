@@ -98,6 +98,8 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const [consent, setConsent] = useState<boolean | null>(null);
   const [stage, setStage] = useState<Stage>({ kind: "checking" });
   const [handle, setHandle] = useState<string | null>(null);
+  // Build 10 : l'heure d'ouverture, de l'attente au lecteur (« Préparation… » ne repart pas de zéro quand il arrive).
+  const openedAt = useRef(Date.now()).current;
   const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
   useEffect(
@@ -267,6 +269,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         onFallback={(reason) => toFallback(reason ?? "player_error")}
         onShot={onShot}
         belowFold={belowFold}
+        waitingSince={openedAt}
       />
     );
   }
@@ -295,9 +298,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
             }
             onShot={onShot}
             belowFold={belowFold}
+            waitingSince={openedAt}
           />
         ) : (
-          <InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} />
+          <InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />
         )}
       </InstagramPrecheckGate>
     );
@@ -320,7 +324,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       </GatePage>
     );
   }
-  return <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} />;
+  return <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} since={openedAt} />;
 }
 
 /** La barre du haut et la page (le geste « glisser pour revenir » est coupé sur le lecteur : « ‹ Retour » écrit). */
@@ -386,15 +390,14 @@ function useFrame(kind: OfficialKind) {
  * lecteur prend la place. */
 /** Instagram, avant la page : la sorte lue par la pré-lecture, sinon celle du lien (« /p/ » : des photos le plus
  * souvent) ; rien ne saute quand le lecteur prend la place. */
-function InstagramWaiting({ platform, url, handle, openUrl }: { platform: PlayerPlatform; url: string; handle: string | null; openUrl: string | null }) {
+function InstagramWaiting({ platform, url, handle, openUrl, since }: { platform: PlayerPlatform; url: string; handle: string | null; openUrl: string | null; since: number }) {
   const known = useContext(IgKnownKindContext);
   const guess = known ?? (isInstagramPost(url) ? "photos" : "video");
-  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} url={url} handle={handle} openUrl={openUrl} />;
+  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} url={url} handle={handle} openUrl={openUrl} since={since} />;
 }
 
-function OfficialWaiting({ platform, kind, url, handle, openUrl }: { platform: PlayerPlatform; kind: OfficialKind; url: string; handle: string | null; openUrl: string | null }) {
+function OfficialWaiting({ platform, kind, url, handle, openUrl, since }: { platform: PlayerPlatform; kind: OfficialKind; url: string; handle: string | null; openUrl: string | null; since: number }) {
   const frame = useFrame(kind);
-  const since = useMemo(() => Date.now(), []);
   const post = platform === "instagram" && isInstagramPost(url);
   return (
     <GatePage>

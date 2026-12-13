@@ -192,10 +192,12 @@ export const BLANK_ZONE: FrameRect = { left: 0.06, top: 0.15, right: 0.8, bottom
 /** Retiré de la zone : le bouton lecture central, dessiné en pause. */
 export const BLANK_HOLE: FrameRect = { left: 0.4, top: 0.42, right: 0.6, bottom: 0.58 };
 
-/** Seules les deux signatures d'échec connues : image noire (99ᵉ centile
- * ≤ 24/255) et rectangle blanc (1ᵉʳ centile ≥ 245, WebKit 161450). Un mur uni
- * ou un fond de studio sombre avec une personne restent des images. */
-export const BLANK_LIMITS = { blackP99Max: 24, whiteP1Min: 245 } as const;
+/** Les signatures d'échec connues : image noire (99ᵉ centile ≤ 24/255), rectangle blanc (1ᵉʳ centile ≥ 245, WebKit
+ * 161450), et — build 10, enregistrement d'écran du fondateur du 13 décembre 2026 (le cadre devenait sombre à chaque
+ * pause d'une vidéo Instagram) — le FOND SOMBRE DU LECTEUR seul (#1E1C1A, luminance ≈ 28 : tous les points entre 16
+ * et 40) : la prise de la page ne contient jamais la vidéo, et ce fond, qui a remplacé le blanc de la carte, passait le
+ * contrôle « noire ». Un mur uni ou un fond de studio sombre avec une personne restent des images. */
+export const BLANK_LIMITS = { blackP99Max: 24, whiteP1Min: 245, backdropP1Min: 16, backdropP99Max: 40 } as const;
 
 const inside = (x: number, y: number, rect: FrameRect) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 
@@ -222,7 +224,10 @@ export function isBlankFrame(sample: FrameSample): boolean {
     }
     return 255;
   };
-  return percentile(0.99) <= BLANK_LIMITS.blackP99Max || percentile(0.01) >= BLANK_LIMITS.whiteP1Min;
+  const low = percentile(0.01);
+  const high = percentile(0.99);
+  if (high <= BLANK_LIMITS.blackP99Max || low >= BLANK_LIMITS.whiteP1Min) return true;
+  return low >= BLANK_LIMITS.backdropP1Min && high <= BLANK_LIMITS.backdropP99Max;
 }
 
 /** La luminance moyenne (0-255) de la zone jugée (la vidéo, sans la colonne de boutons, l'en-tête, le bas ni le bouton

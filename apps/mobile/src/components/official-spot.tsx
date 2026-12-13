@@ -126,6 +126,8 @@ interface CommonProps {
   onShot?: (shot: OfficialShot) => void;
   /** Sous la ligne de l'attribution, tant que rien n'est entouré (les pièces déjà repérées). */
   belowFold?: ReactNode;
+  /** Build 10 : l'heure où l'attente a commencé (la porte) : « Préparation… » continue d'elle, sans repartir de zéro. */
+  waitingSince?: number;
 }
 
 export interface OfficialSpotProps extends CommonProps {
@@ -156,6 +158,8 @@ const HOLD_REFRESH_TRIES = 2;
 /** Photos Instagram : le pont (l'image de la photo d'avant) s'efface ce délai après que la nouvelle photo est à l'écran
  * dans la vue web (sa copie, posée par le script dès le toucher : quelques images peintes). */
 const BRIDGE_AFTER_MS = 48;
+/** Instagram : une prise ratée (rien de dessiné encore) est retentée une fois, ce délai plus tard. */
+const CAPTURE_RETRY_MS = 400;
 
 /** Appelle `onFallback` une seule fois, quoi qu'il arrive ensuite. */
 function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
@@ -256,7 +260,7 @@ interface ViewProps extends CommonProps {
   openKind: OfficialKind;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, belowFold }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, belowFold, waitingSince }: ViewProps) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -267,7 +271,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const focused = useIsFocused();
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
-  const mountedAt = useRef(Date.now()).current;
+  const mountedAt = useRef(waitingSince ?? Date.now()).current;
   const fallback = useOnce(onFallback);
   const platform: PlayerPlatform = driver.platform;
   const platformName = t.spotter.platformName[platform];
@@ -321,6 +325,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const inflight = useRef<Promise<Posed | null> | null>(null);
   const captureToken = useRef(0);
   const [captureFailed, setCaptureFailed] = useState(false);
+  // Instagram : l'arrêt pour lequel une seconde prise a déjà été tentée.
+  const retriedStill = useRef<number | null>(null);
   // L'arrêt pendant lequel l'image a été jetée : pas de prise avant l'arrêt suivant (rien avant le premier arrêt).
   const droppedStill = useRef<number | null>(tk.still);
   // Les images qui sont parties à la recherche : c'est le brouillon qui les efface (« Fermer »), jamais cet écran.
@@ -471,6 +477,15 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         // Rien n'est pris hors du premier plan (« inactive ») : une seule prise au retour. Toutes les méthodes ont
         // échoué : « L'image n'a pas pu être prise » et « Faire une capture à la place ».
         if (result.error === "needs_screenshot") {
+          // Instagram : la page peut ne pas avoir encore dessiné l'élément (une photo à l'ouverture, une copie neuve) ;
+          // une seconde prise, un instant plus tard, avant de dire l'échec (une fois par arrêt).
+          if (platform === "instagram" && retriedStill.current !== at.still) {
+            retriedStill.current = at.still;
+            setTimeout(() => {
+              if (alive.current && token === captureToken.current) void captureNowRef.current();
+            }, CAPTURE_RETRY_MS);
+            return null;
+          }
           setCaptureFailed(true);
           setBridge(null);
         }
@@ -487,6 +502,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     inflight.current = holder.task;
     return holder.task;
   }, [capturer, hook.frameRef, hook.captureChannel, platform, isPhotos, canPlay, forgetEarly, tenu, refresh, waitForPosed]);
+  const captureNowRef = useRef(captureNow);
+  captureNowRef.current = captureNow;
 
   // À chaque arrêt confirmé (prête, pause, fin d'un glissé, photo montrée), une prise ; au retour au premier plan, une
   // seule, si l'arrêt n'a pas encore son image. Jamais avant l'arrêt confirmé : au lâcher de la barre ou à la pause,
