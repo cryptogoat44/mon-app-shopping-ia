@@ -703,11 +703,27 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Le pont part dès que la nouvelle photo est calée par le script (retour du fondateur du 13 décembre 2026 : « presque
   // une seconde quand je tape un des points ») : le lecteur la montre déjà ; son image posée, prise ensuite, est la
   // même. Le temps d'une image peinte par la vue web, pour ne jamais voir le fond entre les deux.
+  // Une fois lancé, ce retrait n'est pas annulé par le point suivant (doigt qui glisse vite : retour du fondateur du 13
+  // décembre 2026, « je ne vois pas les images qui défilent » — l'image de la photo d'avant restait devant elles).
+  const bridgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!bridge || !hook.frameConfirmed || tk.pendingPhoto !== null) return;
-    const timer = setTimeout(() => setBridge(null), BRIDGE_AFTER_MS);
-    return () => clearTimeout(timer);
+    if (!bridge) {
+      if (bridgeTimer.current) clearTimeout(bridgeTimer.current);
+      bridgeTimer.current = null;
+      return;
+    }
+    if (bridgeTimer.current || !hook.frameConfirmed || tk.pendingPhoto !== null) return;
+    bridgeTimer.current = setTimeout(() => {
+      bridgeTimer.current = null;
+      setBridge(null);
+    }, BRIDGE_AFTER_MS);
   }, [bridge, hook.frameConfirmed, tk.pendingPhoto]);
+  useEffect(
+    () => () => {
+      if (bridgeTimer.current) clearTimeout(bridgeTimer.current);
+    },
+    []
+  );
 
   // La photo en route est arrivée : la dernière demandée entre-temps part à son tour.
   useEffect(() => {

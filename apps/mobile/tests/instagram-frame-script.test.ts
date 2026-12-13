@@ -1257,6 +1257,30 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     expect(frame.all("error")).toEqual([]);
   });
 
+  it("build 10, « quand je défile vite, je ne vois pas les images qui défilent » : chaque photo demandée pendant un changement est montrée aussitôt (et annoncée) ; le carrousel ne rejoint que la dernière", async () => {
+    const frame = page({ carousel: true, carouselPhotos: 6 });
+    frame.command("adopt", 0);
+    // Le parcours en coulisse fini (toutes les photos chargées).
+    await vi.advanceTimersByTimeAsync(S.warmAfterMs + 5 * S.warmStepMs + 30 * S.itemPollMs + S.ghostMs);
+    const before = frame.all("item").length;
+    const shownCopy = () => frame.body.children.filter((child) => (child as FakeElement & { __igCopy?: boolean }).__igCopy === true && child.style.props["z-index"]?.value === "2147483645");
+    frame.command("item", 1);
+    expect(shownCopy()).toHaveLength(1);
+    frame.command("item", 2);
+    frame.command("item", 3);
+    frame.command("item", 4);
+    // Une seule copie à l'écran, celle de la dernière photo demandée ; chaque photo annoncée au passage.
+    expect(shownCopy()).toHaveLength(1);
+    expect(frame.all("item").slice(before)).toEqual([1, 2, 3, 4].map((index) => ({ index, media: "photo" })));
+    await vi.advanceTimersByTimeAsync(30 * S.itemPollMs);
+    expect(frame.shownSlide).toBe(4);
+    expect(frame.last("item")).toEqual({ index: 4, media: "photo" });
+    expect(frame.images[5]!.style.props.position?.value).toBe("fixed");
+    // La photo 2 n'a jamais été calée devant la copie des suivantes.
+    expect(frame.images[2]!.style.props.position).toBeUndefined();
+    expect(frame.all("error")).toEqual([]);
+  });
+
   it("build 10 : jamais de parcours en coulisse pour un carrousel qui contient une vidéo", async () => {
     const frame = page({ carousel: true });
     frame.command("adopt", 0);

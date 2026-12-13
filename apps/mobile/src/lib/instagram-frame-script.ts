@@ -287,6 +287,11 @@ const SCRIPT = String.raw`(function () {
     var announced = null;
     var copiesTimer = null;
     var nav = 0;
+    var navList = null;
+    // La case visée (la dernière photo demandée), et celle vers laquelle nos flèches ont envoyé le carrousel d'Instagram.
+    var goal = null;
+    var heading = 0;
+    var settling = false;
     var ghost = null;
     var keepPending = false;
     var flags = null;
@@ -1243,12 +1248,41 @@ const SCRIPT = String.raw`(function () {
     // La copie de la photo demandée est à l'écran : l'app l'apprend tout de suite (« item »), sans attendre la fin du
     // glissement d'Instagram ; l'élément lui-même la remplace à l'arrivée (même image, même place).
     var showPreview = function (element, index) {
-      if (preview || !element || element.tagName !== "IMG") return;
-      preview = copyOf(element, "2147483645");
-      if (!preview) return;
+      if ((preview && announced === index) || !element || element.tagName !== "IMG") return false;
+      var copy = copyOf(element, "2147483645");
+      if (!copy) return false;
+      // La nouvelle copie d'abord, puis l'ancienne s'en va : jamais de trou entre deux photos.
+      var old = preview;
+      preview = copy;
+      try { if (old && old.parentNode) old.parentNode.removeChild(old); } catch (error) {}
       announced = index;
       send("item", { index: index, media: "photo" });
-      sendRect(preview);
+      sendRect(copy);
+      return true;
+    };
+    // Build 10 (retour du fondateur du 13 décembre 2026 : « quand je défile vite, je ne vois pas les images qui
+    // défilent ») : une photo demandée pendant un changement est MONTRÉE tout de suite par sa copie (toutes les photos
+    // sont chargées après le parcours en coulisse) ; le carrousel d'Instagram ne rejoint que la dernière demandée.
+    var peek = function (index) {
+      if (!navList) return false;
+      var media = mediaOf(navList.children[index]);
+      return media && loaded(media) ? showPreview(media, index) : false;
+    };
+    // Les flèches d'Instagram, pressées d'un coup, de la case de départ vers la case voulue.
+    var pressTowards = function (list, from, to) {
+      heading = from;
+      try {
+        // La bande des flèches : celle du carrousel lui-même (une photo éloignée n'est pas dans la page).
+        var rect = list.getBoundingClientRect();
+        var box = { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth };
+        var direction = to > from ? 1 : -1;
+        for (var k = 0; k < Math.abs(to - from); k += 1) {
+          var button = arrow(direction, box);
+          if (!button) break;
+          press(button);
+          heading += direction;
+        }
+      } catch (error) {}
     };
     // Toucher simulé : un clic programmé sur une flèche d'Instagram.
     var press = function (button) {
@@ -1257,45 +1291,54 @@ const SCRIPT = String.raw`(function () {
     var goByList = function (list, index) {
       var from = slideOf(list, target);
       if (from < 0 || from !== itemIndex) return false;
-      var count = Math.abs(index - from);
-      var direction = index > from ? 1 : -1;
+      navList = list;
+      goal = index;
       showPreview(mediaOf(list.children[index]), index);
-      var rect = target.getBoundingClientRect();
-      var box = { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth };
       // La flèche d'Instagram, pressée autant de fois qu'il faut, d'un coup.
-      for (var k = 0; k < count; k += 1) {
-        var button = arrow(direction, box);
-        if (!button) break;
-        press(button);
-      }
-      settleAt(list, index);
+      pressTowards(list, from, index);
+      settleAt(list);
       return true;
     };
     // Le carrousel d'Instagram glisse vers la case demandée : la copie de sa photo est montrée dès qu'elle est chargée ;
     // l'arrivée, quand plus rien ne bouge (≈ 0,2 s par case traversée) et que la photo est chargée (itemWaitMs au plus).
-    var settleAt = function (list, index) {
+    var settleAt = function (list) {
       var mine = nav;
       var waited = 0;
       var lastLeft = null;
+      var aimed = goal;
+      settling = true;
       var poll = function () {
         try {
           // Un autre changement a pris la suite : cette attente s'arrête.
           if (mine !== nav) return;
+          var want = goal;
+          // Une autre photo demandée entre-temps (le doigt glisse) : l'attente repart pour elle.
+          if (want !== aimed) {
+            aimed = want;
+            waited = 0;
+            lastLeft = null;
+          }
           waited += S.itemPollMs;
-          var media = mediaOf(list.children[index]);
-          if (media && loaded(media)) showPreview(media, index);
+          var media = mediaOf(list.children[want]);
+          if (media && loaded(media)) showPreview(media, want);
           var at = shownSlide(list);
           var settledAt = mediaOf(list.children[at]);
           var left = settledAt ? settledAt.getBoundingClientRect().left : null;
           var still = left !== null && lastLeft !== null && Math.abs(left - lastLeft) < 0.5;
           lastLeft = left;
           if (!still && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
-          if (at === index && !loaded(settledAt) && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
+          if (at === want && !loaded(settledAt) && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
           // Arrêté ailleurs (flèche absente) : on suit ce que montre Instagram.
+          settling = false;
+          goal = null;
           if (at >= 0) itemIndex = at;
-          if (preview && at !== index) dropPreview();
+          if (preview && at !== want) dropPreview();
           arrive();
-        } catch (error) { arrive(); }
+        } catch (error) {
+          settling = false;
+          goal = null;
+          arrive();
+        }
       };
       setTimeout(poll, S.itemPollMs);
     };
@@ -1311,6 +1354,7 @@ const SCRIPT = String.raw`(function () {
         warmed = true;
         navigating = true;
         nav += 1;
+        navList = list;
         clearTimeout(copiesTimer);
         // La copie de la photo montrée reste à l'écran ; la photo elle-même retourne au carrousel, qui avance seul :
         // jusqu'à la première photo, puis jusqu'à la dernière, puis retour.
@@ -1325,18 +1369,10 @@ const SCRIPT = String.raw`(function () {
         // Fin du parcours, ou une photo demandée par le membre entre-temps (elle passe tout de suite, depuis la case où
         // en est le carrousel) : les flèches qu'il faut, d'un coup, puis l'arrivée comme pour tout changement.
         var finish = function () {
-          var wanted = queued !== null ? queued : origin;
+          goal = queued !== null ? queued : origin;
           queued = null;
-          var delta = wanted - pos;
-          var direction = delta > 0 ? 1 : -1;
-          try {
-            for (var k = 0; k < Math.abs(delta); k += 1) {
-              var button = arrow(direction, box);
-              if (!button) break;
-              press(button);
-            }
-          } catch (error) {}
-          settleAt(list, wanted);
+          pressTowards(list, pos, goal);
+          settleAt(list);
         };
         var step = function () {
           try {
@@ -1356,9 +1392,16 @@ const SCRIPT = String.raw`(function () {
     var go = function (index) {
       if (!target || !finite(index) || index !== Math.floor(index) || index < 0 || index >= S.maxItems) return;
       if (flags && flags.playable === true && index >= flags.items) return;
-      // Un changement en cours : la photo demandée attend son tour (la dernière demandée gagne).
+      // Un changement en cours : la photo demandée est montrée tout de suite par sa copie si elle est chargée, et le
+      // carrousel la rejoindra (la dernière demandée gagne).
       if (navigating) {
-        queued = index;
+        // Le carrousel d'Instagram est envoyé vers elle tout de suite : il remet sa photo dans la page (déjà chargée), et
+        // sa copie s'affiche dès la vérification suivante. Pendant un pas du parcours en coulisse : au pas suivant.
+        if (settling && navList) {
+          goal = index;
+          pressTowards(navList, heading, index);
+          peek(index);
+        } else queued = index;
         return;
       }
       if (index === itemIndex) return send("item", { index: itemIndex, media: video ? "video" : "photo" });

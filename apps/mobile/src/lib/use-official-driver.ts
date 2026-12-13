@@ -226,6 +226,9 @@ export interface InstagramDriverInput {
   onCrash?: (seconds: number) => void;
 }
 
+/** Instagram : une image entourable depuis ce temps (sans autre photo demandée) compte comme un arrêt confirmé. */
+export const IG_STILL_AFTER_MS = 180;
+
 export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -245,13 +248,15 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   // Le cadre réellement montré (le même calcul que l'écran) : « Toute l'image » est rapportée à lui.
   const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed);
 
-  // Les arrêts confirmés : chaque fois que l'image montrée devient entourable (pause, saut suivi, photo montrée).
+  // Les arrêts confirmés : chaque fois que l'image montrée devient entourable (pause, saut suivi, photo montrée), et
+  // qu'elle le reste un instant (`IG_STILL_AFTER_MS`) : un doigt qui glisse sur les points ne déclenche pas une prise
+  // d'image à chaque photo traversée.
   const [still, setStill] = useState(0);
-  const traced = useRef(false);
   useEffect(() => {
-    if (ig.canTrace && !traced.current) setStill((value) => value + 1);
-    traced.current = ig.canTrace;
-  }, [ig.canTrace]);
+    if (!ig.canTrace) return;
+    const timer = setTimeout(() => setStill((value) => value + 1), IG_STILL_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [ig.canTrace, ig.item.index]);
 
   // La photo demandée, jusqu'à la réponse du script, quel que soit l'élément qu'il montre (flèche d'Instagram
   // introuvable, élément inchangé), jusqu'au refus de la machine, ou jusqu'à la carte. Resté avant l'élément demandé

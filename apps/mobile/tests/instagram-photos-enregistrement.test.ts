@@ -22,7 +22,7 @@ describe("photos Instagram : plus jamais de blanc dans le cadre", () => {
     // Sous la copie de la photo d'avant (2147483643), la copie de la photo demandée (2147483645) et la photo
     // (2147483646) ; le bouclier reste au-dessus de tout (2147483647).
     expect(script).toContain('ghost = copyOf(target, "2147483643");');
-    expect(script).toContain('preview = copyOf(element, "2147483645");');
+    expect(script).toContain('var copy = copyOf(element, "2147483645");');
     expect(script).toContain('"z-index": "2147483646"');
     expect(script).toContain('"z-index": "2147483647"');
     // Retiré par la page : remis ; jamais pris pour l'en-tête d'Instagram.
@@ -47,8 +47,10 @@ describe("photos Instagram : plus jamais de blanc dans le cadre", () => {
     expect(SCREEN).toMatch(/setCaptureFailed\(true\);\s*setBridge\(null\);/);
     expect(SCREEN).toMatch(/setPosed\(null\);\s*\}\s*setBridge\(null\);\s*setCaptureFailed\(false\);\s*\}, \[capturer, forgetEarly\]\);/);
     expect(SCREEN).toContain("const BRIDGE_AFTER_MS = 48;");
-    expect(SCREEN).toContain("const timer = setTimeout(() => setBridge(null), BRIDGE_AFTER_MS);");
-    expect(SCREEN).toContain("if (!bridge || !hook.frameConfirmed || tk.pendingPhoto !== null) return;");
+    expect(SCREEN).toMatch(/bridgeTimer\.current = setTimeout\(\(\) => \{\s*bridgeTimer\.current = null;\s*setBridge\(null\);\s*\}, BRIDGE_AFTER_MS\);/);
+    // Retour du fondateur (« quand je défile vite, je ne vois pas les images qui défilent ») : une fois lancé, le
+    // retrait n'est pas annulé par le point suivant.
+    expect(SCREEN).toContain("if (bridgeTimer.current || !hook.frameConfirmed || tk.pendingPhoto !== null) return;");
     // TikTok : inchangé (on y voit la photo glisser).
     expect(SCREEN).toContain("else dropPosed();");
   });
@@ -65,5 +67,28 @@ describe("photos et vidéos Instagram : le logo d'Instagram en haut à gauche, d
     expect(SCREEN).toContain('badge={platform === "instagram" && !hook.card ? { account: shownHandle } : null}');
     // Décoratif : VoiceOver lit le compte et « Instagram » sous le cadre.
     expect(STAGE).toMatch(/style=\{styles\.badge\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<InstagramGlyph \/>/);
+  });
+});
+
+describe("photos Instagram, doigt qui glisse vite sur les points : chaque photo défile", () => {
+  const DRIVER = read("src", "lib", "use-official-driver.ts");
+
+  it("une photo demandée pendant un changement est montrée tout de suite par sa copie ; le carrousel ne rejoint que la dernière", () => {
+    const script = instagramPilotScript("https://hote.example") ?? "";
+    // Le carrousel d'Instagram est envoyé vers chaque photo demandée, aussitôt : il remet sa photo dans la page (il n'y
+    // garde que la photo montrée et ses voisines), et sa copie s'affiche à la vérification suivante.
+    expect(script).toMatch(/if \(settling && navList\) \{\s*goal = index;\s*pressTowards\(navList, heading, index\);\s*peek\(index\);\s*\} else queued = index;/);
+    // La nouvelle copie d'abord, puis l'ancienne s'en va : jamais de trou.
+    expect(script).toMatch(/var old = preview;\s*preview = copy;\s*try \{ if \(old && old\.parentNode\) old\.parentNode\.removeChild\(old\); \} catch \(error\) \{\}/);
+    // L'attente suit la dernière photo visée ; la photo d'une case traversée n'est jamais calée devant la copie.
+    expect(script).toContain("var want = goal;");
+    expect(script).toContain("if (media && loaded(media)) showPreview(media, want);");
+    // Les flèches : dans la bande du carrousel lui-même (une photo éloignée n'est pas dans la page).
+    expect(script).toContain("var rect = list.getBoundingClientRect();");
+  });
+
+  it("la prise d'image attend que la photo reste un instant (pas une prise par photo traversée)", () => {
+    expect(DRIVER).toContain("export const IG_STILL_AFTER_MS = 180;");
+    expect(DRIVER).toMatch(/if \(!ig\.canTrace\) return;\s*const timer = setTimeout\(\(\) => setStill\(\(value\) => value \+ 1\), IG_STILL_AFTER_MS\);\s*return \(\) => clearTimeout\(timer\);\s*\}, \[ig\.canTrace, ig\.item\.index\]\);/);
   });
 });
