@@ -42,7 +42,7 @@ import { decidePlayer, embedFailureReason, retryOffered, type FallbackReason } f
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { instagramHostPage } from "@/lib/player-host-page";
 import { videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
-import { isInstagramPost } from "@/lib/player-state";
+import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
 import { snapshotAvailable } from "@/lib/player-snapshot";
 import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
@@ -384,10 +384,10 @@ function AttributionLine({ platform, kind, handle, openUrl, url }: { platform: P
   );
 }
 
-function useFrame(kind: OfficialKind) {
+function useFrame(kind: OfficialKind, mixed = false) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind);
+  return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind, mixed);
 }
 
 /** La page déjà dessinée pendant les lectures (le lien, l'accord, le code d'intégration) : le cadre et « Préparation de
@@ -398,11 +398,13 @@ function useFrame(kind: OfficialKind) {
 function InstagramWaiting({ platform, url, handle, openUrl, since }: { platform: PlayerPlatform; url: string; handle: string | null; openUrl: string | null; since: number }) {
   const known = useContext(IgKnownKindContext);
   const guess = known ?? (isInstagramPost(url) ? "photos" : "video");
-  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} url={url} handle={handle} openUrl={openUrl} since={since} />;
+  // Publication mêlée (photos et vidéo) lue par la pré-lecture : le cadre et la place de la barre du lecteur, dès
+  // l'attente (le cadre ne change jamais de taille quand le lecteur prend la place).
+  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} mixed={guess === "mixed"} url={url} handle={handle} openUrl={openUrl} since={since} />;
 }
 
-function OfficialWaiting({ platform, kind, url, handle, openUrl, since }: { platform: PlayerPlatform; kind: OfficialKind; url: string; handle: string | null; openUrl: string | null; since: number }) {
-  const frame = useFrame(kind);
+function OfficialWaiting({ platform, kind, mixed = false, url, handle, openUrl, since }: { platform: PlayerPlatform; kind: OfficialKind; mixed?: boolean; url: string; handle: string | null; openUrl: string | null; since: number }) {
+  const frame = useFrame(kind, mixed && kind === "photos");
   const post = platform === "instagram" && isInstagramPost(url);
   return (
     <GatePage>
@@ -411,7 +413,10 @@ function OfficialWaiting({ platform, kind, url, handle, openUrl, since }: { plat
           <MediaPreparing kind={kind === "photos" ? "photos" : post ? "post" : "video"} progress={null} since={since} width={frame.width} height={frame.height} />
         </View>
         {kind === "photos" ? (
-          <View style={styles.photoRow} />
+          <>
+            <View style={styles.photoRow} />
+            {mixed ? <View style={styles.reserved} /> : null}
+          </>
         ) : (
           <View style={styles.controls} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <PlayerControls duration={null} currentTime={0} playing={false} sound="muted" onPlay={noop} onPause={noop} onSeek={noop} onSound={noop} step={PLAYER_STEP_SECONDS} hint={t.player.scrub.hint} locked />
@@ -479,6 +484,8 @@ const styles = themedStyles(() => ({
   stage: { width: "100%", alignItems: "center" },
   controls: { marginTop: OFFICIAL_GAP },
   photoRow: { marginTop: OFFICIAL_GAP, height: 52 },
+  // La place de la barre d'un élément vidéo, sous les points d'une publication mêlée (comme dans le lecteur).
+  reserved: { height: CONTROLS_HEIGHT },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
   caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },
