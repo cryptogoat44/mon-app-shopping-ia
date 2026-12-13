@@ -621,10 +621,10 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
   const driver = read("src", "lib", "use-official-driver.ts");
 
   it("après une reprise, une image attend que les vidéos suggérées soient parties", () => {
-    // 0,3 s : le temps où la vue figée cache encore le lecteur à chaque reprise (150 ms puis le fondu de 140 ms) ; plus
-    // long, chaque pas en pause devenait trop lent (retour du fondateur du 13 décembre 2026).
-    expect(HOLD_CLEAR_AFTER_PLAYING_MS).toBe(300);
-    expect(HOLD_CLEAR_AFTER_PLAYING_MS).toBeGreaterThanOrEqual(HOLD_RELEASE_AFTER_MS + HOLD_RELEASE_FADE_MS);
+    // 0,2 s : à chaque reprise la vue figée commence à partir 150 ms après l'annonce, et le fondateur n'y a jamais vu
+    // les suggestions ; 0,6 s puis 0,3 s rendaient chaque pas de 0,1 s trop lent (ses retours des 13 et 14 décembre 2026).
+    expect(HOLD_CLEAR_AFTER_PLAYING_MS).toBe(200);
+    expect(HOLD_CLEAR_AFTER_PLAYING_MS).toBeGreaterThanOrEqual(HOLD_RELEASE_AFTER_MS);
     expect(HOLD_CLEAR_AFTER_PLAY_MS).toBeGreaterThan(HOLD_CLEAR_AFTER_PLAYING_MS);
     // La page n'a jamais été arrêtée (première pause) : aucune attente.
     expect(hook).toContain("const wait = overlay.current.stopped ? overlay.current.clearAt - Date.now() : 0;");
@@ -708,5 +708,62 @@ describe("pause tenue : la plus nette des deux images, si elle est propre", () =
     expect(freeze).toContain("const clean = redraw !== null && !isBlankFrame(redraw) && !redrawCarriesOverlay(witness, redraw);");
     expect(freeze).toMatch(/if \(clean\) \{\s*discardLocalFile\(screen\);[\s\S]{0,120}return \{ uri, width: size\.width, height: size\.height, held, screen: false \};\s*\}\s*discardLocalFile\(uri\);/);
     expect(freeze).toMatch(/note\("screen"\);\s*return \{ uri: screen, width, height, held, screen: true \};/);
+  });
+});
+
+// Retour du fondateur du 14 décembre 2026 sur les photos TikTok : « on ne peut pas activer la musique donc je veux
+// avoir un petit bouton pour activer la musique ».
+describe("photos TikTok : la musique du diaporama, à la demande du membre", () => {
+  const photos = (): TikTokState => {
+    const start = tiktokStart({ kind: "photos" }).state;
+    return run(start, [message({ kind: "ready" }), message({ kind: "image", index: 99 }), message({ kind: "image", index: 3 }), message({ kind: "image", index: 0 }), timerEvent("still", 2_000)]).state;
+  };
+
+  it("coupée à l'ouverture ; le bouton la lance (le son, puis la lecture) et l'arrête (la pause, puis le son coupé)", () => {
+    const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null };
+    expect(sendsPause(tiktokStep(ready, message({ kind: "state", state: "playing" })).commands)).toBe(true);
+    const on = tiktokStep(ready, { type: "music" });
+    expect(on.state).toMatchObject({ music: true, muted: false, soundTouched: true });
+    expect(kinds(on.commands)).toEqual(["unMute", "play"]);
+    // Elle joue : le lecteur n'est plus remis en pause.
+    expect(tiktokStep(on.state, message({ kind: "state", state: "playing" })).commands).toEqual([]);
+    const off = tiktokStep(on.state, { type: "music" });
+    expect(off.state).toMatchObject({ music: false, muted: true });
+    expect(kinds(off.commands)).toEqual(["pause", "mute"]);
+  });
+
+  it("tant qu'elle joue, l'écran suit le diaporama de TikTok ; sans elle, un changement non demandé est défait", () => {
+    const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null, photoIndex: 0, photoCount: 4 };
+    const undone = tiktokStep(ready, message({ kind: "image", index: 1 }));
+    expect(undone.state.photoIndex).toBe(0);
+    expect(sent(undone.commands)).toEqual([{ kind: "navigate", index: 0 }]);
+    const playing = tiktokStep(ready, { type: "music" }).state;
+    const followed = tiktokStep(playing, message({ kind: "image", index: 1 }));
+    expect(followed.state).toMatchObject({ photoIndex: 1, previousPhoto: 1 });
+    expect(kinds(followed.commands)).toEqual(["timer:still"]);
+  });
+
+  it("arrêtée par le lecteur (fin) ou par l'écran (app en retrait, écran recouvert) : le bouton le montre ; rien pour une vidéo", () => {
+    const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null };
+    const playing = tiktokStep(ready, { type: "music" }).state;
+    expect(tiktokStep(playing, message({ kind: "state", state: "ended" })).state).toMatchObject({ music: false, muted: true });
+    const covered = tiktokStep(playing, { type: "pause", now: 5_000 });
+    expect(covered.state.music).toBe(false);
+    expect(kinds(covered.commands)).toEqual(["pause", "mute"]);
+    expect(tiktokStep(playingAt(3, 10_000), { type: "music" }).commands).toEqual([]);
+  });
+
+  it("le branchement : un petit bouton sous les points, la photo prise sans arrêter la musique, le même cadre qu'une vidéo", () => {
+    const screen = read("src", "components", "official-spot.tsx");
+    const driver = read("src", "lib", "use-official-driver.ts");
+    const capture = read("src", "lib", "player-capture.ts");
+    const bridge = read("src", "lib", "player-snapshot.ts");
+    expect(driver).toContain('music: tk.kind === "photos" && tk.phase === "ready" ? tk.music : null,');
+    expect(driver).toContain("toggleMusic: hook.toggleMusic,");
+    expect(screen).toContain("onPress={hook.toggleMusic}");
+    expect(screen).toContain("accessibilityLabel={tk.music ? t.player.controls.mute : t.player.controls.unmute}");
+    expect(screen).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : SCRUB_ZONE_HEIGHT) : CONTROLS_HEIGHT;");
+    expect(capture).toContain("if (live && method !== \"canvas\") return nativeCapture(method, true);");
+    expect(bridge).toContain("const method: RawCaptureMethod = input.live ? `${input.method}-live` : input.method;");
   });
 });

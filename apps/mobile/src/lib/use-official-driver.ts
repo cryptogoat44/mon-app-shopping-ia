@@ -43,6 +43,8 @@ export interface OfficialDriverState {
   photoCount: number | null;
   /** Une photo demandée n'a pas encore répondu. */
   pendingPhoto: number | null;
+  /** Build 10, photos TikTok : la musique du diaporama peut être lancée (null : pas de bouton), et joue-t-elle ? */
+  music: boolean | null;
 }
 
 /** Le message de la plateforme, à la place de notre barre, et son action. */
@@ -97,6 +99,8 @@ export interface OfficialDriver {
   seek: (seconds: number) => void;
   settle: (seconds: number) => void;
   toggleSound: () => void;
+  /** Build 10, photos TikTok : lance ou arrête la musique du diaporama. Sans effet pour Instagram. */
+  toggleMusic: () => void;
   goToPhoto: (index: number) => void;
   retry: () => void;
   /** Build 10, TikTok seulement : la vidéo est arrêtée par la vue figée (lib/tiktok-official.ts, « pause tenue »). */
@@ -163,6 +167,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
       photoIndex: tk.photoIndex,
       photoCount: tk.photoCount,
       pendingPhoto: tk.pendingPhoto,
+      music: tk.kind === "photos" && tk.phase === "ready" ? tk.music : null,
     },
     webRef: hook.webRef,
     frameRef: hook.frameRef,
@@ -191,6 +196,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     seek: hook.seek,
     settle: hook.settle,
     toggleSound: hook.toggleSound,
+    toggleMusic: hook.toggleMusic,
     goToPhoto: hook.goToPhoto,
     retry: hook.retry,
     holds: hook.holds,
@@ -324,6 +330,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
       photoIndex: ig.item.index,
       photoCount: count,
       pendingPhoto: pending,
+      music: null,
     },
     webRef,
     frameRef,
@@ -356,6 +363,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     // La barre envoie déjà la position finale (onSeek forcé au lâcher) ; le script garde « le dernier gagne ».
     settle: noop,
     toggleSound: useCallback(() => ig.mute(!ig.muted), [ig.mute, ig.muted]),
+    toggleMusic: noop,
     goToPhoto: useCallback(
       (index: number) => {
         setPending(index);

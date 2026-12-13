@@ -146,7 +146,7 @@ export function ChevronIcon({ back, stroke }: { back: boolean; stroke: string })
   );
 }
 
-function SoundIcon({ stroke, muted }: { stroke: string; muted: boolean }) {
+export function SoundIcon({ stroke, muted }: { stroke: string; muted: boolean }) {
   return (
     <Svg width={ICON} height={ICON} viewBox="0 0 24 24">
       <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" stroke={stroke} strokeWidth={1.8} strokeLinejoin="round" fill="none" />

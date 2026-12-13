@@ -410,8 +410,9 @@ describe("la géométrie des croquis v3 (gen.js, frameV3)", () => {
     expect(officialFrame(375, 667 - 20, "video")).toEqual({ width: 251, height: 447 });
   });
 
-  it("photos : le cadre prend aussi la place de la barre, 348 × 619", () => {
-    expect(officialFrame(390, 844 - 47 - 34, "photos")).toEqual({ width: 348, height: 619 });
+  it("photos (build 10) : le même cadre qu'une vidéo, 316 × 563 — il ne change plus de taille d'une sorte à l'autre", () => {
+    expect(officialFrame(390, 844 - 47 - 34, "photos")).toEqual({ width: 316, height: 563 });
+    expect(officialFrame(375, 667 - 20, "photos")).toEqual(officialFrame(375, 667 - 20, "video"));
   });
 
   it("320 pt de large : bornée par la largeur (288 au plus), la hauteur suit, rien ne déborde", () => {

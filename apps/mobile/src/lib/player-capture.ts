@@ -77,7 +77,7 @@ export {
 } from "./player-capture-rules";
 
 /** Une méthode du module natif, sur la zone demandée, l'image posée précédente effacée. */
-function nativeCapture(method: NativeCaptureMethod): PlayerCapture {
+function nativeCapture(method: NativeCaptureMethod, live = false): PlayerCapture {
   return {
     method,
     async capture(input) {
@@ -98,6 +98,7 @@ function nativeCapture(method: NativeCaptureMethod): PlayerCapture {
           replaces: input.replaces ?? null,
           platform: input.platform,
           kind: input.kind ?? "video",
+          live,
         });
         return { ok: true, ...image };
       } catch (error) {
@@ -117,8 +118,10 @@ export function canvasCapture(channel: CanvasChannel): PlayerCapture {
 }
 
 /** Les méthodes, dans l'ordre (captureOrder), prêtes à être essayées. */
-export function capturesFor(kind: CaptureKind, canvas: CanvasChannel | null | undefined): PlayerCapture[] {
+export function capturesFor(kind: CaptureKind, canvas: CanvasChannel | null | undefined, live = false): PlayerCapture[] {
   return captureOrder(kind, !!canvas).map((method: CaptureMethod) => {
+    // Build 10 : la musique d'un diaporama joue (lancée par le membre) : la photo est prise sans l'arrêter.
+    if (live && method !== "canvas") return nativeCapture(method, true);
     if (method === "redraw") return redrawCapture;
     if (method === "snapshot") return snapshotCapture;
     return canvasCapture(canvas as CanvasChannel);
@@ -150,6 +153,8 @@ export interface CaptureFrameInput {
   kind?: CaptureKind;
   /** Le canal du canevas, seulement si la vue web porte son script. */
   canvas?: CanvasChannel | null;
+  /** Build 10 : sans arrêter les médias de la vue web (la musique d'un diaporama continue). */
+  live?: boolean;
 }
 
 /** Le numéro du conteneur natif du lecteur (null : pas encore à l'écran). */
@@ -162,7 +167,7 @@ export function viewTagOf(viewRef: RefObject<View | null>): number | null {
 /** L'image du lecteur en pause : redessin, puis canevas (si permis), puis { error: "needs_screenshot" }. */
 export function captureFrame(input: CaptureFrameInput, capturer: FrameCapturer = shared): Promise<CaptureFrameResult> {
   const kind = input.kind ?? "video";
-  return capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind, rect: cleanRect(input.rect), captures: capturesFor(kind, input.canvas) });
+  return capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind, rect: cleanRect(input.rect), captures: capturesFor(kind, input.canvas, input.live === true) });
 }
 
 /** L'image posée part à la recherche : elle n'est plus effacée par une prise ni par clearPosedImage. */

@@ -39,7 +39,10 @@ export type OfficialKind = "video" | "photos";
 export function officialFrame(safeWidth: number, safeHeight: number, kind: OfficialKind, mixed = false): { width: number; height: number } {
   const maxWidth = Math.max(0, safeWidth - 2 * OFFICIAL_SIDE_GUTTER);
   const maxByWidth = Math.floor(maxWidth / PORTRAIT);
-  const below = kind !== "photos" ? OFFICIAL_BELOW_VIDEO : mixed ? OFFICIAL_BELOW_MIXED : OFFICIAL_BELOW_VIDEO - OFFICIAL_PHOTO_EXTRA;
+  // Build 10 (retours du fondateur des 10 et 14 décembre 2026 : « que ça ne change pas le format », photos TikTok
+  // « coupées en deux ») : des photos prennent le MÊME cadre qu'une vidéo. Plus grand, le cadre changeait de taille
+  // quand un lien de vidéo se révélait être des photos, et le carrousel de TikTok, déjà mis en page, ne suivait pas.
+  const below = kind === "photos" && mixed ? OFFICIAL_BELOW_MIXED : OFFICIAL_BELOW_VIDEO;
   const wanted = safeHeight - OFFICIAL_NAV_HEIGHT - below;
   // Bornée par maxByWidth, la largeur (9/16 de la hauteur, vers le bas) ne dépasse jamais la largeur sûre.
   const height = Math.max(0, Math.min(maxByWidth, Math.max(wanted, Math.min(OFFICIAL_MIN_HEIGHT, maxByWidth))));

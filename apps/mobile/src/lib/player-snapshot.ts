@@ -170,10 +170,13 @@ export async function capturePlayer(input: {
   replaces: string | null;
   platform: PlayerPlatform;
   kind: CaptureKind;
+  /** Build 10 : sans arrêter les médias de la vue web (la musique d'un diaporama, lancée par le membre, continue). */
+  live?: boolean;
 }): Promise<PlayerSnapshot> {
   if (!native || typeof native.capture !== "function") throw new Error("player capture unavailable");
   const rect = input.rect ?? { x: 0, y: 0, width: 0, height: 0 };
-  const uri = await native.capture(input.viewTag, rect, input.method, input.replaces);
+  const method: RawCaptureMethod = input.live ? `${input.method}-live` : input.method;
+  const uri = await native.capture(input.viewTag, rect, method, input.replaces);
   if (typeof uri !== "string" || !uri.startsWith("file://")) throw new Error("player capture: unexpected answer");
   try {
     const { width, height } = await imageSize(uri);

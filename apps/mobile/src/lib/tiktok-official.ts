@@ -57,11 +57,11 @@ export const HOLD_RELEASE_AFTER_MS = 150;
 export const HOLD_RELEASE_FADE_MS = 140;
 /** Pause tenue : après une reprise, TikTok garde un court instant ses vidéos suggérées à l'écran ; aucune image n'est
  * figée avant ce délai après « lecture » annoncée (ou le second, plus long, après la commande, si l'annonce manque).
- * 0,3 s : le temps où la vue figée cache encore le lecteur à chaque reprise (retrait 150 ms après l'annonce, fondu de
- * 140 ms) — le fondateur n'y a jamais vu les suggestions ; 0,6 s rendait chaque pas trop lent (son retour du 13 décembre) :
+ * 0,2 s : à chaque reprise, la vue figée commence à partir 150 ms après l'annonce — le fondateur n'y a jamais vu les
+ * suggestions ; 0,6 s puis 0,3 s rendaient chaque pas de 0,1 s trop lent (ses retours des 13 et 14 décembre) :
  * une pause redemandée tout de suite attend ce reste de temps (lib/use-tiktok-official.ts). */
-export const HOLD_CLEAR_AFTER_PLAYING_MS = 300;
-export const HOLD_CLEAR_AFTER_PLAY_MS = 800;
+export const HOLD_CLEAR_AFTER_PLAYING_MS = 200;
+export const HOLD_CLEAR_AFTER_PLAY_MS = 700;
 /** Pause tenue, reprise : sans annonce du lecteur, la vue figée est retirée quand même après ce délai. */
 export const HOLD_RELEASE_BACKSTOP_MS = 1_200;
 /** Pause tenue, pas ou glissé : après « lecture » annoncée, le temps que l'image du saut soit à l'écran. */
@@ -139,6 +139,10 @@ export interface TikTokState {
   retries: number;
   /** Les arrêts confirmés (l'image posée est prise à chacun). */
   still: number;
+  /** Build 10 (retour du fondateur du 14 décembre 2026 : « je veux avoir un petit bouton pour activer la musique ») :
+   * des photos, la musique du diaporama est lancée par le membre. Tant qu'elle joue, le lecteur fait défiler ses photos
+   * lui-même : l'écran le suit (au lieu de défaire chaque changement). */
+  music: boolean;
   /** Build 10 : la pause tenue est possible (module natif du build 10). */
   hold: boolean;
   /** Build 10, lecture d'arrivée (décision du fondateur du 12 décembre 2026) : le voile se lève sur la vidéo qui JOUE
@@ -181,6 +185,8 @@ export type TikTokEvent =
   /** Pause tenue : l'image attendue ne sera pas figée (la lecture a été redemandée pendant qu'elle attendait le départ
    * des vidéos suggérées de TikTok) ; rien n'a été arrêté ni posé. */
   | { type: "unfreeze" }
+  /** Des photos : le membre lance ou arrête la musique du diaporama. */
+  | { type: "music" }
   /** La vue web a été arrêtée par iOS. */
   | { type: "crash" }
   /** La page hôte n'a pas pu se charger : le repli. */
@@ -243,6 +249,7 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     reloads: 0,
     retries: 0,
     still: 0,
+    music: false,
     hold: input.hold === true && input.kind === "video",
     autoplay: input.autoplay === true && input.hold === true && input.kind === "video" && startAt <= TIKTOK_PRIME_NEAR_S,
     freezing: null,
@@ -280,6 +287,7 @@ function reload(state: TikTokState, params: TikTokParams, extra: Partial<TikTokS
     ended: false,
     // Après un rechargement, la vidéo reprend en pause à l'instant montré : jamais la lecture d'arrivée.
     autoplay: false,
+    music: false,
     freezing: null,
     held: false,
     stepping: false,
@@ -643,8 +651,10 @@ function endHeld(state: TikTokState): TikTokStep {
 }
 
 function onPhotosReady(state: TikTokState, message: HostMessage): TikTokStep {
-  // La musique d'un diaporama n'est jamais voulue.
-  if (message.kind === "state" && message.state === "playing") return { state, commands: [send("pause")] };
+  // La musique d'un diaporama ne joue que si le membre l'a lancée (son bouton) ; arrêtée par le lecteur lui-même (fin,
+  // appel) : le bouton le montre.
+  if (message.kind === "state" && message.state === "playing") return state.music ? stay(state) : { state, commands: [send("pause")] };
+  if (message.kind === "state" && (message.state === "paused" || message.state === "ended")) return state.music ? stay({ ...state, music: false, muted: true }) : stay(state);
   if (message.kind !== "image") return stay(state);
   const index = message.index;
   const count = state.photoCount !== null && index >= state.photoCount ? index + 1 : state.photoCount;
@@ -653,8 +663,12 @@ function onPhotosReady(state: TikTokState, message: HostMessage): TikTokStep {
     if (index === state.pendingPhoto) return { state: { ...state, photoCount: count, photoIndex: index, pendingPhoto: null }, commands: [cancel("navigate"), timer("still", TIKTOK_STILL_AFTER_PHOTO_MS)] };
     return stay(state);
   }
-  // Un changement de photo que nous n'avons pas demandé (défilement de TikTok) : défait.
-  if (index !== state.photoIndex) return { state: { ...state, photoCount: count }, commands: [{ kind: "navigate", index: state.photoIndex }] };
+  // Un changement de photo que nous n'avons pas demandé (défilement de TikTok). La musique joue : c'est le diaporama,
+  // l'écran le suit (les points, l'image posée). Sinon : défait.
+  if (index !== state.photoIndex) {
+    if (state.music) return { state: { ...state, photoCount: count, photoIndex: index, previousPhoto: index }, commands: [timer("still", TIKTOK_STILL_AFTER_PHOTO_MS)] };
+    return { state: { ...state, photoCount: count }, commands: [{ kind: "navigate", index: state.photoIndex }] };
+  }
   return stay(state);
 }
 
@@ -770,6 +784,8 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       return { state: next, commands };
     }
     case "pause":
+      // Des photos : la musique lancée par le membre s'arrête (écran recouvert, app en retrait).
+      if (state.phase === "ready" && state.kind === "photos" && state.music) return { state: { ...state, music: false, muted: true }, commands: [send("pause"), send("mute")] };
       if (state.phase !== "ready" || state.kind !== "video" || !state.playing) return stay(state);
       // Pause tenue : jamais le message « pause » (TikTok dessinerait ses vidéos suggérées avant l'image).
       if (holds(state)) {
@@ -796,6 +812,12 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       return { state: { ...state, currentTime: Math.max(0, event.seconds) }, commands: state.playing ? [] : [timer("still", TIKTOK_STILL_AFTER_SEEK_MS)] };
     case "frozen":
       return onFrozen(state, event.ok, event.held, event.now);
+    case "music": {
+      if (state.phase !== "ready" || state.kind !== "photos") return stay(state);
+      // Lancée : le son d'abord, puis la lecture ; arrêtée : la pause, puis le son coupé (comme à l'ouverture).
+      if (!state.music) return { state: { ...state, music: true, muted: false, mutedByUs: false, soundTouched: true }, commands: [send("unMute"), send("play")] };
+      return { state: { ...state, music: false, muted: true }, commands: [send("pause"), send("mute")] };
+    }
     case "unfreeze":
       // Rien n'a changé sur le lecteur : la vidéo joue, et la vue figée d'avant (si elle est encore là) partira avec
       // l'annonce de la lecture, comme pour toute reprise.

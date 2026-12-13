@@ -286,6 +286,8 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
     seek: useCallback((seconds: number) => dispatch({ type: "seek", seconds, now: Date.now() }), [dispatch]),
     settle: useCallback((seconds: number) => dispatch({ type: "settle", seconds, now: Date.now() }), [dispatch]),
     toggleSound: useCallback(() => dispatch({ type: "sound" }), [dispatch]),
+    /** Build 10 : des photos, la musique du diaporama, lancée ou arrêtée par le membre. */
+    toggleMusic: useCallback(() => dispatch({ type: "music" }), [dispatch]),
     goToPhoto: useCallback((index: number) => dispatch({ type: "photo", index, now: Date.now() }), [dispatch]),
     retry: useCallback(() => dispatch({ type: "retry" }), [dispatch]),
     /** Build 10 : la vidéo est arrêtée par la vue figée (jamais par le message « pause »). */
