@@ -29,7 +29,7 @@ import { beginPhotoSearch, type PhotoOrigin } from "@/lib/video-context";
 import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries";
 import { adoptSpotVideo, videoImportMessage } from "@/lib/spot-video";
 import { useLinkEntry } from "@/lib/use-link-entry";
-import { useSharedItemOpener } from "@/lib/use-shared-item";
+import { usePendingSharedItem, useSharedItemOpener } from "@/lib/use-shared-item";
 import { useVideoImport } from "@/lib/use-video-import";
 import { discardLocalFile } from "@/lib/video-frames";
 import { moveIntoCaptureCache } from "@/lib/visual-search-intake";
@@ -101,6 +101,8 @@ async function decideVisualCapture(
 // champ accroché). Coupé pendant la frappe dans le champ accroché : les résultats
 // commencent sous le champ, comme sur l'iPhone, qui n'ancre jamais.
 const WEB_NO_SCROLL_ANCHOR: ViewStyle | null = Platform.OS === "web" ? ({ overflowAnchor: "none" } as unknown as ViewStyle) : null;
+/** Le Spotter, le temps qu'un lien partagé ouvre le lecteur : invisible (son fond reste). */
+const HIDDEN_FOR_SHARE: ViewStyle = { opacity: 0 };
 
 /** Dernière vidéo de la galerie (app iPhone, en option), relue à chaque retour
  * sur Spotter. L'accès aux photos n'est demandé à iOS qu'après un « oui ». */
@@ -186,6 +188,10 @@ function useSpotterEntries(reveal: () => void) {
   const [busy, setBusy] = useState<"photo" | "camera" | "latest" | null>(null);
   // Lien partagé qui ne se lit pas : l'aide « capture d'écran d'abord », en haut de l'écran.
   const [linkHelp, setLinkHelp] = useState(false);
+  // Build 10 (« un petit bug à l'entrée quand on partage ») : un lien partagé s'ouvre dans le lecteur ; le Spotter ne
+  // se montre pas entre le démarrage et lui. De retour sur le Spotter, il se montre de nouveau.
+  const [openingShared, setOpeningShared] = useState(false);
+  useFocusEffect(useCallback(() => setOpeningShared(false), []));
   const [query, setQuery] = useState("");
   const { importing, importVideo, importSharedVideo } = useVideoImport(setMessage);
   // Elle ne sert qu'à ce moment-là : refermée quand on quitte Spotter.
@@ -294,7 +300,9 @@ function useSpotterEntries(reveal: () => void) {
     }
     if (item.kind === "video") return importSharedVideo(item.uri, item.sizeBytes);
     if (item.kind === "link") {
+      setOpeningShared(true);
       const outcome = await openLink(item.text, "share");
+      if (outcome.kind !== "opened") setOpeningShared(false);
       if (outcome.kind === "refused") setMessage(outcome.message);
       if (outcome.kind === "help") {
         setLinkHelp(true);
@@ -345,6 +353,7 @@ function useSpotterEntries(reveal: () => void) {
 
   return {
     message,
+    openingShared,
     linkHelp,
     showLinkHelp: () => setLinkHelp(true),
     openShared: (item: SharedItem) => void openShared(item),
@@ -447,6 +456,8 @@ export default function SpotterScreen() {
   const limits = useSearchLimits();
   // Lot « partager vers Spotto » : l'élément partagé s'ouvre ici, Spotter affiché et libre.
   useSharedItemOpener(entries.openShared, entries.busy === null);
+  const pendingShared = usePendingSharedItem();
+  const hiddenForShare = pendingShared?.kind === "link" || entries.openingShared;
   // Lot « recherche confiance » : le guide de la première recherche, une seule fois par appareil, pour un historique vide.
   const guide = useFirstRunGuide(recentLoaded ? history.empty : null);
   // Lot « simplicité » : une seule aide à la fois au premier lancement (lib/first-run-guide.ts).
@@ -565,7 +576,7 @@ export default function SpotterScreen() {
       <HistoryEraseContext.Provider value={historyErase.context}>
       <FlatList
         ref={list}
-        style={holdingField ? WEB_NO_SCROLL_ANCHOR : null}
+        style={[holdingField ? WEB_NO_SCROLL_ANCHOR : null, hiddenForShare ? HIDDEN_FOR_SHARE : null]}
         data={rows}
         keyExtractor={(row) => historyRowKey(row, (entry) => entry.searchId)}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace, minHeight: contentMinHeight }]}

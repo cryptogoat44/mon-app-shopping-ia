@@ -118,3 +118,22 @@ describe("ouverture d'une publication de photos Instagram : la mise en page des 
     expect(DRIVER).toContain('const mixed = mixedSeen.current || (!pageSaid && input.guess === "mixed");');
   });
 });
+
+describe("entrée par un partage depuis une autre app : le lecteur sans à-coup", () => {
+  const LAYOUT = read("src", "app", "(app)", "_layout.tsx");
+  const ENTRY = read("src", "lib", "use-link-entry.ts");
+  const HOME = read("src", "app", "(app)", "(tabs)", "index.tsx");
+
+  it("le lecteur ouvert par un partage arrive en fondu (0,2 s), sans glisser depuis la droite ; ouvert autrement : inchangé", () => {
+    expect(ENTRY).toContain('export const SHARED_LINK_ENTRY = "partage";');
+    expect(ENTRY).toContain('params: source === "share" ? { url: step.url, entree: SHARED_LINK_ENTRY } : { url: step.url }');
+    expect(LAYOUT).toContain('options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: 200 } : { gestureEnabled: false })}');
+  });
+
+  it("le Spotter ne se montre pas entre le démarrage et le lecteur ; de retour sur lui, il se montre de nouveau", () => {
+    expect(HOME).toContain('const hiddenForShare = pendingShared?.kind === "link" || entries.openingShared;');
+    expect(HOME).toContain("const HIDDEN_FOR_SHARE: ViewStyle = { opacity: 0 };");
+    expect(HOME).toContain("useFocusEffect(useCallback(() => setOpeningShared(false), []));");
+    expect(HOME).toMatch(/setOpeningShared\(true\);\s*const outcome = await openLink\(item\.text, "share"\);\s*if \(outcome\.kind !== "opened"\) setOpeningShared\(false\);/);
+  });
+});
