@@ -753,7 +753,7 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     expect(tiktokStep(playingAt(3, 10_000), { type: "music" }).commands).toEqual([]);
   });
 
-  it("le branchement : un petit bouton sous les points, la photo prise sans arrêter la musique, le même cadre qu'une vidéo", () => {
+  it("le branchement : un petit bouton dans la rangée des points, à gauche (aucune rangée de plus : les photos gardent leur taille), la photo prise sans arrêter la musique", () => {
     const screen = read("src", "components", "official-spot.tsx");
     const driver = read("src", "lib", "use-official-driver.ts");
     const capture = read("src", "lib", "player-capture.ts");
@@ -762,7 +762,9 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     expect(driver).toContain("toggleMusic: hook.toggleMusic,");
     expect(screen).toContain("onPress={hook.toggleMusic}");
     expect(screen).toContain("accessibilityLabel={tk.music ? t.player.controls.mute : t.player.controls.unmute}");
-    expect(screen).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : SCRUB_ZONE_HEIGHT) : CONTROLS_HEIGHT;");
+    expect(screen).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;");
+    expect(screen).toContain('musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },');
+    expect(screen).not.toContain("musicRow");
     expect(capture).toContain("if (live && method !== \"canvas\") return nativeCapture(method, true);");
     expect(bridge).toContain("const method: RawCaptureMethod = input.live ? `${input.method}-live` : input.method;");
   });

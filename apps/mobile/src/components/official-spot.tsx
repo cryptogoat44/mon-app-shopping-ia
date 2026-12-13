@@ -63,7 +63,7 @@ import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_PAUSED_PICTURE_SCALE, type TikTokKind } from "@/lib/tiktok-official";
 import { useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
-import { CONTROLS_HEIGHT, SCRUB_ZONE_HEIGHT } from "@/lib/player-state";
+import { CONTROLS_HEIGHT } from "@/lib/player-state";
 import { STEPPER_HEIGHT, circledHeight, frameStillCurrent, momentOfFrame, viewerReducer, viewerStart } from "@/lib/viewer-state";
 import { zoneAboutCentre } from "@/lib/zoom-view";
 import { discardLocalFile } from "@/lib/video-frames";
@@ -785,9 +785,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;
   // Sous le cadre, à la même hauteur quoi qu'il s'affiche (rien ne saute) : notre barre (vidéo), la rangée (photos), ou
   // la rangée puis notre barre (carrousel dont un élément est une vidéo).
-  // Build 10 : des photos seules ont le même cadre et la même hauteur dessous qu'une vidéo (les points, puis la place
-  // de la musique) : rien ne change de format ni de place d'une publication à l'autre.
-  const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : SCRUB_ZONE_HEIGHT) : CONTROLS_HEIGHT;
+  const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;
   const playerControls = (
     <PlayerControls
       key={isPhotos ? tk.photoIndex : undefined}
@@ -1003,30 +1001,25 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 </View>
               ) : isPhotos ? (
                 <View style={styles.controls}>
-                  <PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />
+                  <View>
+                    <PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />
+                    {/* La musique d'un diaporama TikTok, à la demande du membre : dans la rangée des points, à gauche, là
+                        où se trouve le son sous une vidéo (retour du fondateur : la rangée ajoutée rétrécissait les photos). */}
+                    {tk.music !== null ? (
+                      <Pressable
+                        onPress={hook.toggleMusic}
+                        style={styles.musicButton}
+                        accessibilityRole="button"
+                        accessibilityLabel={tk.music ? t.player.controls.mute : t.player.controls.unmute}
+                        accessibilityState={{ selected: tk.music }}
+                      >
+                        <SoundIcon stroke={tk.music ? color.encre : color.acier} muted={!tk.music} />
+                      </Pressable>
+                    ) : null}
+                  </View>
                   {/* L'élément vidéo d'un carrousel : notre barre (seek, pas de 0,1 s, son) sous la rangée, comme au build 8 ;
                       sous une photo du même carrousel, sa place reste réservée. */}
-                  {canPlay ? (
-                    playerControls
-                  ) : tk.mixed ? (
-                    <View style={styles.reserved} />
-                  ) : (
-                    // Des photos seules : sous les points, la musique du diaporama (TikTok), à la demande du membre.
-                    <View style={styles.musicRow}>
-                      {tk.music !== null ? (
-                        <Pressable
-                          onPress={hook.toggleMusic}
-                          style={styles.musicButton}
-                          hitSlop={HIT_SLOP}
-                          accessibilityRole="button"
-                          accessibilityLabel={tk.music ? t.player.controls.mute : t.player.controls.unmute}
-                          accessibilityState={{ selected: tk.music }}
-                        >
-                          <SoundIcon stroke={tk.music ? color.encre : color.acier} muted={!tk.music} />
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  )}
+                  {canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}
                 </View>
               ) : (
                 <View style={styles.controls}>{playerControls}</View>
@@ -1105,9 +1098,8 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   controls: { marginTop: OFFICIAL_GAP },
   reserved: { height: CONTROLS_HEIGHT },
-  // Sous les points, à la place de la barre d'une vidéo (même hauteur) : le bouton de la musique, à gauche comme le son.
-  musicRow: { height: SCRUB_ZONE_HEIGHT, flexDirection: "row", alignItems: "center" },
-  musicButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
+  // Posé sur la rangée des points, à gauche (les points restent au centre) : 44 pt à toucher, centré dans les 52 pt.
+  musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
   caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },

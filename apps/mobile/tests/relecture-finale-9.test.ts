@@ -110,23 +110,22 @@ describe("F0-3 : l'élément vidéo d'un carrousel garde notre barre, son pas de
     expect(se.width).toBe(Math.floor(se.height * (9 / 16)));
   });
 
-  it("refusé : `mixed` ne change pas une vidéo seule ; build 10 : des photos seules ont le MÊME cadre qu'une vidéo (316 × 563)", () => {
+  it("refusé : `mixed` ne change ni une vidéo seule, ni des photos seules (348 × 619 et 316 × 563 inchangés)", () => {
     expect(officialFrame(390, 763, "video", true)).toEqual({ width: 316, height: 563 });
-    // Retours du fondateur des 10 et 14 décembre 2026 (« que ça ne change pas le format », photos « coupées en deux ») :
-    // le cadre ne change plus de taille quand un lien de vidéo se révèle être des photos.
-    expect(officialFrame(390, 763, "photos")).toEqual(officialFrame(390, 763, "video"));
-    expect(officialFrame(390, 763, "photos", false)).toEqual({ width: 316, height: 563 });
+    // Essai du 14 décembre 2026 (photos au cadre de la vidéo) retiré : « ça rétrécit beaucoup trop les photos ».
+    expect(officialFrame(390, 763, "photos")).toEqual({ width: 348, height: 619 });
+    expect(officialFrame(390, 763, "photos", false)).toEqual({ width: 348, height: 619 });
   });
 
   it("l'écran : sous « ‹ 3 / 8 › », notre barre (saut, réglage, son) pour l'élément vidéo, sa place réservée sous une photo ; la recherche garde l'instant", () => {
     const photos = between(SCREEN, ") : isPhotos ? (\n", "{/* La ligne de 44 pt");
     expect(photos).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
-    expect(photos).toMatch(/\{canPlay \? \(\s*playerControls\s*\) : tk\.mixed \? \(\s*<View style=\{styles\.reserved\} \/>\s*\) : \(/);
+    expect(photos).toContain("{canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}");
     const controls = between(SCREEN, "const playerControls = (", "  );\n");
     for (const prop of ["onSeek={seek}", "onSound={hook.toggleSound}", "onSettled={hook.settle}", "step={PLAYER_STEP_SECONDS}", "onDraggingChange={setScrubbing}"]) expect(controls).toContain(prop);
     expect(SCREEN).toContain("reserved: { height: CONTROLS_HEIGHT },");
     // Le message de la plateforme et la carte telle quelle prennent la même hauteur (rien ne saute).
-    expect(SCREEN).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : SCRUB_ZONE_HEIGHT) : CONTROLS_HEIGHT;");
+    expect(SCREEN).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;");
     expect(SCREEN.match(/minHeight: controlsHeight/g)).toHaveLength(2);
     expect(SCREEN).not.toContain("minHeight: isPhotos ? STEPPER_HEIGHT : CONTROLS_HEIGHT");
     // L'instant part avec la recherche pour un élément vidéo ; jamais pour une photo.
