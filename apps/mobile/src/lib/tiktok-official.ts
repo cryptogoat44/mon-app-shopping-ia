@@ -314,7 +314,8 @@ function onError(state: TikTokState, code: number): TikTokStep {
   if (code === 3001) return state.reloads >= 1 ? toFallback(state) : reload(state, "official", { reloads: state.reloads + 1 });
   // Des photos déjà prêtes : la musique lancée par défaut est refusée (l'iPhone veut un toucher) ; les photos restent,
   // le bouton montre la musique arrêtée.
-  if (code === 3002 && state.kind === "photos" && state.phase === "ready") return stay({ ...state, music: false, muted: true });
+  // Le lecteur est remis en pause : sinon il ferait défiler les photos sans le son, et chaque changement serait défait.
+  if (code === 3002 && state.kind === "photos" && state.phase === "ready") return { state: { ...state, music: false, muted: true }, commands: [send("pause")] };
   if (code === 3002) return state.params === "native" ? stay(state) : reload(state, "native", {});
   return toFallback(state);
 }
@@ -672,10 +673,11 @@ function endHeld(state: TikTokState): TikTokStep {
 }
 
 function onPhotosReady(state: TikTokState, message: HostMessage): TikTokStep {
-  // La musique d'un diaporama ne joue que si le membre l'a lancée (son bouton) ; arrêtée par le lecteur lui-même (fin,
-  // appel) : le bouton le montre.
+  // La musique d'un diaporama ne joue que si elle est voulue (par défaut pour un lien partagé, ou par le bouton) ; sans
+  // elle, le lecteur est remis en pause : sinon TikTok ferait défiler les photos tout seul. Un « en pause » n'arrête
+  // pas la musique voulue (le lecteur en annonce de passage juste après une lecture) ; seule la fin l'arrête.
   if (message.kind === "state" && message.state === "playing") return state.music ? stay(state) : { state, commands: [send("pause")] };
-  if (message.kind === "state" && (message.state === "paused" || message.state === "ended")) return state.music ? stay({ ...state, music: false, muted: true }) : stay(state);
+  if (message.kind === "state" && message.state === "ended") return state.music ? stay({ ...state, music: false, muted: true }) : stay(state);
   if (message.kind !== "image") return stay(state);
   const index = message.index;
   const count = state.photoCount !== null && index >= state.photoCount ? index + 1 : state.photoCount;

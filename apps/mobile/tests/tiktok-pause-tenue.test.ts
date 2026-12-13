@@ -793,7 +793,11 @@ describe("photos TikTok : la musique par défaut, la photo sous le doigt", () =>
     const playing = tiktokStep(opened(true), timerEvent("probe", 3_000)).state;
     const refused = tiktokStep(playing, message({ kind: "error", code: 3002, errorType: null }));
     expect(refused.state).toMatchObject({ phase: "ready", music: false, muted: true, params: "official" });
-    expect(refused.commands).toEqual([]);
+    // Le lecteur est remis en pause : sinon TikTok ferait défiler les photos sans le son.
+    expect(kinds(refused.commands)).toEqual(["pause"]);
+    // Un « en pause » de passage juste après la lecture n'arrête pas la musique voulue ; « lecture » sans elle : pause.
+    expect(tiktokStep(playing, message({ kind: "state", state: "paused" })).state.music).toBe(true);
+    expect(kinds(tiktokStep(refused.state, message({ kind: "state", state: "playing" })).commands)).toEqual(["pause"]);
   });
 
   it("le doigt posé pour entourer ou agrandir arrête la musique (le diaporama ne change plus la photo sous le doigt)", () => {

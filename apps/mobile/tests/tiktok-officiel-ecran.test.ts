@@ -43,7 +43,9 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
   });
 
   it("permis : les commandes partent par la vue web (postMessage), comme le lecteur du build 6", () => {
-    expect(HOOK).toContain("const post = useCallback((command: string) => webRef.current?.postMessage(command), []);");
+    // Build 10 : le journal de développement des photos passe devant, la commande part toujours par la vue web.
+    expect(HOOK).toMatch(/const post = useCallback\(\s*\(command: string\) => \{\s*trace\(">", command\);\s*webRef\.current\?\.postMessage\(command\);\s*\},\s*\[trace\]\s*\);/);
+    expect(HOOK).toContain('if (typeof __DEV__ !== "undefined" && __DEV__ && stateRef.current.kind === "photos") console.info("[photos]", direction, JSON.stringify(what));');
     expect(HOOK).toContain("post(navigateCommand(command.index));");
     expect(HOOK).toContain("createSeekScheduler(TIKTOK_SEEK_SPACING_MS, (seconds) => post(seekCommand(seconds))");
   });
