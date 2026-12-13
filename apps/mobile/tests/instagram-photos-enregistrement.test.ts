@@ -39,12 +39,13 @@ describe("photos Instagram : plus jamais de blanc dans le cadre", () => {
     const bridged = SCREEN.slice(SCREEN.indexOf("const bridgePosed = useCallback(() => {"), SCREEN.indexOf("}, [dropPosed]);"));
     expect(bridged).not.toContain("capturer.clear()");
     expect(bridged).toContain("if (kept?.early || (!kept && !bridgeRef.current)) return dropPosed();");
-    // Il part avec la nouvelle image, un échec de prise, tout ce qui jette l'image posée, et au plus 2,5 s après que la
-    // nouvelle photo est calée.
+    // Il part dès que la nouvelle photo est calée (le temps d'une image peinte : 80 ms), et aussi avec la nouvelle
+    // image, un échec de prise, et tout ce qui jette l'image posée.
     expect(SCREEN).toMatch(/setPosed\(next\);\s*setBridge\(null\);/);
     expect(SCREEN).toMatch(/setCaptureFailed\(true\);\s*setBridge\(null\);/);
     expect(SCREEN).toMatch(/setPosed\(null\);\s*\}\s*setBridge\(null\);\s*setCaptureFailed\(false\);\s*\}, \[capturer, forgetEarly\]\);/);
-    expect(SCREEN).toContain("const BRIDGE_MAX_MS = 2_500;");
+    expect(SCREEN).toContain("const BRIDGE_AFTER_MS = 80;");
+    expect(SCREEN).toContain("const timer = setTimeout(() => setBridge(null), BRIDGE_AFTER_MS);");
     expect(SCREEN).toContain("if (!bridge || !hook.frameConfirmed || tk.pendingPhoto !== null) return;");
     // TikTok : inchangé (on y voit la photo glisser).
     expect(SCREEN).toContain("else dropPosed();");

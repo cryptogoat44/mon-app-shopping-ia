@@ -66,8 +66,10 @@ export const IG_PILOT_SETTINGS = {
    * d'un autre hôte et n'est souvent pas chargée 0,45 s après la flèche (vrai réseau) ; elle était alors déclarée
    * perdue et l'app retombait sur la carte d'Instagram telle quelle (blanche, ses propres commandes). Le script
    * l'attend donc, en regardant toutes les `itemPollMs`, jusqu'à `itemWaitMs` ; la copie de la photo d'avant reste à
-   * l'écran pendant ce temps. */
-  itemPollMs: 100,
+   * l'écran pendant ce temps. Retour du fondateur du 13 décembre 2026 (« presque une seconde quand je tape un des
+   * points ») : le glissement d'Instagram dure ≈ 0,22 s (mesuré sur la vraie carte) ; le script ne l'attend plus
+   * `settleMs` mais jusqu'à ce que la photo ne bouge plus d'une vérification à l'autre (`settleMs` reste la borne). */
+  itemPollMs: 30,
   itemWaitMs: 10_000,
   /** Build 10 : une photo dont Instagram a remplacé la balise est retrouvée et recalée ; si la nouvelle n'est pas
    * encore chargée, on l'attend ce nombre de contrôles (un toutes les 500 ms) avant de renoncer. */
@@ -1155,16 +1157,25 @@ const SCRIPT = String.raw`(function () {
         // Toucher simulé : un clic programmé sur la flèche d'Instagram.
         try { button.click(); } catch (error) {}
         var waited = 0;
+        var lastLeft = null;
         var poll = function () {
           try {
             waited += S.itemPollMs;
-            // Le glissement d'Instagram d'abord (comme avant), puis ce qu'il montre.
-            if (waited < S.settleMs) return setTimeout(poll, S.itemPollMs);
             var now = shownAny();
-            // La flèche n'a rien changé (la même balise est toujours à la place montrée) : on en reste là.
-            if (!now || now === before) return arrive();
-            // Le carrousel a avancé. L'élément d'arrivée attend son image (la copie de l'ancien reste à l'écran) ; un
-            // élément traversé en chemin n'a pas besoin de la sienne.
+            if (!now || now === before) {
+              // Rien n'a encore changé : le glissement commence (≈ 0,07 s pour que l'élément suivant soit le plus
+              // visible) ; au bout de settleMs, la flèche n'a rien fait (dernier élément) : on en reste là.
+              if (waited < S.settleMs) return setTimeout(poll, S.itemPollMs);
+              return arrive();
+            }
+            // Le carrousel avance : on attend la fin de son glissement (la photo ne bouge plus d'une vérification à
+            // l'autre), settleMs au plus.
+            var left = now.getBoundingClientRect().left;
+            var still = lastLeft !== null && Math.abs(left - lastLeft) < 0.5;
+            lastLeft = left;
+            if (!still && waited < S.settleMs) return setTimeout(poll, S.itemPollMs);
+            // L'élément d'arrivée attend son image (la copie de l'ancien reste à l'écran) ; un élément traversé en
+            // chemin n'a pas besoin de la sienne.
             var last = itemIndex + direction === index;
             if (last && !loaded(now) && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
             itemIndex += direction;

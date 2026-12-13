@@ -152,9 +152,9 @@ const heldZone = (zone: PieceZone): PieceZone => zoneAboutCentre(zone, TIKTOK_PA
 /** Pause tenue : le téléphone n'a pas pu donner d'image ; après ce nombre de reprises pour un même arrêt, l'écran
  * n'en redemande plus (« L'image n'a pas pu être prise »). */
 const HOLD_REFRESH_TRIES = 2;
-/** Photos Instagram : le pont (l'image de la photo d'avant) s'efface au plus ce délai après que la nouvelle photo est
- * calée, même si son image n'est pas prise. */
-const BRIDGE_MAX_MS = 2_500;
+/** Photos Instagram : le pont (l'image de la photo d'avant) s'efface ce délai après que la nouvelle photo est calée
+ * (une image peinte par la vue web). */
+const BRIDGE_AFTER_MS = 80;
 
 /** Appelle `onFallback` une seule fois, quoi qu'il arrive ensuite. */
 function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
@@ -700,11 +700,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (isPhotos && kept && !kept.early && kept.photoIndex !== tk.photoIndex) dropPosed();
   }, [isPhotos, tk.photoIndex, dropPosed]);
 
-  // Le pont ne reste jamais longtemps : la nouvelle photo est là (calée par le script) mais son image n'arrive pas (app
-  // en retrait, prise impossible) → on montre le lecteur tel quel.
+  // Le pont part dès que la nouvelle photo est calée par le script (retour du fondateur du 13 décembre 2026 : « presque
+  // une seconde quand je tape un des points ») : le lecteur la montre déjà ; son image posée, prise ensuite, est la
+  // même. Le temps d'une image peinte par la vue web, pour ne jamais voir le fond entre les deux.
   useEffect(() => {
     if (!bridge || !hook.frameConfirmed || tk.pendingPhoto !== null) return;
-    const timer = setTimeout(() => setBridge(null), BRIDGE_MAX_MS);
+    const timer = setTimeout(() => setBridge(null), BRIDGE_AFTER_MS);
     return () => clearTimeout(timer);
   }, [bridge, hook.frameConfirmed, tk.pendingPhoto]);
 

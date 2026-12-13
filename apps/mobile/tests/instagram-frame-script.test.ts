@@ -1094,7 +1094,7 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
 
   it("build 10 : une photo qui n'arrive jamais (10 s) → « item_lost », le dernier recours (la carte d'Instagram telle quelle)", async () => {
     expect(S.itemWaitMs).toBe(10_000);
-    expect(S.itemPollMs).toBe(100);
+    expect(S.itemPollMs).toBe(30);
     const frame = page({ carousel: true });
     frame.command("adopt", 0);
     await vi.advanceTimersByTimeAsync(100);
@@ -1142,6 +1142,17 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     expect(gone.all("error")).toEqual([]);
     await vi.advanceTimersByTimeAsync(1_200);
     expect(gone.all("error")).toEqual(["video_lost"]);
+  });
+
+  it("retour du fondateur (« presque une seconde quand je tape un des points ») : la photo d'arrivée est annoncée dès la fin du glissement d'Instagram, plus après 0,45 s fixes", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    frame.command("item", 2);
+    // Deux flèches (la vidéo traversée, puis la photo) : bien moins que 2 × 0,45 s dans la fausse page, où rien ne glisse.
+    await vi.advanceTimersByTimeAsync(4 * S.itemPollMs + 20);
+    expect(frame.last("item")).toEqual({ index: 2, media: "photo" });
+    expect(S.settleMs).toBe(450);
   });
 
   it("refusé : une flèche qui ne fait rien → l'élément ne change pas (item renvoie le même numéro) ; numéro hors liste → rien", async () => {
