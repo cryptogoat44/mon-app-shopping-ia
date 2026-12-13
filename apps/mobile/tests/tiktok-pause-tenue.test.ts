@@ -769,3 +769,35 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     expect(bridge).toContain("const method: RawCaptureMethod = input.live ? `${input.method}-live` : input.method;");
   });
 });
+
+// Le fondateur, 14 décembre 2026, capture à l'appui (la photo décalée d'une demi-largeur) : « Toujours le même défaut,
+// et je veux que la musique soit mise par défaut ».
+describe("photos TikTok : la musique par défaut, la photo sous le doigt", () => {
+  const opened = (autoplay: boolean): TikTokState => run(tiktokStart({ kind: "photos", autoplay }).state, [message({ kind: "ready" })]).state;
+
+  it("un lien partagé : la musique part dès que les photos sont prêtes (le son, puis la lecture), une seule fois", () => {
+    const probing = opened(true);
+    expect(probing).toMatchObject({ phase: "probing", music: false, musicAtStart: true });
+    const ready = tiktokStep(probing, timerEvent("probe", 3_000));
+    expect(ready.state).toMatchObject({ phase: "ready", music: true, musicAtStart: false, muted: false });
+    expect(kinds(ready.commands)).toEqual(["unMute", "play", "timer:still"]);
+    // Elle joue : le lecteur n'est pas remis en pause, et le bouton l'arrête.
+    expect(tiktokStep(ready.state, message({ kind: "state", state: "playing" })).commands).toEqual([]);
+    expect(kinds(tiktokStep(ready.state, { type: "music" }).commands)).toEqual(["pause", "mute"]);
+  });
+
+  it("une recherche rouverte : pas de musique à l'ouverture ; la lecture refusée par l'iPhone (3002) : les photos restent", () => {
+    const quiet = tiktokStep(opened(false), timerEvent("probe", 3_000));
+    expect(quiet.state).toMatchObject({ phase: "ready", music: false });
+    expect(kinds(quiet.commands)).toEqual(["timer:still"]);
+    const playing = tiktokStep(opened(true), timerEvent("probe", 3_000)).state;
+    const refused = tiktokStep(playing, message({ kind: "error", code: 3002, errorType: null }));
+    expect(refused.state).toMatchObject({ phase: "ready", music: false, muted: true, params: "official" });
+    expect(refused.commands).toEqual([]);
+  });
+
+  it("le doigt posé pour entourer ou agrandir arrête la musique (le diaporama ne change plus la photo sous le doigt)", () => {
+    const screen = read("src", "components", "official-spot.tsx");
+    expect(screen).toMatch(/onDragChange=\{\(dragging\) => \{\s*setTracing\(dragging\);[\s\S]{0,330}if \(dragging && tkRef\.current\.music === true\) hook\.toggleMusic\(\);/);
+  });
+});

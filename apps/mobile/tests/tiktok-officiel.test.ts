@@ -261,10 +261,16 @@ describe("la machine : publications de photos", () => {
     expect(canGoForward(readyPhotos(4))).toBe(true);
   });
 
-  it("une adresse de vidéo qui était des photos (premier onImageChange) : le chemin des photos", () => {
+  it("une adresse de vidéo qui était des photos (premier onImageChange) : la page est rechargée à taille réelle, puis le chemin des photos", () => {
     const steps = play(tiktokStart({ kind: "video" }).state, [message(READY), message(image(0))]);
     expect(steps.state.kind).toBe("photos");
-    expect(steps.state.phase).toBe("probing");
+    // Build 10 (capture du fondateur du 14 décembre 2026 : la photo décalée d'une demi-largeur) : des photos se montrent
+    // sans la réduction de moitié du lecteur vidéo ; la page repart donc, sous le même voile, sans compter comme une panne.
+    expect(steps.state.phase).toBe("loading");
+    expect(steps.state.reloads).toBe(0);
+    expect(outgoing(steps.commands)).toContainEqual({ kind: "reload", params: "official" });
+    const again = play(steps.state, [message(READY)]);
+    expect(again.state.phase).toBe("probing");
   });
 });
 

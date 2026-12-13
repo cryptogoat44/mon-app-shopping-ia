@@ -143,6 +143,9 @@ export interface TikTokState {
    * des photos, la musique du diaporama est lancée par le membre. Tant qu'elle joue, le lecteur fait défiler ses photos
    * lui-même : l'écran le suit (au lieu de défaire chaque changement). */
   music: boolean;
+  /** Build 10 (le fondateur, 14 décembre 2026 : « je veux que la musique soit mise par défaut ») : des photos ouvertes
+   * par un lien partagé lancent leur musique dès qu'elles sont prêtes (une fois) ; pas une recherche rouverte. */
+  musicAtStart: boolean;
   /** Build 10 : la pause tenue est possible (module natif du build 10). */
   hold: boolean;
   /** Build 10, lecture d'arrivée (décision du fondateur du 12 décembre 2026) : le voile se lève sur la vidéo qui JOUE
@@ -250,6 +253,7 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     retries: 0,
     still: 0,
     music: false,
+    musicAtStart: input.autoplay === true,
     hold: input.hold === true && input.kind === "video",
     autoplay: input.autoplay === true && input.hold === true && input.kind === "video" && startAt <= TIKTOK_PRIME_NEAR_S,
     freezing: null,
@@ -308,6 +312,9 @@ function onError(state: TikTokState, code: number): TikTokStep {
   if (code === 1001) return { state: { ...state, phase: "gone", playing: false }, commands: cancelAll() };
   if (code === 2001) return state.retries >= 1 ? toFallback(state) : { state: { ...state, phase: "busy", playing: false }, commands: cancelAll() };
   if (code === 3001) return state.reloads >= 1 ? toFallback(state) : reload(state, "official", { reloads: state.reloads + 1 });
+  // Des photos déjà prêtes : la musique lancée par défaut est refusée (l'iPhone veut un toucher) ; les photos restent,
+  // le bouton montre la musique arrêtée.
+  if (code === 3002 && state.kind === "photos" && state.phase === "ready") return stay({ ...state, music: false, muted: true });
   if (code === 3002) return state.params === "native" ? stay(state) : reload(state, "native", {});
   return toFallback(state);
 }
@@ -482,8 +489,19 @@ function startProbe(state: TikTokState): TikTokStep {
 /** Photos : le nombre est connu (ou pas) ; la photo voulue est demandée si ce n'est pas celle montrée. */
 function photosReady(state: TikTokState, count: number | null, shown: number): TikTokStep {
   const target = count === null ? state.photoIndex : Math.min(state.photoIndex, count - 1);
-  const base: TikTokState = { ...state, phase: "ready", photoCount: count, photoIndex: target, previousPhoto: target, pendingPhoto: null };
-  const commands: TikTokCommand[] = [cancel("probe"), cancel("primeBackstop")];
+  // La musique par défaut (lien partagé) : lancée une fois, le son d'abord ; le bouton permet de l'arrêter.
+  const music = state.musicAtStart;
+  const base: TikTokState = {
+    ...state,
+    phase: "ready",
+    photoCount: count,
+    photoIndex: target,
+    previousPhoto: target,
+    pendingPhoto: null,
+    musicAtStart: false,
+    ...(music ? { music: true, muted: false, mutedByUs: false, soundTouched: true } : {}),
+  };
+  const commands: TikTokCommand[] = [cancel("probe"), cancel("primeBackstop"), ...(music ? [send("unMute"), send("play")] : [])];
   if (target !== shown) return { state: { ...base, pendingPhoto: target }, commands: [...commands, { kind: "navigate", index: target }, timer("navigate", PHOTO_PROBE_MS)] };
   return { state: base, commands: [...commands, timer("still", TIKTOK_STILL_AFTER_PHOTO_MS)] };
 }
@@ -498,10 +516,13 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
   // La durée, dès qu'elle arrive (jamais 0).
   const timed = message.kind === "time" && message.duration > 0 ? { ...heard, duration: message.duration } : heard;
   // Une adresse de vidéo qui était en fait une publication de photos (le premier onImageChange le dit) : le chemin des
-  // photos, sous le même voile.
+  // photos, sous le même voile. Build 10 (capture du fondateur du 14 décembre 2026 : la photo décalée d'une
+  // demi-largeur) : la page est RECHARGÉE, car des photos se montrent à taille réelle, sans la réduction de moitié du
+  // lecteur vidéo (lib/use-tiktok-official.ts) — sur l'iPhone, le carrousel de TikTok se cale à mi-chemin dans un
+  // cadre réduit. Ce rechargement n'est pas une panne : il n'est pas compté.
   if (message.kind === "image" && timed.kind === "video" && (timed.phase === "loading" || timed.phase === "priming")) {
-    const probe = startProbe({ ...timed, kind: "photos", primeStep: null, currentTime: 0, seekTarget: null });
-    return { state: probe.state, commands: [cancel("primePause"), cancel("primeSeek"), ...probe.commands] };
+    const again = reload({ ...timed, kind: "photos", primeStep: null, currentTime: 0, seekTarget: null }, "official", {});
+    return { state: again.state, commands: [cancel("primePause"), cancel("primeSeek"), ...again.commands] };
   }
   switch (timed.phase) {
     case "loading":

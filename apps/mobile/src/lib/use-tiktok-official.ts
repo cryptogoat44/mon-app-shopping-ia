@@ -245,10 +245,14 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
   // La page hôte : nos réglages (commandes cachées, lecteur réduit), ou ceux de TikTok après un 3002 (ses propres
   // commandes, à taille réelle : son bouton Lecture doit rester facile à toucher).
   const native = state.params === "native";
-  const scale = native ? 1 : TIKTOK_PLAYER_SCALE;
+  // Build 10 (capture du fondateur du 14 décembre 2026) : des photos à taille réelle. Dans un cadre réduit de moitié,
+  // le carrousel de photos de TikTok se cale à mi-chemin sur l'iPhone (la photo décalée d'une demi-largeur, la
+  // mauvaise photo montrée) ; et son interface de photos garde de toute façon sa taille, réduction ou non.
+  const fullSize = native || state.kind === "photos";
+  const scale = fullSize ? 1 : TIKTOK_PLAYER_SCALE;
   const html = useMemo(
-    () => tiktokHostPage(input.videoId, input.title, native ? TIKTOK_PLAYER_PARAMS_NATIVE : TIKTOK_OFFICIAL_PARAMS, native ? undefined : TIKTOK_PLAYER_SCALE),
-    [input.videoId, input.title, native]
+    () => tiktokHostPage(input.videoId, input.title, native ? TIKTOK_PLAYER_PARAMS_NATIVE : TIKTOK_OFFICIAL_PARAMS, fullSize ? undefined : TIKTOK_PLAYER_SCALE),
+    [input.videoId, input.title, native, fullSize]
   );
   // Identifiant refusé : aucune page, le repli tout de suite.
   useEffect(() => {

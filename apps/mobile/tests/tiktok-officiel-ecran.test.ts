@@ -94,7 +94,11 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
   it("« Toute l'image » choisit la zone sans la colonne ni l'en-tête de TikTok, à l'échelle du lecteur", () => {
     expect(SCREEN).toContain("chooseZone(zoneFromCrop(hook.wholeCrop))");
     expect(DRIVER).toContain("wholeCrop: tiktokWholeCrop(hook.scale),");
-    expect(HOOK).toContain("const scale = native ? 1 : TIKTOK_PLAYER_SCALE;");
+    // Build 10 : des photos à taille réelle (dans un cadre réduit de moitié, le carrousel de TikTok se cale à mi-chemin).
+    expect(HOOK).toContain('const fullSize = native || state.kind === "photos";');
+    expect(HOOK).toContain("const scale = fullSize ? 1 : TIKTOK_PLAYER_SCALE;");
+    expect(HOOK).toContain("fullSize ? undefined : TIKTOK_PLAYER_SCALE),");
+    expect(HOOK).toContain("[input.videoId, input.title, native, fullSize]");
   });
 
   it("barre : les sauts espacés du lecteur officiel ; photos : « ‹ 3 / 8 › » (ou « ‹ 3 › », « › » éteint)", () => {

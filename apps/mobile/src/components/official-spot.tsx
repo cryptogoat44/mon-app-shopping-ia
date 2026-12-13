@@ -883,7 +883,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               onZone={chooseZone}
               onTapPaused={onTapPaused}
               onTapPlaying={pause}
-              onDragChange={setTracing}
+              onDragChange={(dragging) => {
+                setTracing(dragging);
+                // La musique d'un diaporama joue : TikTok fait défiler les photos ; elle s'arrête dès que le membre pose
+                // le doigt pour entourer ou agrandir (la photo ne change pas sous son doigt). Le bouton la relance.
+                if (dragging && tkRef.current.music === true) hook.toggleMusic();
+              }}
               onZoom={(gesture) => track("player_zoom", { gesture })}
             />
           </View>
