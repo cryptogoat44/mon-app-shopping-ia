@@ -152,9 +152,9 @@ const heldZone = (zone: PieceZone): PieceZone => zoneAboutCentre(zone, TIKTOK_PA
 /** Pause tenue : le téléphone n'a pas pu donner d'image ; après ce nombre de reprises pour un même arrêt, l'écran
  * n'en redemande plus (« L'image n'a pas pu être prise »). */
 const HOLD_REFRESH_TRIES = 2;
-/** Photos Instagram : le pont (l'image de la photo d'avant) s'efface ce délai après que la nouvelle photo est calée
- * (une image peinte par la vue web). */
-const BRIDGE_AFTER_MS = 80;
+/** Photos Instagram : le pont (l'image de la photo d'avant) s'efface ce délai après que la nouvelle photo est à l'écran
+ * dans la vue web (sa copie, posée par le script dès le toucher : quelques images peintes). */
+const BRIDGE_AFTER_MS = 48;
 
 /** Appelle `onFallback` une seule fois, quoi qu'il arrive ensuite. */
 function useOnce<A extends unknown[]>(callback: (...args: A) => void) {

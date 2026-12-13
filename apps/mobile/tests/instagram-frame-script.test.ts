@@ -85,6 +85,25 @@ class FakeElement {
     this.append(child);
     return child;
   }
+  get parentNode() {
+    return this.parentElement;
+  }
+  removeChild(child: FakeElement) {
+    this.children = this.children.filter((other) => other !== child);
+    child.parentElement = null;
+    return child;
+  }
+  /** Build 10 : la copie d'une photo (balise clonée hors du carrousel), avec son image déjà chargée. */
+  cloneNode(_deep: boolean) {
+    const copy = new FakeElement(this.env, this.tagName, this.layout) as FakeElement & { naturalWidth?: number; naturalHeight?: number; __igCopy?: boolean };
+    copy.attributes = { ...this.attributes };
+    const self = this as unknown as { naturalWidth?: number; naturalHeight?: number };
+    if (self.naturalWidth !== undefined) {
+      copy.naturalWidth = self.naturalWidth;
+      copy.naturalHeight = self.naturalHeight;
+    }
+    return copy;
+  }
   contains(other: FakeElement): boolean {
     if (other === this) return !other.removed;
     return this.children.some((child) => child.contains(other));
@@ -701,8 +720,8 @@ describe("l'adoption : la vidéo dans tout le cadre, le reste de la carte caché
     // l'élément, retirée une fois le suivant calé.
     expect(script).toMatch(/raiseGhost\(\);\s*undo\("media"\);/);
     expect(script).toContain('var copy = doc.createElement("canvas");');
-    expect(script).toContain("setTimeout(dropGhost, S.ghostMs);");
-    expect(script.match(/dropGhost\(\);\s*return send\("error", "item_lost"\);/g)).toHaveLength(2);
+    expect(script).toContain("setTimeout(dropCopies, S.ghostMs);");
+    expect(script.match(/dropCopies\(\);\s*return send\("error", "item_lost"\);/g)).toHaveLength(2);
   });
 });
 
@@ -1102,7 +1121,7 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     arrival.naturalWidth = 0;
     arrival.naturalHeight = 0;
     frame.command("item", 2);
-    await vi.advanceTimersByTimeAsync(S.settleMs + 100 + S.itemWaitMs - 500);
+    await vi.advanceTimersByTimeAsync(S.itemWaitMs - 500);
     expect(frame.all("error")).toEqual([]);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(frame.all("error")).toEqual(["item_lost"]);
@@ -1153,6 +1172,44 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     await vi.advanceTimersByTimeAsync(4 * S.itemPollMs + 20);
     expect(frame.last("item")).toEqual({ index: 2, media: "photo" });
     expect(S.settleMs).toBe(450);
+  });
+
+  it("build 10, « je veux que ce soit instantané » : la photo demandée, déjà chargée, est montrée DÈS L'ORDRE par sa copie (annoncée tout de suite), pendant que le carrousel d'Instagram suit ; la photo elle-même la remplace à l'arrivée", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const before = frame.all("item").length;
+    frame.command("item", 2);
+    // Aucune minuterie écoulée : la copie est déjà posée sur tout le cadre, et l'app le sait.
+    const copies = () => frame.body.children.filter((child) => (child as FakeElement & { __igCopy?: boolean }).__igCopy === true);
+    const preview = copies().find((child) => child.style.props["z-index"]?.value === "2147483645");
+    expect(preview).toBeDefined();
+    expect(preview!.style.props.position?.value).toBe("fixed");
+    expect(preview!.style.props["object-fit"]?.value).toBe("contain");
+    expect(frame.all("item").slice(before)).toEqual([{ index: 2, media: "photo" }]);
+    // Les deux flèches pressées d'un coup (le carrousel d'Instagram les suit).
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant"]);
+    // Arrivée : la photo elle-même calée, les copies retirées un instant plus tard ; « item » n'est pas oublié.
+    await vi.advanceTimersByTimeAsync(4 * S.itemPollMs + 20);
+    expect(frame.images[2]!.style.props.position?.value).toBe("fixed");
+    await vi.advanceTimersByTimeAsync(S.ghostMs + 10);
+    expect(copies()).toEqual([]);
+    expect(frame.last("item")).toEqual({ index: 2, media: "photo" });
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10 : une photo demandée pendant un changement attend son tour (la dernière demandée gagne) au lieu d'être oubliée", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    frame.command("item", 2);
+    frame.command("item", 1);
+    frame.command("item", 0);
+    await vi.advanceTimersByTimeAsync(30 * S.itemPollMs);
+    expect(frame.shownSlide).toBe(0);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant", "click:precedent", "click:precedent"]);
+    expect(frame.all("error")).toEqual([]);
   });
 
   it("refusé : une flèche qui ne fait rien → l'élément ne change pas (item renvoie le même numéro) ; numéro hors liste → rien", async () => {

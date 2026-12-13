@@ -18,9 +18,11 @@ describe("photos Instagram : plus jamais de blanc dans le cadre", () => {
   it("le script pose un fond sombre VISIBLE sur tout le cadre, sous la photo et sous la copie d'un changement", () => {
     const script = instagramPilotScript("https://hote.example") ?? "";
     expect(script).toContain('backdrop = doc.createElement("div");');
-    expect(script).toContain('put(backdrop, { visibility: "visible", position: "fixed", top: "0", left: "0", right: "0", bottom: "0", margin: "0", padding: "0", border: "0", background: S.background, "pointer-events": "none", "z-index": "2147483644" }, "shield");');
-    // Sous la copie (2147483645) et sous la photo (2147483646) ; le bouclier reste au-dessus de tout (2147483647).
-    expect(script).toContain('"z-index": "2147483645"');
+    expect(script).toContain('put(backdrop, { visibility: "visible", position: "fixed", top: "0", left: "0", right: "0", bottom: "0", margin: "0", padding: "0", border: "0", background: S.background, "pointer-events": "none", "z-index": "2147483642" }, "shield");');
+    // Sous la copie de la photo d'avant (2147483643), la copie de la photo demandée (2147483645) et la photo
+    // (2147483646) ; le bouclier reste au-dessus de tout (2147483647).
+    expect(script).toContain('ghost = copyOf(target, "2147483643");');
+    expect(script).toContain('preview = copyOf(element, "2147483645");');
     expect(script).toContain('"z-index": "2147483646"');
     expect(script).toContain('"z-index": "2147483647"');
     // Retiré par la page : remis ; jamais pris pour l'en-tête d'Instagram.
@@ -39,12 +41,12 @@ describe("photos Instagram : plus jamais de blanc dans le cadre", () => {
     const bridged = SCREEN.slice(SCREEN.indexOf("const bridgePosed = useCallback(() => {"), SCREEN.indexOf("}, [dropPosed]);"));
     expect(bridged).not.toContain("capturer.clear()");
     expect(bridged).toContain("if (kept?.early || (!kept && !bridgeRef.current)) return dropPosed();");
-    // Il part dès que la nouvelle photo est calée (le temps d'une image peinte : 80 ms), et aussi avec la nouvelle
+    // Il part dès que la nouvelle photo est à l'écran (quelques images peintes : 48 ms), et aussi avec la nouvelle
     // image, un échec de prise, et tout ce qui jette l'image posée.
     expect(SCREEN).toMatch(/setPosed\(next\);\s*setBridge\(null\);/);
     expect(SCREEN).toMatch(/setCaptureFailed\(true\);\s*setBridge\(null\);/);
     expect(SCREEN).toMatch(/setPosed\(null\);\s*\}\s*setBridge\(null\);\s*setCaptureFailed\(false\);\s*\}, \[capturer, forgetEarly\]\);/);
-    expect(SCREEN).toContain("const BRIDGE_AFTER_MS = 80;");
+    expect(SCREEN).toContain("const BRIDGE_AFTER_MS = 48;");
     expect(SCREEN).toContain("const timer = setTimeout(() => setBridge(null), BRIDGE_AFTER_MS);");
     expect(SCREEN).toContain("if (!bridge || !hook.frameConfirmed || tk.pendingPhoto !== null) return;");
     // TikTok : inchangé (on y voit la photo glisser).
