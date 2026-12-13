@@ -658,6 +658,13 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     [hook, invalidateFrame, dropPosed]
   );
 
+  // La musique joue : TikTok fait défiler les photos lui-même. L'image posée de la photo d'avant s'efface dès qu'il en
+  // annonce une autre (on voit sa photo glisser, comme les points) ; la nouvelle est prise à l'arrêt.
+  useEffect(() => {
+    const kept = posedRef.current;
+    if (isPhotos && kept && !kept.early && kept.photoIndex !== tk.photoIndex) dropPosed();
+  }, [isPhotos, tk.photoIndex, dropPosed]);
+
   // La photo en route est arrivée : la dernière demandée entre-temps part à son tour.
   useEffect(() => {
     if (tk.pendingPhoto !== null || wantedPhoto.current === null) return;

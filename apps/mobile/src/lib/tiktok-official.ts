@@ -316,6 +316,12 @@ function onError(state: TikTokState, code: number): TikTokStep {
   // musique : refusée ou en échec (3001, 3002, ou tout autre code), elle est notée arrêtée et le lecteur remis en pause
   // (sinon il ferait défiler les photos sans le son) ; jamais de rechargement, jamais de repli.
   if (state.kind === "photos" && state.phase === "ready" && code !== 1001) return { state: { ...state, music: false, muted: true }, commands: [send("pause")] };
+  // La musique par défaut refusée (3002) ou en échec (3001) avant même que les photos soient prêtes : on y renonce, son
+  // coupé et pause (le lecteur ne fera pas défiler les photos sans le son), et les photos s'ouvrent comme sans elle ;
+  // jamais de rechargement ni de repli pour une musique.
+  if (state.kind === "photos" && state.musicAtStart && (code === 3001 || code === 3002) && (state.phase === "loading" || state.phase === "probing")) {
+    return { state: { ...state, musicAtStart: false, muted: true, mutedByUs: true }, commands: [send("mute"), send("pause")] };
+  }
   if (code === 1001) return { state: { ...state, phase: "gone", playing: false }, commands: cancelAll() };
   if (code === 2001) return state.retries >= 1 ? toFallback(state) : { state: { ...state, phase: "busy", playing: false }, commands: cancelAll() };
   if (code === 3001) return state.reloads >= 1 ? toFallback(state) : reload(state, "official", { reloads: state.reloads + 1 });
@@ -482,8 +488,14 @@ function primeSeek(state: TikTokState, now: number): TikTokStep {
   };
 }
 
-/** Photos : son coupé, musique en pause, puis la question du nombre (navigateTo(99)). */
+/** Photos : son coupé, musique en pause, puis la question du nombre (navigateTo(99)). La musique par défaut (lien
+ * partagé) : ni son coupé ni pause. Terminal du fondateur du 13 décembre 2026 : le lecteur annonçait 3002 juste après
+ * notre « pause » d'ouverture, sans avoir jamais annoncé de lecture ; une pause qui tombe sur une lecture en train de
+ * démarrer la fait échouer. On laisse donc démarrer la musique que TikTok lance lui-même. */
 function startProbe(state: TikTokState): TikTokStep {
+  if (state.musicAtStart) {
+    return { state: { ...state, phase: "probing" }, commands: [{ kind: "navigate", index: PHOTO_PROBE_INDEX }, timer("probe", PHOTO_PROBE_MS)] };
+  }
   return {
     state: { ...state, phase: "probing", muted: true, mutedByUs: true },
     commands: [send("mute"), send("pause"), { kind: "navigate", index: PHOTO_PROBE_INDEX }, timer("probe", PHOTO_PROBE_MS)],
@@ -533,7 +545,8 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
       return onPriming(timed, message, now);
     case "probing":
       if (message.kind === "image") return photosReady(timed, message.index >= 1 ? message.index + 1 : null, message.index);
-      if (message.kind === "state" && message.state === "playing") return { state: timed, commands: [send("pause")] };
+      // La musique par défaut démarre : on ne l'arrête pas.
+      if (message.kind === "state" && message.state === "playing") return timed.musicAtStart ? stay(timed) : { state: timed, commands: [send("pause")] };
       return stay(timed);
     case "tapPlay":
       return onTapPlay(timed, message, now);
@@ -547,8 +560,8 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
 function onLoading(state: TikTokState, message: HostMessage, now: number): TikTokStep {
   if (state.kind === "photos") {
     if (message.kind === "ready") return startProbe(state);
-    // La musique partie avant le « prêt » : coupée et arrêtée tout de suite.
-    if (message.kind === "state" && message.state === "playing") return { state: { ...state, muted: true, mutedByUs: true }, commands: [send("mute"), send("pause")] };
+    // La musique partie avant le « prêt » : coupée et arrêtée tout de suite (sauf la musique par défaut : elle joue).
+    if (message.kind === "state" && message.state === "playing") return state.musicAtStart ? stay(state) : { state: { ...state, muted: true, mutedByUs: true }, commands: [send("mute"), send("pause")] };
     return stay(state);
   }
   if (message.kind === "ready") return { state: { ...state, phase: "priming", primeStep: "awaitBuilt", muted: true, mutedByUs: true }, commands: [send("mute")] };
