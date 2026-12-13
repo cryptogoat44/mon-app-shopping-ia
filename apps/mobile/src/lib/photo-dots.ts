@@ -73,6 +73,32 @@ export function photoDotsShift(start: number, pitch: number = PHOTO_DOTS.pitch):
   return start > 0 ? -start * pitch : 0;
 }
 
+/** Le doigt tenu au bout de la rangée (demande du fondateur du 13 décembre 2026 : « quand on va au bout des
+ * pointillés, on puisse continuer à défiler jusqu'à la fin des photos ») : après `holdMs` sur le premier ou le dernier
+ * point (ou au-delà), la fenêtre avance d'un point tous les `stepMs`, jusqu'à la première ou la dernière photo. */
+export const PHOTO_DOTS_EDGE = { holdMs: 350, stepMs: 200 } as const;
+
+/** Le doigt est-il au bout d'une rangée de `count` points centrés ? -1 : sur le premier point ou avant ; 1 : sur le
+ * dernier ou après ; 0 : entre les deux (ou rangée de moins de 3 points). */
+export function photoDotsEdge(x: number, width: number, count: number, pitch: number = PHOTO_DOTS.pitch): -1 | 0 | 1 {
+  if (count < 3 || !(pitch > 0)) return 0;
+  const left = (width - count * pitch) / 2;
+  if (x < left + pitch) return -1;
+  if (x >= left + (count - 1) * pitch) return 1;
+  return 0;
+}
+
+/** La fenêtre avancée d'un point vers `direction` dans une rangée de `total` points, la photo du bout montrée ; null :
+ * elle est déjà à ce bout. */
+export function photoDotsSlide(dots: readonly PhotoDot[], direction: -1 | 1, total: number): PhotoDot[] | null {
+  const first = dots[0];
+  const last = dots[dots.length - 1];
+  if (!first || !last) return null;
+  if (direction > 0 ? last.index + 1 >= total : first.index <= 0) return null;
+  const shown = direction > 0 ? last.index + 1 : first.index - 1;
+  return dots.map((dot) => ({ index: dot.index + direction, size: photoDotSize(dot.index + direction - shown) }));
+}
+
 /** La photo du point sous le doigt : `x` dans la rangée large de `width`, les points centrés, chacun large de `pitch`.
  * Hors des points : le premier ou le dernier. */
 export function photoDotAt(x: number, width: number, dots: readonly PhotoDot[], pitch: number = PHOTO_DOTS.pitch): number | null {

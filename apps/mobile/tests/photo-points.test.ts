@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PHOTO_DOTS, photoDotAt, photoDotSize, photoDots, photoDotsShift, photoDotsWindow } from "../src/lib/photo-dots";
+import { PHOTO_DOTS, PHOTO_DOTS_EDGE, photoDotAt, photoDotSize, photoDots, photoDotsEdge, photoDotsShift, photoDotsSlide, photoDotsWindow } from "../src/lib/photo-dots";
 import { STEPPER_HEIGHT } from "../src/lib/viewer-state";
 
 // Build 10, décision du fondateur du 10 décembre 2026 : « Points seuls, la personne n'a pas besoin de savoir le nombre
@@ -112,11 +112,12 @@ describe("les points : la rangée et l'écran", () => {
   });
 
   it("le doigt qui glisse : la photo de chaque nouveau point est demandée, avec un retour haptique ; la fenêtre ne glisse pas sous le doigt", () => {
-    expect(strip).toContain("const target = photoDotAt(event.nativeEvent.locationX, width.current, row.current);");
-    expect(strip).toContain("if (target === null || target === last.current) return;");
+    expect(strip).toContain("const target = photoDotAt(x, width.current, row.current);");
+    expect(strip).toContain("if (target !== null) choose(target);");
+    expect(strip).toContain("if (target === last.current) return;");
     expect(strip).toContain("Haptics.selectionAsync().catch(() => {});");
     expect(strip).toContain("latest.current.onGo(target);");
-    expect(strip).toMatch(/onPanResponderGrant: \(event\) => \{\s*row\.current = latest\.current\.dots;\s*setFrozen\(row\.current\);\s*last\.current = latest\.current\.index;\s*follow\(event\);/);
+    expect(strip).toMatch(/onPanResponderGrant: \(event\) => \{\s*row\.current = latest\.current\.dots;\s*setFrozen\(row\.current\);\s*last\.current = latest\.current\.centre;\s*follow\(event\);/);
     // Une seule photo : aucun point à dessiner.
     expect(strip).toContain("{drawn.length > 1 ? (");
   });
@@ -136,6 +137,50 @@ describe("les points : la rangée et l'écran", () => {
     expect(strip).toContain('window: { height: PHOTO_DOTS.pitch, overflow: "hidden" },');
     // « Réduire les animations » : d'un coup.
     expect(strip).toContain("const duration = reduceMotion ? 0 : PHOTO_DOTS.slideMs;");
+  });
+
+  it("demande du fondateur du 13 décembre 2026 : le doigt tenu au bout des points fait défiler jusqu'à la dernière photo", () => {
+    expect(PHOTO_DOTS_EDGE).toEqual({ holdMs: 350, stepMs: 200 });
+    // Rangée de 300 pt, 9 points de 18 pt : de 69 à 231. Au bout : le premier ou le dernier point, ou au-delà.
+    expect(photoDotsEdge(150, 300, 9)).toBe(0);
+    expect(photoDotsEdge(88, 300, 9)).toBe(0);
+    expect(photoDotsEdge(86, 300, 9)).toBe(-1);
+    expect(photoDotsEdge(0, 300, 9)).toBe(-1);
+    expect(photoDotsEdge(212, 300, 9)).toBe(0);
+    expect(photoDotsEdge(213, 300, 9)).toBe(1);
+    expect(photoDotsEdge(299, 300, 9)).toBe(1);
+    // Deux points : aucun bout (chacun est une photo à choisir, rien de plus).
+    expect(photoDotsEdge(299, 300, 2)).toBe(0);
+
+    // 20 photos, la fenêtre 4 à 12 : elle avance d'un point, la photo du bout devient la photo montrée.
+    const window = photoDots({ index: 8, count: 20, canForward: true });
+    const forward = photoDotsSlide(window, 1, 20)!;
+    expect(forward.map((dot) => dot.index)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(forward[forward.length - 1]).toEqual({ index: 13, size: 10 });
+    const back = photoDotsSlide(window, -1, 20)!;
+    expect(back.map((dot) => dot.index)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(back[0]).toEqual({ index: 3, size: 10 });
+    // Jusqu'au bout des photos, pas plus loin : 7 pas mènent de la fenêtre 5-13 à la fenêtre 12-20 (la dernière photo).
+    let row = window;
+    let steps = 0;
+    for (let next = photoDotsSlide(row, 1, 20); next; next = photoDotsSlide(row, 1, 20)) {
+      row = next;
+      steps += 1;
+    }
+    expect(steps).toBe(7);
+    expect(row[row.length - 1]!.index).toBe(19);
+    expect(photoDotsSlide(row, 1, 20)).toBeNull();
+    expect(photoDotsSlide(photoDots({ index: 0, count: 20, canForward: true }), -1, 20)).toBeNull();
+    expect(photoDotsSlide([], 1, 20)).toBeNull();
+
+    // L'écran : après 0,35 s au bout, un point toutes les 0,2 s ; le doigt revenu entre les deux, ou levé : arrêt.
+    expect(strip).toContain("const direction = photoDotsEdge(x, width.current, row.current.length);");
+    expect(strip).toContain("if (direction !== 0) edge.current = { direction, timer: setTimeout(advance, PHOTO_DOTS_EDGE.holdMs) };");
+    expect(strip).toContain("const next = photoDotsSlide(row.current, direction, latest.current.total);");
+    expect(strip).toContain("edge.current.timer = setTimeout(advance, PHOTO_DOTS_EDGE.stepMs);");
+    expect(strip).toMatch(/const end = \(\) => \{\s*stopEdge\(\);\s*last\.current = null;\s*setFrozen\(null\);/);
+    // Au lâcher, la rangée reste autour du point choisi tant que sa photo n'est pas là (elle ne revient pas en arrière).
+    expect(strip).toContain("const centre = count !== null && chosen !== null ? chosen : index;");
   });
 
   it("VoiceOver ne passe pas par les points : le cadre des photos reste « réglable »", () => {

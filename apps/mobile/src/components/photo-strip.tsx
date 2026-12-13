@@ -18,7 +18,7 @@ import { Animated, Easing, PanResponder, Platform, View, type GestureResponderEv
 import * as Haptics from "expo-haptics";
 import { color } from "@/theme/tokens";
 import { STEPPER_HEIGHT } from "@/lib/viewer-state";
-import { PHOTO_DOTS, photoDotAt, photoDots, photoDotsShift, photoDotsWindow, type PhotoDot } from "@/lib/photo-dots";
+import { PHOTO_DOTS, PHOTO_DOTS_EDGE, photoDotAt, photoDots, photoDotsEdge, photoDotsShift, photoDotsSlide, photoDotsWindow, type PhotoDot } from "@/lib/photo-dots";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -57,18 +57,23 @@ function Dot({ index, position }: { index: number; position: Animated.Value }) {
 }
 
 export function PhotoDots({ index, count, onGo, forwardDisabled = false }: PhotoDotsProps) {
-  const dots = photoDots({ index, count, canForward: !forwardDisabled });
-  const view = photoDotsWindow({ index, count, canForward: !forwardDisabled });
   const reduceMotion = useReduceMotion();
   // Pendant le geste : la rangée telle qu'elle était au toucher (la fenêtre ne glisse pas sous le doigt).
   const [frozen, setFrozen] = useState<PhotoDot[] | null>(null);
   // Le point choisi par le doigt, montré tout de suite ; il s'efface quand sa photo est là.
   const [chosen, setChosen] = useState<number | null>(null);
+  // La fenêtre entoure le point choisi tant que sa photo n'est pas là (nombre connu) : au lâcher, la rangée ne revient
+  // pas en arrière vers la photo encore affichée.
+  const centre = count !== null && chosen !== null ? chosen : index;
+  const dots = photoDots({ index: centre, count, canForward: !forwardDisabled });
+  const view = photoDotsWindow({ index: centre, count, canForward: !forwardDisabled });
   const width = useRef(0);
   const last = useRef<number | null>(null);
-  const latest = useRef({ dots, index, onGo });
-  latest.current = { dots, index, onGo };
+  const latest = useRef({ dots, centre, total: view.total, onGo });
+  latest.current = { dots, centre, total: view.total, onGo };
   const row = useRef<PhotoDot[]>(dots);
+  // Le doigt tenu au bout de la rangée : elle avance d'un point à la fois (PHOTO_DOTS_EDGE).
+  const edge = useRef<{ direction: -1 | 0 | 1; timer: ReturnType<typeof setTimeout> | null }>({ direction: 0, timer: null });
 
   useEffect(() => {
     if (chosen === null || frozen !== null) return;
@@ -77,16 +82,50 @@ export function PhotoDots({ index, count, onGo, forwardDisabled = false }: Photo
     return () => clearTimeout(timer);
   }, [chosen, frozen, index]);
 
+  useEffect(
+    () => () => {
+      if (edge.current.timer) clearTimeout(edge.current.timer);
+    },
+    []
+  );
+
   const responder = useMemo(() => {
-    const follow = (event: GestureResponderEvent) => {
-      const target = photoDotAt(event.nativeEvent.locationX, width.current, row.current);
-      if (target === null || target === last.current) return;
+    const choose = (target: number) => {
+      if (target === last.current) return;
       last.current = target;
       setChosen(target);
       if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
       latest.current.onGo(target);
     };
+    const stopEdge = () => {
+      if (edge.current.timer) clearTimeout(edge.current.timer);
+      edge.current = { direction: 0, timer: null };
+    };
+    // Le doigt est resté au bout : la fenêtre avance d'un point, la photo du bout est demandée, et ainsi de suite
+    // jusqu'à la première ou la dernière photo (nombre inconnu : au fur et à mesure que TikTok confirme les photos).
+    const advance = () => {
+      const direction = edge.current.direction;
+      if (direction === 0) return;
+      const next = photoDotsSlide(row.current, direction, latest.current.total);
+      if (next) {
+        row.current = next;
+        setFrozen(next);
+        const target = direction > 0 ? next[next.length - 1] : next[0];
+        if (target) choose(target.index);
+      }
+      edge.current.timer = setTimeout(advance, PHOTO_DOTS_EDGE.stepMs);
+    };
+    const follow = (event: GestureResponderEvent) => {
+      const x = event.nativeEvent.locationX;
+      const target = photoDotAt(x, width.current, row.current);
+      if (target !== null) choose(target);
+      const direction = photoDotsEdge(x, width.current, row.current.length);
+      if (direction === edge.current.direction) return;
+      stopEdge();
+      if (direction !== 0) edge.current = { direction, timer: setTimeout(advance, PHOTO_DOTS_EDGE.holdMs) };
+    };
     const end = () => {
+      stopEdge();
       last.current = null;
       setFrozen(null);
     };
@@ -96,7 +135,7 @@ export function PhotoDots({ index, count, onGo, forwardDisabled = false }: Photo
       onPanResponderGrant: (event) => {
         row.current = latest.current.dots;
         setFrozen(row.current);
-        last.current = latest.current.index;
+        last.current = latest.current.centre;
         follow(event);
       },
       onPanResponderMove: follow,

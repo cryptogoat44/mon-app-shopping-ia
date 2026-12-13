@@ -112,7 +112,7 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
     expect(SCREEN).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
     expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
     const dots = read("src/components/photo-strip.tsx");
-    expect(dots).toContain("const dots = photoDots({ index, count, canForward: !forwardDisabled });");
+    expect(dots).toContain("const dots = photoDots({ index: centre, count, canForward: !forwardDisabled });");
   });
 
   it("les messages de TikTok et leurs actions : plus disponible + Ouvrir dans TikTok, ne répond pas + Réessayer, Touchez Lecture", () => {
