@@ -62,6 +62,16 @@ export const IG_PILOT_SETTINGS = {
   headerMaxPx: 120,
   /** Carrousel : temps laissé à Instagram pour faire glisser l'élément, après chaque flèche. */
   settleMs: 450,
+  /** Build 10 (retour du fondateur du 13 décembre 2026 : « des blancs entre chaque photo ») : la photo d'arrivée vient
+   * d'un autre hôte et n'est souvent pas chargée 0,45 s après la flèche (vrai réseau) ; elle était alors déclarée
+   * perdue et l'app retombait sur la carte d'Instagram telle quelle (blanche, ses propres commandes). Le script
+   * l'attend donc, en regardant toutes les `itemPollMs`, jusqu'à `itemWaitMs` ; la copie de la photo d'avant reste à
+   * l'écran pendant ce temps. */
+  itemPollMs: 100,
+  itemWaitMs: 10_000,
+  /** Build 10 : une photo dont Instagram a remplacé la balise est retrouvée et recalée ; si la nouvelle n'est pas
+   * encore chargée, on l'attend ce nombre de contrôles (un toutes les 500 ms) avant de renoncer. */
+  lostChecks: 20,
   /** Recherche de la vidéo : toutes les 300 ms, 40 fois au plus (12 s). */
   lookEveryMs: 300,
   lookTries: 40,
@@ -254,6 +264,7 @@ const SCRIPT = String.raw`(function () {
     var startAt = 0;
     var itemIndex = 0;
     var navigating = false;
+    var lostChecks = 0;
     var heads = [];
     var top = 0;
     var gap = 0;
@@ -420,6 +431,19 @@ const SCRIPT = String.raw`(function () {
       if (photo && !(photo.naturalWidth > 0 && photo.naturalHeight > 0)) photo = null;
       if (movie && photo) return visibleArea(movie) >= visibleArea(photo) ? movie : photo;
       return movie || photo;
+    };
+    // L'élément à la place montrée, chargé ou non (une photo encore en route compte) : il dit si le carrousel a avancé.
+    var shownAny = function () {
+      var movie = shown("video");
+      var photo = shown("img");
+      if (movie && photo) return visibleArea(movie) >= visibleArea(photo) ? movie : photo;
+      return movie || photo;
+    };
+    // Une photo est-elle arrivée (ses dimensions connues) ? Jamais son adresse : le script ne la lit pas.
+    var loaded = function (element) {
+      if (!element) return false;
+      if (element.tagName === "VIDEO") return true;
+      return element.naturalWidth > 0 && element.naturalHeight > 0;
     };
     // Le nom du compte affiché dans l'en-tête (un lien vers son profil dont le texte est ce nom), une fois.
     var sendAuthor = function () {
@@ -1006,10 +1030,23 @@ const SCRIPT = String.raw`(function () {
       try {
         if (navigating || !target) return;
         if (target.isConnected === false || !doc.documentElement.contains(target)) {
+          // Une photo : Instagram a remplacé sa balise (image rechargée, carrousel redessiné). La nouvelle est
+          // retrouvée et calée à sa place ; pas encore chargée, elle est attendue avant de renoncer.
+          if (!video && lostChecks < S.lostChecks) {
+            lostChecks += 1;
+            var again = currentMedia();
+            if (!again || again.tagName === "VIDEO") return;
+            target = again;
+            if (!placeChecked()) return;
+            lostChecks = 0;
+            sendRect();
+            return;
+          }
           clearInterval(lostTimer);
           send("error", "video_lost");
           return;
         }
+        lostChecks = 0;
         keepPlaced();
       } catch (error) {}
     };
@@ -1101,18 +1138,31 @@ const SCRIPT = String.raw`(function () {
       undo("media");
       var direction = index > itemIndex ? 1 : -1;
       var step = function () {
-        var before = currentMedia() || target;
+        var before = shownAny() || target;
         var rect = before.getBoundingClientRect();
         var button = arrow(direction, { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth });
         if (!button) return arrive();
         // Toucher simulé : un clic programmé sur la flèche d'Instagram.
         try { button.click(); } catch (error) {}
-        setTimeout(function () {
-          if ((currentMedia() || before) === before) return arrive();
-          itemIndex += direction;
-          if (itemIndex !== index) step();
-          else arrive();
-        }, S.settleMs);
+        var waited = 0;
+        var poll = function () {
+          try {
+            waited += S.itemPollMs;
+            // Le glissement d'Instagram d'abord (comme avant), puis ce qu'il montre.
+            if (waited < S.settleMs) return setTimeout(poll, S.itemPollMs);
+            var now = shownAny();
+            // La flèche n'a rien changé (la même balise est toujours à la place montrée) : on en reste là.
+            if (!now || now === before) return arrive();
+            // Le carrousel a avancé. L'élément d'arrivée attend son image (la copie de l'ancien reste à l'écran) ; un
+            // élément traversé en chemin n'a pas besoin de la sienne.
+            var last = itemIndex + direction === index;
+            if (last && !loaded(now) && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
+            itemIndex += direction;
+            if (itemIndex !== index) step();
+            else arrive();
+          } catch (error) { arrive(); }
+        };
+        setTimeout(poll, S.itemPollMs);
       };
       step();
     };
@@ -1164,7 +1214,12 @@ const SCRIPT = String.raw`(function () {
     }
     // Une image chargée ne change pas la page : la recherche est relancée (une photo attendue pour l'adoption).
     doc.addEventListener("load", function (event) {
-      try { if (event && event.target && event.target.tagName === "IMG") scheduleLook(); } catch (error) {}
+      try {
+        if (!event || !event.target || event.target.tagName !== "IMG") return;
+        scheduleLook();
+        // La photo montrée dont la balise a été remplacée : recalée dès que la nouvelle est chargée.
+        if (adopted && !video) checkLost();
+      } catch (error) {}
     }, true);
     watcher = setInterval(function () {
       tries += 1;

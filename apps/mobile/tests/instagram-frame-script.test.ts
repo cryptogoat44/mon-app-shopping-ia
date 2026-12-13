@@ -693,7 +693,7 @@ describe("l'adoption : la vidéo dans tout le cadre, le reste de la carte caché
     // Le « grand blanc » des photos : recalage à chaque style récrit, au cadre étiré, et au pire à la demi-seconde.
     expect(script).toContain("if (landed()) return;");
     expect(script).toMatch(/keeper\.observe\(doc, \{ attributes: true, attributeFilter: \["style", "class"\], subtree: true \}\);/);
-    expect(script).toMatch(/var checkLost = function \(\) \{[\s\S]{0,420}keepPlaced\(\);/);
+    expect(script).toMatch(/var checkLost = function \(\) \{[\s\S]{0,1400}keepPlaced\(\);/);
     expect(script).toMatch(/if \(!landed\(\)\) placeChecked\(\);\s*sendRect\(\);/);
     // Un style déjà noté n'est pas noté deux fois : la valeur rendue au carrousel est la dernière écrite par Instagram.
     expect(script).toContain("else if (!(value === styles[name] && priority === \"important\")) { known.value = value; known.priority = priority; }");
@@ -1067,6 +1067,81 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     await vi.advanceTimersByTimeAsync((S.settleMs + 100) * 2);
     expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant", "click:precedent", "click:precedent"]);
     expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+  });
+
+  it("build 10, vrai réseau (« des blancs entre chaque photo ») : la photo d'arrivée pas encore chargée 0,45 s après la flèche est ATTENDUE, jamais « perdue » ; elle est annoncée dès qu'elle est là", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const arrival = frame.images[2] as FakeElement & { naturalWidth: number; naturalHeight: number };
+    arrival.naturalWidth = 0;
+    arrival.naturalHeight = 0;
+    frame.command("item", 2);
+    await vi.advanceTimersByTimeAsync((S.settleMs + 100) * 2 + 3_000);
+    // Les deux flèches ont été pressées (la vidéo traversée en chemin n'est pas attendue) ; la photo d'arrivée n'a pas
+    // encore son image : ni erreur, ni annonce. Avant : « item_lost », et l'app retombait sur la carte d'Instagram.
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant"]);
+    expect(frame.shownSlide).toBe(2);
+    expect(frame.all("error")).toEqual([]);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    arrival.naturalWidth = 1080;
+    arrival.naturalHeight = 1350;
+    await vi.advanceTimersByTimeAsync(S.itemPollMs + 10);
+    expect(frame.last("item")).toEqual({ index: 2, media: "photo" });
+    expect(arrival.style.props.position?.value).toBe("fixed");
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10 : une photo qui n'arrive jamais (10 s) → « item_lost », le dernier recours (la carte d'Instagram telle quelle)", async () => {
+    expect(S.itemWaitMs).toBe(10_000);
+    expect(S.itemPollMs).toBe(100);
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const arrival = frame.images[2] as FakeElement & { naturalWidth: number; naturalHeight: number };
+    arrival.naturalWidth = 0;
+    arrival.naturalHeight = 0;
+    frame.command("item", 2);
+    await vi.advanceTimersByTimeAsync(S.settleMs + 100 + S.itemWaitMs - 500);
+    expect(frame.all("error")).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(frame.all("error")).toEqual(["item_lost"]);
+  });
+
+  it("build 10 : Instagram remplace la balise de la photo montrée → la nouvelle est retrouvée et calée à sa place, sans erreur ; pas encore chargée, elle est attendue", async () => {
+    expect(S.lostChecks).toBe(20);
+    const frame = page({ singlePhoto: true, block: null });
+    await vi.advanceTimersByTimeAsync(S.noVideoMs + 10);
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const first = frame.images[1] as FakeElement & { naturalWidth: number; naturalHeight: number };
+    expect(first.style.props.position?.value).toBe("fixed");
+    // La balise est remplacée par une autre, au même endroit, dont l'image n'est pas encore arrivée.
+    const fresh = new FakeElement(frame.env, "IMG", first.layout) as FakeElement & { naturalWidth: number; naturalHeight: number };
+    fresh.naturalWidth = 0;
+    fresh.naturalHeight = 0;
+    first.parentElement!.append(fresh);
+    first.removed = true;
+    frame.images[1] = fresh;
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(frame.all("error")).toEqual([]);
+    expect(fresh.style.props.position).toBeUndefined();
+    fresh.naturalWidth = 1080;
+    fresh.naturalHeight = 1350;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(frame.all("error")).toEqual([]);
+    expect(fresh.style.props.position?.value).toBe("fixed");
+    // Une photo retirée pour de bon (rien ne la remplace) : « video_lost » après l'attente, pas avant.
+    const gone = page({ singlePhoto: true, block: null });
+    await vi.advanceTimersByTimeAsync(S.noVideoMs + 10);
+    gone.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    (gone.images[1] as FakeElement).removed = true;
+    gone.images.splice(1, 1);
+    await vi.advanceTimersByTimeAsync(S.lostChecks * 500 - 600);
+    expect(gone.all("error")).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(gone.all("error")).toEqual(["video_lost"]);
   });
 
   it("refusé : une flèche qui ne fait rien → l'élément ne change pas (item renvoie le même numéro) ; numéro hors liste → rien", async () => {
