@@ -259,7 +259,8 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
   // Build 10 (capture du fondateur du 14 décembre 2026) : des photos à taille réelle. Dans un cadre réduit de moitié,
   // le carrousel de photos de TikTok se cale à mi-chemin sur l'iPhone (la photo décalée d'une demi-largeur, la
   // mauvaise photo montrée) ; et son interface de photos garde de toute façon sa taille, réduction ou non.
-  const fullSize = native || state.kind === "photos";
+  // Décidé par le lien, une fois : la page ne change jamais d'échelle en cours de route.
+  const fullSize = native || input.kind === "photos";
   const scale = fullSize ? 1 : TIKTOK_PLAYER_SCALE;
   const html = useMemo(
     () => tiktokHostPage(input.videoId, input.title, native ? TIKTOK_PLAYER_PARAMS_NATIVE : TIKTOK_OFFICIAL_PARAMS, fullSize ? undefined : TIKTOK_PLAYER_SCALE),

@@ -97,7 +97,9 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
     expect(SCREEN).toContain("chooseZone(zoneFromCrop(hook.wholeCrop))");
     expect(DRIVER).toContain("wholeCrop: tiktokWholeCrop(hook.scale),");
     // Build 10 : des photos à taille réelle (dans un cadre réduit de moitié, le carrousel de TikTok se cale à mi-chemin).
-    expect(HOOK).toContain('const fullSize = native || state.kind === "photos";');
+    // Décidé par le LIEN, une fois : la page ne change jamais d'échelle en cours de route (aucun rechargement).
+    expect(HOOK).toContain('const fullSize = native || input.kind === "photos";');
+    expect(HOOK).not.toContain('state.kind === "photos";');
     expect(HOOK).toContain("const scale = fullSize ? 1 : TIKTOK_PLAYER_SCALE;");
     expect(HOOK).toContain("fullSize ? undefined : TIKTOK_PLAYER_SCALE),");
     expect(HOOK).toContain("[input.videoId, input.title, native, fullSize]");

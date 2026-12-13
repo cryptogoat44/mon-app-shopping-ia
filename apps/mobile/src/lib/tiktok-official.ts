@@ -309,13 +309,14 @@ function toFallback(state: TikTokState): TikTokStep {
 }
 
 function onError(state: TikTokState, code: number): TikTokStep {
+  // Build 10 (capture du fondateur du 14 décembre 2026 : le guide de capture à la place des photos) : des photos déjà
+  // prêtes restent à l'écran quoi que le lecteur annonce ensuite. Les seules lectures demandées sont alors celles de la
+  // musique : refusée ou en échec (3001, 3002, ou tout autre code), elle est notée arrêtée et le lecteur remis en pause
+  // (sinon il ferait défiler les photos sans le son) ; jamais de rechargement, jamais de repli.
+  if (state.kind === "photos" && state.phase === "ready" && code !== 1001) return { state: { ...state, music: false, muted: true }, commands: [send("pause")] };
   if (code === 1001) return { state: { ...state, phase: "gone", playing: false }, commands: cancelAll() };
   if (code === 2001) return state.retries >= 1 ? toFallback(state) : { state: { ...state, phase: "busy", playing: false }, commands: cancelAll() };
   if (code === 3001) return state.reloads >= 1 ? toFallback(state) : reload(state, "official", { reloads: state.reloads + 1 });
-  // Des photos déjà prêtes : la musique lancée par défaut est refusée (l'iPhone veut un toucher) ; les photos restent,
-  // le bouton montre la musique arrêtée.
-  // Le lecteur est remis en pause : sinon il ferait défiler les photos sans le son, et chaque changement serait défait.
-  if (code === 3002 && state.kind === "photos" && state.phase === "ready") return { state: { ...state, music: false, muted: true }, commands: [send("pause")] };
   if (code === 3002) return state.params === "native" ? stay(state) : reload(state, "native", {});
   return toFallback(state);
 }
@@ -517,13 +518,11 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
   // La durée, dès qu'elle arrive (jamais 0).
   const timed = message.kind === "time" && message.duration > 0 ? { ...heard, duration: message.duration } : heard;
   // Une adresse de vidéo qui était en fait une publication de photos (le premier onImageChange le dit) : le chemin des
-  // photos, sous le même voile. Build 10 (capture du fondateur du 14 décembre 2026 : la photo décalée d'une
-  // demi-largeur) : la page est RECHARGÉE, car des photos se montrent à taille réelle, sans la réduction de moitié du
-  // lecteur vidéo (lib/use-tiktok-official.ts) — sur l'iPhone, le carrousel de TikTok se cale à mi-chemin dans un
-  // cadre réduit. Ce rechargement n'est pas une panne : il n'est pas compté.
+  // photos, sous le même voile (la page n'est pas rechargée : l'essai du 14 décembre 2026 est retiré, le lecteur ne
+  // s'ouvrait plus).
   if (message.kind === "image" && timed.kind === "video" && (timed.phase === "loading" || timed.phase === "priming")) {
-    const again = reload({ ...timed, kind: "photos", primeStep: null, currentTime: 0, seekTarget: null }, "official", {});
-    return { state: again.state, commands: [cancel("primePause"), cancel("primeSeek"), ...again.commands] };
+    const probe = startProbe({ ...timed, kind: "photos", primeStep: null, currentTime: 0, seekTarget: null });
+    return { state: probe.state, commands: [cancel("primePause"), cancel("primeSeek"), ...probe.commands] };
   }
   switch (timed.phase) {
     case "loading":
