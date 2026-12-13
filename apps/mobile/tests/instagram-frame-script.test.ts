@@ -301,6 +301,8 @@ interface PageOptions extends VideoOptions {
   block?: Record<string, unknown> | null;
   /** Carrousel : photo, vidéo, photo, avec les flèches d'Instagram. */
   carousel?: boolean;
+  /** Build 10 : un carrousel de N photos seulement (sans vidéo). */
+  carouselPhotos?: number;
   /** Carrousel dont la flèche ne fait rien. */
   arrowsDead?: boolean;
   /** Carrousel dont la première photo n'est pas encore chargée (naturalWidth à 0, comme sur un réseau lent). */
@@ -375,7 +377,13 @@ function page(options: PageOptions = {}) {
   body.append(card);
   root.append(body);
   const scripts: FakeElement[] = [];
-  const block = options.block === undefined ? (options.carousel ? carouselBlock([{ video: false }, { video: true }, { video: false }]) : reelBlock()) : options.block;
+  const slideCount = options.carouselPhotos ?? 3;
+  const block =
+    options.block === undefined
+      ? options.carousel
+        ? carouselBlock(options.carouselPhotos ? Array.from({ length: options.carouselPhotos }, () => ({ video: false })) : [{ video: false }, { video: true }, { video: false }])
+        : reelBlock()
+      : options.block;
   if (block) {
     const script = new FakeElement(env, "SCRIPT", at({ top: 0, left: 0, width: 0, height: 0 }));
     script.textContent = contextScript(block);
@@ -387,9 +395,9 @@ function page(options: PageOptions = {}) {
   let shownSlide = 0;
   const slideRect = (index: number) => () => ({ top: head, left: 1 + (index - shownSlide) * 314, width: 314, height: 400 });
   if (options.carousel) {
-    const track = new FakeElement(env, "UL", at({ top: head, left: 1, width: 314 * 3, height: 400 }));
-    const slides = [0, 1, 2].map((index) => {
-      if (index === 1) {
+    const track = new FakeElement(env, "UL", at({ top: head, left: 1, width: 314 * slideCount, height: 400 }));
+    const slides = Array.from({ length: slideCount }, (_, index) => index).map((index) => {
+      if (index === 1 && !options.carouselPhotos) {
         const element = new FakeVideo(env, slideRect(1), options);
         video = element;
         return element;
@@ -411,7 +419,7 @@ function page(options: PageOptions = {}) {
       if (!options.arrowsDead && shownSlide > 0) shownSlide -= 1;
     };
     next.onClick = () => {
-      if (!options.arrowsDead && shownSlide < 2) shownSlide += 1;
+      if (!options.arrowsDead && shownSlide < slideCount - 1) shownSlide += 1;
     };
     header.append(more);
     media.append(track, previous, next);
@@ -1210,6 +1218,50 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
     expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant", "click:precedent", "click:precedent"]);
     expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10, « charger ces photos-là directement » : une publication de photos est parcourue une fois en coulisse juste après l'ouverture (Instagram charge chaque photo), puis le carrousel revient à la première ; la copie de la première reste à l'écran", async () => {
+    expect(S.warmUp).toBe(true);
+    expect(S.warmAfterMs).toBe(100);
+    expect(S.warmStepMs).toBe(70);
+    const frame = page({ carousel: true, carouselPhotos: 4 });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(S.warmAfterMs + 10);
+    // Le parcours a commencé : la copie de la première photo est à l'écran, la photo elle-même rendue au carrousel.
+    const copies = () => frame.body.children.filter((child) => (child as FakeElement & { __igCopy?: boolean }).__igCopy === true);
+    expect(copies()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(3 * S.warmStepMs + 20 * S.itemPollMs);
+    const clicks = frame.env.log.filter((entry) => entry.startsWith("click:"));
+    expect(clicks).toEqual(["click:suivant", "click:suivant", "click:suivant", "click:precedent", "click:precedent", "click:precedent"]);
+    expect(frame.shownSlide).toBe(0);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    expect(frame.images[1]!.style.props.position?.value).toBe("fixed");
+    await vi.advanceTimersByTimeAsync(S.ghostMs + 10);
+    expect(copies()).toEqual([]);
+    expect(frame.all("error")).toEqual([]);
+    // Une seule fois.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toHaveLength(6);
+  });
+
+  it("build 10 : un point touché pendant le parcours l'interrompt ; la photo demandée part tout de suite, depuis la case où en est le carrousel", async () => {
+    const frame = page({ carousel: true, carouselPhotos: 5 });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(S.warmAfterMs + S.warmStepMs + 10);
+    frame.command("item", 3);
+    await vi.advanceTimersByTimeAsync(30 * S.itemPollMs);
+    expect(frame.shownSlide).toBe(3);
+    expect(frame.last("item")).toEqual({ index: 3, media: "photo" });
+    // Deux pas en coulisse, puis la photo 4 d'un coup (une flèche de plus) : jamais de retour à la première.
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant", "click:suivant"]);
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10 : jamais de parcours en coulisse pour un carrousel qui contient une vidéo", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual([]);
   });
 
   it("refusé : une flèche qui ne fait rien → l'élément ne change pas (item renvoie le même numéro) ; numéro hors liste → rien", async () => {

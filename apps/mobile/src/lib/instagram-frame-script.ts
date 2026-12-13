@@ -71,6 +71,15 @@ export const IG_PILOT_SETTINGS = {
    * `settleMs` mais jusqu'à ce que la photo ne bouge plus d'une vérification à l'autre (`settleMs` reste la borne). */
   itemPollMs: 30,
   itemWaitMs: 10_000,
+  /** Build 10 (idée du fondateur du 13 décembre 2026 : « charger ces photos-là directement ») : une publication de
+   * photos est parcourue une fois en coulisse juste après l'ouverture (ou dès que le membre laisse la photo un instant,
+   * s'il a touché un point tout de suite), une flèche toutes les `warmStepMs`, pour qu'Instagram charge toutes ses
+   * photos (il ne charge que la photo montrée et ses voisines) ; puis retour à la photo montrée. Pendant ce temps, sa
+   * copie reste à l'écran ; un point touché interrompt le parcours. Ensuite, un saut lointain est servi par la mémoire
+   * du téléphone. Jamais pour un carrousel qui contient une vidéo. */
+  warmUp: true,
+  warmAfterMs: 100,
+  warmStepMs: 70,
   /** Build 10 : une photo dont Instagram a remplacé la balise est retrouvée et recalée ; si la nouvelle n'est pas
    * encore chargée, on l'attend ce nombre de contrôles (un toutes les 500 ms) avant de renoncer. */
   lostChecks: 20,
@@ -276,6 +285,8 @@ const SCRIPT = String.raw`(function () {
     var preview = null;
     var queued = null;
     var announced = null;
+    var copiesTimer = null;
+    var nav = 0;
     var ghost = null;
     var keepPending = false;
     var flags = null;
@@ -1126,7 +1137,10 @@ const SCRIPT = String.raw`(function () {
       sendAuthor();
       sendRect();
       if (video) prime();
-      else primed = true;
+      else {
+        primed = true;
+        setTimeout(warmUp, S.warmAfterMs);
+      }
     };
 
     // ---- Carrousel : les flèches d'Instagram, trouvées par leur position, pressées par le script ----
@@ -1166,8 +1180,10 @@ const SCRIPT = String.raw`(function () {
         return send("error", "item_lost");
       }
       navigating = false;
-      // Le nouvel élément est calé par-dessus les copies : elles partent un instant plus tard (son premier dessin).
-      setTimeout(dropCopies, S.ghostMs);
+      // Le nouvel élément est calé par-dessus les copies : elles partent un instant plus tard (son premier dessin). Un
+      // seul minuteur : un changement qui part entre-temps garde ses propres copies.
+      clearTimeout(copiesTimer);
+      copiesTimer = setTimeout(dropCopies, S.ghostMs);
       primed = !video;
       startAt = 0;
       // Déjà annoncée par sa copie, et une autre photo attend : l'app suit déjà celle-là, rien à redire.
@@ -1177,12 +1193,13 @@ const SCRIPT = String.raw`(function () {
       if (video && finite(video.duration) && video.duration > 0 && video.videoWidth > 0) send("found", { duration: video.duration, width: video.videoWidth, height: video.videoHeight });
       sendRect();
       if (video) prime();
-      // Une autre photo demandée pendant ce changement : elle part maintenant (la dernière demandée gagne).
+      // Une autre photo demandée pendant ce changement : elle part maintenant (la dernière demandée gagne). Sinon, le
+      // parcours en coulisse, s'il n'a pas encore pu avoir lieu.
       if (queued !== null) {
         var next = queued;
         queued = null;
         if (next !== itemIndex) setTimeout(function () { go(next); }, 0);
-      }
+      } else if (!warmed && !video) setTimeout(warmUp, S.warmAfterMs);
     };
     // Build 10 (retour du fondateur du 13 décembre 2026 : « je veux que ce soit instantané ») : la liste des cases du
     // carrousel (une par élément de la publication, dans l'ordre). La photo demandée y est retrouvée par sa place ;
@@ -1251,10 +1268,19 @@ const SCRIPT = String.raw`(function () {
         if (!button) break;
         press(button);
       }
+      settleAt(list, index);
+      return true;
+    };
+    // Le carrousel d'Instagram glisse vers la case demandée : la copie de sa photo est montrée dès qu'elle est chargée ;
+    // l'arrivée, quand plus rien ne bouge (≈ 0,2 s par case traversée) et que la photo est chargée (itemWaitMs au plus).
+    var settleAt = function (list, index) {
+      var mine = nav;
       var waited = 0;
       var lastLeft = null;
       var poll = function () {
         try {
+          // Un autre changement a pris la suite : cette attente s'arrête.
+          if (mine !== nav) return;
           waited += S.itemPollMs;
           var media = mediaOf(list.children[index]);
           if (media && loaded(media)) showPreview(media, index);
@@ -1263,8 +1289,6 @@ const SCRIPT = String.raw`(function () {
           var left = settledAt ? settledAt.getBoundingClientRect().left : null;
           var still = left !== null && lastLeft !== null && Math.abs(left - lastLeft) < 0.5;
           lastLeft = left;
-          // Le glissement d'Instagram, jusqu'à ce que rien ne bouge (≈ 0,2 s par case traversée) ; la photo d'arrivée,
-          // jusqu'à ce qu'elle soit chargée (itemWaitMs au plus).
           if (!still && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
           if (at === index && !loaded(settledAt) && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
           // Arrêté ailleurs (flèche absente) : on suit ce que montre Instagram.
@@ -1274,7 +1298,60 @@ const SCRIPT = String.raw`(function () {
         } catch (error) { arrive(); }
       };
       setTimeout(poll, S.itemPollMs);
-      return true;
+    };
+    // Le parcours en coulisse (S.warmUp) : une seule fois, seulement une publication de photos, la première montrée.
+    var warmed = false;
+    var warmUp = function () {
+      try {
+        if (warmed || !S.warmUp || !adopted || navigating || video || !target) return;
+        if (!flags || flags.playable !== true || flags.items < 3 || flags.itemKinds.indexOf("video") >= 0) return;
+        var list = slideList(target);
+        var origin = list ? slideOf(list, target) : -1;
+        if (origin < 0 || origin !== itemIndex) return;
+        warmed = true;
+        navigating = true;
+        nav += 1;
+        clearTimeout(copiesTimer);
+        // La copie de la photo montrée reste à l'écran ; la photo elle-même retourne au carrousel, qui avance seul :
+        // jusqu'à la première photo, puis jusqu'à la dernière, puis retour.
+        raiseGhost();
+        undo("media");
+        dropPreview();
+        var rect = target.getBoundingClientRect();
+        var box = { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth };
+        var last = flags.items - 1;
+        var pos = origin;
+        var towards = origin > 0 ? -1 : 1;
+        // Fin du parcours, ou une photo demandée par le membre entre-temps (elle passe tout de suite, depuis la case où
+        // en est le carrousel) : les flèches qu'il faut, d'un coup, puis l'arrivée comme pour tout changement.
+        var finish = function () {
+          var wanted = queued !== null ? queued : origin;
+          queued = null;
+          var delta = wanted - pos;
+          var direction = delta > 0 ? 1 : -1;
+          try {
+            for (var k = 0; k < Math.abs(delta); k += 1) {
+              var button = arrow(direction, box);
+              if (!button) break;
+              press(button);
+            }
+          } catch (error) {}
+          settleAt(list, wanted);
+        };
+        var step = function () {
+          try {
+            if (queued !== null) return finish();
+            if (towards < 0 && pos <= 0) towards = 1;
+            if (towards > 0 && pos >= last) return finish();
+            var button = arrow(towards, box);
+            if (!button) return finish();
+            press(button);
+            pos += towards;
+            setTimeout(step, S.warmStepMs);
+          } catch (error) { finish(); }
+        };
+        step();
+      } catch (error) {}
     };
     var go = function (index) {
       if (!target || !finite(index) || index !== Math.floor(index) || index < 0 || index >= S.maxItems) return;
@@ -1286,6 +1363,8 @@ const SCRIPT = String.raw`(function () {
       }
       if (index === itemIndex) return send("item", { index: itemIndex, media: video ? "video" : "photo" });
       navigating = true;
+      nav += 1;
+      clearTimeout(copiesTimer);
       wantPlay = false;
       priming = false;
       if (cancelFirst) { cancelFirst(); cancelFirst = null; }
