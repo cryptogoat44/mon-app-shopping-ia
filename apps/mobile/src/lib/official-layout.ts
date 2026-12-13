@@ -94,3 +94,7 @@ export function photoPositionText(index: number, count: number | null): string {
   if (count === null || !Number.isFinite(count) || count < 1) return String(Math.max(0, Math.floor(Number.isFinite(index) ? index : 0)) + 1);
   return positionText(index, count);
 }
+
+/** Build 10 : le compte tel qu'il s'écrit sur le cadre du lecteur d'Instagram (« @compte » : le même dans toutes les
+ * langues, ce n'est pas un texte à traduire). */
+export const accountTag = (handle: string): string => `@${handle}`;

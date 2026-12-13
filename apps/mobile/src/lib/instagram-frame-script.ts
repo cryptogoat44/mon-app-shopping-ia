@@ -71,6 +71,16 @@ export const IG_PILOT_SETTINGS = {
   maxItems: 20,
   /** La vidéo ou la photo montrée fait au moins cette part de la largeur du cadre (l'avatar de l'en-tête est écarté). */
   mediaMinShare: 0.4,
+  /** Build 10 (retours du fondateur : « marges blanches », « on ne voit pas que c'est Instagram ») : l'élément montré
+   * prend TOUT le cadre, comme la vidéo de TikTok ; l'en-tête d'Instagram n'est plus montré dans la vue web (sur
+   * l'iPhone, son texte ne paraissait pas : l'avatar seul) : l'app écrit elle-même le compte et « Instagram » sur le
+   * cadre (components/official-stage.tsx). */
+  fullFrame: true,
+  /** Build 10 : la couleur des bandes autour d'une image qui ne remplit pas le cadre (le cadre sombre de l'app,
+   * `nuitCadre`) : plus jamais de blanc. */
+  background: "#1E1C1A",
+  /** Build 10 : après un changement d'élément, la copie de l'élément d'avant reste ce temps sous le nouveau. */
+  ghostMs: 120,
 } as const;
 
 /** Messages du script vers la page hôte, en plus de ceux des builds 4 à 6 (liste fermée, relayée par
@@ -246,6 +256,8 @@ const SCRIPT = String.raw`(function () {
     var gap = 0;
     var styled = [];
     var shield = null;
+    var ghost = null;
+    var keepPending = false;
     var flags = null;
     var flagsSent = false;
     var noVideoSent = false;
@@ -286,7 +298,16 @@ const SCRIPT = String.raw`(function () {
     var put = function (element, styles, group) {
       for (var name in styles) {
         if (!Object.prototype.hasOwnProperty.call(styles, name)) continue;
-        styled.push({ element: element, name: name, value: element.style.getPropertyValue(name), priority: element.style.getPropertyPriority(name), group: group });
+        var value = element.style.getPropertyValue(name);
+        var priority = element.style.getPropertyPriority(name);
+        var known = null;
+        for (var k = 0; k < styled.length; k += 1) {
+          if (styled[k].element === element && styled[k].name === name && styled[k].group === group) { known = styled[k]; break; }
+        }
+        // Déjà posé par nous (un recalage) : rien de plus à défaire ; si Instagram a écrit par-dessus entre-temps, c'est
+        // SA dernière valeur qui sera rendue.
+        if (!known) styled.push({ element: element, name: name, value: value, priority: priority, group: group });
+        else if (!(value === styles[name] && priority === "important")) { known.value = value; known.priority = priority; }
         element.style.setProperty(name, styles[name], "important");
       }
     };
@@ -574,17 +595,19 @@ const SCRIPT = String.raw`(function () {
       for (var i = 0; i < heads.length; i += 1) bottom = Math.max(bottom, heads[i].getBoundingClientRect().bottom);
       return bottom;
     };
+    // Build 10 : l'élément montré commence tout en haut du cadre (plus sous l'en-tête d'Instagram, qui n'est plus montré).
+    var offset = function () { return S.fullFrame ? 0 : top; };
     var place = function () {
       put(target, {
-        visibility: "visible", position: "fixed", top: top + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
-        height: "calc(100% - " + top + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
+        visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
+        height: "calc(100% - " + offset() + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
         margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": "contain",
         "object-position": "50% 50%", background: "transparent", "z-index": "2147483646"
       }, "media");
     };
     var landed = function () {
       var rect = target.getBoundingClientRect();
-      return Math.abs(rect.top - top) <= 1 && Math.abs(rect.left) <= 1 && Math.abs(rect.width - window.innerWidth) <= 1 && Math.abs(rect.height - (window.innerHeight - top)) <= 1;
+      return Math.abs(rect.top - offset()) <= 1 && Math.abs(rect.left) <= 1 && Math.abs(rect.width - window.innerWidth) <= 1 && Math.abs(rect.height - (window.innerHeight - offset())) <= 1;
     };
     var placeChecked = function () {
       place();
@@ -608,7 +631,7 @@ const SCRIPT = String.raw`(function () {
           width = naturalWidth * scale;
           height = naturalHeight * scale;
         }
-        if (width > 0 && height > 0) send("rect", { header: top, x: round(x), y: round(y), width: round(width), height: round(height), viewWidth: window.innerWidth, viewHeight: window.innerHeight });
+        if (width > 0 && height > 0) send("rect", { header: offset(), x: round(x), y: round(y), width: round(width), height: round(height), viewWidth: window.innerWidth, viewHeight: window.innerHeight });
       } catch (error) {}
     };
     var layout = function (element) {
@@ -624,9 +647,10 @@ const SCRIPT = String.raw`(function () {
       gap = Math.max(0, top - headBottom());
       var root = doc.documentElement;
       var body = doc.body || root;
-      put(root, { visibility: "hidden", overflow: "hidden", background: "#fff" }, "page");
-      if (body !== root) put(body, { overflow: "hidden", background: "#fff" }, "page");
-      for (var i = 0; i < heads.length; i += 1) put(heads[i], { visibility: "visible" }, "page");
+      put(root, { visibility: "hidden", overflow: "hidden", background: S.background }, "page");
+      if (body !== root) put(body, { overflow: "hidden", background: S.background }, "page");
+      // Tout le cadre à l'élément montré : l'en-tête d'Instagram reste caché avec la page.
+      if (!S.fullFrame) { for (var i = 0; i < heads.length; i += 1) put(heads[i], { visibility: "visible" }, "page"); }
       if (!placeChecked()) {
         undo(null);
         target = null;
@@ -634,7 +658,7 @@ const SCRIPT = String.raw`(function () {
         return false;
       }
       shield = doc.createElement("div");
-      put(shield, { visibility: "visible", position: "fixed", top: top + "px", left: "0", right: "0", bottom: "0", background: "transparent", cursor: "pointer", "z-index": "2147483647" }, "shield");
+      put(shield, { visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "0", bottom: "0", background: "transparent", cursor: "pointer", "z-index": "2147483647" }, "shield");
       shield.addEventListener("click", onTap, true);
       body.appendChild(shield);
       return true;
@@ -646,12 +670,60 @@ const SCRIPT = String.raw`(function () {
         var next = Math.round(headBottom() + gap);
         if (next !== top && next >= S.headerMinPx && next <= S.headerMaxPx) {
           top = next;
-          target.style.setProperty("top", top + "px", "important");
-          target.style.setProperty("height", "calc(100% - " + top + "px)", "important");
-          if (shield) shield.style.setProperty("top", top + "px", "important");
+          target.style.setProperty("top", offset() + "px", "important");
+          target.style.setProperty("height", "calc(100% - " + offset() + "px)", "important");
+          if (shield) shield.style.setProperty("top", offset() + "px", "important");
         }
+        // Le cadre vient d'être étiré : Instagram a pu remettre le décalage de son carrousel.
+        if (!landed()) placeChecked();
         sendRect();
       } catch (error) {}
+    };
+    // Build 10 (le « grand blanc » des photos sur l'iPhone, reproduit sur la vraie carte le 13 décembre 2026) : quand le
+    // cadre est étiré, ou quand il le veut, Instagram récrit le décalage (transform) de son carrousel par-dessus notre
+    // « aucun » ; l'élément montré, calé sur le cadre, se cale alors sur cet ancêtre : il rétrécit, ou sort du cadre.
+    // Il est recalé dès qu'un style de la page change, et au pire à la demi-seconde (checkLost).
+    var keepPlaced = function () {
+      try {
+        keepPending = false;
+        if (!adopted || !target || navigating) return;
+        if (landed()) return;
+        // Le cadre de l'élément est le même qu'avant (tout le cadre) : aucun rectangle à renvoyer à l'app.
+        placeChecked();
+      } catch (error) {}
+    };
+    var scheduleKeep = function () {
+      if (keepPending || !adopted || navigating) return;
+      keepPending = true;
+      setTimeout(keepPlaced, 0);
+    };
+    // ---- La copie de l'élément d'avant, le temps d'un changement d'élément (plus de blanc entre deux photos) ----
+    // Un canevas, jamais une image ni une vidéo : la recherche de l'élément montré ne doit pas le trouver.
+    var dropGhost = function () {
+      try { if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost); } catch (error) {}
+      ghost = null;
+    };
+    var raiseGhost = function () {
+      try {
+        dropGhost();
+        if (!target) return;
+        var width = target === video ? target.videoWidth : target.naturalWidth;
+        var height = target === video ? target.videoHeight : target.naturalHeight;
+        if (!(width > 0 && height > 0)) return;
+        var scale = Math.min(1, 1600 / Math.max(width, height));
+        var copy = doc.createElement("canvas");
+        copy.width = Math.max(1, Math.round(width * scale));
+        copy.height = Math.max(1, Math.round(height * scale));
+        copy.getContext("2d").drawImage(target, 0, 0, copy.width, copy.height);
+        var styles = {
+          visibility: "visible", position: "fixed", top: offset() + "px", left: "0", width: "100%", height: "calc(100% - " + offset() + "px)",
+          margin: "0", padding: "0", border: "0", display: "block", "object-fit": "contain", "object-position": "50% 50%",
+          background: S.background, "pointer-events": "none", "z-index": "2147483645"
+        };
+        for (var name in styles) { if (Object.prototype.hasOwnProperty.call(styles, name)) copy.style.setProperty(name, styles[name], "important"); }
+        (doc.body || doc.documentElement).appendChild(copy);
+        ghost = copy;
+      } catch (error) { dropGhost(); }
     };
 
     // ---- Les sauts : jamais sans données, un seul à la fois, le dernier gagne, confirmés par l'image ----
@@ -926,7 +998,9 @@ const SCRIPT = String.raw`(function () {
         if (target.isConnected === false || !doc.documentElement.contains(target)) {
           clearInterval(lostTimer);
           send("error", "video_lost");
+          return;
         }
+        keepPlaced();
       } catch (error) {}
     };
     var adopt = function (at) {
@@ -980,6 +1054,7 @@ const SCRIPT = String.raw`(function () {
       var element = currentMedia();
       if (!element) {
         navigating = false;
+        dropGhost();
         return send("error", "item_lost");
       }
       target = element;
@@ -987,9 +1062,12 @@ const SCRIPT = String.raw`(function () {
       if (video) { arm(video); watch(video); }
       if (!placeChecked()) {
         navigating = false;
+        dropGhost();
         return send("error", "item_lost");
       }
       navigating = false;
+      // Le nouvel élément est calé par-dessus la copie de l'ancien : elle part un instant plus tard (son premier dessin).
+      setTimeout(dropGhost, S.ghostMs);
       primed = !video;
       startAt = 0;
       send("item", { index: itemIndex, media: video ? "video" : "photo" });
@@ -1007,7 +1085,9 @@ const SCRIPT = String.raw`(function () {
       if (cancelFirst) { cancelFirst(); cancelFirst = null; }
       resetSeek();
       if (video) { try { video.pause(); } catch (error) {} }
-      // Le carrousel retrouve sa géométrie (l'élément montré revient à sa place), sous la page toujours cachée.
+      // Le carrousel retrouve sa géométrie (l'élément montré revient à sa place), sous la page toujours cachée ; sa copie
+      // reste à l'écran jusqu'à l'élément suivant.
+      raiseGhost();
       undo("media");
       var direction = index > itemIndex ? 1 : -1;
       var step = function () {
@@ -1068,6 +1148,9 @@ const SCRIPT = String.raw`(function () {
       // Au tout début de la page, l'élément racine peut ne pas encore exister : on observe le document lui-même.
       var observer = new window.MutationObserver(scheduleLook);
       observer.observe(doc, { childList: true, subtree: true });
+      // Build 10 : un style récrit par Instagram (le décalage de son carrousel) → l'élément montré est recalé.
+      var keeper = new window.MutationObserver(scheduleKeep);
+      keeper.observe(doc, { attributes: true, attributeFilter: ["style", "class"], subtree: true });
     }
     // Une image chargée ne change pas la page : la recherche est relancée (une photo attendue pour l'adoption).
     doc.addEventListener("load", function (event) {

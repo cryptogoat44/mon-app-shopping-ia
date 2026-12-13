@@ -71,6 +71,9 @@ export interface ZoomTraceProps {
   accessibilityHint?: string;
   /** Ce qui s'agrandit : l'image posée (à la taille du cadre). */
   zoomed: ReactNode;
+  /** Build 10 : posé par-dessus, à ×1 seulement (le compte et la plateforme écrits sur le cadre d'Instagram) : retiré
+   * dès qu'on agrandit, comme tout ce qui n'est pas l'image. */
+  restOverlay?: ReactNode;
   /** Build 10 : à ×1, l'image posée n'est pas montrée (la vue figée du lecteur, dessous, est l'image de la pause). */
   restHidden?: boolean;
   /** Build 10 : une zone tracée à ×1 pendant que l'image posée est cachée → la même zone dans l'image posée. */
@@ -266,6 +269,7 @@ export function ZoomTrace(p: ZoomTraceProps) {
           </Animated.View>
         </View>
         {p.children}
+        {zoomedNow ? null : p.restOverlay}
         {zoomedNow ? (
           <View pointerEvents="none" style={styles.pillRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={styles.pill}>

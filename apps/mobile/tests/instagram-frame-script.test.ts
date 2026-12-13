@@ -605,44 +605,50 @@ describe("la vidéo en ligne AVANT toute lecture ; jamais preload = « auto »",
   });
 });
 
-describe("l'adoption : l'en-tête d'Instagram intact, la vidéo dessous, le reste caché sous nos couches", () => {
-  it("permis : en-tête visible tel quel, page cachée, vidéo fixe sous l'en-tête (image entière), bouclier sur la vidéo seulement", async () => {
+// Build 10 (retours du fondateur : « marges blanches », « on ne voit pas que c'est Instagram ») : l'élément montré
+// prend TOUT le cadre, bandes sombres ; l'en-tête d'Instagram reste caché avec la page (l'app écrit elle-même le compte
+// et « Instagram » sur le cadre).
+describe("l'adoption : la vidéo dans tout le cadre, le reste de la carte caché sous nos couches", () => {
+  it("permis : page cachée sur fond sombre, en-tête caché avec elle, vidéo fixe dans tout le cadre (image entière), bouclier sur tout le cadre", async () => {
     const frame = await primedPage();
     const important = (value: string) => ({ value, priority: "important" });
     expect(frame.root.style.props.visibility).toEqual(important("hidden"));
-    expect(frame.root.style.props.background).toEqual(important("#fff"));
+    expect(IG_PILOT_SETTINGS.fullFrame).toBe(true);
+    expect(frame.root.style.props.background).toEqual(important(IG_PILOT_SETTINGS.background));
+    expect(frame.body.style.props.background).toEqual(important(IG_PILOT_SETTINGS.background));
+    expect(IG_PILOT_SETTINGS.background).not.toMatch(/^#f/i);
     expect(frame.body.style.props.overflow).toEqual(important("hidden"));
-    // L'en-tête : rendu visible, rien d'autre ; ses enfants héritent (photo, @compte, « Voir le profil »).
-    expect(frame.header.style.props).toEqual({ visibility: important("visible") });
+    // L'en-tête n'est plus rendu visible : il reste caché avec la page, comme le bas de la carte.
+    expect(frame.header.style.props).toEqual({});
     expect(frame.avatar.style.props).toEqual({});
     expect(frame.authorLink.style.props).toEqual({});
     // Le bas de la carte et le ▶ d'Instagram restent cachés (hérités de la page).
     expect(frame.footer.style.props).toEqual({});
     expect(frame.media.children[1]!.style.props).toEqual({});
     const props = frame.video!.style.props;
-    for (const [name, value] of Object.entries({ visibility: "visible", position: "fixed", top: "52px", left: "0", width: "100%", height: "calc(100% - 52px)", "object-fit": "contain" })) {
+    for (const [name, value] of Object.entries({ visibility: "visible", position: "fixed", top: "0px", left: "0", width: "100%", height: "calc(100% - 0px)", "object-fit": "contain" })) {
       expect(props[name], name).toEqual(important(value));
     }
     const shield = frame.shield()!;
-    expect(shield.style.props.top).toEqual(important("52px"));
+    expect(shield.style.props.top).toEqual(important("0px"));
     expect(shield.style.props.bottom).toEqual(important("0"));
     expect(frame.video!.loop).toBe(false);
   });
 
-  it("messages : adopted, item (vidéo), muted, rect = l'image entière posée sous l'en-tête (format conservé)", async () => {
+  it("messages : adopted, item (vidéo), muted, rect = l'image entière dans tout le cadre (format conservé), en-tête à 0", async () => {
     const frame = await primedPage();
     const order = frame.types();
     expect(order.slice(order.indexOf("adopted"), order.indexOf("adopted") + 3)).toEqual(["adopted", "item", "muted"]);
     expect(frame.last("adopted")).toEqual({ paused: true, currentTime: 0 });
     expect(frame.last("item")).toEqual({ index: 0, media: "video" });
-    // 720 × 1280 dans 316 × 511 : 287,44 × 511, centrée, sous l'en-tête de 52.
-    const scale = Math.min(316 / 720, 511 / 1280);
+    // 720 × 1280 dans 316 × 563 (tout le cadre) : toute la largeur, 561,78 de haut, centrée (plus de marges sur les côtés).
+    const scale = Math.min(316 / 720, 563 / 1280);
     expect(frame.last("rect")).toEqual({
-      header: 52,
-      x: Math.round(((316 - 720 * scale) / 2) * 100) / 100,
-      y: 52,
-      width: Math.round(720 * scale * 100) / 100,
-      height: 511,
+      header: 0,
+      x: 0,
+      y: Math.round(((563 - 1280 * scale) / 2) * 100) / 100,
+      width: 316,
+      height: Math.round(1280 * scale * 100) / 100,
       viewWidth: 316,
       viewHeight: 563,
     });
@@ -677,8 +683,25 @@ describe("l'adoption : l'en-tête d'Instagram intact, la vidéo dessous, le rest
     const frame = await primedPage();
     frame.env.innerHeight = 700;
     frame.fireWindow("resize");
-    // 720 × 1280 dans 316 × 648 : toute la largeur, 561,78 de haut, centrée sous l'en-tête.
-    expect(frame.last("rect")).toEqual({ header: 52, x: 0, y: 95.11, width: 316, height: 561.78, viewWidth: 316, viewHeight: 700 });
+    // 720 × 1280 dans 316 × 700 : toute la largeur, 561,78 de haut, centrée dans tout le cadre.
+    expect(frame.last("rect")).toEqual({ header: 0, x: 0, y: 69.11, width: 316, height: 561.78, viewWidth: 316, viewHeight: 700 });
+  });
+
+  it("build 10 : l'élément montré est recalé quand Instagram récrit le décalage de son carrousel, et sa copie reste à l'écran pendant un changement d'élément", () => {
+    const script = instagramPilotScript("https://hote.example") ?? "";
+    // Le « grand blanc » des photos : recalage à chaque style récrit, au cadre étiré, et au pire à la demi-seconde.
+    expect(script).toContain("if (landed()) return;");
+    expect(script).toMatch(/keeper\.observe\(doc, \{ attributes: true, attributeFilter: \["style", "class"\], subtree: true \}\);/);
+    expect(script).toMatch(/var checkLost = function \(\) \{[\s\S]{0,420}keepPlaced\(\);/);
+    expect(script).toMatch(/if \(!landed\(\)\) placeChecked\(\);\s*sendRect\(\);/);
+    // Un style déjà noté n'est pas noté deux fois : la valeur rendue au carrousel est la dernière écrite par Instagram.
+    expect(script).toContain("else if (!(value === styles[name] && priority === \"important\")) { known.value = value; known.priority = priority; }");
+    // Plus de blanc entre deux photos : la copie (un canevas, jamais une image ni une vidéo) avant de rendre sa place à
+    // l'élément, retirée une fois le suivant calé.
+    expect(script).toMatch(/raiseGhost\(\);\s*undo\("media"\);/);
+    expect(script).toContain('var copy = doc.createElement("canvas");');
+    expect(script).toContain("setTimeout(dropGhost, S.ghostMs);");
+    expect(script.match(/dropGhost\(\);\s*return send\("error", "item_lost"\);/g)).toHaveLength(2);
   });
 });
 

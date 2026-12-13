@@ -846,6 +846,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               layersShown={layersShown}
               traceAllowed={hook.frameConfirmed || posed !== null}
               posed={posed}
+              // Instagram : le compte et « Instagram » écrits sur le cadre (jamais sur la carte d'Instagram telle quelle).
+              badge={platform === "instagram" && !hook.card ? { account: shownHandle, platform: platformName } : null}
               // Pause tenue : la vue figée est l'image de la pause ; l'image posée venue avec elle reste cachée à ×1
               // (dès son premier rendu : jamais un instant à l'écran), et la zone tracée dessus lui est rapportée.
               heldVisual={tenu && posed?.held === true}
