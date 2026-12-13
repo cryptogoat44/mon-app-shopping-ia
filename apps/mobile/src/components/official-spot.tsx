@@ -198,6 +198,9 @@ interface Posed {
   /** Build 10, pause tenue : cette image est venue avec la vue figée posée sur le lecteur ; tant qu'elle vit, la vue
    * figée est l'image de la pause (elle part avec la lecture, qui efface d'abord cette image). */
   held?: true;
+  /** Build 10 : l'image de l'ÉCRAN (le lecteur tel qu'il jouait, comme la vue figée) et non le redessin de la page de
+   * TikTok en pause : une zone tracée sur la vue figée s'y rapporte telle quelle, sans le facteur ×1,05. */
+  screen?: true;
 }
 type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready"; draft: SpotDraft; key: number; size: Size };
 
@@ -376,7 +379,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     }
     const at = peek();
     forgetEarly(result.uri);
-    const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.seconds, photoIndex: tkRef.current.photoIndex, ...(result.held ? { held: true as const } : {}) };
+    const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.seconds, photoIndex: tkRef.current.photoIndex, ...(result.held ? { held: true as const } : {}), ...(result.screen ? { screen: true as const } : {}) };
     posedRef.current = next;
     setPosed(next);
     setCaptureFailed(false);
@@ -851,7 +854,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               // Pause tenue : la vue figée est l'image de la pause ; l'image posée venue avec elle reste cachée à ×1
               // (dès son premier rendu : jamais un instant à l'écran), et la zone tracée dessus lui est rapportée.
               heldVisual={tenu && posed?.held === true}
-              restZone={tenu ? heldZone : undefined}
+              restZone={tenu && posed?.screen !== true ? heldZone : undefined}
               preparingSince={mountedAt}
               preparingKind={stillPhoto ? "photos" : "video"}
               currentTime={tk.currentTime}

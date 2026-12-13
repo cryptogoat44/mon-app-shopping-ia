@@ -86,7 +86,22 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     // Build 10 : `hold` et `release` posent et retirent « la vue figée » (une vue d'iOS par-dessus le lecteur) : ni
     // image écrite, ni pixel lu.
     // `freeze` (12 décembre) : la pause en un seul geste (arrêt, redessin au même instant, vue figée).
-    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "freeze", "hold", "release"]);
+    // `freezeScreen` (décision du fondateur du 13 décembre 2026, dans le respect des règles d'Apple) : la même pause, avec
+    // l'image de l'ÉCRAN prise avant l'arrêt par la fonction publique d'UIKit (UIView.drawHierarchy).
+    expect([...code.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "freeze", "freezeScreen", "hold", "release"]);
+    const screenFreeze = code.slice(code.indexOf('AsyncFunction("freezeScreen")'), code.indexOf('AsyncFunction("hold")'));
+    // Dans l'ordre, d'un seul geste : l'image de l'écran (avant tout arrêt), l'arrêt, le redessin gardé en secours, la
+    // vue figée, puis l'écriture de l'image.
+    const order = ["screenImage(of: webView", "webView.pauseAllMediaPlayback(completionHandler: nil)", "redraw(webView", "outcome.held = placeHold(over: webView)", "outcome.screen = saveJPEG(screen"].map((piece) => screenFreeze.indexOf(piece));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(screenFreeze).toContain("guard UIApplication.shared.applicationState == .active else {");
+    // Une seule fonction publique d'UIKit, sur notre propre vue ; aucune API privée, aucun pixel lu, aucun réseau.
+    const screenImage = code.slice(code.indexOf("private func screenImage("), code.indexOf("private func saveJPEG("));
+    expect(screenImage).toContain("drawn = webView.drawHierarchy(in: whole, afterScreenUpdates: false)");
+    expect(screenImage).toContain("return drawn ? image : nil");
+    expect(code.match(/drawHierarchy\(/g)).toHaveLength(1);
+    expect(code).not.toMatch(/URLSession|_UI|performSelector|NSClassFromString|valueForKey/);
     const hold = code.slice(code.indexOf('AsyncFunction("hold")'), code.indexOf("private func findWebView"));
     expect(hold).toContain("promise.resolve(placeHold(over: webView))");
     expect(hold).not.toMatch(/writeJPEG|jpegData|UIGraphicsImageRenderer|takeSnapshot|createPDF|FileManager/);
@@ -137,7 +152,17 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     // Le pont n'appelle que `snapshot`, puis `capture` (build 9, lot 2), puis `capture` encore pour la prise brute du
     // prototype du build 10 (capturePlayerRaw) ; aucun autre appel natif, aucun téléchargement.
     // Build 10 : `hold` et `release` (la vue figée : aucune image n'en sort).
-    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "capture", "hold", "release", "freeze"]);
+    expect([...bridge.matchAll(/native\.([a-zA-Z]+)\(/g)].map((match) => match[1])).toEqual(["snapshot", "capture", "capture", "hold", "release", "freezeScreen", "freeze"]);
+    // La pause : l'image de l'écran d'abord, contrôlée comme une image prise pendant la lecture (noire : la vidéo n'y est
+    // pas ; floue : seulement le fond de TikTok) ; refusée, elle est effacée et le redessin sert de secours.
+    const freeze = bridge.slice(bridge.indexOf("export async function freezePlayer("));
+    expect(freeze).toContain('typeof native.freezeScreen === "function" ? await native.freezeScreen(input.viewTag, rect, input.replaces) : await native.freeze(input.viewTag, rect, input.full, input.replaces);');
+    expect(freeze).toContain("const refused = await looksUnusable(screen, true);");
+    expect(freeze).toMatch(/if \(refused === null\) \{\s*if \(typeof uri === "string" && uri\.startsWith\("file:\/\/"\)\) discardLocalFile\(uri\);[\s\S]{0,40}return \{ uri: screen, width, height, held, screen: true \};/);
+    expect(freeze).toMatch(/\}\s*discardLocalFile\(screen\);\s*\} else \{/);
+    // Le journal de développement dit laquelle des deux images sert (jamais l'image elle-même).
+    expect(freeze).toContain('if (typeof __DEV__ !== "undefined" && __DEV__) console.info("[player] pause image:", which);');
+    expect(freeze).toContain("return { uri, width, height, held, screen: false };");
     // Le Swift ne lit aucun pixel (les contrôles restent en JS). Build 9, lot 2 : le contexte de dessin (cgContext) est
     // admis pour le seul dessin de la page redessinée — retournement du repère, puis la page — et nulle part ailleurs.
     const swift = swiftCode(SWIFT);

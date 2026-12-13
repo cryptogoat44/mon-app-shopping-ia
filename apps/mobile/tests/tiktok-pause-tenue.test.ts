@@ -489,9 +489,14 @@ describe("pause tenue : la vue figée EST l'image de la pause (le cadre ne chang
     expect(screen).toContain("const heldZone = (zone: PieceZone): PieceZone => zoneAboutCentre(zone, TIKTOK_PAUSED_PICTURE_SCALE);");
     // L'image venue avec la vue figée le dit elle-même (aucun rendu où elle serait montrée avant d'être cachée) ; la
     // copie du moment spotté et une image sans vue figée restent montrées, comme au build 9.
-    expect(screen).toContain("...(result.held ? { held: true as const } : {}) };");
+    expect(screen).toContain("...(result.held ? { held: true as const } : {}), ...(result.screen ? { screen: true as const } : {}) };");
     expect(screen).toContain("heldVisual={tenu && posed?.held === true}");
-    expect(screen).toContain("restZone={tenu ? heldZone : undefined}");
+    // L'image de l'écran (13 décembre 2026) est le lecteur tel qu'il jouait, comme la vue figée : la zone s'y rapporte
+    // telle quelle ; seul le redessin de la page en pause (le secours) demande le facteur ×1,05.
+    expect(screen).toContain("restZone={tenu && posed?.screen !== true ? heldZone : undefined}");
+    const capture = read("src", "lib", "player-capture.ts");
+    expect(capture).toContain("screen = image.screen;");
+    expect(capture).toContain("return { ...result, held, screen };");
   });
 
   it("le cadre : l'image posée reste cachée à ×1 tant qu'elle ne couvre pas le lecteur ; Instagram et les photos ne changent pas", () => {

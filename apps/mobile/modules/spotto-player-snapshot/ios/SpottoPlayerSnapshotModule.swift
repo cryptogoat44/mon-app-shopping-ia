@@ -268,6 +268,55 @@ public final class SpottoPlayerSnapshotModule: Module {
     }
     .runOnQueue(.main)
 
+    // Build 10, DÉCISION DU FONDATEUR DU 13 DÉCEMBRE 2026 (« on peut faire le A […] mais je veux que ça respecte les
+    // conditions d'Apple ») : LA PAUSE avec l'IMAGE DE L'ÉCRAN. Le redessin de la page (`freeze`) rend la page de
+    // TikTok EN PAUSE : dès que la vidéo a joué quelques secondes, ses vidéos suggérées y sont déjà. Ici l'image est
+    // celle que le lecteur MONTRE au moment de la pause, prise avant l'arrêt par la fonction publique d'UIKit
+    // UIView.drawHierarchy(in:afterScreenUpdates:) : la même image que la vue figée, sans rien de la page en pause.
+    // Tout reste sur le téléphone ; aucun fichier de la plateforme n'est demandé. Dans l'ordre, d'un seul geste :
+    //   1. l'image de l'écran (en mémoire) ; 2. l'arrêt ; 3. le redessin, gardé en SECOURS (si l'écran ne donne pas
+    //   l'image de la vidéo, le JS le voit et prend le redessin, comme avant) ; 4. la vue figée ; 5. l'image de
+    //   l'écran est écrite. Rend { uri (le redessin), held, screen (l'image de l'écran, si elle a pu être prise) }.
+    AsyncFunction("freezeScreen") { (viewTag: Int, rect: CaptureRect, replaces: String?, promise: Promise) in
+      MainActor.assumeIsolated {
+        guard UIApplication.shared.applicationState == .active else {
+          promise.reject(AppNotActiveException())
+          return
+        }
+        guard let webView = self.findWebView(viewTag: viewTag) else {
+          promise.reject(WebViewNotFoundException())
+          return
+        }
+        guard webView.window != nil else {
+          promise.reject(PlayerNotVisibleException())
+          return
+        }
+        guard let cache = self.appContext?.config.cacheDirectory else {
+          promise.reject(Exceptions.AppContextLost())
+          return
+        }
+        let directory = cache.appendingPathComponent(Self.folder, isDirectory: true)
+        let area = captureArea(rect, in: webView.bounds)
+        guard area.width >= 1, area.height >= 1 else {
+          promise.reject(EmptyAreaException())
+          return
+        }
+        let previous = ownedImage(replaces, in: directory)
+        let scale = max(webView.traitCollection.displayScale, 1)
+        let screen = screenImage(of: webView, area: area, scale: scale)
+        webView.pauseAllMediaPlayback(completionHandler: nil)
+        let outcome = HoldOutcome()
+        redraw(webView, area: area, scale: scale, maxSide: Self.fullSide, quality: Self.fullQuality, into: directory, replacing: previous, promise: promise, outcome: outcome)
+        outcome.held = placeHold(over: webView)
+        // La vue figée est posée : l'écriture de l'image (quelques dizaines de millisecondes) ne se voit pas. Elle
+        // finit avant que le redessin revienne (sa réponse arrive sur ce même fil, plus tard).
+        if let screen {
+          outcome.screen = saveJPEG(screen, quality: Self.fullQuality, into: directory)
+        }
+      }
+    }
+    .runOnQueue(.main)
+
     // Build 10 : la vue figée seule. Rend true si elle est posée. Une nouvelle vue figée remplace la précédente
     // (la nouvelle est posée AVANT que l'ancienne soit retirée : aucun trou). Elle ne reçoit aucun geste.
     // Permise aussi quand l'app est « en retrait » mais encore à l'écran (capture d'écran d'iOS, Centre de
@@ -363,6 +412,42 @@ private func ownedImage(_ replaces: String?, in directory: URL) -> URL? {
 /// après la demande de redessin, lu bien plus tard, quand l'image est écrite.
 final class HoldOutcome: @unchecked Sendable {
   var held = false
+  /// `freezeScreen` : l'adresse de l'image de l'écran, si elle a pu être prise et écrite.
+  var screen: String?
+}
+
+/// L'image de ce que la vue web MONTRE à cet instant, vidéo comprise, pour la zone demandée : UIKit redessine la vue
+/// telle qu'elle est à l'écran (fonction publique UIView.drawHierarchy), à l'échelle de l'écran. nil : rien n'a pu
+/// être dessiné.
+@MainActor
+private func screenImage(of webView: WKWebView, area: CGRect, scale: CGFloat) -> UIImage? {
+  let format = UIGraphicsImageRendererFormat()
+  format.scale = scale
+  format.opaque = true
+  var drawn = false
+  let whole = CGRect(x: -area.minX, y: -area.minY, width: webView.bounds.width, height: webView.bounds.height)
+  let image = UIGraphicsImageRenderer(size: area.size, format: format).image { context in
+    UIColor.black.setFill()
+    context.fill(CGRect(origin: .zero, size: area.size))
+    // La vue entière, décalée : seule la zone demandée reste dans l'image.
+    drawn = webView.drawHierarchy(in: whole, afterScreenUpdates: false)
+  }
+  return drawn ? image : nil
+}
+
+/// Écrit l'image en JPEG dans le sous-dossier du cache (créé au besoin) et rend son adresse ; nil si l'écriture échoue.
+private func saveJPEG(_ image: UIImage, quality: CGFloat, into directory: URL) -> String? {
+  guard let data = image.jpegData(compressionQuality: quality) else {
+    return nil
+  }
+  let file = directory.appendingPathComponent("\(SpottoPlayerSnapshotModule.filePrefix)\(UUID().uuidString).jpg")
+  do {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try data.write(to: file, options: .atomic)
+  } catch {
+    return nil
+  }
+  return file.absoluteString
 }
 
 /// Pose la vue figée par-dessus la vue web : une copie de ce qu'elle MONTRE (UIView.snapshotView : une vue d'iOS,
@@ -491,8 +576,12 @@ private func writeJPEG(_ image: UIImage, maxSide: CGFloat, quality: CGFloat, int
       try? FileManager.default.removeItem(at: previous)
     }
     if let outcome {
-      // `freeze` : l'adresse de l'image, et si la vue figée a été posée.
-      promise.resolve(["uri": file.absoluteString, "held": outcome.held] as [String: Any])
+      // `freeze` : l'adresse de l'image, et si la vue figée a été posée ; `freezeScreen` : aussi l'image de l'écran.
+      var answer: [String: Any] = ["uri": file.absoluteString, "held": outcome.held]
+      if let screen = outcome.screen {
+        answer["screen"] = screen
+      }
+      promise.resolve(answer)
     } else {
       promise.resolve(file.absoluteString)
     }

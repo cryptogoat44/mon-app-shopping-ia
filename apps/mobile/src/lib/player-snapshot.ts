@@ -65,6 +65,11 @@ interface PlayerSnapshotModule {
    * (avant les vidéos suggérées de TikTok, dessinées moins de 4 ms après l'arrêt), puis vue figée posée. `full` :
    * tous les pixels de l'écran au lieu de 1 600 px. Absente d'une app installée avant le build 10. */
   freeze?: (viewTag: number, rect: CaptureRect, full: boolean, replaces: string | null) => Promise<{ uri?: unknown; held?: unknown }>;
+  /** Build 10, DÉCISION DU FONDATEUR DU 13 DÉCEMBRE 2026 (image de l'écran, dans le respect des règles d'Apple) : la
+   * même pause, avec en plus l'IMAGE DE L'ÉCRAN (`screen`) : ce que le lecteur montrait au moment de la pause, prise
+   * avant l'arrêt par la fonction publique d'UIKit (UIView.drawHierarchy) — jamais la page de TikTok en pause, donc
+   * jamais ses vidéos suggérées. `uri` reste le redessin, gardé en secours. Absente d'une app installée avant ce build. */
+  freezeScreen?: (viewTag: number, rect: CaptureRect, replaces: string | null) => Promise<{ uri?: unknown; held?: unknown; screen?: unknown }>;
 }
 
 /** Les deux méthodes du module natif (le canevas est un script de l'app suivi de "snapshot"). */
@@ -220,6 +225,11 @@ export class FreezeError extends Error {
   }
 }
 
+/** Build 10 : la pause avec l'image de l'écran est-elle dans cette app (module natif du 13 décembre 2026) ? */
+export function playerScreenFreezeAvailable(): boolean {
+  return !!native && typeof native.freezeScreen === "function" && typeof native.release === "function";
+}
+
 /** Build 10 : LA PAUSE d'une vidéo TikTok en un seul geste (arrêt, image nette prise au même instant, vue figée
  * posée). `full` : tous les pixels de l'écran (l'image posée sur le lecteur doit être celle de la vue figée, au pixel
  * près). L'image est contrôlée comme celle de capturePlayer : noire, blanche ou illisible → effacée, puis
@@ -230,11 +240,39 @@ export async function freezePlayer(input: {
   full: boolean;
   replaces: string | null;
   platform: PlayerPlatform;
-}): Promise<PlayerSnapshot & { held: boolean }> {
+}): Promise<PlayerSnapshot & { held: boolean; screen: boolean }> {
   if (!native || typeof native.freeze !== "function") throw new Error("player freeze unavailable");
-  const answer = await native.freeze(input.viewTag, input.rect ?? { x: 0, y: 0, width: 0, height: 0 }, input.full, input.replaces);
+  const rect = input.rect ?? { x: 0, y: 0, width: 0, height: 0 };
+  const answer: { uri?: unknown; held?: unknown; screen?: unknown } =
+    typeof native.freezeScreen === "function" ? await native.freezeScreen(input.viewTag, rect, input.replaces) : await native.freeze(input.viewTag, rect, input.full, input.replaces);
   const uri = answer?.uri;
   const held = answer?.held === true;
+  // L'image de l'écran d'abord : celle que le membre regardait, sans rien de la page de TikTok en pause. Contrôlée
+  // comme une image prise pendant la lecture : noire (l'iPhone n'a pas donné l'image de la vidéo) ou floue (seulement
+  // le fond de TikTok) → effacée, et le redessin, pris au même instant, sert de secours comme avant.
+  const screen = answer?.screen;
+  // Journal de développement (jamais l'image) : laquelle des deux images sert, pour le vérifier sur l'iPhone.
+  const note = (which: string) => {
+    if (typeof __DEV__ !== "undefined" && __DEV__) console.info("[player] pause image:", which);
+  };
+  if (typeof screen === "string" && screen.startsWith("file://")) {
+    try {
+      const { width, height } = await imageSize(screen);
+      const refused = await looksUnusable(screen, true);
+      if (refused === null) {
+        if (typeof uri === "string" && uri.startsWith("file://")) discardLocalFile(uri);
+        note("screen");
+        return { uri: screen, width, height, held, screen: true };
+      }
+      note(`redraw (screen ${refused})`);
+    } catch {
+      // Image illisible : le redessin sert de secours.
+      note("redraw (screen unreadable)");
+    }
+    discardLocalFile(screen);
+  } else {
+    note(typeof native.freezeScreen === "function" ? "redraw (no screen image)" : "redraw (older app)");
+  }
   if (typeof uri !== "string" || !uri.startsWith("file://")) throw new FreezeError("player freeze: unexpected answer", held);
   try {
     const { width, height } = await imageSize(uri);
@@ -243,7 +281,7 @@ export async function freezePlayer(input: {
     // l'image nette d'une vidéo au rendu doux — sans image, plus rien n'était possible (ni zoom, ni recherche).
     const unusable = await looksUnusable(uri, false);
     if (unusable) throw new Error(unusable);
-    return { uri, width, height, held };
+    return { uri, width, height, held, screen: false };
   } catch (error) {
     discardLocalFile(uri);
     throw new FreezeError(error instanceof Error ? error.message : "failed", held);

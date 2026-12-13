@@ -191,14 +191,20 @@ export function freezeAvailable(): boolean {
  * (avant les vidéos suggérées de TikTok) et pose la vue figée sur le lecteur. L'image suit les règles de toute image
  * posée (une seule à la fois, contrôles, statistique « redraw »). `held` : la vue figée est posée, que l'image soit
  * bonne ou non. */
-export async function freezeFrame(input: { viewRef: RefObject<View | null>; platform: PlayerPlatform }, capturer: FrameCapturer = shared): Promise<CaptureFrameResult & { held: boolean }> {
+export async function freezeFrame(
+  input: { viewRef: RefObject<View | null>; platform: PlayerPlatform },
+  capturer: FrameCapturer = shared
+): Promise<CaptureFrameResult & { held: boolean; screen: boolean }> {
   let held = false;
+  // L'image est celle de l'ÉCRAN (le lecteur tel qu'il jouait), pas le redessin de la page en pause.
+  let screen = false;
   const frozen: PlayerCapture = {
     method: "redraw",
     async capture(request) {
       try {
         const image = await freezePlayer({ viewTag: request.viewTag, rect: cleanRect(request.rect), full: true, replaces: request.replaces ?? null, platform: request.platform });
         held = image.held;
+        screen = image.screen;
         return { ok: true, uri: image.uri, width: image.width, height: image.height };
       } catch (error) {
         if (error instanceof FreezeError) held = error.held;
@@ -207,7 +213,7 @@ export async function freezeFrame(input: { viewRef: RefObject<View | null>; plat
     },
   };
   const result = await capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind: "video", rect: null, captures: [frozen] });
-  return { ...result, held };
+  return { ...result, held, screen };
 }
 
 /** La vue figée seule, sans image (app « en retrait » mais encore à l'écran : capture d'écran d'iOS, Centre de
