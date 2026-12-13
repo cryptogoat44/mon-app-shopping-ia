@@ -45,6 +45,7 @@ import { traceActive, type ViewerPhase } from "@/lib/viewer-state";
 import { EmbeddedPlayer } from "@/components/embedded-player";
 import { MediaPreparing } from "@/components/media-preparing";
 import { ZoomTrace } from "@/components/zoom-trace";
+import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le fondu de l'attente quand le lecteur prêt la remplace. */
@@ -126,6 +127,7 @@ function InstagramGlyph() {
 }
 
 export function OfficialStage(p: OfficialStageProps) {
+  const tapPlaying = usePressAtOnce(() => p.onTapPlaying());
   const header = Math.max(0, p.headerHeight ?? 0);
   // La copie du moment spotté, posée avant que le lecteur soit prêt, n'est pas cachée par le voile.
   const unveiled = p.revealed || p.posed !== null;
@@ -187,6 +189,8 @@ export function OfficialStage(p: OfficialStageProps) {
             resetKey={p.zoomResetKey}
             onZone={p.onZone}
             onTap={p.onTapPaused}
+            // Une vidéo en pause : un toucher la relance aussitôt (sans attendre un second toucher).
+            tapAtOnce={!p.isPhoto}
             onDragChange={p.onDragChange}
             onZoom={p.onZoom}
             // Une photo : l'image « Zone analysée » et l'aide pour entourer ; une vidéo : un bouton qui la relance.
@@ -212,7 +216,9 @@ export function OfficialStage(p: OfficialStageProps) {
             {playing ? (
               <Pressable
                 style={StyleSheet.absoluteFill}
-                onPress={p.onTapPlaying}
+                // La pause dès que le doigt se pose (retour du fondateur : « encore de la latence »).
+                onPressIn={tapPlaying.onPressIn}
+                onPress={tapPlaying.onPress}
                 accessibilityRole="button"
                 accessibilityLabel={t.player.native.videoPlaying}
                 accessibilityHint={t.player.native.pauseHint}

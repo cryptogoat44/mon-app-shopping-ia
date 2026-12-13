@@ -391,7 +391,7 @@ function useFrame(kind: OfficialKind) {
 }
 
 /** La page déjà dessinée pendant les lectures (le lien, l'accord, le code d'intégration) : le cadre et « Préparation de
- * la vidéo… » (rien la première seconde), la barre au repos, la ligne de l'attribution — rien ne saute quand le
+ * la vidéo… » (dès l'arrivée), la barre au repos, la ligne de l'attribution — rien ne saute quand le
  * lecteur prend la place. */
 /** Instagram, avant la page : la sorte lue par la pré-lecture, sinon celle du lien (« /p/ » : des photos le plus
  * souvent) ; rien ne saute quand le lecteur prend la place. */

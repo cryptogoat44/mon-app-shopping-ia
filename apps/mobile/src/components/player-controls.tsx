@@ -52,6 +52,7 @@ import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { adjacentStop, snapToStop } from "@/lib/filmstrip";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -197,6 +198,8 @@ function bubbleRange(zoneWidth: number, trackWidth: number): { inputRange: numbe
 
 export function PlayerControls(p: PlayerControlsProps) {
   const reduceMotion = useReduceMotion();
+  // Lecture et pause dès que le doigt se pose (retour du fondateur : « encore de la latence »).
+  const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)());
   const [zoneWidth, setZoneWidth] = useState(0);
   const [hintGone, setHintGone] = useState(usedSinceLaunch);
   const trackWidth = Math.max(0, zoneWidth - KNOB);
@@ -509,7 +512,8 @@ export function PlayerControls(p: PlayerControlsProps) {
           </Pressable>
           {stills ? null : (
             <Pressable
-              onPress={p.playing ? p.onPause : p.onPlay}
+              onPressIn={playPause.onPressIn}
+              onPress={playPause.onPress}
               disabled={Boolean(p.locked)}
               style={[styles.playDisc, p.locked ? styles.playDiscLocked : null]}
               accessibilityRole="button"

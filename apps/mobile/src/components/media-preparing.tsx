@@ -1,6 +1,6 @@
 // L'attente d'ouverture du lecteur de Spotto (build 7, voie B, lot « lecteur » ; croquis circuit 5, écran 1) : le cadre
-// du média, déjà à sa place et à son format, sur la plinthe ; rien pendant la première seconde (rien ne clignote, pas
-// de rond qui tourne) ; puis une ligne fine en bas du cadre et « Préparation de la vidéo… » (ou « des photos… » ; ou,
+// du média, déjà à sa place et à son format, sur la plinthe ; pas de rond qui tourne ; dès l'arrivée, une ligne fine en
+// bas du cadre et « Préparation de la vidéo… » (ou « des photos… » ; ou,
 // tant que la sorte n'est pas connue — lien court TikTok —, « Ouverture de la publication… ») ; à 3 s, « Encore un
 // instant… ». La ligne est exacte quand l'avancement est connu (`progress`, 0..1), sinon elle avance
 // d'elle-même vers 90 % sans jamais finir. Logique : lib/viewer-state.ts (loadingLine).

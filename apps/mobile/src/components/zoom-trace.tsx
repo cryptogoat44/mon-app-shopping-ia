@@ -64,6 +64,10 @@ export interface ZoomTraceProps {
   onZone: (zone: PieceZone) => void;
   /** Un toucher simple à ×1 (ou tout toucher quand l'agrandissement n'est pas permis). */
   onTap: () => void;
+  /** Le toucher simple à ×1 part aussitôt, sans attendre un éventuel second toucher (une vidéo en pause : il la
+   * relance ; retour du fondateur, « encore de la latence » à la reprise). À ×1, on agrandit alors en pinçant ; agrandie,
+   * deux touchers la ramènent à ×1 comme avant. */
+  tapAtOnce?: boolean;
   onDragChange: (dragging: boolean) => void;
   onZoom?: (gesture: "double_tap" | "pinch") => void;
   accessibilityRole?: "image" | "button";
@@ -165,7 +169,7 @@ export function ZoomTrace(p: ZoomTraceProps) {
   };
 
   const handleTap = (point: ZoomPoint) => {
-    if (!latest.current.zoomEnabled) {
+    if (!latest.current.zoomEnabled || (latest.current.tapAtOnce === true && !isZoomed(transform.current))) {
       clearTap();
       return latest.current.onTap();
     }
