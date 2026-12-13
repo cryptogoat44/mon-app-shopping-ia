@@ -48,7 +48,7 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     // la carte d'Instagram telle quelle est le repli de la voie B (nos commandes ne déplaçaient pas l'image : capture 08).
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
     // Build 9 (lot « branchement ») : le lecteur de Spotto des builds 7-8 et les portes éteintes des lots sont retirés
-    // (le lecteur officiel EST le lecteur, « Mes vidéos » garde des traces) ; « C'est bien cette pièce » est allumé ;
+    // (le lecteur officiel EST le lecteur, « Mes vidéos et photos » garde des traces) ; « C'est bien cette pièce » est allumé ;
     // les deux constantes de la sonde E2 restent éteintes.
     for (const name of ["NATIVE_VIEWER", "OFFICIAL_TIKTOK_SPOT", "INSTAGRAM_ELSEWHERE_CARD", "MOMENT_TRACES"]) expect(name in flags, name).toBe(false);
     expect([PROBABLE_PIECE_ATTEST, IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED]).toEqual([true, false, false]);

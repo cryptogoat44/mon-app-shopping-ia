@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-// « Mes vidéos » (build 7, voie B, lot « garder ») : les publications TÉLÉCHARGÉES sur le téléphone, gardées 30 jours.
-// Build 9 (lot « branchement ») : le téléchargement est RETIRÉ (règle Apple 5.2.3) ; « Mes vidéos » garde des TRACES
+// « Mes vidéos et photos » (build 7, voie B, lot « garder ») : les publications TÉLÉCHARGÉES sur le téléphone, gardées 30 jours.
+// Build 9 (lot « branchement ») : le téléchargement est RETIRÉ (règle Apple 5.2.3) ; « Mes vidéos et photos » garde des TRACES
 // (le lien, l'instant, l'élément, la copie du moment spotté : tests/traces-mes-videos.test.ts). Ce fichier garde les
 // règles de l'ancien index des builds 7-8, lues une fois pour la migration (ses entrées deviennent des traces, ses
 // fichiers sont effacés), et épingle l'absence de tout ce qui téléchargeait ou gardait un fichier. Les écrans sont lus
@@ -154,7 +154,7 @@ describe("build 9 : le téléchargement et la garde des fichiers sont retirés",
 // ---- Écrans, textes, statistiques (lus comme du texte) ----
 
 describe("branchements", () => {
-  it("« Mes vidéos » est sur l'accueil, juste au-dessus de « Récemment spottées » ; la ligne de Réglages après l'effacement de l'historique", () => {
+  it("« Mes vidéos et photos » est sur l'accueil, juste au-dessus de « Récemment spottées » ; la ligne de Réglages après l'effacement de l'historique", () => {
     const home = source("app/(app)/(tabs)/index.tsx");
     expect(home.indexOf("<MyVideosRow />")).toBeGreaterThan(-1);
     expect(home.indexOf("<MyVideosRow />")).toBeLessThan(home.indexOf("<HistoryHeader history={history} />"));
@@ -197,8 +197,8 @@ describe("textes FR et EN : ceux des traces (plus aucune phrase sur des vidéos 
   it("mêmes clés, aucun texte vide, aucun mot interdit", () => {
     expect(Object.keys(en.retrouverPieces.library).sort()).toEqual(Object.keys(fr.retrouverPieces.library).sort());
     expect(Object.keys(en.retrouverPieces.library.traces).sort()).toEqual(Object.keys(fr.retrouverPieces.library.traces).sort());
-    expect(fr.retrouverPieces.library.title).toBe("Mes vidéos");
-    expect(en.retrouverPieces.library.title).toBe("My videos");
+    expect(fr.retrouverPieces.library.title).toBe("Mes vidéos et photos");
+    expect(en.retrouverPieces.library.title).toBe("My videos and photos");
     expect(fr.retrouverPieces.library.another("video")).toBe("Une autre pièce de cette vidéo\u00a0›");
     for (const catalog of [fr.retrouverPieces.library.traces, en.retrouverPieces.library.traces]) {
       for (const value of Object.values(catalog)) {
@@ -209,7 +209,7 @@ describe("textes FR et EN : ceux des traces (plus aucune phrase sur des vidéos 
     }
   });
 
-  it("la feuille « Effacer l'historique » : permis, la phrase des traces quand « Mes vidéos » a quelque chose ; refusé, quand il est vide", () => {
+  it("la feuille « Effacer l'historique » : permis, la phrase des traces quand « Mes vidéos et photos » a quelque chose ; refusé, quand il est vide", () => {
     expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);

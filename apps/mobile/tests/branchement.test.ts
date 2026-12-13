@@ -185,7 +185,7 @@ describe("retraits : le chemin de téléchargement des builds 7-8, le relais, l'
     expect(fetcher).toContain("export async function boundedText(");
   });
 
-  it("« Mes vidéos » : le magasin des traces, sans plus aucun fichier de la plateforme ; l'ancien index lu pour la migration", () => {
+  it("« Mes vidéos et photos » : le magasin des traces, sans plus aucun fichier de la plateforme ; l'ancien index lu pour la migration", () => {
     const library = stripComments(read("src/lib/media-library.ts"));
     expect(library).not.toMatch(/findKept|mediaForSearch|recordMoment|runImport|joinFlight|makePoster|liveFolders/);
     expect(library).toContain("export async function listKept(userId: string | null | undefined): Promise<KeptMedia[]> {\n  return listTraces(userId);\n}");

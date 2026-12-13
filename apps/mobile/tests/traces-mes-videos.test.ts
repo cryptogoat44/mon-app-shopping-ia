@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Build 9 (lot « traces ») : « Mes vidéos » et « Une autre pièce de cette vidéo » sans AUCUN fichier de TikTok ni
+// Build 9 (lot « traces ») : « Mes vidéos et photos » et « Une autre pièce de cette vidéo » sans AUCUN fichier de TikTok ni
 // d'Instagram. Les règles pures (media-library-rules.ts), puis le magasin des traces du téléphone (media-library.ts,
 // toujours par les traces depuis le lot « branchement ») sur un faux système de fichiers en mémoire, puis les écrans lus
 // comme du texte.
@@ -270,7 +270,7 @@ describe("noter, retrouver, effacer une trace", () => {
     expect(forgetTraceSearch(index, "inconnue").changed).toBe(false);
   });
 
-  it("« Retirer de Mes vidéos » : la publication et ses images partent ; refusé : une clé inconnue ne change rien", () => {
+  it("« Retirer de Mes vidéos et photos » : la publication et ses images partent ; refusé : une clé inconnue ne change rien", () => {
     const index = indexOf(entry(REEL, [moment("s1", { image: image("moment-1.jpg") }), moment("s2", { image: image("moment-2.jpg") })]));
     const plan = removeTraceEntry(index, linkOf(REEL).key);
     expect(plan.index.entries).toEqual([]);
@@ -601,7 +601,7 @@ describe("le magasin des traces (la seule voie depuis le lot « branchement »)"
     expect(await library.listKept(USER)).toEqual([]);
   });
 
-  it("« Effacer l'historique » vide Mes vidéos ; « Retirer de Mes vidéos » retire une publication et ses copies", async () => {
+  it("« Effacer l'historique » vide Mes vidéos et photos ; « Retirer de Mes vidéos et photos » retire une publication et ses copies", async () => {
     await library.recordTrace(USER, { url: TIKTOK, searchId: "s1", imageUri: `file://${POSED}` });
     await library.recordTrace(USER, { url: REEL, searchId: "s2", imageUri: `file://${POSED}` });
     await library.remove(USER, linkOf(TIKTOK).key);
@@ -666,7 +666,7 @@ describe("le magasin des traces (la seule voie depuis le lot « branchement »)"
 // ---- Écrans, textes (lus comme du texte) ----
 
 describe("branchements du lot", () => {
-  it("plus d'interrupteur : « Mes vidéos » garde des traces, toujours (MOMENT_TRACES retiré par le lot « branchement »)", async () => {
+  it("plus d'interrupteur : « Mes vidéos et photos » garde des traces, toujours (MOMENT_TRACES retiré par le lot « branchement »)", async () => {
     const flags = (await vi.importActual<typeof import("../src/lib/player-flags")>("../src/lib/player-flags")) as Record<string, unknown>;
     expect(flags.MOMENT_TRACES).toBeUndefined();
     for (const file of ["components/another-piece-link.tsx", "components/my-videos-row.tsx", "lib/use-moment-trace.ts", "lib/media-library.ts", "lib/history-erase.ts"])
@@ -683,7 +683,7 @@ describe("branchements du lot", () => {
     expect(link).not.toMatch(/mediaForSearch\(|expo-file-system|fetch\(/);
   });
 
-  it("« Mes vidéos » : l'affiche est la copie du moment, sinon la tuile de la pièce, sinon le nom de la plateforme ; le toucher rouvre au dernier moment spotté", () => {
+  it("« Mes vidéos et photos » : l'affiche est la copie du moment, sinon la tuile de la pièce, sinon le nom de la plateforme ; le toucher rouvre au dernier moment spotté", () => {
     const row = source("components/my-videos-row.tsx");
     expect(row).toContain("<Image source={{ uri: item.posterUri }}");
     expect(row).toContain("<PieceTile variant=\"grid\" size=\"small\" fallbackUri={item.pieceImage.url} hdUri={item.pieceImage.hdUrl}");
@@ -755,7 +755,7 @@ describe("textes FR et EN des traces", () => {
     expect(enT.reopenHint).not.toContain("offline");
   });
 
-  it("la feuille « Effacer l'historique » : elle dit que Mes vidéos part ; refusé : la phrase « vidéos gardées » du build 8", () => {
+  it("la feuille « Effacer l'historique » : elle dit que Mes vidéos et photos part ; refusé : la phrase « vidéos gardées » du build 8", () => {
     expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(eraseSheetText("all", false, true).body).not.toContain(fr.retrouverPieces.library.eraseAllKept);
     expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);

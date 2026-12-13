@@ -1125,7 +1125,7 @@ export const fr = {
     eraseSettingsEntry: "Effacer l'historique des recherches",
     // Écran du résultat (posé par l'assemblage, dans le fichier d'un autre lot).
     eraseResultEntry: "Supprimer cette recherche",
-    // « Mes vidéos » (build 7, lot « garder », app iPhone seulement) : les
+    // « Mes vidéos et photos » (build 7, lot « garder », app iPhone seulement) : les
     // vidéos et photos importées de TikTok ou d'Instagram, gardées sur le
     // téléphone jusqu'à 30 jours (jamais sur nos serveurs, jamais dans la
     // sauvegarde iCloud). La rangée de l'accueil, la feuille de l'appui long,
@@ -1133,19 +1133,19 @@ export const fr = {
     // « branchement ») et la phrase ajoutée aux feuilles d'effacement quand
     // quelque chose est gardé. Rien de tout cela ne s'affiche tant que rien n'est gardé.
     library: {
-      title: "Mes vidéos",
+      title: "Mes vidéos et photos",
       // Sous chaque affiche, après le nom de la plateforme : combien de pièces y ont été cherchées.
       pieces: (count: number) => (count === 1 ? "1 pièce" : `${count} pièces`),
       // Lu par VoiceOver sur une affiche.
       posterLabel: (kind: "video" | "photo" | "photos", platform: string, handle: string | null, count: number) =>
         `${kind === "video" ? "Vidéo" : kind === "photo" ? "Photo" : "Photos"} ${platform}${handle ? ` de @${handle}` : ""}${count > 0 ? `, ${count === 1 ? "1 pièce cherchée" : `${count} pièces cherchées`}` : ""}`,
       reopenHint: `Rouvre la publication dans ${BRAND}, même sans réseau.`,
-      removeAction: "Retirer de Mes vidéos",
+      removeAction: "Retirer de Mes vidéos et photos",
       removeTitle: (kind: "video" | "photo" | "photos") => (kind === "video" ? "Retirer cette vidéo ?" : kind === "photo" ? "Retirer cette photo ?" : "Retirer ces photos ?"),
       removeBody: (kind: "video" | "photo" | "photos", date: string) =>
         `${kind === "photos" ? "Gardées" : "Gardée"} sur ce téléphone jusqu'au ${date}. Vos recherches restent dans votre historique.`,
       cancel: "Annuler",
-      removedOne: "Retirée de Mes vidéos.",
+      removedOne: "Retirée de Mes vidéos et photos.",
       // Réglages → Vos données (visible seulement s'il y a quelque chose de gardé).
       settingsEntry: "Retirer toutes les vidéos gardées",
       settingsHint: (count: number, megabytes: number) =>
@@ -1164,19 +1164,19 @@ export const fr = {
       // Ajoutées aux feuilles « Effacer l'historique », seulement quand quelque chose est gardé.
       eraseAllKept: "Les vidéos et photos gardées sur ce téléphone sont aussi retirées.",
       eraseOneKept: "Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
-      // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos » garde
+      // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos et photos » garde
       // le lien de la publication, le moment spotté (instant, élément) et la copie de ce moment, sur ce téléphone.
       traces: {
         reopenHint: "Rouvre la publication au moment spotté.",
         removeBody: (_kind: "video" | "photo" | "photos", date: string) => `Le lien et le moment spotté restent sur ce téléphone jusqu'au ${date}. Vos recherches restent dans votre historique.`,
-        settingsEntry: "Vider Mes vidéos",
+        settingsEntry: "Vider Mes vidéos et photos",
         settingsHint: (count: number) => (count === 1 ? "1 publication, sur ce téléphone seulement, jusqu'à 30 jours." : `${count} publications, sur ce téléphone seulement, jusqu'à 30 jours.`),
-        removeAllTitle: "Vider Mes vidéos ?",
+        removeAllTitle: "Vider Mes vidéos et photos ?",
         removeAllBody: "Les liens et les images des moments spottés sont retirés de ce téléphone. Votre historique ne change pas.",
         removeAllConfirm: "Vider",
-        removedAll: "Mes vidéos a été vidé.",
-        eraseAllKept: "Mes vidéos est aussi vidé sur ce téléphone.",
-        eraseOneKept: "Son moment spotté est aussi retiré de Mes vidéos sur ce téléphone.",
+        removedAll: "Mes vidéos et photos a été vidé.",
+        eraseAllKept: "Mes vidéos et photos est aussi vidé sur ce téléphone.",
+        eraseOneKept: "Son moment spotté est aussi retiré de Mes vidéos et photos sur ce téléphone.",
       },
     },
   },
