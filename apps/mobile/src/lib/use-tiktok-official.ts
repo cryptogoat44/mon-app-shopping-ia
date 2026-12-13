@@ -81,18 +81,9 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
   const latest = useRef(input);
   latest.current = input;
 
-  // Journal de développement des publications de photos (jamais en production) : ce que l'app envoie au lecteur et ce
-  // qu'il annonce, pour comprendre sur l'iPhone un carrousel mal calé.
-  const trace = useCallback((direction: string, what: unknown) => {
-    if (typeof __DEV__ !== "undefined" && __DEV__ && stateRef.current.kind === "photos") console.info("[photos]", direction, JSON.stringify(what));
+  const post = useCallback((command: string) => {
+    webRef.current?.postMessage(command);
   }, []);
-  const post = useCallback(
-    (command: string) => {
-      trace(">", command);
-      webRef.current?.postMessage(command);
-    },
-    [trace]
-  );
   const scheduler = useMemo(
     () =>
       createSeekScheduler(TIKTOK_SEEK_SPACING_MS, (seconds) => post(seekCommand(seconds)), {
@@ -275,18 +266,13 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
     (message: HostMessage) => {
       if (message.kind === "error" && COUNTED_ERRORS.includes(message.code)) track("player_error", { link_platform: "tiktok", code: String(message.code) });
       // « Lecture » annoncée après un arrêt : les vidéos suggérées de TikTok s'en vont ; une image peut être figée peu après.
-      if (message.kind !== "time" && message.kind !== "other") trace("<", message);
       if (message.kind === "state" && message.state === "playing" && overlay.current.stopped) {
         overlay.current.clearAt = Math.min(overlay.current.clearAt, Date.now() + HOLD_CLEAR_AFTER_PLAYING_MS);
       }
       dispatch({ type: "message", message, now: Date.now() });
     },
-    [dispatch, trace]
+    [dispatch]
   );
-  // Le cadre et l'échelle de la page, à chaque changement (photos seulement).
-  useEffect(() => {
-    trace("=", { kind: state.kind, phase: state.phase, scale, generation, music: state.music, index: state.photoIndex, count: state.photoCount });
-  }, [trace, state.kind, state.phase, scale, generation, state.music, state.photoIndex, state.photoCount]);
 
   return {
     state,

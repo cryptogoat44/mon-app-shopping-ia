@@ -79,8 +79,7 @@ export type NativeCaptureMethod = "redraw" | "snapshot";
 /** Prototype du build 10 : les deux méthodes d'origine, suivies de mots qui règlent l'ordre de la pause et de la
  * prise. "-live" : aucune pause (constat du 11 décembre : l'image ne contient alors PAS la vidéo, seulement le fond
  * flou de TikTok ; l'iPhone ne peint une vidéo qu'à l'arrêt). "-now" : la pause est demandée et l'image prise
- * aussitôt, avant que TikTok dessine ses vidéos suggérées ; "-full" : tous les pixels de l'écran. Seul l'écran
- * d'essai de développement (dev/tiktok-essai) les appelle pour l'instant. */
+ * aussitôt, avant que TikTok dessine ses vidéos suggérées ; "-full" : tous les pixels de l'écran. */
 export type RawCaptureMethod = NativeCaptureMethod | `${NativeCaptureMethod}-${string}`;
 
 const native = requireOptionalNativeModule<PlayerSnapshotModule>(NATIVE_MODULE);
