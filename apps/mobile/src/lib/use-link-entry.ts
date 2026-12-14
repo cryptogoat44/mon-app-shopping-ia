@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import { clearDraft } from "./spot-draft";
 import { normalizeVideoLink } from "@monapp/shared-types";
 import { track } from "./analytics";
 import type { JourneyEntry } from "./journey-entries";
@@ -21,34 +20,15 @@ export const SHARED_LINK_ENTRY = "partage";
  * en attente 10 minutes (lib/pending-video-link.ts), puis l'écran « vidéo
  * partagée » s'ouvre, sur l'app comme sur le site. Mesure du parcours : le
  * parcours commence ici, lien reconnu ; refus et aide n'en ouvrent aucun. */
-/** Le parcours commence ici, lien de vidéo reconnu (mesure du parcours). */
-function trackLinkOpened(platform: "tiktok" | "instagram", source: PlayerLinkSource): void {
-  const entry: JourneyEntry = `link_${source}`;
-  track("journey_started", { entry, link_platform: platform });
-  track("player_opened", { platform, source, link_platform: platform });
-}
-
-/** Build 10 (enregistrement du fondateur du 14 décembre 2026, 00:56) : un lien de vidéo partagé pendant que le lecteur
- * est affiché : le nouveau lecteur REMPLACE l'ancien, en fondu, sans repasser par le Spotter (le même ménage que
- * « Fermer » : le brouillon de l'ancienne recherche s'en va). false : ce n'est pas un lien de vidéo, rien n'est fait
- * (le Spotter l'ouvrira et dira pourquoi). */
-export function openSharedLinkHere(router: ReturnType<typeof useRouter>, text: string): boolean {
-  const step = linkStep(text);
-  if (step.kind !== "video") return false;
-  clearDraft();
-  void pendingVideoLinks.hold({ url: step.url, platform: step.platform, creatorHandle: normalizeVideoLink(step.url)?.creatorHandle ?? null });
-  trackLinkOpened(step.platform, "share");
-  router.replace({ pathname: "/spot/lecteur", params: { url: step.url, entree: SHARED_LINK_ENTRY } });
-  return true;
-}
-
 export function useLinkEntry(): (text: string, source: PlayerLinkSource) => Promise<LinkOutcome> {
   const router = useRouter();
   return async function openLink(text, source) {
     const step = linkStep(text);
     if (step.kind !== "video") return step;
     await pendingVideoLinks.hold({ url: step.url, platform: step.platform, creatorHandle: normalizeVideoLink(step.url)?.creatorHandle ?? null });
-    trackLinkOpened(step.platform, source);
+    const entry: JourneyEntry = `link_${source}`;
+    track("journey_started", { entry, link_platform: step.platform });
+    track("player_opened", { platform: step.platform, source, link_platform: step.platform });
     router.push({ pathname: "/spot/lecteur", params: source === "share" ? { url: step.url, entree: SHARED_LINK_ENTRY } : { url: step.url } });
     return { kind: "opened" };
   };

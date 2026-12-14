@@ -7,7 +7,6 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useIsFocused, useNavigationContainerRef, useRouter } from "expo-router";
 import { useToast } from "./toast-context";
 import { backToSpotterForShare } from "./spot-navigation";
-import { openSharedLinkHere } from "./use-link-entry";
 import { isShareReading, onSharedItemArrival, onSharedItemSignedOut, peekSharedItem, sharedMessageDurationMs, subscribeSharedItem, takeSharedItem, type SharedItem } from "./shared-item";
 
 const nothingOnServer = () => null;
@@ -57,7 +56,6 @@ export function useSharedItemArrival(): void {
       subscribeSharedItem(() =>
         onSharedItemArrival(navigation.isReady() ? navigation.getRootState() : null, {
           backToSpotter: () => backToSpotterForShare(router),
-          openLinkHere: (text) => openSharedLinkHere(router, text),
           say,
         })
       ),

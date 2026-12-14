@@ -266,6 +266,8 @@ export function ZoomTrace(p: ZoomTraceProps) {
   return (
     <View {...pinch.panHandlers} onTouchStart={measure}>
       <TraceLayer
+        // Sur le lecteur : rien avant la mesure (pas de fond de plinthe sur toute la largeur, qui clignotait).
+        placeholder={false}
         mediaSize={p.frame}
         zone={p.zone}
         onChange={handleZone}

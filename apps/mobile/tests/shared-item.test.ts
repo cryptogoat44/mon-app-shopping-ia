@@ -8,7 +8,6 @@ import {
   isShareOpeningUrl,
   normalizeSharedLink,
   onSharedItemArrival,
-  playerShown,
   onSharedItemSignedOut,
   PENDING_SHARE_MAX_AGE_MS,
   peekSharedItem,
@@ -335,42 +334,6 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
         expect(peekSharedItem(), `${screen} ${item.kind}`).toEqual(item);
       }
     }
-  });
-
-  it("build 10 (flashs blancs du 14 décembre) : un lien de vidéo partagé pendant que le lecteur est affiché ouvre le nouveau lecteur à sa place, sans repasser par le Spotter", () => {
-    const item: SharedItem = { kind: "link", text: "https://vm.tiktok.com/ZMabc123/" };
-    // Le lecteur affiché (seul, ou sur un parcours) : le nouveau prend sa place ; l'élément est pris, le Spotter n'a rien à rouvrir.
-    for (const stacked of [["spot/lecteur"], ["spot/result", "spot/lecteur"]]) {
-      receiveSharedItem(item);
-      const actions = { backToSpotter: vi.fn(), say: vi.fn(), openLinkHere: vi.fn(() => true) };
-      onSharedItemArrival(navigation(stacked), actions);
-      expect(actions.openLinkHere, stacked.join(">")).toHaveBeenCalledWith(item.text);
-      expect(actions.backToSpotter, stacked.join(">")).not.toHaveBeenCalled();
-      expect(actions.say, stacked.join(">")).not.toHaveBeenCalled();
-      expect(peekSharedItem(), stacked.join(">")).toBeNull();
-    }
-    // Pas un lien de vidéo (l'aide ou un refus à dire) : retour au Spotter, qui l'ouvrira et l'expliquera.
-    receiveSharedItem(item);
-    const refused = { backToSpotter: vi.fn(), say: vi.fn(), openLinkHere: vi.fn(() => false) };
-    onSharedItemArrival(navigation(["spot/lecteur"]), refused);
-    expect(refused.backToSpotter).toHaveBeenCalledTimes(1);
-    expect(peekSharedItem()).toEqual(item);
-    takeSharedItem();
-    // Le lecteur sous un autre écran (résultats affichés), ou une image : le retour au Spotter, comme avant.
-    for (const [stacked, shared] of [
-      [["spot/lecteur", "spot/result"], item],
-      [["spot/lecteur"], { kind: "image", uri: "file:///cache/partages/A.PNG", width: 10, height: 20 } as SharedItem],
-    ] as const) {
-      receiveSharedItem(shared);
-      const actions = { backToSpotter: vi.fn(), say: vi.fn(), openLinkHere: vi.fn(() => true) };
-      onSharedItemArrival(navigation([...stacked]), actions);
-      expect(actions.openLinkHere).not.toHaveBeenCalled();
-      expect(actions.backToSpotter).toHaveBeenCalledTimes(1);
-      takeSharedItem();
-    }
-    expect(playerShown(navigation(["spot/lecteur"]))).toBe(true);
-    expect(playerShown(navigation(["spot/lecteur", "spot/result"]))).toBe(false);
-    expect(playerShown(navigation([]))).toBe(false);
   });
 
   it("saisie en cours : on reste, l'élément attend le Spotter, on le dit", () => {
