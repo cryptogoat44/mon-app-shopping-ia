@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, PixelRatio, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Dimensions, FlatList, PixelRatio, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -12,6 +12,8 @@ import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
+import { homeFieldTop } from "@/lib/history-search-travel";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
@@ -494,6 +496,26 @@ export default function SpotterScreen() {
   const holdingRef = useRef(holdingField);
   holdingRef.current = holdingField;
   const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));
+  // Les mots tapés et la croix, dans le champ accroché (site) comme dans la recherche ouverte (iPhone, build 11) :
+  // la même règle, le champ de l'accueil reste où il était pendant que la liste change dessous.
+  const onFieldText = (value: string) => {
+    markEdit();
+    history.onChangeText(value);
+  };
+  const onFieldClear = () => {
+    markEdit();
+    history.clear();
+  };
+  // Build 11 (croquis « Taper dans une recherche », validé par le fondateur le 14 décembre 2026) : toucher le champ
+  // ouvre la recherche en haut de l'écran (components/history-search-mode.tsx) ; le champ part de là où il est —
+  // sa ligne, collante, plus ses 4 pt du haut — et y revient avec « Annuler ».
+  const searchMode = useHistorySearchMode();
+  const fieldOnScreen = () => homeFieldTop(fieldY.current, scrollY.current);
+  function cancelSearch() {
+    // « Annuler » efface les mots : tout l'historique revient sous le champ.
+    if (history.text !== "" || history.query !== null) onFieldClear();
+    searchMode.close(fieldOnScreen());
+  }
   // Hauteur minimale du contenu tant que le champ est gardé en haut : la mise en
   // page ne comble que ce qui manque sous les résultats, sans aucune mesure du
   // contenu qui pourrait être périmée (roue, texte du pied, lignes, largeur).
@@ -590,6 +612,12 @@ export default function SpotterScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {/* Lot « effacer l'historique » : appui long des cases et lien « Effacer » (rien sans le feu vert du serveur). */}
       <HistoryEraseContext.Provider value={historyErase.context}>
+      {/* Build 11 : l'accueil glisse vers le haut avec le champ quand la recherche s'ouvre (caché à VoiceOver pendant). */}
+      <Animated.View
+        style={searchMode.restStyle}
+        accessibilityElementsHidden={searchMode.isOpen}
+        importantForAccessibility={searchMode.isOpen ? "no-hide-descendants" : "auto"}
+      >
       <FlatList
         ref={list}
         style={[holdingField ? WEB_NO_SCROLL_ANCHOR : null, hiddenForShare ? HIDDEN_FOR_SHARE : null]}
@@ -603,14 +631,9 @@ export default function SpotterScreen() {
             <View style={styles.fieldRow}>
               <HistorySearchField
                 value={history.text}
-                onChangeText={(value) => {
-                  markEdit();
-                  history.onChangeText(value);
-                }}
-                onClear={() => {
-                  markEdit();
-                  history.clear();
-                }}
+                onChangeText={onFieldText}
+                onClear={onFieldClear}
+                onActivate={searchMode.available ? () => searchMode.open(fieldOnScreen()) : undefined}
               />
             </View>
           ) : row.kind === "lead" ? (
@@ -634,6 +657,17 @@ export default function SpotterScreen() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+      />
+      </Animated.View>
+      {/* Build 11 : la recherche ouverte, par-dessus tout l'écran (rien tant qu'elle est fermée). */}
+      <HistorySearchMode
+        mode={searchMode}
+        history={history}
+        onChangeText={onFieldText}
+        onClear={onFieldClear}
+        onCancel={cancelSearch}
+        onOpen={openEntry}
+        footer={<HistoryFooter history={history} />}
       />
       </HistoryEraseContext.Provider>
       {historyErase.sheet}

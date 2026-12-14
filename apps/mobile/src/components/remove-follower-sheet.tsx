@@ -6,6 +6,8 @@ import { ApiError, blockUser, removeFollower } from "@/lib/api";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useToast } from "@/lib/toast-context";
+import { useAuth } from "@/lib/auth-context";
+import { forgetBlockedProfile } from "@/lib/recent-profiles-store";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Retirer un abonné (lot « vie sociale ») : une confirmation, jamais un seul
@@ -29,6 +31,7 @@ export function RemoveFollowerSheet({ member, publicAccount, onClose, onGone }: 
   const [step, setStep] = useState<Step>("confirm");
   const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
+  const owner = useAuth().session?.user.id;
 
   function close() {
     onClose();
@@ -40,7 +43,11 @@ export function RemoveFollowerSheet({ member, publicAccount, onClose, onGone }: 
     setBusy(true);
     try {
       if (action === "remove") await removeFollower(member.id);
-      else await blockUser(member.id);
+      else {
+        await blockUser(member.id);
+        // Build 11 : le compte bloqué quitte « Récents » de la recherche de profils.
+        forgetBlockedProfile(owner, member.id);
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(action === "remove" ? t.memberLists.removed : t.moderation.blockSuccess);
       onGone(member.id);

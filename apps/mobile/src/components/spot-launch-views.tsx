@@ -200,6 +200,15 @@ export function QueryInput({
       onLayout={shortPlaceholder ? (event) => setInputWidth(event.nativeEvent.layout.width) : undefined}
       placeholderTextColor={color.acier}
       maxLength={SEARCH_QUERY_MAX_LENGTH}
+      // Build 11 (revue des champs, décision du fondateur du 14 décembre 2026) : des mots de recherche. Jamais la
+      // bulle « Remplir » d'iOS ni le remplissage d'Android ; pas de correction automatique, qui changerait une
+      // marque (« Rouje » en « Rouge ») ; pas de majuscule imposée.
+      autoCapitalize="none"
+      autoCorrect={false}
+      spellCheck={false}
+      textContentType="none"
+      autoComplete="off"
+      importantForAutofill="no"
       autoFocus={autoFocus}
       returnKeyType={returnKeyType}
       onSubmitEditing={onSubmit}

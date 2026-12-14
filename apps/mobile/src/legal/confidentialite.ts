@@ -139,6 +139,11 @@
 // l'avocat) : la phrase sur le script d'Instagram décrit le plein cadre du build 10 (en-tête d'Instagram caché, logo et
 // nom du compte dessinés par l'app), et celle sur TikTok la pause faite par le téléphone sous une image figée ; aucune
 // donnée de plus n'est lue ni envoyée.
+// Build 11 (2026-12-14), toujours SANS changer LEGAL_DOCUMENT_VERSIONS (consigne du fondateur ; la date affichée
+// changera avec la version, à la publication, après relecture de l'avocat) : les réactions aux messages (migration
+// 0060, croquis 12 « Réactions » validé par le fondateur le 14 décembre) ; seule la phrase « aimer un message » de
+// « Qui peut voir quoi » devient « réagir à un message (cœur ou autre réaction) ». Rien d'autre n'est lu ni montré :
+// la réaction d'un membre remplace son « j'aime », vue par les deux membres de la conversation seulement.
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { privacyExtraFr } from "../legal-extra/confidentialite-extra";
 import { PUBLISHER } from "./publisher";
@@ -256,7 +261,7 @@ export function buildPrivacyPolicy(extra: PrivacyExtra): LegalDocument {
           `Vous pouvez épingler jusqu'à 3 publications en haut de votre profil et y afficher un lien vers un site web. Ce lien est visible par les membres qui voient votre profil (vos abonnés acceptés seulement, si votre compte est privé). Les sites vers lesquels mènent les liens des membres ne dépendent pas de ${BRAND} ; un écran vous prévient avant de quitter l'app.`,
           "Vos publications publiques peuvent être proposées dans le fil « Pour vous » à des membres qui ne vous suivent pas, et votre compte peut leur être suggéré, sauf si votre compte est privé ou si vous éteignez le réglage « Proposer mon compte aux autres membres ». Ce fil classe les publications publiques des 14 derniers jours selon leur date et leur nombre de j'aime et de commentaires ; le classement est le même pour tous et ne repose sur aucun profil de vos centres d'intérêt. Les suggestions de comptes s'appuient sur les comptes suivis par vos abonnements, puis sur les comptes publics les plus actifs du fil « Pour vous ».",
           "Une page look est visible par toute personne qui a son lien, même sans compte. Elle ne montre jamais votre photo, votre nom, vos mots ni le lien d'une vidéo. Son adresse est longue et aléatoire, impossible à deviner, et elle n'est pas proposée aux moteurs de recherche ; mais une personne qui a le lien peut le transmettre. Vous pouvez arrêter le partage à tout moment (Réglages → Vos données) ; la page disparaît alors pour tout le monde.",
-          "Dans une conversation, vous pouvez aimer un message, y répondre, envoyer une publication et supprimer vos propres messages. Un message supprimé est effacé pour vous deux ; seule la mention « Message supprimé » reste. L'autre membre a pu le lire avant. S'il avait été signalé avant d'être supprimé, son contenu est conservé pour la modération : l'autre membre ne peut plus le lire, et vous le retrouvez dans l'export de vos données. Une publication envoyée n'est montrée à l'autre membre que s'il a le droit de la voir, au moment où il regarde.",
+          "Dans une conversation, vous pouvez réagir à un message (cœur ou autre réaction), y répondre, envoyer une publication et supprimer vos propres messages. Un message supprimé est effacé pour vous deux ; seule la mention « Message supprimé » reste. L'autre membre a pu le lire avant. S'il avait été signalé avant d'être supprimé, son contenu est conservé pour la modération : l'autre membre ne peut plus le lire, et vous le retrouvez dans l'export de vos données. Une publication envoyée n'est montrée à l'autre membre que s'il a le droit de la voir, au moment où il regarde.",
         ],
       },
       {

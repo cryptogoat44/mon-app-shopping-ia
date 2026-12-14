@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { FollowState, PublicProfile } from "@monapp/shared-types";
-import { ApiError, followUser, searchUsers, unfollowUser } from "@/lib/api";
+import { ApiError, followUser, unfollowUser } from "@/lib/api";
 import { color, font, radius, space } from "@/theme/tokens";
 import { MoreIcon, SearchIcon } from "@/components/icons";
 import { ReportBlockMenu } from "@/components/report-block-menu";
@@ -16,6 +16,8 @@ import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { profileSearchQuery } from "@/lib/people-search-query";
+import { usePeopleSearch } from "@/lib/use-people-search";
+import { useRecentProfiles } from "@/lib/use-recent-profiles";
 
 function PersonRow({
   person,
@@ -94,61 +96,17 @@ function PersonRow({
 
 export default function PeopleSearchScreen() {
   const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<PublicProfile[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const requestIdRef = useRef(0);
+  // Build 11 : la même recherche que le champ du Fil ouvert sur place (lib/use-people-search.ts).
+  const { query, results, loading, error, onChangeText: handleSearch, dropResult } = usePeopleSearch();
+  // Build 11 : un profil ouvert d'ici rejoint « Récents » (sur ce téléphone seulement), montrés sous le champ du Fil.
+  const recents = useRecentProfiles(false);
   const [menuUserId, setMenuUserId] = useState<string | null>(null);
   // Comptes bloqués depuis cet écran : retirés aussi des comptes à découvrir.
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
 
   function handleBlocked(blockedId: string) {
-    setResults((prev) => (prev ? prev.filter((p) => p.id !== blockedId) : prev));
+    dropResult(blockedId);
     setBlockedIds((prev) => [...prev, blockedId]);
-  }
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
-
-  function handleSearch(text: string) {
-    setQuery(text);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    // « @marie » cherche « marie » : un pseudo ne contient pas d'@.
-    const q = profileSearchQuery(text);
-
-    if (!q) {
-      // Le champ est vide (ou ne contient qu'un « @ ») : on oublie la recherche en cours.
-      requestIdRef.current++;
-      setResults(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    debounceRef.current = setTimeout(async () => {
-      const thisRequestId = ++requestIdRef.current;
-      try {
-        const data = await searchUsers(q);
-        // Ignore les réponses obsolètes si l'utilisateur a retapé entre-temps.
-        if (thisRequestId === requestIdRef.current) {
-          setResults(data);
-        }
-      } catch (e) {
-        if (thisRequestId === requestIdRef.current) {
-          setError(e instanceof ApiError ? e.message : t.peopleSearch.error);
-        }
-      } finally {
-        if (thisRequestId === requestIdRef.current) {
-          setLoading(false);
-        }
-      }
-    }, 350);
   }
 
   return (
@@ -179,6 +137,11 @@ export default function PeopleSearchScreen() {
             onChangeText={handleSearch}
             autoCapitalize="none"
             autoCorrect={false}
+            spellCheck={false}
+            // Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS.
+            textContentType="none"
+            autoComplete="off"
+            importantForAutofill="no"
             // On arrive ici en touchant un champ (la pastille du Fil) : le clavier s'ouvre tout de suite.
             autoFocus
             returnKeyType="search"
@@ -209,7 +172,10 @@ export default function PeopleSearchScreen() {
               Keyboard.dismiss();
               setMenuUserId(person.id);
             }}
-            onOpenProfile={() => router.push({ pathname: "/profil", params: { id: person.id } })}
+            onOpenProfile={() => {
+              recents.remember(person);
+              router.push({ pathname: "/profil", params: { id: person.id } });
+            }}
           />
         ))}
       </ScrollView>

@@ -9,7 +9,7 @@
 // cadre de l'image, `scrollRef`/`onScroll`/`onContentSizeChange` à sa ScrollView, et rend <SpotQuestion> dessous ;
 // pendant la recherche, il rend <SpotQuestionWaiting> à la place de tout l'écran (components/spot-question.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Keyboard, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Keyboard, Platform, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { VIDEO_AI } from "@monapp/shared-types";
@@ -295,11 +295,14 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
   // descend jusqu'à « Lancer », sinon caché dessous (constaté sur iPhone).
   // Retours du build 5 (règle du fondateur) : clavier ouvert, si la page grandit (la note, la demande d'accord), on
   // redescend jusqu'au bouton — il ne passe jamais sous le clavier.
+  // Build 11 (revue des champs, décision du fondateur du 14 décembre 2026 : « un seul mouvement ») : sur iPhone, la
+  // descente part dès que le clavier commence à monter, avec lui (la liste remontait d'abord le champ avec le clavier,
+  // puis repartait vers « Lancer » une fois le clavier arrivé : deux sauts). Android n'a que « keyboardDidShow ».
   const scrollRef = useRef<ScrollView>(null);
   const keyboardShown = useRef(false);
   useEffect(() => {
     if (media.source !== "photo") return;
-    const shown = Keyboard.addListener("keyboardDidShow", () => {
+    const shown = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => {
       keyboardShown.current = true;
       scrollRef.current?.scrollToEnd({ animated: true });
     });

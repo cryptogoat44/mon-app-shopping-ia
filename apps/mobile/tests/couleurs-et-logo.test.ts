@@ -207,12 +207,19 @@ describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs 
   });
 
   it("les deux couleurs de marque ne servent nulle part ailleurs dans l'app", () => {
+    // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : l'image du premier écran
+    // entoure sa pièce d'un trait doré (l'or du logo) ; elle seule, et jamais le vert anglais.
+    const imageDuPremierEcran = join("components", "welcome-visual.tsx");
     const ailleurs = sources
       // Assemblage 5 : le disque du « + » vit dans components/tab-bar.tsx (PublishDisk), commun aux onglets et aux résultats.
-      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== join("components", "tab-bar.tsx"))
+      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== join("components", "tab-bar.tsx") && fichier !== imageDuPremierEcran)
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
+    const image = sources.find(({ fichier }) => fichier === imageDuPremierEcran)?.code ?? "";
+    // Le trait qui entoure la pièce et le fermoir du sac : deux fois l'or, rien d'autre.
+    expect(image.match(/color\.(vertAnglais|dorure)\b/g)).toEqual(["color.dorure", "color.dorure"]);
+    expect(image).toMatch(/stroke=\{color\.dorure\}\s+strokeWidth=\{3\}/);
     // Dans la barre commune, ces couleurs ne servent qu'au disque du « + » (PublishDisk), rien d'autre.
     const barre = sources.find(({ fichier }) => fichier === join("components", "tab-bar.tsx"))?.code ?? "";
     const disque = barre.slice(barre.indexOf("export function PublishDisk()"), barre.indexOf("/** La pastille discrète derrière l'onglet ouvert"));

@@ -168,12 +168,30 @@ export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = 1.6 }: 
 
 /** Chevron (retours du build 3, point 3) : vers le haut, « réduire » la carte
  * « Votre dernière vidéo » ; vers le bas, la rouvrir (et la pastille de tri du
- * Résultat, lot « fidélité aux maquettes ») ; vers la gauche, un retour. */
-export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = 1.6, direction }: IconProps & { direction: "up" | "down" | "left" }) {
-  const d = direction === "up" ? "M6 15l6-6 6 6" : direction === "left" ? "M14.5 6l-6 6 6 6" : "M6 9l6 6 6-6";
+ * Résultat, lot « fidélité aux maquettes ») ; vers la gauche, un retour ; vers la droite (build 11), une ligne qui s'ouvre. */
+export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = 1.6, direction }: IconProps & { direction: "up" | "down" | "left" | "right" }) {
+  const d = direction === "up" ? "M6 15l6-6 6 6" : direction === "left" ? "M14.5 6l-6 6 6 6" : direction === "right" ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6";
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d={d} stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** Croix (build 11, croquis des recherches validés le 14 décembre 2026) : retirer un profil des « Récents » ;
+ * `filled` : dans un rond plein (`tint`), la croix de la couleur `cross`, pour effacer un champ de recherche. */
+export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = 1.8, filled = false, cross }: IconProps & { filled?: boolean; cross?: string }) {
+  if (filled) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={9} fill={tint} />
+        <Path d="M9 9l6 6M15 9l-6 6" stroke={cross ?? color.porcelaine} strokeWidth={strokeWidth} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M6 6l12 12M18 6L6 18" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
     </Svg>
   );
 }

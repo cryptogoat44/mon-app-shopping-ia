@@ -87,7 +87,9 @@ export default function SendPieceScreen() {
           <Text style={styles.backLabel}>‹ {t.sendPiece.back}</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {/* Build 11 (revue des champs, 14 décembre 2026) : clavier ouvert, les derniers membres trouvés restent atteignables
+          au-dessus de lui (le champ est en haut : rien ne bouge à l'ouverture). */}
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Text style={styles.title} accessibilityRole="header">{t.sendPiece.title}</Text>
         <Text style={styles.hint}>{t.sendPiece.hint}</Text>
 
@@ -101,6 +103,12 @@ export default function SendPieceScreen() {
             onChangeText={handleSearch}
             autoCapitalize="none"
             autoCorrect={false}
+            spellCheck={false}
+            // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
+            textContentType="none"
+            autoComplete="off"
+            importantForAutofill="no"
+            returnKeyType="search"
             // Lot « simplicité » : plus de clavier d'office ; il s'ouvre quand le membre touche le champ.
             accessibilityLabel={t.sendPiece.searchLabel}
           />

@@ -26,13 +26,15 @@ export function contentWidth(windowWidth: number, maxWidth = 480, gutter = 16): 
   return Math.min(windowWidth, maxWidth) - 2 * gutter;
 }
 
-/** Rangée soudée « Garder / Je l'ai achetée / Partager / Plus » (spot/result.tsx) : en deux rangées de deux dès qu'un
- * libellé ne tient plus sur une ligne dans sa case (quart de la rangée dans son cadre d'un point, moins le filet
- * de séparation ; aucune marge intérieure sur les côtés), selon la largeur ET la taille du texte. `cells` : 4
- * (ou 3 sans « Plus »). Libellés en 12 points. */
+/** Rangée « Garder / Je l'ai achetée / Partager / Plus » (spot/result.tsx) : en deux rangées de deux dès qu'un
+ * libellé ne tient plus sur une ligne dans sa case (quart de la rangée ; aucune marge intérieure sur les côtés),
+ * selon la largeur ET la taille du texte. `cells` : 4 (ou 3 sans « Plus »). Libellés en 12 points. Build 11
+ * (croquis 10, décision du fondateur du 14 décembre 2026) : la rangée n'a plus ni cadre ni filets, la case est la
+ * part entière de la largeur (rien à retirer). Pictogrammes en 26 points (ceux du croquis). */
 export const ACTION_LABEL_SIZE = 12;
+export const ACTION_ICON_SIZE = 26;
 export function actionsInTwoRows(windowWidth: number, fontScale: number, labels: readonly string[], cells = 4): boolean {
-  const cell = (contentWidth(windowWidth) - 2) / cells - 1;
+  const cell = contentWidth(windowWidth) / cells;
   return labels.some((label) => !fitsOnOneLine(label, ACTION_LABEL_SIZE, fontScale, cell));
 }
 

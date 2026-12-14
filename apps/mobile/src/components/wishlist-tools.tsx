@@ -71,6 +71,11 @@ export function WishlistTools({
               accessibilityLabel={t.wishlist.searchLabel}
               autoCapitalize="none"
               autoCorrect={false}
+              spellCheck={false}
+              // Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS.
+              textContentType="none"
+              autoComplete="off"
+              importantForAutofill="no"
               autoFocus={searchOpened}
               returnKeyType="search"
               maxLength={80}

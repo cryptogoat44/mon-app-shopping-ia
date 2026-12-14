@@ -15,7 +15,15 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { MESSAGE_COUNTER_FROM, MESSAGE_MAX_LENGTH, type ChatMessage, type ConversationThread } from "@monapp/shared-types";
+import {
+  MESSAGE_ACTIONS_ERRORS,
+  MESSAGE_COUNTER_FROM,
+  MESSAGE_MAX_LENGTH,
+  MESSAGE_REACTION_KINDS,
+  type ChatMessage,
+  type ConversationThread,
+  type MessageReactionKind,
+} from "@monapp/shared-types";
 import { color, font, getActiveScheme, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
@@ -38,6 +46,7 @@ import {
   applyChanges,
   attachedLabels,
   attachmentFor,
+  canReact,
   canSend,
   canWrite,
   composerNotice,
@@ -46,10 +55,18 @@ import {
   mergeMessages,
   messageActionsFor,
   newestCreatedAt,
+  nextReaction,
   nextSyncedAt,
   quoteText,
+  reactionActionLabel,
+  reactionActionName,
+  reactionGlyphs,
+  reactionLabel,
+  reactionOfAction,
+  reactionsOf,
   replyTargetOf,
   withLike,
+  withReaction,
   withoutContent,
   type MessageAction,
   type ReplyTarget,
@@ -110,6 +127,8 @@ interface MenuView {
   anchor: MessageMenuAnchor | null;
   position: BubblePosition;
   confirmDelete: boolean;
+  /** Lot réactions : la capsule des six réactions au-dessus du message. */
+  reacting: boolean;
 }
 
 /** Le bouton « ••• » d'un message, sur le site seulement (build 11, après la
@@ -153,6 +172,12 @@ function WebMessageOptions({ message, onPress }: { message: ChatMessage; onPress
 // un filet (le croquis) ; la vôtre : l'accent, comme avant. Sur le site, le
 // bouton « ••• » (`aside`, WebMessageOptions) se pose à côté de la bulle,
 // côté milieu de l'écran ; l'écran seul décide de la plateforme.
+// Lot réactions (croquis 12, validé par le fondateur le 14 décembre 2026) :
+// la pastille montre l'émoji de la réaction de chacun des deux membres
+// (`reactionKinds`, le serveur a les six réactions ; sinon le cœur d'avant) ;
+// VoiceOver a une action par réaction sur la bulle (« Réagir : Rire », ou
+// « Retirer votre réaction : Rire » pour la vôtre), avant celles du menu,
+// comme la capsule est au-dessus de lui. Deux appuis : le cœur, posé ou retiré.
 function Bubble({
   message,
   otherName,
@@ -165,6 +190,8 @@ function Bubble({
   onOpenPost,
   lifted = false,
   aside = null,
+  reactionKinds = false,
+  onReact,
 }: {
   message: ChatMessage;
   otherName: string;
@@ -177,17 +204,23 @@ function Bubble({
   onOptions: (anchor: MessageMenuAnchor | null) => void;
   /** Une action choisie par VoiceOver sur la bulle. */
   onAction: (action: MessageAction) => void;
-  /** Absent : ce message ne peut pas être aimé (déjà aimé, supprimé, invitation, serveur plus ancien). */
+  /** Deux appuis : le cœur, posé ou retiré. Absent : ce message ne peut pas être aimé (supprimé, invitation, serveur plus ancien). */
   onLike?: () => void;
   onOpenPost: (postId: string) => void;
   /** La copie soulevée au-dessus du voile du menu : ni marge, ni ligne de date, ni geste. */
   lifted?: boolean;
   /** Posé à côté de la bulle (le bouton « ••• » du site) ; null : rien. */
   aside?: ReactNode;
+  /** Lot réactions : le serveur a les six réactions (migration 0060) ; la pastille montre leurs émojis. */
+  reactionKinds?: boolean;
+  /** Une réaction choisie par VoiceOver sur la bulle ; absent : pas de réaction possible (le cœur d'avant, ou rien). */
+  onReact?: (kind: MessageReactionKind) => void;
 }) {
   const lastTap = useRef(0);
   const row = useRef<View>(null);
-  const liked = likeLabel(message, otherName);
+  // Qui a réagi, et comment (lu par VoiceOver sur la pastille) ; sans les six réactions, qui aime le message.
+  const liked = reactionKinds ? reactionLabel(message, otherName) : likeLabel(message, otherName);
+  const mineReaction = reactionsOf(message).mine;
   const quote = message.replyTo ?? null;
   const corners = bubbleCorners(position);
   // Une carte seule (publication, envie) n'a pas de bulle autour d'elle : elle a déjà son cadre.
@@ -195,7 +228,13 @@ function Bubble({
 
   function handlePress() {
     const now = Date.now();
-    if (onLike && now - lastTap.current < DOUBLE_TAP_DELAY_MS) onLike();
+    if (onLike && now - lastTap.current < DOUBLE_TAP_DELAY_MS) {
+      onLike();
+      // Les deux appuis sont une bascule (relecture du build 11) : un troisième appui rapide commence un nouveau
+      // double appui, il ne retire pas aussitôt le cœur qui vient d'être posé.
+      lastTap.current = 0;
+      return;
+    }
     lastTap.current = now;
   }
 
@@ -212,9 +251,14 @@ function Bubble({
   // L'appui long : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
   const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;
 
+  // Lot réactions : une action de VoiceOver par réaction, avant celles du menu (la capsule est au-dessus de lui).
+  const reactionActions = onReact ? MESSAGE_REACTION_KINDS.map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) })) : [];
+
   function handleAccessibilityAction(event: AccessibilityActionEvent) {
     const action = actions.find((entry) => entry === event.nativeEvent.actionName);
     if (action) onAction(action);
+    const kind = reactionOfAction(event.nativeEvent.actionName);
+    if (kind) onReact?.(kind);
   }
 
   return (
@@ -238,7 +282,7 @@ function Bubble({
               lifted ? styles.bubbleLifted : null,
             ]}
             accessible
-            accessibilityActions={lifted ? undefined : actions.map((action) => ({ name: action, label: actionLabel(action) }))}
+            accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}
             onAccessibilityAction={handleAccessibilityAction}
           >
             {message.deleted ? (
@@ -263,11 +307,22 @@ function Bubble({
               </>
             )}
           </Pressable>
-          {/* Aimé par vous, par l'autre membre, ou par les deux : une pastille au coin de la bulle, lue par VoiceOver. */}
+          {/* Aimé par vous, par l'autre membre, ou par les deux : une pastille au coin de la bulle, lue par VoiceOver.
+              Lot réactions : l'émoji de la réaction de chacun (dessins comme des icônes : leur taille ne suit pas le texte). */}
           {liked ? (
             <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
-              <HeartIcon size={13} tint={color.encre} filled />
-              {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
+              {reactionKinds ? (
+                reactionGlyphs(message).map((glyph, index) => (
+                  <Text key={`${index}-${glyph}`} style={styles.likedGlyph} allowFontScaling={false}>
+                    {glyph}
+                  </Text>
+                ))
+              ) : (
+                <>
+                  <HeartIcon size={13} tint={color.encre} filled />
+                  {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
+                </>
+              )}
             </View>
           ) : null}
         </View>
@@ -308,6 +363,12 @@ function Bubble({
 // pleins quand le verre n'est pas là. La zone d'écriture : un « + » rond, puis
 // une capsule avec, dedans, le rond de la flèche d'envoi (pâle tant qu'il n'y
 // a rien à envoyer). Le clavier prend le thème de l'app, pas celui du téléphone.
+// Lot réactions (migration 0060 ; croquis 12, validé par le fondateur le 14
+// décembre 2026, après « on ne peut pas react aux msg » d'une personne qui
+// teste l'app) : six réactions dans une capsule de verre au-dessus du message
+// soulevé, le cœur à la place de « Aimer » ; la réaction de chacun des deux
+// membres sur la pastille de la bulle. Seulement si le serveur les a
+// (`reactions` de l'état de la messagerie) : sinon le cœur seul, comme avant.
 export default function ConversationScreen() {
   const { id, userId, wishId, collectionItemId, matchId } = useLocalSearchParams<{
     id?: string;
@@ -343,6 +404,8 @@ export default function ConversationScreen() {
   const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const actionsEnabled = useMessagesStatus().actions === true;
+  // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
+  const reactionsEnabled = useMessagesStatus().reactions === true;
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
   const [profileMenu, setProfileMenu] = useState(false);
@@ -521,20 +584,27 @@ export default function ConversationScreen() {
 
   /** Ce que la personne peut faire de ce message (lib/conversations.ts). */
   function actionsFor(message: ChatMessage): MessageAction[] {
-    return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false });
+    return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false, reactions: reactionsEnabled });
+  }
+
+  /** Lot réactions : peut-on réagir à ce message (capsule, actions de VoiceOver, le cœur des deux appuis) ? */
+  function reactable(message: ChatMessage): boolean {
+    return canReact(message, { actions: actionsEnabled, reactions: reactionsEnabled, open: thread?.state === "open" });
   }
 
   /** Appui long : le menu en verre, sous le message (`anchor`) ; s'il n'y a que
    * « Signaler » et « Bloquer » (serveur plus ancien, message supprimé,
-   * invitation reçue), le menu existant directement, comme avant. */
+   * invitation reçue), le menu existant directement, comme avant. Lot
+   * réactions : le menu en verre dès qu'on peut réagir (sa capsule). */
   function openOptions(message: ChatMessage, anchor: MessageMenuAnchor | null = null, position: BubblePosition = "alone") {
     const list = actionsFor(message);
-    if (list.length === 0) return;
-    if (list.every((action) => action === "report" || action === "block")) {
+    const reacting = reactable(message);
+    if (list.length === 0 && !reacting) return;
+    if (!reacting && list.every((action) => action === "report" || action === "block")) {
       setMenuStep("root");
       setMenuFor(message);
     } else {
-      setMenuView({ message, actions: list, anchor, position, confirmDelete: false });
+      setMenuView({ message, actions: list, anchor, position, confirmDelete: false, reacting });
       setSheetFor(message);
     }
   }
@@ -558,6 +628,56 @@ export default function ConversationScreen() {
     }
   }
 
+  /** Lot réactions : votre réaction est montrée tout de suite (la même une
+   * seconde fois la retire, une autre la remplace) ; si le serveur refuse,
+   * l'ancienne revient, avec un message. */
+  async function react(message: ChatMessage, chosen: MessageReactionKind) {
+    // Le message tel qu'il est à l'écran (le menu a pu s'ouvrir sur une version plus ancienne).
+    const shown = messagesRef.current.find((entry) => entry.id === message.id) ?? message;
+    const before = reactionsOf(shown).mine;
+    const next = nextReaction(before, chosen);
+    if (next) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, next) : entry)));
+    try {
+      const saved = await setMessageReaction(message.id, next !== null, next ?? undefined);
+      setMessages((current) => applyChanges(current, [saved]));
+    } catch (e) {
+      setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, before) : entry)));
+      showToast(e instanceof ApiError ? e.message : t.messageActions.reactionError);
+      // Le serveur n'a plus les six réactions (0060) : l'état est relu ; la capsule disparaît, « Aimer » revient.
+      if (e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.reactionsUnavailable) fetchMessagesStatus().catch(() => {});
+    }
+  }
+
+  // Les messages dont le cœur des deux appuis est en route vers le serveur (relecture du build 11) : un nouveau double
+  // appui sur le même message attend la réponse. Deux demandes presque ensemble, appliquées dans l'ordre d'arrivée de
+  // leurs réponses, pourraient laisser l'écran en désaccord avec le serveur jusqu'à la relecture suivante.
+  const heartsInFlight = useRef(new Set<string>());
+
+  /** Deux appuis sur une bulle : le cœur, posé ou retiré. Avec les six
+   * réactions, comme le ❤️ de la capsule (il remplace une autre réaction) ;
+   * sans elles, « Aimer » ou « Ne plus aimer », comme le menu. Absent : ce
+   * message ne peut pas être aimé (supprimé, invitation, serveur plus ancien). */
+  function doubleTapFor(message: ChatMessage): (() => void) | undefined {
+    const toggle = heartToggleFor(message);
+    if (!toggle) return undefined;
+    return () => {
+      const pending = heartsInFlight.current;
+      if (pending.has(message.id)) return;
+      pending.add(message.id);
+      void toggle().finally(() => pending.delete(message.id));
+    };
+  }
+
+  /** Le cœur des deux appuis, pour ce message ; null : il ne peut pas être aimé. */
+  function heartToggleFor(message: ChatMessage): (() => Promise<void>) | null {
+    if (reactable(message)) return () => react(message, "heart");
+    const list = actionsFor(message);
+    if (list.includes("like")) return () => toggleLike(message, true);
+    if (list.includes("unlike")) return () => toggleLike(message, false);
+    return null;
+  }
+
   /** Supprimer un de ses messages, pour les deux membres (déjà confirmé dans le menu). */
   async function handleDelete(message: ChatMessage) {
     try {
@@ -579,7 +699,7 @@ export default function ConversationScreen() {
    * rien ne se ferme) ; le reste, comme depuis le menu. */
   function handleBubbleAction(message: ChatMessage, action: MessageAction) {
     if (action === "delete") {
-      setMenuView({ message, actions: actionsFor(message), anchor: null, position: "alone", confirmDelete: true });
+      setMenuView({ message, actions: actionsFor(message), anchor: null, position: "alone", confirmDelete: true, reacting: false });
       setSheetFor(message);
     } else if (action === "report" || action === "block") {
       setMenuStep(action === "report" ? "report" : "confirmBlock");
@@ -759,9 +879,11 @@ export default function ConversationScreen() {
                   actions={actionsFor(message)}
                   onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}
                   onAction={(action) => handleBubbleAction(message, action)}
-                  onLike={actionsFor(message).includes("like") ? () => void toggleLike(message, true) : undefined}
+                  onLike={doubleTapFor(message)}
                   onOpenPost={openPost}
                   aside={webOptionsFor(message, layout[index]?.position)}
+                  reactionKinds={reactionsEnabled}
+                  onReact={reactable(message) ? (kind) => void react(message, kind) : undefined}
                 />
                 {/* Une ligne de hauteur fixe : « Envoyé » devient « Vu » sans rien déplacer. */}
                 {receipt?.messageId === message.id ? (
@@ -941,9 +1063,14 @@ export default function ConversationScreen() {
               onAction={() => {}}
               onOpenPost={() => {}}
               lifted
+              reactionKinds={reactionsEnabled}
             />
           ) : null
         }
+        reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine } : null}
+        onReact={(kind) => {
+          if (sheetFor) void react(sheetFor, kind);
+        }}
         onClose={() => setSheetFor(null)}
         onDismissed={afterSheet.flush}
         onAction={(action) => {
@@ -1025,6 +1152,8 @@ const styles = themedStyles(() => ({
   },
   likedMine: { left: -10 },
   likedTheirs: { right: -10 },
+  // Lot réactions : l'émoji d'une réaction dans la pastille (le croquis : 14 points).
+  likedGlyph: { fontSize: 14, lineHeight: 18 },
   // Le « ••• » du site, centré sur la bulle, à côté d'elle (24 points au moins à viser, règle du site).
   webOptions: { minWidth: 28, minHeight: 28, marginHorizontal: 2, alignSelf: "center", alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   replyText: { flex: 1, minWidth: 0 },

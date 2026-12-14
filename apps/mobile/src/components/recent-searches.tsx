@@ -3,7 +3,7 @@ import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-nat
 import { color, font, getActiveScheme, radius, size, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
-import { ClockIcon, SearchIcon } from "@/components/icons";
+import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { placeholderFor } from "@/lib/text-fit";
@@ -73,33 +73,77 @@ export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearc
 
 /** Recherche dans l'historique (lot « historique ») : sous le titre de la
  * section, caché tant que l'historique est vide. Les mots partent au serveur
- * pour filtrer vos propres recherches ; ils ne sont gardés nulle part. */
-export function HistorySearchField({ value, onChangeText, onClear }: { value: string; onChangeText: (value: string) => void; onClear: () => void }) {
+ * pour filtrer vos propres recherches ; ils ne sont gardés nulle part.
+ * Build 11 (croquis « Taper dans une recherche », validé par le fondateur le
+ * 14 décembre 2026) : sur l'iPhone, le champ de l'accueil (`onActivate`) a
+ * l'apparence du champ et ouvre la recherche en haut de l'écran
+ * (components/history-search-mode.tsx), où le vrai champ (`inHeader`) reçoit
+ * le clavier ; un seul clavier, un seul mouvement. Le site garde le champ
+ * accroché d'avant. Jamais la bulle « Remplir » d'iOS : rien à remplir ici. */
+export function HistorySearchField({
+  value,
+  onChangeText,
+  onClear,
+  onActivate,
+  inHeader = false,
+}: {
+  value: string;
+  onChangeText: (value: string) => void;
+  onClear: () => void;
+  onActivate?: () => void;
+  inHeader?: boolean;
+}) {
   // Lot « finitions de l'œil » : champ étroit ou texte agrandi, le texte d'attente court (jamais coupé au milieu d'une lettre).
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
+  if (onActivate) {
+    return (
+      <Pressable
+        style={styles.searchBar}
+        onPress={onActivate}
+        accessibilityRole="search"
+        accessibilityLabel={t.retrouverPieces.historySearchLabel}
+        accessibilityHint={t.retrouverPieces.historySearchOpenHint}
+        testID="recherche-historique-ouvrir"
+      >
+        <View style={styles.searchIcon}>
+          <SearchIcon size={18} tint={color.acier} strokeWidth={1.6} />
+        </View>
+        <Text style={[styles.searchInput, value ? null : styles.searchPlaceholder]} numberOfLines={1} onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}>
+          {value || placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale)}
+        </Text>
+      </Pressable>
+    );
+  }
   return (
-    <View style={styles.searchBar}>
+    <View style={[styles.searchBar, inHeader ? styles.searchBarHeader : null]}>
       <View style={styles.searchIcon}>
-        <SearchIcon size={18} tint={color.acier} strokeWidth={1.6} />
+        <SearchIcon size={18} tint={inHeader ? color.acierSurPlinthe : color.acier} strokeWidth={1.6} />
       </View>
       <TextInput
-        style={styles.searchInput}
+        style={[styles.searchInput, inHeader ? styles.searchInputHeader : null]}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale)}
         onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}
-        placeholderTextColor={color.acier}
+        placeholderTextColor={inHeader ? color.acierSurPlinthe : color.acier}
         accessibilityLabel={t.retrouverPieces.historySearchLabel}
         autoCapitalize="none"
         autoCorrect={false}
+        spellCheck={false}
+        // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
+        textContentType="none"
+        autoComplete="off"
+        importantForAutofill="no"
         returnKeyType="search"
+        // Ouvert par un toucher sur le champ de l'accueil : le clavier vient avec la recherche.
+        autoFocus={inHeader}
         maxLength={60}
         testID="recherche-historique"
       />
       {value.length > 0 ? (
         <Pressable onPress={onClear} style={styles.clearButton} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.historySearchClear}>
-          <Text style={styles.clearLabel}>×</Text>
+          {inHeader ? <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} /> : <Text style={styles.clearLabel}>×</Text>}
         </Pressable>
       ) : null}
     </View>
@@ -138,6 +182,12 @@ const styles = themedStyles(() => ({
   // loupe et la croix ne rétrécissent jamais.
   searchIcon: { flexShrink: 0 },
   searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: 10 },
+  // Le champ d'apparence de l'accueil (build 11) : son texte d'attente, du gris du vrai champ.
+  searchPlaceholder: { color: color.acier },
+  // Build 11, en haut de la recherche (croquis « Taper dans une recherche ») : bloc plein de la plinthe, 40 de haut,
+  // coins de 12 ; le gris lisible sur la plinthe pour la loupe et le texte d'attente.
+  searchBarHeader: { minHeight: 40, borderRadius: 12, backgroundColor: color.plinthe, borderWidth: 0, paddingLeft: 12, gap: 8 },
+  searchInputHeader: { paddingVertical: 8 },
   clearButton: { flexShrink: 0, minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   clearLabel: { fontSize: 22, color: color.acier, lineHeight: 24 },
 }));

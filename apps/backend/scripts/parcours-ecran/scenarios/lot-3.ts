@@ -171,7 +171,7 @@ interface Screen {
 }
 
 const SIGNED_OUT: Screen[] = [
-  { name: "bienvenue", path: () => "/bienvenue", ready: { fr: "Commencer", en: "Get started" } },
+  { name: "bienvenue", path: () => "/bienvenue", ready: { fr: "J'ai déjà un compte", en: "I already have an account" } },
   { name: "connexion", path: () => "/sign-in", ready: { fr: "Bon retour", en: "Welcome back" } },
   { name: "inscription", path: () => "/sign-up", ready: { fr: "Créer un compte", en: "Create an account" } },
   { name: "mot-de-passe-oublie", path: () => "/mot-de-passe-oublie", ready: { fr: "Envoyer le lien", en: "Send the link" } },
@@ -340,11 +340,11 @@ export async function run(p: Parcours): Promise<void> {
   await p.step("Bienvenue : choix de la langue avant l'inscription, mémorisé", async () => {
     const phone = await p.newPhone({ locale: "fr-FR", colorScheme: "light" });
     await phone.goto(`${p.siteUrl}/bienvenue`);
-    await phone.getByText("Commencer").waitFor();
+    await phone.getByText("J'ai déjà un compte").waitFor();
     await phone.getByRole("radio", { name: "English" }).click();
-    await phone.getByText("Get started").waitFor();
+    await phone.getByText("I already have an account").waitFor();
     await phone.reload();
-    await phone.getByText("Get started").waitFor();
+    await phone.getByText("I already have an account").waitFor();
     await p.capture(phone, "bienvenue-choix-anglais-memorise");
     await phone.context().close();
   });

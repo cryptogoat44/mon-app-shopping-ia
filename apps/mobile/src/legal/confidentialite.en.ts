@@ -100,6 +100,11 @@
 // founder, then the lawyer): the Instagram script sentence describes the build 10 full frame (Instagram's header
 // hidden, logo and account name drawn by the app), and the TikTok one the pause done by the phone under a still; no
 // further data is read or sent.
+// Build 11 (2026-12-14), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS (founder's instruction; the date shown will
+// change with the version, on publication, after the lawyer's review): reactions to messages (migration 0060, sketch
+// 12 "Reactions" approved by the founder on 14 December); only the "like a message" sentence of "Who can see what"
+// becomes "react to a message (a heart or another reaction)". Nothing else is read or shown: a member's reaction
+// replaces their like, seen by the two members of the conversation only.
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { privacyExtraEn } from "../legal-extra/confidentialite-extra";
 import { PUBLISHER_EN } from "./publisher";
@@ -217,7 +222,7 @@ export function buildPrivacyPolicyEn(extra: PrivacyExtra): LegalDocument {
           `You can pin up to 3 posts at the top of your profile and display a link to a website. This link is visible to members who can see your profile (only your approved followers, if your account is private). Sites that members link to are outside ${BRAND}'s control; a screen warns you before you leave the app.`,
           "Your public posts may be shown in the “For you” feed to members who do not follow you, and your account may be suggested to them, unless your account is private or you turn off the setting “Suggest my account to other members”. This feed ranks public posts from the last 14 days by date and by number of likes and comments; the ranking is the same for everyone and uses no profile of your interests. Account suggestions rely on the accounts followed by the people you follow, then on the most active public accounts of the “For you” feed.",
           "A look page can be seen by anyone who has its link, even without an account. It never shows your photo, your name, your words or a video link. Its address is long and random, impossible to guess, and it is not offered to search engines; but someone who has the link can pass it on. You can stop sharing at any time (Settings → Your data); the page then disappears for everyone.",
-          "In a conversation you can like a message, reply to it, send a post and delete your own messages. A deleted message is erased for both of you; only the line “Message deleted” remains. The other member may have read it before. If it had been reported before being deleted, its content is kept for moderation: the other member can no longer read it, and you will find it in your data export. A post you send is shown to the other member only if they are allowed to see it, at the time they look.",
+          "In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages. A deleted message is erased for both of you; only the line “Message deleted” remains. The other member may have read it before. If it had been reported before being deleted, its content is kept for moderation: the other member can no longer read it, and you will find it in your data export. A post you send is shown to the other member only if they are allowed to see it, at the time they look.",
         ],
       },
       {

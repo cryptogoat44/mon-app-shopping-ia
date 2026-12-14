@@ -10,6 +10,7 @@ import { SegmentedChoice } from "@/components/segmented-choice";
 import { LoadFailure } from "@/components/load-failure";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { SearchIcon } from "@/components/icons";
+import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
 import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { Skeleton } from "@/components/skeleton";
 import { ReportBlockMenu } from "@/components/report-block-menu";
@@ -62,6 +63,9 @@ export default function FeedScreen() {
   // (les deux restent montées : l'aiguillage choisit au moment du toucher).
   const forYouList = useRef<FlatList<Post>>(null);
   const followingList = useRef<FlatList<Post>>(null);
+  // Build 11 : la recherche de profils ouverte sur place, et le haut de son panneau (bas de la ligne du titre).
+  const profileSearch = useProfileSearch();
+  const [searchTop, setSearchTop] = useState(0);
   useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));
 
   function handleBlocked(userId: string) {
@@ -191,24 +195,36 @@ export default function FeedScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <View style={styles.header}>
-        <Text style={styles.title} accessibilityRole="header">{t.feed.title}</Text>
+        {profileSearch.active ? null : <Text style={styles.title} accessibilityRole="header">{t.feed.title}</Text>}
         {/* Retours du build 2 : une pastille en forme de champ de recherche, dans la même ligne que le titre
-            (aucune hauteur perdue) ; elle ouvre la recherche de profils, clavier ouvert. */}
+            (aucune hauteur perdue). Build 11 (croquis « Rechercher un profil, sur place », validé le 14 décembre
+            2026) : elle s'ouvre sur place, étirée sur toute la ligne, clavier ouvert, « Annuler » à sa droite
+            (components/profile-search.tsx) ; l'écran « Rechercher un profil » reste pour les autres chemins. */}
         <Pressable
-          style={styles.searchPill}
+          style={[styles.searchPill, profileSearch.active ? styles.searchPillOpen : null]}
           accessibilityRole="button"
           accessibilityLabel={t.feed.searchProfiles}
           accessibilityHint={t.feed.searchProfilesHint}
-          onPress={() => router.push("/people-search")}
+          // Ouverte, la pastille n'est plus un bouton : VoiceOver atteint le champ qu'elle contient.
+          accessible={!profileSearch.active}
+          disabled={profileSearch.active}
+          onPress={profileSearch.start}
           hitSlop={{ top: 4, bottom: 4 }}
           testID="fil-rechercher-profil"
         >
           <SearchIcon size={16} tint={color.acierSurPlinthe} strokeWidth={1.6} />
-          <Text style={styles.searchPillLabel} numberOfLines={1}>
-            {t.feed.searchProfiles}
-          </Text>
+          {profileSearch.active ? (
+            <ProfileSearchInput search={profileSearch} />
+          ) : (
+            <Text style={styles.searchPillLabel} numberOfLines={1}>
+              {t.feed.searchProfiles}
+            </Text>
+          )}
         </Pressable>
+        {profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}
       </View>
+      {/* Le bas de la ligne du titre : la recherche ouverte se pose juste dessous. */}
+      <View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />
       {withForYou ? (
         <View style={styles.segments}>
           <SegmentedChoice
@@ -358,6 +374,8 @@ export default function FeedScreen() {
           if (menuTarget) handleReported(menuTarget.postId);
         }}
       />
+
+      {profileSearch.active ? <ProfileSearchPanel search={profileSearch} top={searchTop} bottomSpace={tabBarSpace} hiddenIds={blockedIds} onBlocked={handleBlocked} /> : null}
     </SafeAreaView>
   );
 }
@@ -371,6 +389,8 @@ const styles = themedStyles(() => ({
     paddingHorizontal: space.lg,
     paddingTop: space.md,
     paddingBottom: space.sm,
+    // Build 11 : la hauteur de la ligne du titre, même quand la recherche ouverte l'efface (rien ne saute dessous).
+    minHeight: space.md + serifLineHeight.display + space.sm,
   },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   // Pastille « Rechercher un profil » : même forme que le champ de people-search.tsx ; texte acierSurPlinthe (seul gris lisible sur plinthe).
@@ -387,6 +407,8 @@ const styles = themedStyles(() => ({
     paddingHorizontal: space.md,
   },
   searchPillLabel: { flexShrink: 1, fontSize: font.secondary, color: color.acierSurPlinthe },
+  // Build 11 : ouverte, la pastille prend toute la ligne (le titre s'efface, « Annuler » à sa droite).
+  searchPillOpen: { maxWidth: "100%", marginLeft: 0 },
   // « Abonnements | Pour vous », puis la phrase qui explique le classement.
   segments: { paddingHorizontal: space.lg, paddingBottom: space.sm, gap: space.sm, maxWidth: 480, alignSelf: "center", width: "100%" },
   how: { fontSize: font.caption, color: color.acier, lineHeight: 18 },

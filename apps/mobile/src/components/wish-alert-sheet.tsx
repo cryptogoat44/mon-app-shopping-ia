@@ -228,6 +228,11 @@ export function WishAlertSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={dismiss}>
       <KeyboardAvoidingView style={styles.avoider} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        {/* Revue des champs (build 11, 14 décembre 2026) : seuil en cours de saisie, la feuille et le pavé numérique ne
+            tiennent pas toujours ensemble (petits iPhone) ; la feuille montait alors sous l'heure. Ce voile à la hauteur
+            de la barre d'état reste au-dessus d'elle : la feuille s'arrête dessous, et c'est son haut qui se range, le
+            champ et « Enregistrer » restant au-dessus du clavier. */}
+        <View style={[styles.statusBand, { height: insets.top }]} />
         <Pressable style={styles.backdrop} onPress={dismiss} accessibilityRole="button" accessibilityLabel={t.common.close} />
         <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]}>
           <View style={styles.grab} />
@@ -342,6 +347,8 @@ const styles = themedStyles(() => ({
   },
   buttonLabel: { flexShrink: 1, color: color.vert, fontSize: font.secondary, fontWeight: "500", textAlign: "center" },
   avoider: { flex: 1, justifyContent: "flex-end" },
+  // Le même voile que le fond : rien ne se voit à la jonction.
+  statusBand: { backgroundColor: color.voile },
   backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
     backgroundColor: color.porcelaine,
@@ -353,6 +360,10 @@ const styles = themedStyles(() => ({
     width: "100%",
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
+    // Trop haute pour la place laissée par le clavier : elle rétrécit par le haut (le bas reste posé sur le clavier).
+    flexShrink: 1,
+    justifyContent: "flex-end",
+    overflow: "hidden",
   },
   grab: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: radius.full, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.xs },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },

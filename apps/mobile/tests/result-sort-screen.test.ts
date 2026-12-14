@@ -95,6 +95,9 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
     expect(screen).toContain('style={bigOutside !== null && zoomState === "idle" ? styles.dimmed : undefined}');
     expect(screen).toContain("{bigOutside ? <Text style={styles.outsideNote}>{` ·\\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}");
     expect(screen).not.toMatch(/bigOutside[^\n]*disabled/);
+    // Croquis 11 (build 11) : son titre passe au gris lui aussi ; il reste le titre lu (accessibilityRole « header »).
+    expect(screen).toContain('<Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header">');
+    expect(screen).toMatch(/\n  nameOutside: \{ color: color\.acier \}/);
     // Après la revue : tout est épuisé et « En stock » est choisi (emptyWithStockFilter avec bigCardOutside « stock »,
     // stock-visible.test.ts). La carte gardée est juste sous l'encart : il ne dit plus « Aucune proposition… »
     // (contredit par la carte), mais « Aucune autre proposition… ».

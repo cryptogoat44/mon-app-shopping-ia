@@ -118,6 +118,12 @@ export default function EditProfileScreen() {
               placeholderTextColor={color.acier}
               autoCapitalize="none"
               autoCorrect={false}
+              // Build 11 (revue des champs, 14 décembre 2026) : le pseudo n'a que des lettres sans accent, des chiffres et
+              // « _ » (clavier ASCII, sans émojis) ; il est public : l'iPhone n'y propose ni l'adresse e-mail enregistrée
+              // avec le mot de passe, ni une fiche de contact.
+              keyboardType="ascii-capable"
+              textContentType="none"
+              autoComplete="off"
               value={username}
               onChangeText={setUsername}
               maxLength={20}

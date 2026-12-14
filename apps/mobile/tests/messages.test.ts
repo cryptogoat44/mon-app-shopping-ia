@@ -54,7 +54,7 @@ describe("entrée « Messages » de l'Activité", () => {
   it("cachée quand la messagerie n'est pas disponible (serveur sans 0032, ancien serveur, réponse illisible)", () => {
     for (const body of [{ enabled: false, unreadCount: 3 }, null, "Not Found", { error: "messages_unavailable" }, { enabled: "oui", unreadCount: 2 }]) {
       const status = readMessagesStatus(body);
-      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, activityPush: false });
+      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
       expect(messagesEntry(status)).toBeNull();
     }
   });
@@ -64,7 +64,7 @@ describe("entrée « Messages » de l'Activité", () => {
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3 conversations non lues", badge: "3" });
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1 conversation non lue");
     expect(unreadBadge(120)).toBe("99+");
-    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
   });
 
   it("la pastille de l'onglet Activité compte aussi les messages non lus, seulement quand la messagerie est là", () => {
@@ -161,8 +161,11 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(bubble).toContain("<MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} />");
     // Il mesure le message, pour poser le menu juste dessous.
     expect(bubble).toContain("node.measureInWindow((x, y, width, height) => onOptions(");
-    // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »).
-    expect(bubble).toContain("accessibilityActions={lifted ? undefined : actions.map((action) => ({ name: action, label: actionLabel(action) }))}");
+    // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »). Lot réactions
+    // (build 11) : une action par réaction avant elles, comme la capsule est au-dessus du menu.
+    expect(bubble).toContain(
+      "accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}"
+    );
     expect(bubble).toContain("onAccessibilityAction={handleAccessibilityAction}");
     // Rendu sans condition de plateforme.
     expect(bubble).not.toContain("Platform.OS");
@@ -187,8 +190,9 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(preview).toContain("lifted");
     // Un message reçu a toujours « Signaler » et « Bloquer » (lib/conversations.ts, messageActionsFor) :
     // seuls, le menu existant s'ouvre directement, comme avant ; sinon le menu des actions lui passe la main.
+    // Lot réactions (build 11) : quand on peut réagir, toujours le menu en verre (sa capsule des réactions).
     const open = screen.slice(screen.indexOf("function openOptions("), screen.indexOf("async function toggleLike("));
-    expect(open).toContain('if (list.every((action) => action === "report" || action === "block")) {');
+    expect(open).toContain('if (!reacting && list.every((action) => action === "report" || action === "block")) {');
     expect(open).toContain("setMenuFor(message);");
     expect(screen).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
     expect(screen).toContain("messageId={menuFor?.id}");

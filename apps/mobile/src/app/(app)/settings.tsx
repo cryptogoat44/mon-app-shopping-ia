@@ -248,6 +248,11 @@ export default function SettingsScreen() {
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
+        // Build 11 (revue des champs, 14 décembre 2026) : le champ « Supprimer mon compte » est tout en bas ; au clavier,
+        // la page le remonte au-dessus de lui en un seul mouvement (avant, on tapait le mot sans le voir), et le premier
+        // toucher sur « Supprimer » agit sans d'abord fermer le clavier.
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         // iOS pose cette position dès la création (aucune image en haut) ; le site l'ignore et passe par restore().
         contentOffset={place ? { x: 0, y: place.scrollY } : undefined}
         scrollEventThrottle={16}

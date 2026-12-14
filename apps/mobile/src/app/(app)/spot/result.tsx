@@ -1,13 +1,13 @@
 import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type PressableStateCallbackType } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
 import type { MatchFeedbackReason, ProductSearch, ShopOffer, VaultCategory, VerdictLevel } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
@@ -94,7 +94,7 @@ import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { BrandShopFirstContext, OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
 import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
-import { actionsInTwoRows } from "@/lib/text-fit";
+import { ACTION_ICON_SIZE, ACTION_LABEL_SIZE, actionsInTwoRows } from "@/lib/text-fit";
 import { verdictToTrack } from "@/lib/verdict";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
@@ -1149,23 +1149,22 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   const total = shownProposalCount(layout);
   const heroPrice = cardPriceText(piece);
-  // Cases de la rangée d'actions : filet à gauche des cases 2 à 4 ; grand texte, deux rangées de deux
-  // (filet en haut des cases 3 et 4, pas à gauche de la case 3) ; avec trois cases, la troisième prend toute la largeur.
+  // Cases de la rangée d'actions (build 11, croquis 10, décision du fondateur du 14 décembre 2026) : ni cadre ni
+  // filets, des parts égales de la largeur ; grand texte, deux rangées de deux ; avec trois cases, la troisième prend
+  // toute la largeur (son pictogramme reste centré). Un toucher estompe la case (aucun fond qui la dessinerait).
   const actionCount = piece.real ? 4 : 3;
   // Les libellés de départ (jamais ceux d'après un toucher : la rangée ne change pas de forme sous le doigt), ceux qui
   // doivent tenir sur une ligne. « Partager le look » n'en est pas (correctif du lot « finitions de l'œil ») : il passe
   // à la ligne dans sa case (contenu calé en haut), au lieu de mettre toute la rangée sur deux rangées à 390 points.
   const actionLabels = [t.result.keep, t.result.markAsBought, t.result.share, ...(piece.real ? [t.result.moreShort] : [])];
   const wideText = actionsInTwoRows(windowWidth, fontScale, actionLabels, actionCount);
-  const actionCell = (position: number) =>
-    wideText
-      ? [
-          styles.actionHalf,
-          position % 2 === 1 ? styles.actionDivider : null,
-          position >= 2 ? styles.actionTopDivider : null,
-          actionCount === 3 && position === 2 ? styles.actionFull : null,
-        ]
-      : [styles.action, position > 0 ? styles.actionDivider : null];
+  const actionCell =
+    (position: number) =>
+    ({ pressed }: PressableStateCallbackType) => [
+      wideText ? styles.actionHalf : styles.action,
+      wideText && actionCount === 3 && position === 2 ? styles.actionFull : null,
+      pressed ? styles.actionPressed : null,
+    ];
   const screen = (
     <SafeAreaView style={styles.screen}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query)) : nav}
@@ -1296,7 +1295,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               {bigLabel}
               {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
             </Text>
-            <Text style={styles.name} accessibilityRole="header">
+            {/* Croquis 11 (build 11) : hors du filtre, le titre passe au gris lui aussi (l'image est estompée). */}
+            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header">
               {piece.name}
             </Text>
             {/* Retours du build 5 (capture 11, « ça fait cheap ») : le prix en grand, à l'encre, la boutique à sa suite, dans
@@ -1351,24 +1351,28 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* « Lien affilié » seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts). */}
             <AffiliateMention isAffiliate={isAffiliateLink(piece)} explain centered />
 
-            {/* Rangée d'actions soudée à pictogrammes (maquette « Écrin » 4, décision 15) : « Plus » ne contient que
-                « Signaler un résultat incohérent » ; « Envoyer à un ami » et « Plus disponible ? » restent deux liens dessous. */}
+            {/* Rangée d'actions à pictogrammes (maquette « Écrin » 4, décision 15) : « Plus » ne contient que
+                « Signaler un résultat incohérent » ; « Envoyer à un ami » et « Plus disponible ? » restent deux liens dessous.
+                Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : quatre pictogrammes nus et leur petit
+                libellé, sans cadre ni filets, à parts égales, comme la rangée sous une publication Instagram ; chaque case
+                touchable fait 44 points au moins. États inchangés : signet plein une fois gardée, libellés d'état, cases
+                désactivées (lues « estompé » par VoiceOver), « Partager » occupé pendant la création du lien. */}
             <View style={[styles.actions, wideText ? styles.actionsWrap : null]}>
               <Pressable style={actionCell(0)} onPress={handleKeep} disabled={kept.has(piece.id)} accessibilityRole="button">
                 <View accessible={false}>
-                  <BookmarkIcon size={18} filled={kept.has(piece.id)} />
+                  <BookmarkIcon size={ACTION_ICON_SIZE} strokeWidth={1.5} filled={kept.has(piece.id)} />
                 </View>
                 <Text style={styles.actionLabel}>{kept.has(piece.id) ? t.result.kept : t.result.keep}</Text>
               </Pressable>
               <Pressable style={actionCell(1)} onPress={openCategory} disabled={bought.has(piece.id)} accessibilityRole="button">
                 <View accessible={false}>
-                  <BagCheckIcon />
+                  <BagCheckIcon size={ACTION_ICON_SIZE} strokeWidth={1.5} />
                 </View>
                 <Text style={styles.actionLabel}>{bought.has(piece.id) ? t.result.bought : t.result.markAsBought}</Text>
               </Pressable>
               <Pressable style={actionCell(2)} onPress={handleShare} disabled={lookBusy} accessibilityRole="button" accessibilityState={{ busy: lookBusy }}>
                 <View accessible={false}>
-                  <ShareIcon size={18} tint={color.encre} strokeWidth={1.6} />
+                  <ShareIcon size={ACTION_ICON_SIZE} tint={color.encre} strokeWidth={1.5} />
                 </View>
                 <Text style={styles.actionLabel}>{lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}</Text>
               </Pressable>
@@ -1568,11 +1572,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 /** Voie B (lot c) : « Que cherchez-vous ? » est en bas de la liste ; au
  * clavier, l'écran y descend, sinon « Chercher » reste caché dessous sur
  * iPhone (même défaut que « Lancer », lancer.tsx). Seul champ de l'écran :
- * rien tant que l'invitation n'est pas affichée. */
+ * rien tant que l'invitation n'est pas affichée.
+ * Build 11 (revue des champs, décision du fondateur du 14 décembre 2026 : « un seul mouvement ») : sur iPhone, la
+ * descente part dès que le clavier commence à monter, avec lui, et non une fois arrivé (la liste remontait le champ
+ * avec le clavier, puis repartait vers « Chercher » : deux sauts). Android n'a que « keyboardDidShow ». */
 function useScrollToEndOnKeyboard(scrollRef: RefObject<ScrollView | null>, active: boolean) {
   useEffect(() => {
     if (!active) return;
-    const subscription = Keyboard.addListener("keyboardDidShow", () => scrollRef.current?.scrollToEnd({ animated: true }));
+    const event = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const subscription = Keyboard.addListener(event, () => scrollRef.current?.scrollToEnd({ animated: true }));
     return () => subscription.remove();
   }, [scrollRef, active]);
 }
@@ -1718,22 +1726,27 @@ const styles = themedStyles(() => ({
   // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas (image estompée, ce qui lui manque à l'encre).
   dimmed: { opacity: 0.5 },
   outsideNote: { color: color.encre },
+  // Croquis 11 (décision du fondateur du 14 décembre 2026) : son titre en gris, comme le surtitre (contraste AA gardé).
+  nameOutside: { color: color.acier },
   secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: space.sm },
   secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
   textButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },
   textButtonLabel: { fontSize: font.secondary, color: color.acier, fontWeight: "600" },
   blockedLink: { ...lienSouligne, textAlign: "center", fontSize: font.caption, color: color.vert, fontWeight: "600", marginTop: 10, alignSelf: "center" },
-  // Rangée soudée : un seul cadre, des filets entre les cases ; minHeight (jamais height) : un libellé long passe à la ligne.
-  actions: { flexDirection: "row", marginTop: space.sm, minHeight: 56, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, borderCurve: "continuous", overflow: "hidden" },
+  // Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : plus de cadre ni de filets, des pictogrammes nus
+  // à parts égales (flex: 1, le même écart que « space-around » du croquis). minHeight (jamais height) : un libellé long
+  // passe à la ligne et la case grandit ; 44 points au moins (size.touchTarget), 56 avec le pictogramme et le libellé.
+  actions: { flexDirection: "row", marginTop: space.sm },
   actionsWrap: { flexWrap: "wrap" },
   // Lot « finitions de l'œil » : contenu calé en haut (pictogrammes sur une même ligne, libellés alignés entre eux
   // même quand l'un passe sur deux lignes) ; aucune marge sur les côtés (lib/text-fit.ts, actionsInTwoRows).
-  action: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "flex-start", gap: 4, paddingHorizontal: 0, paddingTop: 10, paddingBottom: 8 },
-  actionHalf: { width: "50%", minHeight: 56, alignItems: "center", justifyContent: "flex-start", gap: 4, paddingHorizontal: 0, paddingTop: 10, paddingBottom: 8 },
+  action: { flex: 1, minHeight: size.touchTarget, alignItems: "center", justifyContent: "flex-start", gap: 4, paddingHorizontal: 0, paddingVertical: 6 },
+  actionHalf: { width: "50%", minHeight: size.touchTarget, alignItems: "center", justifyContent: "flex-start", gap: 4, paddingHorizontal: 0, paddingVertical: 6 },
   actionFull: { width: "100%" },
-  actionDivider: { borderLeftWidth: 1, borderLeftColor: color.filet },
-  actionTopDivider: { borderTopWidth: 1, borderTopColor: color.filet },
-  actionLabel: { fontSize: 12, lineHeight: 14, fontWeight: "500", color: color.encre, textAlign: "center" },
+  // Sans fond ni cadre, le toucher se voit à l'estompe de la case entière (pictogramme et libellé).
+  actionPressed: { opacity: 0.5 },
+  // Petit libellé du croquis : 12 points, graisse normale, à l'encre (lisible dans les deux thèmes).
+  actionLabel: { fontSize: ACTION_LABEL_SIZE, lineHeight: 14, fontWeight: "400", color: color.encre, textAlign: "center" },
   actionError: { fontSize: font.caption, marginTop: space.sm },
   extraActions: { marginTop: space.sm },
   quietLinks: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg, marginTop: 4 },

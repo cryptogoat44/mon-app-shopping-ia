@@ -54,7 +54,9 @@ export default function ChooseConversationScreen() {
           <Text style={styles.backLabel}>‹ {t.messages.back}</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {/* Build 11 (revue des champs, décision du fondateur du 14 décembre 2026) : le champ de recherche est sous les
+          conversations ; au clavier, la liste se range au-dessus de lui en un seul mouvement (avant, il passait dessous). */}
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Text style={styles.title} accessibilityRole="header">
           {t.messages.chooseTitle}
         </Text>
@@ -86,6 +88,12 @@ export default function ChooseConversationScreen() {
             onChangeText={people.search}
             autoCapitalize="none"
             autoCorrect={false}
+            spellCheck={false}
+            // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
+            textContentType="none"
+            autoComplete="off"
+            importantForAutofill="no"
+            returnKeyType="search"
             accessibilityLabel={t.messages.chooseSearchLabel}
           />
         </View>

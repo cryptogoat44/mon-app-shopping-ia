@@ -307,13 +307,35 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect([fr.result.moreShort, en.result.moreShort]).toEqual(["Plus", "More"]);
   });
 
-  it("rangée soudée : un cadre, des cases qui grandissent ; refusé : une hauteur fixe, un libellé coupé ; permis : deux rangées en grand texte", () => {
+  it("rangée d'actions (build 11, croquis 10) : pictogrammes nus à parts égales, cases de 44 points au moins qui grandissent ; refusé : un cadre, des filets, une hauteur fixe, un libellé coupé ; permis : deux rangées en grand texte", () => {
+    // Décision du fondateur du 14 décembre 2026 : ni cadre ni filets (comme la rangée sous une publication Instagram).
     const actions = styleOf(screen, "actions");
-    expect(actions).toContain("minHeight: 56");
-    expect(actions).toContain("borderWidth: 1");
-    expect(actions).toContain('overflow: "hidden"');
-    expect(styleOf(screen, "action")).toContain("flex: 1, minHeight: 56");
+    expect(actions).toContain('flexDirection: "row"');
+    expect(actions).not.toMatch(/border|overflow/);
+    expect(screen).not.toContain("actionDivider");
+    expect(screen).not.toContain("actionTopDivider");
+    // Parts égales, 44 points au moins (size.touchTarget), contenu calé en haut ; la case entière s'estompe au toucher.
+    expect(styleOf(screen, "action")).toContain("flex: 1, minHeight: size.touchTarget");
+    expect(styleOf(screen, "actionHalf")).toContain("minHeight: size.touchTarget");
+    for (const cell of ["action", "actionHalf"]) expect(styleOf(screen, cell), cell).not.toMatch(/border|backgroundColor/);
+    expect(styleOf(screen, "actionPressed")).toContain("opacity: 0.5");
+    expect(screen).toContain("({ pressed }: PressableStateCallbackType) => [");
+    // Pictogrammes du croquis (26 points) et petit libellé de 12 points, partagés avec la case « Plus ».
+    expect(screen).toContain("<BookmarkIcon size={ACTION_ICON_SIZE} strokeWidth={1.5} filled={kept.has(piece.id)} />");
+    expect(screen).toContain("<BagCheckIcon size={ACTION_ICON_SIZE} strokeWidth={1.5} />");
+    expect(screen).toContain("<ShareIcon size={ACTION_ICON_SIZE} tint={color.encre} strokeWidth={1.5} />");
+    expect(feedback).toContain("<MoreIcon size={ACTION_ICON_SIZE} tint={color.encre} />");
+    expect(feedback).toContain('style?: PressableProps["style"]');
+    expect(styleOf(screen, "actionLabel")).toContain("fontSize: ACTION_LABEL_SIZE");
+    expect(styleOf(feedback, "actionLabel")).toContain("fontSize: ACTION_LABEL_SIZE");
+    // États gardés : signet plein et libellé d'état une fois gardée ou achetée, cases désactivées, « Partager » occupé.
+    expect(screen).toContain("onPress={handleKeep} disabled={kept.has(piece.id)} accessibilityRole=\"button\"");
+    expect(screen).toContain("onPress={openCategory} disabled={bought.has(piece.id)} accessibilityRole=\"button\"");
+    expect(screen).toContain("onPress={handleShare} disabled={lookBusy} accessibilityRole=\"button\" accessibilityState={{ busy: lookBusy }}");
+    expect(screen).toContain("{kept.has(piece.id) ? t.result.kept : t.result.keep}");
+    expect(screen).toContain("{bought.has(piece.id) ? t.result.bought : t.result.markAsBought}");
     expect(screen).not.toMatch(/[{ ,]height: 56/);
+    for (const cell of ["actions", "action", "actionHalf"]) expect(styleOf(screen, cell), cell).not.toMatch(/[{ ,]height: /);
     expect(screen).not.toMatch(/style=\{styles\.actionLabel\} numberOfLines/);
     expect(feedback).not.toMatch(/style=\{styles\.actionLabel\} numberOfLines/);
     // Lot « finitions de l'œil » : la bascule dépend de la largeur ET de la taille du texte (lib/text-fit.ts, tests/finitions-oeil.test.ts).

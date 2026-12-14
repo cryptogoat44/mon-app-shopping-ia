@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MESSAGE_REACTION_KINDS, type MessageReactionKind } from "@monapp/shared-types";
 import { color, font, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import type { MessageAction } from "@/lib/conversations";
+import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
 import { menuBottom, menuPlacement } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
 import { FeedIcon, HeartIcon } from "@/components/icons";
@@ -30,6 +31,12 @@ import { themedStyles } from "@/theme/themed-styles";
 // « Annuler », ou le geste d'échappement). Après la revue : appui long en
 // écrivant, le clavier reste ouvert au-dessus du menu ; le menu se pose donc
 // au-dessus de lui (menuBottom), jamais dessous.
+// Lot réactions (croquis 12 « Réactions », validé par le fondateur le 14
+// décembre 2026) : une capsule de verre au-dessus du message soulevé porte les
+// six réactions (❤️ 😂 😮 😢 😡 👍) ; la vôtre est surlignée, la toucher de
+// nouveau la retire. Le cœur remplace « Aimer » dans le menu. Sans les six
+// réactions sur le serveur (migration 0060), pas de capsule : « Aimer » reste.
+// La capsule et le menu sont deux verres côte à côte, jamais l'un sur l'autre.
 
 /** Libellés lus à l'affichage (la langue peut changer pendant que l'app est ouverte). */
 export function actionLabel(action: MessageAction): string {
@@ -61,8 +68,14 @@ const MENU_WIDTH = 250;
 /** Hauteur d'une ligne du menu, et l'espace entre ses deux groupes : la hauteur attendue avant la première mesure. */
 const ITEM_HEIGHT = 48;
 const GROUP_GAP = 6;
-/** Entre le message soulevé et le menu. */
+/** Entre le message soulevé et le menu (et entre la capsule des réactions et le message). */
 const ANCHOR_GAP = 10;
+/** La capsule des réactions (le croquis) : 52 de haut, six ronds de 44 points à toucher, 2 points entre eux. */
+const CAPSULE_HEIGHT = 52;
+const REACTION_SIZE = 44;
+const REACTION_GAP = 2;
+const CAPSULE_PADDING = 6;
+const CAPSULE_WIDTH = MESSAGE_REACTION_KINDS.length * REACTION_SIZE + (MESSAGE_REACTION_KINDS.length - 1) * REACTION_GAP + 2 * CAPSULE_PADDING;
 
 function ActionIcon({ action }: { action: MessageAction }) {
   if (action === "like" || action === "unlike") return <HeartIcon size={20} tint={color.encre} filled={action === "unlike"} />;
@@ -83,6 +96,8 @@ export function MessageActionsSheet({
   mine = false,
   preview,
   confirmDeleteFirst = false,
+  reactions = null,
+  onReact,
 }: {
   visible: boolean;
   actions: readonly MessageAction[];
@@ -99,6 +114,11 @@ export function MessageActionsSheet({
   preview?: ReactNode;
   /** « Supprimer » choisi par VoiceOver sur la bulle : la confirmation tout de suite. */
   confirmDeleteFirst?: boolean;
+  /** Lot réactions : la capsule des six réactions, avec la vôtre (`mine`, null : aucune) ; null : pas de capsule
+   * (serveur sans la migration 0060, conversation pas ouverte, message supprimé). */
+  reactions?: { mine: MessageReactionKind | null } | null;
+  /** La réaction touchée (la vôtre une seconde fois : la retirer, décidé par l'écran). */
+  onReact?: (kind: MessageReactionKind) => void;
 }) {
   const glass = useMessageGlass();
   const insets = useSafeAreaInsets();
@@ -119,20 +139,29 @@ export function MessageActionsSheet({
     onAction(action);
   }
 
+  function react(kind: MessageReactionKind) {
+    onClose();
+    onReact?.(kind);
+  }
+
   const groups = [actions.filter((action) => !DESTRUCTIVE.includes(action)), actions.filter((action) => DESTRUCTIVE.includes(action))].filter(
     (group) => group.length > 0
   );
   // Avant la première mesure : la hauteur attendue ; ensuite, la vraie (texte agrandi compris).
   const height = menuHeight > 0 ? menuHeight : actions.length * ITEM_HEIGHT + Math.max(0, groups.length - 1) * GROUP_GAP;
   const cardWidth = Math.min(MENU_WIDTH, screenWidth - 2 * space.md);
+  const capsuleWidth = Math.min(CAPSULE_WIDTH, screenWidth - 2 * space.md);
   // Le bas utilisable : au-dessus du bord sûr, ou du clavier s'il est ouvert.
   const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, margin: space.md });
+  // Le haut utilisable : sous la zone de l'heure et, avec les réactions, sous la place de leur capsule (le message
+  // soulevé descend s'il le faut). Gardée pendant la confirmation de « Supprimer » : rien ne saute.
+  const usableTop = insets.top + space.sm + (reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0);
   const place = anchor
     ? menuPlacement({
         anchorTop: anchor.y,
         anchorHeight: anchor.height,
         menuHeight: height,
-        top: insets.top + space.sm,
+        top: usableTop,
         bottom,
         gap: ANCHOR_GAP,
       })
@@ -143,7 +172,15 @@ export function MessageActionsSheet({
       : { left: Math.max(space.md, anchor.x) }
     : { left: (screenWidth - cardWidth) / 2 };
   // Sans message soulevé (VoiceOver, « ••• » du site) : au milieu de l'écran, sans descendre sous le clavier.
-  const top = place ? place.menuTop : Math.max(insets.top + space.sm, Math.min((screenHeight - height) / 2, bottom - height));
+  const top = place ? place.menuTop : Math.max(usableTop, Math.min((screenHeight - height) / 2, bottom - height));
+  // La capsule : juste au-dessus du message soulevé (sans lui, au-dessus du menu), du côté de son auteur, dans l'écran.
+  const capsuleTop = (place ? place.previewTop : top) - ANCHOR_GAP - CAPSULE_HEIGHT;
+  const capsuleInset = Math.max(space.md, screenWidth - capsuleWidth - space.md);
+  const capsuleSide = anchor
+    ? mine
+      ? { right: Math.min(capsuleInset, Math.max(space.md, screenWidth - anchor.x - anchor.width)) }
+      : { left: Math.min(capsuleInset, Math.max(space.md, anchor.x)) }
+    : { left: (screenWidth - capsuleWidth) / 2 };
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} onDismiss={onDismissed}>
@@ -166,9 +203,32 @@ export function MessageActionsSheet({
             {preview}
           </View>
         ) : null}
+        {/* Les réactions (croquis 12) : leur capsule de verre, au-dessus du message soulevé ; pas pendant « Supprimer ? ».
+            Lues avant le menu par VoiceOver ; la vôtre est « sélectionnée » et son bouton dit qu'il la retire. */}
+        {reactions && !confirmDelete ? (
+          <GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-message">
+            {MESSAGE_REACTION_KINDS.map((kind) => {
+              const chosen = reactions.mine === kind;
+              return (
+                <Pressable
+                  key={kind}
+                  style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null]}
+                  onPress={() => react(kind)}
+                  accessibilityRole="button"
+                  accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
+                  accessibilityState={{ selected: chosen }}
+                  testID={`reaction-${kind}`}
+                >
+                  {/* Un dessin, comme une icône : sa taille ne suit pas le texte agrandi (le nom est lu par VoiceOver). */}
+                  <Text style={styles.reactionGlyph} allowFontScaling={false}>
+                    {REACTION_GLYPHS[kind]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </GlassSurface>
+        ) : null}
         <View style={[styles.menu, side, { top, width: cardWidth }]} onLayout={(event) => setMenuHeight(event.nativeEvent.layout.height)} testID="actions-message">
-          {/* Réactions (plusieurs emojis, demandées par un testeur) : leur croquis est en attente.
-              Leur rangée viendra ici, au-dessus des actions, dans sa propre capsule de verre. */}
           <GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>
             {confirmDelete ? (
               <>
@@ -230,6 +290,31 @@ const styles = themedStyles(() => ({
   voile: { backgroundColor: color.voile },
   preview: { position: "absolute" },
   menu: { position: "absolute" },
+  // La capsule des réactions (le croquis) : la même matière que le menu, en pilule ; la vôtre sur un rond plus marqué
+  // (le filet, visible sur le verre comme sur la surface, dans les deux thèmes).
+  capsule: {
+    position: "absolute",
+    height: CAPSULE_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: CAPSULE_PADDING,
+    borderRadius: CAPSULE_HEIGHT / 2,
+    borderCurve: "continuous",
+  },
+  capsuleSolid: {
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
+    shadowColor: color.ombre,
+    shadowOpacity: 0.12,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
+  reaction: { width: REACTION_SIZE, height: REACTION_SIZE, borderRadius: REACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
+  reactionChosen: { backgroundColor: color.filet },
+  reactionGlyph: { fontSize: 26, lineHeight: 32 },
   // Coins du croquis (18). Sans verre : une carte pleine, avec une ombre légère comme le bandeau (notice-banner),
   // d'une couleur d'ombre dans les deux thèmes (`ombre` ; l'encre faisait un halo ivoire en sombre).
   // Rien n'est peint dans les coins (lignes et bande sont à l'intérieur) : pas de découpe, qui couperait l'ombre.

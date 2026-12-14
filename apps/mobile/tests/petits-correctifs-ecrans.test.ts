@@ -77,7 +77,10 @@ describe("Fil : une pastille « Rechercher un profil » à la place du lien « P
 
   it("dans la ligne du titre, au-dessus des segments, avec une loupe, un libellé et une aide pour VoiceOver", () => {
     const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
-    expect(header).toContain('onPress={() => router.push("/people-search")}');
+    // Build 11 (croquis « Rechercher un profil, sur place », validé le 14 décembre 2026) : la pastille s'ouvre sur
+    // place, sans changer d'écran (components/profile-search.tsx) ; l'écran « Rechercher un profil » reste (liens, fil vide).
+    expect(header).toContain("onPress={profileSearch.start}");
+    expect(header).not.toContain('router.push("/people-search")');
     expect(header).toContain("<SearchIcon size={16} tint={color.acierSurPlinthe}");
     expect(header).toContain("{t.feed.searchProfiles}");
     expect(header).toContain("accessibilityLabel={t.feed.searchProfiles}");
@@ -138,22 +141,31 @@ describe("Fil : une pastille « Rechercher un profil » à la place du lien « P
 describe("Recherche de profils : l'@ du pseudo et le premier toucher", () => {
   const search = read("app/(app)/people-search.tsx");
   const suggestions = read("components/account-suggestions.tsx");
+  // Build 11 : la recherche elle-même, partagée par l'écran et le champ du Fil ouvert sur place.
+  const engine = read("lib/use-people-search.ts");
+  const inPlace = read("components/profile-search.tsx");
+
+  it("build 11 : l'écran et le champ du Fil passent par la même recherche", () => {
+    expect(search).toContain("usePeopleSearch();");
+    expect(inPlace).toContain("const search = usePeopleSearch();");
+    for (const source of [search, inPlace]) expect(source).not.toContain("searchUsers(");
+  });
 
   it("permis : « @marie » cherche « marie », « marie » reste « marie »", () => {
     expect(profileSearchQuery("@marie")).toBe("marie");
     expect(profileSearchQuery("  @@marie ")).toBe("marie");
     expect(profileSearchQuery("marie")).toBe("marie");
     expect(profileSearchQuery("Marie Dupont")).toBe("Marie Dupont");
-    expect(search).toContain("const q = profileSearchQuery(text);");
-    expect(search).toContain("await searchUsers(q)");
+    expect(engine).toContain("const q = profileSearchQuery(text);");
+    expect(engine).toContain("await searchUsers(q)");
   });
 
   it("refusé : un « @ » seul n'envoie rien (comme un champ vide), et le texte brut n'est plus envoyé", () => {
     expect(profileSearchQuery("@")).toBe("");
     expect(profileSearchQuery("  @  ")).toBe("");
     expect(profileSearchQuery("")).toBe("");
-    expect(search).toContain("if (!q) {");
-    expect(search).not.toContain("searchUsers(text.trim())");
+    expect(engine).toContain("if (!q) {");
+    expect(engine).not.toContain("searchUsers(text.trim())");
     // Un « @ » seul montre les comptes à découvrir, comme un champ vide.
     expect(search).toContain('{profileSearchQuery(query) === "" ? (');
   });

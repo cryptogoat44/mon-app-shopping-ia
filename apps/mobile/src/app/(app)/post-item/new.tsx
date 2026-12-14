@@ -541,6 +541,11 @@ export default function NewPostScreen() {
               onChangeText={setPeopleQuery}
               autoCapitalize="none"
               autoCorrect={false}
+              spellCheck={false}
+              // Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS.
+              textContentType="none"
+              autoComplete="off"
+              importantForAutofill="no"
               autoFocus
               accessibilityLabel={t.carousel.searchPeople}
               returnKeyType="search"

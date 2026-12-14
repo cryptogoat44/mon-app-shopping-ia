@@ -55,6 +55,7 @@ import type {
   ChatMessage,
   SendMessageRequest,
   SendMessageResponse,
+  MessageReactionKind,
   MessageReactionRequest,
   MessageReactionResponse,
   ReceivedPiecesPage,
@@ -928,10 +929,14 @@ export async function sendMessage(payload: SendMessageRequest): Promise<SendMess
   return response.json();
 }
 
-/** Aimer un message, ou ne plus l'aimer : le serveur renvoie le message tel qu'il est maintenant. */
-export async function setMessageReaction(messageId: string, liked: boolean): Promise<ChatMessage> {
-  const payload: MessageReactionRequest = { liked };
-  const response = await authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction`, { method: "PUT", body: JSON.stringify(payload) });
+/** Aimer un message, ou ne plus l'aimer : le serveur renvoie le message tel qu'il est maintenant.
+ * Lot réactions (migration 0060, build 11) : `kind` choisit la réaction, qui
+ * remplace la vôtre ; sans lui (serveur sans 0060), un cœur, comme avant.
+ * `liked: false` retire votre réaction, quelle qu'elle soit (rien d'autre n'est
+ * envoyé). L'app dit qu'elle comprend `reactions` (v=2), comme ses lectures. */
+export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReactionKind): Promise<ChatMessage> {
+  const payload: MessageReactionRequest = liked && kind ? { liked, kind } : { liked };
+  const response = await authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction?${SPEAKS}`, { method: "PUT", body: JSON.stringify(payload) });
   return ((await response.json()) as MessageReactionResponse).message;
 }
 

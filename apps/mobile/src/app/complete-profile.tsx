@@ -105,6 +105,11 @@ export default function CompleteProfileScreen() {
               style={styles.input}
               autoCapitalize="none"
               autoCorrect={false}
+              // Build 11 (revue des champs, 14 décembre 2026) : comme dans « Modifier le profil », clavier ASCII et
+              // aucune suggestion (le pseudo est public : jamais l'adresse e-mail que l'iPhone vient d'enregistrer).
+              keyboardType="ascii-capable"
+              textContentType="none"
+              autoComplete="off"
               value={username}
               onChangeText={(value) => {
                 setUsername(value);

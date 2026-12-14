@@ -83,7 +83,7 @@ describe("quand proposer les notifications", () => {
     expect(readMessagesStatus({ enabled: true, unreadCount: 2 }).push).toBe(false);
     expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: "true" }).push).toBe(false);
     expect(readMessagesStatus({ enabled: false, unreadCount: 0, push: true }).push).toBe(false);
-    expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: true })).toEqual({ enabled: true, unreadCount: 2, push: true, actions: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: true })).toEqual({ enabled: true, unreadCount: 2, push: true, actions: false, reactions: false, activityPush: false });
   });
 
   it("la feuille d'explication : une seule fois (aucune réponse encore), et pas si iOS les a déjà refusées", () => {
@@ -524,7 +524,7 @@ describe("notifications d'activité : quand les proposer", () => {
     // la messagerie absente ne cache pas l'activité.
     expect(readMessagesStatus({ enabled: true, unreadCount: 0, push: true }).activityPush).toBe(false);
     expect(readMessagesStatus({ enabled: true, unreadCount: 0, activityPush: "true" }).activityPush).toBe(false);
-    expect(readMessagesStatus({ enabled: false, unreadCount: 0, activityPush: true })).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, activityPush: true });
+    expect(readMessagesStatus({ enabled: false, unreadCount: 0, activityPush: true })).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: true });
     expect(readMessagesStatus(null).activityPush).toBe(false);
   });
 

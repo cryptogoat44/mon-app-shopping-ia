@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale } from "../src/i18n";
-import { actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor } from "../src/lib/text-fit";
+import { ACTION_ICON_SIZE, ACTION_LABEL_SIZE, actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor } from "../src/lib/text-fit";
 import { rowHasMarksAt } from "../src/lib/result-sections";
 import { recentDayLabel, recentDayShort } from "../src/lib/recent-searches";
 import { marksPullUp } from "../src/lib/price-row";
@@ -222,7 +222,12 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(estimatedTextWidth("abc", 12, 0.8)).toBe(estimatedTextWidth("abc", 12, 1));
   });
 
-  it("rangée soudée : une rangée de quatre à 390 pt ; deux rangées de deux à 320 pt, et à 390 pt texte × 1,3", () => {
+  it("rangée d'actions : une rangée de quatre à 390 pt ; deux rangées de deux à 320 pt, et à 390 pt texte × 1,3", () => {
+    // Build 11 (croquis 10) : sans cadre ni filets, la case est le quart entier de la largeur (358 / 4 = 89,5 pt à 390).
+    // 15 caractères × 1,03 : 89 pt estimés, tiennent dans 89,5 (refusé : l'ancienne case de 88 pt, cadre et filet retirés).
+    expect(actionsInTwoRows(390, 1.03, ["x".repeat(15)])).toBe(false);
+    expect(actionsInTwoRows(390, 1, ["x".repeat(16)])).toBe(true);
+    expect([ACTION_LABEL_SIZE, ACTION_ICON_SIZE]).toEqual([12, 26]);
     expect(actionsInTwoRows(390, 1, actions)).toBe(false);
     expect(actionsInTwoRows(320, 1, actions)).toBe(true);
     expect(actionsInTwoRows(390, 1.3, actions)).toBe(true);

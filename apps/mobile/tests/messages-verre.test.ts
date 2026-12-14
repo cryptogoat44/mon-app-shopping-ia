@@ -210,23 +210,29 @@ describe("les écrans, lus comme du texte", () => {
   it("le menu en verre : sur le voile, le message soulevé, un menu plein avec « Réduire la transparence », un fondu", () => {
     expect(sheet).toContain('<Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} onDismiss={onDismissed}>');
     expect(sheet).toContain("const glass = useMessageGlass();");
-    // Derrière : le voile des feuilles, jamais un second verre (un verre sur un verre ne le dépolit pas).
+    // Derrière : le voile des feuilles, jamais un second verre plein écran (un verre sur un verre ne le dépolit pas).
+    // Build 11 (croquis 12 « Réactions ») : deux verres côte à côte, jamais l'un sur l'autre : la capsule des réactions
+    // et le menu.
     expect(sheet).toContain('<View style={[StyleSheet.absoluteFill, styles.voile]} pointerEvents="none" />');
-    expect(sheet.match(/<GlassSurface /g)).toHaveLength(1);
+    expect(sheet.match(/<GlassSurface /g)).toHaveLength(2);
     expect(sheet).toContain("<GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>");
+    expect(sheet).toContain("<GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]}");
+    expect(sheet).not.toMatch(/<GlassSurface[^>]*absoluteFill/);
     expect(sheet).toContain("cardSolid: {\n    backgroundColor: color.surface,");
     // Le bas utilisable tient compte du clavier (menuBottom), message soulevé ou non.
     expect(sheet).toContain("const keyboardHeight = useKeyboardHeight();");
     expect(sheet).toContain("const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, margin: space.md });");
-    expect(sheet).toMatch(/top: insets\.top \+ space\.sm,\s*bottom,\s*gap: ANCHOR_GAP,/);
+    // Le haut utilisable : sous la zone de l'heure et, avec les réactions (build 11, croquis 12), sous leur capsule.
+    expect(sheet).toContain("const usableTop = insets.top + space.sm + (reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0);");
+    expect(sheet).toMatch(/top: usableTop,\s*bottom,\s*gap: ANCHOR_GAP,/);
     expect(sheet).toContain("Math.min((screenHeight - height) / 2, bottom - height)");
     // Toucher à côté ferme ; VoiceOver : « Annuler », ou le geste d'échappement.
     expect(sheet).toContain('<Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />');
     expect(sheet).toContain("onAccessibilityEscape={onClose}");
     // Le message soulevé : sa copie, que VoiceOver et le doigt ignorent.
     expect(sheet).toMatch(/pointerEvents="none"\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"/);
-    // La place des réactions (croquis en attente) est gardée, au-dessus des actions.
-    expect(sheet.indexOf("Réactions (plusieurs emojis")).toBeLessThan(sheet.indexOf("<GlassSurface glass={glass} solid={styles.cardSolid}"));
+    // Les réactions (croquis 12, build 11) : leur capsule avant le menu (au-dessus de lui à l'écran, lue avant par VoiceOver).
+    expect(sheet.indexOf("solid={styles.capsuleSolid}")).toBeLessThan(sheet.indexOf("<GlassSurface glass={glass} solid={styles.cardSolid}"));
     // Les autres feuilles ne changent pas : le verre est sur les messages seulement.
     expect(read("components/report-block-menu.tsx")).not.toContain("GlassSurface");
     expect(read("components/push-offer-sheet.tsx")).not.toContain("GlassSurface");

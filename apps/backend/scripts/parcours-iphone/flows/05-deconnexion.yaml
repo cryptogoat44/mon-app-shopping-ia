@@ -4,10 +4,10 @@ appId: com.spottoshop.app
 ---
 - tapOn: "Se déconnecter"
 - extendedWaitUntil:
-    visible: "Commencer"
+    visible: "J'ai déjà un compte"
     timeout: 15000
 - takeScreenshot: 18-deconnexion
-- tapOn: "Déjà un compte ? Se connecter"
+- tapOn: "J'ai déjà un compte"
 - extendedWaitUntil:
     visible: "Mot de passe"
     timeout: 10000

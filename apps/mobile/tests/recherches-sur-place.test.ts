@@ -1,0 +1,351 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+import {
+  RECENT_PROFILES_KEY,
+  RECENT_PROFILES_MAX,
+  createRecentProfilesStore,
+  parseRecentProfiles,
+  recentProfileOf,
+  serializeRecentProfiles,
+  withRecentProfile,
+  withoutRecentProfile,
+  type RecentProfile,
+  type RecentProfilesStorage,
+} from "../src/lib/recent-profiles";
+import { SEARCH_HEADER, homeFieldTop, searchTravel } from "../src/lib/history-search-travel";
+
+// Build 11, croquis 14 et 15 validés par le fondateur le 14 décembre 2026
+// (« Oui c'est validé pour le reste ») : la recherche de l'accueil de Spotter
+// qui s'ouvre en haut de l'écran, et la recherche de profils du Fil ouverte
+// sur place, avec « Récents » gardés sur le téléphone seulement. Logique pure
+// exécutée ; écrans lus comme du texte (aucun rendu).
+
+const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
+/** Code sans ses commentaires. */
+const code = (path: string) =>
+  read(path)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+
+const person = (id: string, extra: Partial<RecentProfile> = {}): RecentProfile => ({ id, username: `membre${id}`, displayName: `Membre ${id}`, avatarUrl: null, ...extra });
+
+/** Un stockage en mémoire, qui peut échouer à la demande. */
+function memoryStorage() {
+  const data = new Map<string, string>();
+  const state = { failing: false };
+  const storage: RecentProfilesStorage = {
+    getItem: async (key) => {
+      if (state.failing) throw new Error("stockage indisponible");
+      return data.get(key) ?? null;
+    },
+    setItem: async (key, value) => {
+      if (state.failing) throw new Error("stockage indisponible");
+      data.set(key, value);
+    },
+    removeItem: async (key) => {
+      if (state.failing) throw new Error("stockage indisponible");
+      data.delete(key);
+    },
+  };
+  return { data, state, storage };
+}
+
+describe("« Récents » de la recherche de profils : sur ce téléphone, 10 au plus, pour ce compte", () => {
+  it("permis : le profil ouvert passe en tête, sans doublon (déjà là : il remonte) ; refusé : un onzième fait sortir le plus ancien", () => {
+    let list: RecentProfile[] = [];
+    for (let i = 1; i <= 3; i += 1) list = withRecentProfile(list, person(String(i)));
+    expect(list.map((p) => p.id)).toEqual(["3", "2", "1"]);
+    list = withRecentProfile(list, person("1", { displayName: "Nouveau nom" }));
+    expect(list.map((p) => p.id)).toEqual(["1", "3", "2"]);
+    expect(list[0]!.displayName).toBe("Nouveau nom");
+    for (let i = 4; i <= 12; i += 1) list = withRecentProfile(list, person(String(i)));
+    expect(RECENT_PROFILES_MAX).toBe(10);
+    expect(list).toHaveLength(10);
+    expect(list[0]!.id).toBe("12");
+    expect(list.map((p) => p.id)).not.toContain("2");
+    expect(withoutRecentProfile(list, "12").map((p) => p.id)).not.toContain("12");
+  });
+
+  it("refusé : la liste d'un autre compte (lue vide), un contenu illisible ; permis : la liste du compte connecté", () => {
+    const raw = serializeRecentProfiles("compte-a", [person("1"), person("2")]);
+    expect(parseRecentProfiles(raw, "compte-a").map((p) => p.id)).toEqual(["1", "2"]);
+    expect(parseRecentProfiles(raw, "compte-b")).toEqual([]);
+    for (const bad of [null, "", "pas du json", "[]", "null", JSON.stringify({ owner: "compte-a" }), JSON.stringify({ owner: "compte-a", profiles: "x" })]) {
+      expect(parseRecentProfiles(bad, "compte-a"), String(bad)).toEqual([]);
+    }
+    // Lignes abîmées écartées, doublons et surplus ignorés.
+    const messy = JSON.stringify({ owner: "compte-a", profiles: [person("1"), { id: 3 }, person("1"), ...Array.from({ length: 15 }, (_, i) => person(`x${i}`))] });
+    const parsed = parseRecentProfiles(messy, "compte-a");
+    expect(parsed).toHaveLength(10);
+    expect(parsed.filter((p) => p.id === "1")).toHaveLength(1);
+  });
+
+  it("ce qui est gardé : l'identifiant, le nom, le @pseudo et la photo (adresse https) ; rien d'autre (ni abonnement ni compte privé)", () => {
+    const kept = recentProfileOf({ ...person("1", { avatarUrl: "https://exemple.test/a.jpg" }), isFollowing: true, isPrivate: true, followState: "following" });
+    expect(kept).toEqual({ id: "1", username: "membre1", displayName: "Membre 1", avatarUrl: "https://exemple.test/a.jpg" });
+    expect(recentProfileOf({ ...person("1"), avatarUrl: "javascript:alert(1)" })?.avatarUrl).toBeNull();
+    expect(recentProfileOf({ id: "1" })).toBeNull();
+    expect(recentProfileOf(null)).toBeNull();
+  });
+
+  it("le stockage : deux profils ouverts coup sur coup sont gardés ; la croix, « Tout effacer », et un autre compte connecté", async () => {
+    const { data, storage } = memoryStorage();
+    const store = createRecentProfilesStore(storage);
+    await Promise.all([store.remember("compte-a", person("1")), store.remember("compte-a", person("2"))]);
+    expect((await store.load("compte-a")).map((p) => p.id)).toEqual(["2", "1"]);
+    expect(await store.load("compte-b")).toEqual([]);
+    expect((await store.forget("compte-a", "2")).map((p) => p.id)).toEqual(["1"]);
+    // Le compte connecté garde sa liste ; un autre compte, ou personne : effacée du téléphone.
+    await store.keepOnly("compte-a");
+    expect(data.has(RECENT_PROFILES_KEY)).toBe(true);
+    await store.keepOnly("compte-b");
+    expect(data.has(RECENT_PROFILES_KEY)).toBe(false);
+    await store.remember("compte-a", person("3"));
+    await store.keepOnly(null);
+    expect(data.has(RECENT_PROFILES_KEY)).toBe(false);
+    await store.remember("compte-a", person("4"));
+    await store.clear();
+    expect(data.size).toBe(0);
+    // La dernière croix : plus rien sur le téléphone.
+    await store.remember("compte-a", person("5"));
+    await store.forget("compte-a", "5");
+    expect(data.size).toBe(0);
+  });
+
+  it("refusé : un stockage en panne qui bloque la recherche ou la déconnexion ; permis : la liste de la visite", async () => {
+    const { state, storage } = memoryStorage();
+    const store = createRecentProfilesStore(storage);
+    state.failing = true;
+    await expect(store.load("compte-a")).resolves.toEqual([]);
+    await expect(store.remember("compte-a", person("1"))).resolves.toEqual([person("1")]);
+    await expect(store.forget("compte-a", "1")).resolves.toEqual([]);
+    await expect(store.clear()).resolves.toBeUndefined();
+    await expect(store.keepOnly(null)).resolves.toBeUndefined();
+  });
+
+  it("jamais hors du téléphone : ni le serveur ni les statistiques ne reçoivent la liste", () => {
+    for (const path of ["lib/recent-profiles.ts", "lib/recent-profiles-store.ts", "lib/use-recent-profiles.ts"]) {
+      expect(code(path), path).not.toMatch(/lib\/api|analytics|track\(|fetch\(/);
+    }
+    expect(code("lib/recent-profiles-store.ts")).toContain("createRecentProfilesStore(AsyncStorage)");
+  });
+
+  it("effacés à la déconnexion (avant de fermer la session) ; un changement de compte garde seulement ceux du compte connecté", () => {
+    const auth = code("lib/auth-context.tsx");
+    const signOut = auth.slice(auth.indexOf("const signOut = useCallback"));
+    expect(signOut.indexOf("await recentProfiles.clear().catch(() => {});")).toBeGreaterThan(-1);
+    expect(signOut.indexOf("await recentProfiles.clear()")).toBeLessThan(signOut.indexOf("await supabase.auth.signOut("));
+    expect(auth).toContain("void recentProfiles.keepOnly(current).catch(() => {});");
+    expect(auth).toContain('import { recentProfiles } from "./recent-profiles-store";');
+  });
+});
+
+describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () => {
+  const feed = code("app/(app)/(tabs)/feed/index.tsx");
+  const panel = code("components/profile-search.tsx");
+  const screen = code("app/(app)/people-search.tsx");
+
+  it("la pastille s'étire sur la ligne du titre (le titre s'efface), « Annuler » à sa droite ; refusé : un changement d'écran", () => {
+    const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
+    expect(header).toContain("{profileSearch.active ? null : <Text style={styles.title}");
+    expect(header).toContain("onPress={profileSearch.start}");
+    expect(header).toContain("accessible={!profileSearch.active}");
+    expect(header).toContain("<ProfileSearchInput search={profileSearch} />");
+    expect(header).toContain("{profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}");
+    expect(header).not.toContain("router.push");
+    expect(feed).toContain('searchPillOpen: { maxWidth: "100%", marginLeft: 0 }');
+    // Rien ne saute sous la ligne quand le titre s'efface.
+    expect(feed).toContain("minHeight: space.md + serifLineHeight.display + space.sm,");
+    // Les résultats sous la ligne du titre, par-dessus le Fil, l'espace de la barre flottante en bas.
+    expect(feed).toContain("<View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />");
+    expect(feed).toContain("{profileSearch.active ? <ProfileSearchPanel search={profileSearch} top={searchTop} bottomSpace={tabBarSpace} hiddenIds={blockedIds} onBlocked={handleBlocked} /> : null}");
+    expect(panel).toContain('panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine }');
+    expect(panel).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
+  });
+
+  it("un seul mouvement : l'étirement (LayoutAnimation) ; « Réduire les animations » : fondu seul, rien ne bouge", () => {
+    expect(panel).toContain("LayoutAnimation.configureNext(reduceMotion ? FADE_ONLY : EXPAND)");
+    const fadeOnly = panel.slice(panel.indexOf("const FADE_ONLY = {"), panel.indexOf("};", panel.indexOf("const FADE_ONLY = {")));
+    expect(fadeOnly).toContain("create:");
+    expect(fadeOnly).toContain("delete:");
+    expect(fadeOnly).not.toContain("update:");
+    expect(panel).toContain('if (Platform.OS !== "web") LayoutAnimation.configureNext(');
+  });
+
+  it("le champ : clavier levé après le toucher, jamais la bulle « Remplir » d'iOS ; « Annuler » efface les mots", () => {
+    const input = panel.slice(panel.indexOf("<TextInput"), panel.indexOf("/>", panel.indexOf("<TextInput")));
+    for (const prop of ["autoFocus", 'textContentType="none"', 'autoComplete="off"', 'importantForAutofill="no"', "autoCorrect={false}", 'autoCapitalize="none"', 'returnKeyType="search"', "accessibilityLabel={t.peopleSearch.label}"]) {
+      expect(input, prop).toContain(prop);
+    }
+    const stop = panel.slice(panel.indexOf("function stop()"), panel.indexOf("return { ...search"));
+    expect(stop).toContain("Keyboard.dismiss();");
+    expect(stop).toContain("search.clear();");
+    expect(stop).toContain("setActive(false);");
+    // Android : le bouton retour ferme la recherche, seulement tant que le Fil est à l'écran (relecture du build 11) :
+    // sous le profil ouvert ou un autre onglet, le retour fait son travail habituel et la recherche reste là.
+    const back = panel.slice(panel.indexOf("useFocusEffect("), panel.indexOf("return () => subscription.remove();"));
+    expect(back).toContain('BackHandler.addEventListener("hardwareBackPress"');
+    expect(back).toContain("stopRef.current();");
+    expect(panel).toContain("stopRef.current = search.stop;");
+    expect(panel).not.toMatch(/useEffect\(/);
+  });
+
+  it("relecture du build 11 : « ••• » (Signaler, Bloquer) sur chaque résultat ; refusé : un compte bloqué qui reste dans les résultats ou dans « Récents »", () => {
+    const row = panel.slice(panel.indexOf("function ResultRow("), panel.indexOf("function RecentRow("));
+    expect(row).toContain('<Pressable onPress={onOpenMenu} style={styles.more} accessibilityRole="button" accessibilityLabel={t.common.moreOptions}>');
+    expect(row).toContain("<MoreIcon size={18} tint={color.acier} />");
+    expect(panel).toMatch(/\n  more: \{[^}]*width: size\.touchTarget, height: size\.touchTarget/);
+    // Le menu existant ; clavier rangé d'abord (la feuille serait cachée dessous sur iPhone).
+    expect(panel).toContain('<ReportBlockMenu visible={menuUserId !== null} onClose={() => setMenuUserId(null)} userId={menuUserId ?? ""} onBlocked={handleBlocked} />');
+    const menu = panel.slice(panel.indexOf("onOpenMenu={() => {"), panel.indexOf("setMenuUserId(person.id);"));
+    expect(menu).toContain("Keyboard.dismiss();");
+    const blocked = panel.slice(panel.indexOf("function handleBlocked(userId: string)"), panel.indexOf("const recentShown"));
+    for (const step of ["search.dropResult(userId);", "recents.forget(userId);", "onBlocked(userId);"]) expect(blocked, step).toContain(step);
+    // Les comptes bloqués depuis le Fil ne sont pas montrés dans « Récents ».
+    expect(panel).toContain("const recentShown = recents.profiles.filter((person) => !hiddenIds.includes(person.id));");
+    expect(panel).toContain("{recentShown.map((person) => (");
+    expect(panel).not.toContain("recents.profiles.map(");
+    // Tout blocage (menu « Signaler / Bloquer », retrait d'un abonné) retire le compte des « Récents » rangés, avant le retour.
+    expect(code("lib/recent-profiles-store.ts")).toContain("if (owner) void recentProfiles.forget(owner, id);");
+    const reportMenu = code("components/report-block-menu.tsx");
+    const block = reportMenu.slice(reportMenu.indexOf("async function handleBlock()"), reportMenu.indexOf("return (", reportMenu.indexOf("async function handleBlock()")));
+    expect(block.indexOf("forgetBlockedProfile(owner, userId);")).toBeGreaterThan(block.indexOf("await blockUser(userId);"));
+    expect(block.indexOf("forgetBlockedProfile(owner, userId);")).toBeLessThan(block.indexOf("onBlocked?.(userId);"));
+    expect(code("components/remove-follower-sheet.tsx")).toContain("forgetBlockedProfile(owner, member.id);");
+    // Relue au retour sur le Fil : un compte bloqué depuis son profil n'y est plus.
+    const hook = code("lib/use-recent-profiles.ts");
+    expect(hook).toContain("useFocusEffect(");
+    expect(hook).toContain("if (!owner || !shown) return;");
+  });
+
+  it("la même recherche que l'écran « Rechercher un profil », qui reste (liens, fil vide, listes d'abonnés)", () => {
+    expect(panel).toContain("const search = usePeopleSearch();");
+    expect(screen).toContain("usePeopleSearch();");
+    expect(feed).toContain('router.push("/people-search")');
+    expect(panel).toContain('setState(await followUser(person.id, "search"));');
+    expect(panel).toContain("const button = followButton(state, t.peopleSearch.following);");
+  });
+
+  it("« Récents » : un profil ouvert depuis la recherche (ici ou sur l'écran), « Tout effacer », une croix par ligne (44 pt), lus seulement à l'ouverture", () => {
+    expect(panel).toContain("const recents = useRecentProfiles(active);");
+    const open = panel.slice(panel.indexOf("function open(person: RecentProfile)"), panel.indexOf("const emptyField"));
+    expect(open.indexOf("recents.remember(person);")).toBeLessThan(open.indexOf('router.push({ pathname: "/profil", params: { id: person.id } });'));
+    expect(screen).toContain("const recents = useRecentProfiles(false);");
+    expect(screen).toContain("recents.remember(person);");
+    expect(panel).toContain("{t.peopleSearch.recentTitle}");
+    expect(panel).toContain("<Pressable onPress={recents.clearAll} style={styles.clearAll} accessibilityRole=\"button\" accessibilityLabel={t.peopleSearch.recentClearAllLabel}>");
+    expect(panel).toContain("accessibilityLabel={t.peopleSearch.recentRemove(person.displayName)}");
+    expect(panel).toContain("onRemove={() => recents.forget(person.id)}");
+    expect(panel).toMatch(/\n  remove: \{[^}]*width: size\.touchTarget, height: size\.touchTarget/);
+    // Les résultats d'abord, puis « Récents » (le croquis).
+    expect(panel.indexOf("results?.map(")).toBeLessThan(panel.indexOf("{t.peopleSearch.recentTitle}"));
+  });
+});
+
+describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croquis 14)", () => {
+  const home = code("app/(app)/(tabs)/index.tsx");
+  const mode = code("components/history-search-mode.tsx");
+  const field = code("components/recent-searches.tsx");
+
+  it("le trajet : le champ part d'où il est (sa ligne, collante, plus 4 pt) et se pose centre sur centre dans l'en-tête", () => {
+    expect(SEARCH_HEADER).toEqual({ top: 8, field: 40, bottom: 8 });
+    // Ligne du champ à 600 dans la liste, liste en haut : 604 sous la barre d'état ; liste descendue au-delà : collée en haut.
+    expect(homeFieldTop(600, 0)).toBe(604);
+    expect(homeFieldTop(600, 2000)).toBe(4);
+    expect(homeFieldTop(null, 0)).toBeNull();
+    // Champ de 44 (centre à +22) vers le champ de 40 de l'en-tête (centre à 8 + 20).
+    expect(searchTravel(604, false)).toBe(598);
+    expect(searchTravel(4, false)).toBe(-2);
+  });
+
+  it("refusé : un glissement avec « Réduire les animations », ou sans position connue ; permis : le fondu sur place", () => {
+    expect(searchTravel(604, true)).toBe(0);
+    expect(searchTravel(null, false)).toBe(0);
+    expect(searchTravel(Number.NaN, false)).toBe(0);
+    expect(mode).toContain("duration: travel === 0 ? FADE_MS : MOVE_MS,");
+    expect(mode).toContain("const travel = searchTravel(fieldTop, reduceMotion);");
+  });
+
+  it("toucher le champ ouvre la recherche (iPhone et Android) ; le site garde le champ accroché d'avant", () => {
+    expect(mode).toContain('const available = Platform.OS !== "web";');
+    expect(home).toContain("onActivate={searchMode.available ? () => searchMode.open(fieldOnScreen()) : undefined}");
+    expect(home).toContain("const fieldOnScreen = () => homeFieldTop(fieldY.current, scrollY.current);");
+    // Le champ d'apparence : un seul élément pour VoiceOver, un champ de recherche qui dit ce qu'il ouvre.
+    const lookalike = field.slice(field.indexOf("if (onActivate) {"), field.indexOf("return (\n    <View style={[styles.searchBar, inHeader"));
+    expect(lookalike).toContain('accessibilityRole="search"');
+    expect(lookalike).toContain("accessibilityLabel={t.retrouverPieces.historySearchLabel}");
+    expect(lookalike).toContain("accessibilityHint={t.retrouverPieces.historySearchOpenHint}");
+    expect(lookalike).not.toContain("<TextInput");
+  });
+
+  it("en haut : le vrai champ (clavier levé, jamais la bulle « Remplir » d'iOS) et « Annuler » ; l'en-tête couvre la barre d'état", () => {
+    const input = field.slice(field.indexOf("<TextInput"), field.indexOf("/>", field.indexOf("<TextInput")));
+    for (const prop of ["autoFocus={inHeader}", 'textContentType="none"', 'autoComplete="off"', 'importantForAutofill="no"', "autoCorrect={false}", 'returnKeyType="search"']) {
+      expect(input, prop).toContain(prop);
+    }
+    expect(mode).toContain("<HistorySearchField inHeader value={history.text} onChangeText={onChangeText} onClear={onClear} />");
+    expect(mode).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
+    expect(mode).toContain("const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;");
+    expect(mode).toContain('headerBack: { position: "absolute", top: 0, left: 0, right: 0 },');
+    // Verre une fois en place, plein pendant le mouvement et avec « Réduire la transparence » (useMessageGlass).
+    expect(mode).toContain("<GlassSurface glass={glass && mode.settled} solid={styles.headerSolid} style={StyleSheet.absoluteFill} />");
+    expect(mode).toContain("const glass = useMessageGlass();");
+  });
+
+  it("un seul mouvement : l'accueil glisse avec le champ et s'efface sous la recherche ; « Annuler » fait le chemin inverse et efface les mots", () => {
+    expect(mode).toContain("outputRange: [0, -state.travel]");
+    expect(mode).toContain("const rise = progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] });");
+    expect(mode).toContain("useNativeDriver,");
+    expect(home).toContain("<Animated.View\n        style={searchMode.restStyle}");
+    expect(home).toContain('importantForAccessibility={searchMode.isOpen ? "no-hide-descendants" : "auto"}');
+    expect(mode).toContain("accessibilityViewIsModal");
+    const cancel = home.slice(home.indexOf("function cancelSearch()"), home.indexOf("const reloadHistory"));
+    expect(cancel).toContain('if (history.text !== "" || history.query !== null) onFieldClear();');
+    expect(cancel).toContain("searchMode.close(fieldOnScreen());");
+    // Android : le retour ferme la recherche, seulement tant que Spotter est à l'écran (relecture du build 11) :
+    // sous la pièce ouverte ou un autre onglet, le retour fait son travail habituel et la recherche reste là.
+    const back = mode.slice(mode.indexOf("useFocusEffect("), mode.indexOf("return () => subscription.remove();"));
+    expect(back).toContain('BackHandler.addEventListener("hardwareBackPress"');
+    expect(back).toContain("cancelRef.current();");
+    expect(mode).toContain("cancelRef.current = onCancel;");
+    expect(mode).not.toMatch(/useEffect\(/);
+  });
+
+  it("la liste compacte, entre le champ et le clavier : vignette de 52 pt, nom, boutique · jour ; premier toucher gardé, clavier rangé en glissant", () => {
+    expect(mode).toContain('<PieceTile variant="grid" size="small" aspectRatio={1}');
+    expect(mode).toContain("thumb: { width: 52, flexShrink: 0 },");
+    expect(mode).toContain("`${piece.merchantName} ·\\u00a0${day}`");
+    expect(mode).toContain('keyboardShouldPersistTaps="handled"');
+    expect(mode).toContain('keyboardDismissMode="on-drag"');
+    expect(mode).toContain("automaticallyAdjustKeyboardInsets");
+    expect(mode).toContain("onEndReached={history.loadMore}");
+    // Effacer une recherche : l'appui long et l'action VoiceOver, comme sur les cases de l'accueil.
+    expect(mode).toContain("const askOne = useContext(HistoryEraseContext).askOne;");
+    expect(mode).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}');
+    // Mots tapés dans la recherche ouverte : la même règle que dans le champ accroché.
+    expect(home).toContain("onChangeText={onFieldText}");
+    expect(home).toContain("onClear={onFieldClear}");
+  });
+});
+
+describe("textes FR et EN", () => {
+  it("Récents, Tout effacer, la croix ; la recherche de l'accueil et son nombre de pièces", () => {
+    expect(fr.peopleSearch.recentTitle).toBe("Récents");
+    expect(en.peopleSearch.recentTitle).toBe("Recent");
+    expect(fr.peopleSearch.recentClearAll).toBe("Tout effacer");
+    expect(en.peopleSearch.recentClearAll).toBe("Clear all");
+    expect(fr.peopleSearch.recentRemove("Inès")).toBe("Retirer Inès des récents");
+    expect(en.peopleSearch.recentRemove("Inès")).toBe("Remove Inès from recent");
+    expect(fr.retrouverPieces.historySearchCount(3)).toBe("Récemment spottées · 3");
+    expect(en.retrouverPieces.historySearchCount(3)).toBe("Recently spotted · 3");
+    expect(fr.retrouverPieces.historySearchCountLabel(1)).toBe("Récemment spottées, 1 résultat");
+    expect(fr.retrouverPieces.historySearchCountLabel(2)).toBe("Récemment spottées, 2 résultats");
+    expect(en.retrouverPieces.historySearchCountLabel(1)).toBe("Recently spotted, 1 result");
+    expect(fr.retrouverPieces.historySearchOpenHint).toContain("vos");
+    expect(fr.common.cancel).toBe("Annuler");
+  });
+});

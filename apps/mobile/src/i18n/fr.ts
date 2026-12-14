@@ -47,10 +47,12 @@ export const fr = {
     appearanceHint: "« Système » suit le réglage de votre appareil.",
   },
   welcome: {
-    baseline: "L'identification discrète des pièces qui comptent.",
     explain: `Ajoutez une vidéo ou une photo. ${BRAND} retrouve la pièce et vous dit où l'acheter.`,
-    cta: "Commencer",
-    login: "Déjà un compte ? Se connecter",
+    // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : les deux entrées en
+    // toutes lettres, et « Aide » en haut à droite (l'adresse de contact n'est plus écrite sur cet écran).
+    cta: "Créer un compte",
+    login: "J'ai déjà un compte",
+    help: "Aide",
     terms: "Conditions d'utilisation",
     privacy: "Confidentialité",
   },
@@ -92,6 +94,12 @@ export const fr = {
     following: "Suivi(e)",
     // Retours du build 2 : titre de l'écran, à côté de « ‹ ».
     title: "Rechercher un profil",
+    // Build 11 (croquis « Rechercher un profil, sur place », validé le 14 décembre 2026) : la pastille du Fil s'ouvre
+    // sur place ; « Récents » : les profils ouverts depuis la recherche, gardés sur ce téléphone seulement.
+    recentTitle: "Récents",
+    recentClearAll: "Tout effacer",
+    recentClearAllLabel: "Effacer tous les profils récents",
+    recentRemove: (name: string) => `Retirer ${name} des récents`,
   },
   completeProfile: {
     title: "Dernière étape",
@@ -1109,6 +1117,11 @@ export const fr = {
     historyResultsShown: "Résultats de votre recherche affichés.",
     // Lot « finitions de l'œil » : texte d'attente court (champ étroit, texte agrandi).
     historySearchPlaceholderShort: "Rechercher",
+    // Build 11 (croquis « Taper dans une recherche », validé le 14 décembre 2026) : toucher le champ de l'accueil
+    // ouvre la recherche en haut de l'écran, avec « Annuler », la liste filtrée au-dessus du clavier.
+    historySearchOpenHint: "Ouvre la recherche dans vos pièces spottées",
+    historySearchCount: (n: number) => `Récemment spottées · ${n}`,
+    historySearchCountLabel: (n: number) => `Récemment spottées, ${n} résultat${n > 1 ? "s" : ""}`,
     // Effacer l'historique de ses recherches (lot « effacer l'historique ») :
     // une recherche (appui long sur sa case), tout l'historique (lien « Effacer »
     // sur l'accueil, ligne dans Réglages), avec la même feuille de confirmation.
@@ -2139,12 +2152,17 @@ export const fr = {
     continueWithEmail: "Continuer avec un e-mail",
     email: "Email",
     password: "Mot de passe",
+    // Build 11 (croquis 9 et 13 « Connexion ») : l'œil des champs de mot de passe, lu par VoiceOver dans ses deux états.
+    showPassword: "Afficher le mot de passe",
+    hidePassword: "Masquer le mot de passe",
     signIn: {
       title: "Bon retour",
       subtitle: "Connectez-vous pour retrouver votre vault.",
       cta: "Se connecter",
       ctaLoading: "Connexion…",
-      noAccount: "Pas encore de compte ? Créez-en un",
+      // Build 11 (croquis 13) : la question, puis un bouton encadré, en bas de l'écran.
+      noAccount: "Pas encore de compte ?",
+      createAccount: "Créer un compte",
       forgot: "Mot de passe oublié ?",
     },
     forgot: {
@@ -2186,16 +2204,12 @@ export const fr = {
       ageRequired: `${BRAND} est réservé aux personnes âgées d'au moins ${MINIMUM_AGE} ans : merci de le certifier pour continuer.`,
       cta: "Créer mon compte",
       ctaLoading: "Création…",
-      hasAccount: "Déjà un compte ? Connectez-vous",
+      // Build 11 : la question, puis le bouton encadré « Se connecter », en bas de l'écran (comme à la connexion).
+      hasAccount: "Déjà un compte ?",
       confirmTitle: "Vérifiez votre boîte mail",
       confirmBody: (email: string) =>
         `Nous avons envoyé un lien de confirmation à ${email}. Cliquez dessus pour activer votre compte, puis revenez vous connecter.`,
       backToSignIn: "Retour à la connexion",
-      // Lot « simplicité » : un seul champ de mot de passe, et un bouton pour le relire.
-      showPassword: "Afficher",
-      hidePassword: "Masquer",
-      showPasswordLabel: "Afficher le mot de passe",
-      hidePasswordLabel: "Masquer le mot de passe",
     },
   },
   // Lot « app iPhone prête » (chantier 4) : mise à jour obligatoire (point 11)
@@ -2255,6 +2269,20 @@ export const fr = {
     deletedByAuthorOn: (date: string) => `Supprimé par son auteur le ${date}`,
     // Feuille des actions : ouvrir la publication reçue (VoiceOver).
     viewPost: "Voir la publication",
+    // Build 11 (croquis 12 « Réactions », validé par le fondateur le 14 décembre 2026 ; une personne qui teste l'app :
+    // « on ne peut pas react aux msg ») : six réactions, comme sur Instagram. Leur nom (boutons de la capsule, actions
+    // de VoiceOver, pastille au coin de la bulle) ; le cœur de la capsule remplace « Aimer » dans le menu.
+    reactionHeart: "J'adore",
+    reactionLaugh: "Rire",
+    reactionWow: "Surprise",
+    reactionSad: "Triste",
+    reactionAngry: "En colère",
+    reactionThumbs: "D'accord",
+    reactWith: (reaction: string) => `Réagir : ${reaction}`,
+    removeReaction: (reaction: string) => `Retirer votre réaction : ${reaction}`,
+    reactionByYou: (reaction: string) => `Vous avez réagi : ${reaction}`,
+    reactionBy: (name: string, reaction: string) => `${name} a réagi : ${reaction}`,
+    reactionError: "Votre réaction n'a pas pu être enregistrée. Réessayez.",
   },
   // Lot quotas (migration 0053) : la part du mois d'un compte gratuit,
   // annoncée quand il en reste 20 ou moins, et à 0 avec la date du retour.

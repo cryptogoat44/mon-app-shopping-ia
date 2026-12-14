@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Modal, Pressable, Text, View, type PressableProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MatchFeedbackReason } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -10,6 +10,7 @@ import { feedbackErrorMessage, feedbackReasonChoices, feedbackReasonLabel } from
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { MoreIcon } from "@/components/icons";
+import { ACTION_ICON_SIZE, ACTION_LABEL_SIZE } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Busy = "idle" | "sending" | "withdrawing";
@@ -17,12 +18,13 @@ type Busy = "idle" | "sending" | "withdrawing";
 /** Bouton discret « … », au bout des actions d'une proposition. */
 /** La case « Plus » de la rangée d'actions (lot « fidélité aux maquettes ») : elle ne
  * contient que « Signaler un résultat incohérent ». Le libellé visible commence
- * le nom lu (Commande vocale : « Toucher Plus »). `style` : la case donnée par l'écran. */
-export function ResultFeedbackButton({ onPress, style }: { onPress: () => void; style?: StyleProp<ViewStyle> }) {
+ * le nom lu (Commande vocale : « Toucher Plus »). `style` : la case donnée par l'écran
+ * (build 11, croquis 10 : une fonction, pour l'estompe au toucher d'une case sans cadre). */
+export function ResultFeedbackButton({ onPress, style }: { onPress: () => void; style?: PressableProps["style"] }) {
   return (
     <Pressable style={style} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${t.result.moreShort}, ${t.result.reportMenuLabel}`}>
       <View accessible={false}>
-        <MoreIcon size={18} tint={color.encre} />
+        <MoreIcon size={ACTION_ICON_SIZE} tint={color.encre} />
       </View>
       <Text style={styles.actionLabel}>{t.result.moreShort}</Text>
     </Pressable>
@@ -149,7 +151,7 @@ export function ResultFeedbackSheet({
 
 const styles = themedStyles(() => ({
   // Même libellé que les autres cases de la rangée (app/(app)/spot/result.tsx, actionLabel) ; jamais coupé.
-  actionLabel: { fontSize: 12, lineHeight: 14, fontWeight: "500", color: color.encre, textAlign: "center" },
+  actionLabel: { fontSize: ACTION_LABEL_SIZE, lineHeight: 14, fontWeight: "400", color: color.encre, textAlign: "center" },
   reported: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
   reportedLabel: { ...lienSouligne, fontSize: font.caption, color: color.acier, borderBottomColor: color.acier },
   backdrop: { flex: 1, backgroundColor: color.voile },

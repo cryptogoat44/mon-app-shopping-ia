@@ -1365,3 +1365,31 @@ describe("politique et conditions : les lecteurs officiels, sans aucun télécha
     expect(enVideos).toContain("to do so, the app places a temporary copy of this image on the player, deleted like the image taken in the player.");
   });
 });
+
+// Build 11, lot réactions (migration 0060 ; croquis 12 « Réactions », validé par le fondateur le 14 décembre 2026) :
+// seule la phrase « aimer un message » de « Qui peut voir quoi » change, sans nouvelle version (relecture de l'avocat
+// à la publication, comme les lots précédents).
+describe("politique : réactions aux messages (build 11)", () => {
+  const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+  const frAll = JSON.stringify(privacyPolicy);
+  const enAll = JSON.stringify(privacyPolicyEn);
+
+  it("ni nouvelle version ni nouvelle acceptation ; l'en-tête des deux fichiers dit le lot et la relecture de l'avocat", () => {
+    expect(LEGAL_DOCUMENT_VERSIONS.privacy_policy).toBe("projet-2026-11-05");
+    expect(ACCEPTED_CONSENT_VERSIONS.privacy_policy.at(-1)).toBe("projet-2026-11-05");
+    expect(LEGAL_DOCUMENT_VERSIONS.terms).toBe("projet-2026-09-25");
+    expect(code("src/legal/confidentialite.ts")).toContain(
+      "// Build 11 (2026-12-14), toujours SANS changer LEGAL_DOCUMENT_VERSIONS (consigne du fondateur ; la date affichée\n// changera avec la version, à la publication, après relecture de l'avocat) : les réactions aux messages"
+    );
+    expect(code("src/legal/confidentialite.en.ts")).toContain(
+      "// Build 11 (2026-12-14), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS (founder's instruction; the date shown will\n// change with the version, on publication, after the lawyer's review): reactions to messages"
+    );
+  });
+
+  it("permis : réagir à un message (cœur ou autre réaction) ; refusé : « aimer un message », seul, qui ne dit plus tout", () => {
+    expect(frAll).toContain("Dans une conversation, vous pouvez réagir à un message (cœur ou autre réaction), y répondre, envoyer une publication et supprimer vos propres messages.");
+    expect(enAll).toContain("In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages.");
+    expect(frAll).not.toContain("vous pouvez aimer un message");
+    expect(enAll).not.toContain("you can like a message");
+  });
+});

@@ -1,0 +1,269 @@
+import { useCallback, useContext, useRef, useState, type ReactElement } from "react";
+import { Animated, BackHandler, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { color, font, radius, size, space } from "@/theme/tokens";
+import { surtitre } from "@/theme/surtitre";
+import { getActiveLocale, t } from "@/i18n";
+import { themedStyles } from "@/theme/themed-styles";
+import { ChevronIcon, ClockIcon } from "@/components/icons";
+import { PieceTile } from "@/components/piece-tile";
+import { HistorySearchField } from "@/components/recent-searches";
+import { HistoryEraseContext } from "@/components/history-erase-sheet";
+// Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
+import { GlassSurface, useMessageGlass } from "@/components/message-glass";
+import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
+import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useTabBarSpace } from "@/lib/use-tab-bar-space";
+import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
+
+// Build 11 (croquis « Taper dans une recherche », validé par le fondateur le
+// 14 décembre 2026) : toucher le champ « Une pièce, une marque, une boutique »
+// de l'accueil de Spotter ouvre une recherche. Le champ monte en haut de
+// l'écran, dans un en-tête (verre de l'iPhone, ou plein) qui couvre la barre
+// d'état, « Annuler » à sa droite ; le reste de l'accueil glisse vers le haut
+// et s'efface, en UN seul mouvement ; dessous, l'historique filtré en liste
+// compacte (vignette de 52 pt, nom, boutique · jour), entre le champ et le
+// clavier. « Annuler » efface les mots et rend l'accueil, par le même
+// mouvement à l'envers. « Réduire les animations » : rien ne glisse, la
+// recherche paraît en fondu. iPhone et Android ; le site garde le champ
+// accroché d'avant (aucun clavier à côté duquel se ranger).
+
+const useNativeDriver = Platform.OS !== "web";
+/** Le mouvement, et le fondu seul de « Réduire les animations ». */
+const MOVE_MS = 320;
+const FADE_MS = 200;
+
+/** L'état de la recherche de l'accueil et son mouvement (`progress` : 0 l'accueil, 1 la recherche). */
+export function useHistorySearchMode() {
+  // Le site garde le champ accroché d'avant.
+  const available = Platform.OS !== "web";
+  const reduceMotion = useReduceMotion();
+  // Une seule valeur pour tout le mouvement, gardée d'un rendu à l'autre (lue au rendu : pas une référence).
+  const [progress] = useState(() => new Animated.Value(0));
+  const run = useRef(0);
+  const [state, setState] = useState({ open: false, settled: false, travel: 0 });
+
+  function animate(toValue: number, travel: number, done: () => void) {
+    const id = ++run.current;
+    Animated.timing(progress, {
+      toValue,
+      duration: travel === 0 ? FADE_MS : MOVE_MS,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver,
+    }).start(({ finished }) => {
+      if (finished && id === run.current) done();
+    });
+  }
+
+  /** Toucher le champ de l'accueil. */
+  function open(fieldTop: number | null) {
+    if (!available) return;
+    const travel = searchTravel(fieldTop, reduceMotion);
+    progress.setValue(0);
+    setState({ open: true, settled: false, travel });
+    animate(1, travel, () => setState((current) => (current.open ? { ...current, settled: true } : current)));
+  }
+
+  /** « Annuler » (et le retour d'Android) : le chemin à l'envers, jusqu'au champ là où il est maintenant. */
+  function close(fieldTop: number | null) {
+    const travel = searchTravel(fieldTop, reduceMotion);
+    Keyboard.dismiss();
+    setState({ open: true, settled: false, travel });
+    animate(0, travel, () => setState({ open: false, settled: false, travel: 0 }));
+  }
+
+  // L'accueil, pendant la recherche : il glisse vers le haut avec le champ (caché à VoiceOver une fois la recherche ouverte).
+  // Le site n'a pas de recherche ouverte : rien sur sa liste.
+  const restStyle = available ? { flex: 1, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -state.travel] }) }] } : { flex: 1 };
+  return { available, isOpen: state.open, settled: state.settled, travel: state.travel, progress, open, close, restStyle };
+}
+
+export type HistorySearchMode = ReturnType<typeof useHistorySearchMode>;
+
+/** Une ligne de la liste compacte : vignette de 52 pt, nom sur une ligne, boutique · jour, chevron. */
+function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void }) {
+  const { piece } = entry;
+  // Lot « effacer l'historique » : l'appui long, comme sur les cases de l'accueil (clavier fermé : la feuille reste visible).
+  const askOne = useContext(HistoryEraseContext).askOne;
+  const onErase = askOne
+    ? () => {
+        Keyboard.dismiss();
+        askOne(entry.searchId);
+      }
+    : undefined;
+  const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
+  const day = recentDayShort(entry.createdAt, getActiveLocale());
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`${piece.name}, ${spoken}`}
+      onLongPress={onErase}
+      accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}
+      onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}
+    >
+      {piece.imageUrl ? (
+        <PieceTile variant="grid" size="small" aspectRatio={1} hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} style={styles.thumb} />
+      ) : (
+        <View style={[styles.thumb, styles.thumbEmpty]}>
+          <ClockIcon size={20} tint={color.acier} />
+        </View>
+      )}
+      <View style={styles.rowText}>
+        <Text style={styles.name} numberOfLines={1}>
+          {piece.name}
+        </Text>
+        <Text style={styles.meta} numberOfLines={1}>
+          {piece.merchantName ? `${piece.merchantName} ·\u00a0${day}` : day}
+        </Text>
+      </View>
+      <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
+      <View style={styles.separator} />
+    </Pressable>
+  );
+}
+
+type SearchModeProps = {
+  mode: HistorySearchMode;
+  history: ReturnType<typeof useSearchHistory>;
+  onChangeText: (value: string) => void;
+  onClear: () => void;
+  onCancel: () => void;
+  onOpen: (entry: HistoryEntry) => void;
+  footer: ReactElement;
+};
+
+/** La recherche de l'accueil : rien tant qu'elle est fermée. */
+export function HistorySearchMode(props: SearchModeProps) {
+  return props.mode.isOpen ? <SearchOverlay {...props} /> : null;
+}
+
+/** La recherche ouverte, posée sur tout l'écran de Spotter (barre d'état comprise). */
+function SearchOverlay({
+  mode,
+  history,
+  onChangeText,
+  onClear,
+  onCancel,
+  onOpen,
+  footer,
+}: SearchModeProps) {
+  const insets = useSafeAreaInsets();
+  const glass = useMessageGlass();
+  const tabBarSpace = useTabBarSpace();
+  const { progress, travel } = mode;
+  const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;
+
+  // Android : le bouton retour ferme la recherche (comme « Annuler »), seulement tant que Spotter est à l'écran
+  // (relecture du build 11). La recherche reste ouverte sous la pièce ouverte, ou sous un autre onglet : là, le retour
+  // fait son travail habituel, et la recherche est toujours là au retour, avec ses mots. Android appelle d'abord
+  // l'écouteur inscrit en dernier : celui-ci, inscrit à chaque retour sur Spotter, passe avant celui d'expo-router.
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        cancelRef.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [])
+  );
+
+  // Le fond de la recherche et de l'en-tête arrive pendant que le champ monte ; la liste, à la fin du mouvement.
+  const veil = progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1] });
+  const rise = progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] });
+  const fieldIn = progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1] });
+  const cancelIn = progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0, 1] });
+  const cancelShift = progress.interpolate({ inputRange: [0, 1], outputRange: [travel === 0 ? 0 : space.md, 0] });
+  const listIn = progress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] });
+  const listRise = progress.interpolate({ inputRange: [0, 1], outputRange: [travel === 0 ? 0 : space.lg, 0] });
+
+  // Mots tapés et liste complète (toutes les pages lues) : le nombre de pièces trouvées.
+  const count = history.query !== null && history.status === "idle" && history.ended ? history.entries.length : null;
+
+  return (
+    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+      {/* Revue des champs (build 11, 14 décembre 2026) : l'accueil glisse vers le haut pendant que le fond n'est pas
+          encore plein ; ce fond plein, à la hauteur de la barre d'état, empêche qu'il passe visible sous l'heure. */}
+      <View pointerEvents="none" style={[styles.statusBarBackdrop, { height: insets.top }]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: veil }]} />
+      <Animated.FlatList
+        style={[StyleSheet.absoluteFill, { opacity: listIn, transform: [{ translateY: listRise }] }]}
+        data={history.entries}
+        keyExtractor={(entry: HistoryEntry) => entry.searchId}
+        renderItem={({ item }: { item: HistoryEntry }) => (
+          <CompactRow
+            entry={item}
+            onOpen={() => {
+              // La pièce s'ouvre clavier rangé ; au retour, la recherche est là, avec ses mots.
+              Keyboard.dismiss();
+              onOpen(item);
+            }}
+          />
+        )}
+        ListHeaderComponent={
+          <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)}>
+            {count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count)}
+          </Text>
+        }
+        ListFooterComponent={footer}
+        contentContainerStyle={[styles.list, { paddingTop: headerHeight + space.md, paddingBottom: tabBarSpace }]}
+        scrollIndicatorInsets={{ top: headerHeight, bottom: tabBarSpace }}
+        onEndReached={history.loadMore}
+        onEndReachedThreshold={0.5}
+        // Le premier toucher ouvre la pièce, clavier levé ; glisser la liste range le clavier.
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+      />
+      {/* L'en-tête couvre la barre d'état : la liste passe dessous (verre une fois en place, plein pendant le mouvement). */}
+      <Animated.View pointerEvents="none" style={[styles.headerBack, { height: headerHeight, opacity: veil }]}>
+        <GlassSurface glass={glass && mode.settled} solid={styles.headerSolid} style={StyleSheet.absoluteFill} />
+        <View style={styles.headerEdge} />
+      </Animated.View>
+      <Animated.View style={[styles.headerRow, { top: insets.top + SEARCH_HEADER.top, transform: [{ translateY: rise }] }]}>
+        <View style={styles.headerInner}>
+          <Animated.View style={[styles.field, { opacity: fieldIn }]}>
+            <HistorySearchField inHeader value={history.text} onChangeText={onChangeText} onClear={onClear} />
+          </Animated.View>
+          <Animated.View style={{ opacity: cancelIn, transform: [{ translateX: cancelShift }] }}>
+            <Pressable onPress={onCancel} style={styles.cancel} accessibilityRole="button" testID="recherche-historique-annuler">
+              <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
+            </Pressable>
+          </Animated.View>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = themedStyles(() => ({
+  backdrop: { backgroundColor: color.porcelaine },
+  statusBarBackdrop: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
+  // Même largeur que l'accueil (site et iPad : 480 au plus, centrée).
+  list: { paddingHorizontal: space.md, maxWidth: 480, alignSelf: "center", width: "100%" },
+  section: { ...surtitre, color: color.acier, paddingBottom: space.sm },
+  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
+  pressed: { opacity: 0.7 },
+  thumb: { width: 52, flexShrink: 0 },
+  thumbEmpty: { height: 52, borderRadius: radius.pieceGrid, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
+  rowText: { flex: 1, minWidth: 0, gap: 2 },
+  name: { fontSize: font.secondary, lineHeight: 20, fontWeight: "500", color: color.encre },
+  meta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  // Filet fin, décalé après la vignette (52 + 12).
+  separator: { position: "absolute", left: 64, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+  headerBack: { position: "absolute", top: 0, left: 0, right: 0 },
+  headerSolid: { backgroundColor: color.porcelaine },
+  headerEdge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+  // Le champ et « Annuler », à la largeur de l'accueil (480 au plus, centrés).
+  headerRow: { position: "absolute", left: 0, right: 0, alignItems: "center" },
+  headerInner: { width: "100%", maxWidth: 480, minHeight: SEARCH_HEADER.field, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.md },
+  field: { flex: 1, minWidth: 0 },
+  cancel: { minHeight: size.touchTarget, justifyContent: "center" },
+  cancelLabel: { fontSize: font.body, color: color.encre },
+}));

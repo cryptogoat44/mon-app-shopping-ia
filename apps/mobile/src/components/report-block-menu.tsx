@@ -6,6 +6,8 @@ import { ApiError, blockUser, reportContent } from "@/lib/api";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useToast } from "@/lib/toast-context";
+import { useAuth } from "@/lib/auth-context";
+import { forgetBlockedProfile } from "@/lib/recent-profiles-store";
 import { reportReasonLabel } from "@/lib/moderation-labels";
 import { isContentReport, reportMenuLabel, reportRequest } from "@/lib/report-target";
 import { themedStyles } from "@/theme/themed-styles";
@@ -59,6 +61,7 @@ export function ReportBlockMenu({
     if (visible && initialStep) setStep(initialStep);
   }, [visible, initialStep]);
   const { showToast } = useToast();
+  const owner = useAuth().session?.user.id;
   const target = { userId, postId, commentId, pieceId, messageId, collectionId };
   const reportLabel = reportMenuLabel(target);
 
@@ -84,6 +87,8 @@ export function ReportBlockMenu({
     close();
     try {
       await blockUser(userId);
+      // Build 11 : le compte bloqué quitte « Récents » de la recherche de profils (avant le retour à l'écran d'avant).
+      forgetBlockedProfile(owner, userId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.moderation.blockSuccess);
       onBlocked?.(userId);

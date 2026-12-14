@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Platform, Pressable, Text } from "react-native";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { supabase } from "@/lib/supabase";
@@ -11,6 +10,7 @@ import { t } from "@/i18n";
 import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
 import { useRobotCheck } from "@/components/robot-check";
+import { AUTH_BUTTON_HEIGHT, AuthField, AuthScreen } from "@/components/auth-form";
 import { withCaptcha } from "@/lib/robot-check";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -24,6 +24,7 @@ function recoveryRedirectUrl(): string {
 // « Mot de passe oublié » (Lot Q, bloc 3, UX-05). La réponse est toujours
 // la même, qu'un compte existe ou non pour l'adresse : on ne révèle jamais
 // qui est inscrit.
+// Build 11 (croquis 9 et 13 « Connexion », 14 décembre 2026) : la même page que la connexion (components/auth-form.tsx).
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   // E-mail déjà tapé à la connexion ou à l'inscription (lot « premier essai »).
@@ -57,74 +58,52 @@ export default function ForgotPasswordScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <Pressable onPress={goBack} hitSlop={12} style={styles.nav} accessibilityRole="button" accessibilityLabel={t.common.back}>
-        <Text style={styles.back}>‹</Text>
-      </Pressable>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.content}>
-            {sentTo ? (
-              <>
-                <Text style={styles.title} accessibilityRole="header">{t.auth.forgot.sentTitle}</Text>
-                <Text style={styles.subtitle} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
-                <Pressable style={styles.cta} onPress={() => router.replace("/sign-in")} accessibilityRole="button">
-                  <Text style={styles.ctaLabel}>{t.auth.forgot.back}</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Text style={styles.title} accessibilityRole="header">{t.auth.forgot.title}</Text>
-                <Text style={styles.subtitle}>{t.auth.forgot.subtitle}</Text>
-                {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-                <View style={styles.field}>
-                  <Text style={styles.label}>{t.auth.email}</Text>
-                  <TextInput
-                    style={styles.input}
-                    keyboardType="email-address"
-                    textContentType="emailAddress"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    value={email}
-                    onChangeText={setEmail}
-                    onSubmitEditing={handleSend}
-                    returnKeyType="send"
-                    accessibilityLabel={t.auth.email}
-                  />
-                </View>
-                {robot.widget}
-                <Pressable
-                  style={[styles.cta, ctaDisabled ? styles.ctaDisabled : null]}
-                  onPress={handleSend}
-                  disabled={ctaDisabled}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.ctaLabel, ctaDisabled ? styles.ctaLabelDisabled : null]}>{submitting ? t.auth.forgot.ctaLoading : t.auth.forgot.cta}</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <AuthScreen onBack={goBack}>
+      {sentTo ? (
+        <>
+          <Text style={styles.title} accessibilityRole="header">{t.auth.forgot.sentTitle}</Text>
+          <Text style={styles.subtitle} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
+          <Pressable style={styles.cta} onPress={() => router.replace("/sign-in")} accessibilityRole="button">
+            <Text style={styles.ctaLabel}>{t.auth.forgot.back}</Text>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <Text style={styles.title} accessibilityRole="header">{t.auth.forgot.title}</Text>
+          <Text style={styles.subtitle}>{t.auth.forgot.subtitle}</Text>
+          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+          <AuthField
+            label={t.auth.email}
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={email}
+            onChangeText={setEmail}
+            onSubmitEditing={handleSend}
+            returnKeyType="send"
+          />
+          {robot.widget}
+          <Pressable
+            style={[styles.cta, ctaDisabled ? styles.ctaDisabled : null]}
+            onPress={handleSend}
+            disabled={ctaDisabled}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.ctaLabel, ctaDisabled ? styles.ctaLabelDisabled : null]}>{submitting ? t.auth.forgot.ctaLoading : t.auth.forgot.cta}</Text>
+          </Pressable>
+        </>
+      )}
+    </AuthScreen>
   );
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, backgroundColor: color.porcelaine },
-  flex: { flex: 1 },
-  scroll: { flexGrow: 1 },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: 12 },
-  back: { fontSize: 26, color: color.encre },
-  content: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, maxWidth: 480, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, marginBottom: space.xl, lineHeight: 20 },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: 21 },
   error: { fontSize: font.caption, marginBottom: space.md },
-  field: { marginBottom: space.md },
-  label: { fontSize: font.caption, color: color.acier, marginBottom: space.xs },
-  input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
+  cta: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: AUTH_BUTTON_HEIGHT, paddingVertical: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.lg },
   ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
   ctaLabelDisabled: { color: color.surInactif },
   ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },

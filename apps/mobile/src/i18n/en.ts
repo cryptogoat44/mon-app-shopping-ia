@@ -43,10 +43,12 @@ export const en: Catalog = {
     appearanceHint: "“System” follows your device setting.",
   },
   welcome: {
-    baseline: "Quietly identifying the pieces that matter.",
     explain: `Add a video or a photo. ${BRAND} finds the piece and tells you where to buy it.`,
-    cta: "Get started",
-    login: "Already have an account? Sign in",
+    // Build 11 (sketch 16 “First screen”, approved by the founder on 14 December 2026): both ways in, spelled out,
+    // and “Help” at the top right (the contact address is no longer written on this screen).
+    cta: "Create an account",
+    login: "I already have an account",
+    help: "Help",
     terms: "Terms of use",
     privacy: "Privacy",
   },
@@ -86,6 +88,12 @@ export const en: Catalog = {
     following: "Following",
     // Build 2 feedback: the screen's title, next to “‹”.
     title: "Search for a profile",
+    // Build 11 (“Search for a profile, in place” sketch, approved on 14 December 2026): the Feed pill opens in place;
+    // “Recent”: profiles opened from the search, kept on this phone only.
+    recentTitle: "Recent",
+    recentClearAll: "Clear all",
+    recentClearAllLabel: "Clear all recent profiles",
+    recentRemove: (name: string) => `Remove ${name} from recent`,
   },
   completeProfile: {
     title: "One last step",
@@ -1001,6 +1009,11 @@ export const en: Catalog = {
     historyResultsShown: "Your search results are shown.",
     // "Finishing touches" batch: short placeholder (narrow field, enlarged text).
     historySearchPlaceholderShort: "Search",
+    // Build 11 (“Typing in a search” sketch, approved on 14 December 2026): tapping the home field opens the search at
+    // the top of the screen, with “Cancel”, the filtered list above the keyboard.
+    historySearchOpenHint: "Opens the search in your spotted pieces",
+    historySearchCount: (n: number) => `Recently spotted · ${n}`,
+    historySearchCountLabel: (n: number) => `Recently spotted, ${n} result${n === 1 ? "" : "s"}`,
     // Erasing your search history.
     eraseAllLink: "Erase",
     eraseAllLinkLabel: "Erase all search history",
@@ -1948,12 +1961,17 @@ export const en: Catalog = {
     continueWithEmail: "Continue with email",
     email: "Email",
     password: "Password",
+    // Build 11 (sketches 9 and 13 “Sign in”): the eye of the password fields, read by VoiceOver in both states.
+    showPassword: "Show the password",
+    hidePassword: "Hide the password",
     signIn: {
       title: "Welcome back",
       subtitle: "Sign in to return to your Vault.",
       cta: "Sign in",
       ctaLoading: "Signing in…",
-      noAccount: "No account yet? Create one",
+      // Build 11 (sketch 13): the question, then an outlined button, at the bottom of the screen.
+      noAccount: "No account yet?",
+      createAccount: "Create an account",
       forgot: "Forgot your password?",
     },
     forgot: {
@@ -1995,16 +2013,12 @@ export const en: Catalog = {
       ageRequired: `${BRAND} is reserved for people aged at least ${MINIMUM_AGE}: please confirm this to continue.`,
       cta: "Create my account",
       ctaLoading: "Creating…",
-      hasAccount: "Already have an account? Sign in",
+      // Build 11: the question, then the outlined “Sign in” button, at the bottom of the screen (as on sign-in).
+      hasAccount: "Already have an account?",
       confirmTitle: "Check your inbox",
       confirmBody: (email: string) =>
         `We've sent a confirmation link to ${email}. Click it to activate your account, then come back to sign in.`,
       backToSignIn: "Back to sign in",
-      // “Simplicity” batch: a single password field, and a button to read it back.
-      showPassword: "Show",
-      hidePassword: "Hide",
-      showPasswordLabel: "Show the password",
-      hidePasswordLabel: "Hide the password",
     },
   },
   // “iPhone app ready” batch (chantier 4): required update (point 11) and the
@@ -2064,6 +2078,20 @@ export const en: Catalog = {
     deletedByAuthorOn: (date: string) => `Deleted by its author on ${date}`,
     // Actions sheet: open the post received (VoiceOver).
     viewPost: "View post",
+    // Build 11 (sketch 12 “Reactions”, approved by the founder on 14 December 2026; a tester: “you can't react to
+    // messages”): six reactions, as on Instagram. Their names (capsule buttons, VoiceOver actions, badge at the
+    // bubble's corner); the capsule's heart replaces “Like” in the menu.
+    reactionHeart: "Love",
+    reactionLaugh: "Laugh",
+    reactionWow: "Wow",
+    reactionSad: "Sad",
+    reactionAngry: "Angry",
+    reactionThumbs: "Thumbs up",
+    reactWith: (reaction: string) => `React: ${reaction}`,
+    removeReaction: (reaction: string) => `Remove your reaction: ${reaction}`,
+    reactionByYou: (reaction: string) => `You reacted: ${reaction}`,
+    reactionBy: (name: string, reaction: string) => `${name} reacted: ${reaction}`,
+    reactionError: "Your reaction couldn't be saved. Please try again.",
   },
   monthlyQuota: {
     remaining: (n: number) => (n === 1 ? "You have 1 search left this month." : `You have ${n} searches left this month.`),
