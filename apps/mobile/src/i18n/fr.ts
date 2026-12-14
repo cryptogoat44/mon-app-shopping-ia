@@ -365,6 +365,8 @@ export const fr = {
     linkLabel: "Lien TikTok ou Instagram",
     linkHintWeb: "Les pièces déjà repérées dans cette vidéo s'affichent ici, avec la marche à suivre.",
     open: "Ouvrir la vidéo",
+    // Build 10 (textes FR + EN) : une publication de photos, ou une publication Instagram.
+    openPost: "Ouvrir la publication",
     opening: "Ouverture de la vidéo…",
     instruction: "Mettez la vidéo en pause quand la pièce est bien visible.",
     frameTitle: (platform: string) => `Vidéo ${platform}`,
@@ -520,11 +522,16 @@ export const fr = {
   // d'autres membres (jamais qui), lien en attente. TEXTES À VALIDER.
   videoLink: {
     fallbackTitle: "Spottez cette vidéo",
+    fallbackTitlePost: "Spottez cette publication",
     fallbackLead: {
       notHere: "Cette vidéo ne peut pas être lue ici. Trois gestes suffisent :",
       refused: "La vidéo ne sera pas lue ici. Trois gestes suffisent :",
       snapshot: `${BRAND} n'a pas pu prendre l'image de ce moment. Trois gestes suffisent :`,
       unchecked: "Cette vidéo n'a pas pu être vérifiée pour le moment. Trois gestes suffisent :",
+      // Relecture du build 10 : des photos ou une publication Instagram (« /p/ ») — « cette publication ».
+      notHerePost: "Cette publication ne peut pas être affichée ici. Trois gestes suffisent :",
+      refusedPost: "La publication ne sera pas affichée ici. Trois gestes suffisent :",
+      uncheckedPost: "Cette publication n'a pas pu être vérifiée pour le moment. Trois gestes suffisent :",
     },
     // Build 9 (lot 7a) : l'ordre réel de la recherche d'image d'iOS (capture, entourer, choisir l'app).
     steps: [
@@ -533,11 +540,14 @@ export const fr = {
       `Choisissez ${BRAND} (iPhone compatibles, iOS 26 et suivants), ou partagez la capture vers ${BRAND}.`,
     ],
     held: "Pendant 10 minutes, votre prochaine recherche sera associée à cette vidéo.",
+    heldPost: "Pendant 10 minutes, votre prochaine recherche sera associée à cette publication.",
     productsTitle: "Pièces déjà repérées dans cette vidéo",
+    productsTitlePost: "Pièces déjà repérées dans cette publication",
     confirm: "C'est bien cette pièce",
     thanks: "Merci",
     confirmFailed: "Votre confirmation n'a pas pu être envoyée. Réessayez dans un instant.",
     firstToSpot: "Aucune pièce n'a encore été repérée dans cette vidéo : à vous de commencer.",
+    firstToSpotPost: "Aucune pièce n'a encore été repérée dans cette publication : à vous de commencer.",
     attached: (handle: string) => `Associée à la vidéo de @${handle}`,
     attachedPlatform: (platform: string) => `Associée à la vidéo ${platform}`,
     detach: "Ne plus associer cette recherche à la vidéo",
@@ -547,7 +557,9 @@ export const fr = {
     notAnImage: "Ce fichier n'est pas une image. Déposez ou collez une capture d'écran.",
     // Retours du build 5 (lot « lecteur Instagram ») : la vraie raison, et « Réessayer » quand c'est passager.
     leadNotPlayable: "Instagram ne permet pas de lire cette vidéo en dehors de son application. Trois gestes suffisent :",
+    leadNotPlayablePost: "Instagram ne permet pas d'afficher cette publication en dehors de son application. Trois gestes suffisent :",
     leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
+    leadRefusedPost: "Instagram ne permet pas d'afficher cette publication ici (compte privé, publication retirée ou partage désactivé). Trois gestes suffisent :",
     leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
     retry: "Réessayer",
     // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram » (vidéo qu'Instagram ne laisse lire
@@ -1117,7 +1129,7 @@ export const fr = {
     eraseSettingsEntry: "Effacer l'historique des recherches",
     // Écran du résultat (posé par l'assemblage, dans le fichier d'un autre lot).
     eraseResultEntry: "Supprimer cette recherche",
-    // « Mes vidéos » (build 7, lot « garder », app iPhone seulement) : les
+    // « Mes vidéos et photos » (build 7, lot « garder », app iPhone seulement) : les
     // vidéos et photos importées de TikTok ou d'Instagram, gardées sur le
     // téléphone jusqu'à 30 jours (jamais sur nos serveurs, jamais dans la
     // sauvegarde iCloud). La rangée de l'accueil, la feuille de l'appui long,
@@ -1125,19 +1137,19 @@ export const fr = {
     // « branchement ») et la phrase ajoutée aux feuilles d'effacement quand
     // quelque chose est gardé. Rien de tout cela ne s'affiche tant que rien n'est gardé.
     library: {
-      title: "Mes vidéos",
+      title: "Mes vidéos et photos",
       // Sous chaque affiche, après le nom de la plateforme : combien de pièces y ont été cherchées.
       pieces: (count: number) => (count === 1 ? "1 pièce" : `${count} pièces`),
       // Lu par VoiceOver sur une affiche.
       posterLabel: (kind: "video" | "photo" | "photos", platform: string, handle: string | null, count: number) =>
         `${kind === "video" ? "Vidéo" : kind === "photo" ? "Photo" : "Photos"} ${platform}${handle ? ` de @${handle}` : ""}${count > 0 ? `, ${count === 1 ? "1 pièce cherchée" : `${count} pièces cherchées`}` : ""}`,
       reopenHint: `Rouvre la publication dans ${BRAND}, même sans réseau.`,
-      removeAction: "Retirer de Mes vidéos",
+      removeAction: "Retirer de Mes vidéos et photos",
       removeTitle: (kind: "video" | "photo" | "photos") => (kind === "video" ? "Retirer cette vidéo ?" : kind === "photo" ? "Retirer cette photo ?" : "Retirer ces photos ?"),
       removeBody: (kind: "video" | "photo" | "photos", date: string) =>
         `${kind === "photos" ? "Gardées" : "Gardée"} sur ce téléphone jusqu'au ${date}. Vos recherches restent dans votre historique.`,
       cancel: "Annuler",
-      removedOne: "Retirée de Mes vidéos.",
+      removedOne: "Retirée de Mes vidéos et photos.",
       // Réglages → Vos données (visible seulement s'il y a quelque chose de gardé).
       settingsEntry: "Retirer toutes les vidéos gardées",
       settingsHint: (count: number, megabytes: number) =>
@@ -1156,19 +1168,19 @@ export const fr = {
       // Ajoutées aux feuilles « Effacer l'historique », seulement quand quelque chose est gardé.
       eraseAllKept: "Les vidéos et photos gardées sur ce téléphone sont aussi retirées.",
       eraseOneKept: "Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.",
-      // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos » garde
+      // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos et photos » garde
       // le lien de la publication, le moment spotté (instant, élément) et la copie de ce moment, sur ce téléphone.
       traces: {
         reopenHint: "Rouvre la publication au moment spotté.",
         removeBody: (_kind: "video" | "photo" | "photos", date: string) => `Le lien et le moment spotté restent sur ce téléphone jusqu'au ${date}. Vos recherches restent dans votre historique.`,
-        settingsEntry: "Vider Mes vidéos",
+        settingsEntry: "Vider Mes vidéos et photos",
         settingsHint: (count: number) => (count === 1 ? "1 publication, sur ce téléphone seulement, jusqu'à 30 jours." : `${count} publications, sur ce téléphone seulement, jusqu'à 30 jours.`),
-        removeAllTitle: "Vider Mes vidéos ?",
+        removeAllTitle: "Vider Mes vidéos et photos ?",
         removeAllBody: "Les liens et les images des moments spottés sont retirés de ce téléphone. Votre historique ne change pas.",
         removeAllConfirm: "Vider",
-        removedAll: "Mes vidéos a été vidé.",
-        eraseAllKept: "Mes vidéos est aussi vidé sur ce téléphone.",
-        eraseOneKept: "Son moment spotté est aussi retiré de Mes vidéos sur ce téléphone.",
+        removedAll: "Mes vidéos et photos a été vidé.",
+        eraseAllKept: "Mes vidéos et photos est aussi vidé sur ce téléphone.",
+        eraseOneKept: "Son moment spotté est aussi retiré de Mes vidéos et photos sur ce téléphone.",
       },
     },
   },

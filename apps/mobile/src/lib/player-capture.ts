@@ -47,7 +47,18 @@ import {
   type PlayerCapture,
 } from "./player-capture-rules";
 import type { PlayerPlatform } from "./player-link";
-import { captureAvailable, capturePlayer, snapshotAvailable, snapshotPlayer, type NativeCaptureMethod } from "./player-snapshot";
+import {
+  FreezeError,
+  captureAvailable,
+  capturePlayer,
+  freezePlayer,
+  holdPlayerFrame,
+  playerFreezeAvailable,
+  releasePlayerFrame,
+  snapshotAvailable,
+  snapshotPlayer,
+  type NativeCaptureMethod,
+} from "./player-snapshot";
 import { discardLocalFile } from "./video-frames";
 
 export {
@@ -66,7 +77,7 @@ export {
 } from "./player-capture-rules";
 
 /** Une méthode du module natif, sur la zone demandée, l'image posée précédente effacée. */
-function nativeCapture(method: NativeCaptureMethod): PlayerCapture {
+function nativeCapture(method: NativeCaptureMethod, live = false, settle = false): PlayerCapture {
   return {
     method,
     async capture(input) {
@@ -87,6 +98,9 @@ function nativeCapture(method: NativeCaptureMethod): PlayerCapture {
           replaces: input.replaces ?? null,
           platform: input.platform,
           kind: input.kind ?? "video",
+          live,
+          settle,
+          abandoned: input.stale,
         });
         return { ok: true, ...image };
       } catch (error) {
@@ -106,8 +120,11 @@ export function canvasCapture(channel: CanvasChannel): PlayerCapture {
 }
 
 /** Les méthodes, dans l'ordre (captureOrder), prêtes à être essayées. */
-export function capturesFor(kind: CaptureKind, canvas: CanvasChannel | null | undefined): PlayerCapture[] {
+export function capturesFor(kind: CaptureKind, canvas: CanvasChannel | null | undefined, live = false, settle = false): PlayerCapture[] {
   return captureOrder(kind, !!canvas).map((method: CaptureMethod) => {
+    // Build 10 : la musique d'un diaporama joue (lancée par le membre) : la photo est prise sans l'arrêter ; une photo
+    // TikTok n'est gardée que lorsque le lecteur ne glisse plus (`settle`).
+    if ((live || settle) && method !== "canvas") return nativeCapture(method, live, settle);
     if (method === "redraw") return redrawCapture;
     if (method === "snapshot") return snapshotCapture;
     return canvasCapture(canvas as CanvasChannel);
@@ -139,6 +156,10 @@ export interface CaptureFrameInput {
   kind?: CaptureKind;
   /** Le canal du canevas, seulement si la vue web porte son script. */
   canvas?: CanvasChannel | null;
+  /** Build 10 : sans arrêter les médias de la vue web (la musique d'un diaporama continue). */
+  live?: boolean;
+  /** Build 10, photos TikTok : l'image n'est gardée que lorsque le lecteur ne bouge plus (il fait glisser ses photos). */
+  settle?: boolean;
 }
 
 /** Le numéro du conteneur natif du lecteur (null : pas encore à l'écran). */
@@ -151,7 +172,7 @@ export function viewTagOf(viewRef: RefObject<View | null>): number | null {
 /** L'image du lecteur en pause : redessin, puis canevas (si permis), puis { error: "needs_screenshot" }. */
 export function captureFrame(input: CaptureFrameInput, capturer: FrameCapturer = shared): Promise<CaptureFrameResult> {
   const kind = input.kind ?? "video";
-  return capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind, rect: cleanRect(input.rect), captures: capturesFor(kind, input.canvas) });
+  return capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind, rect: cleanRect(input.rect), captures: capturesFor(kind, input.canvas, input.live === true, input.settle === true) });
 }
 
 /** L'image posée part à la recherche : elle n'est plus effacée par une prise ni par clearPosedImage. */
@@ -167,4 +188,53 @@ export function clearPosedImage(capturer: FrameCapturer = shared): void {
 /** « Fermer » : toutes les images de ce preneur sont effacées, image cherchée comprise. */
 export function closeCaptures(capturer: FrameCapturer = shared): void {
   capturer.close();
+}
+
+// ---- Build 10 : la pause tenue d'une vidéo TikTok ----
+
+/** Le module natif du build 10 est-il là (pause en un seul geste, vue figée) ? */
+export function freezeAvailable(): boolean {
+  return playerFreezeAvailable();
+}
+
+/** LA PAUSE d'une vidéo TikTok : d'un seul geste, le téléphone arrête la vidéo, prend l'image nette au même instant
+ * (avant les vidéos suggérées de TikTok) et pose la vue figée sur le lecteur. L'image suit les règles de toute image
+ * posée (une seule à la fois, contrôles, statistique « redraw »). `held` : la vue figée est posée, que l'image soit
+ * bonne ou non. */
+export async function freezeFrame(
+  input: { viewRef: RefObject<View | null>; platform: PlayerPlatform },
+  capturer: FrameCapturer = shared
+): Promise<CaptureFrameResult & { held: boolean; screen: boolean }> {
+  let held = false;
+  // L'image est celle de l'ÉCRAN (le lecteur tel qu'il jouait), pas le redessin de la page en pause.
+  let screen = false;
+  const frozen: PlayerCapture = {
+    method: "redraw",
+    async capture(request) {
+      try {
+        const image = await freezePlayer({ viewTag: request.viewTag, rect: cleanRect(request.rect), full: true, replaces: request.replaces ?? null, platform: request.platform });
+        held = image.held;
+        screen = image.screen;
+        return { ok: true, uri: image.uri, width: image.width, height: image.height };
+      } catch (error) {
+        if (error instanceof FreezeError) held = error.held;
+        return { ok: false, reason: failureOf(error) };
+      }
+    },
+  };
+  const result = await capturer.capture({ viewTag: viewTagOf(input.viewRef), platform: input.platform, kind: "video", rect: null, captures: [frozen] });
+  return { ...result, held, screen };
+}
+
+/** La vue figée seule, sans image (app « en retrait » mais encore à l'écran : capture d'écran d'iOS, Centre de
+ * contrôle) : elle cache les vidéos suggérées de TikTok le temps que l'app revienne. true : elle est posée. */
+export async function holdFrame(viewRef: RefObject<View | null>): Promise<boolean> {
+  const viewTag = viewTagOf(viewRef);
+  return viewTag === null ? false : holdPlayerFrame(viewTag);
+}
+
+/** La vue figée s'en va (fondu de `fadeMs` millisecondes ; 0 : d'un coup). */
+export function releaseHeldFrame(viewRef: RefObject<View | null>, fadeMs: number): void {
+  const viewTag = viewTagOf(viewRef);
+  if (viewTag !== null) void releasePlayerFrame(viewTag, fadeMs);
 }

@@ -85,6 +85,37 @@ class FakeElement {
     this.append(child);
     return child;
   }
+  get parentNode() {
+    return this.parentElement;
+  }
+  /** Les descendants d'une balise donnée (comme dans une vraie page). */
+  getElementsByTagName(name: string): FakeElement[] {
+    const found: FakeElement[] = [];
+    const walk = (node: FakeElement) => {
+      for (const child of node.children) {
+        if (child.tagName === name.toUpperCase()) found.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return found;
+  }
+  removeChild(child: FakeElement) {
+    this.children = this.children.filter((other) => other !== child);
+    child.parentElement = null;
+    return child;
+  }
+  /** Build 10 : la copie d'une photo (balise clonée hors du carrousel), avec son image déjà chargée. */
+  cloneNode(_deep: boolean) {
+    const copy = new FakeElement(this.env, this.tagName, this.layout) as FakeElement & { naturalWidth?: number; naturalHeight?: number; __igCopy?: boolean };
+    copy.attributes = { ...this.attributes };
+    const self = this as unknown as { naturalWidth?: number; naturalHeight?: number };
+    if (self.naturalWidth !== undefined) {
+      copy.naturalWidth = self.naturalWidth;
+      copy.naturalHeight = self.naturalHeight;
+    }
+    return copy;
+  }
   contains(other: FakeElement): boolean {
     if (other === this) return !other.removed;
     return this.children.some((child) => child.contains(other));
@@ -282,6 +313,10 @@ interface PageOptions extends VideoOptions {
   block?: Record<string, unknown> | null;
   /** Carrousel : photo, vidéo, photo, avec les flèches d'Instagram. */
   carousel?: boolean;
+  /** Build 10 : un carrousel de N photos seulement (sans vidéo). */
+  carouselPhotos?: number;
+  /** Build 10 : chaque photo dans sa case, comme la vraie carte : LI > DIV > [DIV > IMG, DIV (calque)]. */
+  wrapped?: boolean;
   /** Carrousel dont la flèche ne fait rien. */
   arrowsDead?: boolean;
   /** Carrousel dont la première photo n'est pas encore chargée (naturalWidth à 0, comme sur un réseau lent). */
@@ -356,7 +391,13 @@ function page(options: PageOptions = {}) {
   body.append(card);
   root.append(body);
   const scripts: FakeElement[] = [];
-  const block = options.block === undefined ? (options.carousel ? carouselBlock([{ video: false }, { video: true }, { video: false }]) : reelBlock()) : options.block;
+  const slideCount = options.carouselPhotos ?? 3;
+  const block =
+    options.block === undefined
+      ? options.carousel
+        ? carouselBlock(options.carouselPhotos ? Array.from({ length: options.carouselPhotos }, () => ({ video: false })) : [{ video: false }, { video: true }, { video: false }])
+        : reelBlock()
+      : options.block;
   if (block) {
     const script = new FakeElement(env, "SCRIPT", at({ top: 0, left: 0, width: 0, height: 0 }));
     script.textContent = contextScript(block);
@@ -368,9 +409,9 @@ function page(options: PageOptions = {}) {
   let shownSlide = 0;
   const slideRect = (index: number) => () => ({ top: head, left: 1 + (index - shownSlide) * 314, width: 314, height: 400 });
   if (options.carousel) {
-    const track = new FakeElement(env, "UL", at({ top: head, left: 1, width: 314 * 3, height: 400 }));
-    const slides = [0, 1, 2].map((index) => {
-      if (index === 1) {
+    const track = new FakeElement(env, "UL", at({ top: head, left: 1, width: 314 * slideCount, height: 400 }));
+    const slides = Array.from({ length: slideCount }, (_, index) => index).map((index) => {
+      if (index === 1 && !options.carouselPhotos) {
         const element = new FakeVideo(env, slideRect(1), options);
         video = element;
         return element;
@@ -379,7 +420,16 @@ function page(options: PageOptions = {}) {
       element.naturalWidth = options.photoPending && index === 0 ? 0 : 1080;
       element.naturalHeight = options.photoPending && index === 0 ? 0 : 1350;
       images.push(element);
-      return element;
+      if (!options.wrapped) return element;
+      // La vraie carte : la photo dans un emballage qui a DEUX enfants (elle et un calque), le tout dans une case.
+      const holder = new FakeElement(env, "DIV", slideRect(index));
+      holder.append(element);
+      const veil = new FakeElement(env, "DIV", slideRect(index));
+      const inner = new FakeElement(env, "DIV", slideRect(index));
+      inner.append(holder, veil);
+      const cell = new FakeElement(env, "LI", slideRect(index));
+      cell.append(inner);
+      return cell;
     });
     track.append(...slides);
     const more = new FakeElement(env, "BUTTON", at({ top: 14, left: 270, width: 28, height: 28 }));
@@ -392,7 +442,7 @@ function page(options: PageOptions = {}) {
       if (!options.arrowsDead && shownSlide > 0) shownSlide -= 1;
     };
     next.onClick = () => {
-      if (!options.arrowsDead && shownSlide < 2) shownSlide += 1;
+      if (!options.arrowsDead && shownSlide < slideCount - 1) shownSlide += 1;
     };
     header.append(more);
     media.append(track, previous, next);
@@ -605,44 +655,51 @@ describe("la vidéo en ligne AVANT toute lecture ; jamais preload = « auto »",
   });
 });
 
-describe("l'adoption : l'en-tête d'Instagram intact, la vidéo dessous, le reste caché sous nos couches", () => {
-  it("permis : en-tête visible tel quel, page cachée, vidéo fixe sous l'en-tête (image entière), bouclier sur la vidéo seulement", async () => {
+// Build 10 (retours du fondateur : « marges blanches », « on ne voit pas que c'est Instagram ») : l'élément montré
+// prend TOUT le cadre, bandes sombres ; l'en-tête d'Instagram reste caché avec la page (l'app écrit elle-même le compte
+// et « Instagram » sur le cadre).
+describe("l'adoption : la vidéo dans tout le cadre, le reste de la carte caché sous nos couches", () => {
+  it("permis : page cachée sur fond sombre, en-tête caché avec elle, vidéo fixe dans tout le cadre (image entière), bouclier sur tout le cadre", async () => {
     const frame = await primedPage();
     const important = (value: string) => ({ value, priority: "important" });
     expect(frame.root.style.props.visibility).toEqual(important("hidden"));
-    expect(frame.root.style.props.background).toEqual(important("#fff"));
+    expect(IG_PILOT_SETTINGS.fullFrame).toBe(true);
+    expect(frame.root.style.props.background).toEqual(important(IG_PILOT_SETTINGS.background));
+    expect(frame.body.style.props.background).toEqual(important(IG_PILOT_SETTINGS.background));
+    expect(IG_PILOT_SETTINGS.background).not.toMatch(/^#f/i);
     expect(frame.body.style.props.overflow).toEqual(important("hidden"));
-    // L'en-tête : rendu visible, rien d'autre ; ses enfants héritent (photo, @compte, « Voir le profil »).
-    expect(frame.header.style.props).toEqual({ visibility: important("visible") });
+    // L'en-tête n'est plus rendu visible : il reste caché avec la page, comme le bas de la carte.
+    expect(frame.header.style.props).toEqual({});
     expect(frame.avatar.style.props).toEqual({});
     expect(frame.authorLink.style.props).toEqual({});
     // Le bas de la carte et le ▶ d'Instagram restent cachés (hérités de la page).
     expect(frame.footer.style.props).toEqual({});
     expect(frame.media.children[1]!.style.props).toEqual({});
     const props = frame.video!.style.props;
-    for (const [name, value] of Object.entries({ visibility: "visible", position: "fixed", top: "52px", left: "0", width: "100%", height: "calc(100% - 52px)", "object-fit": "contain" })) {
+    for (const [name, value] of Object.entries({ visibility: "visible", position: "fixed", top: "0px", left: "0", width: "100%", height: "calc(100% - 0px)", "object-fit": "contain" })) {
       expect(props[name], name).toEqual(important(value));
     }
     const shield = frame.shield()!;
-    expect(shield.style.props.top).toEqual(important("52px"));
+    expect(shield.style.props.top).toEqual(important("0px"));
     expect(shield.style.props.bottom).toEqual(important("0"));
-    expect(frame.video!.loop).toBe(false);
+    // Demande du fondateur du 13 décembre 2026 : la vidéo tourne en boucle (la boucle de la balise elle-même).
+    expect(frame.video!.loop).toBe(true);
   });
 
-  it("messages : adopted, item (vidéo), muted, rect = l'image entière posée sous l'en-tête (format conservé)", async () => {
+  it("messages : adopted, item (vidéo), muted, rect = l'image entière dans tout le cadre (format conservé), en-tête à 0", async () => {
     const frame = await primedPage();
     const order = frame.types();
     expect(order.slice(order.indexOf("adopted"), order.indexOf("adopted") + 3)).toEqual(["adopted", "item", "muted"]);
     expect(frame.last("adopted")).toEqual({ paused: true, currentTime: 0 });
     expect(frame.last("item")).toEqual({ index: 0, media: "video" });
-    // 720 × 1280 dans 316 × 511 : 287,44 × 511, centrée, sous l'en-tête de 52.
-    const scale = Math.min(316 / 720, 511 / 1280);
+    // 720 × 1280 dans 316 × 563 (tout le cadre) : toute la largeur, 561,78 de haut, centrée (plus de marges sur les côtés).
+    const scale = Math.min(316 / 720, 563 / 1280);
     expect(frame.last("rect")).toEqual({
-      header: 52,
-      x: Math.round(((316 - 720 * scale) / 2) * 100) / 100,
-      y: 52,
-      width: Math.round(720 * scale * 100) / 100,
-      height: 511,
+      header: 0,
+      x: 0,
+      y: Math.round(((563 - 1280 * scale) / 2) * 100) / 100,
+      width: 316,
+      height: Math.round(1280 * scale * 100) / 100,
       viewWidth: 316,
       viewHeight: 563,
     });
@@ -677,8 +734,25 @@ describe("l'adoption : l'en-tête d'Instagram intact, la vidéo dessous, le rest
     const frame = await primedPage();
     frame.env.innerHeight = 700;
     frame.fireWindow("resize");
-    // 720 × 1280 dans 316 × 648 : toute la largeur, 561,78 de haut, centrée sous l'en-tête.
-    expect(frame.last("rect")).toEqual({ header: 52, x: 0, y: 95.11, width: 316, height: 561.78, viewWidth: 316, viewHeight: 700 });
+    // 720 × 1280 dans 316 × 700 : toute la largeur, 561,78 de haut, centrée dans tout le cadre.
+    expect(frame.last("rect")).toEqual({ header: 0, x: 0, y: 69.11, width: 316, height: 561.78, viewWidth: 316, viewHeight: 700 });
+  });
+
+  it("build 10 : l'élément montré est recalé quand Instagram récrit le décalage de son carrousel, et sa copie reste à l'écran pendant un changement d'élément", () => {
+    const script = instagramPilotScript("https://hote.example") ?? "";
+    // Le « grand blanc » des photos : recalage à chaque style récrit, au cadre étiré, et au pire à la demi-seconde.
+    expect(script).toContain("if (landed()) return;");
+    expect(script).toMatch(/keeper\.observe\(doc, \{ attributes: true, attributeFilter: \["style", "class"\], subtree: true \}\);/);
+    expect(script).toMatch(/var checkLost = function \(\) \{[\s\S]{0,1400}keepPlaced\(\);/);
+    expect(script).toMatch(/if \(!landed\(\)\) placeChecked\(\);\s*sendRect\(\);/);
+    // Un style déjà noté n'est pas noté deux fois : la valeur rendue au carrousel est la dernière écrite par Instagram.
+    expect(script).toContain("else if (!(value === styles[name] && priority === \"important\")) { known.value = value; known.priority = priority; }");
+    // Plus de blanc entre deux photos : la copie (un canevas, jamais une image ni une vidéo) avant de rendre sa place à
+    // l'élément, retirée une fois le suivant calé.
+    expect(script).toMatch(/raiseGhost\(\);\s*undo\("media"\);/);
+    expect(script).toContain('var copy = doc.createElement("canvas");');
+    expect(script).toContain("setTimeout(dropCopies, S.ghostMs);");
+    expect(script.match(/dropCopies\(\);\s*return send\("error", "item_lost"\);/g)).toHaveLength(2);
   });
 });
 
@@ -1043,6 +1117,214 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
     await vi.advanceTimersByTimeAsync((S.settleMs + 100) * 2);
     expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant", "click:precedent", "click:precedent"]);
     expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+  });
+
+  it("build 10, vrai réseau (« des blancs entre chaque photo ») : la photo d'arrivée pas encore chargée 0,45 s après la flèche est ATTENDUE, jamais « perdue » ; elle est annoncée dès qu'elle est là", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const arrival = frame.images[2] as FakeElement & { naturalWidth: number; naturalHeight: number };
+    arrival.naturalWidth = 0;
+    arrival.naturalHeight = 0;
+    frame.command("item", 2);
+    await vi.advanceTimersByTimeAsync((S.settleMs + 100) * 2 + 3_000);
+    // Les deux flèches ont été pressées (la vidéo traversée en chemin n'est pas attendue) ; la photo d'arrivée n'a pas
+    // encore son image : ni erreur, ni annonce. Avant : « item_lost », et l'app retombait sur la carte d'Instagram.
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant"]);
+    expect(frame.shownSlide).toBe(2);
+    expect(frame.all("error")).toEqual([]);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    arrival.naturalWidth = 1080;
+    arrival.naturalHeight = 1350;
+    await vi.advanceTimersByTimeAsync(S.itemPollMs + 10);
+    expect(frame.last("item")).toEqual({ index: 2, media: "photo" });
+    expect(arrival.style.props.position?.value).toBe("fixed");
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10 : une photo qui n'arrive jamais (10 s) → « item_lost », le dernier recours (la carte d'Instagram telle quelle)", async () => {
+    expect(S.itemWaitMs).toBe(10_000);
+    expect(S.itemPollMs).toBe(30);
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const arrival = frame.images[2] as FakeElement & { naturalWidth: number; naturalHeight: number };
+    arrival.naturalWidth = 0;
+    arrival.naturalHeight = 0;
+    frame.command("item", 2);
+    await vi.advanceTimersByTimeAsync(S.itemWaitMs - 500);
+    expect(frame.all("error")).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(frame.all("error")).toEqual(["item_lost"]);
+  });
+
+  it("build 10 : Instagram remplace la balise de la photo montrée → la nouvelle est retrouvée et calée à sa place, sans erreur ; pas encore chargée, elle est attendue", async () => {
+    expect(S.lostChecks).toBe(20);
+    const frame = page({ singlePhoto: true, block: null });
+    await vi.advanceTimersByTimeAsync(S.noVideoMs + 10);
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const first = frame.images[1] as FakeElement & { naturalWidth: number; naturalHeight: number };
+    expect(first.style.props.position?.value).toBe("fixed");
+    // La balise est remplacée par une autre, au même endroit, dont l'image n'est pas encore arrivée.
+    const fresh = new FakeElement(frame.env, "IMG", first.layout) as FakeElement & { naturalWidth: number; naturalHeight: number };
+    fresh.naturalWidth = 0;
+    fresh.naturalHeight = 0;
+    first.parentElement!.append(fresh);
+    first.removed = true;
+    frame.images[1] = fresh;
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(frame.all("error")).toEqual([]);
+    expect(fresh.style.props.position).toBeUndefined();
+    fresh.naturalWidth = 1080;
+    fresh.naturalHeight = 1350;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(frame.all("error")).toEqual([]);
+    expect(fresh.style.props.position?.value).toBe("fixed");
+    // Une photo retirée pour de bon (rien ne la remplace) : « video_lost » après l'attente, pas avant.
+    const gone = page({ singlePhoto: true, block: null });
+    await vi.advanceTimersByTimeAsync(S.noVideoMs + 10);
+    gone.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    (gone.images[1] as FakeElement).removed = true;
+    gone.images.splice(1, 1);
+    await vi.advanceTimersByTimeAsync(S.lostChecks * 500 - 600);
+    expect(gone.all("error")).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(gone.all("error")).toEqual(["video_lost"]);
+  });
+
+  it("retour du fondateur (« presque une seconde quand je tape un des points ») : la photo d'arrivée est annoncée dès la fin du glissement d'Instagram, plus après 0,45 s fixes", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    frame.command("item", 2);
+    // Deux flèches (la vidéo traversée, puis la photo) : bien moins que 2 × 0,45 s dans la fausse page, où rien ne glisse.
+    await vi.advanceTimersByTimeAsync(4 * S.itemPollMs + 20);
+    expect(frame.last("item")).toEqual({ index: 2, media: "photo" });
+    expect(S.settleMs).toBe(450);
+  });
+
+  it("build 10, « je veux que ce soit instantané » : la photo demandée, déjà chargée, est montrée DÈS L'ORDRE par sa copie (annoncée tout de suite), pendant que le carrousel d'Instagram suit ; la photo elle-même la remplace à l'arrivée", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const before = frame.all("item").length;
+    frame.command("item", 2);
+    // Aucune minuterie écoulée : la copie est déjà posée sur tout le cadre, et l'app le sait.
+    const copies = () => frame.body.children.filter((child) => (child as FakeElement & { __igCopy?: boolean }).__igCopy === true);
+    const preview = copies().find((child) => child.style.props["z-index"]?.value === "2147483645");
+    expect(preview).toBeDefined();
+    expect(preview!.style.props.position?.value).toBe("fixed");
+    expect(preview!.style.props["object-fit"]?.value).toBe("contain");
+    expect(frame.all("item").slice(before)).toEqual([{ index: 2, media: "photo" }]);
+    // Les deux flèches pressées d'un coup (le carrousel d'Instagram les suit).
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant"]);
+    // Arrivée : la photo elle-même calée, les copies retirées un instant plus tard ; « item » n'est pas oublié.
+    await vi.advanceTimersByTimeAsync(4 * S.itemPollMs + 20);
+    expect(frame.images[2]!.style.props.position?.value).toBe("fixed");
+    await vi.advanceTimersByTimeAsync(S.ghostMs + 10);
+    expect(copies()).toEqual([]);
+    expect(frame.last("item")).toEqual({ index: 2, media: "photo" });
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10 : une photo demandée pendant un changement attend son tour (la dernière demandée gagne) au lieu d'être oubliée", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    frame.command("item", 2);
+    frame.command("item", 1);
+    frame.command("item", 0);
+    await vi.advanceTimersByTimeAsync(30 * S.itemPollMs);
+    expect(frame.shownSlide).toBe(0);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant", "click:precedent", "click:precedent"]);
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10, « charger ces photos-là directement » : une publication de photos est parcourue une fois en coulisse juste après l'ouverture (Instagram charge chaque photo), puis le carrousel revient à la première ; la copie de la première reste à l'écran", async () => {
+    expect(S.warmUp).toBe(true);
+    expect(S.warmAfterMs).toBe(700);
+    expect(S.warmBackMs).toBe(2_500);
+    expect(S.warmStepMs).toBe(70);
+    const frame = page({ carousel: true, carouselPhotos: 4 });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(S.warmAfterMs + 10);
+    // Le parcours a commencé : la copie de la première photo est à l'écran, la photo elle-même rendue au carrousel.
+    const copies = () => frame.body.children.filter((child) => (child as FakeElement & { __igCopy?: boolean }).__igCopy === true);
+    expect(copies()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(3 * S.warmStepMs + 20 * S.itemPollMs);
+    const clicks = frame.env.log.filter((entry) => entry.startsWith("click:"));
+    expect(clicks).toEqual(["click:suivant", "click:suivant", "click:suivant", "click:precedent", "click:precedent", "click:precedent"]);
+    expect(frame.shownSlide).toBe(0);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    expect(frame.images[1]!.style.props.position?.value).toBe("fixed");
+    await vi.advanceTimersByTimeAsync(S.ghostMs + 10);
+    expect(copies()).toEqual([]);
+    expect(frame.all("error")).toEqual([]);
+    // Une seule fois.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toHaveLength(6);
+  });
+
+  it("build 10 : un point touché pendant le parcours l'interrompt ; la photo demandée part tout de suite, depuis la case où en est le carrousel", async () => {
+    const frame = page({ carousel: true, carouselPhotos: 5 });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(S.warmAfterMs + S.warmStepMs + 10);
+    frame.command("item", 3);
+    await vi.advanceTimersByTimeAsync(30 * S.itemPollMs);
+    expect(frame.shownSlide).toBe(3);
+    expect(frame.last("item")).toEqual({ index: 3, media: "photo" });
+    // Deux pas en coulisse, puis la photo 4 d'un coup (une flèche de plus) : jamais de retour à la première.
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant", "click:suivant", "click:suivant"]);
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10, « quand je défile vite, je ne vois pas les images qui défilent » : chaque photo demandée pendant un changement est montrée aussitôt (et annoncée) ; le carrousel ne rejoint que la dernière", async () => {
+    const frame = page({ carousel: true, carouselPhotos: 6 });
+    frame.command("adopt", 0);
+    // Le parcours en coulisse fini (toutes les photos chargées).
+    await vi.advanceTimersByTimeAsync(S.warmAfterMs + 5 * S.warmStepMs + 30 * S.itemPollMs + S.ghostMs);
+    const before = frame.all("item").length;
+    const shownCopy = () => frame.body.children.filter((child) => (child as FakeElement & { __igCopy?: boolean }).__igCopy === true && child.style.props["z-index"]?.value === "2147483645");
+    frame.command("item", 1);
+    expect(shownCopy()).toHaveLength(1);
+    frame.command("item", 2);
+    frame.command("item", 3);
+    frame.command("item", 4);
+    // Une seule copie à l'écran, celle de la dernière photo demandée ; chaque photo annoncée au passage.
+    expect(shownCopy()).toHaveLength(1);
+    expect(frame.all("item").slice(before)).toEqual([1, 2, 3, 4].map((index) => ({ index, media: "photo" })));
+    await vi.advanceTimersByTimeAsync(30 * S.itemPollMs);
+    expect(frame.shownSlide).toBe(4);
+    expect(frame.last("item")).toEqual({ index: 4, media: "photo" });
+    expect(frame.images[5]!.style.props.position?.value).toBe("fixed");
+    // La photo 2 n'a jamais été calée devant la copie des suivantes.
+    expect(frame.images[2]!.style.props.position).toBeUndefined();
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10, enregistrement d'écran du fondateur (publication de DEUX photos : la deuxième ne s'affichait pas) : la liste du carrousel est celle aux cases côte à côte, pas un emballage intérieur qui a lui aussi deux enfants", async () => {
+    const frame = page({ carousel: true, carouselPhotos: 2, wrapped: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(frame.last("item")).toEqual({ index: 0, media: "photo" });
+    frame.command("item", 1);
+    // La copie de la deuxième photo aussitôt, puis la photo elle-même calée à l'arrivée.
+    expect(frame.last("item")).toEqual({ index: 1, media: "photo" });
+    await vi.advanceTimersByTimeAsync(20 * S.itemPollMs + S.ghostMs);
+    expect(frame.shownSlide).toBe(1);
+    expect(frame.images[2]!.style.props.position?.value).toBe("fixed");
+    expect(frame.images[1]!.style.props.position).toBeUndefined();
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("build 10 : jamais de parcours en coulisse pour un carrousel qui contient une vidéo", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual([]);
   });
 
   it("refusé : une flèche qui ne fait rien → l'élément ne change pas (item renvoie le même numéro) ; numéro hors liste → rien", async () => {

@@ -62,6 +62,33 @@ export const IG_PILOT_SETTINGS = {
   headerMaxPx: 120,
   /** Carrousel : temps laissé à Instagram pour faire glisser l'élément, après chaque flèche. */
   settleMs: 450,
+  /** Build 10 (retour du fondateur du 13 décembre 2026 : « des blancs entre chaque photo ») : la photo d'arrivée vient
+   * d'un autre hôte et n'est souvent pas chargée 0,45 s après la flèche (vrai réseau) ; elle était alors déclarée
+   * perdue et l'app retombait sur la carte d'Instagram telle quelle (blanche, ses propres commandes). Le script
+   * l'attend donc, en regardant toutes les `itemPollMs`, jusqu'à `itemWaitMs` ; la copie de la photo d'avant reste à
+   * l'écran pendant ce temps. Retour du fondateur du 13 décembre 2026 (« presque une seconde quand je tape un des
+   * points ») : le glissement d'Instagram dure ≈ 0,22 s (mesuré sur la vraie carte) ; le script ne l'attend plus
+   * `settleMs` mais jusqu'à ce que la photo ne bouge plus d'une vérification à l'autre (`settleMs` reste la borne). */
+  itemPollMs: 30,
+  itemWaitMs: 10_000,
+  /** Build 10 (idée du fondateur du 13 décembre 2026 : « charger ces photos-là directement ») : une publication de
+   * photos est parcourue une fois en coulisse juste après l'ouverture (ou dès que le membre laisse la photo un instant,
+   * s'il a touché un point tout de suite), une flèche toutes les `warmStepMs`, pour qu'Instagram charge toutes ses
+   * photos (il ne charge que la photo montrée et ses voisines) ; puis retour à la photo montrée. Pendant ce temps, sa
+   * copie reste à l'écran ; un point touché interrompt le parcours. Ensuite, un saut lointain est servi par la mémoire
+   * du téléphone. Jamais pour un carrousel qui contient une vidéo. */
+  warmUp: true,
+  warmAfterMs: 700,
+  warmStepMs: 70,
+  /** Le retour du parcours à la photo montrée : attendu au plus ce délai (une photo déjà vue revient de la mémoire). */
+  warmBackMs: 2_500,
+  /** Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : la première photo réapparaissait entre deux
+   * photos pendant un glissé rapide) : sur l'iPhone, une copie neuve n'est dessinée qu'une fois son image décodée ;
+   * la copie d'avant reste dessous jusque-là (`paintMs` au plus). */
+  paintMs: 250,
+  /** Build 10 : une photo dont Instagram a remplacé la balise est retrouvée et recalée ; si la nouvelle n'est pas
+   * encore chargée, on l'attend ce nombre de contrôles (un toutes les 500 ms) avant de renoncer. */
+  lostChecks: 20,
   /** Recherche de la vidéo : toutes les 300 ms, 40 fois au plus (12 s). */
   lookEveryMs: 300,
   lookTries: 40,
@@ -71,6 +98,19 @@ export const IG_PILOT_SETTINGS = {
   maxItems: 20,
   /** La vidéo ou la photo montrée fait au moins cette part de la largeur du cadre (l'avatar de l'en-tête est écarté). */
   mediaMinShare: 0.4,
+  /** Build 10 (retours du fondateur : « marges blanches », « on ne voit pas que c'est Instagram ») : l'élément montré
+   * prend TOUT le cadre, comme la vidéo de TikTok ; l'en-tête d'Instagram n'est plus montré dans la vue web (sur
+   * l'iPhone, son texte ne paraissait pas : l'avatar seul) : l'app écrit elle-même le compte et « Instagram » sur le
+   * cadre (components/official-stage.tsx). */
+  fullFrame: true,
+  /** Build 10 : la couleur des bandes autour d'une image qui ne remplit pas le cadre (le cadre sombre de l'app,
+   * `nuitCadre`) : plus jamais de blanc. */
+  background: "#1E1C1A",
+  /** Build 10 : après un changement d'élément, la copie de l'élément d'avant reste ce temps sous le nouveau. */
+  ghostMs: 120,
+  /** Build 10 (demande du fondateur du 13 décembre 2026 : « la vidéo recommence de zéro toute seule avec la
+   * musique ») : la vidéo tourne en boucle, par la boucle de la balise vidéo elle-même (aucun arrêt entre deux tours). */
+  loop: true,
 } as const;
 
 /** Messages du script vers la page hôte, en plus de ceux des builds 4 à 6 (liste fermée, relayée par
@@ -241,11 +281,26 @@ const SCRIPT = String.raw`(function () {
     var startAt = 0;
     var itemIndex = 0;
     var navigating = false;
+    var lostChecks = 0;
     var heads = [];
     var top = 0;
     var gap = 0;
     var styled = [];
     var shield = null;
+    var backdrop = null;
+    var preview = null;
+    var layers = [];
+    var queued = null;
+    var announced = null;
+    var copiesTimer = null;
+    var nav = 0;
+    var navList = null;
+    // La case visée (la dernière photo demandée), et celle vers laquelle nos flèches ont envoyé le carrousel d'Instagram.
+    var goal = null;
+    var heading = 0;
+    var settling = false;
+    var ghost = null;
+    var keepPending = false;
     var flags = null;
     var flagsSent = false;
     var noVideoSent = false;
@@ -286,7 +341,16 @@ const SCRIPT = String.raw`(function () {
     var put = function (element, styles, group) {
       for (var name in styles) {
         if (!Object.prototype.hasOwnProperty.call(styles, name)) continue;
-        styled.push({ element: element, name: name, value: element.style.getPropertyValue(name), priority: element.style.getPropertyPriority(name), group: group });
+        var value = element.style.getPropertyValue(name);
+        var priority = element.style.getPropertyPriority(name);
+        var known = null;
+        for (var k = 0; k < styled.length; k += 1) {
+          if (styled[k].element === element && styled[k].name === name && styled[k].group === group) { known = styled[k]; break; }
+        }
+        // Déjà posé par nous (un recalage) : rien de plus à défaire ; si Instagram a écrit par-dessus entre-temps, c'est
+        // SA dernière valeur qui sera rendue.
+        if (!known) styled.push({ element: element, name: name, value: value, priority: priority, group: group });
+        else if (!(value === styles[name] && priority === "important")) { known.value = value; known.priority = priority; }
         element.style.setProperty(name, styles[name], "important");
       }
     };
@@ -385,6 +449,8 @@ const SCRIPT = String.raw`(function () {
       var best = null;
       var bestArea = 0;
       for (var i = 0; i < list.length; i += 1) {
+        // Nos copies (le temps d'un changement de photo) ne sont jamais l'élément montré.
+        if (list[i].__igCopy) continue;
         var area = visibleArea(list[i]);
         if (area > bestArea) { best = list[i]; bestArea = area; }
       }
@@ -396,6 +462,19 @@ const SCRIPT = String.raw`(function () {
       if (photo && !(photo.naturalWidth > 0 && photo.naturalHeight > 0)) photo = null;
       if (movie && photo) return visibleArea(movie) >= visibleArea(photo) ? movie : photo;
       return movie || photo;
+    };
+    // L'élément à la place montrée, chargé ou non (une photo encore en route compte) : il dit si le carrousel a avancé.
+    var shownAny = function () {
+      var movie = shown("video");
+      var photo = shown("img");
+      if (movie && photo) return visibleArea(movie) >= visibleArea(photo) ? movie : photo;
+      return movie || photo;
+    };
+    // Une photo est-elle arrivée (ses dimensions connues) ? Jamais son adresse : le script ne la lit pas.
+    var loaded = function (element) {
+      if (!element) return false;
+      if (element.tagName === "VIDEO") return true;
+      return element.naturalWidth > 0 && element.naturalHeight > 0;
     };
     // Le nom du compte affiché dans l'en-tête (un lien vers son profil dont le texte est ce nom), une fois.
     var sendAuthor = function () {
@@ -560,7 +639,7 @@ const SCRIPT = String.raw`(function () {
       var children = node.children || [];
       for (var i = 0; i < children.length; i += 1) {
         var child = children[i];
-        if (child === shield || child === target) continue;
+        if (child === shield || child === backdrop || child === target) continue;
         var rect = child.getBoundingClientRect();
         if (rect.height > 0 && rect.bottom <= limit + 0.5) {
           if (rect.top >= -0.5) out.push(child);
@@ -574,17 +653,19 @@ const SCRIPT = String.raw`(function () {
       for (var i = 0; i < heads.length; i += 1) bottom = Math.max(bottom, heads[i].getBoundingClientRect().bottom);
       return bottom;
     };
+    // Build 10 : l'élément montré commence tout en haut du cadre (plus sous l'en-tête d'Instagram, qui n'est plus montré).
+    var offset = function () { return S.fullFrame ? 0 : top; };
     var place = function () {
       put(target, {
-        visibility: "visible", position: "fixed", top: top + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
-        height: "calc(100% - " + top + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
+        visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
+        height: "calc(100% - " + offset() + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
         margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": "contain",
         "object-position": "50% 50%", background: "transparent", "z-index": "2147483646"
       }, "media");
     };
     var landed = function () {
       var rect = target.getBoundingClientRect();
-      return Math.abs(rect.top - top) <= 1 && Math.abs(rect.left) <= 1 && Math.abs(rect.width - window.innerWidth) <= 1 && Math.abs(rect.height - (window.innerHeight - top)) <= 1;
+      return Math.abs(rect.top - offset()) <= 1 && Math.abs(rect.left) <= 1 && Math.abs(rect.width - window.innerWidth) <= 1 && Math.abs(rect.height - (window.innerHeight - offset())) <= 1;
     };
     var placeChecked = function () {
       place();
@@ -594,12 +675,13 @@ const SCRIPT = String.raw`(function () {
       for (var node = target.parentElement; node && node !== doc.documentElement; node = node.parentElement) put(node, { transition: "none", transform: "none", filter: "none", perspective: "none", contain: "none", "will-change": "auto" }, "media");
       return landed();
     };
-    var sendRect = function () {
+    var sendRect = function (element) {
       try {
-        if (!target) return;
-        var rect = target.getBoundingClientRect();
-        var naturalWidth = target === video ? target.videoWidth : target.naturalWidth;
-        var naturalHeight = target === video ? target.videoHeight : target.naturalHeight;
+        var node = element || target;
+        if (!node) return;
+        var rect = node.getBoundingClientRect();
+        var naturalWidth = node.tagName === "VIDEO" ? node.videoWidth : node.naturalWidth;
+        var naturalHeight = node.tagName === "VIDEO" ? node.videoHeight : node.naturalHeight;
         var x = rect.left, y = rect.top, width = rect.width, height = rect.height;
         if (naturalWidth > 0 && naturalHeight > 0 && width > 0 && height > 0) {
           var scale = Math.min(width / naturalWidth, height / naturalHeight);
@@ -608,7 +690,7 @@ const SCRIPT = String.raw`(function () {
           width = naturalWidth * scale;
           height = naturalHeight * scale;
         }
-        if (width > 0 && height > 0) send("rect", { header: top, x: round(x), y: round(y), width: round(width), height: round(height), viewWidth: window.innerWidth, viewHeight: window.innerHeight });
+        if (width > 0 && height > 0) send("rect", { header: offset(), x: round(x), y: round(y), width: round(width), height: round(height), viewWidth: window.innerWidth, viewHeight: window.innerHeight });
       } catch (error) {}
     };
     var layout = function (element) {
@@ -624,9 +706,10 @@ const SCRIPT = String.raw`(function () {
       gap = Math.max(0, top - headBottom());
       var root = doc.documentElement;
       var body = doc.body || root;
-      put(root, { visibility: "hidden", overflow: "hidden", background: "#fff" }, "page");
-      if (body !== root) put(body, { overflow: "hidden", background: "#fff" }, "page");
-      for (var i = 0; i < heads.length; i += 1) put(heads[i], { visibility: "visible" }, "page");
+      put(root, { visibility: "hidden", overflow: "hidden", background: S.background }, "page");
+      if (body !== root) put(body, { overflow: "hidden", background: S.background }, "page");
+      // Tout le cadre à l'élément montré : l'en-tête d'Instagram reste caché avec la page.
+      if (!S.fullFrame) { for (var i = 0; i < heads.length; i += 1) put(heads[i], { visibility: "visible" }, "page"); }
       if (!placeChecked()) {
         undo(null);
         target = null;
@@ -634,9 +717,16 @@ const SCRIPT = String.raw`(function () {
         return false;
       }
       shield = doc.createElement("div");
-      put(shield, { visibility: "visible", position: "fixed", top: top + "px", left: "0", right: "0", bottom: "0", background: "transparent", cursor: "pointer", "z-index": "2147483647" }, "shield");
+      put(shield, { visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "0", bottom: "0", background: "transparent", cursor: "pointer", "z-index": "2147483647" }, "shield");
       shield.addEventListener("click", onTap, true);
       body.appendChild(shield);
+      // Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : « des blancs entre chaque photo ») : un fond
+      // sombre VISIBLE sur tout le cadre, sous l'élément montré et sous la copie d'un changement. Sur l'iPhone, la page
+      // cachée ne peint pas son propre fond : on voyait au travers le fond blanc que la carte d'Instagram pose sur son
+      // cadre, autour de la photo et pendant chaque changement.
+      backdrop = doc.createElement("div");
+      put(backdrop, { visibility: "visible", position: "fixed", top: "0", left: "0", right: "0", bottom: "0", margin: "0", padding: "0", border: "0", background: S.background, "pointer-events": "none", "z-index": "2147483642" }, "shield");
+      body.appendChild(backdrop);
       return true;
     };
     var relayout = function () {
@@ -646,12 +736,117 @@ const SCRIPT = String.raw`(function () {
         var next = Math.round(headBottom() + gap);
         if (next !== top && next >= S.headerMinPx && next <= S.headerMaxPx) {
           top = next;
-          target.style.setProperty("top", top + "px", "important");
-          target.style.setProperty("height", "calc(100% - " + top + "px)", "important");
-          if (shield) shield.style.setProperty("top", top + "px", "important");
+          target.style.setProperty("top", offset() + "px", "important");
+          target.style.setProperty("height", "calc(100% - " + offset() + "px)", "important");
+          if (shield) shield.style.setProperty("top", offset() + "px", "important");
         }
+        // Le cadre vient d'être étiré : Instagram a pu remettre le décalage de son carrousel.
+        if (!landed()) placeChecked();
         sendRect();
       } catch (error) {}
+    };
+    // Build 10 (le « grand blanc » des photos sur l'iPhone, reproduit sur la vraie carte le 13 décembre 2026) : quand le
+    // cadre est étiré, ou quand il le veut, Instagram récrit le décalage (transform) de son carrousel par-dessus notre
+    // « aucun » ; l'élément montré, calé sur le cadre, se cale alors sur cet ancêtre : il rétrécit, ou sort du cadre.
+    // Il est recalé dès qu'un style de la page change, et au pire à la demi-seconde (checkLost).
+    var keepPlaced = function () {
+      try {
+        keepPending = false;
+        if (!adopted || !target || navigating) return;
+        // Le fond sombre retiré par la page : remis.
+        if (backdrop && backdrop.isConnected === false) (doc.body || doc.documentElement).appendChild(backdrop);
+        if (landed()) return;
+        // Le cadre de l'élément est le même qu'avant (tout le cadre) : aucun rectangle à renvoyer à l'app.
+        placeChecked();
+      } catch (error) {}
+    };
+    var scheduleKeep = function () {
+      if (keepPending || !adopted || navigating) return;
+      keepPending = true;
+      setTimeout(keepPlaced, 0);
+    };
+    // ---- La copie de l'élément d'avant, le temps d'un changement d'élément (plus de blanc entre deux photos) ----
+    // Un canevas, jamais une image ni une vidéo : la recherche de l'élément montré ne doit pas le trouver.
+    var dropGhost = function () {
+      try { if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost); } catch (error) {}
+      ghost = null;
+    };
+    // Build 10 (retour du fondateur du 13 décembre 2026 : « je veux que ce soit instantané ») : une COPIE d'une photo
+    // chargée (la même balise, clonée hors du carrousel : aucune adresse lue), posée sur tout le cadre comme l'élément
+    // montré, au-dessus du fond et sous l'élément montré. Elle s'affiche comme la photo elle-même, sans attendre.
+    var copyOf = function (element, layer) {
+      try {
+        if (!element || element.tagName !== "IMG" || !loaded(element) || typeof element.cloneNode !== "function") return null;
+        var copy = element.cloneNode(false);
+        copy.__igCopy = true;
+        copy.removeAttribute("id");
+        copy.setAttribute("loading", "eager");
+        copy.setAttribute("aria-hidden", "true");
+        var styles = {
+          visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
+          height: "calc(100% - " + offset() + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
+          margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": "contain",
+          "object-position": "50% 50%", background: "transparent", "pointer-events": "none", "z-index": layer
+        };
+        for (var name in styles) { if (Object.prototype.hasOwnProperty.call(styles, name)) copy.style.setProperty(name, styles[name], "important"); }
+        (doc.body || doc.documentElement).appendChild(copy);
+        return copy;
+      } catch (error) { return null; }
+    };
+    var dropPreview = function () {
+      for (var i = 0; i < layers.length; i += 1) {
+        try { if (layers[i].parentNode) layers[i].parentNode.removeChild(layers[i]); } catch (error) {}
+      }
+      layers = [];
+      preview = null;
+    };
+    // Une fois l'image de la copie décodée (dessinée à la prochaine image), ou au plus tard après paintMs.
+    var whenPainted = function (copy, then) {
+      var done = false;
+      var once = function () {
+        if (done) return;
+        done = true;
+        then();
+      };
+      try {
+        if (copy && typeof copy.decode === "function") {
+          copy.decode().then(once, once);
+          setTimeout(once, S.paintMs);
+          return;
+        }
+      } catch (error) {}
+      once();
+    };
+    var dropCopies = function () {
+      dropGhost();
+      dropPreview();
+    };
+    var raiseGhost = function () {
+      try {
+        dropGhost();
+        if (!target) return;
+        // Une photo : sa copie clonée (sûre sur l'iPhone) ; une vidéo : l'image du canevas.
+        if (target.tagName === "IMG") {
+          ghost = copyOf(target, "2147483643");
+          if (ghost) return;
+        }
+        var width = target === video ? target.videoWidth : target.naturalWidth;
+        var height = target === video ? target.videoHeight : target.naturalHeight;
+        if (!(width > 0 && height > 0)) return;
+        var scale = Math.min(1, 1600 / Math.max(width, height));
+        var copy = doc.createElement("canvas");
+        copy.width = Math.max(1, Math.round(width * scale));
+        copy.height = Math.max(1, Math.round(height * scale));
+        copy.getContext("2d").drawImage(target, 0, 0, copy.width, copy.height);
+        var styles = {
+          visibility: "visible", position: "fixed", top: offset() + "px", left: "0", width: "100%", height: "calc(100% - " + offset() + "px)",
+          margin: "0", padding: "0", border: "0", display: "block", "object-fit": "contain", "object-position": "50% 50%",
+          background: S.background, "pointer-events": "none", "z-index": "2147483643"
+        };
+        for (var name in styles) { if (Object.prototype.hasOwnProperty.call(styles, name)) copy.style.setProperty(name, styles[name], "important"); }
+        (doc.body || doc.documentElement).appendChild(copy);
+        ghost = copy;
+      } catch (error) { dropGhost(); }
     };
 
     // ---- Les sauts : jamais sans données, un seul à la fois, le dernier gagne, confirmés par l'image ----
@@ -901,6 +1096,13 @@ const SCRIPT = String.raw`(function () {
           if (!seekBusy) settle();
         } else if (type === "waiting") { if (wantPlay) send("state", "buffering"); }
         else if (type === "ended") {
+          // La boucle de la balise n'a pas joué (la page l'a retirée) : la vidéo qui jouait repart de 0, avec le son.
+          if (S.loop && wantPlay) {
+            video.currentTime = 0;
+            var again = startPlay();
+            if (again && typeof again.then === "function") again.then(null, function () {});
+            return;
+          }
           wantPlay = false;
           send("state", "ended");
           sendTime(true);
@@ -915,8 +1117,8 @@ const SCRIPT = String.raw`(function () {
     var watch = function (element) {
       if (element.__igWatched) return;
       element.__igWatched = true;
-      element.loop = false;
-      element.removeAttribute("loop");
+      element.loop = S.loop === true;
+      if (!S.loop) element.removeAttribute("loop");
       var events = ["playing", "pause", "waiting", "ended", "volumechange", "timeupdate", "durationchange", "seeked", "loadeddata", "canplay", "error"];
       for (var i = 0; i < events.length; i += 1) element.addEventListener(events[i], onEvent);
     };
@@ -924,9 +1126,24 @@ const SCRIPT = String.raw`(function () {
       try {
         if (navigating || !target) return;
         if (target.isConnected === false || !doc.documentElement.contains(target)) {
+          // Une photo : Instagram a remplacé sa balise (image rechargée, carrousel redessiné). La nouvelle est
+          // retrouvée et calée à sa place ; pas encore chargée, elle est attendue avant de renoncer.
+          if (!video && lostChecks < S.lostChecks) {
+            lostChecks += 1;
+            var again = currentMedia();
+            if (!again || again.tagName === "VIDEO") return;
+            target = again;
+            if (!placeChecked()) return;
+            lostChecks = 0;
+            sendRect();
+            return;
+          }
           clearInterval(lostTimer);
           send("error", "video_lost");
+          return;
         }
+        lostChecks = 0;
+        keepPlaced();
       } catch (error) {}
     };
     var adopt = function (at) {
@@ -952,7 +1169,10 @@ const SCRIPT = String.raw`(function () {
       sendAuthor();
       sendRect();
       if (video) prime();
-      else primed = true;
+      else {
+        primed = true;
+        setTimeout(warmUp, S.warmAfterMs);
+      }
     };
 
     // ---- Carrousel : les flèches d'Instagram, trouvées par leur position, pressées par le script ----
@@ -980,6 +1200,7 @@ const SCRIPT = String.raw`(function () {
       var element = currentMedia();
       if (!element) {
         navigating = false;
+        dropCopies();
         return send("error", "item_lost");
       }
       target = element;
@@ -987,42 +1208,325 @@ const SCRIPT = String.raw`(function () {
       if (video) { arm(video); watch(video); }
       if (!placeChecked()) {
         navigating = false;
+        dropCopies();
         return send("error", "item_lost");
       }
       navigating = false;
+      // Le nouvel élément est calé par-dessus les copies : elles partent un instant plus tard (son premier dessin). Un
+      // seul minuteur : un changement qui part entre-temps garde ses propres copies.
+      clearTimeout(copiesTimer);
+      copiesTimer = setTimeout(dropCopies, S.ghostMs);
       primed = !video;
       startAt = 0;
-      send("item", { index: itemIndex, media: video ? "video" : "photo" });
+      // Déjà annoncée par sa copie, et une autre photo attend : l'app suit déjà celle-là, rien à redire.
+      var already = announced === itemIndex && !video;
+      announced = null;
+      if (!(already && queued !== null)) send("item", { index: itemIndex, media: video ? "video" : "photo" });
       if (video && finite(video.duration) && video.duration > 0 && video.videoWidth > 0) send("found", { duration: video.duration, width: video.videoWidth, height: video.videoHeight });
       sendRect();
       if (video) prime();
+      // Une autre photo demandée pendant ce changement : elle part maintenant (la dernière demandée gagne). Sinon, le
+      // parcours en coulisse, s'il n'a pas encore pu avoir lieu.
+      if (queued !== null) {
+        var next = queued;
+        queued = null;
+        if (next !== itemIndex) setTimeout(function () { go(next); }, 0);
+      } else if (!warmed && !video) setTimeout(warmUp, S.warmAfterMs);
+    };
+    // Build 10 (retour du fondateur du 13 décembre 2026 : « je veux que ce soit instantané ») : la liste des cases du
+    // carrousel (une par élément de la publication, dans l'ordre). La photo demandée y est retrouvée par sa place ;
+    // Instagram charge d'avance la voisine : sa copie est montrée dès le toucher, pendant que son carrousel suit en
+    // coulisse (les flèches pressées d'un coup : il les suit, mesuré sur la vraie carte). Sans cette liste : la marche
+    // flèche par flèche d'avant.
+    // Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : la deuxième photo d'une publication de DEUX
+    // photos ne s'affichait pas) : un conteneur intérieur d'Instagram (la photo et un calque par-dessus) a lui aussi deux
+    // enfants ; la liste du carrousel est celle dont les cases sont POSÉES CÔTE À CÔTE, d'une largeur chacune.
+    var sideBySide = function (parent) {
+      var kids = parent.children;
+      var lastLeft = null;
+      for (var i = 0; i < kids.length; i += 1) {
+        var rect = kids[i].getBoundingClientRect();
+        if (!(rect.width > 0)) return false;
+        if (lastLeft !== null && rect.left - lastLeft < rect.width * 0.5) return false;
+        lastLeft = rect.left;
+      }
+      return true;
+    };
+    var slideList = function (element) {
+      var count = flags && flags.playable === true ? flags.items : 0;
+      if (!(count >= 2) || !element) return null;
+      for (var node = element, depth = 0; node && node.parentElement && depth < 14; node = node.parentElement, depth += 1) {
+        if (node.parentElement.children.length === count && sideBySide(node.parentElement)) return node.parentElement;
+      }
+      return null;
+    };
+    var slideOf = function (list, element) {
+      for (var node = element; node && node.parentElement; node = node.parentElement) {
+        if (node.parentElement !== list) continue;
+        for (var i = 0; i < list.children.length; i += 1) { if (list.children[i] === node) return i; }
+        return -1;
+      }
+      return -1;
+    };
+    var mediaOf = function (slide) {
+      if (!slide) return null;
+      if (slide.tagName === "IMG" || slide.tagName === "VIDEO") return slide;
+      if (typeof slide.getElementsByTagName !== "function") return null;
+      var movie = slide.getElementsByTagName("video")[0];
+      if (movie) return movie;
+      return slide.getElementsByTagName("img")[0] || null;
+    };
+    var shownSlide = function (list) {
+      var best = -1;
+      var bestWidth = 0;
+      for (var i = 0; i < list.children.length; i += 1) {
+        var rect = list.children[i].getBoundingClientRect();
+        var width = Math.min(rect.left + rect.width, window.innerWidth) - Math.max(rect.left, 0);
+        if (width > bestWidth) { best = i; bestWidth = width; }
+      }
+      return best;
+    };
+    // La copie de la photo demandée est à l'écran : l'app l'apprend tout de suite (« item »), sans attendre la fin du
+    // glissement d'Instagram ; l'élément lui-même la remplace à l'arrivée (même image, même place).
+    var showPreview = function (element, index) {
+      if ((preview && announced === index) || !element || element.tagName !== "IMG") return false;
+      var copy = copyOf(element, "2147483645");
+      if (!copy) return false;
+      // La nouvelle copie par-dessus ; les précédentes ne partent qu'une fois elle dessinée : jamais de trou, jamais la
+      // photo d'avant entre deux photos.
+      preview = copy;
+      layers.push(copy);
+      whenPainted(copy, function () {
+        var at = layers.indexOf(copy);
+        if (at <= 0) return;
+        var older = layers.splice(0, at);
+        for (var i = 0; i < older.length; i += 1) {
+          try { if (older[i].parentNode) older[i].parentNode.removeChild(older[i]); } catch (error) {}
+        }
+      });
+      announced = index;
+      send("item", { index: index, media: "photo" });
+      sendRect(copy);
+      return true;
+    };
+    // Build 10 (retour du fondateur du 13 décembre 2026 : « quand je défile vite, je ne vois pas les images qui
+    // défilent ») : une photo demandée pendant un changement est MONTRÉE tout de suite par sa copie (toutes les photos
+    // sont chargées après le parcours en coulisse) ; le carrousel d'Instagram ne rejoint que la dernière demandée.
+    var peek = function (index) {
+      if (!navList) return false;
+      var media = mediaOf(navList.children[index]);
+      return media && loaded(media) ? showPreview(media, index) : false;
+    };
+    // Les flèches d'Instagram, pressées d'un coup, de la case de départ vers la case voulue.
+    var pressTowards = function (list, from, to) {
+      heading = from;
+      try {
+        // La bande des flèches : celle du carrousel lui-même (une photo éloignée n'est pas dans la page).
+        var rect = list.getBoundingClientRect();
+        var box = { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth };
+        var direction = to > from ? 1 : -1;
+        for (var k = 0; k < Math.abs(to - from); k += 1) {
+          var button = arrow(direction, box);
+          if (!button) break;
+          press(button);
+          heading += direction;
+        }
+      } catch (error) {}
+    };
+    // Toucher simulé : un clic programmé sur une flèche d'Instagram.
+    var press = function (button) {
+      try { button.click(); } catch (error) {}
+    };
+    var goByList = function (list, index) {
+      var from = slideOf(list, target);
+      if (from < 0 || from !== itemIndex) return false;
+      navList = list;
+      goal = index;
+      showPreview(mediaOf(list.children[index]), index);
+      // La flèche d'Instagram, pressée autant de fois qu'il faut, d'un coup.
+      pressTowards(list, from, index);
+      settleAt(list);
+      return true;
+    };
+    // Le carrousel d'Instagram glisse vers la case demandée : la copie de sa photo est montrée dès qu'elle est chargée ;
+    // l'arrivée, quand plus rien ne bouge (≈ 0,2 s par case traversée) et que la photo est chargée (itemWaitMs au plus).
+    var settleAt = function (list, limit) {
+      var most = limit || S.itemWaitMs;
+      var mine = nav;
+      var waited = 0;
+      var lastLeft = null;
+      var aimed = goal;
+      settling = true;
+      var poll = function () {
+        try {
+          // Un autre changement a pris la suite : cette attente s'arrête.
+          if (mine !== nav) return;
+          var want = goal;
+          // Une autre photo demandée entre-temps (le doigt glisse) : l'attente repart pour elle.
+          if (want !== aimed) {
+            aimed = want;
+            waited = 0;
+            lastLeft = null;
+            most = S.itemWaitMs;
+          }
+          waited += S.itemPollMs;
+          var media = mediaOf(list.children[want]);
+          if (media && loaded(media)) showPreview(media, want);
+          var at = shownSlide(list);
+          var settledAt = mediaOf(list.children[at]);
+          var left = settledAt ? settledAt.getBoundingClientRect().left : null;
+          var still = left !== null && lastLeft !== null && Math.abs(left - lastLeft) < 0.5;
+          lastLeft = left;
+          if (!still && waited < most) return setTimeout(poll, S.itemPollMs);
+          if (at === want && !loaded(settledAt) && waited < most) return setTimeout(poll, S.itemPollMs);
+          // Arrêté ailleurs (flèche absente) : on suit ce que montre Instagram.
+          settling = false;
+          goal = null;
+          if (at >= 0) itemIndex = at;
+          if (preview && at !== want) dropPreview();
+          arrive();
+        } catch (error) {
+          settling = false;
+          goal = null;
+          arrive();
+        }
+      };
+      setTimeout(poll, S.itemPollMs);
+    };
+    // Le parcours en coulisse (S.warmUp) : une seule fois, seulement une publication de photos, la première montrée.
+    var warmed = false;
+    var warmUp = function () {
+      try {
+        if (warmed || !S.warmUp || !adopted || navigating || video || !target) return;
+        if (!flags || flags.playable !== true || flags.items < 3 || flags.itemKinds.indexOf("video") >= 0) return;
+        var list = slideList(target);
+        var origin = list ? slideOf(list, target) : -1;
+        if (origin < 0 || origin !== itemIndex) return;
+        warmed = true;
+        navigating = true;
+        nav += 1;
+        var mine = nav;
+        navList = list;
+        clearTimeout(copiesTimer);
+        // La copie de la photo montrée d'abord, dessinée ; alors seulement la photo elle-même retourne au carrousel, qui
+        // avance seul : jusqu'à la première photo, puis jusqu'à la dernière, puis retour. Pas de copie : pas de parcours.
+        raiseGhost();
+        if (!ghost) {
+          navigating = false;
+          return;
+        }
+        whenPainted(ghost, function () {
+          if (mine !== nav) return;
+          walk(list, origin);
+        });
+      } catch (error) {
+        // Rien n'a encore quitté sa place : le parcours n'a pas lieu.
+        if (navigating && styled.length > 0) navigating = false;
+      }
+    };
+    var walk = function (list, origin) {
+      try {
+        undo("media");
+        dropPreview();
+        var rect = target.getBoundingClientRect();
+        var box = { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth };
+        var last = flags.items - 1;
+        var pos = origin;
+        var towards = origin > 0 ? -1 : 1;
+        // Fin du parcours, ou une photo demandée par le membre entre-temps (elle passe tout de suite, depuis la case où
+        // en est le carrousel) : les flèches qu'il faut, d'un coup, puis l'arrivée comme pour tout changement.
+        var finish = function () {
+          var asked = queued !== null;
+          goal = asked ? queued : origin;
+          queued = null;
+          pressTowards(list, pos, goal);
+          settleAt(list, asked ? S.itemWaitMs : S.warmBackMs);
+        };
+        var step = function () {
+          try {
+            if (queued !== null) return finish();
+            if (towards < 0 && pos <= 0) towards = 1;
+            if (towards > 0 && pos >= last) return finish();
+            var button = arrow(towards, box);
+            if (!button) return finish();
+            press(button);
+            pos += towards;
+            setTimeout(step, S.warmStepMs);
+          } catch (error) { finish(); }
+        };
+        step();
+      } catch (error) {
+        // La photo est peut-être déjà rendue au carrousel : elle est recalée, comme à toute arrivée.
+        arrive();
+      }
     };
     var go = function (index) {
-      if (navigating || !target || !finite(index) || index !== Math.floor(index) || index < 0 || index >= S.maxItems) return;
+      if (!target || !finite(index) || index !== Math.floor(index) || index < 0 || index >= S.maxItems) return;
       if (flags && flags.playable === true && index >= flags.items) return;
+      // Un changement en cours : la photo demandée est montrée tout de suite par sa copie si elle est chargée, et le
+      // carrousel la rejoindra (la dernière demandée gagne).
+      if (navigating) {
+        // Le carrousel d'Instagram est envoyé vers elle tout de suite : il remet sa photo dans la page (déjà chargée), et
+        // sa copie s'affiche dès la vérification suivante. Pendant un pas du parcours en coulisse : au pas suivant.
+        if (settling && navList) {
+          goal = index;
+          pressTowards(navList, heading, index);
+          peek(index);
+        } else queued = index;
+        return;
+      }
       if (index === itemIndex) return send("item", { index: itemIndex, media: video ? "video" : "photo" });
       navigating = true;
+      nav += 1;
+      clearTimeout(copiesTimer);
       wantPlay = false;
       priming = false;
       if (cancelFirst) { cancelFirst(); cancelFirst = null; }
       resetSeek();
       if (video) { try { video.pause(); } catch (error) {} }
-      // Le carrousel retrouve sa géométrie (l'élément montré revient à sa place), sous la page toujours cachée.
+      // Le carrousel retrouve sa géométrie (l'élément montré revient à sa place), sous la page toujours cachée ; sa copie
+      // reste à l'écran jusqu'à l'élément suivant.
+      raiseGhost();
       undo("media");
+      dropPreview();
+      announced = null;
+      var list = slideList(target);
+      if (list && goByList(list, index)) return;
       var direction = index > itemIndex ? 1 : -1;
       var step = function () {
-        var before = currentMedia() || target;
+        var before = shownAny() || target;
         var rect = before.getBoundingClientRect();
         var button = arrow(direction, { top: rect.top, bottom: rect.bottom, left: 0, right: window.innerWidth });
         if (!button) return arrive();
-        // Toucher simulé : un clic programmé sur la flèche d'Instagram.
-        try { button.click(); } catch (error) {}
-        setTimeout(function () {
-          if ((currentMedia() || before) === before) return arrive();
-          itemIndex += direction;
-          if (itemIndex !== index) step();
-          else arrive();
-        }, S.settleMs);
+        press(button);
+        var waited = 0;
+        var lastLeft = null;
+        var poll = function () {
+          try {
+            waited += S.itemPollMs;
+            var now = shownAny();
+            if (!now || now === before) {
+              // Rien n'a encore changé : le glissement commence (≈ 0,07 s pour que l'élément suivant soit le plus
+              // visible) ; au bout de settleMs, la flèche n'a rien fait (dernier élément) : on en reste là.
+              if (waited < S.settleMs) return setTimeout(poll, S.itemPollMs);
+              return arrive();
+            }
+            // Le carrousel avance : on attend la fin de son glissement (la photo ne bouge plus d'une vérification à
+            // l'autre), settleMs au plus.
+            var left = now.getBoundingClientRect().left;
+            var still = lastLeft !== null && Math.abs(left - lastLeft) < 0.5;
+            lastLeft = left;
+            if (!still && waited < S.settleMs) return setTimeout(poll, S.itemPollMs);
+            // L'élément d'arrivée attend son image (la copie de l'ancien reste à l'écran) ; un élément traversé en
+            // chemin n'a pas besoin de la sienne.
+            var last = itemIndex + direction === index;
+            if (last && !loaded(now) && waited < S.itemWaitMs) return setTimeout(poll, S.itemPollMs);
+            itemIndex += direction;
+            if (itemIndex !== index) step();
+            else arrive();
+          } catch (error) { arrive(); }
+        };
+        setTimeout(poll, S.itemPollMs);
       };
       step();
     };
@@ -1068,10 +1572,18 @@ const SCRIPT = String.raw`(function () {
       // Au tout début de la page, l'élément racine peut ne pas encore exister : on observe le document lui-même.
       var observer = new window.MutationObserver(scheduleLook);
       observer.observe(doc, { childList: true, subtree: true });
+      // Build 10 : un style récrit par Instagram (le décalage de son carrousel) → l'élément montré est recalé.
+      var keeper = new window.MutationObserver(scheduleKeep);
+      keeper.observe(doc, { attributes: true, attributeFilter: ["style", "class"], subtree: true });
     }
     // Une image chargée ne change pas la page : la recherche est relancée (une photo attendue pour l'adoption).
     doc.addEventListener("load", function (event) {
-      try { if (event && event.target && event.target.tagName === "IMG") scheduleLook(); } catch (error) {}
+      try {
+        if (!event || !event.target || event.target.tagName !== "IMG") return;
+        scheduleLook();
+        // La photo montrée dont la balise a été remplacée : recalée dès que la nouvelle est chargée.
+        if (adopted && !video) checkLost();
+      } catch (error) {}
     }, true);
     watcher = setInterval(function () {
       tries += 1;

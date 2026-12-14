@@ -16,7 +16,13 @@ const source = (path: string) => readFileSync(join(__dirname, "../src", path), "
 /** Les écrans dont le geste de retour est coupé, lus dans la navigation elle-même. */
 function screensWithoutBackGesture(): string[] {
   const layout = source("app/(app)/_layout.tsx");
-  return [...layout.matchAll(/<Stack\.Screen name="([^"]+)" options=\{\{ gestureEnabled: false \}\} \/>/g)].map((m) => m[1]!);
+  const fixed = [...layout.matchAll(/<Stack\.Screen name="([^"]+)" options=\{\{ gestureEnabled: false \}\} \/>/g)].map((m) => m[1]!);
+  // Build 10 : des options selon l'entrée (le lecteur ouvert par un partage arrive en fondu) ; le geste reste coupé
+  // dans chaque cas.
+  const byEntry = [...layout.matchAll(/<Stack\.Screen\s+name="([^"]+)"\s+options=\{\(\{ route \}\) => \(([^\n]+)\)\}\s*\/>/g)]
+    .filter((m) => (m[2]!.match(/gestureEnabled: false/g) ?? []).length === 2 && !m[2]!.includes("gestureEnabled: true"))
+    .map((m) => m[1]!);
+  return [...fixed, ...byEntry];
 }
 
 describe("écrans sans geste de retour : le retour est écrit en toutes lettres", () => {

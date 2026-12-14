@@ -1034,9 +1034,9 @@ describe("fiche App Store — l'ordre des propositions", () => {
 
 // Build 7, voie B (lot « textes juridiques du build 7 ») : le lecteur de l'app (Instagram par le téléphone après
 // l'accord du lecteur ; TikTok et certains reels par le relais du serveur, interrupteurs ÉTEINTS par défaut, écrit
-// « peut », « selon un réglage ») ; « Mes vidéos » jusqu'à 30 jours sur le téléphone ; l'image cherchée prise sur le
+// « peut », « selon un réglage ») ; « Mes vidéos et photos » jusqu'à 30 jours sur le téléphone ; l'image cherchée prise sur le
 // téléphone. Sans nouvelle version : aucune donnée ni aucun destinataire nouveau chez nous.
-describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (build 7)", () => {
+describe("politique et conditions : le lecteur de l'app et « Mes vidéos et photos » (build 7)", () => {
   const section = (doc: LegalDocument, title: string) => {
     const found = doc.sections.find((s) => s.title === title);
     expect(found, title).toBeDefined();
@@ -1102,29 +1102,29 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(frVideos).not.toMatch(/relais[^.]*garde/);
   });
 
-  it("« Mes vidéos » (build 9) — permis : la trace et la copie du moment spotté, jusqu'à 30 jours, cache hors iCloud, propre au compte, retraits et plafonds du code", () => {
+  it("« Mes vidéos et photos » (build 9) — permis : la trace et la copie du moment spotté, jusqu'à 30 jours, cache hors iCloud, propre au compte, retraits et plafonds du code", () => {
     expect(frVideos).toContain("l'adresse publique de la publication (sans paramètre de suivi), sa plateforme, le nom du compte qui l'a publiée s'il est connu, le moment de la vidéo (au dixième de seconde) ou le numéro de la photo, l'identifiant et la date de la recherche, l'adresse de la photo de boutique de la première pièce trouvée, et une copie de l'image sur laquelle vous avez entouré la pièce (la « copie du moment spotté »), faite par l'app sur votre téléphone.");
     expect(frVideos).toContain("L'app ne garde jamais la vidéo ni les photos de la publication, ni l'adresse de leurs fichiers.");
     expect(frVideos).toContain("dans un dossier de cache de l'app, propre à votre compte et exclu des sauvegardes iCloud ; rien n'en est envoyé à nos serveurs ni montré aux autres membres.");
-    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos » (appui long sur la publication) ou « Vider Mes vidéos » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez une recherche (son moment, et la publication si c'était la seule recherche qui restait liée), quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
+    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos et photos » (appui long sur la publication) ou « Vider Mes vidéos et photos » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez une recherche (son moment, et la publication si c'était la seule recherche qui restait liée), quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
     expect(frVideos).toContain("L'app garde au plus 40 publications et 50 moments par publication ; elle ne garde pas une copie de plus de 20 Mo, ni aucune copie quand la place libre du téléphone descendrait sous 200 Mo, et au-delà de 200 Mo de copies, celles des moments les plus anciens partent d'abord (le moment reste, sans image).");
     expect(enVideos).toContain("and a copy of the image on which you circled the piece (the “copy of the spotted moment”), made by the app on your phone.");
     expect(enVideos).toContain("The app never keeps the post's video or photos, nor the address of their files.");
     expect(enVideos).toContain("in a cache folder of the app, specific to your account and excluded from iCloud backups; nothing from it is sent to our servers or shown to other members.");
-    expect(enVideos).toContain("when you tap “Remove from My videos” (long press on the post) or “Clear My videos” (Settings → Your data), when you erase your whole search history, when you erase a search (its moment, and the post if it was the only search still linked to it), when you sign out or delete your account, and when another account signs in on this phone.");
+    expect(enVideos).toContain("when you tap “Remove from My videos and photos” (long press on the post) or “Clear My videos and photos” (Settings → Your data), when you erase your whole search history, when you erase a search (its moment, and the post if it was the only search still linked to it), when you sign out or delete your account, and when another account signs in on this phone.");
     expect(enVideos).toContain("The app keeps at most 40 posts and 50 moments per post; it does not keep a copy of more than 20 MB, nor any copy when the phone's free space would fall below 200 MB, and beyond 200 MB of copies, those of the oldest moments go first (the moment stays, without an image).");
-    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une publication de « Mes vidéos », avec ses moments et leurs copies (app iPhone) : appui long sur elle, puis « Retirer de Mes vidéos » ; toutes à la fois : Réglages → Vos données (« Vider Mes vidéos »).");
-    expect(section(privacyPolicyEn, "Your rights")).toContain("Remove a post from “My videos”, with its moments and their copies (iPhone app): long press on it, then “Remove from My videos”; all at once: Settings → Your data (“Clear My videos”).");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une publication de « Mes vidéos et photos », avec ses moments et leurs copies (app iPhone) : appui long sur elle, puis « Retirer de Mes vidéos et photos » ; toutes à la fois : Réglages → Vos données (« Vider Mes vidéos et photos »).");
+    expect(section(privacyPolicyEn, "Your rights")).toContain("Remove a post from “My videos and photos”, with its moments and their copies (iPhone app): long press on it, then “Remove from My videos and photos”; all at once: Settings → Your data (“Clear My videos and photos”).");
     // Refusé : les plafonds et le libellé des vidéos gardées des builds 7-8.
     for (const gone of ["Retirer toutes les vidéos gardées", "publication de plus de 100 Mo", "sous 2 Go", "400 Mo"]) expect(frAll).not.toContain(gone);
     for (const gone of ["Remove all kept videos", "post of more than 100 MB", "below 2 GB", "400 MB"]) expect(enAll).not.toContain(gone);
     // Les libellés cités sont ceux de l'app (build 9 : les traces).
-    expect(fr.retrouverPieces.library.title).toBe("Mes vidéos");
-    expect(fr.retrouverPieces.library.removeAction).toBe("Retirer de Mes vidéos");
-    expect(fr.retrouverPieces.library.traces.settingsEntry).toBe("Vider Mes vidéos");
-    expect(en.retrouverPieces.library.title).toBe("My videos");
-    expect(en.retrouverPieces.library.removeAction).toBe("Remove from My videos");
-    expect(en.retrouverPieces.library.traces.settingsEntry).toBe("Clear My videos");
+    expect(fr.retrouverPieces.library.title).toBe("Mes vidéos et photos");
+    expect(fr.retrouverPieces.library.removeAction).toBe("Retirer de Mes vidéos et photos");
+    expect(fr.retrouverPieces.library.traces.settingsEntry).toBe("Vider Mes vidéos et photos");
+    expect(en.retrouverPieces.library.title).toBe("My videos and photos");
+    expect(en.retrouverPieces.library.removeAction).toBe("Remove from My videos and photos");
+    expect(en.retrouverPieces.library.traces.settingsEntry).toBe("Clear My videos and photos");
     // Les nombres du code.
     const rules = code("src/lib/media-library-rules.ts");
     expect(rules).toContain("export const TRACE_TTL_MS = 30 * DAY_MS;");
@@ -1138,7 +1138,7 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
     expect(code("src/lib/auth-context.tsx")).toContain("await keepOnlyOwner(null).catch(() => {});");
   });
 
-  it("« Mes vidéos » — refusé : une durée fixe promise, ou une copie sur nos serveurs ou dans iCloud", () => {
+  it("« Mes vidéos et photos » — refusé : une durée fixe promise, ou une copie sur nos serveurs ou dans iCloud", () => {
     expect(frAll).not.toContain("gardées 30 jours sur votre téléphone");
     expect(enAll).not.toContain("kept for 30 days on your phone");
     expect(frVideos).not.toContain("sauvegardée dans iCloud");
@@ -1164,8 +1164,8 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
   it("conditions (build 9) : les publications vues dans le lecteur officiel et la copie du moment restent à leurs auteurs, à usage privé, jamais téléchargées ; refusé : une permission de les partager", () => {
     const frTerms = section(termsOfUse, "Propriété intellectuelle");
     const enTerms = section(termsOfUseEn, "Intellectual property");
-    expect(frTerms).toContain("que l'app iPhone affiche dans le lecteur officiel de la plateforme, et la copie du moment spotté que l'app garde jusqu'à 30 jours sur votre téléphone (« Mes vidéos »), appartiennent à leurs auteurs. Elles ne servent qu'à vous laisser chercher une pièce, pour vous seul : Spotto ne les télécharge pas");
-    expect(enTerms).toContain("that the iPhone app shows in the platform's official player, and the copy of the spotted moment that the app keeps on your phone for up to 30 days (“My videos”), belong to their authors. They only serve to let you look for a piece, for you alone: Spotto does not download them");
+    expect(frTerms).toContain("que l'app iPhone affiche dans le lecteur officiel de la plateforme, et la copie du moment spotté que l'app garde jusqu'à 30 jours sur votre téléphone (« Mes vidéos et photos »), appartiennent à leurs auteurs. Elles ne servent qu'à vous laisser chercher une pièce, pour vous seul : Spotto ne les télécharge pas");
+    expect(enTerms).toContain("that the iPhone app shows in the platform's official player, and the copy of the spotted moment that the app keeps on your phone for up to 30 days (“My videos and photos”), belong to their authors. They only serve to let you look for a piece, for you alone: Spotto does not download them");
     expect(frTerms).not.toContain("affiche dans son lecteur et garde jusqu'à 30 jours");
     expect(enTerms).not.toContain("shows in its player and keeps on your phone");
     expect(frTerms).not.toMatch(/vous pouvez (les )?partager/);
@@ -1175,11 +1175,11 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos » (bu
   // Corrections après relecture (lot 9) : effacement réel au 30e jour, image
   // prise dans le lecteur de l'app, « la seule recherche qui restait liée »,
   // nom du compte « quand il est connu ».
-  it("« Mes vidéos », après 30 jours — permis : plus montrées, effacées au lancement suivant ; refusé : un effacement promis au 30e jour", () => {
+  it("« Mes vidéos et photos », après 30 jours — permis : plus montrées, effacées au lancement suivant ; refusé : un effacement promis au 30e jour", () => {
     expect(frVideos).toContain("30 jours après la recherche, ces informations ne sont plus montrées ni utilisées, et elles sont effacées du téléphone au lancement suivant de l'app, quand l'accueil s'affiche ; iOS peut aussi vider ce dossier plus tôt quand la place manque.");
     expect(enVideos).toContain("30 days after the search, this information is no longer shown or used, and it is deleted from the phone the next time the app is launched, when the home screen appears; iOS may also empty this folder earlier when space runs short.");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("Le lien, le moment et la copie du moment spotté gardés dans « Mes vidéos » : sur votre téléphone seulement ; plus montrés ni utilisés 30 jours après la recherche, effacés au lancement suivant de l'app (voir");
-    expect(section(privacyPolicyEn, "How long")).toContain("The link, the moment and the copy of the spotted moment kept in “My videos”: on your phone only; no longer shown or used 30 days after the search, deleted the next time the app is launched (see");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Le lien, le moment et la copie du moment spotté gardés dans « Mes vidéos et photos » : sur votre téléphone seulement ; plus montrés ni utilisés 30 jours après la recherche, effacés au lancement suivant de l'app (voir");
+    expect(section(privacyPolicyEn, "How long")).toContain("The link, the moment and the copy of the spotted moment kept in “My videos and photos”: on your phone only; no longer shown or used 30 days after the search, deleted the next time the app is launched (see");
     expect(frAll).not.toContain("retirées au plus tard 30 jours");
     expect(frAll).not.toContain("sur votre téléphone seulement, 30 jours au plus");
     expect(frAll).not.toContain("le temps de votre visite");
@@ -1289,9 +1289,19 @@ describe("politique et conditions : les lecteurs officiels, sans aucun télécha
     for (const path of ["src/lib/api.ts", "src/lib/media-library.ts", "src/components/official-gate.tsx", "src/components/official-spot.tsx"]) expect(noComments(code(path)), path).not.toMatch(/downloadFileAsync|requestVideoLinkMedia|videoLinkMediaFile/);
   });
 
-  it("Instagram — permis : le script décrit franchement (lecture, pause, saut, bas de carte caché, en-tête gardé, flèches touchées par le script), coupé par un réglage du serveur ; refusé : l'en-tête caché", () => {
-    expect(frVideos).toContain("Ce script lance, arrête et déplace la vidéo ; il cache le bas de la carte d'Instagram et son icône de lecture, à la place desquels l'app affiche ses commandes, et garde visible l'en-tête d'Instagram (photo et nom du compte, logo) ; pour une publication de plusieurs photos ou vidéos, il touche lui-même les flèches d'Instagram pour passer de l'une à l'autre.");
-    expect(enVideos).toContain("This script starts, stops and moves the video; it hides the bottom of Instagram's card and its play icon, in whose place the app shows its controls, and keeps Instagram's header visible (account photo and name, logo); for a post with several photos or videos, it taps Instagram's arrows itself to go from one to the next.");
+  it("Instagram — permis : le script décrit franchement (lecture, pause, saut, plein cadre du build 10 avec l'en-tête d'Instagram caché, logo et compte dessinés par l'app, flèches touchées par le script), coupé par un réglage du serveur", () => {
+    expect(frVideos).toContain("Ce script lance, arrête et déplace la vidéo ; il montre la vidéo ou la photo sur tout le cadre du lecteur et cache le reste de la carte d'Instagram (son en-tête, son bas et son icône de lecture) ; l'app affiche à la place ses commandes et, sur le cadre, le logo d'Instagram et le nom du compte, avec le bouton « Ouvrir dans Instagram » sous le lecteur ; pour une publication de plusieurs photos ou vidéos, il touche lui-même les flèches d'Instagram pour passer de l'une à l'autre.");
+    expect(enVideos).toContain("This script starts, stops and moves the video; it shows the video or photo over the whole frame of the player and hides the rest of Instagram's card (its header, its bottom and its play icon); in their place the app shows its controls and, on the frame, Instagram's logo and the account name, with the “Open in Instagram” button below the player; for a post with several photos or videos, it taps Instagram's arrows itself to go from one to the next.");
+    // Relecture du build 10 : plus jamais « en-tête gardé » (le code le cache : fullFrame), et le code dessine bien le logo et le compte.
+    // La pause d'une vidéo TikTok, dans l'app iPhone, est faite par le téléphone sous une image figée (module natif).
+    expect(frVideos).toContain("dans l'app iPhone, seule la pause d'une vidéo est faite par le téléphone lui-même, qui arrête la vidéo et pose par-dessus une image figée du lecteur, cachant les vidéos suggérées de TikTok jusqu'à la reprise ;");
+    expect(enVideos).toContain("in the iPhone app, only pausing a video is done by the phone itself, which stops the video and lays a still image of the player over it, hiding TikTok's suggested videos until playback resumes;");
+    expect(code("modules/spotto-player-snapshot/ios/SpottoPlayerSnapshotModule.swift")).toContain("webView.pauseAllMediaPlayback(completionHandler: nil)");
+    expect(frAll).not.toContain("garde visible l'en-tête d'Instagram");
+    expect(enAll).not.toContain("keeps Instagram's header visible");
+    expect(code("src/lib/instagram-frame-script.ts")).toContain("  fullFrame: true,");
+    expect(code("src/components/official-stage.tsx")).toContain("<InstagramGlyph />");
+    expect(code("src/i18n/fr.ts")).toContain("openIn: (platform: string) => `Ouvrir dans ${platform}`,");
     expect(frVideos).toContain("jamais l'adresse d'un fichier, la légende, les « j'aime » ni les commentaires");
     expect(frVideos).toContain("Si ces commandes ne peuvent pas fonctionner, ou selon un réglage de notre serveur, l'app montre à la place la publication telle qu'Instagram l'affiche, avec un bouton pour figer l'image et y entourer la pièce.");
     expect(frAll).not.toContain("l'en-tête, la légende et les liens d'Instagram sont alors cachés");

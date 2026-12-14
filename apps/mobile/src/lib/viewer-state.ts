@@ -177,8 +177,10 @@ export const traceActive = (phase: ViewerPhase) => phase === "paused" || phase =
 
 // ---- L'attente d'ouverture ----
 
-/** La ligne et le premier texte apparaissent après 1 s (rien ne clignote avant) ; le second texte à 3 s. */
-export const LOADING_LINE_MS = 1_000;
+/** La ligne et le premier texte sont là dès l'arrivée (retour du fondateur, enregistrement du 13 décembre 2026, 23:42 :
+ * apparus au bout d'une seconde dans le cadre vide, ils faisaient « une espèce de bande qui apparaît ») ; le second
+ * texte à 3 s. */
+export const LOADING_LINE_MS = 0;
 export const LOADING_SLOW_MS = 3_000;
 
 export interface LoadingLine {

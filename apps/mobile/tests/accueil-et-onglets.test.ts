@@ -232,7 +232,7 @@ describe("taper dans le champ accroché : il reste en haut", () => {
   it("site : refusé, l'ancrage du navigateur qui fait passer les premiers résultats sous le champ pendant la frappe ; permis : l'ancrage d'avant hors frappe, et rien sur l'iPhone", () => {
     const home = code("app/(app)/(tabs)/index.tsx");
     expect(home).toContain('const WEB_NO_SCROLL_ANCHOR: ViewStyle | null = Platform.OS === "web" ? ({ overflowAnchor: "none" } as unknown as ViewStyle) : null;');
-    expect(home).toContain("style={holdingField ? WEB_NO_SCROLL_ANCHOR : null}");
+    expect(home).toContain("style={[holdingField ? WEB_NO_SCROLL_ANCHOR : null, hiddenForShare ? HIDDEN_FOR_SHARE : null]}");
     expect(home.match(/WEB_NO_SCROLL_ANCHOR/g)).toHaveLength(2);
   });
 

@@ -10,7 +10,8 @@
 //     coupe-circuits des lecteurs, les pièces déjà repérées), l'accord et la trace d'une recherche à rouvrir (« Une
 //     autre pièce de cette vidéo », « Mes vidéos ») sont lus ensemble, sous la page déjà dessinée ;
 //  2. l'accord (règle CNIL du build 6, TikTok compris désormais) : la toute première fois pour une plateforme, rien
-//     n'est chargé chez elle ; notre bouton Lecture vaut accord (une fois), puis la vidéo joue ;
+//     n'est chargé chez elle ; notre bouton Lecture vaut accord (une fois), puis la vidéo joue ; les fois suivantes
+//     (build 10), un lien partagé se lit tout seul à l'arrivée, sans toucher ;
 //  3. la décision (lib/player-decision.ts) : lecteur coupé par le build ou le serveur, serveur injoignable, module de
 //     l'image absent → le guide de capture ;
 //  4. TikTok : l'écran commun (components/official-spot.tsx, OfficialSpot) sur la publication résolue ;
@@ -23,9 +24,9 @@
 // La trace : chaque recherche montrée qui vient de ce lecteur est notée sur le téléphone (lib/use-moment-trace.ts) ;
 // « Une autre pièce » revient à ce même lecteur (le paramètre `search` change sans démontage) ou l'ouvre au moment
 // gardé, la copie du moment posée aussitôt.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import type { VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, radius, size as sizes, space } from "@/theme/tokens";
@@ -41,7 +42,7 @@ import { decidePlayer, embedFailureReason, retryOffered, type FallbackReason } f
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { instagramHostPage } from "@/lib/player-host-page";
 import { videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
-import { isInstagramPost } from "@/lib/player-state";
+import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
 import { snapshotAvailable } from "@/lib/player-snapshot";
 import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
@@ -52,7 +53,7 @@ import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import type { IgCardReason } from "@/lib/instagram-playability";
 import { MediaPreparing } from "@/components/media-preparing";
 import { OfficialInstagramSpot, OfficialSpot, type OfficialShot, type OfficialStart } from "@/components/official-spot";
-import { InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
+import { IgKnownKindContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { PlayIcon, PlayerControls } from "@/components/player-controls";
 import { VideoFallback } from "@/components/video-fallback";
 import { VideoProducts } from "@/components/video-products";
@@ -80,14 +81,14 @@ type Stage =
   | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; unplayable: IgCardReason | null; mount: number; resumeAt: number | null }
   | { kind: "fallback"; reason: FallbackReason };
 
-function fallbackLead(reason: FallbackReason, platformName: string): string {
-  if (reason === "consent_refused") return t.videoLink.fallbackLead.refused;
-  if (reason === "embed_not_playable") return t.videoLink.leadNotPlayable;
-  if (reason === "embed_refused") return t.videoLink.leadRefused;
+function fallbackLead(reason: FallbackReason, platformName: string, post = false): string {
+  if (reason === "consent_refused") return post ? t.videoLink.fallbackLead.refusedPost : t.videoLink.fallbackLead.refused;
+  if (reason === "embed_not_playable") return post ? t.videoLink.leadNotPlayablePost : t.videoLink.leadNotPlayable;
+  if (reason === "embed_refused") return post ? t.videoLink.leadRefusedPost : t.videoLink.leadRefused;
   if (retryOffered(reason)) return t.videoLink.leadBusy(platformName);
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
-  if (reason === "server_unknown") return t.videoLink.fallbackLead.unchecked;
-  return t.videoLink.fallbackLead.notHere;
+  if (reason === "server_unknown") return post ? t.videoLink.fallbackLead.uncheckedPost : t.videoLink.fallbackLead.unchecked;
+  return post ? t.videoLink.fallbackLead.notHerePost : t.videoLink.fallbackLead.notHere;
 }
 
 export function OfficialGate({ url, platform, search }: OfficialGateProps) {
@@ -97,6 +98,8 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const [consent, setConsent] = useState<boolean | null>(null);
   const [stage, setStage] = useState<Stage>({ kind: "checking" });
   const [handle, setHandle] = useState<string | null>(null);
+  // Build 10 : l'heure d'ouverture, de l'attente au lecteur (« Préparation… » ne repart pas de zéro quand il arrive).
+  const openedAt = useRef(Date.now()).current;
   const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
   useEffect(
@@ -152,8 +155,11 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 
   useEffect(() => {
     if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;
-    decide(lookup, consent, false);
-  }, [stage.kind, lookup, consent, start.pending, decide]);
+    // Build 10 (décision du fondateur du 12 décembre 2026) : un lien partagé se lit tout seul à l'arrivée ; une
+    // recherche rouverte (« Une autre pièce de cette vidéo », « Mes vidéos ») s'ouvre en pause à son moment. L'accord
+    // de la toute première fois (règle CNIL) n'est pas touché : sans lui, rien n'est chargé chez la plateforme.
+    decide(lookup, consent, start.trace === null);
+  }, [stage.kind, lookup, consent, start.pending, start.trace, decide]);
 
   // Instagram : le code d'intégration officiel, demandé à notre serveur (oEmbed de Meta), comme au build 6.
   const igCanonical = stage.kind === "instagram" ? stage.canonicalUrl : null;
@@ -247,8 +253,19 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const opening = lastStart.current;
 
   const products = lookup?.products ?? [];
-  const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} /> : null;
-  const playerKind: OfficialKind = platform === "tiktok" && officialTikTokTarget(canonicalUrl)?.kind === "photos" ? "photos" : "video";
+  // Build 10 : Instagram « /p/ » (des photos le plus souvent) : la mise en page des photos dès la toute première attente,
+  // comme le lecteur qui prendra sa place (rien ne saute ; une vidéo « /p/ » est corrigée par la page d'Instagram).
+  const playerKind: OfficialKind =
+    (platform === "tiktok" && officialTikTokTarget(canonicalUrl)?.kind === "photos") || (platform === "instagram" && isInstagramPost(canonicalUrl)) ? "photos" : "video";
+  // Build 10 (textes FR + EN) : des photos, ou une publication Instagram (« /p/ ») — « cette publication », pas « cette vidéo ».
+  // Relecture du build 10 : aussi un lien « /video/ » qui se révèle être des photos (la sorte montrée par le lecteur).
+  const [shownKind, setShownKind] = useState<{ url: string; kind: OfficialKind } | null>(null);
+  const post = playerKind === "photos" || (shownKind?.url === canonicalUrl && shownKind.kind === "photos");
+  const onKind = useCallback(
+    (kind: OfficialKind) => setShownKind((current) => (current?.url === canonicalUrl && current.kind === kind ? current : { url: canonicalUrl, kind })),
+    [canonicalUrl]
+  );
+  const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} post={post} /> : null;
 
   if (stage.kind === "tiktok") {
     return (
@@ -262,7 +279,9 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         playWhenReady={stage.playNow}
         onFallback={(reason) => toFallback(reason ?? "player_error")}
         onShot={onShot}
+        onKind={onKind}
         belowFold={belowFold}
+        waitingSince={openedAt}
       />
     );
   }
@@ -291,9 +310,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
             }
             onShot={onShot}
             belowFold={belowFold}
+            waitingSince={openedAt}
           />
         ) : (
-          <OfficialWaiting platform={platform} kind="video" url={url} handle={handle} openUrl={openUrl} />
+          <InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />
         )}
       </InstagramPrecheckGate>
     );
@@ -305,7 +325,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     return (
       <GatePage>
         <View style={styles.content}>
-          <VideoFallback lead={fallbackLead(stage.reason, platformName)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
+          <VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
           {TRANSIENT.includes(stage.reason) ? (
             <Pressable style={styles.secondary} onPress={retry} accessibilityRole="button">
               <Text style={styles.secondaryLabel}>{t.videoLink.retry}</Text>
@@ -316,14 +336,16 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       </GatePage>
     );
   }
-  return <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} />;
+  return <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} since={openedAt} />;
 }
 
 /** La barre du haut et la page (le geste « glisser pour revenir » est coupé sur le lecteur : « ‹ Retour » écrit). */
 function GatePage({ children }: { children: ReactNode }) {
   const router = useRouter();
+  // Les marges de l'écran dès la première image (comme le lecteur, qui prend sa place : rien ne saute).
+  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <View style={styles.nav}>
         <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
           <Text style={styles.navLabel}>‹ {t.common.back}</Text>
@@ -333,7 +355,7 @@ function GatePage({ children }: { children: ReactNode }) {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>{children}</ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -371,18 +393,27 @@ function AttributionLine({ platform, kind, handle, openUrl, url }: { platform: P
   );
 }
 
-function useFrame(kind: OfficialKind) {
+function useFrame(kind: OfficialKind, mixed = false) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind);
+  return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind, mixed);
 }
 
 /** La page déjà dessinée pendant les lectures (le lien, l'accord, le code d'intégration) : le cadre et « Préparation de
- * la vidéo… » (rien la première seconde), la barre au repos, la ligne de l'attribution — rien ne saute quand le
+ * la vidéo… » (dès l'arrivée), la barre au repos, la ligne de l'attribution — rien ne saute quand le
  * lecteur prend la place. */
-function OfficialWaiting({ platform, kind, url, handle, openUrl }: { platform: PlayerPlatform; kind: OfficialKind; url: string; handle: string | null; openUrl: string | null }) {
-  const frame = useFrame(kind);
-  const since = useMemo(() => Date.now(), []);
+/** Instagram, avant la page : la sorte lue par la pré-lecture, sinon celle du lien (« /p/ » : des photos le plus
+ * souvent) ; rien ne saute quand le lecteur prend la place. */
+function InstagramWaiting({ platform, url, handle, openUrl, since }: { platform: PlayerPlatform; url: string; handle: string | null; openUrl: string | null; since: number }) {
+  const known = useContext(IgKnownKindContext);
+  const guess = known ?? (isInstagramPost(url) ? "photos" : "video");
+  // Publication mêlée (photos et vidéo) lue par la pré-lecture : le cadre et la place de la barre du lecteur, dès
+  // l'attente (le cadre ne change jamais de taille quand le lecteur prend la place).
+  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} mixed={guess === "mixed"} url={url} handle={handle} openUrl={openUrl} since={since} />;
+}
+
+function OfficialWaiting({ platform, kind, mixed = false, url, handle, openUrl, since }: { platform: PlayerPlatform; kind: OfficialKind; mixed?: boolean; url: string; handle: string | null; openUrl: string | null; since: number }) {
+  const frame = useFrame(kind, mixed && kind === "photos");
   const post = platform === "instagram" && isInstagramPost(url);
   return (
     <GatePage>
@@ -391,7 +422,10 @@ function OfficialWaiting({ platform, kind, url, handle, openUrl }: { platform: P
           <MediaPreparing kind={kind === "photos" ? "photos" : post ? "post" : "video"} progress={null} since={since} width={frame.width} height={frame.height} />
         </View>
         {kind === "photos" ? (
-          <View style={styles.photoRow} />
+          <>
+            <View style={styles.photoRow} />
+            {mixed ? <View style={styles.reserved} /> : null}
+          </>
         ) : (
           <View style={styles.controls} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <PlayerControls duration={null} currentTime={0} playing={false} sound="muted" onPlay={noop} onPause={noop} onSeek={noop} onSound={noop} step={PLAYER_STEP_SECONDS} hint={t.player.scrub.hint} locked />
@@ -459,6 +493,8 @@ const styles = themedStyles(() => ({
   stage: { width: "100%", alignItems: "center" },
   controls: { marginTop: OFFICIAL_GAP },
   photoRow: { marginTop: OFFICIAL_GAP, height: 52 },
+  // La place de la barre d'un élément vidéo, sous les points d'une publication mêlée (comme dans le lecteur).
+  reserved: { height: CONTROLS_HEIGHT },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
   caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },

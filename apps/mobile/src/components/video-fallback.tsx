@@ -11,12 +11,15 @@ import { CameraIcon, VideoIcon } from "@/components/icons";
 import { themedStyles } from "@/theme/themed-styles";
 
 export function VideoFallback({
-  title = t.videoLink.fallbackTitle,
+  post = false,
+  title = post ? t.videoLink.fallbackTitlePost : t.videoLink.fallbackTitle,
   lead,
   onOpenVideo,
   onAddScreenshot,
   busy,
 }: {
+  /** Build 10 (textes FR + EN) : une publication de photos ou une publication Instagram, pas « cette vidéo ». */
+  post?: boolean;
   /** Lot « vidéo auto » : « Faire une capture à la place », sous un échec de l'analyse d'un lien. */
   title?: string;
   lead: string;
@@ -34,7 +37,7 @@ export function VideoFallback({
       {onOpenVideo ? (
         <Pressable style={styles.primary} onPress={onOpenVideo} accessibilityRole="button">
           <VideoIcon size={18} tint={color.blanc} />
-          <Text style={styles.primaryLabel}>{t.player.open}</Text>
+          <Text style={styles.primaryLabel}>{post ? t.player.openPost : t.player.open}</Text>
         </Pressable>
       ) : null}
       <View style={styles.steps}>
@@ -45,7 +48,7 @@ export function VideoFallback({
           </View>
         ))}
       </View>
-      <Text style={styles.note}>{t.videoLink.held}</Text>
+      <Text style={styles.note}>{post ? t.videoLink.heldPost : t.videoLink.held}</Text>
       <Pressable style={styles.secondary} onPress={onAddScreenshot} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
         {busy ? <ActivityIndicator color={color.encre} /> : <CameraIcon size={18} tint={color.encre} />}
         <Text style={styles.secondaryLabel}>{t.firstTry.linkHelp.addScreenshot}</Text>

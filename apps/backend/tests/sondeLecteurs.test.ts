@@ -114,7 +114,7 @@ describe("sonde des lecteurs, mode banc : la sonde elle-même marche, sans Insta
       "adoption",
       "oui/non dans le navigateur",
       "sorte détectée",
-      "en-tête 30–120 pt",
+      "en-tête caché (plein cadre)",
       "Toute l'image",
       "élément vidéo",
       "canevas",
@@ -130,7 +130,8 @@ describe("sonde des lecteurs, mode banc : la sonde elle-même marche, sans Insta
     expect(lien("AbCdE12345").donnees.preLecture.verdict).toMatchObject({ playable: true, kind: "video", items: 1 });
     // La mire vient du même domaine que la fausse page : le canevas se relit (sur Instagram : « tainted », attendu).
     expect(etape("AbCdE12345", "canevas")?.valeur).toBe("posé, lisible");
-    expect(etape("AbCdE12345", "en-tête 30–120 pt")?.valeur).toBe("53 pt");
+    // Build 10 (plein cadre) : l'en-tête d'Instagram caché, le script annonce 0 pt.
+    expect(etape("AbCdE12345", "en-tête caché (plein cadre)")?.valeur).toBe("0 pt");
     expect(lien("AbCdE12345").donnees.vueWeb).toMatchObject({ width: 316, height: 563, sorte: "video" });
     // Mêmes oui/non pour la pré-lecture et le navigateur : aucun désaccord annoncé.
     for (const nom of ["adoption", "oui/non dans le navigateur", "sorte détectée"]) expect(String(etape("AbCdE12345", nom)?.valeur)).not.toMatch(/DÉSACCORD|DIFFÈRE/);

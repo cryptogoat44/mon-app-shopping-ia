@@ -781,7 +781,7 @@ const IG_ETAPES = [
   "adoption",
   "oui/non dans le navigateur",
   "sorte détectée",
-  "en-tête 30–120 pt",
+  "en-tête caché (plein cadre)",
   "Toute l'image",
   "élément vidéo",
   "canevas",
@@ -950,9 +950,10 @@ async function sonderInstagram(outils: Outils, lien: Lien, releve: Releve, verdi
     return;
   }
 
-  // L'en-tête d'Instagram gardé, « Toute l'image ».
+  // Build 10 (plein cadre, validé par le fondateur sur iPhone) : l'en-tête d'Instagram est caché, l'app écrit elle-même
+  // le compte et le logo ; le script annonce donc un en-tête de 0 pt. « Toute l'image ».
   const entete = ig.state.layout?.header ?? null;
-  releve.noter("en-tête 30–120 pt", entete !== null && entete >= 30 && entete <= 120 ? "OK" : "ÉCHEC", entete !== null ? unite(entete, "pt", 1) : null, "hauteur de l'en-tête d'Instagram");
+  releve.noter("en-tête caché (plein cadre)", entete === 0 ? "OK" : "ÉCHEC", entete !== null ? unite(entete, "pt", 1) : null, "en-tête d'Instagram caché, le compte écrit par l'app");
   const crop = app.layout.instagramWholeCrop(cadre, entete, ig.state.layout?.rect ?? null) as { x: number; y: number; width: number; height: number };
   // L'image exacte (rectangle du script) : sous l'en-tête, dans le cadre ; des bandes au-dessus et au-dessous si son
   // format n'est pas celui du cadre (une photo 4:5 dans un cadre 9:16).

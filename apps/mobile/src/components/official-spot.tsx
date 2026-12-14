@@ -2,24 +2,35 @@
 // l'écran « regarder et entourer » autour du lecteur OFFICIEL de TikTok ET d'Instagram — un seul écran, identique pour
 // les deux (même cadre, mêmes commandes, même ligne) ; seul ce que la plateforme dessine dans le cadre change (en-tête
 // et colonne de TikTok ; en-tête d'Instagram, gardé : variante A). Il est bâti comme l'écran du build 8, avec les mêmes
-// pièces (PlayerControls, PhotoStepper, useSpotQuestion / SpotQuestion, VideoContextLabel, viewerReducer) ; seul le
+// pièces (PlayerControls, PhotoDots, useSpotQuestion / SpotQuestion, VideoContextLabel, viewerReducer) ; seul le
 // cadre change (components/official-stage.tsx). iPhone seulement, monté par components/official-gate.tsx (lot
 // « branchement »). Le lecteur est chargé chez la plateforme par la vue web ; l'app ne télécharge rien. Chaque
 // plateforme a son pilote (lib/use-official-driver.ts : TikTok, lib/use-tiktok-official.ts ; Instagram,
 // lib/use-instagram-player.ts), ramené à la même forme.
 //
 // 1. Ouverture : la page déjà dessinée (barre du haut, cadre 316 × 563 sur un iPhone de 390 × 844, barre au repos,
-//    la ligne de l'attribution) ; l'attente (MediaPreparing) pendant que le pilote amorce le lecteur sous le voile : la
+//    la ligne de l'attribution) ; l'attente (MediaPreparing) pendant que le pilote amorce le lecteur sous le voile.
+//    Build 10 (décision du fondateur du 12 décembre 2026) : un lien partagé SE LIT TOUT SEUL à l'arrivée (`playWhenReady`,
+//    components/official-gate.tsx) ; avec la pause tenue de TikTok, le voile se lève sur la vidéo qui joue déjà.
+//    Une recherche rouverte (« Une autre pièce », « Mes vidéos ») : la
 //    vidéo s'ouvre EN PAUSE à l'instant voulu, son coupé ; des photos, sur la photo voulue, avec leur nombre quand il
 //    est connu. « Une autre pièce de cette vidéo » : la copie du moment spotté est posée AUSSITÔT (entourable tout de
 //    suite) pendant que le lecteur se remet à l'instant dessous.
 // 2. Vidéo : toucher = lecture/pause ; notre barre (sauts espacés, le dernier gagne) et ‹ › ; le son au premier
-//    Lecture. Photos : « ‹ 3 / 8 › » (ou « ‹ 3 › » sans total), un toucher court ne fait rien, jamais de glissé.
+//    Lecture. Photos (build 10) : des POINTS sous la photo (components/photo-strip.tsx : glisser le doigt dessus ou
+//    toucher un point ; la dernière photo demandée gagne), un toucher court sur la photo ne fait rien, jamais de glissé
+//    sur elle. « Toute l'image » (build 10, décision du fondateur) n'est plus montrée ; elle reste offerte à VoiceOver,
+//    qui ne peut pas entourer.
 //    L'élément vidéo d'un carrousel d'Instagram : la rangée, puis notre barre (réservée dès l'ouverture : relecture finale).
 // 3. En pause : l'image posée (photo du lecteur prise sur le téléphone : redessin, puis script, lib/player-capture.ts)
 //    recouvre exactement le lecteur ; on entoure directement, ou après deux touchers / un pincement (×2,
 //    components/zoom-trace.tsx). « Toute l'image » : TikTok, sans sa colonne ni son en-tête ; Instagram, l'image sous
 //    son en-tête.
+//    Build 10, vidéo TikTok (« pause tenue ») : le téléphone arrête la vidéo, prend l'image et pose sur le lecteur
+//    une vue figée de ce qu'il montrait ; c'est ELLE, l'image de la pause (rien ne bouge). L'image posée (la page de
+//    TikTok en pause : image de la vidéo grossie de 5 %, en-tête, bande du bas) reste cachée dessous à ×1 ; elle se
+//    montre agrandie, et une fois la pièce entourée. Une zone tracée sur la vue figée lui est rapportée (×1,05 autour
+//    du centre). Aucun chemin ne laisse la page de TikTok en pause à l'écran : sans image, la vue figée est posée seule.
 // 4. Entourée : l'image posée rétrécit (240 ms) ; « Reprendre la vidéo » (ou « Changer de photo ») · « Utiliser toute
 //    l'image », la pastille « Associée à la vidéo TikTok · 0:03 », la question, « Chercher cette pièce » sans défiler.
 //    La recherche part avec la source « tiktok_player » ou « instagram_player ».
@@ -33,9 +44,9 @@
 //    l'écran visible ; au retour, une seule prise.
 // Statistiques : player_error (pilote TikTok), player_capture (lib/player-capture.ts, avec la durée), player_zoom ; la
 // recherche envoie les siennes.
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { color, font, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
@@ -47,21 +58,24 @@ import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
-import { captureFrame, createPlayerCapturer } from "@/lib/player-capture";
+import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
-import type { TikTokKind } from "@/lib/tiktok-official";
+import { TIKTOK_PAUSED_PICTURE_SCALE, type TikTokKind } from "@/lib/tiktok-official";
 import { useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
-import { CONTROLS_HEIGHT } from "@/lib/player-state";
+import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
 import { STEPPER_HEIGHT, circledHeight, frameStillCurrent, momentOfFrame, viewerReducer, viewerStart } from "@/lib/viewer-state";
+import { zoneAboutCentre } from "@/lib/zoom-view";
 import { discardLocalFile } from "@/lib/video-frames";
 import { beginFromPhoto } from "@/lib/spot-flow";
 import { clearDraft, getDraft, type SpotDraft } from "@/lib/spot-draft";
 import { useSpotQuestion } from "@/lib/use-spot-question";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { ChevronIcon, PlayIcon, PlayerControls } from "@/components/player-controls";
-import { PhotoStepper } from "@/components/photo-strip";
+import { useScreenReader } from "@/lib/use-screen-reader";
+import { ChevronIcon, PlayIcon, PlayerControls, SoundIcon } from "@/components/player-controls";
+import { PhotoDots } from "@/components/photo-strip";
 import { OfficialStage } from "@/components/official-stage";
+import { IgKnownKindContext } from "@/components/instagram-precheck-gate";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { VideoContextLabel } from "@/components/video-context-label";
 import { themedStyles } from "@/theme/themed-styles";
@@ -100,7 +114,8 @@ interface CommonProps {
   startAt?: OfficialStart;
   /** La copie du moment spotté, posée aussitôt (entourable tout de suite) pendant que le lecteur se charge. */
   momentImage?: OfficialMomentImage | null;
-  /** L'accord vient d'être donné par « Lecture » : la vidéo joue dès qu'elle est prête (comme au build 6). */
+  /** La vidéo joue dès qu'elle est prête : l'accord vient d'être donné par « Lecture », ou (build 10) un lien partagé
+   * vient d'arriver. Faux pour une recherche rouverte, qui s'ouvre en pause à son moment. */
   playWhenReady?: boolean;
   /** Appelé une seule fois, sans rien afficher : l'appelant rend le guide de capture (avec la raison, si elle est
    * connue : l'image n'a pas pu être prise, le lecteur ne répond pas). */
@@ -111,6 +126,11 @@ interface CommonProps {
   onShot?: (shot: OfficialShot) => void;
   /** Sous la ligne de l'attribution, tant que rien n'est entouré (les pièces déjà repérées). */
   belowFold?: ReactNode;
+  /** La sorte réellement montrée, à chaque changement (relecture du build 10 : un lien « /video/ » qui se révèle être
+   * des photos ; la liste des pièces dit alors « cette publication »). */
+  onKind?: (kind: OfficialKind) => void;
+  /** Build 10 : l'heure où l'attente a commencé (la porte) : « Préparation… » continue d'elle, sans repartir de zéro. */
+  waitingSince?: number;
 }
 
 export interface OfficialSpotProps extends CommonProps {
@@ -132,6 +152,18 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   onCrash?: (seconds: number) => void;
 }
 
+/** Build 10, pause tenue : une zone tracée sur la vue figée (le lecteur tel qu'il jouait) rapportée à l'image posée
+ * (la page de TikTok en pause, image de la vidéo grossie autour du centre). */
+const heldZone = (zone: PieceZone): PieceZone => zoneAboutCentre(zone, TIKTOK_PAUSED_PICTURE_SCALE);
+/** Pause tenue : le téléphone n'a pas pu donner d'image ; après ce nombre de reprises pour un même arrêt, l'écran
+ * n'en redemande plus (« L'image n'a pas pu être prise »). */
+const HOLD_REFRESH_TRIES = 2;
+/** Photos Instagram : le pont (l'image de la photo d'avant) s'efface ce délai après que la nouvelle photo est à l'écran
+ * dans la vue web (sa copie, posée par le script dès le toucher : quelques images peintes). */
+const BRIDGE_AFTER_MS = 48;
+/** Instagram : une prise ratée (rien de dessiné encore) est retentée une fois, ce délai plus tard. */
+const CAPTURE_RETRY_MS = 400;
+
 /** Appelle `onFallback` une seule fois, quoi qu'il arrive ensuite. */
 function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
   const done = useRef(false);
@@ -144,24 +176,28 @@ function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
   }, []);
 }
 
-/** Un nombre qui suit sa cible d'un mouvement doux (240 ms) ; aussitôt sous « Réduire les animations ». */
-function useGlide(target: number, reduceMotion: boolean): number {
-  const [shown, setShown] = useState(target);
-  const value = useRef(new Animated.Value(target)).current;
+/** La hauteur du cadre (retours du build 10, enregistrement n° 5 : en entourant, le cadre rétrécissait par à-coups).
+ * La mise en page prend AUSSITÔT la hauteur d'arrivée ; ce qui se voit glisse sur le fil de l'affichage
+ * (useNativeDriver), jamais sur celui de JavaScript, occupé au même instant à monter le bas « entourée » : le cadre, mis
+ * à l'échelle depuis son bord haut (`scale`), et ce qui est dessous, décalé pour rester collé sous lui (`shift`). Les
+ * deux finissent à l'identique (échelle 1, décalage 0) : rien ne change au dernier instant. Une nouvelle hauteur en
+ * plein mouvement repart d'où le cadre est vraiment (la valeur suivie depuis le fil de l'affichage). Aussitôt sous
+ * « Réduire les animations ». */
+function useStageGlide(target: number, reduceMotion: boolean): { scale: Animated.AnimatedDivision<number>; shift: Animated.AnimatedAddition<number> } {
+  const shown = useRef(new Animated.Value(target)).current;
   useEffect(() => {
-    const id = value.addListener(({ value: next }) => setShown(Math.round(next)));
-    return () => value.removeListener(id);
-  }, [value]);
+    const id = shown.addListener(() => undefined);
+    return () => shown.removeListener(id);
+  }, [shown]);
   useEffect(() => {
-    value.stopAnimation();
     if (reduceMotion) {
-      value.setValue(target);
-      setShown(target);
+      shown.stopAnimation();
+      shown.setValue(target);
       return;
     }
-    Animated.timing(value, { toValue: target, duration: GLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [target, reduceMotion, value]);
-  return shown;
+    Animated.timing(shown, { toValue: target, duration: GLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [target, reduceMotion, shown]);
+  return useMemo(() => ({ scale: Animated.divide(shown, Math.max(1, target)), shift: Animated.add(shown, -target) }), [shown, target]);
 }
 
 /** L'image posée : un JPEG du cache (dossier vidé à chaque lancement), sa taille, l'arrêt et l'instant où elle a été
@@ -174,11 +210,19 @@ interface Posed {
   seconds: number;
   photoIndex: number;
   early?: true;
+  /** Build 10, pause tenue : cette image est venue avec la vue figée posée sur le lecteur ; tant qu'elle vit, la vue
+   * figée est l'image de la pause (elle part avec la lecture, qui efface d'abord cette image). */
+  held?: true;
+  /** Build 10 : l'image de l'ÉCRAN (le lecteur tel qu'il jouait, comme la vue figée) et non le redessin de la page de
+   * TikTok en pause : une zone tracée sur la vue figée s'y rapporte telle quelle, sans le facteur ×1,05. */
+  screen?: true;
 }
 type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready"; draft: SpotDraft; key: number; size: Size };
 
 /** Le lecteur officiel de TikTok (player/v1) dans l'écran commun. */
 export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: OfficialSpotProps) {
+  // Lu une fois, à l'ouverture : la lecture d'arrivée est une affaire de premier chargement.
+  const autoplay = useRef(rest.playWhenReady === true).current;
   const fallback = useOnce(onFallback);
   const platformName = t.spotter.platformName.tiktok;
   const driver = useTikTokDriver({
@@ -190,6 +234,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
     title: kind === "photos" ? t.player.photos.photosTitle(platformName) : t.player.frameTitle(platformName),
     baseUrl: BASE_URL,
     onFallback: () => fallback(),
+    autoplay,
   });
   return <OfficialSpotView driver={driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
 }
@@ -202,7 +247,11 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // L'écran sûr, pas un cadre : le pilote en tire le cadre MONTRÉ avec sa propre sorte (photos, carrousel mêlé), comme
   // l'écran, pour que « Toute l'image » soit rapportée au bon cadre.
   const safe = { width: windowWidth - insets.left - insets.right, height: windowHeight - insets.top - insets.bottom };
-  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
+  // Build 10 : la sorte lue par la pré-lecture dès qu'elle arrive ; avant, celle du lien (« /p/ » : le plus souvent des
+  // photos ; « /reel/ » : une vidéo).
+  const known = useContext(IgKnownKindContext);
+  const guess = known ?? (rest.url && isInstagramPost(rest.url) ? "photos" : null);
+  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
   // Instagram ne laisse pas lire cette vidéo ici (relu par le script, ou aucune vidéo dans la page) : jamais une carte
   // morte, la carte « À voir dans Instagram » de l'appelant.
   const unplayable = useOnce(onUnplayable);
@@ -218,15 +267,18 @@ interface ViewProps extends CommonProps {
   openKind: OfficialKind;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, belowFold }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, belowFold, waitingSince }: ViewProps) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
+  // Build 10 (décision du fondateur) : « Toute l'image » n'est plus montrée dans le lecteur ; VoiceOver, qui ne peut pas
+  // entourer, la garde.
+  const screenReader = useScreenReader();
   const focused = useIsFocused();
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
-  const mountedAt = useRef(Date.now()).current;
+  const mountedAt = useRef(waitingSince ?? Date.now()).current;
   const fallback = useOnce(onFallback);
   const platform: PlayerPlatform = driver.platform;
   const platformName = t.spotter.platformName[platform];
@@ -255,6 +307,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   useEffect(() => {
     if (tk.kind === "photos" && openKind === "video") dispatch({ type: "item", kind: "photo" });
   }, [tk.kind, openKind]);
+  const onKindRef = useRef(onKind);
+  onKindRef.current = onKind;
+  useEffect(() => {
+    onKindRef.current?.(tk.kind);
+  }, [tk.kind]);
   const phaseRef = useRef(state.phase);
   phaseRef.current = state.phase;
   const [scrubbing, setScrubbing] = useState(false);
@@ -280,6 +337,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const inflight = useRef<Promise<Posed | null> | null>(null);
   const captureToken = useRef(0);
   const [captureFailed, setCaptureFailed] = useState(false);
+  // Instagram : l'arrêt pour lequel une seconde prise a déjà été tentée.
+  const retriedStill = useRef<number | null>(null);
   // L'arrêt pendant lequel l'image a été jetée : pas de prise avant l'arrêt suivant (rien avant le premier arrêt).
   const droppedStill = useRef<number | null>(tk.still);
   // Les images qui sont parties à la recherche : c'est le brouillon qui les efface (« Fermer »), jamais cet écran.
@@ -291,8 +350,20 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (current?.early && current.uri !== keep && !ownImages.current.has(current.uri)) discardLocalFile(current.uri);
   }, []);
 
+  // Pause tenue : les reprises d'image demandées pour cet arrêt sans qu'aucune image n'arrive (jamais sans fin).
+  const refreshTries = useRef(0);
+
+  // Build 10, photos Instagram (enregistrement d'écran du fondateur du 13 décembre 2026 : des cadres vides pendant les
+  // changements de photo) : pendant un changement, l'image de la photo d'avant reste à l'écran (`bridge`) jusqu'à celle
+  // de la nouvelle. Elle n'est qu'affichée : ni entourable, ni cherchée. Son fichier reste l'image posée du preneur, qui
+  // l'efface dès que la suivante est écrite (ou à la sortie de l'écran).
+  const [bridge, setBridge] = useState<{ uri: string } | null>(null);
+  const bridgeRef = useRef<{ uri: string } | null>(null);
+  bridgeRef.current = bridge;
+
   /** L'image posée ne vaut plus (lecture, saut, autre photo) : effacée, et toute prise en cours ne sert plus. */
   const dropPosed = useCallback(() => {
+    refreshTries.current = 0;
     droppedStill.current = tkRef.current.still;
     captureToken.current += 1;
     inflight.current = null;
@@ -302,18 +373,113 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       posedRef.current = null;
       setPosed(null);
     }
+    setBridge(null);
     setCaptureFailed(false);
   }, [capturer, forgetEarly]);
+
+  /** Photos Instagram, une autre photo demandée : l'image posée ne vaut plus pour entourer, mais reste affichée en pont
+   * (son fichier n'est pas effacé ici). Un pont déjà là (le doigt glisse sur plusieurs points) reste jusqu'à la dernière
+   * photo. Ni image prise ni pont (copie du moment spotté, rien encore) : comme dropPosed. */
+  const bridgePosed = useCallback(() => {
+    const kept = posedRef.current;
+    if (kept?.early || (!kept && !bridgeRef.current)) return dropPosed();
+    refreshTries.current = 0;
+    droppedStill.current = tkRef.current.still;
+    captureToken.current += 1;
+    inflight.current = null;
+    if (kept) {
+      posedRef.current = null;
+      setPosed(null);
+      setBridge({ uri: kept.uri });
+    }
+    setCaptureFailed(false);
+  }, [dropPosed]);
+
+  // ---- Build 10 : la pause tenue (vidéo TikTok) ----
+  // Le lecteur de TikTok dessine ses vidéos suggérées moins de 4 ms après tout arrêt : la vidéo n'est plus jamais
+  // arrêtée par le message « pause ». Le téléphone l'arrête, prend l'image nette au même instant et pose la vue figée
+  // sur le lecteur (lib/tiktok-official.ts, « pause tenue ») ; cet écran fournit de quoi figer (l'image devient
+  // l'image posée) et relâcher. Sans le module natif du build 10 : tout se passe comme au build 9.
+  const tenu = hook.holds && canPlay;
+  const playerRef = hook.frameRef;
+  const peek = hook.peek;
+  const refresh = hook.refresh;
+  const setHolder = hook.setHolder;
+  const freezeHeld = useCallback(async (): Promise<{ ok: boolean; held: boolean }> => {
+    if (!playerRef.current) return { ok: false, held: false };
+    // App en retrait (capture d'écran d'iOS, Centre de contrôle, écran recouvert) : aucune image n'est prise, mais la
+    // vue figée est posée quand même ; la pause du build 9 suit, et ses vidéos suggérées restent dessous.
+    if (!captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })) return { ok: false, held: await holdFrame(playerRef) };
+    const token = ++captureToken.current;
+    const result = await freezeFrame({ viewRef: playerRef, platform }, capturer);
+    if (!alive.current) return { ok: false, held: false };
+    if ("error" in result) {
+      if (result.error === "inactive") return { ok: false, held: await holdFrame(playerRef) };
+      // Aucune vue figée n'a été posée (prise annulée, lecteur pas encore à l'écran) : elle est posée seule, pour que
+      // la page de TikTok en pause (ses vidéos suggérées) ne se voie jamais ; la machine reprendra une image dessous.
+      if (!result.held) return { ok: false, held: await holdFrame(playerRef) };
+      // La vidéo est arrêtée et cachée par la vue figée, mais son image ne vaut rien : « Faire une capture à la place ».
+      if (result.error === "needs_screenshot") {
+        droppedStill.current = peek().still;
+        setCaptureFailed(true);
+      }
+      return { ok: true, held: true };
+    }
+    if (token !== captureToken.current) {
+      // La vidéo est repartie, ou un saut est parti, pendant la prise : cette image ne sert pas.
+      capturer.clear();
+      return { ok: true, held: result.held };
+    }
+    const at = peek();
+    forgetEarly(result.uri);
+    const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.seconds, photoIndex: tkRef.current.photoIndex, ...(result.held ? { held: true as const } : {}), ...(result.screen ? { screen: true as const } : {}) };
+    posedRef.current = next;
+    setPosed(next);
+    setCaptureFailed(false);
+    refreshTries.current = 0;
+    return { ok: true, held: result.held };
+  }, [playerRef, peek, platform, capturer, forgetEarly]);
+  useEffect(() => {
+    if (!tenu) return;
+    setHolder({ freeze: freezeHeld, release: (fadeMs) => releaseHeldFrame(playerRef, fadeMs) });
+    return () => setHolder(null);
+  }, [tenu, setHolder, playerRef, freezeHeld]);
+  /** Pause tenue : l'image propre redemandée à la machine, attendue un instant. */
+  const waitForPosed = useCallback(async (): Promise<Posed | null> => {
+    for (let waited = 0; waited < 1_600 && !posedRef.current; waited += 80) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      if (!alive.current) return null;
+    }
+    return posedRef.current;
+  }, []);
 
   /** Une prise (une seule à la fois) : seulement l'app au premier plan et l'écran visible. */
   const captureNow = useCallback((): Promise<Posed | null> => {
     if (inflight.current) return inflight.current;
+    if (tenu) {
+      // Pause tenue : jamais de prise après l'arrêt (elle montrerait les vidéos suggérées) ; la machine en reprend une,
+      // un nombre borné de fois par arrêt (un téléphone qui ne peut pas figer ne relance pas la vidéo sans fin).
+      if (refreshTries.current >= HOLD_REFRESH_TRIES) {
+        setCaptureFailed(true);
+        return Promise.resolve(null);
+      }
+      refreshTries.current += 1;
+      refresh();
+      return waitForPosed();
+    }
     if (!hook.frameRef.current || !captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })) return Promise.resolve(null);
     const token = ++captureToken.current;
     const at = tkRef.current;
     const holder: { task: Promise<Posed | null> | null } = { task: null };
     holder.task = (async () => {
-      const result = await captureFrame({ viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel }, capturer);
+      // La musique d'un diaporama joue (lancée par le membre) : la photo est prise sans l'arrêter. Photos TikTok : il
+      // les fait GLISSER et annonce la nouvelle dès le départ ; l'image n'est gardée que lorsqu'il ne bouge plus.
+      const result = await captureFrame(
+        // Photos TikTok : toujours sans arrêter les médias (relecture du build 10) ; une musique lancée par le membre
+        // pendant les reprises « au repos » n'est plus arrêtée par la prise suivante.
+        { viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: (platform === "tiktok" && isPhotos) || tkRef.current.music === true, settle: platform === "tiktok" && isPhotos },
+        capturer
+      );
       if (inflight.current === holder.task) inflight.current = null;
       if (token !== captureToken.current || !alive.current) {
         // La vidéo est repartie, la photo a changé (ou l'écran est parti) : cette image ne sert pas (le preneur l'a
@@ -324,19 +490,37 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       if ("error" in result) {
         // Rien n'est pris hors du premier plan (« inactive ») : une seule prise au retour. Toutes les méthodes ont
         // échoué : « L'image n'a pas pu être prise » et « Faire une capture à la place ».
-        if (result.error === "needs_screenshot") setCaptureFailed(true);
+        if (result.error === "needs_screenshot") {
+          // Instagram : la page peut ne pas avoir encore dessiné l'élément (une photo à l'ouverture, une copie neuve) ;
+          // une seconde prise, un instant plus tard, avant de dire l'échec (une fois par arrêt).
+          if (platform === "instagram" && retriedStill.current !== at.still) {
+            retriedStill.current = at.still;
+            // Relecture du build 10 : celui qui attendait cette prise (le cadre entouré, « Figer cette image ») attend
+            // la seconde, au lieu de recevoir un échec tout de suite alors qu'elle va réussir.
+            return await new Promise<Posed | null>((resolve) => {
+              setTimeout(() => {
+                resolve(alive.current && token === captureToken.current ? captureNowRef.current() : null);
+              }, CAPTURE_RETRY_MS);
+            });
+          }
+          setCaptureFailed(true);
+          setBridge(null);
+        }
         return null;
       }
       forgetEarly(result.uri);
       const next: Posed = { uri: result.uri, width: result.width, height: result.height, still: at.still, seconds: at.currentTime, photoIndex: at.photoIndex };
       posedRef.current = next;
       setPosed(next);
+      setBridge(null);
       setCaptureFailed(false);
       return next;
     })();
     inflight.current = holder.task;
     return holder.task;
-  }, [capturer, hook.frameRef, hook.captureChannel, platform, isPhotos, canPlay, forgetEarly]);
+  }, [capturer, hook.frameRef, hook.captureChannel, platform, isPhotos, canPlay, forgetEarly, tenu, refresh, waitForPosed]);
+  const captureNowRef = useRef(captureNow);
+  captureNowRef.current = captureNow;
 
   // À chaque arrêt confirmé (prête, pause, fin d'un glissé, photo montrée), une prise ; au retour au premier plan, une
   // seule, si l'arrêt n'a pas encore son image. Jamais avant l'arrêt confirmé : au lâcher de la barre ou à la pause,
@@ -345,8 +529,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   useEffect(() => {
     if (!hook.revealed || tk.playing || state.phase !== "paused" || scrubbing || !appActive || !focused || hook.card || !hook.frameConfirmed) return;
     if (!stillWantsImage({ still: tk.still, posedStill: posedRef.current?.still ?? null, droppedStill: droppedStill.current })) return;
+    // Vidéo Instagram rouverte au moment spotté (« Une autre pièce », historique) : sa copie reste l'image de la pause
+    // jusqu'à la lecture. Avant toute lecture, la carte d'Instagram ne peint que le début de la vidéo ; une prise
+    // remplaçait le bon moment par lui (retour du fondateur du 14 décembre 2026). Lecture, saut : la copie s'en va.
+    if (platform === "instagram" && canPlay && posedRef.current?.early) return;
     void captureNow();
-  }, [tk.still, tk.playing, hook.revealed, hook.card, hook.frameConfirmed, state.phase, scrubbing, appActive, focused, captureNow]);
+  }, [tk.still, tk.playing, hook.revealed, hook.card, hook.frameConfirmed, state.phase, scrubbing, appActive, focused, captureNow, platform, canPlay]);
 
   // L'écran part : l'image posée non cherchée est effacée ; l'image de la recherche (si le brouillon en cours est le
   // nôtre) part avec le brouillon.
@@ -361,9 +549,18 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   );
 
   // ---- L'état de l'écran suit le lecteur ----
+  // L'accord vient d'être donné, ou le lien vient d'arriver : la vidéo joue dès qu'elle est prête (une fois).
+  const playedOnReady = useRef(false);
   useEffect(() => {
     // La copie du moment spotté est entourable tout de suite, avant que le lecteur soit prêt.
-    if ((revealed || posedRef.current?.early) && phaseRef.current === "opening") dispatch({ type: "ready" });
+    if (!(revealed || posedRef.current?.early) || phaseRef.current !== "opening") return;
+    dispatch({ type: "ready" });
+    // Build 10, lecture d'arrivée : le voile se lève sur la vidéo qui joue déjà (lib/tiktok-official.ts) ; l'écran passe
+    // droit à « lecture », sans montrer la pause, et ne relancera pas la vidéo à la première pause.
+    if (tkRef.current.playing) {
+      playedOnReady.current = true;
+      dispatch({ type: "play" });
+    }
   }, [revealed]);
   useEffect(() => {
     if (tk.playing && (phaseRef.current === "paused" || phaseRef.current === "circled")) {
@@ -375,6 +572,17 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       dispatch({ type: "pause" });
     }
   }, [tk.playing, dropPosed]);
+
+  // Relecture du build 10 : la page du lecteur est rechargée (plantage de la vue web, en arrière-plan le plus souvent) :
+  // la vue figée native est partie avec l'ancienne vue web ; l'image TENUE d'une pause non entourée ne vaut plus et ne
+  // doit pas garder le voile levé : elle est effacée, et « Préparation… » couvre le rechargement jusqu'au nouvel arrêt.
+  // Une pièce entourée, une image non tenue et la copie du moment spotté restent, et couvrent le rechargement.
+  const loadedGeneration = useRef(hook.generation);
+  useEffect(() => {
+    if (loadedGeneration.current === hook.generation) return;
+    loadedGeneration.current = hook.generation;
+    if (posedRef.current?.held === true && phaseRef.current !== "circled") dropPosed();
+  }, [hook.generation, dropPosed]);
 
   // Arrière-plan, appel, Centre de contrôle : la vidéo s'arrête où elle est (aucune prise tant que l'app n'est pas
   // revenue au premier plan).
@@ -445,6 +653,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, stillPhoto]);
 
   // ---- Les gestes ----
+  // Un toucher reçu pendant qu'une image se fige : la relance attend la fin de la prise (plus bas). Retenu avec la phase
+  // de la demande (relecture du build 10 : « Reprendre la vidéo » se touche en phase « entourée ») ; null : aucune.
+  const resumeWanted = useRef<typeof state.phase | null>(null);
   const play = useCallback(() => {
     if (!canPlay || !hook.revealed || phaseRef.current === "opening" || phaseRef.current === "failed") return;
     Keyboard.dismiss();
@@ -456,6 +667,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [canPlay, hook, invalidateFrame, dropPosed]);
 
   const pause = useCallback(() => {
+    resumeWanted.current = null;
     hook.pause();
     dispatch({ type: "pause" });
   }, [hook]);
@@ -471,8 +683,32 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     [hook, invalidateFrame, dropPosed]
   );
 
-  // L'accord vient d'être donné par « Lecture » : la vidéo joue dès qu'elle est prête (une fois).
-  const playedOnReady = useRef(false);
+  // Retour du fondateur du 13 décembre 2026 (« beaucoup de latence ») : un toucher sur le lecteur pendant qu'une image
+  // se fige n'est plus perdu ; la vidéo repart dès que l'image est là. Un second toucher l'annule (c'était un double
+  // toucher : la vidéo ne doit pas repartir).
+  const busy = hook.busy;
+  const tapPaused = useCallback(() => {
+    if (!busy) return play();
+    resumeWanted.current = resumeWanted.current === null ? phaseRef.current : null;
+  }, [busy, play]);
+  // Relecture du build 10 : le bouton Lecture et « Reprendre la vidéo » attendent eux aussi la fin de l'image en cours
+  // (sinon la vue figée restait jusqu'à 1,2 s pendant que la vidéo repartait dessous, sans le son) ; un appui ici
+  // demande la reprise, il ne l'annule jamais.
+  const playWhenFree = useCallback(() => {
+    if (!busy) return play();
+    resumeWanted.current = phaseRef.current;
+  }, [busy, play]);
+  // La relance part si l'écran est toujours dans la phase de la demande (en pause, ou entourée pour « Reprendre la
+  // vidéo ») : une pièce entourée après un toucher sur la vidéo l'annule.
+  useEffect(() => {
+    const wanted = resumeWanted.current;
+    if (busy || wanted === null) return;
+    resumeWanted.current = null;
+    if ((wanted === "paused" || wanted === "circled") && phaseRef.current === wanted) play();
+  }, [busy, play]);
+
+  // Lecture d'arrivée sans la pause tenue (Instagram, téléphone sans le module du build 10) : la vidéo, ouverte en
+  // pause, est lancée dès qu'elle est prête (une fois).
   useEffect(() => {
     if (!playWhenReady || playedOnReady.current || !hook.revealed || !hook.layersShown || !canPlay || state.phase !== "paused") return;
     playedOnReady.current = true;
@@ -493,15 +729,25 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
    * Instagram, l'image sous son en-tête. */
   const chooseWhole = useCallback(() => chooseZone(zoneFromCrop(hook.wholeCrop)), [chooseZone, hook.wholeCrop]);
 
+  // Build 10, les points : une photo demandée pendant qu'une autre est en route (le doigt glisse le long des points)
+  // attend son tour ; la dernière demandée gagne.
+  const wantedPhoto = useRef<number | null>(null);
+
   /** Photos : une autre photo (la zone s'efface, l'image posée aussi). */
   const goTo = useCallback(
     (next: number) => {
       const current = tkRef.current;
-      if (!hook.revealed || current.pendingPhoto !== null || next < 0 || next === current.photoIndex) return;
+      if (hook.revealed && current.pendingPhoto !== null && next >= 0) {
+        wantedPhoto.current = next;
+        return;
+      }
+      wantedPhoto.current = null;
+      if (!hook.revealed || next < 0 || next === current.photoIndex) return;
       if (current.photoCount !== null ? next >= current.photoCount : next > current.photoIndex && !hook.canGoForward) return;
       Keyboard.dismiss();
       invalidateFrame();
-      dropPosed();
+      if (platform === "instagram") bridgePosed();
+      else dropPosed();
       setZoomResetKey((value) => value + 1);
       dispatch({ type: "item", kind: "photo" });
       hook.goToPhoto(next);
@@ -509,8 +755,48 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         AccessibilityInfo.announceForAccessibility(current.photoCount !== null ? t.player.official.photoPosition(next + 1, current.photoCount) : t.player.official.photoPositionUnknown(next + 1));
       }
     },
-    [hook, invalidateFrame, dropPosed]
+    [hook, invalidateFrame, dropPosed, bridgePosed, platform]
   );
+
+  // La musique joue : TikTok fait défiler les photos lui-même. L'image posée de la photo d'avant s'efface dès qu'il en
+  // annonce une autre (on voit sa photo glisser, comme les points) ; la nouvelle est prise à l'arrêt.
+  useEffect(() => {
+    const kept = posedRef.current;
+    if (isPhotos && kept && !kept.early && kept.photoIndex !== tk.photoIndex) dropPosed();
+  }, [isPhotos, tk.photoIndex, dropPosed]);
+
+  // Le pont part dès que la nouvelle photo est calée par le script (retour du fondateur du 13 décembre 2026 : « presque
+  // une seconde quand je tape un des points ») : le lecteur la montre déjà ; son image posée, prise ensuite, est la
+  // même. Le temps d'une image peinte par la vue web, pour ne jamais voir le fond entre les deux.
+  // Une fois lancé, ce retrait n'est pas annulé par le point suivant (doigt qui glisse vite : retour du fondateur du 13
+  // décembre 2026, « je ne vois pas les images qui défilent » — l'image de la photo d'avant restait devant elles).
+  const bridgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!bridge) {
+      if (bridgeTimer.current) clearTimeout(bridgeTimer.current);
+      bridgeTimer.current = null;
+      return;
+    }
+    if (bridgeTimer.current || !hook.frameConfirmed || tk.pendingPhoto !== null) return;
+    bridgeTimer.current = setTimeout(() => {
+      bridgeTimer.current = null;
+      setBridge(null);
+    }, BRIDGE_AFTER_MS);
+  }, [bridge, hook.frameConfirmed, tk.pendingPhoto]);
+  useEffect(
+    () => () => {
+      if (bridgeTimer.current) clearTimeout(bridgeTimer.current);
+    },
+    []
+  );
+
+  // La photo en route est arrivée : la dernière demandée entre-temps part à son tour.
+  useEffect(() => {
+    if (tk.pendingPhoto !== null || wantedPhoto.current === null) return;
+    const wanted = wantedPhoto.current;
+    wantedPhoto.current = null;
+    if (wanted !== tk.photoIndex) goTo(wanted);
+  }, [tk.pendingPhoto, tk.photoIndex, goTo]);
 
   /** « ‹ Changer de photo » : la zone s'efface, la rangée revient. */
   const clearZone = useCallback(() => {
@@ -586,9 +872,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);
   const circled = state.phase === "circled";
   // Seule l'image posée rétrécit (la vue web ne change jamais de taille) : sans elle, le cadre garde sa place.
-  const shrink = circled && posed !== null;
-  const target = shrink ? circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available }) : open.height;
-  const stageHeight = useGlide(target, reduceMotion);
+  // Le bas « entourée » mesuré d'abord (sa première mise en page donne les hauteurs du bloc « question ») : le cadre
+  // rétrécit ensuite d'un seul mouvement, vers sa hauteur définitive (retours du build 10).
+  const [panelPlaced, setPanelPlaced] = useState(false);
+  if (!circled && panelPlaced) setPanelPlaced(false);
+  const shrink = circled && posed !== null && panelPlaced;
+  const target = shrink ? circledHeight({ questionPhotoHeight: question.photoTarget, openHeight: open.height, available }) : open.height;
+  const stageHeight = target;
+  const glide = useStageGlide(target, reduceMotion);
 
   // Le bas d'écran « entourée » apparaît en fondu (les fondus restent sous « Réduire les animations »).
   const panel = useRef(new Animated.Value(0)).current;
@@ -612,7 +903,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   };
   const paused = state.phase === "paused";
   const card = hook.card && !frozen;
-  const wholeShown = paused && revealed && layersShown && !card;
+  const wholeShown = screenReader && paused && revealed && layersShown && !card;
   // Le compte : celui du lien ou du serveur ; sinon, pour la ligne seulement, celui de l'en-tête d'Instagram.
   const shownHandle = creatorHandle ?? hook.pageAuthor;
   const caption = isPhotos
@@ -632,7 +923,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const terminal = hook.notice?.terminal === true;
   // Une photo, la carte figée : un toucher court ne fait rien (le tracé seul compte, deux touchers agrandissent) ; la
   // carte figée revient à la carte d'Instagram.
-  const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;
+  const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;
   // Sous le cadre, à la même hauteur quoi qu'il s'affiche (rien ne saute) : notre barre (vidéo), la rangée (photos), ou
   // la rangée puis notre barre (carrousel dont un élément est une vidéo).
   const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;
@@ -643,7 +934,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       currentTime={tk.currentTime}
       playing={tk.playing}
       sound={tk.muted ? "muted" : "on"}
-      onPlay={play}
+      onPlay={playWhenFree}
       onPause={pause}
       onSeek={seek}
       onSound={hook.toggleSound}
@@ -658,8 +949,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 
   return (
     <View style={styles.root}>
-      <SafeAreaView
-        style={styles.screen}
+      {/* Build 10 (enregistrements d'écran du fondateur du 13 décembre 2026 : « une espèce de sursaut » à l'ouverture) :
+          les marges de l'écran posées dès la première image (le conteneur natif ne les posait qu'à la suivante : toute la
+          page remontait d'une barre d'état, le temps d'une image). */}
+      <View
+        style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}
         pointerEvents={working ? "none" : "auto"}
         accessibilityElementsHidden={working}
         importantForAccessibility={working ? "no-hide-descendants" : "auto"}
@@ -683,7 +977,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
           scrollEventThrottle={32}
           onContentSizeChange={question.onContentSizeChange}
         >
-          <View
+          <Animated.View
+            style={[styles.stageGlide, { transform: [{ scale: glide.scale }] }]}
             accessible={adjustable}
             accessibilityRole={adjustable ? "adjustable" : undefined}
             accessibilityLabel={adjustable ? stepLabel : undefined}
@@ -716,7 +1011,13 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               revealed={revealed}
               layersShown={layersShown}
               traceAllowed={hook.frameConfirmed || posed !== null}
-              posed={posed}
+              posed={posed ?? bridge}
+              // Instagram : le compte et « Instagram » écrits sur le cadre (jamais sur la carte d'Instagram telle quelle).
+              badge={platform === "instagram" && !hook.card ? { account: shownHandle } : null}
+              // Pause tenue : la vue figée est l'image de la pause ; l'image posée venue avec elle reste cachée à ×1
+              // (dès son premier rendu : jamais un instant à l'écran), et la zone tracée dessus lui est rapportée.
+              heldVisual={tenu && posed?.held === true}
+              restZone={tenu && posed?.screen !== true ? heldZone : undefined}
               preparingSince={mountedAt}
               preparingKind={stillPhoto ? "photos" : "video"}
               currentTime={tk.currentTime}
@@ -727,10 +1028,15 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               onZone={chooseZone}
               onTapPaused={onTapPaused}
               onTapPlaying={pause}
-              onDragChange={setTracing}
+              onDragChange={(dragging) => {
+                setTracing(dragging);
+                // La musique d'un diaporama joue : TikTok fait défiler les photos ; elle s'arrête dès que le membre pose
+                // le doigt pour entourer ou agrandir (la photo ne change pas sous son doigt). Le bouton la relance.
+                if (dragging && tkRef.current.music === true) hook.toggleMusic();
+              }}
               onZoom={(gesture) => track("player_zoom", { gesture })}
             />
-          </View>
+          </Animated.View>
           {/* Champ touché (clavier ouvert) : un toucher sur l'image ferme seulement le clavier. */}
           {circled && question.wordsFocused ? (
             <Pressable
@@ -745,7 +1051,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
             />
           ) : null}
           {circled ? (
-            <Animated.View style={{ opacity: panel }}>
+            <Animated.View style={{ opacity: panel, transform: [{ translateY: glide.shift }] }} onLayout={() => setPanelPlaced(true)}>
               <View style={styles.zoneRow}>
                 {hook.card ? (
                   <Pressable onPress={unfreeze} style={styles.resume} accessibilityRole="button">
@@ -758,14 +1064,16 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     <Text style={styles.link}>{t.player.photos.changePhoto}</Text>
                   </Pressable>
                 ) : (
-                  <Pressable onPress={play} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
+                  <Pressable onPress={playWhenFree} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
                     <PlayIcon size={14} fill={color.encre} />
                     <Text style={styles.link}>{t.player.native.resume}</Text>
                   </Pressable>
                 )}
-                <Pressable onPress={chooseWhole} style={styles.wholeRight} accessibilityRole="button">
-                  <Text style={styles.link}>{t.targeting.wholeImage}</Text>
-                </Pressable>
+                {screenReader ? (
+                  <Pressable onPress={chooseWhole} style={styles.wholeRight} accessibilityRole="button">
+                    <Text style={styles.link}>{t.targeting.wholeImage}</Text>
+                  </Pressable>
+                ) : null}
               </View>
               {frame.status === "failed" ? (
                 <View style={styles.failedBlock}>
@@ -801,7 +1109,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               )}
             </Animated.View>
           ) : (
-            <>
+            // Collé sous le cadre quand il glisse (la mise en page est déjà à l'arrivée).
+            <Animated.View style={{ transform: [{ translateY: glide.shift }] }}>
               {notice ? (
                 // À la place de la barre, à la même hauteur (rien ne saute) : le message de la plateforme et son action.
                 <View style={[styles.noticeBlock, { minHeight: controlsHeight }]} accessibilityLiveRegion="polite">
@@ -843,7 +1152,22 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 </View>
               ) : isPhotos ? (
                 <View style={styles.controls}>
-                  <PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />
+                  <View>
+                    <PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />
+                    {/* La musique d'un diaporama TikTok, à la demande du membre : dans la rangée des points, à gauche, là
+                        où se trouve le son sous une vidéo (retour du fondateur : la rangée ajoutée rétrécissait les photos). */}
+                    {tk.music !== null ? (
+                      <Pressable
+                        onPress={hook.toggleMusic}
+                        style={styles.musicButton}
+                        accessibilityRole="button"
+                        accessibilityLabel={tk.music ? t.player.controls.mute : t.player.controls.unmute}
+                        accessibilityState={{ selected: tk.music }}
+                      >
+                        <SoundIcon stroke={tk.music ? color.encre : color.acier} muted={!tk.music} />
+                      </Pressable>
+                    ) : null}
+                  </View>
                   {/* L'élément vidéo d'un carrousel : notre barre (seek, pas de 0,1 s, son) sous la rangée, comme au build 8 ;
                       sous une photo du même carrousel, sa place reste réservée. */}
                   {canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}
@@ -896,10 +1220,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 </View>
               ) : null}
               {belowFold}
-            </>
+            </Animated.View>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
       {working ? (
         <View style={StyleSheet.absoluteFill}>
           <SpotQuestionWaiting question={question} />
@@ -917,6 +1241,8 @@ const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  // Le cadre glisse depuis son bord haut (useStageGlide).
+  stageGlide: { transformOrigin: "top" },
   nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   navRight: { alignItems: "flex-end" },
@@ -925,6 +1251,8 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   controls: { marginTop: OFFICIAL_GAP },
   reserved: { height: CONTROLS_HEIGHT },
+  // Posé sur la rangée des points, à gauche (les points restent au centre) : 44 pt à toucher, centré dans les 52 pt.
+  musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
   caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },

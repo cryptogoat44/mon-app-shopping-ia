@@ -137,9 +137,9 @@ describe("changer de photo : sous la photo, jamais en glissant dessus", () => {
     expect(traceActive(viewerStart("video").phase)).toBe(false);
   });
 
-  it("source : « ‹ 3 / 8 › » remplace la barre ; un toucher court sur une photo ne fait rien ; jamais de glissé pour changer", () => {
-    expect(spot).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />");
-    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
+  it("source : les points (build 10) remplacent la barre ; un toucher court sur une photo ne fait rien ; jamais de glissé sur la photo pour changer", () => {
+    expect(spot).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
     expect(stage).not.toMatch(/onSwipe|pagingEnabled|FlatList/);
     expect(spot).not.toMatch(/pagingEnabled/);
     // Changer efface la zone et l'image déjà prise.
@@ -147,11 +147,11 @@ describe("changer de photo : sous la photo, jamais en glissant dessus", () => {
     expect(spot).toMatch(/const clearZone = useCallback\(\(\) => \{\s*Keyboard\.dismiss\(\);\s*invalidateFrame\(\);\s*dispatch\(\{ type: "clear" \}\);/);
   });
 
-  it("un seul carrousel, identique pour TikTok et Instagram : aucune vignette, aucun point ; Instagram presse les flèches de sa carte", () => {
+  it("un seul carrousel, identique pour TikTok et Instagram : aucune vignette ; build 10 : des points seuls (ni flèches, ni compteur) ; Instagram presse les flèches de sa carte", () => {
     expect(strip).not.toMatch(/PhotoStrip|THUMB_WIDTH|FlatList|expo-video|expo-image/);
-    expect(strip).toContain("export function PhotoStepper(");
-    expect(strip).toContain("<ChevronIcon back stroke={canBack ? color.encre : color.acier} />");
-    expect(strip).toContain("disabled={!canForward}");
+    expect(strip).toContain("export function PhotoDots(");
+    // Décision du fondateur du 10 décembre 2026 : « Points seuls » : plus de flèches, plus de « 3 / 8 » à l'écran.
+    expect(strip).not.toMatch(/PhotoStepper|ChevronIcon|positionText|<Text/);
     expect(strip).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     // TikTok : navigateTo (lecteur officiel) ; Instagram : l'élément demandé au script de la carte (goToItem).
     expect(driver).toContain("goToPhoto: hook.goToPhoto,");
@@ -227,7 +227,7 @@ describe("état « entourée » et textes", () => {
       expect(shown).toBeGreaterThan(photoHeight);
       expect(searchButtonVisible({ ...input, photo: photoHeight, keyboard: 0, after: 0, scrolledToEnd: false })).toBe(true);
     }
-    expect(spot).toContain("const shrink = circled && posed !== null;");
+    expect(spot).toContain("const shrink = circled && posed !== null && panelPlaced;");
   });
 
   it("VoiceOver : dans une publication, la photo est « réglable » (haut/bas = suivante/précédente), « Photo 3 sur 8 » ; jamais sur le site", () => {

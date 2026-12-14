@@ -146,13 +146,14 @@ describe("les états de l'écran (viewerReducer)", () => {
 });
 
 describe("l'attente d'ouverture (loadingLine) et le repli (fallbackDue)", () => {
-  it("rien pendant la première seconde ; la ligne et « Préparation… » à 1 s ; « Encore un instant… » à 3 s", () => {
-    expect(loadingLine(0, null)).toEqual({ visible: false, text: null, fraction: null });
-    expect(loadingLine(LOADING_LINE_MS - 1, null).visible).toBe(false);
+  it("la ligne et « Préparation… » dès l'arrivée ; « Encore un instant… » à 3 s", () => {
+    // Retour du fondateur (enregistrement du 13 décembre 2026, 23:42) : la ligne qui apparaissait au bout d'une seconde
+    // faisait « une espèce de bande » ; elle est là dès l'arrivée.
+    expect(loadingLine(0, null)).toEqual({ visible: true, text: "preparing", fraction: null });
     expect(loadingLine(LOADING_LINE_MS, null)).toEqual({ visible: true, text: "preparing", fraction: null });
     expect(loadingLine(LOADING_SLOW_MS - 1, null).text).toBe("preparing");
     expect(loadingLine(LOADING_SLOW_MS, null).text).toBe("still");
-    expect([LOADING_LINE_MS, LOADING_SLOW_MS]).toEqual([1_000, 3_000]);
+    expect([LOADING_LINE_MS, LOADING_SLOW_MS]).toEqual([0, 3_000]);
   });
 
   it("l'avancement exact quand il est connu, borné à 0..1 ; sinon null (la ligne dérive sans finir)", () => {
@@ -248,9 +249,15 @@ describe("l'écran du lecteur officiel : les mêmes pièces, rien de télécharg
   it("les gestes : la couche de tracé seulement en pause (et pas pendant le glissé de la barre) ; toucher = lecture en pause, pause en lecture", () => {
     expect(stage).toContain("active={traceActive(p.phase) && unveiled && !p.scrubbing && p.traceAllowed !== false}");
     expect(stage).toContain("onTap={p.onTapPaused}");
-    expect(stage).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*?onPress=\{p\.onTapPlaying\}/);
+    // Retour du fondateur (enregistrement du 13 décembre 2026, 23:42, « encore de la latence ») : la pause dès que le
+    // doigt se pose ; la reprise d'une vidéo au premier toucher, sans attendre un second toucher.
+    expect(stage).toContain("const tapPlaying = usePressAtOnce(() => p.onTapPlaying());");
+    expect(stage).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*?onPressIn=\{tapPlaying\.onPressIn\}\s*onPressOut=\{tapPlaying\.onPressOut\}\s*onPress=\{tapPlaying\.onPress\}/);
+    expect(stage).toContain("tapAtOnce={!p.isPhoto}");
+    expect(code("src/components/zoom-trace.tsx")).toContain("if (!latest.current.zoomEnabled || (latest.current.tapAtOnce === true && !isZoomed(transform.current))) {");
+    expect(code("src/components/player-controls.tsx")).toContain("const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)(), !p.idle);");
     expect(spot).toContain("onTapPlaying={pause}");
-    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
     expect(spot).toContain("seekSpacingMs={hook.seekSpacingMs}");
   });
 
@@ -279,7 +286,7 @@ describe("l'écran du lecteur officiel : les mêmes pièces, rien de télécharg
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown />");
     expect(circledBranch).not.toContain("<PlayerControls");
     expect(spot).not.toMatch(/phase\.kind === "working"\) return/);
-    expect(spot).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
+    expect(spot).toContain("circledHeight({ questionPhotoHeight: question.photoTarget, openHeight: open.height, available })");
   });
 
   it("repli : onFallback une seule fois, sans message", () => {

@@ -112,13 +112,14 @@ describe("F0-3 : l'élément vidéo d'un carrousel garde notre barre, son pas de
 
   it("refusé : `mixed` ne change ni une vidéo seule, ni des photos seules (348 × 619 et 316 × 563 inchangés)", () => {
     expect(officialFrame(390, 763, "video", true)).toEqual({ width: 316, height: 563 });
+    // Essai du 14 décembre 2026 (photos au cadre de la vidéo) retiré : « ça rétrécit beaucoup trop les photos ».
     expect(officialFrame(390, 763, "photos")).toEqual({ width: 348, height: 619 });
     expect(officialFrame(390, 763, "photos", false)).toEqual({ width: 348, height: 619 });
   });
 
   it("l'écran : sous « ‹ 3 / 8 › », notre barre (saut, réglage, son) pour l'élément vidéo, sa place réservée sous une photo ; la recherche garde l'instant", () => {
     const photos = between(SCREEN, ") : isPhotos ? (\n", "{/* La ligne de 44 pt");
-    expect(photos).toContain("photosOnly={!tk.mixed}");
+    expect(photos).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
     expect(photos).toContain("{canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}");
     const controls = between(SCREEN, "const playerControls = (", "  );\n");
     for (const prop of ["onSeek={seek}", "onSound={hook.toggleSound}", "onSettled={hook.settle}", "step={PLAYER_STEP_SECONDS}", "onDraggingChange={setScrubbing}"]) expect(controls).toContain(prop);

@@ -23,11 +23,21 @@ import {
   SHARE_KEY,
   classifySharedItem,
   isShareOpeningUrl,
+  markShareReading,
   peekSharedItem,
   pendingShareOpening,
   receiveSharedItem,
   type SharedItem,
 } from "./shared-item";
+
+// Build 10 : app ouverte par l'extension de partage : le Spotter reste caché dès la toute première image, avant même que
+// la lecture du partage commence (lib/shared-item.ts, markShareReading).
+try {
+  const opening = Platform.OS === "ios" ? Linking.getLinkingURL() : null;
+  if (opening && isShareOpeningUrl(opening)) markShareReading(true);
+} catch {
+  // Adresse illisible : rien à cacher.
+}
 
 // Un partage après l'autre : le nettoyage du groupe d'apps ne croise jamais un déplacement en cours.
 let queue: Promise<void> = Promise.resolve();
@@ -117,6 +127,7 @@ async function keep(item: SharedItem): Promise<void> {
   const kept = await intoCache(item);
   clearSharedContainer();
   const replaced = receiveSharedItem(kept);
+  markShareReading(false);
   // Un partage plus récent remplace celui qui attendait : sa copie n'a plus d'usage.
   if (replaced && (replaced.kind === "image" || replaced.kind === "video")) discardLocalFile(replaced.uri);
 }
@@ -156,6 +167,7 @@ export function startShareIntake(): () => void {
     if (!url || !isShareOpeningUrl(url) || url === lastUrl) return;
     lastUrl = url;
     reading = true;
+    markShareReading(true);
     void module.getShareIntent(url);
   };
   const changes = module.addListener("onChange", ({ value }) => {

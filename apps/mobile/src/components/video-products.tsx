@@ -61,13 +61,14 @@ function ProductCard({ product, videoUrl }: { product: VideoProduct; videoUrl: s
   );
 }
 
-/** La liste, ou rien. `showEmpty` : vidéo encore inconnue, une phrase discrète invite à la spotter la première. */
-export function VideoProducts({ products, videoUrl, showEmpty }: { products: readonly VideoProduct[]; videoUrl: string; showEmpty: boolean }) {
-  if (products.length === 0) return showEmpty ? <Text style={styles.empty}>{t.videoLink.firstToSpot}</Text> : null;
+/** La liste, ou rien. `showEmpty` : vidéo encore inconnue, une phrase discrète invite à la spotter la première.
+ * `post` (build 10, textes FR + EN) : une publication de photos ou une publication Instagram, pas « cette vidéo ». */
+export function VideoProducts({ products, videoUrl, showEmpty, post = false }: { products: readonly VideoProduct[]; videoUrl: string; showEmpty: boolean; post?: boolean }) {
+  if (products.length === 0) return showEmpty ? <Text style={styles.empty}>{post ? t.videoLink.firstToSpotPost : t.videoLink.firstToSpot}</Text> : null;
   return (
     <View style={styles.section}>
       <Text style={styles.title} accessibilityRole="header">
-        {t.videoLink.productsTitle}
+        {post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle}
       </Text>
       {products.map((product) => (
         <ProductCard key={product.productKey} product={product} videoUrl={videoUrl} />

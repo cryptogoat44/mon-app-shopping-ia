@@ -39,6 +39,9 @@ export type OfficialKind = "video" | "photos";
 export function officialFrame(safeWidth: number, safeHeight: number, kind: OfficialKind, mixed = false): { width: number; height: number } {
   const maxWidth = Math.max(0, safeWidth - 2 * OFFICIAL_SIDE_GUTTER);
   const maxByWidth = Math.floor(maxWidth / PORTRAIT);
+  // Des photos seules gardent leur grand cadre (la place de la barre en plus). Essai du 14 décembre 2026 : les ramener
+  // au cadre d'une vidéo ne réglait pas les photos « coupées » de TikTok et les rétrécissait (« ça rétrécit beaucoup
+  // trop les photos », le fondateur) : retiré.
   const below = kind !== "photos" ? OFFICIAL_BELOW_VIDEO : mixed ? OFFICIAL_BELOW_MIXED : OFFICIAL_BELOW_VIDEO - OFFICIAL_PHOTO_EXTRA;
   const wanted = safeHeight - OFFICIAL_NAV_HEIGHT - below;
   // Bornée par maxByWidth, la largeur (9/16 de la hauteur, vers le bas) ne dépasse jamais la largeur sûre.
@@ -94,3 +97,7 @@ export function photoPositionText(index: number, count: number | null): string {
   if (count === null || !Number.isFinite(count) || count < 1) return String(Math.max(0, Math.floor(Number.isFinite(index) ? index : 0)) + 1);
   return positionText(index, count);
 }
+
+/** Build 10 : le compte tel qu'il s'écrit sur le cadre du lecteur d'Instagram (« @compte » : le même dans toutes les
+ * langues, ce n'est pas un texte à traduire). */
+export const accountTag = (handle: string): string => `@${handle}`;

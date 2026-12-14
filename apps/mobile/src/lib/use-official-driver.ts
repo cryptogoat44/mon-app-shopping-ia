@@ -19,7 +19,8 @@ import type { PlayerPlatform } from "@/lib/player-link";
 import type { HostMessage } from "@/lib/player-state";
 import { instagramWholeCrop, officialFrame, tiktokWholeCrop, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_SEEK_SPACING_MS, type TikTokKind } from "@/lib/tiktok-official";
-import { useTikTokOfficial } from "@/lib/use-tiktok-official";
+import { useTikTokOfficial, type PlayerHolder } from "@/lib/use-tiktok-official";
+import { freezeAvailable } from "@/lib/player-capture";
 import { useInstagramPlayer } from "@/lib/use-instagram-player";
 import { igCanGoForward, igForwardEndAfter, igLayersShown, igRevealed, type IgCardReason } from "@/lib/instagram-official";
 
@@ -42,6 +43,8 @@ export interface OfficialDriverState {
   photoCount: number | null;
   /** Une photo demandée n'a pas encore répondu. */
   pendingPhoto: number | null;
+  /** Build 10, photos TikTok : la musique du diaporama peut être lancée (null : pas de bouton), et joue-t-elle ? */
+  music: boolean | null;
 }
 
 /** Le message de la plateforme, à la place de notre barre, et son action. */
@@ -96,8 +99,21 @@ export interface OfficialDriver {
   seek: (seconds: number) => void;
   settle: (seconds: number) => void;
   toggleSound: () => void;
+  /** Build 10, photos TikTok : lance ou arrête la musique du diaporama. Sans effet pour Instagram. */
+  toggleMusic: () => void;
   goToPhoto: (index: number) => void;
   retry: () => void;
+  /** Build 10, TikTok seulement : la vidéo est arrêtée par la vue figée (lib/tiktok-official.ts, « pause tenue »). */
+  holds: boolean;
+  /** Build 10, TikTok seulement : une image se fige ou un pas est en cours ; un toucher sur le lecteur ne relance pas la
+   * vidéo pendant ce temps. */
+  busy: boolean;
+  /** Build 10 : l'écran fournit de quoi figer et relâcher (null : il part). Sans effet pour Instagram. */
+  setHolder: (holder: PlayerHolder | null) => void;
+  /** Build 10 : l'écran n'a pas d'image pour cet arrêt ; une nouvelle est prise. Sans effet pour Instagram. */
+  refresh: () => void;
+  /** L'arrêt et l'instant montré, à cet instant (pas ceux du dernier rendu). */
+  peek: () => { still: number; seconds: number };
 }
 
 /** Le canal du canevas d'une vue web (une par écran) et son script. */
@@ -115,10 +131,18 @@ export interface TikTokDriverInput {
   title: string;
   baseUrl: string;
   onFallback: () => void;
+  /** Build 10 : lecture d'arrivée (le voile se lève sur la vidéo qui joue). */
+  autoplay?: boolean;
 }
 
 export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
-  const hook = useTikTokOfficial({ videoId: input.videoId, kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, title: input.title, onFallback: input.onFallback });
+  // Build 10 : la pause tenue, seulement si l'app installée porte le module natif du build 10.
+  const hook = useTikTokOfficial({ videoId: input.videoId, kind: input.kind, startAt: input.startAt, photoIndex: input.photoIndex, title: input.title, onFallback: input.onFallback, hold: freezeAvailable(), autoplay: input.autoplay === true });
+  const peekTikTok = hook.peek;
+  const peek = useCallback(() => {
+    const now = peekTikTok();
+    return { still: now.still, seconds: now.currentTime };
+  }, [peekTikTok]);
   const tk = hook.state;
   const canvas = useCanvas(hook.webRef, input.baseUrl);
   const notice: OfficialNotice | null =
@@ -143,6 +167,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
       photoIndex: tk.photoIndex,
       photoCount: tk.photoCount,
       pendingPhoto: tk.pendingPhoto,
+      music: tk.kind === "photos" && tk.phase === "ready" ? tk.music : null,
     },
     webRef: hook.webRef,
     frameRef: hook.frameRef,
@@ -171,8 +196,14 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     seek: hook.seek,
     settle: hook.settle,
     toggleSound: hook.toggleSound,
+    toggleMusic: hook.toggleMusic,
     goToPhoto: hook.goToPhoto,
     retry: hook.retry,
+    holds: hook.holds,
+    busy: hook.busy,
+    setHolder: hook.setHolder,
+    refresh: hook.refresh,
+    peek,
   };
 }
 
@@ -182,6 +213,9 @@ export interface InstagramDriverInput {
   baseUrl: string;
   /** Une publication de photos (ou mêlée) déjà connue : le cadre des photos dès l'ouverture. */
   kind: OfficialKind;
+  /** Build 10 : la sorte devinée (lien « /p/ ») ou lue par la pré-lecture, montrée tant que la page d'Instagram n'a rien
+   * dit ; jamais retenue contre ce qu'elle dit ensuite. */
+  guess?: "video" | "photos" | "mixed" | null;
   startAt?: number;
   /** L'élément du carrousel où reprendre (« Une autre pièce de cette vidéo »). */
   startItem?: number;
@@ -195,6 +229,9 @@ export interface InstagramDriverInput {
   onCrash?: (seconds: number) => void;
 }
 
+/** Instagram : une image entourable depuis ce temps (sans autre photo demandée) compte comme un arrêt confirmé. */
+export const IG_STILL_AFTER_MS = 180;
+
 export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
@@ -205,22 +242,27 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   const photosSeen = useRef(input.kind === "photos");
   const flags = ig.flags && ig.flags.playable === true ? ig.flags : null;
   if (ig.media === "photo" || (ig.item.count ?? 0) > 1 || flags?.kind === "photos" || flags?.kind === "mixed") photosSeen.current = true;
-  const kind: OfficialKind = photosSeen.current ? "photos" : "video";
+  // Rien encore de la page : la sorte devinée (lien, pré-lecture) ; une vidéo annoncée par la page l'emporte.
+  const pageSaid = flags !== null || ig.media !== null;
+  const guessed = !pageSaid && (input.guess === "photos" || input.guess === "mixed");
+  const kind: OfficialKind = photosSeen.current || guessed ? "photos" : "video";
   // Un carrousel dont un élément est une vidéo : la rangée et notre barre (seek, pas de 0,1 s, son), réservées dès les
   // oui/non ; sinon au premier élément vidéo, sous le voile de son amorçage. Une fois vu, cela reste.
   const mixedSeen = useRef(false);
   if (photosSeen.current && (ig.media === "video" || (flags !== null && flags.items > 1 && flags.itemKinds.includes("video")))) mixedSeen.current = true;
-  const mixed = mixedSeen.current;
+  const mixed = mixedSeen.current || (!pageSaid && input.guess === "mixed");
   // Le cadre réellement montré (le même calcul que l'écran) : « Toute l'image » est rapportée à lui.
   const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed);
 
-  // Les arrêts confirmés : chaque fois que l'image montrée devient entourable (pause, saut suivi, photo montrée).
+  // Les arrêts confirmés : chaque fois que l'image montrée devient entourable (pause, saut suivi, photo montrée), et
+  // qu'elle le reste un instant (`IG_STILL_AFTER_MS`) : un doigt qui glisse sur les points ne déclenche pas une prise
+  // d'image à chaque photo traversée.
   const [still, setStill] = useState(0);
-  const traced = useRef(false);
   useEffect(() => {
-    if (ig.canTrace && !traced.current) setStill((value) => value + 1);
-    traced.current = ig.canTrace;
-  }, [ig.canTrace]);
+    if (!ig.canTrace) return;
+    const timer = setTimeout(() => setStill((value) => value + 1), IG_STILL_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [ig.canTrace, ig.item.index]);
 
   // La photo demandée, jusqu'à la réponse du script, quel que soit l'élément qu'il montre (flèche d'Instagram
   // introuvable, élément inchangé), jusqu'au refus de la machine, ou jusqu'à la carte. Resté avant l'élément demandé
@@ -281,6 +323,10 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   const needsTap = ig.phase === "needsTap" || ig.needsTap !== null;
   const notice: OfficialNotice | null = needsTap ? { text: ig.needsTap === "play" ? t.player.tapToPlay : t.player.igPilot.tapToPrepare, action: null, terminal: false } : null;
   const count = ig.item.count;
+  const peekStill = useRef(still);
+  peekStill.current = still;
+  const peekShown = useRef(ig.shownTime ?? input.startAt ?? 0);
+  peekShown.current = ig.shownTime ?? input.startAt ?? 0;
   return {
     platform: "instagram",
     state: {
@@ -295,6 +341,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
       photoIndex: ig.item.index,
       photoCount: count,
       pendingPhoto: pending,
+      music: null,
     },
     webRef,
     frameRef,
@@ -327,6 +374,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     // La barre envoie déjà la position finale (onSeek forcé au lâcher) ; le script garde « le dernier gagne ».
     settle: noop,
     toggleSound: useCallback(() => ig.mute(!ig.muted), [ig.mute, ig.muted]),
+    toggleMusic: noop,
     goToPhoto: useCallback(
       (index: number) => {
         setPending(index);
@@ -335,6 +383,12 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
       [ig.goToItem]
     ),
     retry: noop,
+    // La pause tenue est celle du lecteur de TikTok ; Instagram garde sa pause (aucune vidéo suggérée).
+    holds: false,
+    busy: false,
+    setHolder: noop,
+    refresh: noop,
+    peek: useCallback(() => ({ still: peekStill.current, seconds: peekShown.current }), []),
   };
 }
 

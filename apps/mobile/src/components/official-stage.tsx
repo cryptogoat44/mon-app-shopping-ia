@@ -20,19 +20,32 @@
 // défile dans le cadre (`scrollable`).
 // « Une autre pièce de cette vidéo » : la copie du moment spotté est posée avant que le lecteur soit prêt ; le voile
 // ne la cache pas, et l'on peut déjà entourer dessus.
+// Build 10, Instagram (`badge`) : l'élément montré prend tout le cadre, bandes sombres (lib/instagram-frame-script.ts,
+// « fullFrame ») ; l'en-tête d'Instagram n'est plus montré dans la vue web (sur l'iPhone, son texte ne paraissait pas).
+// L'app dessine elle-même, en haut à gauche du cadre, le logo d'Instagram (son glyphe, en blanc) suivi du compte, comme
+// TikTok montre son en-tête (demande du fondateur du 13 décembre 2026 : « on ne voit clairement que c'est Instagram, il
+// n'y a pas le logo ») : jamais sur l'image agrandie, ni une fois la pièce entourée, et jamais dans l'image cherchée.
+// Build 10, pause tenue d'une vidéo TikTok (`heldVisual`) : la vue figée posée sur le lecteur par le téléphone EST
+// l'image de la pause (le lecteur tel qu'il jouait : rien ne bouge). L'image posée, elle, est la page de TikTok en
+// pause (image de la vidéo grossie de 5 %, en-tête du créateur, bande du bas) : la montrer à ×1 faisait « changer le
+// cadre ». Elle reste donc cachée à ×1 et ne se montre qu'agrandie (components/zoom-trace.tsx) ou quand elle couvre
+// le lecteur : pièce entourée (elle rétrécit) et retour à la pleine hauteur.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
+import Svg, { Circle, Rect } from "react-native-svg";
 import type { WebView } from "react-native-webview";
-import { radius } from "@/theme/tokens";
+import { color, font, radius } from "@/theme/tokens";
 import { t } from "@/i18n";
 import type { Size } from "@/lib/crop-geometry";
 import type { PieceZone } from "@/lib/piece-trace";
+import { accountTag } from "@/lib/official-layout";
 import { formatPlayerTime, type HostMessage } from "@/lib/player-state";
 import { traceActive, type ViewerPhase } from "@/lib/viewer-state";
 import { EmbeddedPlayer } from "@/components/embedded-player";
 import { MediaPreparing } from "@/components/media-preparing";
 import { ZoomTrace } from "@/components/zoom-trace";
+import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le fondu de l'attente quand le lecteur prêt la remplace. */
@@ -74,6 +87,12 @@ export interface OfficialStageProps {
   traceAllowed?: boolean;
   /** L'image posée (fichier du téléphone), ou null tant qu'elle n'est pas prise. */
   posed: { uri: string } | null;
+  /** Build 10, Instagram : le compte (null : inconnu), écrit par l'app en haut du cadre derrière le logo d'Instagram. */
+  badge?: { account: string | null } | null;
+  /** Build 10 : la vue figée du lecteur est l'image de la pause ; l'image posée reste cachée à ×1. */
+  heldVisual?: boolean;
+  /** Build 10 : une zone tracée sur la vue figée → la même zone dans l'image posée. */
+  restZone?: (zone: PieceZone) => PieceZone;
   preparingSince: number;
   preparingKind: "video" | "photos";
   /** L'instant montré (VoiceOver : « Vidéo, en pause à 0:03 »). */
@@ -91,7 +110,24 @@ export interface OfficialStageProps {
   onZoom: (gesture: "double_tap" | "pinch") => void;
 }
 
+/** Le glyphe d'Instagram (le carré arrondi, l'objectif et le point), en blanc, comme le permettent les ressources de la
+ * marque pour désigner un contenu d'Instagram. Décoratif : le compte et « Instagram » sont dits sous le cadre. */
+const GLYPH = 22;
+function InstagramGlyph() {
+  // La même ombre que le texte du compte : lisible aussi sur une image claire.
+  return (
+    <View style={styles.glyph}>
+      <Svg width={GLYPH} height={GLYPH} viewBox="0 0 24 24" accessible={false}>
+        <Rect x={2.25} y={2.25} width={19.5} height={19.5} rx={5.5} fill="none" stroke={color.surNuit} strokeWidth={2} />
+        <Circle cx={12} cy={12} r={4.4} fill="none" stroke={color.surNuit} strokeWidth={2} />
+        <Circle cx={17.45} cy={6.55} r={1.25} fill={color.surNuit} />
+      </Svg>
+    </View>
+  );
+}
+
 export function OfficialStage(p: OfficialStageProps) {
+  const tapPlaying = usePressAtOnce(() => p.onTapPlaying());
   const header = Math.max(0, p.headerHeight ?? 0);
   // La copie du moment spotté, posée avant que le lecteur soit prêt, n'est pas cachée par le voile.
   const unveiled = p.revealed || p.posed !== null;
@@ -111,13 +147,17 @@ export function OfficialStage(p: OfficialStageProps) {
   const playing = p.phase === "playing";
   const circled = p.phase === "circled";
   const shownHeight = Math.min(p.height, p.frame.height);
+  const heldVisual = p.heldVisual === true;
+  // L'image posée couvre le lecteur : la pièce entourée (elle rétrécit) ; pause tenue : aussi le retour à la pleine
+  // hauteur (au point près : la hauteur qui glisse est arrondie).
+  const covering = p.posed !== null && (circled || (heldVisual && shownHeight < p.frame.height - 1));
   // Sous la vue web : la place exacte du cadre (rien ne saute quand nos couches se retirent ou reviennent).
   return (
     <View style={[styles.stage, { height: shownHeight }]}>
       {/* Le lecteur officiel, à sa taille, jamais redimensionné ; transparent une fois la pièce entourée (l'image posée,
           identique, rétrécit à sa place). Il ne reçoit le doigt que pendant le repli 3002. */}
       <View pointerEvents={p.layersShown ? "none" : "box-none"} style={[StyleSheet.absoluteFill, styles.center]}>
-        <View style={[styles.clip, { width: p.frame.width, height: shownHeight, opacity: circled && p.posed ? 0 : 1 }]}>
+        <View style={[styles.clip, { width: p.frame.width, height: shownHeight, opacity: covering ? 0 : 1 }]}>
           <EmbeddedPlayer
             key={p.generation}
             html={p.html}
@@ -149,6 +189,8 @@ export function OfficialStage(p: OfficialStageProps) {
             resetKey={p.zoomResetKey}
             onZone={p.onZone}
             onTap={p.onTapPaused}
+            // Une vidéo en pause : un toucher la relance aussitôt (sans attendre un second toucher).
+            tapAtOnce={!p.isPhoto}
             onDragChange={p.onDragChange}
             onZoom={p.onZoom}
             // Une photo : l'image « Zone analysée » et l'aide pour entourer ; une vidéo : un bouton qui la relance.
@@ -156,11 +198,28 @@ export function OfficialStage(p: OfficialStageProps) {
             accessibilityLabel={p.isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}
             accessibilityHint={p.isPhoto ? undefined : circled ? t.player.native.resumeClearsHint : t.player.native.playHint}
             zoomed={p.posed ? <Image source={{ uri: p.posed.uri }} style={StyleSheet.absoluteFill} contentFit="fill" cachePolicy="none" accessible={false} /> : null}
+            restHidden={heldVisual && !covering}
+            restZone={p.restZone}
+            restOverlay={
+              p.badge && !circled && shownHeight >= p.frame.height - 1 ? (
+                <View pointerEvents="none" style={styles.badge} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <InstagramGlyph />
+                  {p.badge.account ? (
+                    <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                      {accountTag(p.badge.account)}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null
+            }
           >
             {playing ? (
               <Pressable
                 style={StyleSheet.absoluteFill}
-                onPress={p.onTapPlaying}
+                // La pause dès que le doigt se pose (retour du fondateur : « encore de la latence »).
+                onPressIn={tapPlaying.onPressIn}
+                onPressOut={tapPlaying.onPressOut}
+                onPress={tapPlaying.onPress}
                 accessibilityRole="button"
                 accessibilityLabel={t.player.native.videoPlaying}
                 accessibilityHint={t.player.native.pauseHint}
@@ -184,4 +243,9 @@ const styles = themedStyles(() => ({
   stage: { width: "100%" },
   center: { alignItems: "center" },
   clip: { overflow: "hidden", borderRadius: radius.piece, borderCurve: "continuous" },
+  // Sur l'image (photo, vidéo ou bande sombre) : clair, avec une ombre douce pour rester lisible sur une image claire.
+  // À droite, la place du bouton des réglages (44 pt) reste libre.
+  badge: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 58, paddingTop: 12 },
+  glyph: { shadowColor: color.voileImage, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 3 },
+  badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit, textShadowColor: color.voileImage, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
 }));

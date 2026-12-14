@@ -102,11 +102,16 @@ export function ResultInfoLine({ summary, verdict = null, shopsAwaited = false }
   const { fontScale } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const [tallest, setTallest] = useState(0);
+  // La place de deux lignes ne sert qu'à l'arrivée des boutiques (rien ne saute quand le verdict remplace l'attente).
+  // Une recherche rouverte (historique) n'attend rien : la ligne prend sa hauteur, sans vide dessous (retour du fondateur
+  // du 14 décembre 2026, « l'écart a grandi » au-dessus de « Une autre pièce »).
+  const [awaitedHere, setAwaitedHere] = useState(shopsAwaited);
+  if (shopsAwaited && !awaitedHere) setAwaitedHere(true);
   const content = infoLineContent({ awaited: shopsAwaited, verdict: Boolean(verdict), summary });
   return (
     <View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">
       <View
-        style={{ minHeight: reservedInfoHeight(fontScale, tallest) }}
+        style={awaitedHere ? { minHeight: reservedInfoHeight(fontScale, tallest) } : null}
         onLayout={(event) => {
           const height = event.nativeEvent.layout.height;
           setTallest((previous) => (height > previous ? height : previous));

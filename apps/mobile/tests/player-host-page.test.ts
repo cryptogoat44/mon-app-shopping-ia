@@ -17,6 +17,7 @@ import {
 } from "../src/lib/player-host-page";
 import { TIKTOK_OFFICIAL_PARAMS, TIKTOK_PLAYER_PARAMS, TIKTOK_PLAYER_PARAMS_NATIVE } from "../src/lib/player-link";
 import { radius } from "../src/theme/tokens";
+import { IG_PILOT_SETTINGS } from "../src/lib/instagram-frame-script";
 
 // Mission « liens vidéo » : les pages hôtes sont écrites par l'app, n'affichent
 // rien d'elles-mêmes, ne touchent jamais au lecteur officiel et ne font que
@@ -416,7 +417,11 @@ describe("relais Instagram, lot 4c : le protocole fermé du script injecté (« 
 describe("page Instagram, lot 4c : la vidéo adoptée remplit la page", () => {
   it("permis : classe « adopted » → page noire, cadre fixe à 100 % × 100 %, en « !important » (devant les tailles d'embed.js) ; refusé : sans la classe, la carte reste", () => {
     const page = instagramPage();
-    expect(page).toContain("html.adopted,html.adopted body{background:#000;height:100%}");
+    // Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : « des blancs entre chaque photo ») : le fond
+    // sombre du lecteur, aussi sur le cadre de la carte, à la place du blanc qu'Instagram lui pose.
+    expect(page).toContain("html.adopted,html.adopted body{background:#1E1C1A;height:100%}");
+    expect(page).toContain("border-radius:0!important;box-shadow:none!important;background:#1E1C1A!important}");
+    expect(IG_PILOT_SETTINGS.background).toBe("#1E1C1A");
     expect(page).toMatch(/html\.adopted #post iframe\{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;/);
     // Sans la classe : la carte d'embed.js telle quelle, sauf sa largeur minimale (build 9, ci-dessous) : aucune autre
     // règle sur le cadre.

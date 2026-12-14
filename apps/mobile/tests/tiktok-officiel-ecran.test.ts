@@ -43,7 +43,9 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
   });
 
   it("permis : les commandes partent par la vue web (postMessage), comme le lecteur du build 6", () => {
-    expect(HOOK).toContain("const post = useCallback((command: string) => webRef.current?.postMessage(command), []);");
+    // Build 10 : le journal de développement des photos est retiré avant le build ; la commande part par la vue web.
+    expect(HOOK).toMatch(/const post = useCallback\(\(command: string\) => \{\s*webRef\.current\?\.postMessage\(command\);\s*\}, \[\]\);/);
+    expect(HOOK).not.toContain("[photos]");
     expect(HOOK).toContain("post(navigateCommand(command.index));");
     expect(HOOK).toContain("createSeekScheduler(TIKTOK_SEEK_SPACING_MS, (seconds) => post(seekCommand(seconds))");
   });
@@ -51,7 +53,10 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
   it("l'image posée : le redessin, puis le script (si la vue web le porte), derrière l'interface ; jamais hors du premier plan", () => {
     // Build 9 (lot « branchement ») : la prise du lot 2 (décision du fondateur « redessin puis script »), un preneur par écran.
     expect(SCREEN).toContain("const capturer = useMemo(() => createPlayerCapturer(), []);");
-    expect(SCREEN).toContain('const result = await captureFrame({ viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel }, capturer);');
+    // Build 10 : `live` quand la musique d'un diaporama joue (la photo est prise sans arrêter les médias).
+    // Relecture du build 10 : les photos TikTok sont toujours prises sans arrêter les médias (la musique lancée pendant
+    // les reprises « au repos » n'est plus arrêtée).
+    expect(SCREEN).toContain('{ viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: (platform === "tiktok" && isPhotos) || tkRef.current.music === true, settle: platform === "tiktok" && isPhotos },');
     expect(DRIVER).toContain("frameScript: joinFrameScripts(canvas.script),");
     expect(SCREEN).toContain("!captureAllowed({ appState: AppState.currentState, focused: focusedRef.current })");
     // La reprise de la lecture efface l'image posée ; l'image cherchée passe au brouillon (effacée à « Fermer »).
@@ -70,11 +75,14 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
   it("le cadre vient de officialFrame (316 × 563 à 390 × 844) ; seule l'image posée rétrécit, la vue web jamais", () => {
     // Relecture finale : un carrousel dont un élément est une vidéo (Instagram) réserve aussi notre barre (`tk.mixed`).
     expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);");
-    expect(SCREEN).toContain("const shrink = circled && posed !== null;");
-    expect(SCREEN).toContain("circledHeight({ questionPhotoHeight: question.photoHeight, openHeight: open.height, available })");
+    expect(SCREEN).toContain("const shrink = circled && posed !== null && panelPlaced;");
+    expect(SCREEN).toContain("circledHeight({ questionPhotoHeight: question.photoTarget, openHeight: open.height, available })");
     expect(STAGE).toContain("width={p.frame.width}");
     expect(STAGE).toContain("height={p.frame.height}");
-    expect(STAGE).toContain("opacity: circled && p.posed ? 0 : 1");
+    // La vue web devient transparente quand l'image posée la couvre : la pièce entourée ; build 10, pause tenue : aussi
+    // le retour à la pleine hauteur (sans pause tenue, rien ne change : seulement la pièce entourée).
+    expect(STAGE).toContain("const covering = p.posed !== null && (circled || (heldVisual && shownHeight < p.frame.height - 1));");
+    expect(STAGE).toContain("opacity: covering ? 0 : 1");
   });
 
   it("la ligne de 44 pt : l'attribution (rôle lien, libellé « Ouvrir dans TikTok ») et « Toute l'image » (libellé « Utiliser toute l'image »)", () => {
@@ -90,17 +98,23 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
   it("« Toute l'image » choisit la zone sans la colonne ni l'en-tête de TikTok, à l'échelle du lecteur", () => {
     expect(SCREEN).toContain("chooseZone(zoneFromCrop(hook.wholeCrop))");
     expect(DRIVER).toContain("wholeCrop: tiktokWholeCrop(hook.scale),");
-    expect(HOOK).toContain("const scale = native ? 1 : TIKTOK_PLAYER_SCALE;");
+    // Build 10 : des photos à taille réelle (dans un cadre réduit de moitié, le carrousel de TikTok se cale à mi-chemin).
+    // Décidé par le LIEN, une fois : la page ne change jamais d'échelle en cours de route (aucun rechargement).
+    expect(HOOK).toContain('const fullSize = native || input.kind === "photos";');
+    expect(HOOK).not.toContain('state.kind === "photos";');
+    expect(HOOK).toContain("const scale = fullSize ? 1 : TIKTOK_PLAYER_SCALE;");
+    expect(HOOK).toContain("fullSize ? undefined : TIKTOK_PLAYER_SCALE),");
+    expect(HOOK).toContain("[input.videoId, input.title, native, fullSize]");
   });
 
   it("barre : les sauts espacés du lecteur officiel ; photos : « ‹ 3 / 8 › » (ou « ‹ 3 › », « › » éteint)", () => {
     expect(SCREEN).toContain("seekSpacingMs={hook.seekSpacingMs}");
     expect(DRIVER).toContain("seekSpacingMs: TIKTOK_SEEK_SPACING_MS,");
-    expect(SCREEN).toContain("<PhotoStepper index={tk.photoIndex} count={tk.photoCount} onStep={(delta) => goTo(tk.photoIndex + delta)} photosOnly={!tk.mixed} forwardDisabled={!hook.canGoForward} />");
-    expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? play : noop;");
-    const stepper = read("src/components/photo-strip.tsx");
-    expect(stepper).toContain("{count === null ? photoPositionText(index, null) : positionText(index, count)}");
-    expect(stepper).toContain("const canForward = !forwardDisabled && (count === null || index < count - 1);");
+    // Build 10 : des points à la place de « ‹ 3 / 8 › » (nombre inconnu : un petit point pour la photo suivante).
+    expect(SCREEN).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
+    expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
+    const dots = read("src/components/photo-strip.tsx");
+    expect(dots).toContain("const dots = photoDots({ index: centre, count, canForward: !forwardDisabled });");
   });
 
   it("les messages de TikTok et leurs actions : plus disponible + Ouvrir dans TikTok, ne répond pas + Réessayer, Touchez Lecture", () => {
@@ -143,7 +157,9 @@ describe("le zoom ×2 : deux touchers ou pincement, la poudre à l'échelle de l
     const handle = between(ZOOM, "const handleZone = (zone: PieceZone) => {", "const measure = () => {");
     expect(handle).toContain("const whole = zoneToImage(zone, transform.current, latest.current.frame);");
     expect(handle).toContain("backToOne();");
-    expect(handle).toContain("latest.current.onZone(whole);");
+    // Build 10 : tracée à ×1 sur la vue figée (image posée cachée), elle est d'abord rapportée à l'image posée.
+    expect(handle).toContain("const onHeld = !isZoomed(transform.current) && latest.current.restHidden === true;");
+    expect(handle).toContain("latest.current.onZone(onHeld && latest.current.restZone ? latest.current.restZone(whole) : whole);");
   });
 
   it("le pincement ne prend la main qu'à deux doigts ; la couche de tracé lui cède alors (yieldToPinch)", () => {
@@ -156,7 +172,9 @@ describe("le zoom ×2 : deux touchers ou pincement, la poudre à l'échelle de l
   });
 
   it("seule l'image posée s'agrandit (la couche de tracé reste à l'échelle de l'écran) ; la pastille par jetons", () => {
-    expect(ZOOM).toContain("transform: [{ translateX: tx }, { translateY: ty }, { scale }]");
+    // Relecture du build 10 : les décalages suivent la taille affichée (cadre rétréci quand une zone est entourée).
+    expect(ZOOM).toContain("transform: [{ translateX: shownX }, { translateY: shownY }, { scale }]");
+    expect(ZOOM).toContain("const shrink = p.frame.height > 0 ? Math.min(1, p.height / p.frame.height) : 1;");
     expect(ZOOM).toContain("{p.zoomed}");
     expect(ZOOM).toContain("{t.player.official.zoomPill}");
     expect(ZOOM).toContain("backgroundColor: MESSAGE_PILL.background");

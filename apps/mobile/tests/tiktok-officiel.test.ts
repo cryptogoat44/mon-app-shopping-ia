@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PHOTO_COUNT_LATE_MS,
   PHOTO_PROBE_INDEX,
   PHOTO_PROBE_MS,
   TIKTOK_PRIME_SEEK_WAIT_MS,
@@ -176,14 +177,29 @@ describe("la machine : lecture, pause, gardes, fin", () => {
     expect(tiktokStep(playing, message(PAUSED, 5_000)).state.playing).toBe(false);
   });
 
-  it("fin de la vidéo : seekTo(durée − 0,1) puis pause (l'écran de fin de TikTok n'apparaît pas) ; Lecture repart de 0", () => {
+  it("fin de la vidéo (demande du fondateur du 13 décembre 2026 : elle tourne en boucle) : elle repart de 0 toute seule, avec le son", () => {
     const playing = play(primedVideo(), [message(time(2, 10)), { type: "play", now: 0 }]).state;
     const ended = tiktokStep(playing, message(ENDED, 9_000));
+    expect(outgoing(ended.commands)).toEqual([{ kind: "seek", seconds: 0 }, { kind: "send", command: "play" }]);
+    expect(ended.state.ended).toBe(false);
+    expect(ended.state.playing).toBe(true);
+    expect(ended.state.currentTime).toBe(0);
+    // Le temps d'avant le saut (la fin) est ignoré ; celui du nouveau tour est suivi.
+    expect(tiktokStep(ended.state, message(time(9.9, 10), 9_100)).state.currentTime).toBe(0);
+    expect(tiktokStep(ended.state, message(time(0.2, 10), 9_200)).state.currentTime).toBe(0.2);
+  });
+
+  it("une fin annoncée alors que la vidéo est en pause (jamais une relance) : la dernière image, en pause ; Lecture repart de 0", () => {
+    const paused = play(primedVideo(), [message(time(2, 10))]).state;
+    expect(paused.playing).toBe(false);
+    const ended = tiktokStep(paused, message(ENDED, 9_000));
     expect(outgoing(ended.commands)).toEqual([{ kind: "seek", seconds: 9.9 }, { kind: "send", command: "pause" }]);
     expect(ended.state.ended).toBe(true);
     expect(ended.state.playing).toBe(false);
-    const again = tiktokStep(ended.state, { type: "play", now: 10_000 });
-    expect(outgoing(again.commands)).toEqual([{ kind: "seek", seconds: 0 }, { kind: "send", command: "play" }]);
+    // (Première lecture : le son coupé par l'amorçage se rouvre aussi.)
+    const again = outgoing(tiktokStep(ended.state, { type: "play", now: 10_000 }).commands);
+    expect(again[0]).toEqual({ kind: "seek", seconds: 0 });
+    expect(again[again.length - 1]).toEqual({ kind: "send", command: "play" });
   });
 
   it("le temps du lecteur, en lecture ; un temps d'avant un saut demandé est ignoré 400 ms", () => {
@@ -235,6 +251,36 @@ describe("la machine : publications de photos", () => {
     expect(tiktokStep(probing, message(image(0))).state.photoCount).toBeNull();
   });
 
+  it("relecture du build 10 : la réponse tardive au nombre (après les 500 ms) est reconnue, musique par défaut ou pas : nombre appris, retour à la photo montrée", () => {
+    for (const autoplay of [true, false]) {
+      for (const last of [13, 1]) {
+        const label = `${autoplay} ${last + 1} photos`;
+        const opened = play(tiktokStart({ kind: "photos", autoplay }).state, [message(READY), timerEvent("probe")]).state;
+        expect(opened.countOpenUntil).toBe(PHOTO_COUNT_LATE_MS);
+        expect(opened.photoCount).toBeNull();
+        // La photo montrée annoncée de nouveau ne ferme pas la question.
+        const again = tiktokStep(opened, message(image(0)));
+        expect(again.state.countOpenUntil, label).toBe(PHOTO_COUNT_LATE_MS);
+        // TikTok répond enfin à navigateTo(99) : il montre la dernière photo (la 14e ; la 2e d'un diaporama de 2 photos).
+        const late = tiktokStep(again.state, message(image(last)));
+        expect(late.state.photoCount, label).toBe(last + 1);
+        expect(late.state.countOpenUntil).toBeNull();
+        expect(outgoing(late.commands), label).toEqual([{ kind: "navigate", index: 0 }]);
+        expect(late.state.pendingPhoto).toBe(0);
+        const back = tiktokStep(late.state, message(image(0)));
+        expect(back.state.photoIndex).toBe(0);
+        expect(back.state.pendingPhoto).toBeNull();
+      }
+    }
+    // Passé ce temps, le défilement du diaporama (la photo suivante, musique en route) n'est pas pris pour la réponse.
+    const music = play(tiktokStart({ kind: "photos", autoplay: true }).state, [message(READY), timerEvent("probe")]).state;
+    const next = tiktokStep(music, message(image(1), PHOTO_COUNT_LATE_MS + 1_500));
+    expect(next.state.photoIndex).toBe(1);
+    expect(next.state.photoCount).toBeNull();
+    expect(next.state.countOpenUntil).toBeNull();
+    expect(PHOTO_COUNT_LATE_MS).toBe(1_200);
+  });
+
   it("refusé : un changement de photo non demandé (défilement de TikTok) → navigateTo(photo choisie) ; permis : une photo demandée", () => {
     const ready = readyPhotos(2);
     expect(outgoing(tiktokStep(ready, message(image(3))).commands)).toEqual([{ kind: "navigate", index: 2 }]);
@@ -261,10 +307,12 @@ describe("la machine : publications de photos", () => {
     expect(canGoForward(readyPhotos(4))).toBe(true);
   });
 
-  it("une adresse de vidéo qui était des photos (premier onImageChange) : le chemin des photos", () => {
+  it("une adresse de vidéo qui était des photos (premier onImageChange) : le chemin des photos, sans rechargement", () => {
     const steps = play(tiktokStart({ kind: "video" }).state, [message(READY), message(image(0))]);
     expect(steps.state.kind).toBe("photos");
     expect(steps.state.phase).toBe("probing");
+    // L'essai du 14 décembre 2026 (page rechargée à taille réelle) est retiré : le lecteur ne s'ouvrait plus.
+    expect(outgoing(steps.commands)).not.toContainEqual({ kind: "reload", params: "official" });
   });
 });
 

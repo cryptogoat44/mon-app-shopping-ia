@@ -122,6 +122,11 @@ export interface TraceLayerProps {
   accessibilityHint?: string;
   /** Le média, dessiné sous la couche, à la taille du cadre (StyleSheet.absoluteFill, contain). */
   children: ReactNode;
+  /** Avant la première mesure du cadre : un fond de plinthe sur toute la largeur (par défaut, l'écran où l'on entoure
+   * une photo). false (le lecteur, posé sur la vue web) : rien n'est dessiné tant que la couche n'est pas mesurée ;
+   * sinon ce fond, plus large que le cadre de la vidéo, clignotait de part et d'autre de l'écran pendant la préparation
+   * (enregistrement du fondateur du 14 décembre 2026, 00:56, à 6,0 s). */
+  placeholder?: boolean;
 }
 
 // La couche « poudre » où l'on entoure la pièce (lot « socle » du build 7 : sortie
@@ -159,6 +164,7 @@ export function TraceLayer({
   accessibilityLabel = t.crop.label,
   accessibilityHint,
   children,
+  placeholder = true,
 }: TraceLayerProps) {
   const [container, setContainer] = useState<Size>({ width: 0, height });
   // Tracé en cours, affiché pendant le geste.
@@ -181,11 +187,17 @@ export function TraceLayer({
   // Vrai entre un tracé retenu et l'arrivée de sa zone : elle s'allume en fondu.
   const released = useRef(false);
 
-  // Où l'image s'affiche ; null tant que l'image et son cadre ne sont pas mesurés.
-  const shownBox = imageSize ? containBox(container, imageSize) : null;
+  // Une fois l'image mesurée, le cadre prend sa forme : pour une photo en
+  // largeur, il perd aussi sa hauteur vide (jamais plus haut que `height`).
+  const frameHeight = imageSize && container.width ? Math.min(height, (container.width * imageSize.height) / imageSize.width) : height;
+  // Où l'image s'affiche ; null tant que l'image et son cadre ne sont pas mesurés. La hauteur est celle que le cadre
+  // reçoit dans CE rendu (pas la dernière mesurée) : quand `height` change, l'image suit dans la même image d'écran,
+  // jamais une image trop grande ou trop petite le temps que la mesure revienne (retours du build 10, tracé).
+  const placed = { width: container.width, height: frameHeight };
+  const shownBox = imageSize ? containBox(placed, imageSize) : null;
   const imageBox = shownBox && shownBox.width > 0 && shownBox.height > 0 ? shownBox : null;
   // Ce qui prend le doigt : l'image et une petite marge autour.
-  const surface = imageBox ? traceSurface(imageBox, container) : null;
+  const surface = imageBox ? traceSurface(imageBox, placed) : null;
   const duration = reduceMotion ? 0 : FADE_MS;
 
   // Les gestionnaires de geste sont créés une fois ; ils lisent les valeurs
@@ -340,10 +352,6 @@ export function TraceLayer({
   const instruction = currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger;
   const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;
   const value = !zone ? t.crop.none : zone.trace ? t.crop.value(percent(zone.crop.width), percent(zone.crop.height)) : t.crop.whole;
-  // Une fois l'image mesurée, le cadre prend sa forme : pour une photo en
-  // largeur, il perd aussi sa hauteur vide (jamais plus haut que `height`).
-  const frameHeight = imageSize && container.width ? Math.min(height, (container.width * imageSize.height) / imageSize.width) : height;
-
   const messageView = message ? (
     <View pointerEvents="none" style={styles.messageRow}>
       <View style={styles.message}>
@@ -355,9 +363,13 @@ export function TraceLayer({
   ) : null;
 
   return (
-    <View style={[styles.container, { height: frameHeight }, imageBox ? null : styles.waiting]} onLayout={handleLayout}>
+    <View style={[styles.container, { height: frameHeight }, imageBox || !placeholder ? null : styles.waiting]} onLayout={handleLayout}>
       <View
-        style={[styles.frame, imageBox ? { left: imageBox.left, top: imageBox.top, width: imageBox.width, height: imageBox.height } : StyleSheet.absoluteFill]}
+        style={[
+          styles.frame,
+          imageBox ? { left: imageBox.left, top: imageBox.top, width: imageBox.width, height: imageBox.height } : StyleSheet.absoluteFill,
+          imageBox || placeholder ? null : styles.unmeasured,
+        ]}
       >
         {children}
 
@@ -487,6 +499,8 @@ const styles = themedStyles(() => ({
   container: { width: "100%" },
   // Avant la mesure de l'image : la place entière, sur la plinthe.
   waiting: { backgroundColor: color.plinthe, borderRadius: radius.piece, overflow: "hidden" },
+  // Sans fond d'attente : rien ne se voit avant la mesure (pas même une image étirée sur toute la largeur).
+  unmeasured: { opacity: 0 },
   // Le cadre à la forme de l'image : plus de bandes autour.
   // Coins « continus » d'iOS (comme les icônes) ; le site ne connaît pas ce style.
   frame: { position: "absolute", borderRadius: radius.piece, overflow: "hidden", ...(Platform.OS === "ios" ? { borderCurve: "continuous" as const } : null) },

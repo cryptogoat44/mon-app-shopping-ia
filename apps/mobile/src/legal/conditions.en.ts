@@ -4,12 +4,14 @@
 // (LEGAL_DOCUMENT_VERSIONS): any change to one text must be made to the other.
 // Build 7 (2026-12-05, "legal texts of build 7" lot), WITHOUT changing
 // LEGAL_DOCUMENT_VERSIONS: TikTok or Instagram videos and photos shown and
-// kept on the phone ("My videos") belong to their authors and only serve to
+// kept on the phone ("My videos and photos") belong to their authors and only serve to
 // look for a piece ("Intellectual property").
 // Build 9 (2026-12-09, "legal texts of build 9" lot), WITHOUT changing
 // LEGAL_DOCUMENT_VERSIONS: posts are shown in the platform's official player, nothing is
 // downloaded any more; only the copy of the spotted moment stays on the phone for up to
 // 30 days ("Intellectual property").
+// Build 10 (2026-12-14), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: "My videos" becomes "My videos and
+// photos" (founder's agreement of 14 December); only the name changes.
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { HOSTS_EN, PUBLISHER_EN } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -99,7 +101,7 @@ export const termsOfUseEn: LegalDocument = {
       title: "Intellectual property",
       blocks: [
         `The ${BRAND} name, the app, its design and its texts belong to the publisher. Images and names of suggested pieces belong to their owners (brands, retailers); they are displayed from their own websites.`,
-        `The TikTok or Instagram videos and photos that the iPhone app shows in the platform's official player, and the copy of the spotted moment that the app keeps on your phone for up to 30 days (“My videos”), belong to their authors. They only serve to let you look for a piece, for you alone: ${BRAND} does not download them and offers no way to save them to your photos, send them or publish them, and the name of the account that published them, when known, and a link to open them on the platform stay displayed while you watch the post.`,
+        `The TikTok or Instagram videos and photos that the iPhone app shows in the platform's official player, and the copy of the spotted moment that the app keeps on your phone for up to 30 days (“My videos and photos”), belong to their authors. They only serve to let you look for a piece, for you alone: ${BRAND} does not download them and offers no way to save them to your photos, send them or publish them, and the name of the account that published them, when known, and a link to open them on the platform stay displayed while you watch the post.`,
       ],
     },
     {
