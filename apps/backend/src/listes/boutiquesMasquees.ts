@@ -16,7 +16,9 @@
 // Les tests (pnpm run test:hors-base, dans apps/backend) vérifient
 // l'écriture de chaque adresse.
 export const BOUTIQUES_MASQUEES: readonly string[] = [
-  // Aucune pour l'instant.
+  // Décision du fondateur du 14 décembre 2026 (« masque DHgate ») : un sac copié
+  // d'une grande marque, avec un filigrane, proposé à 36 € dans les résultats.
+  "dhgate.com",
 ];
 
 // Mots qui suffisent à masquer une boutique quand ils figurent dans son

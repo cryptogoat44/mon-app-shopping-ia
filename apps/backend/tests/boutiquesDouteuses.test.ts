@@ -48,8 +48,10 @@ describe("les deux listes du fondateur", () => {
     expect(actual.BOUTIQUES_MASQUEES.filter((domain) => BOUTIQUES_OFFICIELLES.includes(domain))).toEqual([]);
     expect(BOUTIQUES_OFFICIELLES.filter((domain) => isHiddenShop(`https://${domain}/`))).toEqual([]);
     expect(actual.BOUTIQUES_MASQUEES.filter((domain) => BOUTIQUES_CONNUES.includes(domain))).toEqual([]);
-    // Masquées : vide, ou des copies avérées seulement (mots évidents).
-    expect(actual.BOUTIQUES_MASQUEES).toEqual([]);
+    // Masquées : des places de marché de copies avérées seulement (décision du fondateur du 14 décembre 2026 :
+    // « masque DHgate », un sac copié avec un filigrane vu dans les résultats).
+    expect(actual.BOUTIQUES_MASQUEES).toEqual(["dhgate.com"]);
+    // (Les sous-domaines, www. et m., sont compris : vérifié plus bas avec la liste d'essai.)
     for (const word of actual.MOTS_MASQUES) expect(word).toMatch(/^[a-z]{5,}$/);
     // Aucune boutique connue n'est masquée par un mot.
     expect(BOUTIQUES_CONNUES.filter((domain) => isHiddenShop(`https://${domain}/`))).toEqual([]);
