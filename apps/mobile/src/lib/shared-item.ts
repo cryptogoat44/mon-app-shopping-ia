@@ -269,11 +269,40 @@ export function canLeaveForSharedItem(root: NavigationStateLike | null | undefin
  * fixe, qui reste, alors qu'un message flottant passerait trop vite pour
  * l'expliquer. On dit seulement qu'il attend. Rien n'est relancé ensuite : un
  * écran où l'on écrit ne se ferme jamais tout seul. */
-export function onSharedItemArrival(navigation: NavigationStateLike | null | undefined, actions: { backToSpotter: () => void; say: (message: string) => void }): void {
+export function onSharedItemArrival(
+  navigation: NavigationStateLike | null | undefined,
+  actions: { backToSpotter: () => void; say: (message: string) => void; openLinkHere?: (text: string) => boolean }
+): void {
   const item = peekSharedItem();
   if (!item) return;
-  if (canLeaveForSharedItem(navigation, { spotFlow: item.kind !== "refused" })) return actions.backToSpotter();
+  if (canLeaveForSharedItem(navigation, { spotFlow: item.kind !== "refused" })) {
+    // Build 10 (enregistrement du fondateur du 14 décembre 2026, 00:56 : « des espèces de flashs blancs ») : un lien
+    // partagé pendant que le lecteur est affiché ouvre le nouveau lecteur À SA PLACE, en fondu. Le retour au Spotter
+    // montrait l'accueil (ses vignettes claires) un quart de seconde entre les deux lecteurs. Un lien qui n'est pas une
+    // vidéo (aide, refus) passe toujours par le Spotter, qui l'explique.
+    if (item.kind === "link" && actions.openLinkHere && playerShown(navigation) && actions.openLinkHere(item.text)) {
+      takeSharedItem();
+      return;
+    }
+    return actions.backToSpotter();
+  }
   actions.say(t.share.waiting);
+}
+
+/** Le lecteur (« spot/lecteur ») est-il l'écran affiché ? */
+export function playerShown(root: NavigationStateLike | null | undefined): boolean {
+  let state = root;
+  while (state) {
+    const shown = state.routes[state.index ?? state.routes.length - 1];
+    if (!shown) return false;
+    if (shown.name === "(app)") {
+      const stack = shown.state?.routes ?? [];
+      const top = stack[shown.state?.index ?? stack.length - 1];
+      return top?.name === "spot/lecteur";
+    }
+    state = shown.state;
+  }
+  return false;
 }
 
 /** Onglet Spotter : une pastille tant qu'un partage l'attend (comme celle
