@@ -263,6 +263,13 @@ export function ZoomTrace(p: ZoomTraceProps) {
     });
   }, [show]);
 
+  // Relecture du build 10 : les décalages du zoom sont calculés pour le cadre plein ; quand le cadre rétrécit (pièce
+  // entourée pendant que le zoom revient à ×1), l'image affichée l'est d'autant : ses décalages aussi, sinon une bande
+  // vide apparaissait du côté du zoom le temps du retour. À pleine hauteur, le rapport vaut 1 : rien ne change.
+  const shrink = p.frame.height > 0 ? Math.min(1, p.height / p.frame.height) : 1;
+  const shownX = useMemo(() => Animated.multiply(tx, shrink), [tx, shrink]);
+  const shownY = useMemo(() => Animated.multiply(ty, shrink), [ty, shrink]);
+
   return (
     <View {...pinch.panHandlers} onTouchStart={measure}>
       <TraceLayer
@@ -281,7 +288,7 @@ export function ZoomTrace(p: ZoomTraceProps) {
         accessibilityHint={p.accessibilityHint}
       >
         <View ref={originView} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: tx }, { translateY: ty }, { scale }] }, p.restHidden === true && !zoomShown ? styles.rest : null]}>
+          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: shownX }, { translateY: shownY }, { scale }] }, p.restHidden === true && !zoomShown ? styles.rest : null]}>
             {p.zoomed}
           </Animated.View>
         </View>

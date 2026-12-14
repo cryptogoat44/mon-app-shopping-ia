@@ -218,6 +218,7 @@ export function OfficialStage(p: OfficialStageProps) {
                 style={StyleSheet.absoluteFill}
                 // La pause dès que le doigt se pose (retour du fondateur : « encore de la latence »).
                 onPressIn={tapPlaying.onPressIn}
+                onPressOut={tapPlaying.onPressOut}
                 onPress={tapPlaying.onPress}
                 accessibilityRole="button"
                 accessibilityLabel={t.player.native.videoPlaying}

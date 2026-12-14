@@ -6,6 +6,8 @@ import {
   canLeaveForSharedItem,
   classifySharedItem,
   isShareOpeningUrl,
+  isShareReading,
+  markShareReading,
   normalizeSharedLink,
   onSharedItemArrival,
   onSharedItemSignedOut,
@@ -17,6 +19,7 @@ import {
   sharedMessageDurationMs,
   sharedRefusalMessage,
   spotterTab,
+  subscribeShareReading,
   subscribeSharedItem,
   takeSharedItem,
   type NavigationStateLike,
@@ -163,6 +166,30 @@ describe("mise en attente jusqu'à la connexion", () => {
     stop();
     receiveSharedItem({ kind: "refused", reason: "several" });
     expect(listener).toHaveBeenCalledTimes(2);
+    takeSharedItem();
+  });
+
+  it("relecture du build 10 : le signal « partage en cours de lecture » ne relance jamais l'aiguillage des partages", () => {
+    vi.useFakeTimers();
+    const arrival = vi.fn();
+    const readingChanged = vi.fn();
+    const stopArrival = subscribeSharedItem(arrival);
+    const stopReading = subscribeShareReading(readingChanged);
+    markShareReading(true);
+    expect(isShareReading()).toBe(true);
+    markShareReading(false);
+    markShareReading(true);
+    vi.runAllTimers();
+    expect(isShareReading()).toBe(false);
+    expect(arrival).not.toHaveBeenCalled();
+    expect(readingChanged).toHaveBeenCalledTimes(4);
+    receiveSharedItem({ kind: "refused", reason: "several" });
+    expect(arrival).toHaveBeenCalledTimes(1);
+    expect(readingChanged).toHaveBeenCalledTimes(4);
+    stopArrival();
+    stopReading();
+    takeSharedItem();
+    vi.useRealTimers();
   });
 });
 

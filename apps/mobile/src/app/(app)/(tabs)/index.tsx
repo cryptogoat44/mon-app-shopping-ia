@@ -191,7 +191,21 @@ function useSpotterEntries(reveal: () => void) {
   // Build 10 (« un petit bug à l'entrée quand on partage ») : un lien partagé s'ouvre dans le lecteur ; le Spotter ne
   // se montre pas entre le démarrage et lui. De retour sur le Spotter, il se montre de nouveau.
   const [openingShared, setOpeningShared] = useState(false);
-  useFocusEffect(useCallback(() => setOpeningShared(false), []));
+  // Relecture du build 10 : un partage qui arrive pendant que le lecteur est ouvert ramène au Spotter, qui peut ouvrir
+  // le nouveau lien AVANT de recevoir le focus. Le focus ne remet donc l'écran visible que si aucune ouverture n'a
+  // commencé depuis qu'il a été quitté (sinon l'accueil se montrait environ 0,25 s avant le nouveau lecteur).
+  const sharedOpenings = useRef(0);
+  const leftAtOpening = useRef<number | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const left = leftAtOpening.current;
+      leftAtOpening.current = null;
+      if (left !== null && left === sharedOpenings.current) setOpeningShared(false);
+      return () => {
+        leftAtOpening.current = sharedOpenings.current;
+      };
+    }, [])
+  );
   const [query, setQuery] = useState("");
   const { importing, importVideo, importSharedVideo } = useVideoImport(setMessage);
   // Elle ne sert qu'à ce moment-là : refermée quand on quitte Spotter.
@@ -300,6 +314,7 @@ function useSpotterEntries(reveal: () => void) {
     }
     if (item.kind === "video") return importSharedVideo(item.uri, item.sizeBytes);
     if (item.kind === "link") {
+      sharedOpenings.current += 1;
       setOpeningShared(true);
       const outcome = await openLink(item.text, "share");
       if (outcome.kind !== "opened") setOpeningShared(false);

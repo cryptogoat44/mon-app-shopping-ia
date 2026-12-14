@@ -1289,9 +1289,19 @@ describe("politique et conditions : les lecteurs officiels, sans aucun télécha
     for (const path of ["src/lib/api.ts", "src/lib/media-library.ts", "src/components/official-gate.tsx", "src/components/official-spot.tsx"]) expect(noComments(code(path)), path).not.toMatch(/downloadFileAsync|requestVideoLinkMedia|videoLinkMediaFile/);
   });
 
-  it("Instagram — permis : le script décrit franchement (lecture, pause, saut, bas de carte caché, en-tête gardé, flèches touchées par le script), coupé par un réglage du serveur ; refusé : l'en-tête caché", () => {
-    expect(frVideos).toContain("Ce script lance, arrête et déplace la vidéo ; il cache le bas de la carte d'Instagram et son icône de lecture, à la place desquels l'app affiche ses commandes, et garde visible l'en-tête d'Instagram (photo et nom du compte, logo) ; pour une publication de plusieurs photos ou vidéos, il touche lui-même les flèches d'Instagram pour passer de l'une à l'autre.");
-    expect(enVideos).toContain("This script starts, stops and moves the video; it hides the bottom of Instagram's card and its play icon, in whose place the app shows its controls, and keeps Instagram's header visible (account photo and name, logo); for a post with several photos or videos, it taps Instagram's arrows itself to go from one to the next.");
+  it("Instagram — permis : le script décrit franchement (lecture, pause, saut, plein cadre du build 10 avec l'en-tête d'Instagram caché, logo et compte dessinés par l'app, flèches touchées par le script), coupé par un réglage du serveur", () => {
+    expect(frVideos).toContain("Ce script lance, arrête et déplace la vidéo ; il montre la vidéo ou la photo sur tout le cadre du lecteur et cache le reste de la carte d'Instagram (son en-tête, son bas et son icône de lecture) ; l'app affiche à la place ses commandes et, sur le cadre, le logo d'Instagram et le nom du compte, avec le bouton « Ouvrir dans Instagram » sous le lecteur ; pour une publication de plusieurs photos ou vidéos, il touche lui-même les flèches d'Instagram pour passer de l'une à l'autre.");
+    expect(enVideos).toContain("This script starts, stops and moves the video; it shows the video or photo over the whole frame of the player and hides the rest of Instagram's card (its header, its bottom and its play icon); in their place the app shows its controls and, on the frame, Instagram's logo and the account name, with the “Open in Instagram” button below the player; for a post with several photos or videos, it taps Instagram's arrows itself to go from one to the next.");
+    // Relecture du build 10 : plus jamais « en-tête gardé » (le code le cache : fullFrame), et le code dessine bien le logo et le compte.
+    // La pause d'une vidéo TikTok, dans l'app iPhone, est faite par le téléphone sous une image figée (module natif).
+    expect(frVideos).toContain("dans l'app iPhone, seule la pause d'une vidéo est faite par le téléphone lui-même, qui arrête la vidéo et pose par-dessus une image figée du lecteur, cachant les vidéos suggérées de TikTok jusqu'à la reprise ;");
+    expect(enVideos).toContain("in the iPhone app, only pausing a video is done by the phone itself, which stops the video and lays a still image of the player over it, hiding TikTok's suggested videos until playback resumes;");
+    expect(code("modules/spotto-player-snapshot/ios/SpottoPlayerSnapshotModule.swift")).toContain("webView.pauseAllMediaPlayback(completionHandler: nil)");
+    expect(frAll).not.toContain("garde visible l'en-tête d'Instagram");
+    expect(enAll).not.toContain("keeps Instagram's header visible");
+    expect(code("src/lib/instagram-frame-script.ts")).toContain("  fullFrame: true,");
+    expect(code("src/components/official-stage.tsx")).toContain("<InstagramGlyph />");
+    expect(code("src/i18n/fr.ts")).toContain("openIn: (platform: string) => `Ouvrir dans ${platform}`,");
     expect(frVideos).toContain("jamais l'adresse d'un fichier, la légende, les « j'aime » ni les commentaires");
     expect(frVideos).toContain("Si ces commandes ne peuvent pas fonctionner, ou selon un réglage de notre serveur, l'app montre à la place la publication telle qu'Instagram l'affiche, avec un bouton pour figer l'image et y entourer la pièce.");
     expect(frAll).not.toContain("l'en-tête, la légende et les liens d'Instagram sont alors cachés");

@@ -21,6 +21,11 @@ describe("textes : « cette publication » pour des photos", () => {
         texts.videoLink.heldPost,
         texts.videoLink.leadNotPlayablePost,
         texts.videoLink.leadRefusedPost,
+        texts.videoLink.fallbackLead.notHerePost,
+        texts.videoLink.fallbackLead.refusedPost,
+        texts.videoLink.fallbackLead.uncheckedPost,
+        texts.videoLink.fallbackLead.snapshot,
+        texts.videoLink.leadBusy("TikTok"),
         texts.player.openPost,
       ];
       for (const text of post) expect(text).not.toMatch(/vidéo|video/i);
@@ -31,7 +36,7 @@ describe("textes : « cette publication » pour des photos", () => {
 
   it("la liste des pièces et l'écran de secours les prennent pour des photos ou une publication Instagram", () => {
     const gate = read("src", "components", "official-gate.tsx");
-    expect(gate).toContain('const post = playerKind === "photos";');
+    expect(gate).toContain('const post = playerKind === "photos" ||');
     expect(gate).toContain("showEmpty={Boolean(lookup.memoryAvailable && link)} post={post} />");
     expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)}");
     expect(read("src", "components", "video-products.tsx")).toContain("{post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle}");
@@ -39,5 +44,25 @@ describe("textes : « cette publication » pour des photos", () => {
     expect(fallback).toContain("title = post ? t.videoLink.fallbackTitlePost : t.videoLink.fallbackTitle,");
     expect(fallback).toContain("{post ? t.player.openPost : t.player.open}");
     expect(fallback).toContain("{post ? t.videoLink.heldPost : t.videoLink.held}");
+  });
+
+  it("relecture du build 10 : un lien « /video/ » qui se révèle être des photos dit aussi « cette publication »", () => {
+    const gate = read("src", "components", "official-gate.tsx");
+    expect(gate).toContain('const post = playerKind === "photos" || (shownKind?.url === canonicalUrl && shownKind.kind === "photos");');
+    expect(gate).toMatch(/<OfficialSpot\s[\s\S]*?onKind=\{onKind\}[\s\S]*?\/>/);
+    const spot = read("src", "components", "official-spot.tsx");
+    expect(spot).toMatch(/useEffect\(\(\) => \{\s*onKindRef\.current\?\.\(tk\.kind\);\s*\}, \[tk\.kind\]\);/);
+  });
+
+  it("relecture du build 10 : la phrase sous le titre de l'écran de secours suit aussi, pour toutes les raisons", () => {
+    const gate = read("src", "components", "official-gate.tsx");
+    const body = gate.slice(gate.indexOf("function fallbackLead("), gate.indexOf("\n}\n", gate.indexOf("function fallbackLead(")));
+    const returns = body.split("\n").filter((line) => line.includes("return "));
+    expect(returns.length).toBe(7);
+    for (const line of returns) {
+      // Seules les phrases sans le mot « vidéo » (le serveur occupé, l'image du moment) sont communes.
+      if (line.includes("leadBusy(") || line.includes("fallbackLead.snapshot")) continue;
+      expect(line, line).toMatch(/return post \? t\.videoLink\.[\w.]+Post : t\.videoLink\.[\w.]+;$/);
+    }
   });
 });

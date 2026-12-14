@@ -199,7 +199,9 @@ function bubbleRange(zoneWidth: number, trackWidth: number): { inputRange: numbe
 export function PlayerControls(p: PlayerControlsProps) {
   const reduceMotion = useReduceMotion();
   // Lecture et pause dès que le doigt se pose (retour du fondateur : « encore de la latence »).
-  const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)());
+  // Relecture du build 10 : la barre de l'écran d'accord (`idle`, la toute première fois) agit au lever du doigt : un
+  // doigt posé sur Lecture pour faire défiler la page ne donne pas l'accord.
+  const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)(), !p.idle);
   const [zoneWidth, setZoneWidth] = useState(0);
   const [hintGone, setHintGone] = useState(usedSinceLaunch);
   const trackWidth = Math.max(0, zoneWidth - KNOB);
@@ -513,6 +515,7 @@ export function PlayerControls(p: PlayerControlsProps) {
           {stills ? null : (
             <Pressable
               onPressIn={playPause.onPressIn}
+              onPressOut={playPause.onPressOut}
               onPress={playPause.onPress}
               disabled={Boolean(p.locked)}
               style={[styles.playDisc, p.locked ? styles.playDiscLocked : null]}

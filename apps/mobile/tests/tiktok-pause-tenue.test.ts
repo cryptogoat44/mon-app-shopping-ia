@@ -455,6 +455,21 @@ describe("pause tenue : le crochet et l'écran", () => {
     expect(held).toContain("if (!playerRef.current) return { ok: false, held: false };");
     expect(held).toContain("if (!alive.current) return { ok: false, held: false };");
   });
+
+  it("relecture du build 10 : si le redessin de secours échoue, le téléphone dit quand même que la vue figée est posée (aucune seconde vue figée copiée de la page en pause)", () => {
+    const swift = read("modules", "spotto-player-snapshot", "ios", "SpottoPlayerSnapshotModule.swift");
+    const redraw = swift.slice(swift.indexOf("private func redraw("), swift.indexOf("/// Instantané de la zone"));
+    expect(redraw).not.toContain("promise.reject(");
+    expect(redraw.match(/failCapture\(/g)).toHaveLength(4);
+    const write = swift.slice(swift.indexOf("private func writeJPEG("), swift.indexOf("private func firstWebView("));
+    expect(write).not.toContain("promise.reject(");
+    const fail = swift.slice(swift.indexOf("private func failCapture("), swift.indexOf("/// Réduit l'image"));
+    expect(fail).toContain('var answer: [String: Any] = ["held": outcome.held]');
+    expect(fail).toContain('answer["screen"] = screen');
+    expect(fail).not.toContain('"uri"');
+    // Le JS sait s'en servir : l'image de l'écran si elle est bonne, sinon FreezeError avec le bon `held`.
+    expect(read("src", "lib", "player-snapshot.ts")).toContain('if (typeof uri !== "string" || !uri.startsWith("file://")) throw new FreezeError("player freeze: unexpected answer", held);');
+  });
 });
 
 describe("pause tenue : la vue figée EST l'image de la pause (le cadre ne change plus)", () => {
@@ -681,12 +696,17 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
     expect(driver).toContain("busy: hook.busy,");
     expect(driver).toContain("busy: false,");
     expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
-    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = !resumeWanted\.current;/);
-    expect(screen).toMatch(/if \(busy \|\| !resumeWanted\.current\) return;\s*resumeWanted\.current = false;\s*if \(phaseRef\.current === "paused"\) play\(\);/);
+    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = resumeWanted\.current === null \? phaseRef\.current : null;/);
+    expect(screen).toMatch(/if \(busy \|\| wanted === null\) return;\s*resumeWanted\.current = null;\s*if \(\(wanted === "paused" \|\| wanted === "circled"\) && phaseRef\.current === wanted\) play\(\);/);
     // Une pause demandée entre-temps oublie la relance en attente.
-    expect(screen).toMatch(/const pause = useCallback\(\(\) => \{\s*resumeWanted\.current = false;\s*hook\.pause\(\);/);
-    // Le bouton Lecture de la barre, lui, relance toujours.
-    expect(screen).toContain("onPlay={play}");
+    expect(screen).toMatch(/const pause = useCallback\(\(\) => \{\s*resumeWanted\.current = null;\s*hook\.pause\(\);/);
+    // Relecture du build 10 : le bouton Lecture de la barre et « Reprendre la vidéo » attendent aussi la fin de l'image en
+    // cours ; un appui demande la reprise, il ne l'annule jamais (pas de double toucher sur un bouton).
+    expect(screen).toMatch(/const playWhenFree = useCallback\(\(\) => \{\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = phaseRef\.current;/);
+    // Le rechargement n'efface que l'image tenue d'une pause non entourée (la copie du moment et une pièce entourée restent).
+    expect(screen).toContain('if (posedRef.current?.held === true && phaseRef.current !== "circled") dropPosed();');
+    expect(screen).toContain("onPlay={playWhenFree}");
+    expect(screen).toContain("<Pressable onPress={playWhenFree} style={styles.resume}");
   });
 });
 

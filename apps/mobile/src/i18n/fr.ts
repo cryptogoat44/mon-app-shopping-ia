@@ -528,6 +528,10 @@ export const fr = {
       refused: "La vidéo ne sera pas lue ici. Trois gestes suffisent :",
       snapshot: `${BRAND} n'a pas pu prendre l'image de ce moment. Trois gestes suffisent :`,
       unchecked: "Cette vidéo n'a pas pu être vérifiée pour le moment. Trois gestes suffisent :",
+      // Relecture du build 10 : des photos ou une publication Instagram (« /p/ ») — « cette publication ».
+      notHerePost: "Cette publication ne peut pas être affichée ici. Trois gestes suffisent :",
+      refusedPost: "La publication ne sera pas affichée ici. Trois gestes suffisent :",
+      uncheckedPost: "Cette publication n'a pas pu être vérifiée pour le moment. Trois gestes suffisent :",
     },
     // Build 9 (lot 7a) : l'ordre réel de la recherche d'image d'iOS (capture, entourer, choisir l'app).
     steps: [

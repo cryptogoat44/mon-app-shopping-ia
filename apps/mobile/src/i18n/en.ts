@@ -501,6 +501,10 @@ export const en: Catalog = {
       refused: "The video won't be played here. Three steps are enough:",
       snapshot: `${BRAND} couldn't take the frame of this moment. Three steps are enough:`,
       unchecked: "This video couldn't be checked right now. Three steps are enough:",
+      // Build 10 review: photos or an Instagram post ("/p/") — "this post".
+      notHerePost: "This post can't be shown here. Three steps are enough:",
+      refusedPost: "The post won't be shown here. Three steps are enough:",
+      uncheckedPost: "This post couldn't be checked right now. Three steps are enough:",
     },
     // Build 9 (batch 7a): the real order of iOS image search (screenshot, circle, choose the app).
     steps: [

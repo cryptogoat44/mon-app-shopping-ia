@@ -18,7 +18,13 @@ import {
   HOLD_STEP_SETTLE_MS,
   TIKTOK_PAUSED_PICTURE_SCALE,
   TIKTOK_STILL_AFTER_PHOTO_MS,
+  tiktokStart,
+  tiktokStep,
+  type TikTokCommand,
+  type TikTokEvent,
+  type TikTokState,
 } from "../src/lib/tiktok-official";
+import type { HostMessage } from "../src/lib/player-state";
 import { LOADING_LINE_MS } from "../src/lib/viewer-state";
 
 // LE REGISTRE DES RÉGLAGES VALIDÉS SUR IPHONE PAR LE FONDATEUR (build 10, 13 et 14 décembre 2026).
@@ -29,6 +35,18 @@ import { LOADING_LINE_MS } from "../src/lib/viewer-state";
 
 const MOBILE = join(__dirname, "..");
 const read = (...parts: string[]) => readFileSync(join(MOBILE, ...parts), "utf8");
+
+// Relecture du build 10 : la musique à l'ouverture et la boucle sont vérifiées en faisant tourner la machine du lecteur,
+// pas seulement en cherchant un mot dans le code.
+const message = (value: HostMessage, now = 0): TikTokEvent => ({ type: "message", message: value, now });
+function run(start: TikTokState, events: readonly TikTokEvent[]): { state: TikTokState; commands: TikTokCommand[] } {
+  let state = start;
+  let commands: TikTokCommand[] = [];
+  for (const event of events) ({ state, commands } = tiktokStep(state, event));
+  return { state, commands };
+}
+const sent = (commands: readonly TikTokCommand[]) => commands.filter((command) => command.kind !== "cancel");
+const pauses = (commands: readonly TikTokCommand[]) => commands.some((command) => command.kind === "send" && (command.command === "pause" || command.command === "mute"));
 
 describe("réglages validés — vidéos TikTok (pause, reprise, boucle)", () => {
   it("la reprise : la vue figée part dès « lecture » annoncée, le son 0,15 s après (496a2b6, « la reprise est bonne »)", () => {
@@ -56,14 +74,32 @@ describe("réglages validés — vidéos TikTok (pause, reprise, boucle)", () =>
 
   it("la boucle : la vidéo repart de 0 juste avant la fin, sans arrêt (710086c)", () => {
     expect(HOLD_END_GAP_S).toBe(0.3);
-    const machine = read("src", "lib", "tiktok-official.ts");
-    expect(machine).toContain("function loopHeld(");
+    // Une vidéo tenue, ouverte, figée puis relancée ; à 0,2 s de la fin : un saut à 0, ni pause ni son coupé.
+    const opened = run(tiktokStart({ kind: "video", startAt: 0, hold: true }).state, [
+      message({ kind: "ready" }),
+      message({ kind: "state", state: "playing" }, 1_000),
+      message({ kind: "time", currentTime: 0, duration: 20 }, 1_300),
+      { type: "timer", name: "primeSeek", now: 1_400 },
+      { type: "frozen", ok: true, held: true, now: 1_500 },
+    ]).state;
+    const playing = run(opened, [
+      { type: "play", now: 8_000 },
+      message({ kind: "state", state: "playing" }, 8_100),
+      { type: "timer", name: "resumeSound", now: 8_250 },
+      message({ kind: "time", currentTime: 3, duration: 20 }, 10_000),
+    ]).state;
+    const end = tiktokStep(playing, message({ kind: "time", currentTime: 19.8, duration: 20 }, 26_800));
+    expect(sent(end.commands)).toEqual([{ kind: "seekNow", seconds: 0 }]);
+    expect(pauses(end.commands)).toBe(false);
+    expect(end.state).toMatchObject({ playing: true, ended: false });
   });
 
   it("pause au doigt posé, reprise d'une vidéo au premier toucher (3c8c57e)", () => {
     expect(read("src", "components", "official-stage.tsx")).toContain("tapAtOnce={!p.isPhoto}");
     expect(read("src", "components", "official-stage.tsx")).toContain("onPressIn={tapPlaying.onPressIn}");
     expect(read("src", "components", "player-controls.tsx")).toContain("onPressIn={playPause.onPressIn}");
+    // Relecture du build 10 : le lever du doigt du même geste n'agit jamais une seconde fois (même après un appui long).
+    expect(read("src", "lib", "use-press-at-once.ts")).not.toContain("STALE");
   });
 });
 
@@ -80,7 +116,16 @@ describe("réglages validés — photos TikTok", () => {
   });
 
   it("la musique par défaut part sans coupure à l'ouverture (3bdd9e2)", () => {
-    expect(read("src", "lib", "tiktok-official.ts")).toContain("musicAtStart");
+    // Un lien partagé de photos : dès que les photos sont prêtes, le son puis la lecture ; jamais de pause ni de son coupé.
+    const probing = run(tiktokStart({ kind: "photos", autoplay: true }).state, [message({ kind: "ready" })]);
+    expect(pauses(probing.commands)).toBe(false);
+    const ready = tiktokStep(probing.state, { type: "timer", name: "probe", now: 3_000 });
+    expect(ready.state).toMatchObject({ phase: "ready", music: true, muted: false });
+    expect(sent(ready.commands).filter((command) => command.kind === "send")).toEqual([
+      { kind: "send", command: "unMute" },
+      { kind: "send", command: "play" },
+    ]);
+    expect(tiktokStep(ready.state, message({ kind: "state", state: "playing" })).commands).toEqual([]);
   });
 });
 
@@ -119,7 +164,7 @@ describe("réglages validés — l'écran du lecteur", () => {
   it("le tracé : le cadre rétrécit d'un seul mouvement, sur le fil de l'affichage (faa13f6, « le tracé est fluide »)", () => {
     const spot = read("src", "components", "official-spot.tsx");
     expect(spot).toContain("function useStageGlide(target: number, reduceMotion: boolean)");
-    expect(spot).toContain("useNativeDriver: true }).start();");
+    expect(spot).toContain("Animated.timing(shown, { toValue: target, duration: GLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();");
     expect(spot).toContain("const shrink = circled && posed !== null && panelPlaced;");
   });
 
@@ -127,5 +172,23 @@ describe("réglages validés — l'écran du lecteur", () => {
     expect(read("src", "components", "official-spot.tsx")).toContain("paddingTop: insets.top, paddingBottom: insets.bottom");
     expect(SHARE_READING_MAX_MS).toBe(2_500);
     expect(LOADING_LINE_MS).toBe(0);
+    // Le signal « partage en cours de lecture » : posé dès le lancement par l'extension, retiré quand l'élément est rangé.
+    const intake = read("src", "lib", "share-intake.ts");
+    expect(intake).toContain("if (opening && isShareOpeningUrl(opening)) markShareReading(true);");
+    const keep = intake.slice(intake.indexOf("async function keep("), intake.indexOf("\n}\n", intake.indexOf("async function keep(")));
+    expect(keep).toContain("markShareReading(false);");
+    expect(read("src", "app", "(app)", "(tabs)", "index.tsx")).toContain('const hiddenForShare = shareReading || pendingShared?.kind === "link" || entries.openingShared;');
+  });
+
+  it("le zoom : l'agrandissement reste tenu pour entourer, retour à ×1 au ressort (918d939, choix du fondateur du 14 décembre)", () => {
+    const zoom = read("src", "components", "zoom-trace.tsx");
+    expect(zoom).toContain("export const ZOOM_RETURN_SPRING = { stiffness: 260, damping: 26, mass: 1 } as const;");
+    expect(zoom).toContain("const ZOOM_MS = 240;");
+    expect(zoom).toContain("const settled = pinchEnd(transform.current);");
+    expect(zoom).toContain("Animated.spring(value, { toValue, useNativeDriver: true, ...ZOOM_RETURN_SPRING })");
+  });
+
+  it("plus de fond qui déborde du cadre pendant la préparation (4fe5ffc, flash de 6,0 s de l'enregistrement du 14 décembre)", () => {
+    expect(read("src", "components", "zoom-trace.tsx")).toContain("placeholder={false}");
   });
 });

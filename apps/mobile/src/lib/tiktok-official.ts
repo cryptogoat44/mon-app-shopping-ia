@@ -38,6 +38,9 @@ export const TIKTOK_PRIME_NEAR_S = 0.3;
 export const PHOTO_PROBE_INDEX = 99;
 /** Photos : la réponse (onImageChange) attendue au plus ce délai, pour le nombre comme pour une photo demandée. */
 export const PHOTO_PROBE_MS = 500;
+/** Relecture du build 10 : après ces 500 ms, la réponse tardive au nombre est encore reconnue pendant ce temps (bien
+ * moins que la durée d'une photo du diaporama : le défilement de TikTok n'est jamais pris pour elle). */
+export const PHOTO_COUNT_LATE_MS = 1_200;
 /** Glissé de la barre : un saut au plus toutes les 250 ms (le prototype essaiera 120, puis 80). */
 export const TIKTOK_SEEK_SPACING_MS = 250;
 /** Arrêt confirmé : après une pause demandée (ou dès l'état « en pause »). */
@@ -141,6 +144,9 @@ export interface TikTokState {
   previousPhoto: number;
   /** Nombre inconnu : au-delà de cette photo, « › » est éteint (navigateTo sans réponse). */
   forwardEnd: number | null;
+  /** Relecture du build 10 : la question du nombre de photos (navigateTo vers la dernière) est restée sans réponse à
+   * temps ; jusqu'à cette heure, une autre photo annoncée est sa réponse tardive. null : aucune question ouverte. */
+  countOpenUntil: number | null;
   /** Rechargements faits après 3001 ou un arrêt de la vue web (un seul), et « Réessayer » après 2001 (un seul). */
   reloads: number;
   retries: number;
@@ -256,6 +262,7 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     pendingPhoto: null,
     previousPhoto: photoIndex,
     forwardEnd: null,
+    countOpenUntil: null,
     reloads: 0,
     retries: 0,
     still: 0,
@@ -295,6 +302,7 @@ function reload(state: TikTokState, params: TikTokParams, extra: Partial<TikTokS
     lastPlayAt: null,
     playing: false,
     pendingPhoto: null,
+    countOpenUntil: null,
     ended: false,
     // Après un rechargement, la vidéo reprend en pause à l'instant montré : jamais la lecture d'arrivée.
     autoplay: false,
@@ -556,7 +564,7 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
     case "tapPlay":
       return onTapPlay(timed, message, now);
     case "ready":
-      return timed.kind === "photos" ? onPhotosReady(timed, message) : onVideoReady(timed, message, now);
+      return timed.kind === "photos" ? onPhotosReady(timed, message, now) : onVideoReady(timed, message, now);
     default:
       return stay(timed);
   }
@@ -700,7 +708,7 @@ function loopHeld(state: TikTokState, now: number): TikTokStep {
   return { state: { ...state, ended: false, currentTime: 0, seekTarget: 0, lastSeekAt: now, timeAt: null }, commands: [cancel("end"), seekNow(0)] };
 }
 
-function onPhotosReady(state: TikTokState, message: HostMessage): TikTokStep {
+function onPhotosReady(state: TikTokState, message: HostMessage, now: number): TikTokStep {
   // La musique d'un diaporama ne joue que si elle est voulue (par défaut pour un lien partagé, ou par le bouton) ; sans
   // elle, le lecteur est remis en pause : sinon TikTok ferait défiler les photos tout seul. Un « en pause » n'arrête
   // pas la musique voulue (le lecteur en annonce de passage juste après une lecture).
@@ -710,6 +718,20 @@ function onPhotosReady(state: TikTokState, message: HostMessage): TikTokStep {
   if (message.kind === "state" && message.state === "ended") return state.music ? { state, commands: [send("play")] } : stay(state);
   if (message.kind !== "image") return stay(state);
   const index = message.index;
+  // Relecture du build 10 : la réponse tardive à la question du nombre (navigateTo vers la dernière photo) arrive après
+  // l'ouverture. Peu après elle (PHOTO_COUNT_LATE_MS), une autre photo annoncée sans être demandée est cette réponse,
+  // même la photo suivante (un diaporama de 2 photos) : le nombre est appris et l'écran revient à la photo montrée,
+  // musique ou pas. Passé ce temps, ou dès une autre photo annoncée, la question est fermée.
+  const until = state.countOpenUntil;
+  if (until !== null) {
+    const within = now <= until;
+    if (within && state.pendingPhoto === null && index > state.photoIndex) {
+      return { state: { ...state, countOpenUntil: null, photoCount: index + 1, pendingPhoto: state.photoIndex }, commands: [{ kind: "navigate", index: state.photoIndex }, timer("navigate", PHOTO_PROBE_MS)] };
+    }
+    const step = onPhotosReady({ ...state, countOpenUntil: null }, message, now);
+    // La photo montrée annoncée de nouveau ne répond pas : la question reste ouverte le temps prévu.
+    return within && index === state.photoIndex ? { ...step, state: { ...step.state, countOpenUntil: until } } : step;
+  }
   const count = state.photoCount !== null && index >= state.photoCount ? index + 1 : state.photoCount;
   if (state.pendingPhoto !== null) {
     // La photo demandée est montrée : arrêt confirmé après son fondu.
@@ -745,8 +767,12 @@ function onTimer(state: TikTokState, name: TikTokTimer, now: number): TikTokStep
     case "primeSeek":
       if (state.phase === "priming" && state.primeStep === "seeking" && holds(state)) return primeDone(state, now);
       return state.phase === "priming" && state.primeStep === "seeking" ? primed(state) : stay(state);
-    case "probe":
-      return state.phase === "probing" ? photosReady(state, null, 0) : stay(state);
+    case "probe": {
+      if (state.phase !== "probing") return stay(state);
+      // Sans réponse à temps : les photos s'ouvrent quand même ; la réponse peut encore arriver (réseau lent).
+      const opened = photosReady(state, null, 0);
+      return { state: { ...opened.state, countOpenUntil: now + PHOTO_COUNT_LATE_MS }, commands: opened.commands };
+    }
     case "navigate": {
       if (state.phase !== "ready" || state.pendingPhoto === null) return stay(state);
       // Sans réponse : nombre inconnu → on reste sur la photo d'avant, « › » éteint au-delà ; nombre connu → on suit.

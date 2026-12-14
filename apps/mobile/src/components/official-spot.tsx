@@ -126,6 +126,9 @@ interface CommonProps {
   onShot?: (shot: OfficialShot) => void;
   /** Sous la ligne de l'attribution, tant que rien n'est entouré (les pièces déjà repérées). */
   belowFold?: ReactNode;
+  /** La sorte réellement montrée, à chaque changement (relecture du build 10 : un lien « /video/ » qui se révèle être
+   * des photos ; la liste des pièces dit alors « cette publication »). */
+  onKind?: (kind: OfficialKind) => void;
   /** Build 10 : l'heure où l'attente a commencé (la porte) : « Préparation… » continue d'elle, sans repartir de zéro. */
   waitingSince?: number;
 }
@@ -264,7 +267,7 @@ interface ViewProps extends CommonProps {
   openKind: OfficialKind;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, belowFold, waitingSince }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, belowFold, waitingSince }: ViewProps) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -304,6 +307,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   useEffect(() => {
     if (tk.kind === "photos" && openKind === "video") dispatch({ type: "item", kind: "photo" });
   }, [tk.kind, openKind]);
+  const onKindRef = useRef(onKind);
+  onKindRef.current = onKind;
+  useEffect(() => {
+    onKindRef.current?.(tk.kind);
+  }, [tk.kind]);
   const phaseRef = useRef(state.phase);
   phaseRef.current = state.phase;
   const [scrubbing, setScrubbing] = useState(false);
@@ -467,7 +475,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       // La musique d'un diaporama joue (lancée par le membre) : la photo est prise sans l'arrêter. Photos TikTok : il
       // les fait GLISSER et annonce la nouvelle dès le départ ; l'image n'est gardée que lorsqu'il ne bouge plus.
       const result = await captureFrame(
-        { viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: tkRef.current.music === true, settle: platform === "tiktok" && isPhotos },
+        // Photos TikTok : toujours sans arrêter les médias (relecture du build 10) ; une musique lancée par le membre
+        // pendant les reprises « au repos » n'est plus arrêtée par la prise suivante.
+        { viewRef: hook.frameRef, platform, kind: isPhotos && !canPlay ? "photo" : "video", canvas: hook.captureChannel, live: (platform === "tiktok" && isPhotos) || tkRef.current.music === true, settle: platform === "tiktok" && isPhotos },
         capturer
       );
       if (inflight.current === holder.task) inflight.current = null;
@@ -485,10 +495,13 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
           // une seconde prise, un instant plus tard, avant de dire l'échec (une fois par arrêt).
           if (platform === "instagram" && retriedStill.current !== at.still) {
             retriedStill.current = at.still;
-            setTimeout(() => {
-              if (alive.current && token === captureToken.current) void captureNowRef.current();
-            }, CAPTURE_RETRY_MS);
-            return null;
+            // Relecture du build 10 : celui qui attendait cette prise (le cadre entouré, « Figer cette image ») attend
+            // la seconde, au lieu de recevoir un échec tout de suite alors qu'elle va réussir.
+            return await new Promise<Posed | null>((resolve) => {
+              setTimeout(() => {
+                resolve(alive.current && token === captureToken.current ? captureNowRef.current() : null);
+              }, CAPTURE_RETRY_MS);
+            });
           }
           setCaptureFailed(true);
           setBridge(null);
@@ -560,6 +573,17 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     }
   }, [tk.playing, dropPosed]);
 
+  // Relecture du build 10 : la page du lecteur est rechargée (plantage de la vue web, en arrière-plan le plus souvent) :
+  // la vue figée native est partie avec l'ancienne vue web ; l'image TENUE d'une pause non entourée ne vaut plus et ne
+  // doit pas garder le voile levé : elle est effacée, et « Préparation… » couvre le rechargement jusqu'au nouvel arrêt.
+  // Une pièce entourée, une image non tenue et la copie du moment spotté restent, et couvrent le rechargement.
+  const loadedGeneration = useRef(hook.generation);
+  useEffect(() => {
+    if (loadedGeneration.current === hook.generation) return;
+    loadedGeneration.current = hook.generation;
+    if (posedRef.current?.held === true && phaseRef.current !== "circled") dropPosed();
+  }, [hook.generation, dropPosed]);
+
   // Arrière-plan, appel, Centre de contrôle : la vidéo s'arrête où elle est (aucune prise tant que l'app n'est pas
   // revenue au premier plan).
   const pauseRef = useRef(hook.pause);
@@ -629,8 +653,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, stillPhoto]);
 
   // ---- Les gestes ----
-  // Un toucher reçu pendant qu'une image se fige : la relance attend la fin de la prise (plus bas).
-  const resumeWanted = useRef(false);
+  // Un toucher reçu pendant qu'une image se fige : la relance attend la fin de la prise (plus bas). Retenu avec la phase
+  // de la demande (relecture du build 10 : « Reprendre la vidéo » se touche en phase « entourée ») ; null : aucune.
+  const resumeWanted = useRef<typeof state.phase | null>(null);
   const play = useCallback(() => {
     if (!canPlay || !hook.revealed || phaseRef.current === "opening" || phaseRef.current === "failed") return;
     Keyboard.dismiss();
@@ -642,7 +667,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [canPlay, hook, invalidateFrame, dropPosed]);
 
   const pause = useCallback(() => {
-    resumeWanted.current = false;
+    resumeWanted.current = null;
     hook.pause();
     dispatch({ type: "pause" });
   }, [hook]);
@@ -664,12 +689,22 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const busy = hook.busy;
   const tapPaused = useCallback(() => {
     if (!busy) return play();
-    resumeWanted.current = !resumeWanted.current;
+    resumeWanted.current = resumeWanted.current === null ? phaseRef.current : null;
   }, [busy, play]);
+  // Relecture du build 10 : le bouton Lecture et « Reprendre la vidéo » attendent eux aussi la fin de l'image en cours
+  // (sinon la vue figée restait jusqu'à 1,2 s pendant que la vidéo repartait dessous, sans le son) ; un appui ici
+  // demande la reprise, il ne l'annule jamais.
+  const playWhenFree = useCallback(() => {
+    if (!busy) return play();
+    resumeWanted.current = phaseRef.current;
+  }, [busy, play]);
+  // La relance part si l'écran est toujours dans la phase de la demande (en pause, ou entourée pour « Reprendre la
+  // vidéo ») : une pièce entourée après un toucher sur la vidéo l'annule.
   useEffect(() => {
-    if (busy || !resumeWanted.current) return;
-    resumeWanted.current = false;
-    if (phaseRef.current === "paused") play();
+    const wanted = resumeWanted.current;
+    if (busy || wanted === null) return;
+    resumeWanted.current = null;
+    if ((wanted === "paused" || wanted === "circled") && phaseRef.current === wanted) play();
   }, [busy, play]);
 
   // Lecture d'arrivée sans la pause tenue (Instagram, téléphone sans le module du build 10) : la vidéo, ouverte en
@@ -899,7 +934,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       currentTime={tk.currentTime}
       playing={tk.playing}
       sound={tk.muted ? "muted" : "on"}
-      onPlay={play}
+      onPlay={playWhenFree}
       onPause={pause}
       onSeek={seek}
       onSound={hook.toggleSound}
@@ -1029,7 +1064,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     <Text style={styles.link}>{t.player.photos.changePhoto}</Text>
                   </Pressable>
                 ) : (
-                  <Pressable onPress={play} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
+                  <Pressable onPress={playWhenFree} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
                     <PlayIcon size={14} fill={color.encre} />
                     <Text style={styles.link}>{t.player.native.resume}</Text>
                   </Pressable>

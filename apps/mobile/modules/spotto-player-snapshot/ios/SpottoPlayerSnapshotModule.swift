@@ -488,22 +488,22 @@ private func redraw(_ webView: WKWebView, area: CGRect, scale: CGFloat, maxSide:
   configuration.rect = area
   webView.createPDF(configuration: configuration) { result in
     guard UIApplication.shared.applicationState == .active else {
-      promise.reject(AppNotActiveException())
+      failCapture(AppNotActiveException(), promise: promise, outcome: outcome)
       return
     }
     switch result {
     case .failure(let error):
-      promise.reject(CaptureFailedException("redraw: \(error.localizedDescription)"))
+      failCapture(CaptureFailedException("redraw: \(error.localizedDescription)"), promise: promise, outcome: outcome)
     case .success(let data):
       let longSide = min(max(area.width, area.height) * scale, maxSide)
       DispatchQueue.global(qos: .userInitiated).async {
         guard let page = PDFDocument(data: data)?.page(at: 0) else {
-          promise.reject(CaptureFailedException("redraw: no page"))
+          failCapture(CaptureFailedException("redraw: no page"), promise: promise, outcome: outcome)
           return
         }
         let box = page.bounds(for: .mediaBox)
         guard box.width >= 1, box.height >= 1 else {
-          promise.reject(EmptyAreaException())
+          failCapture(EmptyAreaException(), promise: promise, outcome: outcome)
           return
         }
         let format = UIGraphicsImageRendererFormat()
@@ -544,6 +544,22 @@ private func snapshotArea(_ webView: WKWebView, area: CGRect, maxSide: CGFloat, 
   }
 }
 
+/// Le redessin (ou son écriture) a échoué. Une prise ordinaire est rejetée. `freeze` / `freezeScreen` (relecture du
+/// build 10) : la vue figée est peut-être déjà posée et l'image de l'écran déjà écrite ; la réponse part donc quand
+/// même, sans `uri`. Le JS (freezePlayer) prend l'image de l'écran si elle est bonne, sinon il lève FreezeError avec le
+/// bon `held` : il ne pose pas une seconde vue figée par-dessus la première (elle copierait la page de TikTok en pause).
+private func failCapture(_ error: Exception, promise: Promise, outcome: HoldOutcome?) {
+  guard let outcome else {
+    promise.reject(error)
+    return
+  }
+  var answer: [String: Any] = ["held": outcome.held]
+  if let screen = outcome.screen {
+    answer["screen"] = screen
+  }
+  promise.resolve(answer)
+}
+
 /// Réduit l'image (1 600 px au plus sur son plus grand côté), l'encode en JPEG
 /// hors du fil principal, l'écrit dans le sous-dossier du cache (créé au
 /// besoin), efface l'image posée précédente (`previous`, déjà vérifiée par
@@ -560,7 +576,7 @@ private func writeJPEG(_ image: UIImage, maxSide: CGFloat, quality: CGFloat, int
       image.draw(in: CGRect(origin: .zero, size: target))
     }
     guard let data = resized.jpegData(compressionQuality: quality) else {
-      promise.reject(ImageEncodingException())
+      failCapture(ImageEncodingException(), promise: promise, outcome: outcome)
       return
     }
     let file = directory.appendingPathComponent("\(SpottoPlayerSnapshotModule.filePrefix)\(UUID().uuidString).jpg")
@@ -568,7 +584,7 @@ private func writeJPEG(_ image: UIImage, maxSide: CGFloat, quality: CGFloat, int
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
       try data.write(to: file, options: .atomic)
     } catch {
-      promise.reject(SnapshotFailedException("write: \(error.localizedDescription)"))
+      failCapture(SnapshotFailedException("write: \(error.localizedDescription)"), promise: promise, outcome: outcome)
       return
     }
     if let previous, previous.standardizedFileURL.path != file.standardizedFileURL.path {

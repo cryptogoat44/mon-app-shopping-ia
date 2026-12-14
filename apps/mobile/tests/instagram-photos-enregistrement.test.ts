@@ -134,8 +134,11 @@ describe("entrée par un partage depuis une autre app : le lecteur sans à-coup"
   it("le Spotter ne se montre pas entre le démarrage et le lecteur ; de retour sur lui, il se montre de nouveau", () => {
     expect(HOME).toContain('const hiddenForShare = shareReading || pendingShared?.kind === "link" || entries.openingShared;');
     expect(HOME).toContain("const HIDDEN_FOR_SHARE: ViewStyle = { opacity: 0 };");
-    expect(HOME).toContain("useFocusEffect(useCallback(() => setOpeningShared(false), []));");
-    expect(HOME).toMatch(/setOpeningShared\(true\);\s*const outcome = await openLink\(item\.text, "share"\);\s*if \(outcome\.kind !== "opened"\) setOpeningShared\(false\);/);
+    // Relecture du build 10 : le focus ne rend l'écran visible que si aucune ouverture n'a commencé depuis qu'il a été quitté.
+    expect(HOME).not.toContain("useFocusEffect(useCallback(() => setOpeningShared(false), []));");
+    expect(HOME).toContain("if (left !== null && left === sharedOpenings.current) setOpeningShared(false);");
+    expect(HOME).toContain("leftAtOpening.current = sharedOpenings.current;");
+    expect(HOME).toMatch(/sharedOpenings\.current \+= 1;\s*setOpeningShared\(true\);\s*const outcome = await openLink\(item\.text, "share"\);\s*if \(outcome\.kind !== "opened"\) setOpeningShared\(false\);/);
   });
 });
 
@@ -159,7 +162,9 @@ describe("vidéos Instagram (troisième enregistrement d'écran du fondateur) : 
   it("Instagram : une prise ratée (rien de dessiné encore) est retentée une fois, 0,4 s plus tard, avant d'afficher l'échec", () => {
     expect(SCREEN).toContain("const CAPTURE_RETRY_MS = 400;");
     expect(SCREEN).toMatch(/if \(platform === "instagram" && retriedStill\.current !== at\.still\) \{\s*retriedStill\.current = at\.still;/);
-    expect(SCREEN).toContain("if (alive.current && token === captureToken.current) void captureNowRef.current();");
+    // Relecture du build 10 : celui qui attendait la prise (cadre entouré) reçoit le résultat de la seconde.
+    expect(SCREEN).toContain("resolve(alive.current && token === captureToken.current ? captureNowRef.current() : null);");
+    expect(SCREEN).toContain("return await new Promise<Posed | null>((resolve) => {");
   });
 
   it("« Préparation… » part de l'ouverture du lien, pas de l'arrivée du lecteur (plus de cadre vide sans message)", () => {

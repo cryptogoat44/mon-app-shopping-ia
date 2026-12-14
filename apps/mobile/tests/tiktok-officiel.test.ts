@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PHOTO_COUNT_LATE_MS,
   PHOTO_PROBE_INDEX,
   PHOTO_PROBE_MS,
   TIKTOK_PRIME_SEEK_WAIT_MS,
@@ -248,6 +249,36 @@ describe("la machine : publications de photos", () => {
     const probing = tiktokStep(tiktokStart({ kind: "photos" }).state, message(READY)).state;
     expect(tiktokStep(probing, timerEvent("probe")).state.photoCount).toBeNull();
     expect(tiktokStep(probing, message(image(0))).state.photoCount).toBeNull();
+  });
+
+  it("relecture du build 10 : la réponse tardive au nombre (après les 500 ms) est reconnue, musique par défaut ou pas : nombre appris, retour à la photo montrée", () => {
+    for (const autoplay of [true, false]) {
+      for (const last of [13, 1]) {
+        const label = `${autoplay} ${last + 1} photos`;
+        const opened = play(tiktokStart({ kind: "photos", autoplay }).state, [message(READY), timerEvent("probe")]).state;
+        expect(opened.countOpenUntil).toBe(PHOTO_COUNT_LATE_MS);
+        expect(opened.photoCount).toBeNull();
+        // La photo montrée annoncée de nouveau ne ferme pas la question.
+        const again = tiktokStep(opened, message(image(0)));
+        expect(again.state.countOpenUntil, label).toBe(PHOTO_COUNT_LATE_MS);
+        // TikTok répond enfin à navigateTo(99) : il montre la dernière photo (la 14e ; la 2e d'un diaporama de 2 photos).
+        const late = tiktokStep(again.state, message(image(last)));
+        expect(late.state.photoCount, label).toBe(last + 1);
+        expect(late.state.countOpenUntil).toBeNull();
+        expect(outgoing(late.commands), label).toEqual([{ kind: "navigate", index: 0 }]);
+        expect(late.state.pendingPhoto).toBe(0);
+        const back = tiktokStep(late.state, message(image(0)));
+        expect(back.state.photoIndex).toBe(0);
+        expect(back.state.pendingPhoto).toBeNull();
+      }
+    }
+    // Passé ce temps, le défilement du diaporama (la photo suivante, musique en route) n'est pas pris pour la réponse.
+    const music = play(tiktokStart({ kind: "photos", autoplay: true }).state, [message(READY), timerEvent("probe")]).state;
+    const next = tiktokStep(music, message(image(1), PHOTO_COUNT_LATE_MS + 1_500));
+    expect(next.state.photoIndex).toBe(1);
+    expect(next.state.photoCount).toBeNull();
+    expect(next.state.countOpenUntil).toBeNull();
+    expect(PHOTO_COUNT_LATE_MS).toBe(1_200);
   });
 
   it("refusé : un changement de photo non demandé (défilement de TikTok) → navigateTo(photo choisie) ; permis : une photo demandée", () => {

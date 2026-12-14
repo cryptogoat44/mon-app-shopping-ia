@@ -181,17 +181,27 @@ export function takeSharedItem(): SharedItem | null {
 export const SHARE_READING_MAX_MS = 2_500;
 let reading = false;
 let readingTimer: ReturnType<typeof setTimeout> | null = null;
+// Relecture du build 10 : ses propres abonnés. Le signal de lecture ne relance jamais l'aiguillage des partages
+// (un ancien lien en attente ne s'ouvre pas avant le nouveau ; l'annonce « en attente » n'est dite qu'une fois).
+const readingListeners = new Set<() => void>();
 
 export function markShareReading(on: boolean): void {
   if (readingTimer) clearTimeout(readingTimer);
   readingTimer = on ? setTimeout(() => markShareReading(false), SHARE_READING_MAX_MS) : null;
   if (reading === on) return;
   reading = on;
-  notify();
+  for (const listener of readingListeners) listener();
 }
 
 export function isShareReading(): boolean {
   return reading;
+}
+
+export function subscribeShareReading(listener: () => void): () => void {
+  readingListeners.add(listener);
+  return () => {
+    readingListeners.delete(listener);
+  };
 }
 
 export function subscribeSharedItem(listener: () => void): () => void {

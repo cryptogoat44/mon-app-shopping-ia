@@ -252,10 +252,10 @@ describe("l'écran du lecteur officiel : les mêmes pièces, rien de télécharg
     // Retour du fondateur (enregistrement du 13 décembre 2026, 23:42, « encore de la latence ») : la pause dès que le
     // doigt se pose ; la reprise d'une vidéo au premier toucher, sans attendre un second toucher.
     expect(stage).toContain("const tapPlaying = usePressAtOnce(() => p.onTapPlaying());");
-    expect(stage).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*?onPressIn=\{tapPlaying\.onPressIn\}\s*onPress=\{tapPlaying\.onPress\}/);
+    expect(stage).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*?onPressIn=\{tapPlaying\.onPressIn\}\s*onPressOut=\{tapPlaying\.onPressOut\}\s*onPress=\{tapPlaying\.onPress\}/);
     expect(stage).toContain("tapAtOnce={!p.isPhoto}");
     expect(code("src/components/zoom-trace.tsx")).toContain("if (!latest.current.zoomEnabled || (latest.current.tapAtOnce === true && !isZoomed(transform.current))) {");
-    expect(code("src/components/player-controls.tsx")).toContain("const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)());");
+    expect(code("src/components/player-controls.tsx")).toContain("const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)(), !p.idle);");
     expect(spot).toContain("onTapPlaying={pause}");
     expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
     expect(spot).toContain("seekSpacingMs={hook.seekSpacingMs}");

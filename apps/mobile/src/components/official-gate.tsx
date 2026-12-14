@@ -82,13 +82,13 @@ type Stage =
   | { kind: "fallback"; reason: FallbackReason };
 
 function fallbackLead(reason: FallbackReason, platformName: string, post = false): string {
-  if (reason === "consent_refused") return t.videoLink.fallbackLead.refused;
+  if (reason === "consent_refused") return post ? t.videoLink.fallbackLead.refusedPost : t.videoLink.fallbackLead.refused;
   if (reason === "embed_not_playable") return post ? t.videoLink.leadNotPlayablePost : t.videoLink.leadNotPlayable;
   if (reason === "embed_refused") return post ? t.videoLink.leadRefusedPost : t.videoLink.leadRefused;
   if (retryOffered(reason)) return t.videoLink.leadBusy(platformName);
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
-  if (reason === "server_unknown") return t.videoLink.fallbackLead.unchecked;
-  return t.videoLink.fallbackLead.notHere;
+  if (reason === "server_unknown") return post ? t.videoLink.fallbackLead.uncheckedPost : t.videoLink.fallbackLead.unchecked;
+  return post ? t.videoLink.fallbackLead.notHerePost : t.videoLink.fallbackLead.notHere;
 }
 
 export function OfficialGate({ url, platform, search }: OfficialGateProps) {
@@ -258,7 +258,13 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const playerKind: OfficialKind =
     (platform === "tiktok" && officialTikTokTarget(canonicalUrl)?.kind === "photos") || (platform === "instagram" && isInstagramPost(canonicalUrl)) ? "photos" : "video";
   // Build 10 (textes FR + EN) : des photos, ou une publication Instagram (« /p/ ») — « cette publication », pas « cette vidéo ».
-  const post = playerKind === "photos";
+  // Relecture du build 10 : aussi un lien « /video/ » qui se révèle être des photos (la sorte montrée par le lecteur).
+  const [shownKind, setShownKind] = useState<{ url: string; kind: OfficialKind } | null>(null);
+  const post = playerKind === "photos" || (shownKind?.url === canonicalUrl && shownKind.kind === "photos");
+  const onKind = useCallback(
+    (kind: OfficialKind) => setShownKind((current) => (current?.url === canonicalUrl && current.kind === kind ? current : { url: canonicalUrl, kind })),
+    [canonicalUrl]
+  );
   const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} post={post} /> : null;
 
   if (stage.kind === "tiktok") {
@@ -273,6 +279,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         playWhenReady={stage.playNow}
         onFallback={(reason) => toFallback(reason ?? "player_error")}
         onShot={onShot}
+        onKind={onKind}
         belowFold={belowFold}
         waitingSince={openedAt}
       />
