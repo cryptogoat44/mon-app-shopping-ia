@@ -880,7 +880,9 @@ export const en: Catalog = {
     inStockOnly: "In stock only",
     inStockOnlyHint: "Hides offers listed as sold out, by Google or on the shop's page. Offers with unknown stock stay.",
     filtersEmpty: "No suggestions match these filters for now.",
+    filtersEmptyOthers: "No other suggestions match these filters for now.",
     showAllWithoutFilters: "Show all suggestions",
+    bigCardOutside: { price: "No price shown", stock: "Sold out" },
     verdict: {
       identified: (shops: number) => `Piece identified, based on the shops' listing titles: ${shops} shops.`,
       identifiedWithPrices: (shops: number, low: string, high: string) =>

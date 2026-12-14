@@ -6,7 +6,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { PRIVACY_LEVELS, type PrivacyLevel, type WishAlertState, type WishlistItemDetail } from "@monapp/shared-types";
 import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fetchWishAlertsStatus, fetchWishlistItem, republishWish } from "@/lib/api";
-import { useToast } from "@/lib/toast-context";
+import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
 import { wishShareHint } from "@/lib/friend-shelves";
 import { useMessagesStatus } from "@/lib/use-messages-status";
@@ -65,6 +65,8 @@ export default function WishlistItemScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
   const { showToast } = useToast();
+  // Build 11 (point 15) : « Alerte enregistrée » couvrait « Voir chez … » ; le message passe au-dessus du bouton principal.
+  const keepToastClear = useToastKeepClear();
   const { profile, session } = useAuth();
   const [item, setItem] = useState<WishlistItemDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
@@ -275,7 +277,7 @@ export default function WishlistItemScreen() {
             );
           })()}
 
-          <View style={styles.merchant}>
+          <View style={styles.merchant} ref={keepToastClear}>
             {item.merchantUrl ? (
               <MerchantLinkButton
                 url={item.affiliateUrl ?? item.merchantUrl}

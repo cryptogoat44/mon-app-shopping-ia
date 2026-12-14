@@ -23,7 +23,8 @@ const at = (y: number) => ({ scrollY: y, height: 751 });
 describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi aux résultats", () => {
   it("la barre des onglets dessine avec les trois morceaux sortis, et garde seule le glissé entre onglets", () => {
     expect(tabBar).toContain("<FloatingBarShell insets={insets} rowRef={rowRef} onRowLayout={onRowLayout} rowHandlers={responder.panHandlers}>");
-    expect(tabBar).toContain("{rowWidth > 0 ? <TabBarPill width={pillWidth} opacity={pillOpacity} translateX={pillX} /> : null}");
+    // Build 11 : la pastille se place par ses deux bords (elle s'étire en changeant d'onglet).
+    expect(tabBar).toContain("{rowWidth > 0 ? <TabBarPill lead={pillLead} trail={pillTrail} opacity={pillOpacity} /> : null}");
     expect(tabBar).toContain('onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}');
     expect(tabBar).toContain('<View ref={rowRef} style={styles.row} onLayout={onRowLayout} accessibilityRole="tablist" {...rowHandlers}>');
     // Une seule feuille de styles : la pilule des résultats ne peut pas s'écarter de celle des onglets.
@@ -36,8 +37,15 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
     expect(resultBar).toContain('import { FloatingBarShell, PublishDisk, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";');
     expect(resultBar).not.toMatch(/PanResponder|rowHandlers|panHandlers|onLongPress/);
     expect(resultBar).not.toMatch(/position: "absolute"|backgroundColor: color\.barre|borderRadius: radius\.full,\s*borderWidth: StyleSheet/);
-    // La pastille de l'onglet ouvert, derrière la loupe (première place), immobile.
-    expect(resultBar).toContain("<TabBarPill width={rowWidth / RESULT_BAR_TABS.length} opacity={1} translateX={0} />");
+    // La pastille de l'onglet ouvert, derrière la loupe (première place), immobile : posée par le même calcul que celle
+    // des onglets (lib/tab-bar-motion.ts, pillEdges), jamais animée ici.
+    expect(resultBar).toContain("<TabBarPill {...pillEdges(0, rowWidth, RESULT_BAR_TABS.length)} opacity={1} />");
+    expect(resultBar).toContain('import { pillEdges } from "@/lib/tab-bar-motion";');
+    expect(resultBar).not.toMatch(/Animated|pillSprings|PILL_SPRING/);
+    // Build 11 : le verre, le pli sous le pouce et la légère vibration viennent de la pilule commune
+    // (FloatingBarShell) ; aucune copie ici.
+    expect(resultBar).not.toMatch(/expo-glass-effect|GlassView|expo-haptics|onTouchStart/);
+    expect(resultBar).toContain("<FloatingBarShell");
     expect(resultBar).toContain('focused={tab === "index"}');
   });
 

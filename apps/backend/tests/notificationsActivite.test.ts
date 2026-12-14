@@ -326,7 +326,7 @@ describe("ce que l'app apprend : activityPush (GET /api/messages/status)", () =>
 
   it("sans la messagerie (0032), activityPush dit quand même si l'activité est possible", async () => {
     const target = await activityApp(seeded({}, { rpc: rpc0036, missing: ["conversations", "conversation_participants", "messages"] }).db);
-    expect(await status(target)).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, activityPush: true });
+    expect(await status(target)).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: true });
   });
 
   it("base qui ne répond pas à la sonde de 0051 : false, sans le mémoriser ; true dès qu'elle répond", async () => {

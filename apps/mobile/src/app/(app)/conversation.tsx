@@ -1,10 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type AccessibilityActionEvent,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { MESSAGE_COUNTER_FROM, MESSAGE_MAX_LENGTH, type ChatMessage, type ConversationThread } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import {
@@ -42,19 +54,21 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
+import { bubbleCorners, joinedAbove, threadLayout, type BubblePosition } from "@/lib/message-thread";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { track } from "@/lib/analytics";
 import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
-import { timeAgo } from "@/lib/format";
 import { loadErrorMessage } from "@/lib/load-error";
-import { useToast } from "@/lib/toast-context";
+import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
-import { HeartIcon, MoreIcon, PlusIcon } from "@/components/icons";
+import { ChevronIcon, HeartIcon, MoreIcon, PlusIcon } from "@/components/icons";
+import { SendArrowIcon } from "@/components/message-icons";
+import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
-import { MessageActionsSheet } from "@/components/message-actions-sheet";
+import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { ReportBlockMenu } from "@/components/report-block-menu";
@@ -67,32 +81,117 @@ import { Avatar } from "@/components/avatar";
 
 /** Deux appuis en moins de ce délai : « j'aime » (comme sur une publication). */
 const DOUBLE_TAP_DELAY_MS = 300;
+/** Coins d'une bulle (croquis « Conversation ») : arrondis, plus petits du côté où deux bulles d'un groupe se touchent. */
+const BUBBLE_RADIUS = 20;
+const JOINED_RADIUS = 6;
+/** Hauteur de l'en-tête, sous la zone de l'heure. */
+const NAV_HEIGHT = 52;
+
+/** Le clavier est-il ouvert ? La zone d'écriture garde alors sa seule petite
+ * marge : le bas de l'écran (la barre d'accueil de l'iPhone) est sous le clavier. */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setShown(true));
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setShown(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return shown;
+}
+
+/** Ce que le menu en verre montre, figé à son ouverture (il ne change pas pendant qu'il s'efface). */
+interface MenuView {
+  message: ChatMessage;
+  actions: MessageAction[];
+  anchor: MessageMenuAnchor | null;
+  position: BubblePosition;
+  confirmDelete: boolean;
+}
+
+/** Le bouton « ••• » d'un message, sur le site seulement (build 11, après la
+ * revue). Le site n'a pas les actions de VoiceOver (react-native-web ignore
+ * `accessibilityActions`) et son appui long ne se voit pas : sans ce bouton,
+ * le clavier et les lecteurs d'écran n'atteignaient plus « Répondre »,
+ * « Supprimer » ni « Signaler » sur un message. Il ouvre le même menu.
+ * L'iPhone garde le croquis validé, sans « ••• ». */
+function WebMessageOptions({ message, onPress }: { message: ChatMessage; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={styles.webOptions}
+      testID={`message-options-${message.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={t.messages.messageOptions}
+      accessibilityHint={message.mine ? t.messageActions.optionsHint : t.messages.messageOptionsHint}
+    >
+      <MoreIcon size={16} tint={color.acier} />
+    </Pressable>
+  );
+}
 
 // Un message. Lot « messages, plus de confort » : le message cité, la
-// publication envoyée, un cœur sous la bulle quand il est aimé, la ligne
-// « Message supprimé ». Deux appuis : « j'aime ». « ••• » et l'appui long
-// ouvrent les actions du message (`onOptions`) : toujours pour un message
-// reçu (signaler, bloquer), et pour un des vôtres quand il y a quelque chose
-// à faire (`ownActions` : aimer, répondre, supprimer).
+// publication envoyée, un cœur quand il est aimé, la ligne « Message
+// supprimé ». Deux appuis : « j'aime ». L'appui long ouvre les actions du
+// message (`onOptions`) : toujours pour un message reçu (signaler, bloquer),
+// et pour un des vôtres quand il y a quelque chose à faire (aimer, répondre,
+// supprimer).
+// Build 11 (croquis « Conversation » validé par le fondateur le 14 décembre
+// 2026) : plus de bouton « ••• » à côté des bulles. L'appui long pose le menu
+// en verre juste sous le message (components/message-actions-sheet.tsx).
+// VoiceOver garde chaque action sur la bulle elle-même (`accessibilityActions`,
+// dans le rotor : « Aimer », « Répondre », « Supprimer », « Signaler »,
+// « Bloquer »…) ; l'en-tête garde « Signaler ou bloquer » la personne,
+// toujours visible (règle 1.2 d'Apple). Les bulles d'un même membre se
+// groupent, avec un coin plus petit du côté où elles se touchent ; l'heure
+// n'est plus dans chaque bulle : une ligne « Aujourd'hui · 14 h 28 »
+// s'intercale (lib/message-thread.ts). Le cœur d'un message aimé est une
+// petite pastille posée sur le coin de la bulle. Bulle reçue : la surface et
+// un filet (le croquis) ; la vôtre : l'accent, comme avant. Sur le site, le
+// bouton « ••• » (`aside`, WebMessageOptions) se pose à côté de la bulle,
+// côté milieu de l'écran ; l'écran seul décide de la plateforme.
 function Bubble({
   message,
   otherName,
-  ownActions,
+  position,
+  separator,
+  actions,
   onOptions,
+  onAction,
   onLike,
   onOpenPost,
+  lifted = false,
+  aside = null,
 }: {
   message: ChatMessage;
   otherName: string;
-  ownActions: boolean;
-  onOptions: () => void;
+  position: BubblePosition;
+  /** « Aujourd'hui · 14 h 28 », au-dessus du message ; null : rien. */
+  separator: string | null;
+  /** Ce que la personne peut faire de ce message ; vide : ni appui long, ni actions pour VoiceOver. */
+  actions: readonly MessageAction[];
+  /** Appui long : le menu des actions, sous le message mesuré dans la fenêtre (null : mesure impossible). */
+  onOptions: (anchor: MessageMenuAnchor | null) => void;
+  /** Une action choisie par VoiceOver sur la bulle. */
+  onAction: (action: MessageAction) => void;
   /** Absent : ce message ne peut pas être aimé (déjà aimé, supprimé, invitation, serveur plus ancien). */
   onLike?: () => void;
   onOpenPost: (postId: string) => void;
+  /** La copie soulevée au-dessus du voile du menu : ni marge, ni ligne de date, ni geste. */
+  lifted?: boolean;
+  /** Posé à côté de la bulle (le bouton « ••• » du site) ; null : rien. */
+  aside?: ReactNode;
 }) {
   const lastTap = useRef(0);
+  const row = useRef<View>(null);
   const liked = likeLabel(message, otherName);
   const quote = message.replyTo ?? null;
+  const corners = bubbleCorners(position);
+  // Une carte seule (publication, envie) n'a pas de bulle autour d'elle : elle a déjà son cadre.
+  const bare = !message.deleted && !quote && !message.text && Boolean(message.post || message.wish);
 
   function handlePress() {
     const now = Date.now();
@@ -100,78 +199,80 @@ function Bubble({
     lastTap.current = now;
   }
 
+  function handleLongPress() {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const node = row.current;
+    if (!node) {
+      onOptions(null);
+      return;
+    }
+    node.measureInWindow((x, y, width, height) => onOptions(width > 0 && height > 0 ? { x, y, width, height } : null));
+  }
+
+  // L'appui long : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
+  const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;
+
+  function handleAccessibilityAction(event: AccessibilityActionEvent) {
+    const action = actions.find((entry) => entry === event.nativeEvent.actionName);
+    if (action) onAction(action);
+  }
+
   return (
-    <View>
-      <View style={[styles.bubbleRow, message.mine ? styles.rowMine : styles.rowTheirs]} testID={`message-${message.id}`}>
-        {/* Ses propres messages : le même bouton, quand il y a une action à proposer. */}
-        {message.mine && ownActions ? (
-          <Pressable
-            onPress={onOptions}
-            hitSlop={10}
-            style={styles.bubbleMore}
-            testID={`message-options-${message.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={t.messages.messageOptions}
-            accessibilityHint={t.messageActions.optionsHint}
-          >
-            <MoreIcon size={16} tint={color.acier} />
-          </Pressable>
-        ) : null}
-        <Pressable
-          onPress={handlePress}
-          onLongPress={message.mine && !ownActions ? undefined : onOptions}
-          style={[styles.bubble, message.mine ? styles.bubbleMine : styles.bubbleTheirs]}
-          accessible
-        >
-          {message.deleted ? (
-            <Text style={[styles.bubbleDeleted, message.mine ? styles.bubbleTextMine : null]}>{t.messageActions.deleted}</Text>
-          ) : (
-            <>
-              {quote ? (
-                <View style={[styles.quote, message.mine ? styles.quoteMine : null]} testID="message-cite">
-                  {quote.kind === "unavailable" ? null : (
-                    <Text style={[styles.quoteWho, message.mine ? styles.bubbleTextMine : null]} numberOfLines={1}>
-                      {quote.mine ? t.messageActions.quoteFromYou : otherName}
-                    </Text>
-                  )}
-                  <Text style={[styles.quoteText, message.mine ? styles.bubbleTextMine : null]} numberOfLines={2}>
-                    {quoteText(quote)}
-                  </Text>
-                </View>
-              ) : null}
-              {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} /> : null}
-              {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
-              {message.text ? <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]}>{message.text}</Text> : null}
-            </>
-          )}
-          <Text style={[styles.bubbleTime, message.mine ? styles.bubbleTimeMine : null]}>{timeAgo(message.createdAt, getActiveLocale())}</Text>
-        </Pressable>
-        {/* Signaler un message reçu : un bouton « ••• » toujours visible à côté
-            du message (règle 1.2 d'Apple ; le site n'a pas d'appui long), en plus
-            de l'appui long. Il ouvre les actions du message, dont « Signaler »
-            et « Bloquer » ; sans autre action possible, le menu « Signaler ce
-            message / Bloquer » directement. */}
-        {message.mine ? null : (
-          <Pressable
-            onPress={onOptions}
-            hitSlop={10}
-            style={styles.bubbleMore}
-            testID={`message-options-${message.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={t.messages.messageOptions}
-            accessibilityHint={t.messages.messageOptionsHint}
-          >
-            <MoreIcon size={16} tint={color.acier} />
-          </Pressable>
-        )}
-      </View>
-      {/* Aimé par vous, par l'autre membre, ou par les deux : un cœur sous la bulle, lu par VoiceOver. */}
-      {liked ? (
-        <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
-          <HeartIcon size={13} tint={color.encre} filled />
-          {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
-        </View>
+    <View style={lifted ? null : [joinedAbove(position) ? styles.blockJoined : styles.blockGroup, liked ? styles.blockLiked : null]}>
+      {separator && !lifted ? (
+        <Text style={styles.separator} accessibilityRole="header">
+          {separator}
+        </Text>
       ) : null}
+      <View ref={row} collapsable={false} style={[styles.bubbleRow, message.mine ? styles.rowMine : styles.rowTheirs]} testID={lifted ? undefined : `message-${message.id}`}>
+        {message.mine ? aside : null}
+        <View style={styles.bubbleWrap}>
+          <Pressable
+            onPress={handlePress}
+            onLongPress={longPress}
+            style={[
+              styles.bubble,
+              bare ? styles.bubbleBare : message.mine ? styles.bubbleMine : styles.bubbleTheirs,
+              corners.smallTop ? (message.mine ? styles.joinTopMine : styles.joinTopTheirs) : null,
+              corners.smallBottom ? (message.mine ? styles.joinBottomMine : styles.joinBottomTheirs) : null,
+              lifted ? styles.bubbleLifted : null,
+            ]}
+            accessible
+            accessibilityActions={lifted ? undefined : actions.map((action) => ({ name: action, label: actionLabel(action) }))}
+            onAccessibilityAction={handleAccessibilityAction}
+          >
+            {message.deleted ? (
+              <Text style={[styles.bubbleDeleted, message.mine ? styles.bubbleTextMine : null]}>{t.messageActions.deleted}</Text>
+            ) : (
+              <>
+                {quote ? (
+                  <View style={[styles.quote, message.mine ? styles.quoteMine : null]} testID="message-cite">
+                    {quote.kind === "unavailable" ? null : (
+                      <Text style={[styles.quoteWho, message.mine ? styles.bubbleTextMine : null]} numberOfLines={1}>
+                        {quote.mine ? t.messageActions.quoteFromYou : otherName}
+                      </Text>
+                    )}
+                    <Text style={[styles.quoteText, message.mine ? styles.bubbleTextMine : null]} numberOfLines={2}>
+                      {quoteText(quote)}
+                    </Text>
+                  </View>
+                ) : null}
+                {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
+                {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
+                {message.text ? <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]}>{message.text}</Text> : null}
+              </>
+            )}
+          </Pressable>
+          {/* Aimé par vous, par l'autre membre, ou par les deux : une pastille au coin de la bulle, lue par VoiceOver. */}
+          {liked ? (
+            <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
+              <HeartIcon size={13} tint={color.encre} filled />
+              {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
+            </View>
+          ) : null}
+        </View>
+        {message.mine ? null : aside}
+      </View>
     </View>
   );
 }
@@ -185,19 +286,28 @@ function Bubble({
 // « Envoyer à un ami » (écran Résultat) : une proposition d'une de vos
 // recherches (`matchId`), jointe d'avance ; une fois envoyée, retour au
 // résultat, laissé tel quel, avec une courte confirmation.
-// Lot notifications (app iPhone) : après un message envoyé, ou un message
-// reçu affiché, la feuille « Être prévenu de vos nouveaux messages ? » est
-// proposée une fois ; une notification touchée ouvre cet écran avec `id`.
+// Lot notifications (app iPhone) : la feuille « Être prévenu de vos nouveaux
+// messages ? » est proposée une fois ; une notification touchée ouvre cet
+// écran avec `id`. Build 11 (point 10b, décision du fondateur du 14 décembre
+// 2026) : jamais à l'arrivée dans une conversation (elle la couvrait dès
+// l'ouverture), ni quand un message arrive ; seulement après votre premier
+// message bien envoyé dans cette conversation.
 // Lot « messages vus » : sous votre dernier message, « Vu » quand l'autre
 // membre a ouvert la conversation depuis, « Envoyé » sinon ; rien quand le
 // serveur ne renvoie pas de confirmations (invitation, réglage éteint chez
 // l'un des deux). Tenu à jour à chaque relecture (lib/read-receipts.ts).
-// Lot « messages, plus de confort » : aimer un message (deux appuis, ou la
-// feuille des actions), y répondre (barre « Réponse à … » au-dessus du
+// Lot « messages, plus de confort » : aimer un message (deux appuis, ou le
+// menu des actions), y répondre (barre « Réponse à … » au-dessus du
 // champ), supprimer un des siens (confirmé), envoyer une publication
 // (`postId`, jointe d'avance depuis le fil). Ces actions ne sont proposées
 // que si le serveur les a (`actions` de l'état de la messagerie) ; chaque
 // relecture rapporte aussi ce que l'autre membre a aimé ou supprimé.
+// Build 11 (croquis « Conversation » et « En écrivant », validés par le
+// fondateur le 14 décembre 2026) : l'en-tête et la zone d'écriture sont en
+// verre (components/message-glass.tsx), la conversation défile dessous ;
+// pleins quand le verre n'est pas là. La zone d'écriture : un « + » rond, puis
+// une capsule avec, dedans, le rond de la flèche d'envoi (pâle tant qu'il n'y
+// a rien à envoyer). Le clavier prend le thème de l'app, pas celui du téléphone.
 export default function ConversationScreen() {
   const { id, userId, wishId, collectionItemId, matchId } = useLocalSearchParams<{
     id?: string;
@@ -210,6 +320,11 @@ export default function ConversationScreen() {
   const { postId } = useLocalSearchParams<{ postId?: string }>();
   const router = useRouter();
   const { showToast } = useToast();
+  // Build 11 (point 15) : « Notifications activées » couvrait la zone d'écriture ; le message passe au-dessus d'elle.
+  const keepToastClear = useToastKeepClear();
+  const insets = useSafeAreaInsets();
+  const glass = useMessageGlass();
+  const keyboardShown = useKeyboardShown();
   const [thread, setThread] = useState<ConversationThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
@@ -219,10 +334,12 @@ export default function ConversationScreen() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<ChatMessage | null>(null);
-  // Lot « messages, plus de confort » : la feuille des actions d'un message,
-  // l'étape du menu « Signaler / Bloquer » quand elle lui passe la main, et
-  // le message auquel on répond.
+  // Lot « messages, plus de confort » : le menu des actions d'un message,
+  // l'étape du menu « Signaler / Bloquer » quand il lui passe la main, et
+  // le message auquel on répond. Build 11 : ce que le menu en verre montre
+  // (le message soulevé, sa place), gardé pendant qu'il s'efface.
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
+  const [menuView, setMenuView] = useState<MenuView | null>(null);
   const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const actionsEnabled = useMessagesStatus().actions === true;
@@ -232,7 +349,9 @@ export default function ConversationScreen() {
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [answering, setAnswering] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  // Lot notifications : proposées une fois, après un message envoyé ou reçu.
+  // Hauteur de la zone d'écriture posée sur la conversation : la fin de la conversation s'arrête au-dessus d'elle.
+  const [footerHeight, setFooterHeight] = useState(0);
+  // Lot notifications : proposées une fois, après votre premier message envoyé (build 11, point 10b).
   const pushOffer = usePushOffer();
   const offerPush = pushOffer.offer;
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -261,11 +380,10 @@ export default function ConversationScreen() {
       syncedAt.current = nextSyncedAt(null, data);
       setState("ready");
       if (data.id) markRead(data.id);
-      if (data.messages.some((message) => !message.mine)) offerPush();
     } catch (e) {
       setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
     }
-  }, [id, userId, markRead, offerPush]);
+  }, [id, userId, markRead]);
 
   useFocusEffect(
     useCallback(() => {
@@ -335,12 +453,9 @@ export default function ConversationScreen() {
     if (merged.length !== before.length) stickToEnd.current = true;
     if (merged.length !== before.length || touched) setMessages(next);
     setThread((current) => threadAfterPoll(current, data));
-    if (fresh) {
-      markRead(conversationId);
-      offerPush();
-    }
+    if (fresh) markRead(conversationId);
     return changed ? "new" : "same";
-  }, [thread?.id, thread?.sendMode, thread?.state, thread?.readReceipts, markRead, offerPush]);
+  }, [thread?.id, thread?.sendMode, thread?.state, thread?.readReceipts, markRead]);
   const { kick } = usePolling(poll);
 
   // Pas de bannière pour la conversation à l'écran (elle se relit déjà).
@@ -382,6 +497,10 @@ export default function ConversationScreen() {
       setWish(null);
       setReplyTo(null);
       kick();
+      // Build 11 (point 10b) : le seul moment où la feuille des notifications est proposée,
+      // une fois le message parti (usePushOffer ne la propose qu'une fois par visite). Jamais
+      // clavier ouvert (il cachait « Activer » et « Plus tard ») : quand elle va vraiment
+      // s'ouvrir, usePushOffer ferme le clavier et attend qu'il soit descendu.
       offerPush();
     } catch (e) {
       setSendError(e instanceof ApiError ? e.message : loadErrorMessage(e, t.messages.sendError));
@@ -394,8 +513,8 @@ export default function ConversationScreen() {
 
   // ---- Lot « messages, plus de confort » ----
 
-  // « Signaler » ou « Bloquer » choisi dans la feuille des actions : le menu
-  // ne s'ouvre qu'une fois la feuille fermée. Sur iPhone, une fenêtre demandée
+  // « Signaler » ou « Bloquer » choisi dans le menu des actions : le menu
+  // existant ne s'ouvre qu'une fois celui-ci fermé. Sur iPhone, une fenêtre demandée
   // pendant qu'une autre se referme n'est jamais montrée (lib/after-sheet-close.ts).
   const afterSheet = useMemo(() => afterSheetClose(Platform.OS === "web"), []);
   useEffect(() => () => afterSheet.cancel(), [afterSheet]);
@@ -405,18 +524,25 @@ export default function ConversationScreen() {
     return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false });
   }
 
-  /** « ••• » ou appui long : la feuille des actions ; s'il n'y a que
+  /** Appui long : le menu en verre, sous le message (`anchor`) ; s'il n'y a que
    * « Signaler » et « Bloquer » (serveur plus ancien, message supprimé,
    * invitation reçue), le menu existant directement, comme avant. */
-  function openOptions(message: ChatMessage) {
+  function openOptions(message: ChatMessage, anchor: MessageMenuAnchor | null = null, position: BubblePosition = "alone") {
     const list = actionsFor(message);
     if (list.length === 0) return;
     if (list.every((action) => action === "report" || action === "block")) {
       setMenuStep("root");
       setMenuFor(message);
     } else {
+      setMenuView({ message, actions: list, anchor, position, confirmDelete: false });
       setSheetFor(message);
     }
+  }
+
+  /** Sur le site seulement : le « ••• » d'un message qui a des actions (WebMessageOptions) ; rien sur l'iPhone. */
+  function webOptionsFor(message: ChatMessage, position: BubblePosition | undefined): ReactNode {
+    if (Platform.OS !== "web" || actionsFor(message).length === 0) return null;
+    return <WebMessageOptions message={message} onPress={() => openOptions(message, null, position)} />;
   }
 
   /** Le « j'aime » est montré tout de suite ; si le serveur refuse, il revient en arrière, avec un message. */
@@ -432,7 +558,7 @@ export default function ConversationScreen() {
     }
   }
 
-  /** Supprimer un de ses messages, pour les deux membres (déjà confirmé dans la feuille). */
+  /** Supprimer un de ses messages, pour les deux membres (déjà confirmé dans le menu). */
   async function handleDelete(message: ChatMessage) {
     try {
       await deleteMessage(message.id);
@@ -447,6 +573,22 @@ export default function ConversationScreen() {
     router.push({ pathname: "/publication", params: { id: openedId } });
   }
 
+  /** Une action choisie par VoiceOver sur la bulle (build 11 : plus de bouton
+   * « ••• ») : « Supprimer » ouvre le menu sur sa confirmation ; « Signaler »
+   * et « Bloquer », le menu existant à la bonne étape (aucun menu à attendre :
+   * rien ne se ferme) ; le reste, comme depuis le menu. */
+  function handleBubbleAction(message: ChatMessage, action: MessageAction) {
+    if (action === "delete") {
+      setMenuView({ message, actions: actionsFor(message), anchor: null, position: "alone", confirmDelete: true });
+      setSheetFor(message);
+    } else if (action === "report" || action === "block") {
+      setMenuStep(action === "report" ? "report" : "confirmBlock");
+      setMenuFor(message);
+    } else {
+      handleAction(message, action);
+    }
+  }
+
   function handleAction(message: ChatMessage, action: MessageAction) {
     if (action === "like" || action === "unlike") void toggleLike(message, action === "like");
     else if (action === "reply") setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
@@ -455,7 +597,7 @@ export default function ConversationScreen() {
       // Même chemin que la carte dans la bulle (VoiceOver ne peut pas la toucher).
       if (message.post?.available) openPost(message.post.id);
     } else {
-      // « Signaler » ou « Bloquer » : le menu existant, à l'étape choisie, une fois la feuille fermée.
+      // « Signaler » ou « Bloquer » : le menu existant, à l'étape choisie, une fois le menu des actions fermé.
       afterSheet.schedule(() => {
         setMenuStep(action === "report" ? "report" : "confirmBlock");
         setMenuFor(message);
@@ -508,46 +650,56 @@ export default function ConversationScreen() {
     }
   }
 
+  function scrollToEndIfStuck() {
+    if (stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
+  }
+
   const other = thread?.other;
-  const nav = (
-    <View style={styles.nav}>
-      <Pressable onPress={goBack} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.messages.back}>
-        <Text style={styles.back}>‹</Text>
-      </Pressable>
-      {other ? (
-        <Pressable
-          onPress={() => router.push({ pathname: "/profil", params: { id: other.id } })}
-          style={styles.navTitle}
-          accessibilityRole="link"
-          accessibilityLabel={t.common.viewProfile(other.displayName)}
-        >
-          <Avatar uri={other.avatarUrl} userId={other.id} displayName={other.displayName} username={other.username} size={32} />
-          <View style={styles.navText}>
-            <Text style={styles.navName} numberOfLines={1} accessibilityRole="header">
-              {other.displayName}
-            </Text>
-            <Text style={styles.navHandle} numberOfLines={1}>
-              @{other.username}
-            </Text>
-          </View>
+  const headerHeight = insets.top + NAV_HEIGHT;
+  // L'en-tête : retour (chevron, « Retour » pour VoiceOver), l'autre membre, « Signaler ou bloquer ».
+  // En verre et posé sur la conversation (`floating`) ; dans le flux tant qu'elle n'est pas là.
+  const header = (floating: boolean) => (
+    <GlassSurface glass={glass} solid={styles.barSolid} style={[floating ? styles.headerFloating : null, { paddingTop: insets.top }]}>
+      <View style={styles.nav}>
+        <Pressable onPress={goBack} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.messages.back}>
+          <ChevronIcon direction="left" size={28} tint={color.encre} />
         </Pressable>
-      ) : (
-        <View style={styles.navTitle} />
-      )}
-      {other ? (
-        <Pressable onPress={() => setProfileMenu(true)} hitSlop={12} style={[styles.navSide, styles.navRight]} accessibilityRole="button" accessibilityLabel={t.messages.more}>
-          <MoreIcon size={20} tint={color.encre} />
-        </Pressable>
-      ) : (
-        <View style={styles.navSide} />
-      )}
-    </View>
+        {other ? (
+          <Pressable
+            onPress={() => router.push({ pathname: "/profil", params: { id: other.id } })}
+            style={styles.navTitle}
+            accessibilityRole="link"
+            accessibilityLabel={t.common.viewProfile(other.displayName)}
+          >
+            <Avatar uri={other.avatarUrl} userId={other.id} displayName={other.displayName} username={other.username} size={34} />
+            <View style={styles.navText}>
+              <Text style={styles.navName} numberOfLines={1} accessibilityRole="header">
+                {other.displayName}
+              </Text>
+              <Text style={styles.navHandle} numberOfLines={1}>
+                @{other.username}
+              </Text>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={styles.navTitle} />
+        )}
+        {other ? (
+          <Pressable onPress={() => setProfileMenu(true)} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.messages.more}>
+            <MoreIcon size={20} tint={color.encre} />
+          </Pressable>
+        ) : (
+          <View style={styles.navSide} />
+        )}
+      </View>
+      <View style={styles.hairlineBottom} />
+    </GlassSurface>
   );
 
   if (state !== "ready" || !thread || !other) {
     return (
-      <SafeAreaView style={styles.screen}>
-        {nav}
+      <View style={styles.screen}>
+        {header(false)}
         <View style={styles.centered}>
           {state === "loading" ? (
             <ActivityIndicator color={color.encre} />
@@ -562,163 +714,191 @@ export default function ConversationScreen() {
             </>
           )}
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   const notice = composerNotice(thread.sendMode, other.displayName);
-  const sendable = canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH) && !sending;
+  // `ready` : il y a quelque chose à envoyer (le rond est plein) ; `sendable` : et rien n'est en cours.
+  const ready = canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH);
+  const sendable = ready && !sending;
   // « Vu » ou « Envoyé », sous votre dernier message seulement (ou rien).
   const receipt = receiptMention(messages, thread.readReceipts, other.displayName);
+  // Groupes de bulles et lignes de date (lib/message-thread.ts).
+  const layout = threadLayout(messages, getActiveLocale());
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top", "left", "right", "bottom"]}>
-      {nav}
+    <View style={styles.screen}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView
-          ref={scrollRef}
-          style={styles.flex}
-          contentContainerStyle={styles.thread}
-          keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => {
-            if (stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
-          }}
-        >
-          {thread.hasOlder ? (
-            <Pressable onPress={() => void loadOlder()} disabled={loadingOlder} style={styles.older} accessibilityRole="button" accessibilityState={{ busy: loadingOlder }}>
-              {loadingOlder ? <ActivityIndicator color={color.encre} /> : <Text style={styles.olderLabel}>{t.messages.loadOlder}</Text>}
-            </Pressable>
-          ) : null}
-          {messages.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
-          {messages.map((message) => (
-            <View key={message.id}>
-              <Bubble
-                message={message}
-                otherName={other.displayName}
-                ownActions={message.mine && actionsFor(message).length > 0}
-                onOptions={() => openOptions(message)}
-                onLike={actionsFor(message).includes("like") ? () => void toggleLike(message, true) : undefined}
-                onOpenPost={openPost}
-              />
-              {/* Une ligne de hauteur fixe : « Envoyé » devient « Vu » sans rien déplacer. */}
-              {receipt?.messageId === message.id ? (
-                <Text style={styles.receipt} numberOfLines={1} accessibilityLabel={receipt.label} accessibilityLiveRegion="polite" testID="confirmation-lecture">
-                  {receipt.text}
-                </Text>
-              ) : null}
-            </View>
-          ))}
-        </ScrollView>
-
-        <View style={styles.footer}>
-          {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-          {thread.sendMode === "answer" ? (
-            confirmDecline ? (
-              <View style={styles.confirm}>
-                <Text style={styles.confirmText} accessibilityRole="alert">
-                  {t.messages.declineConfirm}
-                </Text>
-                <View style={styles.answerRow}>
-                  <Pressable style={styles.answerButton} onPress={() => setConfirmDecline(false)} disabled={answering} accessibilityRole="button">
-                    <Text style={styles.answerLabel}>{t.messages.cancel}</Text>
-                  </Pressable>
-                  <Pressable style={styles.answerButton} onPress={() => void handleDecline()} disabled={answering} accessibilityRole="button" accessibilityState={{ busy: answering }}>
-                    <Text style={[styles.answerLabel, styles.danger]}>{t.messages.declineConfirmCta}</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.answerRow}>
-                <Pressable
-                  style={[styles.answerButton, styles.acceptButton]}
-                  onPress={() => void handleAccept()}
-                  disabled={answering}
-                  accessibilityRole="button"
-                  accessibilityState={{ busy: answering }}
-                >
-                  <Text style={[styles.answerLabel, styles.acceptLabel]}>{t.messages.accept}</Text>
-                </Pressable>
-                <Pressable style={styles.answerButton} onPress={() => setConfirmDecline(true)} disabled={answering} accessibilityRole="button">
-                  <Text style={styles.answerLabel}>{t.messages.decline}</Text>
-                </Pressable>
-                <Pressable style={styles.answerButton} onPress={() => setProfileMenu(true)} disabled={answering} accessibilityRole="button">
-                  <Text style={[styles.answerLabel, styles.danger]}>{t.messages.block}</Text>
-                </Pressable>
-              </View>
-            )
-          ) : canWrite(thread.sendMode) ? (
-            <>
-              {/* Réponse à un message précis : rappelé au-dessus du champ, avec un bouton pour l'annuler. */}
-              {replyTo ? (
-                <View style={styles.attached} testID="reponse-a">
-                  <View style={styles.replyText}>
-                    <Text style={styles.replyTitle} numberOfLines={1}>
-                      {replyTo.title}
-                    </Text>
-                    {replyTo.excerpt ? (
-                      <Text style={styles.replyExcerpt} numberOfLines={1}>
-                        {replyTo.excerpt}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Pressable onPress={() => setReplyTo(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.messageActions.cancelReply}>
-                    <Text style={styles.attachedRemove}>×</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              {wish ? (
-                <View style={styles.attached}>
-                  <View style={styles.attachedThumb}>
-                    {wish.imageUrl ? <SpotImage hdUri={null} fallbackUri={wish.imageUrl} style={styles.fill} fit="cover" size="small" /> : <ImageUnavailable variant="thumb" />}
-                  </View>
-                  <Text style={styles.attachedTitle} numberOfLines={1}>
-                    {attachedLabels(wish).title}
-                  </Text>
-                  <Pressable onPress={() => setWish(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={attachedLabels(wish).remove}>
-                    <Text style={styles.attachedRemove}>×</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              <View style={styles.composer}>
-                <Pressable
-                  onPress={() => setPickerOpen(true)}
-                  style={styles.attach}
-                  accessibilityRole="button"
-                  accessibilityLabel={t.messages.attachWish}
-                  testID="joindre-envie"
-                >
-                  <PlusIcon size={18} tint={color.vert} />
-                </Pressable>
-                <TextInput
-                  style={styles.input}
-                  value={draft}
-                  onChangeText={setDraft}
-                  placeholder={t.messages.placeholder}
-                  placeholderTextColor={color.acier}
-                  multiline
-                  maxLength={MESSAGE_MAX_LENGTH}
-                  accessibilityLabel={t.messages.placeholder}
+        <View style={styles.flex}>
+          <ScrollView
+            ref={scrollRef}
+            style={styles.flex}
+            contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm, paddingBottom: footerHeight + space.md }]}
+            scrollIndicatorInsets={{ top: headerHeight, bottom: footerHeight }}
+            keyboardShouldPersistTaps="handled"
+            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue.
+            onLayout={scrollToEndIfStuck}
+            onContentSizeChange={() => {
+              if (stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
+            }}
+          >
+            {thread.hasOlder ? (
+              <Pressable onPress={() => void loadOlder()} disabled={loadingOlder} style={styles.older} accessibilityRole="button" accessibilityState={{ busy: loadingOlder }}>
+                {loadingOlder ? <ActivityIndicator color={color.encre} /> : <Text style={styles.olderLabel}>{t.messages.loadOlder}</Text>}
+              </Pressable>
+            ) : null}
+            {messages.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
+            {messages.map((message, index) => (
+              <View key={message.id}>
+                <Bubble
+                  message={message}
+                  otherName={other.displayName}
+                  position={layout[index]?.position ?? "alone"}
+                  separator={layout[index]?.separator ?? null}
+                  actions={actionsFor(message)}
+                  onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}
+                  onAction={(action) => handleBubbleAction(message, action)}
+                  onLike={actionsFor(message).includes("like") ? () => void toggleLike(message, true) : undefined}
+                  onOpenPost={openPost}
+                  aside={webOptionsFor(message, layout[index]?.position)}
                 />
-                <Pressable
-                  onPress={() => void handleSend()}
-                  disabled={!sendable}
-                  style={[styles.send, sendable ? null : styles.sendDisabled]}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !sendable, busy: sending }}
-                >
-                  <Text style={[styles.sendLabel, sendable ? null : styles.sendLabelDisabled]}>{sending ? t.messages.sending : t.messages.send}</Text>
-                </Pressable>
+                {/* Une ligne de hauteur fixe : « Envoyé » devient « Vu » sans rien déplacer. */}
+                {receipt?.messageId === message.id ? (
+                  <Text style={styles.receipt} numberOfLines={1} accessibilityLabel={receipt.label} accessibilityLiveRegion="polite" testID="confirmation-lecture">
+                    {receipt.text}
+                  </Text>
+                ) : null}
               </View>
-              {draft.length >= MESSAGE_COUNTER_FROM ? (
-                <Text style={styles.counter} accessibilityLiveRegion="polite">
-                  {draft.length} / {MESSAGE_MAX_LENGTH}
-                </Text>
+            ))}
+          </ScrollView>
+
+          <GlassSurface
+            glass={glass}
+            solid={styles.barSolid}
+            style={[styles.footer, { paddingBottom: keyboardShown ? space.sm : Math.max(insets.bottom, space.sm) }]}
+            onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+          >
+            <View style={styles.hairlineTop} />
+            <View style={styles.footerInner} ref={keepToastClear}>
+              {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+              {thread.sendMode === "answer" ? (
+                confirmDecline ? (
+                  <View style={styles.confirm}>
+                    <Text style={styles.confirmText} accessibilityRole="alert">
+                      {t.messages.declineConfirm}
+                    </Text>
+                    <View style={styles.answerRow}>
+                      <Pressable style={styles.answerButton} onPress={() => setConfirmDecline(false)} disabled={answering} accessibilityRole="button">
+                        <Text style={styles.answerLabel}>{t.messages.cancel}</Text>
+                      </Pressable>
+                      <Pressable style={styles.answerButton} onPress={() => void handleDecline()} disabled={answering} accessibilityRole="button" accessibilityState={{ busy: answering }}>
+                        <Text style={[styles.answerLabel, styles.danger]}>{t.messages.declineConfirmCta}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.answerRow}>
+                    <Pressable
+                      style={[styles.answerButton, styles.acceptButton]}
+                      onPress={() => void handleAccept()}
+                      disabled={answering}
+                      accessibilityRole="button"
+                      accessibilityState={{ busy: answering }}
+                    >
+                      <Text style={[styles.answerLabel, styles.acceptLabel]}>{t.messages.accept}</Text>
+                    </Pressable>
+                    <Pressable style={styles.answerButton} onPress={() => setConfirmDecline(true)} disabled={answering} accessibilityRole="button">
+                      <Text style={styles.answerLabel}>{t.messages.decline}</Text>
+                    </Pressable>
+                    <Pressable style={styles.answerButton} onPress={() => setProfileMenu(true)} disabled={answering} accessibilityRole="button">
+                      <Text style={[styles.answerLabel, styles.danger]}>{t.messages.block}</Text>
+                    </Pressable>
+                  </View>
+                )
+              ) : canWrite(thread.sendMode) ? (
+                <>
+                  {/* Réponse à un message précis : rappelé au-dessus du champ, avec un bouton pour l'annuler. */}
+                  {replyTo ? (
+                    <View style={styles.attached} testID="reponse-a">
+                      <View style={styles.replyText}>
+                        <Text style={styles.replyTitle} numberOfLines={1}>
+                          {replyTo.title}
+                        </Text>
+                        {replyTo.excerpt ? (
+                          <Text style={styles.replyExcerpt} numberOfLines={1}>
+                            {replyTo.excerpt}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Pressable onPress={() => setReplyTo(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.messageActions.cancelReply}>
+                        <Text style={styles.attachedRemove}>×</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  {wish ? (
+                    <View style={styles.attached}>
+                      <View style={styles.attachedThumb}>
+                        {wish.imageUrl ? <SpotImage hdUri={null} fallbackUri={wish.imageUrl} style={styles.fill} fit="cover" size="small" /> : <ImageUnavailable variant="thumb" />}
+                      </View>
+                      <Text style={styles.attachedTitle} numberOfLines={1}>
+                        {attachedLabels(wish).title}
+                      </Text>
+                      <Pressable onPress={() => setWish(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={attachedLabels(wish).remove}>
+                        <Text style={styles.attachedRemove}>×</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  <View style={styles.composer}>
+                    <Pressable
+                      onPress={() => setPickerOpen(true)}
+                      style={styles.attach}
+                      accessibilityRole="button"
+                      accessibilityLabel={t.messages.attachWish}
+                      testID="joindre-envie"
+                    >
+                      <PlusIcon size={20} tint={color.vert} />
+                    </Pressable>
+                    <View style={styles.capsule}>
+                      <TextInput
+                        style={styles.input}
+                        value={draft}
+                        onChangeText={setDraft}
+                        placeholder={t.messages.placeholder}
+                        placeholderTextColor={color.acier}
+                        multiline
+                        maxLength={MESSAGE_MAX_LENGTH}
+                        keyboardAppearance={getActiveScheme()}
+                        accessibilityLabel={t.messages.placeholder}
+                      />
+                      <Pressable
+                        onPress={() => void handleSend()}
+                        disabled={!sendable}
+                        hitSlop={7}
+                        style={[styles.send, ready ? null : styles.sendDisabled]}
+                        accessibilityRole="button"
+                        accessibilityLabel={t.messages.send}
+                        accessibilityState={{ disabled: !sendable, busy: sending }}
+                        testID="envoyer-message"
+                      >
+                        {sending ? <ActivityIndicator size="small" color={color.blanc} /> : <SendArrowIcon tint={ready ? color.blanc : color.surInactif} />}
+                      </Pressable>
+                    </View>
+                  </View>
+                  {draft.length >= MESSAGE_COUNTER_FROM ? (
+                    <Text style={styles.counter} accessibilityLiveRegion="polite">
+                      {draft.length} / {MESSAGE_MAX_LENGTH}
+                    </Text>
+                  ) : null}
+                </>
               ) : null}
-            </>
-          ) : null}
-          {sendError ? <ErrorMessage style={styles.message}>{sendError}</ErrorMessage> : null}
+              {sendError ? <ErrorMessage style={styles.message}>{sendError}</ErrorMessage> : null}
+            </View>
+          </GlassSurface>
         </View>
       </KeyboardAvoidingView>
+
+      {header(true)}
 
       <WishPicker
         visible={pickerOpen}
@@ -745,7 +925,25 @@ export default function ConversationScreen() {
       />
       <MessageActionsSheet
         visible={sheetFor !== null}
-        actions={sheetFor ? actionsFor(sheetFor) : []}
+        actions={menuView?.actions ?? []}
+        anchor={menuView?.anchor ?? null}
+        mine={menuView?.message.mine === true}
+        confirmDeleteFirst={menuView?.confirmDelete === true}
+        preview={
+          menuView?.anchor ? (
+            <Bubble
+              message={menuView.message}
+              otherName={other.displayName}
+              position={menuView.position}
+              separator={null}
+              actions={[]}
+              onOptions={() => {}}
+              onAction={() => {}}
+              onOpenPost={() => {}}
+              lifted
+            />
+          ) : null
+        }
         onClose={() => setSheetFor(null)}
         onDismissed={afterSheet.flush}
         onAction={(action) => {
@@ -754,74 +952,121 @@ export default function ConversationScreen() {
       />
       <ReportBlockMenu visible={profileMenu} onClose={() => setProfileMenu(false)} userId={other.id} onBlocked={() => goBack()} />
       {pushOffer.sheet}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
-  nav: { height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: color.filet },
-  navSide: { minWidth: 44, height: 44, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  navTitle: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, minHeight: 44 },
+  // En-tête et zone d'écriture : pleins (porcelaine) quand le verre n'est pas là.
+  barSolid: { backgroundColor: color.porcelaine },
+  headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },
+  nav: { height: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs, gap: space.xs },
+  navSide: { minWidth: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  navTitle: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
   navText: { flexShrink: 1 },
-  navName: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
+  navName: { fontSize: font.body, fontWeight: "600", color: color.encre },
   navHandle: { fontSize: font.caption, color: color.acier },
-  back: { fontSize: 26, color: color.encre },
+  // Le filet du verre : une vue à part, posée au-dessus de lui (une bordure passerait dessous).
+  hairlineBottom: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+  hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   centered: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
   message: { fontSize: font.secondary, textAlign: "center", marginTop: space.xs },
   retry: { marginTop: space.md, minHeight: 44, justifyContent: "center" },
   retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  thread: { padding: space.md, gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
+  thread: { paddingHorizontal: space.md, maxWidth: 640, alignSelf: "center", width: "100%" },
   older: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
   olderLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
   empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.xl },
-  bubbleRow: { flexDirection: "row", alignItems: "flex-end", gap: 4 },
+  // Entre deux bulles d'un groupe : 2 points ; entre deux groupes : 10 (le croquis).
+  blockJoined: { marginTop: 2 },
+  blockGroup: { marginTop: 10 },
+  // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
+  blockLiked: { marginBottom: 8 },
+  separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.xs },
+  bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
   rowTheirs: { justifyContent: "flex-start" },
-  bubble: { maxWidth: "80%", borderRadius: radius.lg, paddingHorizontal: space.sm, paddingVertical: space.xs, gap: 4 },
-  bubbleMine: { backgroundColor: color.vert, borderBottomRightRadius: radius.sm },
-  bubbleTheirs: { backgroundColor: color.plinthe, borderBottomLeftRadius: radius.sm },
-  bubbleText: { fontSize: font.body, color: color.encre, lineHeight: 21 },
+  bubbleWrap: { maxWidth: "78%" },
+  bubble: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: 14, paddingVertical: space.sm, gap: 6 },
+  bubbleMine: { backgroundColor: color.vert },
+  bubbleTheirs: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
+  bubbleBare: { paddingHorizontal: 0, paddingVertical: 0 },
+  joinTopMine: { borderTopRightRadius: JOINED_RADIUS },
+  joinBottomMine: { borderBottomRightRadius: JOINED_RADIUS },
+  joinTopTheirs: { borderTopLeftRadius: JOINED_RADIUS },
+  joinBottomTheirs: { borderBottomLeftRadius: JOINED_RADIUS },
+  // Le message soulevé au-dessus du menu en verre : une ombre légère, d'une couleur d'ombre dans les deux thèmes
+  // (`ombre` ; l'encre faisait un halo ivoire en sombre).
+  bubbleLifted: { shadowColor: color.ombre, shadowOpacity: 0.14, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
+  bubbleText: { fontSize: font.body, color: color.encre, lineHeight: 22 },
   bubbleTextMine: { color: color.blanc },
-  bubbleTime: { fontSize: 11, color: color.acier, alignSelf: "flex-end" },
-  bubbleTimeMine: { color: color.blanc, opacity: 0.8 },
-  bubbleMore: { minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" },
   bubbleDeleted: { fontSize: font.secondary, fontStyle: "italic", color: color.acier, lineHeight: 21 },
-  quote: { borderLeftWidth: 2, borderLeftColor: color.acier, paddingLeft: space.xs, gap: 1 },
+  quote: { borderLeftWidth: 2, borderLeftColor: color.acier, paddingLeft: space.sm, gap: 1 },
   quoteMine: { borderLeftColor: color.blanc },
   quoteWho: { fontSize: font.caption, fontWeight: "600", color: color.encre },
   quoteText: { fontSize: font.caption, color: color.encre, lineHeight: 17, opacity: 0.85 },
-  liked: { flexDirection: "row", gap: 2, marginTop: 2, minHeight: 16 },
-  likedMine: { justifyContent: "flex-end", paddingRight: space.xs },
-  likedTheirs: { justifyContent: "flex-start", paddingLeft: space.xs },
+  // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis).
+  liked: {
+    position: "absolute",
+    bottom: -8,
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 5,
+    borderRadius: radius.full,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 1,
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
+  },
+  likedMine: { left: -10 },
+  likedTheirs: { right: -10 },
+  // Le « ••• » du site, centré sur la bulle, à côté d'elle (24 points au moins à viser, règle du site).
+  webOptions: { minWidth: 28, minHeight: 28, marginHorizontal: 2, alignSelf: "center", alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   replyText: { flex: 1, minWidth: 0 },
   replyTitle: { fontSize: font.caption, fontWeight: "600", color: color.encre },
   replyExcerpt: { fontSize: font.caption, color: color.acier },
   receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: 18, fontSize: font.caption, color: color.acier },
-  footer: { borderTopWidth: 1, borderTopColor: color.filet, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs },
+  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingTop: space.sm },
+  footerInner: { gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
   notice: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.xs },
-  attach: { width: 40, height: 40, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  input: {
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+  attach: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
+  // La capsule du croquis : le champ, et le rond d'envoi dedans, en bas à droite (le champ grandit vers le haut).
+  capsule: {
     flex: 1,
     minHeight: 40,
-    maxHeight: 120,
-    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: space.xs,
+    paddingLeft: 14,
+    paddingRight: 5,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
-    borderRadius: radius.lg,
-    paddingHorizontal: space.sm,
-    paddingVertical: 9,
-    fontSize: font.body,
-    color: color.encre,
   },
-  send: { minHeight: 40, minWidth: 44, paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
+  input: { flex: 1, minHeight: 38, maxHeight: 120, paddingTop: 9, paddingBottom: 9, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
+  send: { width: 30, height: 30, marginBottom: 4, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
   sendDisabled: { backgroundColor: color.inactif },
-  sendLabel: { fontSize: font.secondary, fontWeight: "600", color: color.blanc },
-  sendLabelDisabled: { color: color.surInactif },
   counter: { fontSize: font.caption, color: color.acier, alignSelf: "flex-end" },
-  attached: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.xs, borderRadius: radius.md, backgroundColor: color.plinthe },
+  attached: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    padding: space.xs,
+    paddingLeft: space.sm,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
+  },
   attachedThumb: { width: 36, height: 36, borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.filet },
   fill: { width: "100%", height: "100%" },
   attachedTitle: { flex: 1, fontSize: font.secondary, color: color.encre },
@@ -834,6 +1079,7 @@ const styles = themedStyles(() => ({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: color.filet,
+    backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
   },

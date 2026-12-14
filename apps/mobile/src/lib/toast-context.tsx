@@ -1,9 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Keyboard, Platform, Text, type KeyboardEvent } from "react-native";
+import { AccessibilityInfo, Animated, Keyboard, Platform, Text, useWindowDimensions, type KeyboardEvent, type View } from "react-native";
+import { useIsFocused } from "expo-router";
 import { FullWindowOverlay } from "react-native-screens";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
-import { TOAST_BOTTOM, toastBottom } from "./toast-placement";
+import { FLOATING_BAR } from "./tab-bar-metrics";
+import { createKeepClearRegistry, toastBottom, TOAST_HEIGHT, type KeepClearFrame, type KeepClearRegistry } from "./toast-placement";
 
 // Petite confirmation flottante pour les actions qui n'ont pas déjà leur
 // propre retour visuel (ex. un bouton qui change de libellé). Un seul
@@ -22,6 +25,8 @@ interface ToastContextValue {
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
+// Build 11 (point 15) : ce que le message ne couvre jamais, déclaré par les écrans (useToastKeepClear).
+const KeepClearContext = createContext<KeepClearRegistry<View> | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   // Chaque message a son numéro : sur l'iPhone, sa couche est posée au-dessus
@@ -30,6 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastId = useRef(0);
+  const [keepClear] = useState(() => createKeepClearRegistry<View>());
 
   const showToast = useCallback(
     (text: string, options?: ToastOptions) => {
@@ -57,8 +63,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={value}>
-      {children}
-      {toast ? <ToastBubble key={toast.id} message={toast.message} opacity={opacity} /> : null}
+      <KeepClearContext.Provider value={keepClear}>
+        {children}
+        {toast ? <ToastBubble key={toast.id} message={toast.message} opacity={opacity} keepClear={keepClear} /> : null}
+      </KeepClearContext.Provider>
     </ToastContext.Provider>
   );
 }
@@ -69,8 +77,66 @@ export function useToast(): ToastContextValue {
   return ctx;
 }
 
-/** Hauteur du clavier de l'iPhone, suivie tant que le message est affiché. */
-function useKeyboardHeight(): number {
+/** Une vue que le message flottant ne couvre jamais tant que son écran est au
+ * premier plan (build 11, point 15) : la zone d'écriture d'une conversation, le
+ * bouton principal d'une fiche (« Voir chez … »). À poser en `ref` ; le message
+ * passe au-dessus d'elle. Écran quitté ou recouvert : plus comptée. */
+export function useToastKeepClear(): (view: View | null) => void {
+  const registry = useContext(KeepClearContext);
+  const focused = useIsFocused();
+  const [view, setView] = useState<View | null>(null);
+  useEffect(() => {
+    if (!registry || !focused || !view) return;
+    return registry.add(view);
+  }, [registry, focused, view]);
+  return useCallback((node: View | null) => setView(node), []);
+}
+
+/** Où sont, dans la fenêtre, les vues déclarées : mesurées à l'arrivée du
+ * message, à chaque vue ajoutée ou retirée (écran quitté) et une fois le
+ * clavier ouvert ou fermé (la zone d'écriture a alors fini de bouger). */
+function useKeepClearFrames(registry: KeepClearRegistry<View>): KeepClearFrame[] {
+  const [frames, setFrames] = useState<KeepClearFrame[]>([]);
+  useEffect(() => {
+    let alive = true;
+    let run = 0;
+    const measure = () => {
+      const current = ++run;
+      const views = registry.views();
+      if (views.length === 0) {
+        setFrames((previous) => (previous.length === 0 ? previous : []));
+        return;
+      }
+      const found: (KeepClearFrame | null)[] = views.map(() => null);
+      views.forEach((view, index) => {
+        try {
+          view.measureInWindow((_x, y, _width, height) => {
+            if (!alive || current !== run) return;
+            found[index] = { y, height };
+            setFrames(found.filter((frame): frame is KeepClearFrame => frame !== null));
+          });
+        } catch {
+          // Vue déjà retirée de l'écran : ignorée.
+        }
+      });
+    };
+    measure();
+    const unsubscribe = registry.subscribe(measure);
+    const keyboard =
+      Platform.OS === "ios" ? [Keyboard.addListener("keyboardDidShow", measure), Keyboard.addListener("keyboardDidHide", measure)] : [];
+    return () => {
+      alive = false;
+      unsubscribe();
+      keyboard.forEach((subscription) => subscription.remove());
+    };
+  }, [registry]);
+  return frames;
+}
+
+/** Hauteur du clavier de l'iPhone (0 ailleurs, ou clavier fermé), suivie tant
+ * que le composant est affiché : le message, et aussi le menu en verre d'un
+ * message (components/message-actions-sheet.tsx), qui se pose au-dessus. */
+export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(() => (Platform.OS === "ios" ? (Keyboard.metrics()?.height ?? 0) : 0));
   useEffect(() => {
     if (Platform.OS !== "ios") return;
@@ -92,11 +158,30 @@ function useKeyboardHeight(): number {
  * Vault) le cachait, comme le clavier, au-dessus duquel il se place. VoiceOver
  * le lit par l'annonce : la couche ne le retient pas, et le message n'y est
  * pas lu une seconde fois. */
-function ToastBubble({ message, opacity }: { message: string; opacity: Animated.Value }) {
+function ToastBubble({ message, opacity, keepClear }: { message: string; opacity: Animated.Value; keepClear: KeepClearRegistry<View> }) {
   const keyboardHeight = useKeyboardHeight();
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const keepClearFrames = useKeepClearFrames(keepClear);
+  const [toastHeight, setToastHeight] = useState(TOAST_HEIGHT);
   const ios = Platform.OS === "ios";
+  // Build 11 (point 15) : la même place partout, calculée comme la barre d'onglets ; au-dessus du clavier et de ce que l'écran déclare.
+  const bottom = toastBottom({
+    insetBottom: insets.bottom,
+    insetTop: insets.top,
+    barHeight: Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height,
+    keyboardHeight,
+    windowHeight,
+    toastHeight,
+    keepClear: keepClearFrames,
+  });
   const bubble = (
-    <Animated.View pointerEvents="none" accessibilityElementsHidden={ios} style={[styles.toast, { opacity, bottom: toastBottom(keyboardHeight) }]}>
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden={ios}
+      onLayout={(event) => setToastHeight(event.nativeEvent.layout.height)}
+      style={[styles.toast, { opacity, bottom }]}
+    >
       <Text style={styles.toastText} accessibilityLiveRegion="polite">
         {message}
       </Text>
@@ -111,7 +196,6 @@ const styles = themedStyles(() => ({
     position: "absolute",
     left: space.xl,
     right: space.xl,
-    bottom: TOAST_BOTTOM,
     backgroundColor: color.encre,
     borderRadius: radius.full,
     paddingVertical: 12,

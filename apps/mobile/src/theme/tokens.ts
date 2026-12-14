@@ -39,6 +39,17 @@ export interface Palette {
   vertAnglais: string; // marque : disque du « + » de la barre du bas (vert british racing du logo), identique dans les deux thèmes
   dorure: string; // marque : cercle fin et signe du « + » de la barre du bas (or du logo), identique dans les deux thèmes
   barre: string; // fond de la barre du bas flottante : la surface à 94 %, très très légèrement translucide (retours du build 3, point 5 ; réglable entre 0,90 et 0,96)
+  // Build 11 (décision du fondateur du 14 décembre 2026, croquis « Barre en verre ») : la barre du bas en verre, sur
+  // un iPhone sous iOS 26 et sans « Réduire la transparence » (ailleurs, `barre` reste).
+  barreVerre: string; // teinte posée sur le verre : la surface à 80 %, pour que les icônes gardent 3:1 même sur une photo noire ou blanche (réglable entre 0,79 et 0,94 ; le croquis montrait 0,58)
+  barreReflet: string; // le bord du haut du verre, 1 point plus clair (la matière du verre)
+  barreOmbre: string; // l'ombre douce sous la barre en verre
+  // Build 11 (après la revue) : le menu en verre et le message soulevé avaient une ombre à l'encre, ivoire en sombre :
+  // un halo clair sur le voile au lieu d'une ombre.
+  ombre: string; // couleur d'une ombre portée (shadowColor, avec son opacité) : l'encre en clair, le noir en sombre
+  // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
+  // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
+  interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, une pierre moyenne en sombre
 }
 
 export const lightPalette: Palette = {
@@ -67,6 +78,11 @@ export const lightPalette: Palette = {
   vertAnglais: "#004225", // 11,2:1 sur porcelaine
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
   barre: "rgba(255, 255, 255, 0.94)", // la surface #FFFFFF à 94 %
+  barreVerre: "rgba(255, 255, 255, 0.8)", // la surface #FFFFFF à 80 %
+  barreReflet: "rgba(255, 255, 255, 0.95)",
+  barreOmbre: "rgba(20, 19, 18, 0.12)", // nuit à 12 %
+  ombre: "#1D1D1F", // l'encre, comme avant
+  interrupteur: "#1D1D1F", // l'accent (encre) : 16,8:1 sous le curseur blanc, 13:1 sur la piste éteinte
 };
 
 export const darkPalette: Palette = {
@@ -95,6 +111,11 @@ export const darkPalette: Palette = {
   vertAnglais: "#004225", // le cercle doré le détache du fond (8,8:1 sur porcelaine)
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
   barre: "rgba(30, 28, 26, 0.94)", // la surface #1E1C1A à 94 %
+  barreVerre: "rgba(30, 28, 26, 0.8)", // la surface #1E1C1A à 80 %
+  barreReflet: "rgba(244, 242, 238, 0.2)", // l'ivoire (encre) à 20 %
+  barreOmbre: "rgba(0, 0, 0, 0.45)",
+  ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
+  interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,9:1 sur la piste éteinte (filet), au moins 3,2:1 sur celle d'iOS
 };
 
 export type ColorScheme = "light" | "dark";

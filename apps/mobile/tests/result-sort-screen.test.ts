@@ -85,9 +85,23 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
     }
   });
 
-  it("la grande carte n'est masquée que par un filtre (resultLayout) ; en « Pertinence », elle reste celle de l'écran", () => {
+  it("la grande carte : en « Pertinence », toujours celle de l'écran, jamais retirée par un filtre (resultLayout)", () => {
     expect(screen).toContain("const showBigCard = layout.bigCard !== null;");
     expect(screen).toContain("{showBigCard ? (");
+    // Build 11 (point 7a) : « Avec prix » ou « En stock » qui ne la retient pas : à sa place, image estompée,
+    // ce qui lui manque à la suite du surtitre (« Meilleure proposition · Sans prix affiché ») ; ses boutons restent.
+    expect(screen).toContain("const bigOutside = layout.bigCardOutside;");
+    expect(screen).toContain("dimmed={bigOutside !== null}");
+    expect(screen).toContain('style={bigOutside !== null && zoomState === "idle" ? styles.dimmed : undefined}');
+    expect(screen).toContain("{bigOutside ? <Text style={styles.outsideNote}>{` ·\\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}");
+    expect(screen).not.toMatch(/bigOutside[^\n]*disabled/);
+    // Après la revue : tout est épuisé et « En stock » est choisi (emptyWithStockFilter avec bigCardOutside « stock »,
+    // stock-visible.test.ts). La carte gardée est juste sous l'encart : il ne dit plus « Aucune proposition… »
+    // (contredit par la carte), mais « Aucune autre proposition… ».
+    expect(screen).toContain("<FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />");
+    expect(bar).toContain("{others ? t.result.filtersEmptyOthers : t.result.filtersEmpty}");
+    expect(fr.result.filtersEmptyOthers).toBe("Aucune autre proposition ne correspond à ces filtres pour l'instant.");
+    expect(en.result.filtersEmptyOthers).toBe("No other suggestions match these filters for now.");
     // `piece` : en « Pertinence », celle de selectedIndex ; en tri par prix, la carte du tri (retours du build 5).
     expect(screen).toContain("const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;");
     expect(screen).toContain("const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;");

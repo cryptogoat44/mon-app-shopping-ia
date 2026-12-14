@@ -77,6 +77,7 @@ export function PieceGallery({
   onLayout,
   onZoomStateChange,
   onOffer,
+  dimmed = false,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
   matchId: string | null;
@@ -92,6 +93,9 @@ export function PieceGallery({
   onZoomStateChange: (state: ZoomState) => void;
   /** Retours du build 5 : le prix lu sur la page de la boutique (proposition sans prix), remis à l'écran. */
   onOffer?: (matchId: string, offer: ShopOffer) => void;
+  /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
+   * (jamais pendant un zoom : la photo pincée reste nette). */
+  dimmed?: boolean;
 }) {
   const reduceMotion = useReduceMotion();
   const web = Platform.OS === "web";
@@ -273,7 +277,7 @@ export function PieceGallery({
     : {};
 
   return (
-    <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : null]} onLayout={onLayout} {...a11y} testID="galerie-piece">
+    <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : dimmed ? styles.dimmed : null]} onLayout={onLayout} {...a11y} testID="galerie-piece">
       <EnlargeableImage hdUri={viewed.hdUri} fallbackUri={viewed.fallbackUri} label={label} style={styles.zoomFrame} onZoomStateChange={handleZoom}>
         <View style={styles.frame} onLayout={handleFrameLayout}>
           <FlatList
@@ -355,6 +359,7 @@ const styles = themedStyles(() => ({
   wrap: { width: "100%" },
   // Pendant le zoom, la galerie passe devant le titre et les boutons qui la suivent (comme la tuile seule).
   lifted: { zIndex: 10, overflow: "visible" },
+  dimmed: { opacity: 0.5 },
   zoomFrame: { width: "100%" },
   // Le cadre de la liste : carré, comme la tuile (aucun fond ni coin à lui : ceux de chaque tuile).
   frame: { width: "100%", aspectRatio: 1, overflow: "hidden" },

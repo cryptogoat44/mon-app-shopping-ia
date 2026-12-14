@@ -7,6 +7,7 @@ import {
   type MatchOrigin,
   type MentionsFrom,
   type MerchantLinkContext,
+  type MessageReactionKind,
   type MessagesFrom,
   type ModerationActionType,
   type ModerationReason,
@@ -444,12 +445,14 @@ export const EXPORT_COLUMNS = {
     deleted_at: shown("Supprimé le", "Deleted on"),
     updated_at: technical("Aimé ou supprimé pour la dernière fois le", "Last liked or deleted on"),
   },
-  // … et vos « j'aime » sur des messages (migration 0044).
+  // … et vos réactions aux messages (« j'aime », migration 0044 ; lot
+  // réactions, migration 0060 : laquelle des six).
   messageReactions: {
-    message_id: technical("Message aimé", "Liked message"),
+    message_id: technical("Message", "Message"),
     conversation_id: technical("Conversation", "Conversation"),
     other_user_id: shown("Dans votre conversation avec", "In your conversation with"),
-    created_at: shown("Aimé le", "Liked on"),
+    kind: shown("Réaction", "Reaction"),
+    created_at: shown("Réagi le", "Reacted on"),
   },
   // Lot collections (migration 0033) : vos collections…
   collections: {
@@ -838,8 +841,8 @@ export const EXPORT_SECTIONS = {
   messages: {
     title: { fr: "Vos messages", en: "Your messages" },
     intro: {
-      fr: "Vos conversations privées avec d'autres membres : les messages que vous avez envoyés et ceux que vous avez reçus, et les messages que vous avez aimés. Un message supprimé par l'autre membre n'a plus de contenu ici.",
-      en: "Your private conversations with other members: the messages you sent and the ones you received, and the messages you liked. A message deleted by the other member no longer has any content here.",
+      fr: "Vos conversations privées avec d'autres membres : les messages que vous avez envoyés et ceux que vous avez reçus, et vos réactions aux messages. Un message supprimé par l'autre membre n'a plus de contenu ici.",
+      en: "Your private conversations with other members: the messages you sent and the ones you received, and your reactions to messages. A message deleted by the other member no longer has any content here.",
     },
     keys: ["conversations", "messages", "messageReactions"],
   },
@@ -1038,6 +1041,17 @@ export const VIDEO_SPOT_SOURCE_LABELS: Record<VideoSpotSource, Bilingual> = {
 export const PUSH_PLATFORM_LABELS: Record<PushPlatform, Bilingual> = {
   ios: { fr: "iPhone", en: "iPhone" },
   android: { fr: "Téléphone Android", en: "Android phone" },
+};
+
+/** Votre réaction à un message (lot réactions, migration 0060) : des mots,
+ * jamais l'émoji, que l'app peut dessiner à sa façon. */
+export const MESSAGE_REACTION_LABELS: Record<MessageReactionKind, Bilingual> = {
+  heart: { fr: "J'aime (cœur)", en: "Like (heart)" },
+  laugh: { fr: "Rire", en: "Laugh" },
+  wow: { fr: "Étonnement", en: "Wow" },
+  sad: { fr: "Tristesse", en: "Sad" },
+  angry: { fr: "Colère", en: "Angry" },
+  thumbs: { fr: "Pouce levé", en: "Thumbs up" },
 };
 
 /** Votre côté d'une conversation (conversation_participants.invitation). */
@@ -1331,7 +1345,7 @@ export const EXPORT_TEXT = {
   // Messages, plus de confort (migration 0044).
   messageDeleted: { fr: "Message supprimé", en: "Message deleted" },
   messageDeletedKept: { fr: "Supprimé par vous, conservé pour la modération", en: "Deleted by you, kept for moderation" },
-  messageReactionsTitle: { fr: "Messages que vous avez aimés ({count})", en: "Messages you liked ({count})" },
+  messageReactionsTitle: { fr: "Vos réactions aux messages ({count})", en: "Your reactions to messages ({count})" },
   // Collections (lot collections).
   collectionItemsTitle: { fr: "Envies rangées ({count})", en: "Saved wishes ({count})" },
   // Alertes prix et stock (lot 2).

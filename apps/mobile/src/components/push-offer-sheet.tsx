@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Linking, Modal, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Linking, Modal, Platform, Pressable, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { disablePush, enablePush, loadActivityDecisions, loadPushDecision, pushPermission, pushSupported } from "@/lib/push";
 import { shouldOfferActivityPush, shouldOfferPush } from "@/lib/push-state";
+import { afterKeyboardHidden } from "@/lib/after-keyboard";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
@@ -140,13 +142,18 @@ export function PushOfferPanel({ kind, offer, saving = false }: { kind: PushOffe
   );
 }
 
-/** Propose la feuille une seule fois, au bon moment : après un message
- * envoyé ou reçu (écran d'une conversation), seulement sur l'iPhone, quand le
- * serveur a allumé les notifications et que la personne n'a encore rien
- * répondu. `offer()` ne fait rien dans les autres cas.
+/** Propose la feuille une seule fois, au bon moment : après votre premier
+ * message envoyé (écran d'une conversation, build 11, point 10b), seulement
+ * sur l'iPhone, quand le serveur a allumé les notifications et que la
+ * personne n'a encore rien répondu. `offer()` ne fait rien dans les autres cas.
  * Lot « découverte » : `kind` « activity », la première fois que l'onglet
  * Activité montre une activité, quand le serveur propose l'activité et que la
- * personne n'a encore rien répondu pour aucune de ses quatre sortes. */
+ * personne n'a encore rien répondu pour aucune de ses quatre sortes.
+ * Build 11 (point 10b, relu après la revue) : jamais clavier ouvert. Le
+ * clavier est fermé seulement quand la feuille va vraiment s'ouvrir (pas à
+ * chaque message envoyé), et elle attend qu'il ait fini de descendre
+ * (lib/after-keyboard.ts). Écran quitté avant (retour, autre onglet) : elle
+ * ne s'ouvre pas, et pourra être proposée à la prochaine visite. */
 export function usePushOffer(kind: "messages" | "activity" = "messages"): { offer: () => void; sheet: ReactNode } {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
@@ -157,6 +164,34 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
   }, [status]);
   const [visible, setVisible] = useState(false);
   const offered = useRef(false);
+  // L'écran est-il au premier plan ? Et l'attente du clavier en cours, à annuler si on le quitte.
+  const focused = useRef(false);
+  const waiting = useRef<(() => void) | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      // Écran quitté ou fermé (le nettoyage passe aussi au démontage) : la feuille ne s'ouvre plus.
+      return () => {
+        focused.current = false;
+        if (!waiting.current) return;
+        waiting.current();
+        waiting.current = null;
+        offered.current = false;
+      };
+    }, [])
+  );
+
+  /** Les vérifications faites : la feuille, une fois le clavier fermé ; rien si l'écran a été quitté entre-temps. */
+  const present = useCallback(() => {
+    if (!focused.current) {
+      offered.current = false;
+      return;
+    }
+    waiting.current = afterKeyboardHidden(Keyboard, () => {
+      waiting.current = null;
+      setVisible(true);
+    });
+  }, []);
 
   // Stable (ne dépend que du compte et de la sorte) : l'écran peut l'appeler depuis ses relectures.
   const offer = useCallback(() => {
@@ -167,7 +202,7 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
       offered.current = true;
       Promise.all([pushSupported(), loadActivityDecisions(userId), pushPermission()])
         .then(([supported, decisions, permission]) => {
-          if (shouldOfferActivityPush({ platform: Platform.OS, status: statusRef.current, supported }, decisions, permission)) setVisible(true);
+          if (shouldOfferActivityPush({ platform: Platform.OS, status: statusRef.current, supported }, decisions, permission)) present();
         })
         .catch(() => {});
       return;
@@ -176,10 +211,10 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
     offered.current = true;
     Promise.all([pushSupported(), loadPushDecision(userId), pushPermission()])
       .then(([supported, decision, permission]) => {
-        if (shouldOfferPush({ platform: Platform.OS, status: statusRef.current, supported }, decision, permission)) setVisible(true);
+        if (shouldOfferPush({ platform: Platform.OS, status: statusRef.current, supported }, decision, permission)) present();
       })
       .catch(() => {});
-  }, [userId, kind]);
+  }, [userId, kind, present]);
 
   return { offer, sheet: <PushOfferSheet kind={kind} visible={visible} onClose={() => setVisible(false)} /> };
 }

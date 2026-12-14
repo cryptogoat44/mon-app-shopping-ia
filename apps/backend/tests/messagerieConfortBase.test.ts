@@ -18,6 +18,8 @@ const probeClient = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY
 const migrated =
   !(await probeClient.from("messages").select("reply_to_id, post_id, shared_post, deleted_at, updated_at").limit(0)).error &&
   !(await probeClient.from("message_reactions").select("message_id").limit(0)).error;
+// Lot réactions (migration 0060) : la réaction de chaque « j'aime ».
+const withKinds = migrated && !(await probeClient.from("message_reactions").select("kind").limit(0)).error;
 
 describe.skipIf(!migrated)("messages, plus de confort, sur la base de développement (0044)", () => {
   let app: FastifyInstance;
@@ -148,5 +150,74 @@ describe.skipIf(!migrated)("messages, plus de confort, sur la base de développe
     expect(messages.count).toBe(0);
     const reactions = await app.supabaseAdmin.from("message_reactions").select("message_id", { count: "exact", head: true }).eq("user_id", alice.id);
     expect(reactions.count).toBe(0);
+  });
+});
+
+// Lot réactions (migration 0060, décision du fondateur du 14 décembre 2026) :
+// ce que la fausse base ne peut pas prouver. La règle de la table refuse
+// toute autre clé, un « j'aime » écrit sans réaction est un cœur, une seule
+// ligne par membre et par message, et changer de réaction réécrit la même
+// ligne (« on conflict »). Sauté tant que 0060 n'est pas appliquée sur la
+// base des tests. Les règles une à une : messagerieConfort.test.ts (sans base).
+describe.skipIf(!withKinds)("réactions aux messages, sur la base de développement (0060)", () => {
+  let app: FastifyInstance;
+  let alice: TestUser;
+  let bruno: TestUser;
+
+  const request = (user: TestUser, method: InjectOptions["method"], url: string, payload?: object) =>
+    app.inject({ method, url, headers: authHeaders(user.token), ...(payload ? { payload } : {}) });
+  const send = async (from: TestUser, to: TestUser, text: string): Promise<SendMessageResponse> => {
+    const res = await request(from, "POST", "/api/messages?v=2", { recipientId: to.id, text });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json();
+  };
+
+  beforeAll(async () => {
+    app = await buildTestApp();
+    [alice, bruno] = await Promise.all([createTestUser(app, "rxa"), createTestUser(app, "rxb")]);
+    await request(alice, "POST", `/api/follows/${bruno.id}`);
+    await request(bruno, "POST", `/api/follows/${alice.id}`);
+  }, 60_000);
+
+  afterAll(async () => {
+    for (const user of [alice, bruno]) if (user) await deleteTestUser(app, user.id);
+    await app.close();
+  });
+
+  it("la messagerie dit que les six réactions sont possibles", async () => {
+    expect((await request(alice, "GET", "/api/messages/status")).json()).toMatchObject({ enabled: true, actions: true, reactions: true });
+  });
+
+  it("une réaction, puis une autre : une seule ligne, la dernière ; la demande d'une app plus ancienne ne la change pas ; retirer l'efface", async () => {
+    const sent = await send(alice, bruno, "Regarde ce manteau");
+    const react = (body: object) => request(bruno, "PUT", `/api/messages/${sent.message.id}/reaction`, body);
+    expect((await react({ liked: true, kind: "laugh" })).json().message.reactions).toEqual({ mine: "laugh", theirs: null });
+    expect((await react({ liked: true, kind: "wow" })).json().message.reactions).toEqual({ mine: "wow", theirs: null });
+    expect((await react({ liked: true })).json().message).toMatchObject({ liked: { mine: true, theirs: false }, reactions: { mine: "wow", theirs: null } });
+    const rows = await app.supabaseAdmin.from("message_reactions").select("user_id, kind").eq("message_id", sent.message.id);
+    expect(rows.error).toBeNull();
+    expect(rows.data).toEqual([{ user_id: bruno.id, kind: "wow" }]);
+    const read = (await request(alice, "GET", `/api/conversations/${sent.conversationId}?v=2`)).json() as ConversationThread;
+    expect(read.messages.find((message) => message.id === sent.message.id)).toMatchObject({ liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "wow" } });
+    expect((await react({ liked: true, kind: "fire" })).statusCode).toBe(400);
+    expect((await react({ liked: false })).json().message.reactions).toEqual({ mine: null, theirs: null });
+    const { count } = await app.supabaseAdmin.from("message_reactions").select("message_id", { count: "exact", head: true }).eq("message_id", sent.message.id);
+    expect(count).toBe(0);
+  });
+
+  it("la règle de la table : une clé hors de la liste, un émoji, une majuscule ou une valeur vide sont refusés ; sans réaction, un cœur ; une seule ligne par membre", async () => {
+    const sent = await send(bruno, alice, "Bonjour");
+    const insert = (kind?: unknown) =>
+      app.supabaseAdmin.from("message_reactions").insert({ message_id: sent.message.id, user_id: alice.id, ...(kind === undefined ? {} : { kind }) });
+    for (const kind of ["fire", "❤️", "HEART", ""]) expect((await insert(kind)).error?.code, kind).toBe("23514");
+    expect((await insert(null)).error?.code).toBe("23502");
+    expect((await insert()).error).toBeNull();
+    const row = await app.supabaseAdmin.from("message_reactions").select("kind").eq("message_id", sent.message.id).eq("user_id", alice.id).single();
+    expect(row.data).toEqual({ kind: "heart" });
+    expect((await insert("laugh")).error?.code).toBe("23505");
+    // Supprimée avec le message.
+    expect((await request(bruno, "DELETE", `/api/messages/${sent.message.id}`)).statusCode).toBe(204);
+    const { count } = await app.supabaseAdmin.from("message_reactions").select("message_id", { count: "exact", head: true }).eq("message_id", sent.message.id);
+    expect(count).toBe(0);
   });
 });

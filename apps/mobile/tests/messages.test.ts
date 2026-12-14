@@ -145,31 +145,48 @@ describe("invitations : accepter, refuser, bloquer", () => {
   });
 
   // Règle 1.2 d'Apple : le signalement ne doit pas dépendre d'un geste caché.
-  it("un message reçu a un bouton « ••• » toujours visible, en plus de l'appui long ; sur ses propres messages, seulement s'il y a une action à proposer", () => {
+  // Build 11 (croquis « Conversation » validé par le fondateur le 14 décembre 2026) : plus de bouton « ••• » à côté
+  // des bulles. L'appui long ouvre le menu en verre ; VoiceOver garde chaque action sur la bulle elle-même (rotor) ;
+  // « Signaler ou bloquer » la personne reste toujours visible dans l'en-tête.
+  it("plus de « ••• » à côté des bulles : l'appui long ouvre le menu des actions, VoiceOver les garde toutes sur la bulle, l'en-tête garde « Signaler ou bloquer »", () => {
     const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
     const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
-    // Lot « messages, plus de confort » : ses propres messages ont le même bouton, quand il y a quelque chose à faire (aimer, répondre, supprimer).
-    expect(bubble).toMatch(/\{message\.mine && ownActions \? \(\s*<Pressable[^>]*onPress=\{onOptions\}[^>]*>\s*<MoreIcon size=\{16\} tint=\{color\.acier\} \/>\s*<\/Pressable>\s*\) : null\}/);
-    // Le bouton : rendu sans condition de plateforme, seulement pour un message reçu.
-    const button = /\{message\.mine \? null : \(\s*<Pressable([^>]*)>\s*<MoreIcon size=\{16\} tint=\{color\.acier\} \/>\s*<\/Pressable>\s*\)\}/.exec(bubble);
-    expect(button).not.toBeNull();
-    const props = button![1]!;
-    expect(props).toContain("onPress={onOptions}");
-    expect(props).toContain('accessibilityRole="button"');
-    expect(props).toContain("accessibilityLabel={t.messages.messageOptions}");
-    expect(props).toContain("accessibilityHint={t.messages.messageOptionsHint}");
-    // Zone de toucher : 28 px + 10 px de marge de chaque côté (au moins 44 px).
-    expect(props).toContain("hitSlop={10}");
-    expect(screen).toContain("bubbleMore: { minWidth: 28, minHeight: 28,");
+    // Refusé : le retour d'un bouton « ••• » dans la bulle.
+    expect(bubble).not.toContain("<MoreIcon");
+    expect(screen).not.toContain("bubbleMore");
+    // L'appui long, pour CE message : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
+    expect(bubble).toContain("const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;");
+    expect(bubble).toContain("onLongPress={longPress}");
+    // Une publication seule n'a pas de bulle autour d'elle : la carte, qui capte le doigt, transmet l'appui long.
+    expect(bubble).toContain("<MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} />");
+    // Il mesure le message, pour poser le menu juste dessous.
+    expect(bubble).toContain("node.measureInWindow((x, y, width, height) => onOptions(");
+    // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »).
+    expect(bubble).toContain("accessibilityActions={lifted ? undefined : actions.map((action) => ({ name: action, label: actionLabel(action) }))}");
+    expect(bubble).toContain("onAccessibilityAction={handleAccessibilityAction}");
+    // Rendu sans condition de plateforme.
     expect(bubble).not.toContain("Platform.OS");
-    // Le même menu que l'appui long, pour CE message ; le message signalé quitte l'écran.
-    expect(bubble).toContain("onLongPress={message.mine && !ownActions ? undefined : onOptions}");
+    // Les actions de VoiceOver : « Supprimer » passe par la confirmation ; « Signaler » et « Bloquer » par le menu
+    // existant, à la bonne étape (aucun menu à attendre : rien ne se ferme) ; le reste comme depuis le menu.
+    const voice = screen.slice(screen.indexOf("function handleBubbleAction("), screen.indexOf("function handleAction("));
+    expect(voice).toContain('if (action === "delete") {');
+    expect(voice).toContain("confirmDelete: true");
+    expect(voice).toContain('} else if (action === "report" || action === "block") {');
+    expect(voice).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
+    expect(voice).toContain("handleAction(message, action);");
+    // L'en-tête : « Signaler ou bloquer » la personne, toujours visible, sans condition de plateforme.
+    expect(screen).toMatch(/<Pressable onPress=\{\(\) => setProfileMenu\(true\)\}[^>]*accessibilityLabel=\{t\.messages\.more\}>\s*<MoreIcon size=\{20\} tint=\{color\.encre\} \/>/);
     // (Lot « messages vus » : chaque message est dans un bloc qui porte sa clé, avec sa mention « Vu » ou « Envoyé ».)
     expect(screen).toMatch(/<View key=\{message\.id\}>\s*<Bubble\s+message=\{message\}/);
-    expect(screen).toContain("onOptions={() => openOptions(message)}");
-    expect(screen.match(/<Bubble\s/g)).toHaveLength(1);
+    expect(screen).toContain("onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}");
+    expect(screen).toContain("onAction={(action) => handleBubbleAction(message, action)}");
+    // Deux bulles : celle de chaque message, et sa copie soulevée au-dessus du menu, sans actions.
+    expect(screen.match(/<Bubble\s/g)).toHaveLength(2);
+    const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
+    expect(preview).toContain("actions={[]}");
+    expect(preview).toContain("lifted");
     // Un message reçu a toujours « Signaler » et « Bloquer » (lib/conversations.ts, messageActionsFor) :
-    // seuls, le menu existant s'ouvre directement, comme avant ; sinon la feuille des actions lui passe la main.
+    // seuls, le menu existant s'ouvre directement, comme avant ; sinon le menu des actions lui passe la main.
     const open = screen.slice(screen.indexOf("function openOptions("), screen.indexOf("async function toggleLike("));
     expect(open).toContain('if (list.every((action) => action === "report" || action === "block")) {');
     expect(open).toContain("setMenuFor(message);");
@@ -178,6 +195,31 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(screen).toContain("initialStep={menuStep}");
     // Le message signalé quitte l'écran (et une réponse qui le citait ne le montre plus).
     expect(screen).toContain("setMessages((current) => withoutContent(current, reportedId, true));");
+  });
+
+  // Après la revue du build 11 : react-native-web ignore accessibilityActions, et l'appui long ne se voit pas. Sur le
+  // site seulement, un bouton « ••• » nommé, atteint au clavier, ouvre le même menu ; l'iPhone garde le croquis.
+  it("sur le site seulement : un « ••• » nommé à côté de la bulle ouvre le même menu (clavier, lecteur d'écran)", () => {
+    const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
+    const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
+    const button = screen.slice(screen.indexOf("function WebMessageOptions("), screen.indexOf("// Un message. Lot « messages, plus de confort »"));
+    // Un vrai bouton, nommé, avec ce qu'il permet (comme l'ancien « ••• »).
+    expect(button).toContain('accessibilityRole="button"');
+    expect(button).toContain("accessibilityLabel={t.messages.messageOptions}");
+    expect(button).toContain("accessibilityHint={message.mine ? t.messageActions.optionsHint : t.messages.messageOptionsHint}");
+    expect(button).toContain("<MoreIcon size={16} tint={color.acier} />");
+    expect(button).toContain("testID={`message-options-${message.id}`}");
+    // Seulement sur le site, et seulement s'il y a une action ; il ouvre le menu des actions de CE message.
+    const web = screen.slice(screen.indexOf("function webOptionsFor("), screen.indexOf("/** Le « j'aime » est montré tout de suite ;"));
+    expect(web).toContain('if (Platform.OS !== "web" || actionsFor(message).length === 0) return null;');
+    expect(web).toContain("return <WebMessageOptions message={message} onPress={() => openOptions(message, null, position)} />;");
+    expect(screen.match(/<WebMessageOptions /g)).toHaveLength(1);
+    expect(screen).toContain("aside={webOptionsFor(message, layout[index]?.position)}");
+    // La bulle le pose à côté d'elle, côté milieu de l'écran, sans rien savoir de la plateforme ; la copie soulevée n'en a pas.
+    expect(bubble).toContain("{message.mine ? aside : null}");
+    expect(bubble).toContain("{message.mine ? null : aside}");
+    const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
+    expect(preview).not.toContain("aside");
   });
 
   it("le bouton dit à quoi il sert, en français et en anglais", () => {

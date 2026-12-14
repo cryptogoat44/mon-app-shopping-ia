@@ -972,7 +972,12 @@ export const fr = {
     inStockOnlyHint: "Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.",
     // « En stock seulement » choisi et plus rien à montrer : retirer les filtres.
     filtersEmpty: "Aucune proposition ne correspond à ces filtres pour l'instant.",
+    // Build 11 (point 7a, après la revue) : la grande carte estompée reste juste dessous ; « aucune » la contredisait.
+    filtersEmptyOthers: "Aucune autre proposition ne correspond à ces filtres pour l'instant.",
     showAllWithoutFilters: "Afficher toutes les propositions",
+    // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas reste à sa place, estompée ;
+    // à la suite de son surtitre, ce qui lui manque (« Meilleure proposition · Sans prix affiché »).
+    bigCardOutside: { price: "Sans prix affiché", stock: "Épuisée" },
     // Le verdict (lot « verdict », serveur lib/verdict.ts) : une phrase en tête
     // de l'écran Résultat, touchable (components/verdict-line.tsx). Toujours
     // « d'après les titres des boutiques » quand elle affirme quelque chose ;

@@ -1765,6 +1765,8 @@ export interface MessagesStatus {
   push?: boolean;
   /** Lot « messages, plus de confort » (migration 0044) : aimer, répondre, supprimer, envoyer une publication. Absent chez un serveur plus ancien (lu comme faux). */
   actions?: boolean;
+  /** Lot réactions (migration 0060) : les six réactions sont possibles. Absent chez un serveur plus ancien, ou faux sans 0060 : l'app ne propose que le cœur (« Aimer »). */
+  reactions?: boolean;
   /** Lot « découverte » (migration 0051) : les notifications d'activité sur le téléphone sont possibles (PUSH_ENABLED et 0051), même sans la messagerie. Absent chez un serveur plus ancien (lu comme faux) : l'app cache leurs quatre interrupteurs. */
   activityPush?: boolean;
 }
@@ -1847,8 +1849,10 @@ export interface ChatMessage {
   createdAt: string;
   /** Lot « messages, plus de confort » : supprimé par la personne qui l'a écrit (ni texte ni carte). */
   deleted?: boolean;
-  /** « J'aime » de chacun des deux membres. */
+  /** « J'aime » de chacun des deux membres (vrai pour toute réaction : gardé pour les apps plus anciennes). */
   liked?: MessageLikes;
+  /** Lot réactions (migration 0060) : la réaction de chacun des deux membres, envoyée avec `liked`. */
+  reactions?: MessageReactions;
   /** Le message auquel celui-ci répond ; null : aucun. */
   replyTo?: MessageQuote | null;
   /** La publication envoyée dans ce message ; null : aucune. */
@@ -3125,10 +3129,36 @@ export const CLIENT_LEVEL = "2";
 /** Longueur maximale de l'extrait d'un message cité. */
 export const MESSAGE_QUOTE_MAX_LENGTH = 80;
 
-/** « J'aime » d'un message : le vôtre, et celui de l'autre membre. */
+/** « J'aime » d'un message : le vôtre, et celui de l'autre membre. Depuis
+ * les réactions (migration 0060), vrai pour n'importe quelle réaction : une
+ * app plus ancienne montre un cœur à la place de l'émoji choisi. */
 export interface MessageLikes {
   mine: boolean;
   theirs: boolean;
+}
+
+// ---- Réactions aux messages (lot réactions, migration 0060) ----
+// Décision du fondateur du 14 décembre 2026 (build 11, demande d'une
+// personne qui teste l'app : « on ne peut pas react aux msg ») : plusieurs
+// émojis, comme sur Instagram. Une réaction par membre et par message ; en choisir une autre
+// remplace la précédente. Le serveur et la base ne connaissent que ces clés,
+// jamais les émojis eux-mêmes : l'app choisit le dessin.
+
+/** Les réactions possibles, dans l'ordre de la palette. `heart` : le
+ * « j'aime » d'avant (0044) ; tous les « j'aime » déjà donnés en sont. */
+export const MESSAGE_REACTION_KINDS = ["heart", "laugh", "wow", "sad", "angry", "thumbs"] as const;
+export type MessageReactionKind = (typeof MESSAGE_REACTION_KINDS)[number];
+/** La réaction d'une demande qui n'en nomme aucune (app du build 10 et d'avant). */
+export const DEFAULT_MESSAGE_REACTION: MessageReactionKind = "heart";
+
+export function isMessageReactionKind(value: unknown): value is MessageReactionKind {
+  return typeof value === "string" && (MESSAGE_REACTION_KINDS as readonly string[]).includes(value);
+}
+
+/** La réaction de chacun des deux membres sur un message ; null : aucune. */
+export interface MessageReactions {
+  mine: MessageReactionKind | null;
+  theirs: MessageReactionKind | null;
 }
 
 /** Le message auquel un message répond, tel que la personne qui lit peut le
@@ -3152,9 +3182,19 @@ export type MessagePostCard =
   | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null }
   | { available: false };
 
-/** PUT /api/messages/:id/reaction : aimer un message, ou ne plus l'aimer. */
+/** PUT /api/messages/:id/reaction : aimer un message, ou ne plus l'aimer.
+ * Réactions (migration 0060) :
+ * - `liked: true` avec `kind` : votre réaction devient celle-ci (elle
+ *   remplace la précédente) ;
+ * - `liked: true` sans `kind` (app du build 10 et d'avant) : un cœur si vous
+ *   n'aviez pas encore réagi, sinon votre réaction ne change pas ;
+ * - `liked: false` : votre réaction est retirée, quelle qu'elle soit
+ *   (`kind` est vérifié, puis ignoré).
+ * Une clé hors de MESSAGE_REACTION_KINDS : 400. Une autre réaction que le
+ * cœur sur un serveur sans 0060 : 404 `message_reactions_unavailable`. */
 export interface MessageReactionRequest {
   liked: boolean;
+  kind?: MessageReactionKind;
 }
 
 /** Réponse : le message, tel que la personne qui lit le voit maintenant. */
@@ -3170,6 +3210,8 @@ export const MESSAGE_ACTIONS_ERRORS = {
   messageNotFound: "message_not_found",
   /** La conversation n'est pas ouverte aux deux membres (409). */
   notOpen: "conversation_not_open",
+  /** Migration 0060 absente (404) : seul le cœur est possible ; l'app ne propose pas les autres réactions. */
+  reactionsUnavailable: "message_reactions_unavailable",
 } as const;
 
 // ---- Quotas par membre (lot quotas, migration 0053) ----

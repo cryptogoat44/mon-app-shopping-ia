@@ -14,6 +14,7 @@ import { onUnreadChanged } from "@/lib/unread-notifications";
 import { usePendingSharedItem } from "@/lib/use-shared-item";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { RESULT_BAR_TABS, resultBarAction, type ResultBarTab } from "@/lib/result-tab-bar";
+import { pillEdges } from "@/lib/tab-bar-motion";
 import type { Viewport } from "@/lib/result-scroll";
 
 // Retours du build 4 (29 novembre 2026, 22 h) — la proposition du fondateur :
@@ -27,6 +28,10 @@ import type { Viewport } from "@/lib/result-scroll";
 // recherche). Des touchers seulement : pas de glissé d'un onglet à l'autre.
 // Ce que fait chaque icône : lib/result-tab-bar.ts (resultBarAction), d'après
 // la position de la page au moment du toucher.
+// Build 11 (décision du fondateur du 14 décembre 2026) : la même pilule, donc
+// le même verre sur un iPhone sous iOS 26 (fond d'aujourd'hui ailleurs ou avec
+// « Réduire la transparence »), le même pli sous le pouce et la même légère
+// vibration au toucher ; la pastille reste immobile derrière la loupe.
 
 /** Pastille ronde, sans chiffre, et « + » : les mêmes composants que les onglets (components/tab-bar.tsx). */
 const dot = tabBadgeDot;
@@ -81,7 +86,7 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
       onRowLayout={(event: LayoutChangeEvent) => setRowWidth(event.nativeEvent.layout.width)}
     >
       {/* La pastille de l'onglet ouvert, derrière la loupe (première place), sans bouger. */}
-      {rowWidth > 0 ? <TabBarPill width={rowWidth / RESULT_BAR_TABS.length} opacity={1} translateX={0} /> : null}
+      {rowWidth > 0 ? <TabBarPill {...pillEdges(0, rowWidth, RESULT_BAR_TABS.length)} opacity={1} /> : null}
       {RESULT_BAR_TABS.map((tab) => {
         const place = places[tab];
         return (

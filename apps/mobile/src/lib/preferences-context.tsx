@@ -1,5 +1,5 @@
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, StatusBar as NativeStatusBar, useColorScheme } from "react-native";
+import { Appearance, Platform, StatusBar as NativeStatusBar, useColorScheme } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
 import { StatusBar } from "expo-status-bar";
@@ -17,6 +17,7 @@ import {
   LOCALE_STORAGE_KEY,
   THEME_STORAGE_KEY,
   detectLocale,
+  nativeAppearance,
   parseLocale,
   parseThemePreference,
   resolveScheme,
@@ -156,6 +157,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     reaffirmStatusBar();
   }, [scheme]);
   useForegroundReturn(reaffirmStatusBar);
+
+  // Build 11 (décision du fondateur du 14 décembre 2026, « un mode sombre qui passe quand on écrit ») : le clavier,
+  // les alertes, les menus et le verre d'iOS suivaient le thème du TÉLÉPHONE, l'app le sien : un clavier sombre
+  // glissait sur l'app claire (téléphone sombre, app « Clair »), et l'inverse. Le choix fait dans l'app est donc
+  // imposé à iOS (toutes ses fenêtres, feuilles comprises) ; « Automatique » n'impose rien. iPhone seulement : le site
+  // n'a pas cette fonction (elle y lèverait une erreur).
+  //
+  // Conséquence voulue : useColorScheme() (`system` plus haut) rend ensuite ce choix, plus celui du téléphone. Sans
+  // effet sur `scheme` : resolveScheme ne lit `system` qu'en « Automatique », où rien n'est imposé. En revenant à
+  // « Automatique », `system` garde l'ancien choix le temps qu'iOS signale le thème du téléphone (un instant), puis
+  // le thème suit (tests/apparence-native.test.ts).
+  const themeChoice = stored?.theme ?? null;
+  useEffect(() => {
+    if (Platform.OS !== "ios" || !themeChoice) return;
+    Appearance.setColorScheme(nativeAppearance(themeChoice));
+  }, [themeChoice]);
 
   useEffect(() => {
     if (!locale || !session || !profile || profile.locale === locale) return;

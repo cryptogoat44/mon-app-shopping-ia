@@ -13,6 +13,12 @@ function contrast(a: string, b: string): number {
   return (high! + 0.05) / (low! + 0.05);
 }
 
+/** La piste éteinte d'un interrupteur sur iPhone : rgb(120, 120, 128) à `alpha`, posé sur `fond` (hexadécimal). */
+function grisIos(alpha: number, fond: string): string {
+  const canal = (gris: number, i: number) => Math.round(alpha * gris + (1 - alpha) * parseInt(fond.slice(i, i + 2), 16));
+  return `#${[canal(120, 1), canal(120, 3), canal(128, 5)].map((valeur) => valeur.toString(16).padStart(2, "0")).join("")}`;
+}
+
 const TEXT_PAIRS: [keyof Palette, keyof Palette][] = [
   ["encre", "porcelaine"],
   ["encre", "surface"],
@@ -57,13 +63,31 @@ describe("noir et ivoire : l'accent a la couleur du texte", () => {
     expect(contrast(lightPalette.blanc, darkPalette.vert)).toBeLessThan(4.5);
   });
 
-  // Interrupteurs (theme/accent.ts) : allumé, le curseur prend `blanc` du thème.
-  it("interrupteur allumé : le curseur se détache de la piste (au moins 3:1) dans les deux thèmes", () => {
-    for (const palette of [lightPalette, darkPalette]) expect(contrast(palette.blanc, palette.vert)).toBeGreaterThanOrEqual(3);
-    // Éteint, en sombre : curseur blanc sur le filet.
-    expect(contrast(darkPalette.surImage, darkPalette.filet)).toBeGreaterThanOrEqual(3);
-    // Refusé : le curseur blanc d'iOS, laissé tel quel sur la piste ivoire.
+  // Interrupteurs (theme/accent.ts), build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre
+  // 2026 : allumé et éteint impossibles à confondre, dans les deux thèmes). Le curseur est blanc (`surImage`) dans
+  // les deux positions, comme celui qu'iOS 26 peint lui-même ; la piste allumée est `interrupteur`. La piste éteinte
+  // d'iOS est un gris translucide (non documenté : de 16 à 36 % de rgb(120, 120, 128) selon la version), posé sur la
+  // carte des Réglages (`surface`) ou sur le fond ; `filet` sur le site.
+  it("interrupteur : le curseur blanc se voit sur la piste allumée, allumé et éteint se distinguent (au moins 3:1), dans les deux thèmes", () => {
+    for (const palette of [lightPalette, darkPalette]) {
+      const eteintes = [palette.filet, ...[0.16, 0.2, 0.24, 0.32, 0.36].flatMap((alpha) => [palette.surface, palette.porcelaine].map((fond) => grisIos(alpha, fond)))];
+      // Le curseur sur la piste allumée.
+      expect(contrast(palette.surImage, palette.interrupteur)).toBeGreaterThanOrEqual(3);
+      // Allumé contre éteint.
+      for (const eteinte of eteintes) expect(contrast(palette.interrupteur, eteinte), eteinte).toBeGreaterThanOrEqual(3);
+      // La piste allumée se voit sur la carte et sur le fond.
+      expect(contrast(palette.interrupteur, palette.surface)).toBeGreaterThanOrEqual(3);
+      expect(contrast(palette.interrupteur, palette.porcelaine)).toBeGreaterThanOrEqual(3);
+    }
+    // Éteint, en sombre : le curseur blanc sur la piste éteinte (en clair, le blanc sur le gris pâle d'iOS, avec son ombre, comme partout sur iPhone).
+    for (const eteinte of [darkPalette.filet, grisIos(0.36, darkPalette.surface), grisIos(0.36, darkPalette.porcelaine)]) {
+      expect(contrast(darkPalette.surImage, eteinte)).toBeGreaterThanOrEqual(3);
+    }
+    // En clair, la piste allumée reste l'accent.
+    expect(lightPalette.interrupteur).toBe(lightPalette.vert);
+    // Refusé : la piste ivoire de l'accent en sombre, sous le curseur blanc (le défaut du build 10 : tout blanc).
     expect(contrast("#FFFFFF", darkPalette.vert)).toBeLessThan(3);
+    expect(darkPalette.interrupteur).not.toBe(darkPalette.vert);
   });
 
   it("le « + » de la barre du bas : or sur vert anglais (au moins 3:1, pictogramme), le même dans les deux thèmes", () => {

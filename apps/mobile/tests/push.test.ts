@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOTIFICATION_TYPES, type MessagesStatus, type NotificationType } from "@monapp/shared-types";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
@@ -34,6 +34,7 @@ import {
   type PushContext,
 } from "../src/lib/push-state";
 import { PENDING_FORGET_KEY, clearForget, createSerialQueue, flushForget, pendingForget, rememberForget } from "../src/lib/push-forget";
+import { NO_KEYBOARD_DELAY_MS, afterKeyboardHidden, type KeyboardControl } from "../src/lib/after-keyboard";
 import { SIGN_OUT_SCOPES } from "@supabase/supabase-js";
 
 // Lot notifications : être prévenu des nouveaux messages sur l'iPhone. La
@@ -167,13 +168,101 @@ describe("jamais d'autorisation demandée au lancement", () => {
     expect(refresh).toContain('!== "granted") return;');
   });
 
-  it("la feuille est proposée après un message envoyé ou reçu, dans l'écran d'une conversation", () => {
+  // Build 11, point 10b (décision du fondateur du 14 décembre 2026) : la feuille s'ouvrait dès l'arrivée dans une
+  // conversation et la couvrait. Elle n'est plus proposée qu'après votre premier message bien envoyé.
+  it("la feuille est proposée après votre premier message envoyé, jamais à l'arrivée dans une conversation ni quand un message arrive", () => {
     // Lot « découverte » : celle de l'activité, dans l'onglet Activité (voir « notifications d'activité », plus bas).
     expect(using(/usePushOffer\(/)).toEqual(["app/(app)/(tabs)/activite.tsx", "app/(app)/conversation.tsx", "components/push-offer-sheet.tsx"]);
     const screen = read("app/(app)/conversation.tsx");
-    expect(screen).toContain("if (data.messages.some((message) => !message.mine)) offerPush();");
-    expect(screen.match(/offerPush\(\);/g)?.length).toBe(3);
+    // Une seule proposition, une fois le message parti (usePushOffer ne la montre qu'une fois par visite).
+    expect(screen.match(/offerPush\(\);/g)?.length).toBe(1);
+    const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
+    expect(send.indexOf("offerPush();")).toBeGreaterThan(send.indexOf("const sent = await sendMessage("));
+    expect(send.indexOf("offerPush();")).toBeGreaterThan(send.indexOf("setDraft(\"\");"));
+    expect(send.indexOf("offerPush();")).toBeLessThan(send.indexOf("} catch (e) {"));
+    // Refusé : la proposition à l'ouverture (elle couvrait la conversation) ou à l'arrivée d'un message.
+    const load = screen.slice(screen.indexOf("const load = useCallback("), screen.indexOf("useFocusEffect("));
+    expect(load).not.toContain("offerPush");
+    const poll = screen.slice(screen.indexOf("const poll = useCallback("), screen.indexOf("const { kick } = usePolling(poll);"));
+    expect(poll).not.toContain("offerPush");
+    expect(screen).not.toContain("if (data.messages.some((message) => !message.mine)) offerPush();");
     expect(screen).toContain("{pushOffer.sheet}");
+  });
+
+  // Build 11, point 10b relu après la revue : proposée après l'envoi, la feuille s'ouvrait clavier ouvert. Sur iPhone,
+  // le clavier reste au-dessus d'une fenêtre : il cachait « Activer » et « Plus tard », et toucher le voile valait
+  // « Plus tard » pour de bon. Elle n'ouvre donc qu'une fois le clavier fermé, et jamais si l'écran a été quitté.
+  it("jamais clavier ouvert : le clavier est fermé quand la feuille va s'ouvrir, et elle attend qu'il soit descendu", () => {
+    const sheet = read("components/push-offer-sheet.tsx");
+    const hook = sheet.slice(sheet.indexOf("export function usePushOffer("), sheet.indexOf("const styles"));
+    // Le clavier n'est fermé qu'une fois les vérifications faites (pas à chaque message envoyé).
+    expect(hook.match(/setVisible\(true\)/g)).toHaveLength(1);
+    expect(hook).toContain("waiting.current = afterKeyboardHidden(Keyboard, () => {\n      waiting.current = null;\n      setVisible(true);\n    });");
+    expect(hook).toContain("decisions, permission)) present();");
+    expect(hook).toContain("decision, permission)) present();");
+    // Écran quitté (retour, autre onglet) ou fermé : l'attente est annulée, rien ne s'ouvre ; proposable à la prochaine visite.
+    expect(hook).toContain("useFocusEffect(");
+    expect(hook).toMatch(/return \(\) => \{\s*focused\.current = false;\s*if \(!waiting\.current\) return;\s*waiting\.current\(\);\s*waiting\.current = null;\s*offered\.current = false;/);
+    expect(hook).toMatch(/const present = useCallback\(\(\) => \{\s*if \(!focused\.current\) \{\s*offered\.current = false;\s*return;/);
+    // L'écran n'appelle toujours qu'une fois offerPush(), une fois le message parti ; il ne ferme pas le clavier lui-même.
+    const screen = read("app/(app)/conversation.tsx");
+    const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
+    expect(send).not.toContain("Keyboard.dismiss()");
+  });
+
+  it("l'attente du clavier : fermé puis descendu (keyboardDidHide), ou un court délai sans clavier ; une seule fois ; annulable", () => {
+    vi.useFakeTimers();
+    try {
+      const fake = (visible: boolean) => {
+        const listeners = new Set<() => void>();
+        const keyboard: KeyboardControl & { dismissed: number; hide: () => void; listening: () => number } = {
+          dismissed: 0,
+          isVisible: () => visible,
+          dismiss() {
+            keyboard.dismissed += 1;
+          },
+          addListener(_event, listener) {
+            listeners.add(listener);
+            return { remove: () => listeners.delete(listener) };
+          },
+          hide: () => [...listeners].forEach((listener) => listener()),
+          listening: () => listeners.size,
+        };
+        return keyboard;
+      };
+      // Clavier ouvert : fermé tout de suite ; la feuille attend qu'il soit descendu, jamais un délai seul.
+      const open = fake(true);
+      const run = vi.fn();
+      afterKeyboardHidden(open, run);
+      expect(open.dismissed).toBe(1);
+      vi.advanceTimersByTime(5_000);
+      expect(run).not.toHaveBeenCalled();
+      open.hide();
+      open.hide();
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(open.listening()).toBe(0);
+      // Aucun clavier : après un court délai, une seule fois.
+      const closed = fake(false);
+      const later = vi.fn();
+      afterKeyboardHidden(closed, later);
+      vi.advanceTimersByTime(NO_KEYBOARD_DELAY_MS - 1);
+      expect(later).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      closed.hide();
+      expect(later).toHaveBeenCalledTimes(1);
+      expect(closed.listening()).toBe(0);
+      // Écran quitté avant : plus rien ne part, plus rien n'écoute.
+      const left = fake(true);
+      const never = vi.fn();
+      const cancel = afterKeyboardHidden(left, never);
+      cancel();
+      left.hide();
+      vi.advanceTimersByTime(5_000);
+      expect(never).not.toHaveBeenCalled();
+      expect(left.listening()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

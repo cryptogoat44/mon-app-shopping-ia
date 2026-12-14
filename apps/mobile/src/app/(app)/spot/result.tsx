@@ -51,7 +51,7 @@ import { failureCorrections, successCorrections, successSheetActions, type Corre
 import { withIds } from "@/lib/owned-marks";
 import { capacityMessages } from "@/lib/use-search-limits";
 import { VAULT_CATEGORIES } from "@/lib/vault-labels";
-import { useToast } from "@/lib/toast-context";
+import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { messagesStatus } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { canSendToFriend, sendToFriend } from "@/lib/send-to-friend";
@@ -174,6 +174,8 @@ export default function ResultScreen() {
 function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
+  // Build 11 (point 15) : le message flottant passe au-dessus de « Voir chez … » de la grande carte, jamais dessus.
+  const keepToastClear = useToastKeepClear();
   // matchId : proposition de la vignette touchée dans « Récemment spottées » (lib/recent-searches.ts).
   const { searchId, matchId } = useLocalSearchParams<{ searchId?: string; matchId?: string }>();
   const [state, setState] = useState<ScreenState>(() => chooseInitialResult(getLastSpotResult(), searchId));
@@ -1093,6 +1095,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
       : undefined;
   const showBigCard = layout.bigCard !== null;
+  // Build 11 (point 7a) : « Avec prix » ou « En stock » ne retient pas la grande carte de « Pertinence » : elle reste à
+  // sa place (la page ne saute plus), estompée, son surtitre dit ce qui lui manque ; ses boutons restent utilisables.
+  const bigOutside = layout.bigCardOutside;
   const cheapest = priceMarks.cheapest;
   const priceList = layout.priceList ?? [];
   // Surtitre de la grande carte : en « Pertinence », comme avant ; en tri par prix, toujours exactement vrai (jamais « Meilleure proposition »).
@@ -1221,8 +1226,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         />
         <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
         {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
-        {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. */}
-        {layout.emptyWithStockFilter ? <FiltersEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} /> : null}
+        {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. La grande carte
+            restée juste dessous, estompée (point 7a) : « Aucune autre proposition… ». */}
+        {layout.emptyWithStockFilter ? (
+          <FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />
+        ) : null}
         {noPriceNotice ? <NoPriceNotice /> : null}
 
         {/* Retours du build 5 : « Ce n'est pas la bonne pièce ? » parle de l'image montrée à Spotto ; il est à sa droite, en
@@ -1266,6 +1274,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 onLayout={heroReveal.onHeroLayout}
                 onZoomStateChange={setZoomState}
                 onOffer={receiveOffer}
+                dimmed={bigOutside !== null}
               />
             ) : (
               <PieceTile
@@ -1276,13 +1285,17 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 fallbackUri={piece.imageUrl}
                 edgeColor={piece.edgeColor}
                 accessibilityLabel={piece.name}
+                style={bigOutside !== null && zoomState === "idle" ? styles.dimmed : undefined}
                 onLayout={heroReveal.onHeroLayout}
                 fullResolution
                 onZoomStateChange={setZoomState}
               />
             )}
 
-            <Text style={styles.rankLabel}>{bigLabel}</Text>
+            <Text style={styles.rankLabel}>
+              {bigLabel}
+              {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
+            </Text>
             <Text style={styles.name} accessibilityRole="header">
               {piece.name}
             </Text>
@@ -1317,7 +1330,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
 
             {piece.merchantUrl ? (
-              <Pressable style={styles.primary} onPress={handleOpenMerchant} accessibilityRole="link">
+              <Pressable style={styles.primary} onPress={handleOpenMerchant} accessibilityRole="link" ref={keepToastClear}>
                 <Text style={styles.primaryLabel}>{opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "")}</Text>
                 <View accessible={false}>
                   <ExternalLinkIcon size={18} tint={color.blanc} />
@@ -1702,6 +1715,9 @@ const styles = themedStyles(() => ({
   // « Le moins cher » (pastille de 19 points), moins au grand texte (retours du build 4, lib/price-row.ts, marksPullUp).
   primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: 12 },
   primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600", flexShrink: 1 },
+  // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas (image estompée, ce qui lui manque à l'encre).
+  dimmed: { opacity: 0.5 },
+  outsideNote: { color: color.encre },
   secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: space.sm },
   secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
   textButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },

@@ -412,7 +412,9 @@ describe("les écrans, lus comme du texte", () => {
 
   it("un message supprimé n'affiche que « Message supprimé » : ni citation, ni carte, ni texte", () => {
     const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
-    const deleted = bubble.slice(bubble.indexOf("{message.deleted ? ("), bubble.indexOf("<Text style={[styles.bubbleTime"));
+    // (Build 11 : plus d'heure dans la bulle, une ligne de date entre les moments ; la bulle s'arrête à son </Pressable>.)
+    const deleted = bubble.slice(bubble.indexOf("{message.deleted ? ("), bubble.indexOf("</Pressable>"));
+    expect(bubble).not.toContain("bubbleTime");
     expect(deleted).toMatch(/\{message\.deleted \? \(\s*<Text [^>]*>\{t\.messageActions\.deleted\}<\/Text>\s*\) : \(/);
     // Tout le reste est dans l'autre branche.
     const live = deleted.slice(deleted.indexOf(") : ("));

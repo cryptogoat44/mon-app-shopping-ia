@@ -1,7 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, type Theme } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Animated, Easing, Platform, View } from "react-native";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { ToastProvider } from "@/lib/toast-context";
 import { PreferencesProvider } from "@/lib/preferences-context";
@@ -18,6 +18,7 @@ import { useAppFonts } from "@/theme/fonts";
 import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update";
 import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 // Capture l'adresse d'arrivée (jetons du lien « mot de passe oublié ») avant
 // que la navigation ne la réécrive.
@@ -59,22 +60,40 @@ function RootNavigator() {
   const updateRequired = useUpdateRequired();
   const showUpdate = updateRequired !== null && fontsReady;
 
+  // Build 11 (point 3 des retours du build 10, décision du fondateur du 14 décembre 2026) : un écran noir d'environ
+  // 0,6 s juste après la connexion. La session arrive, le profil se charge (route « splash ») : la navigation était
+  // retirée et rien n'était affiché, sur le fond de la fenêtre d'iOS (noir en sombre), car l'écran de démarrage du
+  // système, déjà retiré, ne revient jamais. Une fois retiré, l'attente montre le fond de l'app (lib/root-route.ts).
+  const [nativeSplashHidden, setNativeSplashHidden] = useState(false);
+  if (!nativeSplashHidden && (route !== "splash" || showUpdate)) setNativeSplashHidden(true);
+
   useEffect(() => {
     if (route !== "splash" || showUpdate) SplashScreen.hideAsync();
   }, [route, showUpdate]);
 
-  if (showUpdate) return <UpdateRequiredScreen storeUrl={updateRequired.storeUrl} />;
-
   // Site : un écran d'attente pendant le démarrage, jamais une page vide ;
-  // iPhone : l'écran de démarrage du système reste affiché.
-  const content = rootContent(route, pathname, fontsReady, Platform.OS);
+  // iPhone : l'écran de démarrage du système reste affiché, puis le fond de l'app.
+  const content = rootContent(route, pathname, fontsReady, Platform.OS, nativeSplashHidden);
+  // Après le fond de l'app, la navigation (les onglets) paraît en fondu, posée sur ce fond ; au démarrage, elle est là
+  // d'emblée sous l'écran du système, qui s'efface de lui-même.
+  // Valeur gardée par useState (et non useRef lu au rendu) : le compilateur React continue d'optimiser ce composant.
+  const [navigatorOpacity] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (content === "app-background") navigatorOpacity.setValue(0);
+    else if (content === "navigator") {
+      Animated.timing(navigatorOpacity, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+    }
+  }, [content]);
+
+  if (showUpdate) return <UpdateRequiredScreen storeUrl={updateRequired.storeUrl} />;
   if (content === "native-splash") return null;
   if (content === "waiting") return <StartupWaiting />;
+  if (content === "app-background") return <View style={styles.appBackground} />;
 
   return (
     <ThemeProvider value={navigationTheme()}>
       {/* Site : « Nouvelle version disponible » en haut, sans rien masquer (lot 4 ter). */}
-      <View style={styles.fill}>
+      <OnAppBackground opacity={navigatorOpacity}>
         <NewVersionBanner />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Protected guard={route === "app"}>
@@ -107,8 +126,18 @@ function RootNavigator() {
           {/* La page look (lot « page look ») : lisible par tous, sans compte, en lecture seule. */}
           <Stack.Screen name="look" />
         </Stack>
-      </View>
+      </OnAppBackground>
     </ThemeProvider>
+  );
+}
+
+/** La navigation, posée sur le fond de l'app (build 11, point 3) : pendant son fondu d'apparition, c'est ce fond qui
+ * transparaît, jamais celui de la fenêtre d'iOS (noir en sombre). */
+function OnAppBackground({ opacity, children }: { opacity: Animated.Value; children: ReactNode }) {
+  return (
+    <View style={styles.appBackground}>
+      <Animated.View style={[styles.fill, { opacity }]}>{children}</Animated.View>
+    </View>
   );
 }
 
@@ -140,4 +169,8 @@ export default function RootLayout() {
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = themedStyles(() => ({
+  fill: { flex: 1 },
+  // Build 11 (point 3) : le fond de l'app, sous la navigation et pendant le chargement du profil après la connexion.
+  appBackground: { flex: 1, backgroundColor: color.porcelaine },
+}));

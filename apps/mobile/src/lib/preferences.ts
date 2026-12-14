@@ -32,3 +32,9 @@ export function resolveScheme(preference: ThemePreference, system: string | null
   if (preference === "light" || preference === "dark") return preference;
   return system === "dark" ? "dark" : "light";
 }
+
+/** Apparence imposée aux éléments d'iOS (clavier, alertes, menus, verre) : celle choisie dans l'app ; « Automatique »
+ * n'impose rien (« unspecified » : ils suivent le téléphone, comme l'app). Build 11, lib/preferences-context.tsx. */
+export function nativeAppearance(preference: ThemePreference): "light" | "dark" | "unspecified" {
+  return preference === "system" ? "unspecified" : preference;
+}

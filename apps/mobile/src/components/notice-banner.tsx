@@ -70,7 +70,7 @@ const styles = themedStyles(() => ({
     borderWidth: 1,
     borderRadius: radius.md,
     padding: space.md,
-    shadowColor: color.encre,
+    shadowColor: color.ombre,
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },

@@ -309,6 +309,8 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
     "This conversation isn't open yet: you'll be able to like a message once it is.",
   "Vous avez aimé beaucoup de messages en peu de temps. Réessayez dans un moment.": "You've liked a lot of messages in a short time. Please try again in a moment.",
   "Réaction invalide.": "Invalid reaction.",
+  // Lot réactions (migration 0060) : sans elle, seul le cœur.
+  "Cette réaction n'est pas encore disponible : vous pouvez aimer ce message.": "This reaction isn't available yet: you can like this message.",
   // Compte privé et demandes d'abonnement (lot « vie sociale », migration 0045).
   "Le compte privé n'est pas encore disponible.": "Private accounts aren't available yet.",
   "Ce compte est privé. Mettez à jour l'app pour demander à le suivre.": "This account is private. Update the app to ask to follow it.",

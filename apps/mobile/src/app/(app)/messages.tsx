@@ -3,11 +3,13 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import { usePolling } from "@/lib/use-polling";
+import { ChevronIcon } from "@/components/icons";
 import { ConversationRow } from "@/components/conversation-row";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
@@ -18,6 +20,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // (des membres qui ne sont pas vos amis), puis les conversations, des plus
 // récentes aux plus anciennes. Relu toutes les 5 s environ tant que l'écran
 // est ouvert (pas de temps réel).
+// Build 11 (croquis « Conversations » validé par le fondateur le 14 décembre
+// 2026) : un retour en chevron (« Retour » pour VoiceOver), le grand titre
+// en Bodoni, les sections « Invitations » puis « Conversations » en
+// surtitres, des lignes séparées par un filet fin qui commence après la
+// photo (components/conversation-row.tsx).
 export default function MessagesScreen() {
   const router = useRouter();
   const [page, setPage] = useState<ConversationsPage | null>(null);
@@ -82,16 +89,15 @@ export default function MessagesScreen() {
   const isEmpty = page !== null && conversations.length === 0 && page.invitations.length === 0;
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <View style={styles.nav}>
         <Pressable
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/activite"))}
-          hitSlop={12}
           style={styles.navBack}
           accessibilityRole="button"
           accessibilityLabel={t.messages.back}
         >
-          <Text style={styles.backLabel}>‹ {t.messages.back}</Text>
+          <ChevronIcon direction="left" size={28} tint={color.encre} />
         </Pressable>
       </View>
       {page === null && error ? (
@@ -122,8 +128,8 @@ export default function MessagesScreen() {
                     {t.messages.invitations}
                   </Text>
                   <Text style={styles.hint}>{t.messages.invitationsHint}</Text>
-                  {page.invitations.map((summary) => (
-                    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} />
+                  {page.invitations.map((summary, index) => (
+                    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < page.invitations.length - 1} />
                   ))}
                 </View>
               ) : null}
@@ -134,8 +140,8 @@ export default function MessagesScreen() {
                       {t.messages.conversations}
                     </Text>
                   ) : null}
-                  {conversations.map((summary) => (
-                    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} />
+                  {conversations.map((summary, index) => (
+                    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < conversations.length - 1} />
                   ))}
                 </View>
               ) : null}
@@ -161,18 +167,18 @@ export default function MessagesScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: space.lg },
-  navBack: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
-  backLabel: { color: color.encre, fontSize: font.secondary },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.md },
+  nav: { height: 44, justifyContent: "center", paddingHorizontal: space.sm },
+  navBack: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginBottom: space.sm },
   error: { fontSize: font.secondary, marginBottom: space.md },
   empty: { fontSize: font.secondary, color: color.acier, lineHeight: 20, marginTop: space.lg },
-  section: { marginBottom: space.lg },
-  sectionTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre, marginBottom: space.xs },
+  section: { marginBottom: space.md },
+  // « INVITATIONS », « CONVERSATIONS » : les surtitres du croquis.
+  sectionTitle: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginBottom: space.xs },
-  skeletonRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm },
-  skeletonAvatar: { width: 44, height: 44, borderRadius: radius.full },
+  skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76 },
+  skeletonAvatar: { width: 52, height: 52, borderRadius: radius.full },
   secondaryButton: {
     minHeight: 44,
     paddingHorizontal: space.lg,

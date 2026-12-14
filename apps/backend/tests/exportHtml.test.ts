@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { MODERATION_ACTION_TYPES, SEARCH_FAILURE_MESSAGES } from "@monapp/shared-types";
+import { MESSAGE_REACTION_KINDS, MODERATION_ACTION_TYPES, SEARCH_FAILURE_MESSAGES } from "@monapp/shared-types";
 import type { ExportDataKey } from "../src/lib/exportData.js";
 import { formatPrice, localDay, resolveTimeZone, summarizeUserAgent } from "../src/lib/exportFormat.js";
 import { EXPORT_APPENDIX_ID, escapeHtml, renderExportHtml, type ExportHtmlOptions } from "../src/lib/exportHtml.js";
-import { EXPORT_COLUMNS, EXPORT_SECTIONS, EXPORT_TEXT, MODERATION_ACTION_LABELS, REPORT_HANDLED_LABELS, type Bilingual } from "../src/lib/exportText.js";
+import { EXPORT_COLUMNS, EXPORT_SECTIONS, EXPORT_TEXT, MESSAGE_REACTION_LABELS, MODERATION_ACTION_LABELS, REPORT_HANDLED_LABELS, type Bilingual } from "../src/lib/exportText.js";
 import { verdictTier } from "../src/lib/lightSort.js";
 import { chunks, readAll, type PagedQuery, type PageResult } from "../src/lib/pagedReads.js";
 import { BLOCKED, BLOCKER, FRIEND, GOOGLE_THUMB, SELF, STORAGE, decodeHtml, fixture, lookups, own, sectionHtml, visibleText } from "./exportFixture.js";
@@ -716,22 +716,37 @@ describe("messages privés (lot messages, migration 0032)", () => {
     expect(page).not.toContain("Autres informations");
   });
 
-  it("vos « j'aime » sur des messages : la conversation et la date ; un compte en blocage n'est jamais nommé", () => {
+  // Lot réactions (migration 0060, décision du fondateur du 14 décembre
+  // 2026) : la réaction choisie, en mots (jamais l'émoji, que l'app dessine).
+  it("vos réactions aux messages : la conversation, la réaction et la date ; un compte en blocage n'est jamais nommé", () => {
     const data = fixture();
-    data.messageReactions.push({ message_id: "d0300000-0000-4000-8000-000000000001", conversation_id: data.conversations[1]!.conversation_id, other_user_id: data.conversations[1]!.other_user_id, created_at: "2026-10-21T09:30:00+00:00" });
-    const messages = spaces(visibleText(sectionHtml(renderExportHtml(data, lookups(), options()), "messages")));
-    expect(messages).toContain("Messages que vous avez aimés (2)");
+    data.messageReactions.push({ message_id: "d0300000-0000-4000-8000-000000000001", conversation_id: data.conversations[1]!.conversation_id, other_user_id: data.conversations[1]!.other_user_id, kind: "heart", created_at: "2026-10-21T09:30:00+00:00" });
+    const page = renderExportHtml(data, lookups(), options());
+    const messages = spaces(visibleText(sectionHtml(page, "messages")));
+    expect(messages).toContain("Vos réactions aux messages (2)");
     expect(messages).toContain("Dans votre conversation avec @alexis (Alexis Martin)");
-    expect(messages).toContain("Aimé le 20 octobre 2026");
+    expect(messages).toContain("Réaction Rire");
+    expect(messages).toContain("Réagi le 20 octobre 2026");
     expect(messages).toContain("Dans votre conversation avec Un compte Spotto");
+    expect(messages).toContain("Réaction J'aime (cœur)");
     expect(messages).not.toContain("bloqueur");
+    expect(messages).not.toContain("laugh");
+    expect(page).not.toContain("Autres informations");
     const english = spaces(visibleText(sectionHtml(renderExportHtml(fixture(), lookups(), options({ locale: "en", timeZone: "UTC" })), "messages")));
-    expect(english).toContain("Messages you liked (1)");
+    expect(english).toContain("Your reactions to messages (1)");
     expect(english).toContain("In your conversation with @alexis (Alexis Martin)");
-    // Aucun « j'aime » : pas de sous-titre.
+    expect(english).toContain("Reaction Laugh");
+    expect(english).toContain("Reacted on");
+    // Chacune des six a son libellé, en français et en anglais (une clé inconnue s'afficherait telle quelle).
+    for (const kind of MESSAGE_REACTION_KINDS) {
+      expect(MESSAGE_REACTION_LABELS[kind].fr, kind).not.toBe("");
+      expect(MESSAGE_REACTION_LABELS[kind].en, kind).not.toBe("");
+    }
+    expect(EXPORT_COLUMNS.messageReactions.kind.label).toEqual({ fr: "Réaction", en: "Reaction" });
+    // Aucune réaction : pas de sous-titre.
     const none = fixture();
     none.messageReactions = [];
-    expect(spaces(decode(sectionHtml(renderExportHtml(none, lookups(), options()), "messages")))).not.toContain("Messages que vous avez aimés");
+    expect(spaces(decode(sectionHtml(renderExportHtml(none, lookups(), options()), "messages")))).not.toContain("Vos réactions aux messages");
   });
 
   it("le réglage « Qui peut vous écrire » est dans le profil", () => {

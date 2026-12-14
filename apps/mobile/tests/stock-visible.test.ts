@@ -199,7 +199,7 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
     expect(layout.emptyWithStockFilter).toBe(false);
   });
 
-  it("refusé : filtre éteint, rien n'est retiré (l'écran d'avant) ; une grande carte épuisée est seulement masquée avec le filtre", () => {
+  it("refusé : filtre éteint, rien n'est retiré (l'écran d'avant) ; une grande carte épuisée n'est pas retenue par le filtre", () => {
     const layout = resultLayout(result, DEFAULT_RESULT_VIEW, { selectedIndex: 0, pickedInPriceList: false, country: "fr" });
     expect(layout.sections).toEqual(priceFirstSections(result, 0));
     expect(ids(priceSortedList(result, "price_asc", { country: "fr" }))).toEqual(["s1", "l1", "s2", "l2", "l3", "l4"]);
@@ -211,7 +211,8 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
   it("permis : plus rien à montrer — un seul message, celui des filtres ; refusé : jamais quand une offre reste", () => {
     const soldOut = lists([piece("l1", 30, false)]);
     expect(nothingWithFilters(soldOut, STOCK_ONLY)).toBe(true);
-    expect(resultLayout(soldOut, STOCK_ONLY, { selectedIndex: 0, pickedInPriceList: false })).toMatchObject({ emptyWithStockFilter: true, emptyWithFilter: false, bigCard: null });
+    // Build 11 (point 7a) : la grande carte épuisée reste à sa place, marquée « Épuisée » (la page ne saute plus).
+    expect(resultLayout(soldOut, STOCK_ONLY, { selectedIndex: 0, pickedInPriceList: false })).toMatchObject({ emptyWithStockFilter: true, emptyWithFilter: false, bigCard: 0, bigCardOutside: "stock" });
     // Avec les deux filtres : une offre en stock sans prix ne suffit pas.
     expect(resultLayout(lists([piece("l1", null, true), piece("l2", 30, false)]), { ...STOCK_ONLY, withPriceOnly: true }, { selectedIndex: 0, pickedInPriceList: false })).toMatchObject({ emptyWithStockFilter: true, emptyWithFilter: false });
     expect(nothingWithFilters(lists([piece("l1", 30, false), piece("l2", null)]), STOCK_ONLY)).toBe(false);

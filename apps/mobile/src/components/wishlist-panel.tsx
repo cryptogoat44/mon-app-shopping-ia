@@ -31,6 +31,7 @@ import { isAffiliateLink } from "@/lib/affiliate-link";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { usePreferences } from "@/lib/preferences-context";
 import { appendPage, loadAllPages, WISHLIST_LOAD_MAX, wishlistScope, wishlistTotalText, wishlistView, type WishlistPageOf, type WishlistSort } from "@/lib/wishlist-view";
+import { cachedWishlist, forgetWishlist, keepWishlist } from "@/lib/wishlist-cache";
 import { WishlistSearchEmpty, WishlistTools } from "@/components/wishlist-tools";
 import { WishAlertBell, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { WishAlertNewsBanner } from "@/components/wish-alert-news-banner";
@@ -132,9 +133,13 @@ function MyWishlist({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  // Étagères des amis : la phrase « Qui voit vos Envies » suit le réglage.
+  const { profile, session } = useAuth();
+  const userId = session?.user.id ?? null;
   // Envies lues pour la puce choisie, dans l'ordre récent, et le curseur de
   // la page suivante (null : toutes sont lues). null : pas encore lues.
-  const [list, setList] = useState<WishlistPageOf<WishlistItem> | null>(null);
+  // Build 11 (point 8) : déjà lues pendant cette session de l'app (lib/wishlist-cache.ts) : affichées tout de suite.
+  const [list, setList] = useState<WishlistPageOf<WishlistItem> | null>(() => cachedWishlist<WishlistItem>(userId, null));
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -145,8 +150,6 @@ function MyWishlist({
   const [query, setQuery] = useState("");
   const { wishlistSort: sort, chooseWishlistSort } = usePreferences();
   const collectionsAvailable = useCollectionsStatus();
-  // Étagères des amis : la phrase « Qui voit vos Envies » suit le réglage.
-  const { profile } = useAuth();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -169,6 +172,8 @@ function MyWishlist({
   // de suite, les suivantes sont lues derrière (100 au plus dans une
   // collection, 500 pour « Toutes »). Relecture (retour sur l'écran, tirer
   // pour rafraîchir) : la liste affichée reste en place jusqu'à la fin.
+  // Build 11 (point 8) : chaque lecture complète est gardée pour la puce (lib/wishlist-cache.ts) ; une relecture
+  // en échec laisse en place les envies affichées (le message d'erreur s'ajoute au-dessus).
   const load = useCallback(async () => {
     const run = ++loadRun.current;
     const active = () => run === loadRun.current;
@@ -180,16 +185,17 @@ function MyWishlist({
         onFirstPage: (page) => setList((current) => current ?? page),
       });
       if (!all) return;
+      keepWishlist(userId, selectedKey, all);
       setList(all);
       setError(null);
     } catch (e) {
       if (!active()) return;
-      setList({ items: [], nextCursor: null });
+      setList((current) => current ?? { items: [], nextCursor: null });
       setError(e instanceof ApiError ? e.message : t.wishlist.loadError);
     } finally {
       if (active()) setLoadingAll(false);
     }
-  }, [fetchPage]);
+  }, [fetchPage, userId, selectedKey]);
 
   // Écran quitté (Vault, « Reçues ») : la lecture des pages suivantes s'arrête.
   useEffect(
@@ -311,7 +317,8 @@ function MyWishlist({
     loadRun.current += 1;
     setOptionsOpen(false);
     setSelectedId(collectionId);
-    setList(null);
+    // Build 11 (point 8) : une puce déjà vue s'affiche tout de suite, relue sans bruit ; le squelette, la première fois.
+    setList(cachedWishlist<WishlistItem>(userId, collectionId));
     setError(null);
   }
 
@@ -464,6 +471,7 @@ function MyWishlist({
           setCollections((current) => current?.map((collection) => (collection.id === updated.id ? updated : collection)) ?? current);
         }}
         onDeleted={(id) => {
+          forgetWishlist(userId, id);
           setManaging(null);
           setCollections((current) => current?.filter((collection) => collection.id !== id) ?? current);
           choose(null);

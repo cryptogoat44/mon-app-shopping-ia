@@ -56,11 +56,18 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
     expect(interrupteurConforme(bloc!)).toBe(true);
   });
 
-  it("allumé : curseur `blanc` du thème ; éteint : blanc ; sur le site, le curseur allumé suit (activeThumbColor)", () => {
+  // Build 11 (point 4 des retours du build 10, 14 décembre 2026) : en sombre, un interrupteur allumé paraissait parfois
+  // tout blanc (curseur blanc sur la piste ivoire). Contrastes : tests/contrast.test.ts.
+  it("curseur blanc dans les deux positions et les deux thèmes, piste allumée `interrupteur` ; sur le site, le curseur allumé suit (activeThumbColor)", () => {
     const accent = readFileSync(join(SRC, "theme/accent.ts"), "utf8");
-    expect(accent).toContain("const curseur = allume ? color.blanc : color.surImage;");
-    expect(accent).toContain("trackColor: { true: color.vert, false: color.filet }");
-    expect(accent).toContain("activeThumbColor: color.blanc");
+    const fonction = accent.slice(accent.indexOf("export function couleursInterrupteur"));
+    expect(fonction).toContain("thumbColor: color.surImage,");
+    expect(fonction).toContain("trackColor: { true: color.interrupteur, false: color.filet }");
+    expect(fonction).toContain("activeThumbColor: color.surImage");
+    // Refusé : un curseur qui change avec la valeur (iOS bascule l'interrupteur avant le rendu suivant : blanc sur
+    // la piste allumée), ou la piste allumée ivoire de l'accent en sombre (le curseur de verre d'iOS 26 s'y perd).
+    expect(fonction).not.toMatch(/allume \?|_allume \?/);
+    expect(fonction).not.toMatch(/thumbColor: color\.blanc|activeThumbColor: color\.blanc|true: color\.vert/);
   });
 });
 

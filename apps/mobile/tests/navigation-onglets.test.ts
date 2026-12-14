@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isSlide, LIFT_MARGIN, liftedAbove, slideTarget, TAP_SLOP, tabIndexAt } from "../src/lib/tab-bar-gesture";
 import { barBottom, barFrame, FLOATING_BAR, tabBarSpace } from "../src/lib/tab-bar-metrics";
+import { BEND, barSurface, bendShift, PILL, PILL_FADE, PILL_SPRING, pillEdges, pillSprings, type Spring } from "../src/lib/tab-bar-motion";
 import { darkPalette, lightPalette } from "../src/theme/tokens";
 
 // Retours du build 2, lot « navigation » : la barre d'onglets maison où l'on
@@ -102,21 +103,54 @@ describe("la barre maison (components/tab-bar.tsx)", () => {
   });
 
   it("refusé : ni gesture-handler, ni reanimated, ni pager (rien n'est initialisé pour eux) ; permis : PanResponder et Animated", () => {
-    for (const source of [bar, layout, read("lib/tab-bar-gesture.ts"), read("lib/use-reduce-motion.ts")]) {
-      expect(source).not.toMatch(/react-native-gesture-handler|react-native-reanimated|react-native-pager-view|react-native-tab-view/);
+    for (const source of [bar, layout, read("lib/tab-bar-gesture.ts"), read("lib/tab-bar-motion.ts"), read("lib/use-reduce-motion.ts")]) {
+      expect(source).not.toMatch(/react-native-gesture-handler|react-native-reanimated|react-native-worklets|react-native-pager-view|react-native-tab-view/);
     }
     expect(bar).toMatch(/import \{ Animated, PanResponder, [^}]*\} from "react-native";/);
     expect(bar).toContain("PanResponder.create(");
   });
 
-  it("la vibration : jamais sur le site ni sur le « + », et une erreur ne casse rien", () => {
+  it("la vibration du glissé : jamais sur le site ni sur le « + », et une erreur ne casse rien", () => {
     expect(bar).toContain('if (!first && !skip.has(index) && Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});');
   });
 
-  it("« Réduire les animations » : ni glissement d'écran, ni pastille qui glisse", () => {
+  // Build 11 (décision du fondateur du 14 décembre 2026, croquis « Sous le pouce ») : le pouce qui se pose fait
+  // vibrer légèrement et creuse la barre vers lui ; le doigt levé, elle reprend sa forme.
+  it("sous le pouce : une légère vibration (jamais sur le site, une erreur ne casse rien) et la barre qui se creuse vers lui, puis reprend sa forme", () => {
+    const shell = bar.slice(bar.indexOf("export function FloatingBarShell("), bar.indexOf("/** Pastille ronde, sans chiffre"));
+    expect(shell).toContain('if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});');
+    // Les touchers de la pilule elle-même, sans prendre la main : le glissé (PanResponder) et les boutons restent maîtres.
+    expect(shell).toContain("onTouchStart={pressIn}");
+    expect(shell).toContain("onTouchEnd={release}");
+    expect(shell).toContain("onTouchCancel={release}");
+    expect(shell).not.toMatch(/onStartShouldSetResponder|onMoveShouldSetResponder|onResponderGrant|PanResponder\.create/);
+    // Le creux autour du pouce : échelle et décalage, animés nativement.
+    expect(shell).toContain("bendOffset.setValue(bendShift(event.nativeEvent.pageX, frame));");
+    expect(shell).toContain("{ translateX: Animated.multiply(bend, bendOffset) },");
+    expect(shell).toContain("{ scaleX: bend.interpolate({ inputRange: [0, 1], outputRange: [1, BEND.scaleX] }) },");
+    expect(shell).toContain("{ scaleY: bend.interpolate({ inputRange: [0, 1], outputRange: [1, BEND.scaleY] }) },");
+    expect(shell).toContain("Animated.spring(bend, { toValue: 1, ...BEND.press, useNativeDriver }).start();");
+    expect(shell).toContain("else Animated.spring(bend, { toValue: 0, ...BEND.release, useNativeDriver }).start();");
+    expect(shell).toContain("transform: bendTransform,");
+    // La pilule des résultats a la même (même FloatingBarShell) : aucune copie ailleurs.
+    expect(read("components/result-tab-bar.tsx")).not.toMatch(/Haptics|bendShift/);
+  });
+
+  it("« Réduire les animations » : ni glissement d'écran, ni pastille qui glisse ou s'étire (un fondu), ni barre qui se creuse", () => {
     expect(layout).toContain('animation: reduceMotion ? "none" : "shift",');
     expect(bar).toContain("const reduceMotion = useReduceMotion();");
-    expect(bar).toMatch(/if \(still\) \{\s*pillX\.setValue\(x\);\s*pillOpacity\.setValue\(opacity\);\s*return;/);
+    // La pastille : elle s'efface, se pose sous le nouvel onglet, réapparaît ; aucun ressort dans cette branche.
+    const still = bar.slice(bar.indexOf("    if (still) {"), bar.indexOf("    // La goutte (croquis"));
+    expect(still).toContain("Animated.timing(pillOpacity, { toValue: 0, duration: PILL_FADE.out, useNativeDriver }).start(({ finished }) => {");
+    expect(still).toMatch(/if \(!finished\) return;\s*pillLead\.setValue\(to\.lead\);\s*pillTrail\.setValue\(to\.trail\);\s*pillAt\.current = to;\s*Animated\.timing\(pillOpacity, \{ toValue: opacity, duration: PILL_FADE\.in, useNativeDriver \}\)\.start\(\);/);
+    expect(still).toMatch(/\n      return;\n    \}\n$/);
+    expect(still).not.toContain("Animated.spring(");
+    // La barre : le pouce fait vibrer mais ne la creuse pas ; levé, elle est remise à plat sans ressort.
+    const shell = bar.slice(bar.indexOf("export function FloatingBarShell("), bar.indexOf("/** Pastille ronde, sans chiffre"));
+    expect(shell).toContain("const reduceMotion = useReduceMotion();");
+    expect(shell).toMatch(/Haptics\.impactAsync[^\n]*\n\s*if \(reduceMotion\) return;\s*bendOffset\.setValue/);
+    expect(shell).toContain("if (reduceMotion) bend.setValue(0);");
+    expect(PILL_FADE).toEqual({ out: 90, in: 160 });
     const hook = read("lib/use-reduce-motion.ts");
     expect(hook).toContain("AccessibilityInfo.isReduceMotionEnabled()");
     expect(hook).toContain('AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion)');
@@ -189,10 +223,45 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     expect(bar).toContain('...(getActiveScheme() === "light"');
   });
 
-  it("refusé : une vue pleine largeur qui avalerait les touchers à côté de la pilule ; permis : la pilule seule", () => {
-    const render = bar.slice(bar.indexOf("  return (\n    <View"), bar.indexOf("const styles = themedStyles("));
+  // Build 11 (décision du fondateur du 14 décembre 2026, croquis « Barre en verre » clair et sombre, et « Transparence
+  // et mouvements réduits ») : le verre d'iOS 26 quand l'iPhone l'a, le fond d'aujourd'hui sinon.
+  it("le verre : seulement sur un iPhone qui l'a et sans « Réduire la transparence » ; refusé : le verre au thème du téléphone ; permis : le fond d'aujourd'hui partout ailleurs", () => {
+    // Le choix, en logique pure : le réglage d'accessibilité l'emporte toujours.
+    expect(barSurface(true, false)).toBe("glass");
+    expect(barSurface(false, false)).toBe("translucent");
+    expect(barSurface(true, true)).toBe("solid");
+    expect(barSurface(false, true)).toBe("solid");
+    // Lu une fois, iPhone seulement (le site et Android n'ont pas de verre), sans planter si le module natif manque.
+    expect(bar).toContain('import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";');
+    expect(bar).toMatch(/function liquidGlassAvailable\(\): boolean \{\s*if \(Platform\.OS !== "ios"\) return false;\s*try \{\s*return isLiquidGlassAvailable\(\) && isGlassEffectAPIAvailable\(\);\s*\} catch \{\s*return false;\s*\}\s*\}/);
+    expect(bar).toContain("const glass = barSurface(LIQUID_GLASS, reduceTransparency) === \"glass\";");
+    // Le verre au thème de l'app (son propre réglage clair / sombre), jamais celui du téléphone.
+    expect(bar).toContain('<GlassView pointerEvents="none" style={styles.glass} glassEffectStyle="regular" tintColor={color.barreVerre} colorScheme={getActiveScheme()} />');
+    expect(bar).not.toMatch(/colorScheme="auto"|colorScheme=\{"auto"\}/);
+    expect(bar.match(/<GlassView\b/g)).toHaveLength(1);
+    // Dessiné seulement dans la branche du verre ; ailleurs, la pilule d'aujourd'hui (94 %, pleine avec le réglage).
+    expect(bar).toMatch(/\{glass \? \(\s*<>\s*\{\/\*[^]*?\*\/\}\s*<GlassView /);
+    expect(bar).toContain("glass ? styles.barGlass : null,");
+    expect(bar).toContain("reduceTransparency ? styles.barSolid : null,");
+    // Sur le verre : pas de fond qui le couvrirait, une ombre tracée d'après la forme, le même filet tout autour.
+    expect(bar).toContain('barGlass: { backgroundColor: "transparent", shadowOpacity: 0, boxShadow: [{ offsetX: 0, offsetY: 10, blurRadius: 30, color: color.barreOmbre }] },');
+    // Le bord du haut 1 point plus clair, qui suit les bouts ronds ; le verre dans le filet, aux bouts exacts.
+    expect(bar).toContain("boxShadow: [{ inset: true, offsetX: 0, offsetY: 1, blurRadius: 0, color: color.barreReflet }],");
+    expect(bar).toContain('<View pointerEvents="none" style={styles.glassEdge} />');
+    expect(bar).toContain("const GLASS_RADIUS = (FLOATING_BAR.height - 2 * StyleSheet.hairlineWidth) / 2;");
+    expect(bar).toContain('glass: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: GLASS_RADIUS },');
+    // Le verre ne fond jamais à 0 (le verre natif cesserait de se dessiner) : seule la pastille a une opacité animée.
+    const shell = bar.slice(bar.indexOf("export function FloatingBarShell("), bar.indexOf("/** Pastille ronde, sans chiffre"));
+    expect(shell).not.toMatch(/opacity/);
+  });
+
+  it("refusé : une vue pleine largeur qui avalerait les touchers à côté de la pilule ; permis : la pilule seule (le verre et son bord ne la débordent pas)", () => {
+    const render = bar.slice(bar.indexOf("export function FloatingBarShell("), bar.indexOf("const styles = themedStyles("));
+    expect(render).toContain("<Animated.View\n      onTouchStart={pressIn}");
     expect(render).not.toMatch(/StyleSheet\.absoluteFill|width: "100%"|right: 0/);
     expect(bar).not.toContain("BottomTabBarHeightCallbackContext");
+    // Le verre et son bord, posés dans la pilule, ne prennent aucun toucher.
+    expect(render.match(/pointerEvents="none"/g)!.length).toBeGreaterThanOrEqual(3);
   });
 
   it("refusé : un libellé affiché sous l'icône ; permis : le nom de l'onglet pour VoiceOver et la loupe du grand texte", () => {
@@ -208,10 +277,27 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
   });
 
   it("la pastille de l'onglet ouvert : 56 × 44, discrète, toujours là hors glissé ; refusé : effacée à la fin d'un glissé ; jamais sur le « + »", () => {
-    expect(bar).toContain("pill: { width: 56, maxWidth: \"100%\", height: 44, borderRadius: radius.full, backgroundColor: color.filet },");
+    // 56 × 44 au repos, jamais plus large qu'une place, centrée dans sa place.
+    expect(PILL).toEqual({ width: 56, height: 44, stretchedHeight: 40 });
+    // iPhone de 390 points : rangée de 346 (358 moins 6 de chaque côté), places de 69,2.
+    const first = pillEdges(0, 346, 5);
+    expect(first.lead).toBeCloseTo(6.6, 6);
+    expect(first.trail).toBeCloseTo(62.6, 6);
+    const fourth = pillEdges(3, 346, 5);
+    expect(fourth.lead).toBeCloseTo(214.2, 6);
+    expect(fourth.trail - fourth.lead).toBeCloseTo(56, 6);
+    const narrow = pillEdges(1, 250, 5);
+    expect(narrow.trail - narrow.lead).toBe(50);
+    expect(narrow.lead).toBe(50);
+    // Rangée pas encore mesurée : aucune largeur négative.
+    expect(pillEdges(2, 0, 5)).toEqual({ lead: 0, trail: 0 });
+    expect(pillEdges(2, Number.NaN, 5)).toEqual({ lead: 0, trail: 0 });
+    // Couleur du filet, pleine (contraste vérifié plus bas) ; des bouts toujours ronds.
+    expect(bar).toContain("pillCap: { width: PILL.height, height: PILL.height, borderRadius: radius.full, backgroundColor: color.filet },");
+    expect(bar).toContain("pillMiddle: { width: PILL.height, height: PILL.height, backgroundColor: color.filet },");
     // Posée derrière l'onglet ouvert, puis elle le suit.
-    expect(bar).toContain("pillOpacity.setValue(tapOnly.has(state.index) ? 0 : 1);");
-    expect(bar).toMatch(/\}, \[state\.index, rowWidth, count, pillX, pillOpacity\]\);/);
+    expect(bar).toMatch(/placePill\(state\.index\);\s*pillOpacity\.setValue\(tapOnly\.has\(state\.index\) \? 0 : 1\);/);
+    expect(bar).toMatch(/\}, \[state\.index, rowWidth, count, pillLead, pillTrail, pillOpacity\]\);/);
     expect(bar).toContain("    showPill(state.index);\n");
     // Fin du glissé : elle revient derrière l'onglet ouvert au lieu de s'effacer.
     const finish = bar.slice(bar.indexOf("  function finish("), bar.indexOf("  const responder = useRef("));
@@ -220,6 +306,108 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     expect(finish).not.toContain("pillOpacity.setValue(0)");
     // Le « + » : la pastille s'efface toujours sur lui.
     expect(bar).toContain("const opacity = skip.has(index) ? 0 : 1;");
+  });
+
+  // Build 11 (décision du fondateur du 14 décembre 2026, croquis « Sous le pouce ») : en changeant d'onglet, la
+  // pastille s'étire comme une goutte vers le nouvel onglet puis s'y resserre, en 0,35 s environ.
+  describe("la goutte : la pastille s'étire vers le nouvel onglet puis s'y resserre", () => {
+    // Le ressort de React Native Animated (oscillateur amorti), de 0 vers 1 : position au temps t (secondes).
+    const at = ({ stiffness: k, damping: c, mass: m }: Spring, t: number) => {
+      const zeta = c / (2 * Math.sqrt(k * m));
+      const w0 = Math.sqrt(k / m);
+      if (zeta < 1) {
+        const wd = w0 * Math.sqrt(1 - zeta * zeta);
+        return 1 - Math.exp(-zeta * w0 * t) * (((zeta * w0) / wd) * Math.sin(wd * t) + Math.cos(wd * t));
+      }
+      return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
+    };
+    // Dernier instant où le ressort est encore à plus de 2 % de son arrivée.
+    const settled = (spring: Spring) => {
+      let last = 0;
+      for (let t = 0; t < 2; t += 0.001) if (Math.abs(1 - at(spring, t)) > 0.02) last = t;
+      return last;
+    };
+    // De « Fil » (place 1) à « Activité » (place 3) sur un iPhone de 390 points.
+    const from = pillEdges(1, 346, 5);
+    const to = pillEdges(3, 346, 5);
+    const springs = pillSprings(from, to);
+    const widthAt = (t: number) => {
+      const lead = from.lead + (to.lead - from.lead) * at(springs.lead, t);
+      const trail = from.trail + (to.trail - from.trail) * at(springs.trail, t);
+      return trail - lead;
+    };
+
+    it("le bord du côté où elle va part devant (ressort ferme), l'autre suit (ressort doux) ; refusé : un seul ressort, qui la déplacerait sans l'étirer", () => {
+      expect(PILL_SPRING.front.stiffness).toBeGreaterThan(PILL_SPRING.back.stiffness * 2);
+      // Vers la droite, le bord droit devant ; vers la gauche, le bord gauche.
+      expect(springs).toEqual({ lead: PILL_SPRING.back, trail: PILL_SPRING.front });
+      expect(pillSprings(to, from)).toEqual({ lead: PILL_SPRING.front, trail: PILL_SPRING.back });
+      // Le composant les prend tels quels, tous les deux, animés nativement.
+      expect(bar).toContain("const springs = pillSprings(from, to);");
+      expect(bar).toContain("Animated.spring(pillLead, { toValue: to.lead, ...springs.lead, useNativeDriver }),");
+      expect(bar).toContain("Animated.spring(pillTrail, { toValue: to.trail, ...springs.trail, useNativeDriver }),");
+      expect(bar).not.toMatch(/speed: 28, bounciness: 4/);
+    });
+
+    it("elle s'étire au moins du double de sa largeur, sans jamais rétrécir ni se retourner, et tout est posé en 0,35 s environ", () => {
+      let widest = 0;
+      for (let t = 0; t <= 1; t += 0.001) {
+        const width = widthAt(t);
+        widest = Math.max(widest, width);
+        expect(width, `t = ${t.toFixed(3)}`).toBeGreaterThan(PILL.width - 0.5);
+      }
+      expect(widest).toBeGreaterThan(2 * PILL.width);
+      // Le bord de devant dépasse à peine son arrivée (une goutte, pas un rebond).
+      expect(settled(PILL_SPRING.front)).toBeLessThan(0.25);
+      expect(settled(PILL_SPRING.back)).toBeGreaterThan(0.3);
+      expect(settled(PILL_SPRING.back)).toBeLessThan(0.4);
+      // À 0,35 s, elle a presque retrouvé ses 56 points ; à 0,5 s, c'est fini.
+      expect(widthAt(0.35) - PILL.width).toBeLessThan(4);
+      expect(widthAt(0.5) - PILL.width).toBeLessThan(0.5);
+    });
+
+    it("dessinée en trois morceaux (deux bouts ronds, un milieu qui s'allonge), qui s'amincit un peu étirée ; refusé : une pastille d'un bloc étirée (bouts ovales)", () => {
+      const pill = bar.slice(bar.indexOf("/** La pastille discrète derrière l'onglet ouvert"), bar.indexOf("/** Un bouton d'onglet"));
+      expect(pill).toContain("export function TabBarPill({ lead, trail, opacity }:");
+      expect(pill).toContain("leadCap: Animated.add(lead, 0),");
+      expect(pill).toContain("middle: Animated.add(Animated.multiply(Animated.add(lead, trail), 0.5), -1.5 * PILL.height),");
+      expect(pill).toContain('stretch: width.interpolate({ inputRange: [PILL.height, 2 * PILL.height], outputRange: [0, 1], extrapolateLeft: "clamp" }),');
+      expect(pill).toContain("trailCap: Animated.add(trail, -3 * PILL.height),");
+      expect(pill).toContain('thin: width.interpolate({ inputRange: [PILL.width, 2 * PILL.width], outputRange: [1, PILL.stretchedHeight / PILL.height], extrapolate: "clamp" }),');
+      expect(pill.match(/<Animated\.View style=\{\[styles\.pillCap, /g)).toHaveLength(2);
+      expect(pill).toContain("<Animated.View style={[styles.pillMiddle, { transform: [{ translateX: shape.middle }, { scaleX: shape.stretch }] }]} />");
+      // Rien que des déplacements et des échelles (l'animation reste native) : aucune largeur animée.
+      expect(pill).not.toMatch(/\bwidth: (lead|trail|shape)/);
+      expect(PILL.stretchedHeight / PILL.height).toBeCloseTo(0.909, 3);
+      // Le glissé la pose d'abord sous le doigt, puis elle s'étire d'onglet en onglet.
+      expect(bar).toContain("if (first) placePill(index);");
+      // Sa largeur reste celle de la mise en page, même mesurée pendant que la barre est creusée sous le pouce.
+      expect(bar).toContain("if (width > 0) measure.current = { ...measure.current, x, y };");
+    });
+  });
+
+  describe("sous le pouce : la barre se creuse vers lui (logique pure)", () => {
+    it("environ 4 % en hauteur, 1,5 % en largeur ; vite à l'appui, ressort souple au lever", () => {
+      expect(BEND.scaleX).toBe(0.985);
+      expect(BEND.scaleY).toBe(0.96);
+      // À l'appui, sans rebond (amortissement critique) ; au lever, un peu de souplesse.
+      expect(BEND.press.damping).toBeGreaterThanOrEqual(2 * Math.sqrt(BEND.press.stiffness * BEND.press.mass) - 0.5);
+      expect(BEND.release.damping).toBeLessThan(2 * Math.sqrt(BEND.release.stiffness * BEND.release.mass));
+    });
+
+    it("le point sous le pouce ne bouge pas ; un pouce au centre ne décale rien ; hors de la barre, son bord", () => {
+      const frame = { left: 16, width: 358 };
+      // Pouce sur « Activité » (x = 264 dans la fenêtre) : le décalage garde ce point fixe pendant que la barre rétrécit.
+      const shift = bendShift(264, frame);
+      const center = frame.left + frame.width / 2;
+      expect(center + (264 - center) * BEND.scaleX + shift).toBeCloseTo(264, 6);
+      expect(bendShift(center, frame)).toBe(0);
+      expect(bendShift(-40, frame)).toBeCloseTo(-179 * (1 - BEND.scaleX), 6);
+      expect(bendShift(900, frame)).toBeCloseTo(179 * (1 - BEND.scaleX), 6);
+      // Rien de mesuré : aucun décalage.
+      expect(bendShift(100, { left: 0, width: 0 })).toBe(0);
+      expect(bendShift(Number.NaN, frame)).toBe(0);
+    });
   });
 
   it("le « + » : disque de 46 points, centré dans la pilule ; refusé : l'ancien décalage vers les libellés", () => {
@@ -252,6 +440,23 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     }
   });
 
+  // Build 11 : la teinte posée sur le verre, son bord du haut plus clair, son ombre ; dans les deux thèmes.
+  it("les jetons du verre : la surface à 80 % pour la teinte (refusé : moins de 0,79, une icône grise perdrait 3:1 sur une photo noire), un bord plus clair, une ombre", () => {
+    expect(lightPalette.barreVerre).toBe("rgba(255, 255, 255, 0.8)");
+    expect(darkPalette.barreVerre).toBe("rgba(30, 28, 26, 0.8)");
+    for (const palette of [lightPalette, darkPalette]) {
+      const [r, g, b, a] = palette.barreVerre.match(/[\d.]+/g)!.map(Number);
+      const hex = `#${[r, g, b].map((c) => c!.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+      expect(hex).toBe(palette.surface.toUpperCase());
+      expect(a).toBeGreaterThanOrEqual(0.79);
+      expect(a).toBeLessThanOrEqual(0.94);
+    }
+    expect(lightPalette.barreReflet).toBe("rgba(255, 255, 255, 0.95)");
+    expect(darkPalette.barreReflet).toBe("rgba(244, 242, 238, 0.2)");
+    expect(lightPalette.barreOmbre).toBe("rgba(20, 19, 18, 0.12)");
+    expect(darkPalette.barreOmbre).toBe("rgba(0, 0, 0, 0.45)");
+  });
+
   it("les icônes restent lisibles sur la pilule, même avec une photo blanche ou noire dessous (3:1 au moins)", () => {
     const channel = (c: number) => {
       const v = c / 255;
@@ -264,12 +469,16 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
       return (high! + 0.05) / (low! + 0.05);
     };
     for (const palette of [lightPalette, darkPalette]) {
-      const [r, g, b, a] = palette.barre.match(/[\d.]+/g)!.map(Number);
-      for (const below of [[255, 255, 255], [0, 0, 0]]) {
-        const ground = [r!, g!, b!].map((c, i) => c * a! + below[i]! * (1 - a!));
-        for (const icon of [palette.encre, palette.acier]) expect(ratio(rgb(icon), ground), `${icon} sur ${palette.barre}`).toBeGreaterThanOrEqual(3);
-        // La pastille (filet) sous l'icône ouverte (encre) : toujours lisible.
-        expect(ratio(rgb(palette.encre), rgb(palette.filet))).toBeGreaterThanOrEqual(3);
+      // Build 11 : le fond d'aujourd'hui, et la teinte du verre comptée seule sur la photo, sans rien attendre du
+      // verre lui-même (son rendu exact n'est visible que sur l'iPhone).
+      for (const fond of [palette.barre, palette.barreVerre]) {
+        const [r, g, b, a] = fond.match(/[\d.]+/g)!.map(Number);
+        for (const below of [[255, 255, 255], [0, 0, 0]]) {
+          const ground = [r!, g!, b!].map((c, i) => c * a! + below[i]! * (1 - a!));
+          for (const icon of [palette.encre, palette.acier]) expect(ratio(rgb(icon), ground), `${icon} sur ${fond}`).toBeGreaterThanOrEqual(3);
+          // La pastille (filet, pleine) sous l'icône ouverte (encre) : toujours lisible.
+          expect(ratio(rgb(palette.encre), rgb(palette.filet))).toBeGreaterThanOrEqual(3);
+        }
       }
     }
   });
