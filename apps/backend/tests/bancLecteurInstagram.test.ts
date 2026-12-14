@@ -204,50 +204,39 @@ describe("banc Chromium : reel lisible, l'en-tête d'Instagram gardé, nos comma
     }
   });
 
-  it("variante A : l'en-tête reste visible et touchable à sa place ; le bas de la carte et le ▶ sont cachés ; rectangle de la vidéo envoyé", async () => {
+  it("build 10, plein cadre (validé par le fondateur sur iPhone) : l'en-tête, le bas de la carte et le ▶ cachés ; la vidéo sur tout le cadre ; rectangle envoyé, compte lu", async () => {
     const banc = await ouvrir();
     const app = new FausseApp(banc);
     try {
-      const avant = await (async () => {
-        await app.attendre((state) => state.phase !== "loading");
-        return banc.cadre().evaluate(() => document.querySelector(".Header")!.getBoundingClientRect().toJSON());
-      })();
       await app.attendre(pret);
       const apres = await banc.cadre().evaluate(() => {
         const header = document.querySelector(".Header")!;
-        const rect = header.getBoundingClientRect();
-        const pointed = document.elementFromPoint(rect.left + rect.width - 30, rect.top + rect.height / 2);
         const v = document.querySelector("video")!;
         const box = v.getBoundingClientRect();
         return {
-          rect: rect.toJSON(),
           header: getComputedStyle(header).visibility,
           logo: getComputedStyle(document.querySelector(".Logo")!).visibility,
-          enTeteTouchable: header.contains(pointed),
           bas: getComputedStyle(document.querySelector(".Footer")!).visibility,
           picto: getComputedStyle(document.querySelector(".Play")!).visibility,
           video: { top: box.top, height: box.height, width: box.width },
           vue: { width: innerWidth, height: innerHeight },
         };
       });
-      expect(apres.header).toBe("visible");
-      expect(apres.logo).toBe("visible");
-      expect(apres.enTeteTouchable).toBe(true);
-      expect(apres.rect.top).toBeCloseTo(avant.top, 0);
-      expect(apres.rect.height).toBeCloseTo(avant.height, 0);
+      // L'en-tête d'Instagram caché : l'app écrit elle-même le compte et le logo sur le cadre (components/official-stage.tsx).
+      expect(apres.header).toBe("hidden");
+      expect(apres.logo).toBe("hidden");
       expect(apres.bas).toBe("hidden");
       expect(apres.picto).toBe("hidden");
-      // Le cadre d'Instagram étiré sur toute la vue (316 × 563) ; la vidéo sous l'en-tête jusqu'en bas.
+      // Le cadre d'Instagram étiré sur toute la vue (316 × 563) ; la vidéo sur tout le cadre.
       expect(apres.vue).toEqual({ width: 316, height: 563 });
-      expect(apres.video.top).toBeCloseTo(apres.rect.bottom, 0);
-      expect(apres.video.top + apres.video.height).toBeCloseTo(563, 0);
-      // Le rectangle de l'image (format 9:16, centrée), lu par l'app.
+      expect(apres.video.top).toBeCloseTo(0, 0);
+      expect(apres.video.height).toBeCloseTo(563, 0);
+      // Le rectangle de l'image (format 9:16, centrée), lu par l'app ; plus d'en-tête au-dessus.
       const { header, rect } = app.state.layout;
-      expect(header).toBeCloseTo(apres.video.top, 0);
-      expect(rect.y).toBeCloseTo(apres.video.top, 0);
-      expect(rect.height).toBeCloseTo(563 - apres.video.top, 0);
+      expect(header).toBe(0);
       expect(rect.width / rect.height).toBeCloseTo(144 / 256, 2);
       expect(rect.x).toBeCloseTo((316 - rect.width) / 2, 1);
+      expect(rect.y).toBeCloseTo((563 - rect.height) / 2, 1);
       expect(app.state.size).toEqual({ width: 144, height: 256 });
       expect(app.state.author).toBe("exemple.compte");
     } finally {
