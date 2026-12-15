@@ -363,7 +363,7 @@ describe("une notification touchée ouvre la conversation", () => {
 describe("déconnexion", () => {
   it("l'appareil est oublié sur le serveur avant de fermer la session, sans jamais l'empêcher", () => {
     const auth = read("lib/auth-context.tsx");
-    const signOut = auth.slice(auth.indexOf("const signOut = useCallback"));
+    const signOut = auth.slice(auth.indexOf("const closeSession = useCallback"));
     expect(signOut.indexOf("await forgetPushToken().catch(() => {});")).toBeGreaterThan(-1);
     expect(signOut.indexOf("await forgetPushToken()")).toBeLessThan(signOut.indexOf("await supabase.auth.signOut("));
     // Au plus 4 s d'attente.

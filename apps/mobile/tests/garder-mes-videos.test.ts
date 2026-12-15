@@ -169,12 +169,17 @@ describe("branchements", () => {
     expect(source("components/media-library-setting.tsx")).toContain("if (items.length === 0 || !userId) return null;");
   });
 
-  it("la déconnexion retire tout AVANT de fermer la session ; le changement de compte garde seulement le compte connecté", () => {
+  it("décision B du fondateur (15 décembre 2026) : la déconnexion GARDE tout ; la suppression du compte retire tout AVANT de fermer la session ; un autre compte connecté efface les dossiers des autres", () => {
     const auth = source("lib/auth-context.tsx");
-    const signOut = auth.slice(auth.indexOf("const signOut = useCallback"));
-    expect(signOut.indexOf("await keepOnlyOwner(null)")).toBeGreaterThan(-1);
-    expect(signOut.indexOf("await keepOnlyOwner(null)")).toBeLessThan(signOut.indexOf("await supabase.auth.signOut("));
-    expect(auth).toContain("void keepOnlyOwner(current).catch(() => {});");
+    const close = auth.slice(auth.indexOf("const closeSession = useCallback"));
+    expect(close.indexOf("if (erasePhone) await keepOnlyOwner(null).catch(() => {});")).toBeGreaterThan(-1);
+    expect(close.indexOf("if (erasePhone) await keepOnlyOwner(null)")).toBeLessThan(close.indexOf("await supabase.auth.signOut("));
+    expect(auth).toContain("const signOut = useCallback(() => closeSession(false), [closeSession]);");
+    expect(auth).toContain("const signOutAfterDeletion = useCallback(() => closeSession(true), [closeSession]);");
+    // Personne de connecté : rien n'est effacé ; un compte connecté : seuls ses dossiers restent.
+    expect(auth).toContain("if (current) void keepOnlyOwner(current).catch(() => {});");
+    expect(auth.match(/keepOnlyOwner\(null\)/g)).toHaveLength(1);
+    expect(source("app/(app)/settings.tsx")).toContain("<DeleteAccountSection onDeleted={signOutAfterDeletion} />");
   });
 
   it("les effacements de l'historique retirent les traces, seulement après la réponse « fait » du serveur", () => {

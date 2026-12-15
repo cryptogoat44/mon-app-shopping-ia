@@ -136,7 +136,7 @@ describe("« Récents » de la recherche de profils : sur ce téléphone, 10 au 
 
   it("effacés à la déconnexion (avant de fermer la session) ; un changement de compte garde seulement ceux du compte connecté", () => {
     const auth = code("lib/auth-context.tsx");
-    const signOut = auth.slice(auth.indexOf("const signOut = useCallback"));
+    const signOut = auth.slice(auth.indexOf("const closeSession = useCallback"));
     expect(signOut.indexOf("await recentProfiles.clear().catch(() => {});")).toBeGreaterThan(-1);
     expect(signOut.indexOf("await recentProfiles.clear()")).toBeLessThan(signOut.indexOf("await supabase.auth.signOut("));
     expect(auth).toContain("void recentProfiles.keepOnly(current).catch(() => {});");

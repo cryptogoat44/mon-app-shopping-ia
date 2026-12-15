@@ -29,6 +29,8 @@ interface AuthContextValue {
   /** Relance le chargement complet (bouton "Réessayer" de l'écran de connexion au serveur). */
   retryProfile: () => void;
   signOut: () => Promise<void>;
+  /** Après la suppression du compte : la session se ferme ET « Mes vidéos et photos » quitte ce téléphone. */
+  signOutAfterDeletion: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -138,8 +140,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const current = userId ?? null;
     if (sessionUserChanged(previousUserRef.current, current)) void pendingVideoLinks.clear();
     // Build 7, lot « garder » : « Mes vidéos » n'appartient qu'au compte connecté — les dossiers de tout
-    // autre compte (tous, si personne : déconnexion, session fermée ailleurs) sont effacés du téléphone.
-    void keepOnlyOwner(current).catch(() => {});
+    // autre compte sont effacés du téléphone. Build 11 (décision B du fondateur du 15 décembre 2026, « Oui garder
+    // (B) ») : personne de connecté (déconnexion, session fermée ailleurs) ne touche plus à rien ; les dossiers restent,
+    // invisibles, jusqu'au retour du même compte, et un AUTRE compte qui se connecte les efface.
+    if (current) void keepOnlyOwner(current).catch(() => {});
     // Build 11 : les profils « Récents » de la recherche n'appartiennent qu'au compte connecté (effacés si personne).
     void recentProfiles.keepOnly(current).catch(() => {});
     previousUserRef.current = current;
@@ -182,15 +186,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadProfile("retrying");
   }, [loadProfile]);
 
-  const signOut = useCallback(async () => {
+  // Build 11 (décision B du fondateur du 15 décembre 2026) : se déconnecter GARDE « Mes vidéos et photos » sur ce
+  // téléphone ; seule la suppression du compte les efface (erasePhone).
+  const closeSession = useCallback(async (erasePhone: boolean) => {
     // Lot notifications : cet appareil ne reçoit plus rien pour ce compte
     // (4 s au plus ; un échec n'empêche jamais la déconnexion : l'appareil
     // reste alors « à oublier », et l'est à la prochaine ouverture).
     await forgetPushToken().catch(() => {});
     // Revue de sécurité : le lien de vidéo en attente ne passe jamais au compte suivant.
     await pendingVideoLinks.clear();
-    // Build 7, lot « garder » (décision B du fondateur) : se déconnecter retire les vidéos et photos gardées sur ce téléphone.
-    await keepOnlyOwner(null).catch(() => {});
+    // Suppression du compte : les vidéos et photos gardées quittent ce téléphone avant la fermeture de la session.
+    if (erasePhone) await keepOnlyOwner(null).catch(() => {});
     // Build 11 (décision du fondateur du 14 décembre 2026) : les profils « Récents » de la recherche quittent le téléphone.
     await recentProfiles.clear().catch(() => {});
     // Lot « durcissement des alertes » : CET appareil seulement (« local »).
@@ -198,9 +204,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // aussi les sessions des autres appareils, qui restaient enregistrés.
     await supabase.auth.signOut({ scope: "local" });
   }, []);
+  const signOut = useCallback(() => closeSession(false), [closeSession]);
+  const signOutAfterDeletion = useCallback(() => closeSession(true), [closeSession]);
 
   return (
-    <AuthContext.Provider value={{ session, profile, profileStatus, refreshProfile, patchProfile, retryProfile, signOut }}>
+    <AuthContext.Provider value={{ session, profile, profileStatus, refreshProfile, patchProfile, retryProfile, signOut, signOutAfterDeletion }}>
       {children}
     </AuthContext.Provider>
   );

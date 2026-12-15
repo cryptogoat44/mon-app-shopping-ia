@@ -88,7 +88,7 @@ async function saveExportFile(file: ExportFile) {
 export default function SettingsScreen() {
   const router = useRouter();
   const { locale, themePreference, chooseLocale, chooseTheme } = usePreferences();
-  const { signOut, profile } = useAuth();
+  const { signOut, signOutAfterDeletion, profile } = useAuth();
   const { showToast } = useToast();
   const lookStatus = useLookPagesStatus();
   const [consents, setConsents] = useState<ConsentStatus[] | null>(null);
@@ -466,7 +466,7 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
-        <DeleteAccountSection onDeleted={signOut} />
+        <DeleteAccountSection onDeleted={signOutAfterDeletion} />
 
         {/* Lot 5 : entrée discrète, visible des seuls administrateurs (le
             serveur revérifie le rôle à chaque appel). */}

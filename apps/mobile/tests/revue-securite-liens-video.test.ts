@@ -175,7 +175,7 @@ describe("lecteur-01 / reception-03 : instantanés du lecteur", () => {
 describe("reception-05 : lien de vidéo en attente oublié à la déconnexion et au changement de compte", () => {
   it("signOut l'efface avant de fermer la session ; un changement de compte aussi", () => {
     const auth = code("src/lib/auth-context.tsx");
-    const signOut = auth.slice(auth.indexOf("const signOut = useCallback"));
+    const signOut = auth.slice(auth.indexOf("const closeSession = useCallback"));
     expect(signOut.indexOf("await pendingVideoLinks.clear()")).toBeGreaterThan(-1);
     // « supabase.auth.signOut( » : avec ou sans options (« local » depuis le lot « durcissement des alertes »).
     expect(signOut.indexOf("supabase.auth.signOut(")).toBeGreaterThan(-1);
