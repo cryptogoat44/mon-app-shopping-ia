@@ -7,8 +7,6 @@ import { createVideoPlayer, type VideoPlayer } from "expo-video";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { File, Paths } from "expo-file-system";
 import { isOwnCacheFile } from "./local-files";
-import { base64ToBytes, decodePngSample } from "./png-pixels";
-import type { FrameSample } from "./frame-sample";
 import type { FrameFile, FramePreview, OpenedVideo } from "./video-timeline";
 
 /** Au-delà, la vidéo est considérée comme illisible. */
@@ -73,15 +71,6 @@ export async function openVideo(uri: string, options: { keepFile?: boolean } = {
       const rendered = await ImageManipulator.manipulate(await thumbnail(player, timeMs, maxEdge)).renderAsync();
       const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
       return { uri: saved.uri, width: saved.width, height: saved.height };
-    },
-    async sampleFrame(timeMs, maxEdge): Promise<FrameSample> {
-      // Seul moyen simple de lire des pixels sur iPhone : une petite image PNG,
-      // décodée dans l'app (png-pixels.ts) ; son fichier est aussitôt effacé.
-      const rendered = await ImageManipulator.manipulate(await thumbnail(player, timeMs, maxEdge)).renderAsync();
-      const saved = await rendered.saveAsync({ format: SaveFormat.PNG, base64: true });
-      discardLocalFile(saved.uri);
-      if (!saved.base64) throw new Error("video_frame_missing");
-      return decodePngSample(base64ToBytes(saved.base64));
     },
     release() {
       player.release();

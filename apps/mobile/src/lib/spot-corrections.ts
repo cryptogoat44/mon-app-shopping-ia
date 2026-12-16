@@ -3,18 +3,19 @@
 // résultat : deux actions au plus, la plus utile d'abord. « Réessayer sans le
 // texte » a été retiré au petit lot (décision du fondateur, 2026-10-25) : les
 // mots ne partent plus avec l'image, il relancerait la même recherche.
+// « Essayer un autre moment » (les autres moments trouvés par l'IA) a été
+// retiré avec l'analyse automatique d'une vidéo (décision du fondateur du
+// 16 décembre 2026, au soir) : le membre choisit un autre moment lui-même.
 // Logique pure, testée.
 import type { SpotFailReason } from "../api/types";
 
-export type Correction = "reframe" | "try_another" | "choose_myself" | "retry" | "add_video";
+export type Correction = "reframe" | "choose_myself" | "retry" | "add_video";
 
 export interface CorrectionContext {
   /** Image de la recherche encore en mémoire : elle peut être recadrée. */
   hasDraft: boolean;
-  /** Vidéo encore ouverte : autres moments, choix de l'image au curseur. */
+  /** Vidéo encore ouverte : un autre moment, choisi au curseur. */
   hasVideo: boolean;
-  /** Moments proposés par l'IA, pas encore essayés. */
-  remainingMoments: number;
   /** Ancienne recherche par lien (analyse de la couverture, désactivée). */
   fromLink: boolean;
 }
@@ -24,7 +25,6 @@ export interface CorrectionContext {
 export function successCorrections(context: CorrectionContext): Correction[] {
   const list: Correction[] = [];
   if (context.hasDraft) list.push("reframe");
-  if (context.hasVideo && context.remainingMoments > 0) list.push("try_another");
   if (context.hasVideo) list.push("choose_myself");
   return list.length === 0 && context.fromLink ? ["add_video"] : list;
 }
@@ -70,5 +70,5 @@ export function failureCorrections(reason: SpotFailReason, context: CorrectionCo
   if (reason === "technical" || reason === "offline") return ["retry", context.hasVideo ? "choose_myself" : "reframe"];
   // Rien trouvé : une autre image vaut mieux qu'un nouvel essai à l'identique.
   if (!context.hasVideo) return ["reframe"];
-  return [context.remainingMoments > 0 ? "try_another" : "reframe", "choose_myself"];
+  return ["reframe", "choose_myself"];
 }

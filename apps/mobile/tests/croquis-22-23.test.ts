@@ -111,7 +111,7 @@ describe("croquis 22 : l'écran (source)", () => {
   it("une photo de la galerie : « Choisir une autre photo » rouvre la photothèque et remplace la photo sur place", () => {
     const launch = code("src/app/(app)/spot/lancer.tsx");
     const choose = between(launch, "async function chooseAnotherPhoto() {", "\n  }\n");
-    const order = ["await importPhotoForSpotter()", 'if (picked.kind !== "picked") return;', "await beginPhotoSearch(", "setMedia({ source: \"photo\", video: null, draft });", "setZone(null);"].map((part) => choose.indexOf(part));
+    const order = ["await importPhotoForSpotter()", 'if (picked.kind !== "picked") return;', "await beginPhotoSearch(", "setMedia({ draft });", "setZone(null);"].map((part) => choose.indexOf(part));
     for (const at of order) expect(at).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(launch).toContain("another={media.draft?.fromLibrary === true ? { label: t.targeting.anotherPhoto, onPress: () => void chooseAnotherPhoto(), busy: picking } : undefined}");

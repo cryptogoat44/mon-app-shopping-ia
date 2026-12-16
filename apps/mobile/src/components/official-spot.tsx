@@ -907,12 +907,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // ---- Le bloc « question » : il ne connaît la zone qu'une fois l'image prise ----
   const frameReady = frame.status === "ready" ? frame : null;
   const question = useSpotQuestion({
-    media: { source: "photo", video: null, draft: frameReady?.draft ?? null },
-    setMedia: noop,
+    media: { draft: frameReady?.draft ?? null },
     params: NO_PARAMS,
-    preview: NO_PREVIEW,
     zone: frameReady && state.phase === "circled" ? state.zone : null,
-    zoneFromAi: false,
     imageSize: frameReady?.size ?? null,
   });
 
@@ -1346,7 +1343,6 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 
 const noop = () => {};
 const NO_PARAMS = {};
-const NO_PREVIEW = { source: null };
 const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 
 const styles = themedStyles(() => ({

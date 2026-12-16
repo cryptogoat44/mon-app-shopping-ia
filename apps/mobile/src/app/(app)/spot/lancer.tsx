@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useState } from "react";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
 import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import type { Size } from "@/lib/crop-geometry";
 import { WHOLE_IMAGE_ZONE, zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { draftImageUri, getDraft, leaveLaunchScreen, updateDraft } from "@/lib/spot-draft";
-import { getSpotVideo, holdSpotVideo, letGoSpotVideo } from "@/lib/spot-video";
 import { useSpotQuestion, type SpotQuestionMedia } from "@/lib/use-spot-question";
 import { searchUnderway } from "@/lib/back-gesture";
 import { useBackGesture } from "@/lib/use-back-gesture";
-import { clampTime, formatClock, type FramePreview } from "@/lib/video-timeline";
-import { LaunchPreview, PhotoFrame } from "@/components/spot-launch-views";
+import { PhotoFrame } from "@/components/spot-launch-views";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { visualCaptureCaption } from "@/lib/visual-capture-texts";
 import { importPhotoForSpotter } from "@/lib/image-import";
@@ -23,79 +21,51 @@ import { ErrorMessage } from "@/components/error-message";
 import { SpotDraftMissing, SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
-const PREVIEW_EDGE = 900;
-
 type Media = SpotQuestionMedia;
 
-function initialMedia(source: string | undefined): Media {
-  return source === "photo" ? { source: "photo", video: null, draft: getDraft() } : { source: "video", video: getSpotVideo(), draft: null };
-}
-
-/** Photo dont la zone est déjà connue (moment d'une vidéo, entouré sur
- * l'écran des moments ; retour sur cet écran après une recherche annulée) :
- * elle est retracée, modifiable. Sinon, rien tant que la personne n'a pas
- * entouré la pièce. */
+/** Photo dont la zone est déjà connue (retour sur cet écran après une
+ * recherche annulée, capture d'iOS remise entière) : elle est retracée,
+ * modifiable. Sinon, rien tant que la personne n'a pas entouré la pièce. */
 function initialZone(media: Media): PieceZone | null {
-  const crop = media.source === "photo" ? (media.draft?.crop ?? null) : null;
+  const crop = media.draft?.crop ?? null;
   if (!crop) return null;
   return isWholeImage(crop) ? { ...WHOLE_IMAGE_ZONE } : zoneFromCrop(crop);
 }
 
 const isWholeImage = (crop: CropRect) => crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1;
 
-/** Aperçu : une image du milieu de la vidéo, ou la photo elle-même. */
-function useLaunchPreview({ video, draft }: Media) {
-  const [state, setState] = useState<{ source: FramePreview | null; failed: boolean }>({ source: null, failed: false });
-  useEffect(() => {
-    if (!video) {
-      setState({ source: draft?.localImageUri ? { uri: draft.localImageUri } : null, failed: !draft?.localImageUri });
-      return;
-    }
-    let cancelled = false;
-    setState({ source: null, failed: false });
-    // Une vignette « de frise » : gardée jusqu'à la libération de la vidéo (sur le
-    // site, les grandes images du curseur sont oubliées au fil des déplacements).
-    video
-      .filmstrip([clampTime(video.durationMs / 2, video.durationMs)], PREVIEW_EDGE)
-      .then(([source]) => !cancelled && setState({ source: source ?? null, failed: !source }))
-      .catch(() => !cancelled && setState({ source: null, failed: true }));
-    return () => {
-      cancelled = true;
-    };
-  }, [video, draft]);
-  return state;
+/** Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique d'une vidéo par l'IA est retirée ; une
+ * vidéo ne passe plus par cet écran mais par le choix du moment (spot/video.tsx), puis « Entourez la pièce »
+ * (spot/ciblage.tsx). Une adresse d'avant (`source=video`, ou sans `source`) y mène tout droit. */
+export default function LaunchRoute() {
+  const { source } = useLocalSearchParams<{ source?: string }>();
+  if (source !== "photo") return <Redirect href="/spot/video" />;
+  return <LaunchScreen />;
 }
 
-// Parcours unique du Spotter (lot 4 ter) : après le choix d'une vidéo ou
-// d'une photo, un seul écran — l'aperçu, « Que cherchez-vous ? » (clavier
-// ouvert seulement si la personne touche le champ, retours du build 4),
-// « Lancer ». Tout le reste s'enchaîne seul jusqu'aux résultats.
-export default function LaunchScreen() {
+// Parcours unique du Spotter (lot 4 ter) : après le choix d'une photo (ou
+// d'une capture), un seul écran — la photo à entourer, les mots facultatifs
+// (clavier ouvert seulement si la personne touche le champ, retours du
+// build 4), « Spotter cette pièce ». Tout le reste s'enchaîne seul jusqu'aux
+// résultats.
+function LaunchScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ source?: string; query?: string; auto?: string }>();
-  const { height: windowHeight } = useWindowDimensions();
-  const [media, setMedia] = useState(() => initialMedia(params.source));
-  // Photo : la zone entourée (rien tant que la pièce n'est pas entourée) ; le
+  const params = useLocalSearchParams<{ query?: string; auto?: string }>();
+  const [media, setMedia] = useState<Media>(() => ({ draft: getDraft() }));
+  // La zone entourée (rien tant que la pièce n'est pas entourée) ; le
   // défilement s'arrête pendant le tracé.
   const [zone, setZone] = useState<PieceZone | null>(() => initialZone(media));
-  // Le cadre affiché est encore celui de l'IA (jamais retouché par la personne).
-  const [zoneFromAi, setZoneFromAi] = useState(() => media.draft?.zoneByAi === true && initialZone(media) !== null);
   // Retours du build 5 : capture large d'iOS ouverte avec toute l'image choisie (jamais retouchée par la personne) ;
   // build 9 (lot 7a) : iOS a envoyé tout l'écran (personne n'a entouré).
   const [zoneFromCapture, setZoneFromCapture] = useState(() => media.draft?.zoneByCapture === true && initialZone(media) !== null);
   const [dragging, setDragging] = useState(false);
   // Lot 7A : la taille de l'image (règle « silhouette »).
   const [imageSize, setImageSize] = useState<Size | null>(() => media.draft?.imageSize ?? null);
-  const preview = useLaunchPreview(media);
-  /** La personne entoure la pièce (ou choisit l'image entière) : la zone est la sienne, plus celle de l'IA. */
+  /** La personne entoure la pièce (ou choisit l'image entière) : la zone est la sienne, plus celle d'iOS. */
   const changeZone = (next: PieceZone) => {
     setZone(next);
     // Croquis 42 : le tracé est gardé avec sa zone, pour « Entourer à nouveau » après la recherche.
     updateDraft({ circle: next });
-    if (zoneFromAi) {
-      setZoneFromAi(false);
-      updateDraft({ zoneByAi: false });
-    }
     if (zoneFromCapture) {
       setZoneFromCapture(false);
       updateDraft({ zoneByCapture: false });
@@ -104,7 +74,7 @@ export default function LaunchScreen() {
   // Lot « socle » du build 7 : tout ce qui est sous l'image (la question, les limites, « Chercher cette pièce », le
   // lancement et l'attente) vient du bloc partagé lib/use-spot-question.ts + components/spot-question.tsx. La taille de
   // la photo en vient aussi : s'il manque de la place, c'est la photo qui rétrécit, jamais le bouton qui sort.
-  const question = useSpotQuestion({ media, setMedia, params, preview, zone, zoneFromAi, imageSize });
+  const question = useSpotQuestion({ media, params, zone, imageSize });
   const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Build 11, troisième vague (lib/back-gesture.ts) : la question posée, glisser depuis le bord gauche revient en arrière,
   // comme « Retour » (le cadre à entourer, plus à l'intérieur, garde son tracé) ; coupé pendant la recherche et son
@@ -125,9 +95,8 @@ export default function LaunchScreen() {
       if (picked.kind === "unavailable") return setPickMessage(t.common.photoUnavailable);
       if (picked.kind !== "picked") return;
       const draft = await beginPhotoSearch(picked, Platform.OS === "web" ? "web" : "app", { entry: photoPickerEntry(Platform.OS) });
-      setMedia({ source: "photo", video: null, draft });
+      setMedia({ draft });
       setZone(null);
-      setZoneFromAi(false);
       setZoneFromCapture(false);
       setImageSize(draft.imageSize ?? null);
     } finally {
@@ -135,28 +104,15 @@ export default function LaunchScreen() {
     }
   }
 
-  // La vidéo reste ouverte tant que cet écran est dans le parcours (résultats,
-  // corrections) ; le dernier écran à partir la libère (copie effacée sur iPhone).
-  useEffect(() => {
-    holdSpotVideo();
-    return letGoSpotVideo;
-  }, []);
   // Écran quitté (« ‹ », ou retiré de la pile) : l'image à ne pas garder
   // (instantané du lecteur, capture de la recherche d'image d'iOS) est effacée
   // avec son brouillon. Les résultats s'ouvrent par-dessus cet écran : il
   // reste en place pendant la recherche, et après un échec (« Relancer »).
   useEffect(() => leaveLaunchScreen, []);
-  // Une autre vidéo choisie entre-temps (depuis le curseur) : c'est elle qui compte.
-  useFocusEffect(
-    useCallback(() => {
-      const current = getSpotVideo();
-      if (media.source === "video" && current && current !== media.video) setMedia({ source: "video", video: current, draft: null });
-    }, [media])
-  );
 
   // Parcours perdu (page rechargée sur le site) : on repart proprement (l'état commun, components/spot-flow-header.tsx).
-  if (!media.video && !media.draft) return <SpotDraftMissing />;
-  const photoUri = media.source === "photo" && media.draft ? draftImageUri(media.draft) : null;
+  if (!media.draft) return <SpotDraftMissing />;
+  const photoUri = draftImageUri(media.draft);
   // L'attente de la recherche, en plein écran : rendue par le bloc partagé (components/spot-question.tsx).
   if (question.flow.phase.kind === "working") return <SpotQuestionWaiting question={question} />;
 
@@ -193,9 +149,9 @@ export default function LaunchScreen() {
               onCaptionMeasure={measureCaption}
               onImageSize={setImageSize}
               // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » (au-dessus du champ) remplace ce conseil.
-              wideHint={!zoneFromAi && !wordsWhenWide}
+              wideHint={!wordsWhenWide}
               // Build 9 (lot 7a) : capture d'iOS de tout l'écran — la phrase franche « iOS a envoyé tout l'écran… ».
-              caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}
+              caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}
               another={media.draft?.fromLibrary === true ? { label: t.targeting.anotherPhoto, onPress: () => void chooseAnotherPhoto(), busy: picking } : undefined}
             />
             {pickMessage ? <ErrorMessage style={styles.pickMessage}>{pickMessage}</ErrorMessage> : null}
@@ -214,13 +170,6 @@ export default function LaunchScreen() {
               />
             ) : null}
           </View>
-        ) : question.flow.phase.kind === "ask" ? (
-          <LaunchPreview
-            source={preview.source}
-            failed={preview.failed}
-            duration={media.video ? formatClock(media.video.durationMs) : null}
-            height={Math.min(Math.max(windowHeight - 640, 110), 300)}
-          />
         ) : null}
         <SpotQuestion question={question} photoShown={Boolean(photoUri)} />
       </ScrollView>

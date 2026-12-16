@@ -142,10 +142,15 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
   const cardFn = card.slice(card.indexOf("export function LatestVideoCard("), card.indexOf("export function LatestVideoQuestion("));
   const hook = home.slice(home.indexOf("function useLatestVideo()"), home.indexOf("function useSpotterEntries("));
 
-  it("la carte entière : vignette, « Votre dernière vidéo · 0:27 », toucher la ligne déplie les mots et « Rechercher »", () => {
+  // Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo, donc plus de champ des
+  // mots dans la carte ; la ligne déplie seulement « Choisir l'image », qui ouvre le choix du moment.
+  it("la carte entière : vignette, « Votre dernière vidéo · 0:27 », toucher la ligne déplie « Choisir l'image » (plus aucun champ)", () => {
     expect(card).toContain("const title = duration ? `${t.spotter.latestVideo} · ${duration}` : t.spotter.latestVideo;");
     expect(card).toContain("accessibilityState={{ expanded: open, disabled: !canExpand }}");
-    expect(card).toMatch(/\{open \? \(\s*<>\s*<QueryInput/);
+    expect(cardFn).toContain("{open ? <Button label={t.launch.chooseImage} onPress={onLaunch} loading={busy} fullWidth style={styles.primary} /> : null}");
+    for (const gone of ["<QueryInput", "VIDEO_AI", "LinkNotice", 'testID="latest-query"']) expect(cardFn, gone).not.toContain(gone);
+    expect(home).toContain('router.push({ pathname: "/spot/video", params: {} });');
+    expect(home).not.toContain('source: "video", query: query.trim(), auto: "1"');
   });
 
   it("refusé : la croix, sa note et son lien vers Réglages ; permis : un bouton « réduire » de 44 pt, nommé pour VoiceOver, à la même place", () => {

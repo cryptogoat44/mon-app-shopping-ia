@@ -5,7 +5,6 @@
 // Formats : ceux que le navigateur sait lire — MP4 (H.264) partout ; HEVC
 // (format par défaut des iPhone) seulement dans Safari, et dans Chrome ou
 // Edge quand l'ordinateur sait le décoder ; pas dans Firefox.
-import { toFrameSample, type FrameSample } from "./frame-sample";
 import type { FrameFile, FramePreview, OpenedVideo } from "./video-timeline";
 
 const OPEN_TIMEOUT_MS = 15_000;
@@ -53,12 +52,6 @@ function draw(video: HTMLVideoElement, maxEdge: number): { canvas: HTMLCanvasEle
   if (!context) throw new Error("canvas_unavailable");
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
   return { canvas, context };
-}
-
-/** Étage 1 de l'analyse automatique : pixels lus directement dans le canevas. */
-function grayCapture(video: HTMLVideoElement, maxEdge: number): FrameSample {
-  const { canvas, context } = draw(video, maxEdge);
-  return toFrameSample(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, 4);
 }
 
 function capture(video: HTMLVideoElement, maxEdge: number): Promise<{ blob: Blob; width: number; height: number }> {
@@ -141,7 +134,6 @@ export async function openVideo(uri: string, options: { keepFile?: boolean } = {
       const { blob, width, height } = await frameAt(timeMs, maxEdge);
       return { uri: URL.createObjectURL(blob), width, height };
     },
-    sampleFrame: (timeMs, maxEdge): Promise<FrameSample> => at(timeMs, (element) => grayCapture(element, maxEdge)),
     release() {
       [...strip, ...previews].forEach((url) => URL.revokeObjectURL(url));
       strip.clear();

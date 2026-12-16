@@ -321,7 +321,7 @@ describe("une seule façon de dire un échec (lib/load-error.ts)", () => {
   it("Spotter : la préparation hors ligne sur iPhone dit le réseau ; la recherche partie hors ligne n'accuse pas le service", () => {
     expect(prepareFailureKind(new Error("fetch failed: The request timed out."))).toBe("network");
     expect(prepareFailureKind(new Error("autre"))).toBe("other");
-    expect(failureCorrections("offline", { hasDraft: true, hasVideo: false, fromLink: false, remainingMoments: 0 } as never)).toEqual(["retry", "reframe"]);
+    expect(failureCorrections("offline", { hasDraft: true, hasVideo: false, fromLink: false })).toEqual(["retry", "reframe"]);
     const identify = read("lib/spot-identify.ts");
     const reason = identify.slice(identify.indexOf("function failReasonOf("), identify.indexOf("function failureOf("));
     expect(reason.indexOf('if (isNetworkError(error)) return "offline";')).toBeGreaterThan(-1);

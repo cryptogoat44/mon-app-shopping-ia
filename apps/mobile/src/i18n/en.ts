@@ -136,7 +136,7 @@ export const en: Catalog = {
     latestVideoLabel: (duration: string) => `Preview of your latest video, ${duration}`,
     latestVideoAsk: "Suggest my latest video automatically?",
     latestVideoAskBody:
-      `${BRAND} can show your gallery's latest video here, ready to be analyzed. iOS will then ask for access to your photos. The video stays on your iPhone: only a few frames leave it, when you tap “Spot this piece”.`,
+      `${BRAND} can show your gallery's latest video here, so you can pick the moment of the piece. iOS will then ask for access to your photos. The video stays on your iPhone: only the frame you choose leaves it, when you tap “Spot this piece”.`,
     latestVideoYes: "Yes, suggest it",
     latestVideoNo: "No thanks",
     latestVideoAskNote: "Your answer changes nothing else: “Video” is still available. You can change this anytime in Settings.",
@@ -224,11 +224,11 @@ export const en: Catalog = {
     unreadableWeb:
       "This browser can't read this video (iPhone HEVC videos, for example, don't open everywhere). Try Safari, or add a screenshot of the right moment instead.",
   },
-  // Automatic video analysis (lot 4, temps 1 bis): consent, fallbacks.
+  // Automatic video analysis (lot 4, temps 1 bis): REMOVED from the app by the founder's decision of 16 December 2026,
+  // evening (the member always picks the moment, then circles the piece). Nothing here is shown any more: the consent
+  // title and text stay word for word, as the record of what members accepted under version
+  // "analyse-video-ia-2026-11-15" (consents already recorded, data export, lawyer's review).
   videoAuto: {
-    chooseMyself: "Choose the frame myself",
-    privacyNote: `The video stays on your device. With your consent, a few reduced frames are analyzed by an AI, without being kept by ${BRAND}.`,
-    checkFailed: "Automatic analysis couldn't be set up. Check your connection, then try again.",
     consentTitle: "Automatic video analysis",
     // Shared text of both consent screens (phone video, TikTok or Instagram
     // link), version "analyse-video-ia-2026-11-15": change it together with
@@ -240,31 +240,13 @@ export const en: Catalog = {
       `These frames are used only to find the piece. ${BRAND} does not keep them; Anthropic may not use them to train its models and deletes them automatically, within 30 days at most (exceptions described in the privacy policy).`,
       "You can withdraw your consent at any time in Settings.",
     ],
-    consentPolicy: "Read the privacy policy",
-    accept: "Accept",
-    consentFailed: "Your consent couldn't be saved. Check your connection, then try again.",
-    notFoundTitle: "Piece not spotted",
-    notFound: "The piece wasn't spotted in the video. Refine your description, or choose the frame yourself.",
-    editQuery: "Edit the description",
-    failedTitle: "Automatic analysis interrupted",
-    failure: {
-      disabled: "Automatic analysis isn't available right now. Choose the frame yourself.",
-      user_limit: "You've reached the daily limit for automatic analyses. Choose the frame yourself, or try again tomorrow.",
-      global_limit: "Automatic analysis is in high demand today and temporarily unavailable. Choose the frame yourself.",
-      unavailable: "The automatic analysis didn't go through. Try again, or choose the frame yourself.",
-      network: "Unable to connect. Check your connection, then try again.",
-      video: "This video couldn't be analyzed on your device. Choose the frame yourself.",
-    },
-    tryAnother: (remaining: number) => `Try another moment (${remaining} left)`,
   },
   // Single flow (lot 4 ter): after choosing a video or a photo.
   launch: {
     title: "What are you looking for?",
     placeholder: "e.g. brown suede jacket, black bag",
+    // The "Your latest video" card (founder's decision of 16 December 2026, evening): opens the moment picker.
     chooseImage: "Choose the frame",
-    declinedNote: "Automatic analysis is off: you'll choose the frame yourself.",
-    enableAi: "Turn on automatic analysis",
-    wordsHelpAi: "These words help the AI find the piece in the video.",
     // Photo (small lot 2, founder's decision of 2026-10-27).
     photoLabel: "Which piece? (optional)",
     photoPlaceholder: "e.g. the black leather jacket",
@@ -275,11 +257,6 @@ export const en: Catalog = {
       "Your description sorts the suggestions: it isn't sent with the image to the search. If no suggestion shows a price, it is sent to Google Shopping through our provider SerpApi to find shops, without your name or email address.",
     // Shown until the piece is circled (nothing drawn, or the whole image), with or without words.
     frameHint: `Circle the piece alone, with no faces or text around it: ${BRAND} will find it more easily.`,
-    videoPreview: (duration: string) => `Preview of your video, ${duration}`,
-    photoPreview: "Your photo",
-    yourVideo: "Your video",
-    waitingVideo: `${BRAND} is finding the piece…`,
-    usualVideo: "This usually takes 15 to 30 seconds.",
     // Sketch 48 "One screen, one verb" (validated by the founder on 16 December 2026): THE main button of every piece
     // search — photo, screenshot, gallery video (analyzed or not), player, "Circle again". Replaces "Search for this
     // piece" and "Search" (glossary R30: the brand verb).
@@ -784,7 +761,6 @@ export const en: Catalog = {
   targeting: {
     title: "Circle the piece",
     caption: "The search covers the area you circle.",
-    aiCaption: "The AI has circled the piece. Tap “Spot this piece”, or circle it yourself to correct it.",
     instruction: {
       finger: "Circle the piece with your finger",
       mouse: "Circle the piece with your mouse or finger",
@@ -1032,7 +1008,10 @@ export const en: Catalog = {
         `Based on the shops found, this piece seems to come from ${house}. You can look for it pre-owned on these resale sites, chosen by ${BRAND} and listed in alphabetical order.`,
       words: (words: string) => `Search already filled in: “${words}”`,
       site: (name: string) => `Search on ${name}`,
-      siteLabel: (name: string, host: string) => `Search on ${name}, ${host}, opens outside ${BRAND}`,
+      // Founder's decision of 16 December 2026 (evening): each site clearly says it is a resale site (a small line under
+      // its button, with its address; read by VoiceOver too).
+      siteLabel: (name: string, host: string) => `Search on ${name}, second-hand resale site, ${host}, opens outside ${BRAND}`,
+      siteKind: "Second-hand resale site",
       limits: `${BRAND} doesn't see the pieces on these sites, their prices or their condition: the resale site presents them and answers for them, under its own terms. Check before you buy.`,
       leave: `You're about to leave ${BRAND}: the site opens in your browser. None of these links is an affiliate link: ${BRAND} earns nothing on these purchases.`,
       close: "Close",
@@ -1786,15 +1765,11 @@ export const en: Catalog = {
     analyticsLoading: "Loading your choice…",
     analyticsFailed: "Your choice couldn't be saved. Try again.",
     analyticsSwitchLabel: "Share usage statistics",
-    videoAiTitle: "Automatic video analysis",
-    videoAiSwitchLabel: "Automatic video analysis by an AI",
-    videoAiOn:
-      `On: when you start it, a few reduced frames from the video (from your phone, or from a TikTok or Instagram link fetched for the analysis only) and your description are sent to Anthropic (United States) to find the piece, without being kept by ${BRAND}.`,
-    videoAiOff: "Off: no frame from your videos is sent; you choose the frame yourself.",
+    // Saving an AI consent failed: kept for the "name the piece with the AI" line (named-piece-setting).
     videoAiFailed: "Your choice couldn't be saved. Try again.",
     latestVideoTitle: "Suggest my latest video",
     latestVideoSwitchLabel: "Automatically suggest my latest video in Spotter",
-    latestVideoOn: "On: Spotter suggests your gallery's latest video, ready to be analyzed.",
+    latestVideoOn: "On: Spotter suggests your gallery's latest video, so you can pick the moment of the piece.",
     latestVideoOnNoAccess:
       `On, but ${BRAND} doesn't have full access to your photos: your latest video can't be found. You choose it with “Video” on Spotter.`,
     latestVideoOff: `Off: you choose the video with “Video” on Spotter, without ${BRAND} reading your gallery.`,

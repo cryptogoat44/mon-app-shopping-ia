@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
@@ -50,16 +50,15 @@ function useFramePreview(video: OpenedVideo | null, onError: () => void) {
   return { preview, request, reset: () => setPreview(null) };
 }
 
-// Choix de l'image au curseur (lot 4) — au lot 4 ter, seulement en repli :
-// pièce non repérée par l'IA, panne, analyse automatique refusée, ou
-// correction d'un résultat. Tout se passe sur l'appareil ; « Utiliser cette
-// image » envoie cette seule image, comme une photo importée — même coût.
+// Choix de l'image au curseur (lot 4). Décision du fondateur du 16 décembre
+// 2026 (au soir) : plus d'analyse automatique par l'IA (« entourer va beaucoup
+// plus vite ») — c'est LE chemin de toute vidéo du téléphone : le membre
+// choisit le moment, puis entoure la pièce (spot/ciblage.tsx), où il peut
+// préciser laquelle s'il y en a plusieurs. Tout se passe sur l'appareil ;
+// « Utiliser cette image » prépare cette seule image, comme une photo
+// importée — même coût, et rien ne part avant « Spotter cette pièce ».
 export default function VideoFrameScreen() {
   const router = useRouter();
-  // Ouvert depuis un résultat de l'analyse automatique : le curseur part du
-  // moment proposé par l'IA (lot 4, temps 1 bis), sinon du début. L'image
-  // choisie part seule, sans mots (petit lot, 2026-10-25).
-  const { start } = useLocalSearchParams<{ start?: string }>();
   const { height: windowHeight } = useWindowDimensions();
   const [video, setVideo] = useState<OpenedVideo | null>(() => getSpotVideo());
   const [thumbnails, setThumbnails] = useState<FramePreview[] | null>(null);
@@ -96,7 +95,8 @@ export default function VideoFrameScreen() {
       .then((images) => {
         if (cancelled) return;
         setThumbnails(images);
-        const first = clampTime(Number(start) || 0, video.durationMs);
+        // Le curseur part du début de la vidéo.
+        const first = clampTime(0, video.durationMs);
         setTimeMs(first);
         frame.request(first);
         setStatus("ready");

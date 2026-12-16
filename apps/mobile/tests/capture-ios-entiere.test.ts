@@ -297,9 +297,12 @@ describe("textes FR et EN, mot pour mot", () => {
   it("le bouton dont parle la phrase existe : « Spotter cette pièce » / « Spot this piece » (croquis 48)", () => {
     expect(fr.launch.searchPiece).toBe("Spotter cette pièce");
     expect(en.launch.searchPiece).toBe("Spot this piece");
-    // La légende du cadre de l'IA nomme le même bouton.
-    expect(fr.targeting.aiCaption).toBe("L'IA a entouré la pièce. Touchez «\u00a0Spotter cette pièce\u00a0», ou entourez-la vous-même pour corriger.");
-    expect(en.targeting.aiCaption).toBe("The AI has circled the piece. Tap “Spot this piece”, or circle it yourself to correct it.");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de cadre posé par l'IA sur le moment d'une vidéo, donc
+    // plus de légende « L'IA a entouré la pièce » ; la phrase de la capture nomme toujours ce bouton.
+    expect(fr.targeting).not.toHaveProperty("aiCaption");
+    expect(en.targeting).not.toHaveProperty("aiCaption");
+    expect(fr.targeting.captureFullScreen).toContain("«\u00a0Spotter cette pièce\u00a0»");
+    expect(en.targeting.captureFullScreen).toContain("“Spot this piece”");
   });
 
   it("capture introuvable : une phrase, au lieu du silence", () => {

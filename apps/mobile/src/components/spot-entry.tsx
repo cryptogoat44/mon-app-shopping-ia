@@ -1,24 +1,20 @@
 import { useEffect, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { VIDEO_AI } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { CameraIcon, ChevronIcon, TakePhotoIcon, VideoIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
-import { LinkNotice } from "@/components/link-notice";
-import { QueryInput } from "@/components/spot-launch-views";
-import { containsLink } from "@/lib/link-detection";
 import type { LatestVideo, LatestVideoChoice } from "@/lib/latest-video-state";
 import { formatClock, videoRejection } from "@/lib/video-timeline";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Entrées du Spotter (lot 4 ter) : une vidéo ou une photo, d'égale importance,
-// et sur l'app iPhone, en option, la dernière vidéo de la galerie, prête à
-// être analysée (lib/latest-video-state.ts).
+// et sur l'app iPhone, en option, la dernière vidéo de la galerie, prête pour
+// le choix du moment (lib/latest-video-state.ts).
 
 /** Lot « fidélité aux maquettes » : libellé visible court (`label`), phrase
  * entière lue par VoiceOver (`accessibilityLabel`), qui COMMENCE par le
@@ -99,10 +95,14 @@ export function EntryTiles({
   );
 }
 
-/** Dernière vidéo de la galerie (app iPhone) : il ne reste qu'à taper
- * quelques mots et « Lancer ». Trop longue : on le dit tout de suite.
+/** Dernière vidéo de la galerie (app iPhone) : il ne reste qu'à choisir
+ * l'image. Trop longue : on le dit tout de suite.
  * Retours du build 2 : la ligne (vignette, « Votre dernière vidéo · 0:27 »)
- * déplie le champ des mots et « Rechercher ».
+ * déplie le bouton. Décision du fondateur du 16 décembre 2026 (au soir) :
+ * plus d'analyse automatique par l'IA, donc plus de champ des mots ; le
+ * bouton « Choisir l'image » ouvre le choix du moment, puis on entoure la
+ * pièce (croquis 48 : la vidéo sans l'IA garde « Choisir l'image », rien ne
+ * part encore).
  * Retours du build 3, point 3 (« pouvoir la réduire au lieu de la
  * supprimer ») : plus de croix. Le chevron réduit la carte en une ligne fine
  * (petite vignette, titre, « Rouvrir » souligné) ; toucher la ligne la rouvre.
@@ -110,10 +110,7 @@ export function EntryTiles({
  * (et la lecture de la galerie) ne se fait plus que dans Réglages. */
 export function LatestVideoCard({
   video,
-  query,
-  onQuery,
   onLaunch,
-  onAddVideo,
   busy,
   expanded,
   onToggle,
@@ -122,10 +119,7 @@ export function LatestVideoCard({
   onReveal,
 }: {
   video: LatestVideo;
-  query: string;
-  onQuery: (value: string) => void;
   onLaunch: () => void;
-  onAddVideo: () => void;
   busy: boolean;
   expanded: boolean;
   onToggle: () => void;
@@ -136,8 +130,6 @@ export function LatestVideoCard({
 }) {
   const duration = video.durationMs === null ? null : formatClock(video.durationMs);
   const tooLong = videoRejection({ durationMs: video.durationMs, sizeBytes: null }) === "too_long";
-  const linkInQuery = containsLink(query);
-  const valid = query.trim().length >= VIDEO_AI.queryMinLength && !linkInQuery;
   const title = duration ? `${t.spotter.latestVideo} · ${duration}` : t.spotter.latestVideo;
   // Trop longue : rien à déplier, la phrase qui le dit tient lieu de geste.
   const canExpand = !(tooLong && video.durationMs !== null);
@@ -188,15 +180,10 @@ export function LatestVideoCard({
         </Pressable>
       </View>
       {!canExpand && video.durationMs !== null ? <Text style={styles.cardNote}>{t.video.tooLong(formatClock(video.durationMs))}</Text> : null}
-      {open ? (
-        <>
-          <QueryInput value={query} onChangeText={onQuery} onSubmit={() => valid && !busy && onLaunch()} testID="latest-query" style={styles.input} />
-          {linkInQuery ? <LinkNotice style={styles.notice} onAddVideo={onAddVideo} link={query} /> : null}
-          {/* Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun. Croquis 48 « Un seul verbe » (validé
-              par le fondateur le 16 décembre 2026) : « Spotter cette pièce », comme partout. */}
-          <Button label={t.launch.searchPiece} onPress={onLaunch} disabled={!valid} loading={busy} fullWidth style={styles.primary} />
-        </>
-      ) : null}
+      {/* Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun. Croquis 48 « Un seul verbe » (validé
+          par le fondateur le 16 décembre 2026) : la vidéo sans l'IA garde « Choisir l'image » ; « Spotter cette pièce »
+          vient après, une fois la pièce entourée. */}
+      {open ? <Button label={t.launch.chooseImage} onPress={onLaunch} loading={busy} fullWidth style={styles.primary} /> : null}
     </View>
   );
 }
@@ -283,7 +270,6 @@ const styles = themedStyles(() => ({
   cardTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   cardMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, fontVariant: ["tabular-nums"] },
   cardNote: { fontSize: font.secondary, color: color.acier, marginTop: space.md, lineHeight: lineHeight.secondary },
-  input: { marginTop: space.md },
   notice: { marginTop: space.md },
   primary: { marginTop: space.md },
   askBody: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.secondary },

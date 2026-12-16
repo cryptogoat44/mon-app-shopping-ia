@@ -96,7 +96,7 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
     // Croquis 48 (16 décembre 2026) : l'écran où l'on entoure de nouveau lance par le bloc partagé (launchPhoto) : les
     // deux drapeaux y sont recalculés au lancement d'après les mots écrits, la note et l'accord affichés.
     expect(code("src/lib/spot-launch.ts")).toContain("pieceAiAsked: typed !== null && pieceAi");
-    expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("useSpotQuestion({ media, setMedia, params: NO_PARAMS");
+    expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("useSpotQuestion({ media, params: NO_PARAMS");
     expect(code("src/app/(app)/spot/ciblage.tsx")).not.toContain("pieceAiAsked: true");
   });
 

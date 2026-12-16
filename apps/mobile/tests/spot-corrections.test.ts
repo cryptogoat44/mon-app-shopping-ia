@@ -5,16 +5,17 @@ import { failureCorrections, successCorrections, successSheetActions, type Corre
 // résultats : un seul lien discret, « Ce n'est pas la bonne pièce ? ». Sans
 // résultat : deux actions au plus, la plus utile d'abord. « Réessayer sans le
 // texte » est retiré (petit lot, décision du fondateur du 2026-10-25).
-const video: CorrectionContext = { hasDraft: true, hasVideo: true, remainingMoments: 2, fromLink: false };
-const videoLastMoment: CorrectionContext = { ...video, remainingMoments: 0 };
-const photo: CorrectionContext = { hasDraft: true, hasVideo: false, remainingMoments: 0, fromLink: false };
-const reopened: CorrectionContext = { hasDraft: false, hasVideo: false, remainingMoments: 0, fromLink: false };
+// Décision du fondateur du 16 décembre 2026 (au soir) : plus de moments proposés par l'IA, donc plus de « Essayer un
+// autre moment » ; une vidéo propose de choisir un autre moment soi-même.
+const video: CorrectionContext = { hasDraft: true, hasVideo: true, fromLink: false };
+const photo: CorrectionContext = { hasDraft: true, hasVideo: false, fromLink: false };
+const reopened: CorrectionContext = { hasDraft: false, hasVideo: false, fromLink: false };
 const oldLink: CorrectionContext = { ...reopened, fromLink: true };
 
-describe("sous des résultats : recadrer, autres moments, choisir l'image soi-même", () => {
-  it("vidéo : les trois corrections, dans cet ordre", () => {
-    expect(successCorrections(video)).toEqual(["reframe", "try_another", "choose_myself"]);
-    expect(successCorrections(videoLastMoment)).toEqual(["reframe", "choose_myself"]);
+describe("sous des résultats : recadrer, choisir un autre moment soi-même", () => {
+  it("vidéo : les deux corrections, dans cet ordre ; refusé : les moments de l'IA", () => {
+    expect(successCorrections(video)).toEqual(["reframe", "choose_myself"]);
+    expect(JSON.stringify(successCorrections(video))).not.toContain("try_another");
   });
 
   it("photo : recadrer seulement", () => {
@@ -37,14 +38,13 @@ describe("sans résultat : deux actions au plus, la plus utile d'abord", () => {
   });
 
   it("aucune pièce trouvée : une autre image plutôt qu'un nouvel essai à l'identique", () => {
-    expect(failureCorrections("no_match", video)).toEqual(["try_another", "choose_myself"]);
-    expect(failureCorrections("no_match", videoLastMoment)).toEqual(["reframe", "choose_myself"]);
+    expect(failureCorrections("no_match", video)).toEqual(["reframe", "choose_myself"]);
     expect(failureCorrections("no_match", photo)).toEqual(["reframe"]);
   });
 
   it("« Réessayer sans le texte » n'existe plus : les mots ne partent plus avec l'image, il relancerait la même recherche", () => {
     for (const reason of ["no_match", "technical", "rate_limited", "needs_photo"] as const)
-      for (const context of [video, videoLastMoment, photo, reopened, oldLink]) {
+      for (const context of [video, photo, reopened, oldLink]) {
         expect(JSON.stringify([...failureCorrections(reason, context), ...successCorrections(context)])).not.toContain("without_text");
       }
   });
@@ -67,7 +67,7 @@ describe("sans résultat : deux actions au plus, la plus utile d'abord", () => {
 
   it("jamais plus de deux actions", () => {
     for (const reason of ["no_match", "technical", "rate_limited", "needs_photo"] as const)
-      for (const context of [video, videoLastMoment, photo, reopened, oldLink]) {
+      for (const context of [video, photo, reopened, oldLink]) {
         expect(failureCorrections(reason, context).length).toBeLessThanOrEqual(2);
       }
   });
@@ -79,13 +79,13 @@ describe("sans résultat : deux actions au plus, la plus utile d'abord", () => {
 // une nouvelle recherche, comptée.
 describe("« Ce n'est pas la bonne pièce ? » avec des propositions repliées sans prix", () => {
   it("section « Sans prix » non vide : la voir vient en premier, les corrections ensuite, inchangées", () => {
-    expect(successSheetActions(successCorrections(video), 23)).toEqual(["show_without_price", "reframe", "try_another", "choose_myself"]);
+    expect(successSheetActions(successCorrections(video), 23)).toEqual(["show_without_price", "reframe", "choose_myself"]);
     expect(successSheetActions(successCorrections(photo), 1)).toEqual(["show_without_price", "reframe"]);
     expect(successSheetActions(successCorrections(oldLink), 4)).toEqual(["show_without_price", "add_video"]);
   });
 
   it("section « Sans prix » vide : la liste ne change pas", () => {
-    expect(successSheetActions(successCorrections(video), 0)).toEqual(["reframe", "try_another", "choose_myself"]);
+    expect(successSheetActions(successCorrections(video), 0)).toEqual(["reframe", "choose_myself"]);
   });
 
   it("résultat rouvert (aucune correction) : la liste reste vide, le lien reste absent comme avant", () => {

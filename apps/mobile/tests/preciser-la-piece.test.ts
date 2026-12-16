@@ -203,11 +203,11 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
     // La place de l'accord est comptée avec la note : un seul mouvement de la photo.
     expect(question).toContain("consent: level === \"noted\" && consentPossible ? contextHeights.consent : 0,");
     // Le bouton n'est jamais lié aux mots, à la note ni au focus.
-    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+    expect(question).toContain("canLaunch: zoneReady(zone),");
   });
 
   it("la photo ne change jamais de taille quand le doigt se lève : le niveau ne lit ni la zone ni le tracé", () => {
-    expect(question).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === \"photo\", whenWide: wordsWhenWide, noteShown });");
+    expect(question).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD, whenWide: wordsWhenWide, noteShown });");
     for (const file of [launch, question]) expect(file).not.toContain("notedOnce");
   });
 

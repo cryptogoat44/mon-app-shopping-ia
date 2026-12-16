@@ -85,7 +85,8 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
       ["app/(app)/spot/analysis.tsx", "useBackGesture(unsettled !== null);", "if (!draft || !imageUri) return"],
       // Le moment d'une vidéo : coupé pendant que l'image choisie part (« Entourez la pièce » s'ouvrirait ailleurs).
       ["app/(app)/spot/video.tsx", "useBackGesture(busy === null);", "if (!video) {"],
-      ["app/(app)/spot/lancer.tsx", "useBackGesture(!searchUnderway(question.flow));", "if (!media.video && !media.draft) return"],
+      // Décision du fondateur du 16 décembre 2026 (au soir) : plus de vidéo sur cet écran, seulement une photo (son brouillon).
+      ["app/(app)/spot/lancer.tsx", "useBackGesture(!searchUnderway(question.flow));", "if (!media.draft) return"],
       // Croquis 48 « Un seul écran, un seul verbe » (16 décembre 2026) : le cadre à entourer d'une vidéo de la galerie (ou
       // « Entourer à nouveau ») lance lui-même la recherche, par le bloc partagé : coupé pendant elle, comme spot/lancer.tsx.
       ["app/(app)/spot/ciblage.tsx", "useBackGesture(!searchUnderway(question.flow));", "if (!draft || !imageUri) return"],

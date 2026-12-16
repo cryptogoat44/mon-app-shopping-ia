@@ -25,10 +25,30 @@ const envSchema = z.object({
   // lib/searchCapacity.ts le vérifie ; une valeur invalide est ignorée avec un
   // avertissement dans le journal, jamais un arrêt du serveur.
   SERPAPI_WARN_PERCENT: z.string().optional(),
-  // Analyse automatique des vidéos (lot 4, temps 1 bis) : clé secrète
-  // d'Anthropic, saisie par le fondateur dans Render. Absente : la fonction se
-  // désactive proprement et l'app propose le curseur manuel.
+  // Clé secrète d'Anthropic (lot 4, temps 1 bis), saisie par le fondateur dans
+  // Render. Absente : toute l'IA se coupe proprement (voie C, précision par
+  // écrit, analyse automatique des vidéos), sans arrêter le serveur.
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  // Analyse automatique d'une vidéo du téléphone (lot 4, temps 1 bis,
+  // routes/videoMoments.ts : quelques images réduites et les mots du membre
+  // partent à Anthropic, qui rend le moment de la pièce). RETIRÉE de l'app
+  // par décision du fondateur du 16 décembre 2026 (au soir) : entourer va
+  // bien plus vite ; le membre choisit toujours le moment lui-même, puis
+  // entoure la pièce. VIDEO_MOMENTS_ENABLED, COUPÉE par défaut : même règle
+  // que les interrupteurs ci-dessous, seule la valeur exacte "true" l'allume
+  // (jamais z.coerce.boolean, jamais un arrêt du serveur), et il faut aussi
+  // ANTHROPIC_API_KEY. Coupée : GET /api/video-moments/status répond
+  // « enabled: false » (une app déjà installée n'envoie alors aucune image
+  // et propose de choisir l'image soi-même) et POST /api/video-moments
+  // refuse avant tout appel à Anthropic. Ne coupe PAS la précision par écrit
+  // avec l'IA (NAMED_PIECE_AI_ENABLED), qui se sert du même service mais pas
+  // de cette route. Lue seulement par lib/aiSwitches.ts. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul
+  // la change, à la main, dans le tableau de bord de Render.
+  VIDEO_MOMENTS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Interrupteurs de la voie C (lot c, 2026-11-02), COUPÉS par défaut. Seule
   // la valeur exacte "true" en allume un ; toute autre valeur (absente,
   // « TRUE », « 1 », « true » suivi d'une espace…) le laisse coupé, sans

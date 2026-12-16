@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
@@ -555,10 +555,14 @@ describe("Réglages (maquette 7)", () => {
   it("les phrases nécessaires restent rendues, mot pour mot (consentements, statistiques, compte privé, analyse vidéo)", () => {
     for (const phrase of ["t.settings.analyticsOn", "t.settings.analyticsOff", 'consentLine("terms")', 'consentLine("privacy_policy")']) expect(settings, phrase).toContain(phrase);
     expect(code("components/private-account-setting.tsx")).toContain("<Text style={styles.hint}>{t.privateAccount.settingHelp}</Text>");
-    expect(code("components/video-ai-setting.tsx")).toContain("t.settings.videoAiOn : t.settings.videoAiOff");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique des vidéos est retirée, sa ligne aussi ;
+    // celle de la précision de la pièce avec l'IA garde ses phrases.
+    expect(existsSync(join(__dirname, "../src/components/video-ai-setting.tsx"))).toBe(false);
+    expect(settings).not.toContain("VideoAiSetting");
+    expect(code("components/named-piece-setting.tsx")).toContain("{enabled ? t.settings.namedPieceOn : t.settings.namedPieceOff}");
   });
 
-  it.each(["components/video-ai-setting.tsx", "components/latest-video-setting.tsx", "components/player-consent-setting.tsx", "components/extra-data-settings.web.tsx"])(
+  it.each(["components/named-piece-setting.tsx", "components/latest-video-setting.tsx", "components/player-consent-setting.tsx", "components/extra-data-settings.web.tsx"])(
     "%s : dans la carte « Vos données », un filet en tête ; refusé : une carte à lui (carte dans la carte)",
     (path) => {
       const source = code(path);
@@ -616,7 +620,7 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
   const question = code("lib/use-spot-question.ts");
   const questionView = code("components/spot-question.tsx");
   const views = code("components/spot-launch-views.tsx");
-  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
+  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function FallbackView("));
 
   it("gouttière de 16 pt ; refusé : 24", () => {
     expect(styleOf(launch, "content")).toContain("paddingHorizontal: space.md");
@@ -654,13 +658,17 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
   });
 
   // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : « Spotter cette pièce »
-  // partout (photo, capture, vidéo analysée, lecteur, dernière vidéo de l'accueil) ; seule la vidéo sans l'IA garde
-  // « Choisir l'image ». Refusé : les anciens verbes (« Chercher cette pièce », « Lancer », « Lancer l'identification »).
+  // partout (photo, capture, image du moment d'une vidéo, lecteur) ; la vidéo sans l'IA garde « Choisir l'image ».
+  // Refusé : les anciens verbes (« Chercher cette pièce », « Lancer », « Lancer l'identification »).
+  // Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo ; toute vidéo est donc
+  // « sans l'IA » : la dernière vidéo de l'accueil ouvre le choix du moment par « Choisir l'image », et « Spotter cette
+  // pièce » vient sur l'image entourée.
   it("« Spotter cette pièce » partout ; la vidéo sans l'IA garde « Choisir l'image »", () => {
     expect(fr.launch.searchPiece).toBe("Spotter cette pièce");
     expect(en.launch.searchPiece).toBe("Spot this piece");
-    expect(question).toContain("launchLabel: isVideo && flow.declined ? t.launch.chooseImage : t.launch.searchPiece,");
-    expect(code("components/spot-entry.tsx")).toContain("<Button label={t.launch.searchPiece} onPress={onLaunch}");
+    expect(question).toContain("launchLabel: t.launch.searchPiece,");
+    expect(code("components/spot-entry.tsx")).toContain("<Button label={t.launch.chooseImage} onPress={onLaunch}");
+    expect([fr.launch.chooseImage, en.launch.chooseImage]).toEqual(["Choisir l'image", "Choose the frame"]);
     expect("launch" in fr.launch).toBe(false);
     expect("launch" in fr.targeting).toBe(false);
     expect(JSON.stringify([fr.launch, fr.targeting, fr.spotter])).not.toMatch(/Chercher cette pièce|Lancer l'identification|«\u00a0Lancer\u00a0»/);
@@ -687,7 +695,7 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
     expect(launch).not.toContain("zoneFromTrace");
     expect(question).not.toContain("zoneFromTrace");
     expect(question).not.toContain("zoneFromCrop");
-    expect(question).toContain("crop: media.source === \"photo\" ? (zone?.crop ?? null) : null");
+    expect(question).toContain("crop: zone?.crop ?? null,");
   });
 
   it("« Utiliser toute l'image » : le lien commun ; refusé : un trait écrit à la main", () => {
@@ -706,7 +714,7 @@ describe("Lecteur, deux lignes (maquettes 2-lecteur)", () => {
 
 describe("partie B1 : l'interrupteur du site", () => {
   const web = code("components/switch.web.tsx");
-  const users = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/video-ai-setting.tsx", "components/wish-alert-sheet.tsx", "components/wish-alerts-setting.tsx"];
+  const users = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/named-piece-setting.tsx", "components/wish-alert-sheet.tsx", "components/wish-alerts-setting.tsx"];
 
   it("iPhone : le Switch de React Native, inchangé ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {
     expect(code("components/switch.tsx")).toContain('export { Switch } from "react-native";');

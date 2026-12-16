@@ -29,11 +29,15 @@ import { themedStyles } from "@/theme/themed-styles";
 // mots quand la zone est large (avec leur note : ils ne partent vers les boutiques que si la note est affichée), la photo
 // qui rétrécit pour que le bouton reste visible, « Spotter cette pièce », et la même attente, dans l'écran (plus de
 // passage par spot/analysis.tsx). Le geste de retour suit la recherche, comme sur spot/lancer.tsx.
+// Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo par l'IA. Toute vidéo de
+// la galerie finit ici : le moment choisi au curseur, la pièce entourée, puis, sous l'image, « Plusieurs pièces dans la
+// zone ? Précisez laquelle. » et le champ des mots, comme pour une photo (précision par écrit, avec l'IA si le serveur
+// l'annonce et que le membre l'a acceptée).
 export default function TargetingScreen() {
   const router = useRouter();
   // `moment` : l'image vient du choix du moment d'une vidéo de la galerie (spot/video.tsx, juste dessous).
   const { moment, again } = useLocalSearchParams<{ searchId?: string; moment?: string; again?: string }>();
-  const [media, setMedia] = useState<SpotQuestionMedia>(() => ({ source: "photo", video: null, draft: getDraft() }));
+  const [media] = useState<SpotQuestionMedia>(() => ({ draft: getDraft() }));
   const draft = media.draft;
   const imageUri = draft ? draftImageUri(draft) : null;
 
@@ -53,7 +57,7 @@ export default function TargetingScreen() {
   }, [again]);
   // Le bloc partagé : la question, les limites, « Spotter cette pièce », le lancement et l'attente (spot/lancer.tsx).
   // Aucun paramètre de lancement automatique ici : rien ne part sans un geste.
-  const question = useSpotQuestion({ media, setMedia, params: NO_PARAMS, preview: NO_PREVIEW, zone, zoneFromAi: false, imageSize });
+  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize });
   const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Comme spot/lancer.tsx (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « ‹ » ; coupé
   // pendant la recherche et son attente (« Annuler » ou « Fermer »).
@@ -129,8 +133,6 @@ export default function TargetingScreen() {
 
 /** Aucun paramètre de l'adresse pour la question (ni mots de l'accueil, ni lancement automatique). */
 const NO_PARAMS = {};
-/** Pas d'aperçu de vidéo : l'image est déjà là. */
-const NO_PREVIEW = { source: null };
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },

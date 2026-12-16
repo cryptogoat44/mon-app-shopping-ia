@@ -244,16 +244,17 @@ describe("croquis 41 : les retraits qui se défont", () => {
 });
 
 describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de la moins chère à la plus chère", () => {
-  const photo: CorrectionContext = { hasDraft: true, hasVideo: false, remainingMoments: 0, fromLink: false };
-  const video: CorrectionContext = { hasDraft: true, hasVideo: true, remainingMoments: 2, fromLink: false };
-  const reopened: CorrectionContext = { hasDraft: false, hasVideo: false, remainingMoments: 0, fromLink: false };
+  const photo: CorrectionContext = { hasDraft: true, hasVideo: false, fromLink: false };
+  const video: CorrectionContext = { hasDraft: true, hasVideo: true, fromLink: false };
+  const reopened: CorrectionContext = { hasDraft: false, hasVideo: false, fromLink: false };
 
   it("sans prix (gratuit), puis les mots (gratuit), puis les corrections (1 recherche chacune)", () => {
     expect(successSheetActions(successCorrections(photo), 12, true)).toEqual(["show_without_price", "describe", "reframe"]);
-    expect(successSheetActions(successCorrections(video), 0, true)).toEqual(["describe", "reframe", "try_another", "choose_myself"]);
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de moments proposés par l'IA (« Essayer un autre moment »).
+    expect(successSheetActions(successCorrections(video), 0, true)).toEqual(["describe", "reframe", "choose_myself"]);
     expect(successSheetActions(successCorrections(photo), 3, false)).toEqual(["show_without_price", "reframe"]);
     expect(["show_without_price", "describe"].map((action) => sheetActionCost(action as "describe"))).toEqual(["free", "free"]);
-    expect((["reframe", "try_another", "choose_myself"] as const).map(sheetActionCost)).toEqual(["search", "search", "search"]);
+    expect((["reframe", "choose_myself"] as const).map(sheetActionCost)).toEqual(["search", "search"]);
   });
 
   it("résultat rouvert : les mots seuls suffisent au lien ; sans rien à proposer, pas de lien", () => {
@@ -283,7 +284,7 @@ describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de
     // est celle du membre ; la recherche part par le bloc partagé (launchPhoto : la zone, puis les drapeaux des mots
     // recalculés d'après ce qui est affiché au lancement).
     expect(ciblage).toMatch(/const changeZone = \(next: PieceZone\) => \{\s*setZone\(next\);\s*updateDraft\(\{ circle: next, zoneByAi: false \}\);/);
-    expect(ciblage).toContain("useSpotQuestion({ media, setMedia, params: NO_PARAMS, preview: NO_PREVIEW, zone, zoneFromAi: false, imageSize })");
+    expect(ciblage).toContain("useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize })");
     expect(ciblage).not.toContain("/spot/analysis");
     expect(read("src/app/(app)/spot/lancer.tsx")).toMatch(/const changeZone = \(next: PieceZone\) => \{\s*setZone\(next\);\s*\/\/[^\n]*\n\s*updateDraft\(\{ circle: next \}\);/);
     expect(read("src/components/spot-corrections.tsx")).toContain('router.replace({ pathname: "/spot/ciblage", params: { again: "1" } })');

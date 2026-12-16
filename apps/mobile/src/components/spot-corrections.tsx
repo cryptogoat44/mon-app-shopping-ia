@@ -11,7 +11,6 @@ import type { Correction, CorrectionContext } from "@/lib/spot-corrections";
 import { getDraft } from "@/lib/spot-draft";
 import { getSpotVideo } from "@/lib/spot-video";
 import { useVideoImport } from "@/lib/use-video-import";
-import { lastTriedMoment, prepareMoment, remainingMoments } from "@/lib/video-auto";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 
@@ -20,44 +19,24 @@ export function useCorrections(result: SpotResult | null, onMessage: (message: s
   const router = useRouter();
   const draft = getDraft();
   const video = getSpotVideo();
-  const remaining = remainingMoments(video);
-  const [preparing, setPreparing] = useState(false);
   const { importing, importVideo } = useVideoImport(onMessage);
   const context: CorrectionContext = {
     // Image effacée après la recherche (instantané du lecteur, capture de la recherche d'image d'iOS) : rien à recadrer.
     hasDraft: Boolean(draft?.localImageUri),
     hasVideo: Boolean(video),
-    remainingMoments: remaining.length,
     fromLink: Boolean(result?.sourceUrl),
   };
 
-  // Chaque autre moment est un geste de la personne : une identification consentie.
-  async function tryAnother() {
-    const rank = remaining[0];
-    if (!video || rank === undefined) return;
-    onMessage(null);
-    setPreparing(true);
-    try {
-      await prepareMoment(video, rank);
-      router.replace({ pathname: "/spot/analysis", params: {} });
-    } catch {
-      onMessage(t.video.frameError);
-    } finally {
-      setPreparing(false);
-    }
-  }
-
-  /** Le curseur part du dernier moment essayé ; l'image choisie part seule, sans mots (petit lot). */
+  /** Un autre moment de la même vidéo, choisi au curseur, puis entouré (décision du fondateur du 16 décembre 2026, au
+   * soir : plus de moments proposés par l'IA ; le membre choisit toujours lui-même). */
   function chooseMyself() {
-    const start = lastTriedMoment(video);
-    router.push({ pathname: "/spot/video", params: start === null ? {} : { start: String(start) } });
+    router.push({ pathname: "/spot/video", params: {} });
   }
 
   const actions: Record<Correction, Action> = {
     // Croquis 42 : « Entourer à nouveau » rouvre la même image avec le cercle de la recherche précédente (`again`).
     reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: { again: "1" } }) },
-    try_another: { label: t.videoAuto.tryAnother(remaining.length), onPress: () => void tryAnother(), busy: preparing },
-    choose_myself: { label: t.videoAuto.chooseMyself, onPress: chooseMyself },
+    choose_myself: { label: t.targeting.anotherMoment, onPress: chooseMyself },
     retry: { label: t.result.retry, onPress: () => router.replace({ pathname: "/spot/analysis", params: {} }) },
     add_video: { label: t.linkNotice.addVideo, onPress: () => void importVideo(), busy: importing },
   };
@@ -101,7 +80,7 @@ export interface CorrectionsSheetOption {
   detail?: string;
   cost: "free" | "search";
   onPress: () => void;
-  /** En cours (un autre moment se prépare) : la ligne attend, une roue à la place du coût. */
+  /** En cours (la vidéo s'ouvre, par exemple) : la ligne attend, une roue à la place du coût. */
   busy?: boolean;
 }
 

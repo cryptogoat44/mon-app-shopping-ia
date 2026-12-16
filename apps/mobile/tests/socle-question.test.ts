@@ -28,14 +28,19 @@ describe("lancer.tsx rend le bloc partagé, dans le même ordre qu'avant", () =>
   });
 
   it("l'écran ne recalcule rien du bloc : ni la hauteur de la photo, ni le lancement, ni la question", () => {
-    expect(launch).toContain("const question = useSpotQuestion({ media, setMedia, params, preview, zone, zoneFromAi, imageSize });");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de vidéo sur cet écran (ni aperçu, ni cadre de l'IA).
+    expect(launch).toContain("const question = useSpotQuestion({ media, params, zone, imageSize });");
     expect(launch).toContain("height={photoHeight}");
     for (const gone of ["useSpotLaunch(", "photoFrameHeight(", "useSmoothHeight(", "useNamedPieceAi(", "useSearchLimits(", "<AskView", "<PhaseContent", "Keyboard.addListener"]) {
       expect(launch, gone).not.toContain(gone);
     }
-    // Ce qui est à l'écran reste à l'écran : sa zone, sa photo, la vidéo tenue, le brouillon abandonné au départ.
+    // Ce qui est à l'écran reste à l'écran : sa zone, sa photo, le brouillon abandonné au départ. Décision du fondateur du
+    // 16 décembre 2026 (au soir) : une vidéo ne passe plus par cet écran (une adresse d'avant mène au choix du moment) ;
+    // c'est l'écran du moment qui la tient ouverte.
     expect(launch).toContain("useEffect(() => leaveLaunchScreen, []);");
-    expect(launch).toContain("holdSpotVideo();");
+    expect(launch).toContain('if (source !== "photo") return <Redirect href="/spot/video" />;');
+    expect(launch).not.toContain("getSpotVideo");
+    expect(code("src/app/(app)/spot/video.tsx")).toContain("holdSpotVideo();");
     expect(question).not.toContain("leaveLaunchScreen");
   });
 });
@@ -50,14 +55,15 @@ describe("l'attente : un seul point du code", () => {
   });
 
   it("la même attente qu'avant : titres, mots, durées avant « plus long que d'habitude », Annuler et Fermer", () => {
-    expect(view).toContain("const SLOW_VIDEO_MS = 45_000;");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse d'une vidéo par l'IA, donc plus de son attente
+    // (« Spotto repère la pièce… ») : toujours l'identification de la zone entourée, comme une photo.
+    expect(view).not.toContain("SLOW_VIDEO_MS");
     expect(view).toContain("const SLOW_PHOTO_MS = 20_000;");
     expect(view).toContain('if (flow.phase.kind !== "working") return null;');
-    expect(view).toContain("const identifying = !isVideo || Boolean(flow.waitingImage?.crop);");
-    expect(view).toContain("title={identifying ? t.analysis.title : t.launch.waitingVideo}");
-    expect(view).toContain('query={identifying ? "" : query}');
-    expect(view).toContain("usual={isVideo ? t.launch.usualVideo : t.analysis.usual}");
-    expect(view).toContain("slowAfterMs={isVideo ? SLOW_VIDEO_MS : SLOW_PHOTO_MS}");
+    expect(view).toContain("title={t.analysis.title}");
+    expect(view).toContain('query=""');
+    expect(view).toContain("usual={t.analysis.usual}");
+    expect(view).toContain("slowAfterMs={SLOW_PHOTO_MS}");
     expect(view).toContain("onCancel={flow.cancel}");
     expect(view).toContain("onClose={flow.close}");
   });
@@ -70,9 +76,14 @@ describe("le bloc partagé", () => {
     expect(question).toContain('auto: params.auto === "1" && !blocked');
   });
 
-  it("chaque état du lancement a sa vue (question, accord, pièce non trouvée, panne, préparation, recherche à vérifier)", () => {
-    for (const kind of ['case "ask":', 'case "working":', 'case "consent":', 'case "not_found":', 'case "failed":', 'case "prepare_failed":', 'case "unsettled":']) {
+  // Décision du fondateur du 16 décembre 2026 (au soir) : l'accord de l'IA, « pièce non repérée », la panne de l'analyse
+  // et la préparation d'un moment de l'IA n'existent plus.
+  it("chaque état du lancement a sa vue (question, recherche à vérifier) ; refusé : les états de l'analyse automatique d'une vidéo", () => {
+    for (const kind of ['case "ask":', 'case "working":', 'case "unsettled":']) {
       expect(view, kind).toContain(kind);
+    }
+    for (const gone of ['case "consent":', 'case "not_found":', 'case "failed":', 'case "prepare_failed":', "ConsentView", "videoAuto"]) {
+      expect(view, gone).not.toContain(gone);
     }
   });
 

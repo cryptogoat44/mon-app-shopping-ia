@@ -141,7 +141,7 @@ describe("refus du serveur : part du mois atteinte", () => {
   });
 
   it("aucune correction proposée : un nouvel essai serait refusé", () => {
-    expect(failureCorrections("capacity_user_month", { hasDraft: true, hasVideo: true, fromLink: false, remainingMoments: 2 })).toEqual([]);
+    expect(failureCorrections("capacity_user_month", { hasDraft: true, hasVideo: true, fromLink: false })).toEqual([]);
   });
 
   it("une app d'avant ce lot (sans v=2) reçoit le plafond du mois, qu'elle connaît : la bonne date, jamais « par heure »", () => {
@@ -149,20 +149,22 @@ describe("refus du serveur : part du mois atteinte", () => {
     const older = capacityFailure({ error: SEARCH_CAPACITY_ERRORS.month, message: "Vous avez utilisé toutes vos recherches de ce mois-ci.", resumesOn: "2026-12-01" });
     expect(older).toEqual({ reason: "capacity_month", resumesOn: "2026-12-01" });
     expect(capacityMonthTip(older!.resumesOn, "fr")).toBe("Réessayez à partir du 1er décembre.");
-    expect(failureCorrections(older!.reason, { hasDraft: true, hasVideo: true, fromLink: false, remainingMoments: 2 })).toEqual([]);
+    expect(failureCorrections(older!.reason, { hasDraft: true, hasVideo: true, fromLink: false })).toEqual([]);
   });
 });
 
 describe("l'app dit au serveur qu'elle comprend la part du mois (v=2)", () => {
   const api = readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8");
 
-  it("sur les lancements (photo, vos mots, vidéo, lien) et sur le compteur", () => {
+  it("sur les lancements (photo, vos mots) et sur le compteur", () => {
     // Build 8 (l'attente, 1 bis) : le lancement porte aussi le suivi de l'envoi de la photo (lib/upload-request.ts).
     expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: \"POST\", body: formData, signal }, params.imageUri ? uploadSteps : undefined)");
     expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/text?${SPEAKS}`, { method: \"POST\", body: JSON.stringify(payload), signal })");
-    expect(api).toContain("authorizedFetch(`/api/video-moments?${SPEAKS}`, { method: \"POST\", body: formData, signal })");
     // Build 9 : l'analyse d'un lien par l'IA est retirée de l'app (plus aucun appel à /api/video-links/analyze).
+    // Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse d'une vidéo du téléphone aussi (plus aucun appel
+    // à /api/video-moments, ni à son état).
     expect(api.replace(/^\s*\/\/.*$/gm, "")).not.toContain("/api/video-links/analyze");
+    expect(api.replace(/^\s*\/\/.*$/gm, "")).not.toContain("/api/video-moments");
     expect(api).toContain("authorizedFetch(`/api/searches/capacity?${SPEAKS}`)");
     // Aucune autre forme de ces adresses, sans le paramètre.
     expect(api).not.toMatch(/authorizedFetch\((["'`])\/api\/(searches\/capacity|video-moments|video-links\/analyze)\1/);

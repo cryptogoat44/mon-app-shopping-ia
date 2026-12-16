@@ -90,7 +90,7 @@ describe("le champ à l'écran (source)", () => {
   const launch = code("src/app/(app)/spot/lancer.tsx");
   // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
   const question = code("src/lib/use-spot-question.ts");
-  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
+  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function FallbackView("));
   const words = views.slice(views.indexOf("function PhotoWords("), views.indexOf("export interface AskProps {"));
 
   it("dans la question, AVANT « Chercher cette pièce » ; refusé : après le bouton", () => {
@@ -139,9 +139,12 @@ describe("le champ à l'écran (source)", () => {
     expect(parseSearchCapacity(base)?.wordsShop).toBeUndefined();
   });
 
-  it("jamais sur le cadre de l'IA ; le bouton n'est jamais bloqué par la zone large", () => {
-    expect(question).toContain("const memberZone = !zoneFromAi && zone !== null && zone.trace !== null;");
-    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+  // Décision du fondateur du 16 décembre 2026 (au soir) : plus de cadre posé par l'IA sur le moment d'une vidéo ; seule la
+  // zone tracée par le membre compte.
+  it("seulement sur une zone tracée par le membre ; le bouton n'est jamais bloqué par la zone large", () => {
+    expect(question).toContain("const memberZone = zone !== null && zone.trace !== null;");
+    expect(question).not.toContain("zoneFromAi");
+    expect(question).toContain("canLaunch: zoneReady(zone),");
   });
 
   it("textes FR et EN, en « vous », courts", () => {

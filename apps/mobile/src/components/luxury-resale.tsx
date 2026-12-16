@@ -29,6 +29,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (croquis 27 « La feuille type » et R9 ; décision du fondateur du 16 décembre 2026) : le titre
 // centré de la feuille commune ; un bouton commun par site, son hôte écrit juste dessous ; plus de bouton « Fermer »
 // (la feuille se ferme en la tirant vers le bas ou en touchant le fond ; « Fermer » reste le nom de sa poignée).
+// Décision du fondateur du 16 décembre 2026 (au soir) : la seconde main de luxe reste, mais chaque site dit clairement
+// ce qu'il est : « Site de revente en seconde main », sur la petite ligne sous son bouton (avant son adresse), et dans
+// ce que VoiceOver lit du bouton. Mêmes jetons, même rôle typographique que l'adresse (légende, acier).
 
 export function LuxuryResaleEntry({ resale, style }: { resale: LuxuryResale | undefined; style?: StyleProp<ViewStyle> }) {
   const [open, setOpen] = useState(false);
@@ -77,11 +80,12 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
         {resale.sites.map((site, index) => {
           const host = resaleHost(site.url);
           if (host === null) return null;
-          // Le bouton commun ; VoiceOver entend le site, son hôte et qu'il s'ouvre hors de l'app ; l'œil lit l'hôte dessous.
+          // Le bouton commun ; VoiceOver entend le site, que c'est un site de revente, son hôte et qu'il s'ouvre hors de l'app ;
+          // l'œil lit dessous « Site de revente en seconde main · » puis l'hôte.
           return (
             <View key={site.url} style={styles.site}>
               <Button label={texts.site(site.name)} onPress={() => openSite(site.url, index + 1)} accessibilityLabel={texts.siteLabel(site.name, host)} fullWidth testID="seconde-main-luxe-site" />
-              <Text style={styles.siteHost} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{host}</Text>
+              <Text style={styles.siteHost} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="seconde-main-luxe-revente">{texts.siteKind} · {host}</Text>
             </View>
           );
         })}

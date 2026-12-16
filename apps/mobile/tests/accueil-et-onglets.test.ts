@@ -353,6 +353,7 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
     // L'écran d'entourage accepte déjà `auto` et ne lance pas si le compteur bloque.
     // Lot « socle » du build 7 : le lancement est dans le bloc partagé ; l'écran lui passe ses paramètres.
     expect(code("lib/use-spot-question.ts")).toContain('auto: params.auto === "1" && !blocked');
-    expect(code("app/(app)/spot/lancer.tsx")).toContain("useSpotQuestion({ media, setMedia, params, preview, zone, zoneFromAi, imageSize })");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de vidéo sur cet écran (ni aperçu, ni cadre de l'IA).
+    expect(code("app/(app)/spot/lancer.tsx")).toContain("useSpotQuestion({ media, params, zone, imageSize })");
   });
 });

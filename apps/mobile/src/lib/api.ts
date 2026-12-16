@@ -77,7 +77,6 @@ import type {
   MentionsFrom,
   PostComment,
   UpdateMentionsFromRequest,
-  VideoMoment,
   StockReportRequest,
   UpdateWishAlertRequest,
   UpdateWishAlertsSettingsRequest,
@@ -111,7 +110,7 @@ import type {
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
 import type { ShopOffer } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
@@ -1454,23 +1453,17 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
   setAnalyticsConsent(granted);
 }
 
-/** Consentement « analyse automatique de la vidéo » (lot 4, temps 1 bis) :
- * accord (true) ou refus / retrait (false), événement daté et versionné. */
-export async function recordVideoAiChoice(granted: boolean): Promise<void> {
-  const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: CONSENT_VERSIONS.analyse_video_ia, granted }] };
-  await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
-}
-
 /** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)
  * donné sur SON texte (NAMED_PIECE_CONSENT_VERSION), sous le type
  * « analyse_video_ia ». Choix séparé de celui des vidéos (le serveur filtre la
- * version) : il ne change jamais l'analyse des vidéos, et l'inverse. */
+ * version). Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse
+ * automatique des vidéos est retirée de l'app (plus aucun accord à enregistrer
+ * pour elle) ; les choix déjà enregistrés restent dans l'export des données. */
 export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
   const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
 
-/** L'analyse automatique est-elle active sur le serveur (clé d'API présente) ? */
 // ---- Liens vidéo (mission « liens vidéo ») ----
 // Le serveur reconnaît la vidéo (liens courts TikTok compris), dit quels
 // lecteurs il laisse allumés et rend la mémoire collective. Rien de TikTok ni
@@ -1590,25 +1583,10 @@ export async function attestVideoPiece(request: VideoPieceAttestRequest): Promis
   }
 }
 
-export async function fetchVideoAiEnabled(): Promise<boolean> {
-  const response = await authorizedFetch("/api/video-moments/status");
-  const body: unknown = await response.json();
-  return typeof body === "object" && body !== null && "enabled" in body && body.enabled === true;
-}
-
-/** Étage 2 : les images réduites (12 au plus) et quelques mots partent au
- * serveur, qui interroge l'IA ; jusqu'à 3 moments reviennent, vérifiés ici
- * aussi (jamais de confiance aveugle dans le réseau). */
-export async function findVideoMoments(frameUris: readonly string[], query: string, signal?: AbortSignal): Promise<VideoMoment[]> {
-  searchLaunched();
-  const formData = new FormData();
-  formData.append("query", query.trim());
-  for (const uri of frameUris) await appendImageFile(formData, "frame", uri);
-  const response = await authorizedFetch(`/api/video-moments?${SPEAKS}`, { method: "POST", body: formData, signal });
-  const moments = parseVideoMomentsResponse(await response.json(), frameUris.length);
-  if (!moments) throw new ApiError(502, { error: "video_ai_unavailable", message: t.common.unknownServerError });
-  return moments;
-}
+// ---- Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo par l'IA ----
+// Retirés de l'app : l'état de la fonction (GET /api/video-moments/status) et l'envoi des images réduites et des mots
+// (POST /api/video-moments). Le membre choisit toujours le moment lui-même, puis entoure la pièce. Côté serveur, la route
+// répond « désactivé » tant que VIDEO_MOMENTS_ENABLED est éteint (apps déjà installées).
 
 // ---- Build 9 (lot « branchement ») : plus aucun téléchargement de média ----
 // Retirés de l'app : l'analyse d'un lien par l'IA (/api/video-links/analyze et son statut), le relais des médias vers

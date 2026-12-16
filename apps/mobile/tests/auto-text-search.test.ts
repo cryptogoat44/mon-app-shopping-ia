@@ -234,6 +234,7 @@ describe("textes : ce qui est dit à la personne avant que sa description parte"
     );
     expect(code("src/components/spot-launch-views.tsx")).toContain("{p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}");
     // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
-    expect(code("src/lib/use-spot-question.ts")).toContain("linkWords: photoWords && media.draft?.textSearchIfNoPrice === true,");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : le bloc ne reçoit plus que des images (plus de vidéo analysée par l'IA).
+    expect(code("src/lib/use-spot-question.ts")).toContain("linkWords: media.draft?.textSearchIfNoPrice === true,");
   });
 });

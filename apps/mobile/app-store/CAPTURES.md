@@ -41,7 +41,7 @@ La **première** capture compte le plus : c'est elle qu'on voit dans les résult
 | 7 | **Mes achats** (Profil ; « Vault » renommé le 16 décembre 2026) | des pièces possédées, avec leur photo | Votre dressing, dans Mes achats. | Your wardrobe, in My purchases. |
 | 8 | **Fil** | l'onglet « Abonnements » ou « Pour vous », avec une publication à plusieurs photos, des j'aime et des commentaires | Partagez votre style. | Share your style. |
 | 9 (facultatif) | **Messages** | la conversation avec le compte ami : une envie jointe, un cœur sur un message, « Vu » sous le dernier | Parlez mode entre amis. | Talk fashion with friends. |
-| 10 (facultatif) | **Réglages → Vos données** | les interrupteurs « statistiques d'usage » et « analyse automatique des vidéos » | Vos données, vos choix. | Your data, your choices. |
+| 10 (facultatif) | **Réglages → Vos données** | l'interrupteur « statistiques d'usage » (la ligne « analyse automatique des vidéos » n'existe plus depuis le build 11, décision du fondateur du 16 décembre 2026) | Vos données, vos choix. | Your data, your choices. |
 
 **Règles à respecter** (règles 2.3.3 et 2.3.8 d'Apple, et prudence) :
 - montrer l'app **en marche**, pas seulement l'écran d'accueil, de connexion ou de démarrage ;

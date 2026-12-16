@@ -21,7 +21,6 @@ import { LatestVideoSetting } from "@/components/latest-video-setting";
 import { LatestScreenshotsSetting } from "@/components/latest-screenshots-setting";
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings } from "@/components/extra-data-settings";
-import { VideoAiSetting } from "@/components/video-ai-setting";
 import { NamedPieceSetting } from "@/components/named-piece-setting";
 import { PieceSendsSetting } from "@/components/piece-sends-setting";
 import { PrivateAccountSetting } from "@/components/private-account-setting";
@@ -450,8 +449,9 @@ export default function SettingsScreen() {
                     : t.settings.analyticsOff}
             </Text>
             {analyticsError ? <ErrorMessage style={styles.sectionBody}>{t.settings.analyticsFailed}</ErrorMessage> : null}
-            <VideoAiSetting consents={consents} failed={consentsFailed} onChange={setConsents} />
-            {/* Lot 7B : l'accord « préciser la pièce avec l'IA », à part de celui des vidéos (rien sans fonction ni accord). */}
+            {/* Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique des vidéos est retirée, et sa ligne
+                avec elle (plus rien à accepter ni à retirer ici ; les choix déjà enregistrés restent dans l'export des
+                données). Lot 7B : l'accord « préciser la pièce avec l'IA » (rien sans fonction ni accord). */}
             <NamedPieceSetting consents={consents} onChange={setConsents} />
             <LatestVideoSetting />
             {/* Croquis 32 (16 décembre 2026) : « Afficher mes dernières captures », sur le modèle de la ligne au-dessus. */}

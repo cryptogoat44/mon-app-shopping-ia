@@ -66,9 +66,11 @@ describe("conseil « Zone large » : à l'écran", () => {
   it("seulement sur une zone tracée par le membre : refusé sur le cadre posé par l'IA (et par défaut), permis une fois que le membre a tracé", () => {
     const frame = views.slice(views.indexOf("export function PhotoFrame("), views.indexOf("function WideZoneHint("));
     expect(frame).toContain("wideHint = false,");
-    // « Entourez la pièce » : pas sur le cadre de l'IA (zoneFromAi), oui dès que le membre retouche la zone.
     // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » au-dessus du champ remplace ce conseil sur cet écran.
-    expect(launch).toContain("wideHint={!zoneFromAi && !wordsWhenWide}");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de cadre posé par l'IA sur le moment d'une vidéo ; la zone
+    // est toujours celle du membre (par défaut, aucun conseil : PhotoFrame le garde éteint).
+    expect(launch).toContain("wideHint={!wordsWhenWide}");
+    expect(launch).not.toContain("zoneFromAi");
     // Ciblage : la zone est toujours celle du membre ; croquis 48 (16 décembre 2026) : le même bloc que la photo, donc la
     // même règle (la question « Plusieurs pièces… » remplace ce conseil avec la précision par écrit).
     const ciblage = code("src/app/(app)/spot/ciblage.tsx");
@@ -78,7 +80,7 @@ describe("conseil « Zone large » : à l'écran", () => {
   });
 
   it("jamais un blocage : « Chercher cette pièce » n'attend que la zone ; refusé : le bouton lié au conseil", () => {
-    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+    expect(question).toContain("canLaunch: zoneReady(zone),");
     // Lot 7A : la zone large décide du champ, jamais du bouton.
     for (const file of [launch, question]) expect(file).not.toMatch(/canLaunch:[^\n]*(zoneWide|zoneLooksWide|wordsMode)/);
   });
@@ -108,7 +110,7 @@ describe("conseil « Zone large » : à l'écran", () => {
 
 describe("une seule voie : plus de champ des mots sur « Entourez la pièce »", () => {
   const views = code("src/components/spot-launch-views.tsx");
-  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
+  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function FallbackView("));
   // Lot « socle » du build 7 : les mots de départ sont choisis par le bloc partagé.
   const launch = code("src/lib/use-spot-question.ts");
 
@@ -127,7 +129,7 @@ describe("une seule voie : plus de champ des mots sur « Entourez la pièce »",
     expect(initial).toContain("function initialQuery(");
     expect(code("src/app/(app)/spot/lancer.tsx")).not.toContain("initialQuery");
     // Lot 7A : avec SPOT_WORDS_WHEN_WIDE, les mots du brouillon reviennent, mais gardent le champ affiché (photoWordsMode : typed).
-    const guard = initial.indexOf('if (media.source === "photo" && !SPOT_WORDS_FIELD && !SPOT_WORDS_WHEN_WIDE && media.draft?.textSearchIfNoPrice !== true) return "";');
+    const guard = initial.indexOf('if (!SPOT_WORDS_FIELD && !SPOT_WORDS_WHEN_WIDE && media.draft?.textSearchIfNoPrice !== true) return "";');
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(initial.indexOf('if (typeof param === "string") return param;'));
   });
@@ -269,7 +271,11 @@ describe("plus de clavier qui s'ouvre tout seul", () => {
     const views = code("src/components/spot-launch-views.tsx");
     const askProps = views.slice(views.indexOf("export interface AskProps"), views.indexOf("export function AskView("));
     expect(askProps).not.toContain("autoFocus");
-    expect(views).toContain('<QueryInput value={p.query} onChangeText={p.onQuery} onSubmit={() => p.canLaunch && p.onLaunch()} testID="spot-query" />');
+    // Décision du fondateur du 16 décembre 2026 (au soir) : la question d'une vidéo du téléphone (« Que cherchez-vous ? »,
+    // pour l'IA) n'existe plus ; le champ des mots sous l'image ne s'ouvre jamais seul non plus.
+    expect(views).not.toContain('testID="spot-query"');
+    expect(views.slice(views.indexOf("export function AskView("), views.indexOf("export function FallbackView("))).not.toContain("autoFocus");
+    expect(views.slice(views.indexOf("function PhotoWords("), views.indexOf("function NamedPieceConsent("))).not.toContain("autoFocus");
     expect(code("src/app/(app)/envoyer-envie.tsx")).not.toContain("autoFocus");
   });
 

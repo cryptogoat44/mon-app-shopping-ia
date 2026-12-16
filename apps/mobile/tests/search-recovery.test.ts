@@ -102,9 +102,9 @@ describe("où en est une recherche relue", () => {
 
   it("une recherche en cours n'est jamais prise pour « rien trouvé », et n'offre aucune correction payante", () => {
     expect(toSpotResult(search("processing"))).toMatchObject({ status: "failed", failReason: "running" });
-    expect(failureCorrections("running", { hasDraft: true, hasVideo: true, remainingMoments: 2, fromLink: false })).toEqual([]);
+    expect(failureCorrections("running", { hasDraft: true, hasVideo: true, fromLink: false })).toEqual([]);
     // En pause (lot garde-fous) : un nouvel essai serait refusé jusqu'à la fin de la pause.
-    expect(failureCorrections("paused", { hasDraft: true, hasVideo: true, remainingMoments: 2, fromLink: false })).toEqual([]);
+    expect(failureCorrections("paused", { hasDraft: true, hasVideo: true, fromLink: false })).toEqual([]);
   });
 });
 

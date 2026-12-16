@@ -151,7 +151,7 @@ export const fr = {
     latestVideoLabel: (duration: string) => `Aperçu de votre dernière vidéo, ${duration}`,
     latestVideoAsk: "Proposer automatiquement ma dernière vidéo ?",
     latestVideoAskBody:
-      `${BRAND} peut afficher ici la dernière vidéo de votre galerie, prête à être analysée. iOS vous demandera alors l'accès à vos photos. La vidéo reste sur votre iPhone : seules quelques images en partent, quand vous touchez « Spotter cette pièce ».`,
+      `${BRAND} peut afficher ici la dernière vidéo de votre galerie, pour y choisir le moment de la pièce. iOS vous demandera alors l'accès à vos photos. La vidéo reste sur votre iPhone : seule l'image que vous choisissez en part, quand vous touchez « Spotter cette pièce ».`,
     latestVideoYes: "Oui, me la proposer",
     latestVideoNo: "Non merci",
     latestVideoAskNote: "Votre réponse ne change rien d'autre : « Vidéo » reste disponible. Modifiable à tout moment dans Réglages.",
@@ -239,11 +239,11 @@ export const fr = {
     unreadableWeb:
       "Ce navigateur ne sait pas lire cette vidéo (les vidéos HEVC des iPhone, par exemple, ne s'ouvrent pas partout). Essayez avec Safari, ou ajoutez plutôt une capture d'écran du bon moment.",
   },
-  // Analyse automatique d'une vidéo (lot 4, temps 1 bis) : accord, replis.
+  // Analyse automatique d'une vidéo (lot 4, temps 1 bis) : RETIRÉE de l'app par décision du fondateur du 16 décembre
+  // 2026, au soir (le membre choisit toujours le moment lui-même, puis entoure la pièce). Plus rien n'est affiché d'ici :
+  // le titre et le texte de l'accord restent mot pour mot, comme trace de ce que les membres ont accepté sous la version
+  // « analyse-video-ia-2026-11-15 » (accords déjà enregistrés, export des données, relecture de l'avocat).
   videoAuto: {
-    chooseMyself: "Choisir l'image moi-même",
-    privacyNote: `La vidéo reste sur votre appareil. Avec votre accord, quelques images réduites sont analysées par une IA, sans être conservées par ${BRAND}.`,
-    checkFailed: "L'analyse automatique n'a pas pu être préparée. Vérifiez votre connexion, puis réessayez.",
     consentTitle: "Analyse automatique de la vidéo",
     // Texte commun aux deux écrans d'accord (vidéo du téléphone, lien TikTok
     // ou Instagram), version « analyse-video-ia-2026-11-15 » : à changer avec
@@ -255,32 +255,13 @@ export const fr = {
       `Ces images servent uniquement à repérer la pièce. ${BRAND} ne les conserve pas ; Anthropic ne peut pas s'en servir pour entraîner ses modèles et les supprime automatiquement, sous 30 jours au plus (exceptions décrites dans la politique de confidentialité).`,
       "Vous pouvez retirer votre accord à tout moment dans Réglages.",
     ],
-    consentPolicy: "Lire la politique de confidentialité",
-    accept: "Accepter",
-    consentFailed: "Votre accord n'a pas pu être enregistré. Vérifiez votre connexion, puis réessayez.",
-    notFoundTitle: "Pièce non repérée",
-    notFound: "La pièce n'a pas été repérée dans la vidéo. Précisez votre description, ou choisissez l'image vous-même.",
-    editQuery: "Modifier la description",
-    failedTitle: "Analyse automatique interrompue",
-    failure: {
-      disabled: "L'analyse automatique n'est pas disponible pour le moment. Choisissez l'image vous-même.",
-      user_limit: "Vous avez atteint la limite quotidienne d'analyses automatiques. Choisissez l'image vous-même, ou réessayez demain.",
-      global_limit: "L'analyse automatique est très demandée aujourd'hui et momentanément indisponible. Choisissez l'image vous-même.",
-      unavailable: "L'analyse automatique n'a pas abouti. Réessayez, ou choisissez l'image vous-même.",
-      network: "Connexion impossible. Vérifiez votre connexion, puis réessayez.",
-      video: "Cette vidéo n'a pas pu être analysée sur votre appareil. Choisissez l'image vous-même.",
-    },
-    tryAnother: (remaining: number) => `Essayer un autre moment (${remaining} restant${remaining > 1 ? "s" : ""})`,
   },
   // Parcours unique (lot 4 ter) : après le choix d'une vidéo ou d'une photo.
   launch: {
     title: "Que cherchez-vous ?",
     placeholder: "ex. veste en daim marron, sac noir",
+    // La carte « Votre dernière vidéo » (décision du fondateur du 16 décembre 2026, au soir) : ouvre le choix du moment.
     chooseImage: "Choisir l'image",
-    declinedNote: "Analyse automatique désactivée : vous choisirez l'image vous-même.",
-    enableAi: "Activer l'analyse automatique",
-    // Texte du fondateur (2026-10-25) : les mots ne servent qu'à l'IA.
-    wordsHelpAi: "Ces mots aident l'IA à retrouver la pièce dans la vidéo.",
     // Photo (petit lot 2, décision du fondateur du 2026-10-27).
     photoLabel: "Quelle pièce ? (facultatif)",
     photoPlaceholder: "ex. la veste en cuir noir",
@@ -294,12 +275,6 @@ export const fr = {
     // Montré tant que la pièce n'est pas entourée (rien de tracé, ou toute
     // l'image), avec ou sans mots (lots « premier essai » et « entourer la pièce »).
     frameHint: `Entourez la pièce seule, sans visage ni texte autour : ${BRAND} la retrouvera plus facilement.`,
-    videoPreview: (duration: string) => `Aperçu de votre vidéo, ${duration}`,
-    photoPreview: "Votre photo",
-    // Titre de la vidéo sans l'analyse automatique (texte du fondateur, 2026-10-25).
-    yourVideo: "Votre vidéo",
-    waitingVideo: `${BRAND} repère la pièce…`,
-    usualVideo: "Cela prend en général 15 à 30 secondes.",
     // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : LE bouton principal
     // de toute recherche de pièce — photo, capture, vidéo de la galerie (analysée ou non), lecteur, « Entourer à nouveau ».
     // Remplace « Chercher cette pièce », « Lancer » et « Lancer l'identification » (glossaire R30 : le verbe de marque).
@@ -859,8 +834,6 @@ export const fr = {
   targeting: {
     title: "Entourez la pièce",
     caption: "La recherche porte sur la zone que vous entourez.",
-    // Moment d'une vidéo choisi après l'analyse d'un lien : le cadre de l'IA est déjà tracé.
-    aiCaption: "L'IA a entouré la pièce. Touchez « Spotter cette pièce », ou entourez-la vous-même pour corriger.",
     // Consigne avant le premier tracé.
     instruction: {
       finger: "Entourez la pièce avec votre doigt",
@@ -1176,7 +1149,10 @@ export const fr = {
         `D'après les boutiques trouvées, cette pièce semble venir de la maison ${house}. Vous pouvez la chercher d'occasion sur ces sites de revente, choisis par ${BRAND} et rangés par ordre alphabétique.`,
       words: (words: string) => `Recherche déjà remplie : « ${words} »`,
       site: (name: string) => `Chercher sur ${name}`,
-      siteLabel: (name: string, host: string) => `Chercher sur ${name}, ${host}, s'ouvre hors de ${BRAND}`,
+      // Décision du fondateur du 16 décembre 2026 (au soir) : chaque site dit clairement qu'il est un site de revente
+      // (une petite ligne sous son bouton, avec son adresse ; lue aussi par VoiceOver).
+      siteLabel: (name: string, host: string) => `Chercher sur ${name}, site de revente en seconde main, ${host}, s'ouvre hors de ${BRAND}`,
+      siteKind: "Site de revente en seconde main",
       limits: `${BRAND} ne voit pas les pièces de ces sites, ni leur prix, ni leur état : c'est le site de revente qui les présente et en répond, selon ses propres conditions. Vérifiez avant d'acheter.`,
       leave: `Vous allez quitter ${BRAND} : le site s'ouvre dans votre navigateur. Aucun de ces liens n'est affilié : ${BRAND} ne touche rien sur ces achats.`,
       close: "Fermer",
@@ -2042,15 +2018,11 @@ export const fr = {
     analyticsLoading: "Chargement de votre choix…",
     analyticsFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     analyticsSwitchLabel: "Partager des statistiques d'usage",
-    videoAiTitle: "Analyse automatique des vidéos",
-    videoAiSwitchLabel: "Analyse automatique des vidéos par une IA",
-    videoAiOn:
-      `Activée : quand vous la lancez, quelques images réduites de la vidéo (de votre téléphone, ou d'un lien TikTok ou Instagram récupéré le temps de l'analyse) et votre description sont envoyées à Anthropic (États-Unis) pour trouver la pièce, sans être conservées par ${BRAND}.`,
-    videoAiOff: "Désactivée : aucune image de vos vidéos n'est envoyée ; vous choisissez l'image vous-même.",
+    // L'échec d'enregistrement d'un accord de l'IA : gardé pour la ligne « préciser la pièce avec l'IA » (named-piece-setting).
     videoAiFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     latestVideoTitle: "Proposer ma dernière vidéo",
     latestVideoSwitchLabel: "Proposer automatiquement ma dernière vidéo dans Spotter",
-    latestVideoOn: "Activé : Spotter vous propose la dernière vidéo de votre galerie, prête à être analysée.",
+    latestVideoOn: "Activé : Spotter vous propose la dernière vidéo de votre galerie, pour y choisir le moment de la pièce.",
     latestVideoOnNoAccess:
       `Activé, mais ${BRAND} n'a pas l'accès complet à vos photos : la dernière vidéo ne peut pas être repérée. Vous la choisissez avec « Vidéo » sur Spotter.`,
     latestVideoOff: `Désactivé : vous choisissez la vidéo avec « Vidéo » sur Spotter, sans que ${BRAND} lise votre galerie.`,

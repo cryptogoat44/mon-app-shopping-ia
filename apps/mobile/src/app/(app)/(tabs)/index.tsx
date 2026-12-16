@@ -220,7 +220,6 @@ function useSpotterEntries(reveal: () => void) {
       };
     }, [])
   );
-  const [query, setQuery] = useState("");
   const { importing, importVideo, importSharedVideo } = useVideoImport(setMessage);
   // Elle ne sert qu'à ce moment-là : refermée quand on quitte Spotter.
   useFocusEffect(useCallback(() => () => setLinkHelp(false), []));
@@ -362,17 +361,16 @@ function useSpotterEntries(reveal: () => void) {
     }
   }
 
-  /** « Lancer » sur la dernière vidéo : elle s'ouvre (téléchargée depuis
-   * iCloud si besoin), puis l'analyse démarre aussitôt. */
+  /** « Choisir l'image » sur la dernière vidéo : elle s'ouvre (téléchargée depuis iCloud si besoin), puis le choix du
+   * moment au curseur. Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique par l'IA, donc
+   * plus de mots à taper ici ; le membre choisit le moment, puis entoure la pièce. */
   async function launchLatest(latest: LatestVideo) {
     setMessage(null);
     setBusy("latest");
     try {
       const result = await adoptSpotVideo(await latestVideoUri(latest.id), null, "latest");
       if (result.kind !== "ready") return setMessage(videoImportMessage(result));
-      router.push({ pathname: "/spot/lancer", params: { source: "video", query: query.trim(), auto: "1" } });
-      // Recherche partie : au retour, le champ est prêt pour une autre vidéo.
-      setQuery("");
+      router.push({ pathname: "/spot/video", params: {} });
     } catch {
       setMessage(t.video.unavailable);
     } finally {
@@ -400,11 +398,6 @@ function useSpotterEntries(reveal: () => void) {
     linkHelp,
     showLinkHelp: () => setLinkHelp(true),
     openShared: (item: SharedItem) => void openShared(item),
-    query,
-    onQuery: (value: string) => {
-      setQuery(value);
-      setMessage(null);
-    },
     busy: importing ? ("video" as const) : busy,
     importing,
     addVideo: () => void importVideo(),
@@ -666,10 +659,7 @@ export default function SpotterScreen() {
       {latest ? (
         <LatestVideoCard
           video={latest}
-          query={entries.query}
-          onQuery={entries.onQuery}
           onLaunch={() => entries.launchLatest(latest)}
-          onAddVideo={entries.addVideo}
           busy={entries.busy === "latest"}
           expanded={latestVideo.expanded}
           onToggle={latestVideo.toggle}

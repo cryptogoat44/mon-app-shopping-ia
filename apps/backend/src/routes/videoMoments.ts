@@ -10,6 +10,7 @@ import { searchCapacityForVideoAi, sendCapacityReached } from "../lib/searchCapa
 import { speaksV2 } from "../lib/clientLevel.js";
 import { aiQuotaFor, type AiQuotaDecision } from "../lib/aiQuota.js";
 import { noteFailure } from "../lib/alerts.js";
+import { videoMomentsEnabled } from "../lib/aiSwitches.js";
 import { RATE_LIMITS } from "../lib/rateLimits.js";
 import { nextParisMidnight } from "../lib/searchCapacityStatus.js";
 import { askVideoMoments, VIDEO_AI_SETTINGS, VideoAiError, type FrameForAi } from "../services/videoMoments.js";
@@ -25,6 +26,15 @@ import { askVideoMoments, VIDEO_AI_SETTINGS, VideoAiError, type FrameForAi } fro
 // images restent en mémoire le temps de la réponse, puis sont effacées ; ni
 // stockage, ni journal (compteurs seulement), ni Sentry. La base ne garde que
 // le compte et l'heure de chaque analyse, 2 jours (table ai_calls, 0029).
+//
+// Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique
+// est retirée de l'app (le membre choisit toujours le moment lui-même, puis
+// entoure la pièce). La route reste, pour les apps déjà installées, derrière
+// l'interrupteur VIDEO_MOMENTS_ENABLED (lib/aiSwitches.ts, coupé par défaut) :
+// coupée, l'état répond « enabled: false » — ces apps n'envoient alors aucune
+// image et proposent de choisir l'image soi-même — et l'envoi est refusé
+// (même réponse « video_ai_disabled » qu'une clé absente, qu'elles savent
+// lire) avant toute lecture et tout appel à Anthropic.
 
 /** Une image de 512 px pèse ≈ 30 à 80 Ko : marge large, sans plus. */
 const MAX_FRAME_BYTES = 512 * 1024;
@@ -106,8 +116,9 @@ async function normalizeFrame(raw: Buffer): Promise<FrameForAi | null> {
 export default async function videoMomentsRoutes(fastify: FastifyInstance) {
   // L'app demande d'abord si la fonction est active, pour ne pas proposer
   // l'analyse automatique (ni demander de consentement) quand elle ne l'est pas.
+  // Interrupteur coupé (par défaut) ou clé absente : « enabled: false ».
   fastify.get("/api/video-moments/status", { preHandler: fastify.requireAuth }, async (_request, reply) => {
-    const status: VideoAiStatus = { enabled: videoAiApiKey() !== null };
+    const status: VideoAiStatus = { enabled: videoMomentsEnabled() && videoAiApiKey() !== null };
     return reply.send(status);
   });
 
@@ -118,8 +129,10 @@ export default async function videoMomentsRoutes(fastify: FastifyInstance) {
       config: { rateLimitName: "videoAiUser" },
     },
     async (request, reply) => {
+      // Interrupteur coupé (par défaut) ou clé absente : refusé tout de suite,
+      // rien n'est lu, compté ni envoyé à Anthropic.
       const apiKey = videoAiApiKey();
-      if (!apiKey) return reply.code(503).send(DISABLED);
+      if (!apiKey || !videoMomentsEnabled()) return reply.code(503).send(DISABLED);
       const userId = request.user!.id;
       // Limites de l'IA (10 par personne, 300 en tout, par jour), lues dans la
       // base sans rien réserver : déjà atteintes, rien n'est lu ni envoyé.

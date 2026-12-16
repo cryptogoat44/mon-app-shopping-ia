@@ -185,8 +185,12 @@ describe("la feuille", () => {
     expect(frTexts.words("Dior Saddle")).toBe("Recherche déjà remplie\u00a0: «\u00a0Dior Saddle\u00a0»");
     expect(enTexts.words("Dior Saddle")).toBe("Search already filled in: “Dior Saddle”");
     expect([frTexts.site("Vestiaire Collective"), enTexts.site("Vestiaire Collective")]).toEqual(["Chercher sur Vestiaire Collective", "Search on Vestiaire Collective"]);
-    expect(frTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Chercher sur Vestiaire Collective, fr.vestiairecollective.com, s'ouvre hors de ${BRAND}`);
-    expect(enTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Search on Vestiaire Collective, fr.vestiairecollective.com, opens outside ${BRAND}`);
+    // Décision du fondateur du 16 décembre 2026 (au soir) : VoiceOver entend aussi que c'est un site de revente.
+    expect(frTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(
+      `Chercher sur Vestiaire Collective, site de revente en seconde main, fr.vestiairecollective.com, s'ouvre hors de ${BRAND}`
+    );
+    expect(enTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Search on Vestiaire Collective, second-hand resale site, fr.vestiairecollective.com, opens outside ${BRAND}`);
+    expect([frTexts.siteKind, enTexts.siteKind]).toEqual(["Site de revente en seconde main", "Second-hand resale site"]);
     expect(frTexts.limits).toBe(
       `${BRAND} ne voit pas les pièces de ces sites, ni leur prix, ni leur état : c'est le site de revente qui les présente et en répond, selon ses propres conditions. Vérifiez avant d'acheter.`
     );
@@ -225,6 +229,14 @@ describe("la feuille", () => {
     expect(component).toContain("<Button label={texts.site(site.name)}");
     expect(component).toContain("accessibilityLabel={texts.siteLabel(site.name, host)}");
     expect(component.indexOf("{texts.site(site.name)}")).toBeLessThan(component.indexOf("{host}</Text>"));
+    // Décision du fondateur du 16 décembre 2026 (au soir) : sous chaque bouton, la petite ligne dit d'abord « Site de
+    // revente en seconde main », puis l'hôte ; même style que l'hôte (légende, acier : jetons et rôle existants), cachée à
+    // VoiceOver qui l'entend déjà dans le libellé du bouton.
+    expect(component).toContain(
+      '<Text style={styles.siteHost} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="seconde-main-luxe-revente">{texts.siteKind} · {host}</Text>'
+    );
+    expect(component.match(/\{texts\.siteKind\}/g)).toHaveLength(1);
+    expect(component).toContain("siteHost: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier,");
     expect(component).toContain("accessibilityLabel={t.result.luxuryResale.entryLabel(resale.house)}");
     expect(component).toContain("accessibilityHint={t.result.luxuryResale.entryHint}");
   });
