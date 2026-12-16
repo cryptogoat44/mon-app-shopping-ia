@@ -90,13 +90,13 @@ describe("le champ à l'écran (source)", () => {
   const launch = code("src/app/(app)/spot/lancer.tsx");
   // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
   const question = code("src/lib/use-spot-question.ts");
-  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
+  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function FallbackView("));
   const words = views.slice(views.indexOf("function PhotoWords("), views.indexOf("export interface AskProps {"));
 
   it("dans la question, AVANT « Chercher cette pièce » ; refusé : après le bouton", () => {
     const placed = ask.indexOf('{p.wordsPrompt && p.wordsPrompt.mode !== "none" ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}');
     expect(placed).toBeGreaterThan(-1);
-    expect(placed).toBeLessThan(ask.indexOf("<Pressable\n        style={[styles.primary"));
+    expect(placed).toBeLessThan(ask.indexOf("<Button label={p.launchLabel}"));
   });
 
   it("jamais de clavier d'office ; refusé : un autoFocus ou un focus forcé de VoiceOver dans le bloc", () => {
@@ -128,7 +128,7 @@ describe("le champ à l'écran (source)", () => {
     expect(question).toContain("shopsNote: limits.wordsShop");
     expect(code("src/lib/use-search-limits.ts")).toContain("wordsShop: status?.wordsShop === true");
     expect(fr.launch.photoWordsNote).toBe(
-      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
+      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
     );
   });
 
@@ -139,21 +139,24 @@ describe("le champ à l'écran (source)", () => {
     expect(parseSearchCapacity(base)?.wordsShop).toBeUndefined();
   });
 
-  it("jamais sur le cadre de l'IA ; le bouton n'est jamais bloqué par la zone large", () => {
-    expect(question).toContain("const memberZone = !zoneFromAi && zone !== null && zone.trace !== null;");
-    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+  // Décision du fondateur du 16 décembre 2026 (au soir) : plus de cadre posé par l'IA sur le moment d'une vidéo ; seule la
+  // zone tracée par le membre compte.
+  it("seulement sur une zone tracée par le membre ; le bouton n'est jamais bloqué par la zone large", () => {
+    expect(question).toContain("const memberZone = zone !== null && zone.trace !== null;");
+    expect(question).not.toContain("zoneFromAi");
+    expect(question).toContain("canLaunch: zoneReady(zone),");
   });
 
   it("textes FR et EN, en « vous », courts", () => {
-    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
+    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
     expect(en.launch.wordsWideQuestion).toBe("Several pieces in the area? Say which one.");
     expect(fr.launch.photoWordsExample).toBe("ex. le pantalon rose");
-    expect(en.launch.photoWordsExample).toBe("e.g. the pink trousers");
+    expect(en.launch.photoWordsExample).toBe("e.g. the pink pants");
     expect("nameThePiece" in fr.launch).toBe(false);
     expect("nameThePiece" in en.launch).toBe(false);
-    expect(fr.result.wordsUnmatched("pantalon rose")).toBe("Aucune proposition ne correspond à « pantalon rose » dans ce que l'image a donné.");
+    expect(fr.result.wordsUnmatched("pantalon rose")).toBe("Aucune proposition ne correspond à «\u00a0pantalon rose\u00a0» dans ce que l'image a donné.");
     expect(en.result.wordsUnmatched("pink trousers")).toBe("No suggestion matches “pink trousers” in what the image found.");
-    expect(fr.result.wordsFoundTitle("pantalon rose")).toBe("Trouvé avec vos mots : « pantalon rose »");
+    expect(fr.result.wordsFoundTitle("pantalon rose")).toBe("Trouvé avec vos mots\u00a0: «\u00a0pantalon rose\u00a0»");
     expect(fr.result.matchesYourWords).toBe("Correspond à vos mots");
   });
 });
@@ -355,7 +358,10 @@ describe("les mots vers les boutiques : seulement quand la note l'a annoncé", (
     expect(launch).toContain("wordsShopAnnounced: typed !== null && shopsNoteShown");
     const screen = code("src/lib/use-spot-question.ts");
     expect(screen).toContain('const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;');
-    expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("wordsShopAnnounced: false");
+    // Croquis 48 (16 décembre 2026) : « Entourer à nouveau » et l'image d'une vidéo de la galerie passent par le même bloc
+    // que la photo : le drapeau y est recalculé au lancement (faux sans la note affichée), jamais gardé d'avant.
+    expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("<SpotQuestion question={question} photoShown />");
+    expect(code("src/app/(app)/spot/ciblage.tsx")).not.toContain("wordsShopAnnounced: true");
     expect(code("src/lib/spot-identify.ts")).toContain("shopWords: shopWordsAllowed(draft)");
     expect(code("src/lib/api.ts")).toContain("const shopWords = params.shopWords === true ? params.words : null;");
   });
@@ -368,7 +374,7 @@ describe("la note « boutiques » : conditionnelle, comme le serveur", () => {
     expect(fr.launch.photoWordsShopNote).not.toContain("ils sont envoyés");
     expect(en.launch.photoWordsShopNote).not.toContain("they are sent");
     expect(fr.launch.photoWordsShopNote).toBe(
-      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail."
+      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail."
     );
     expect(en.launch.photoWordsShopNote).toBe(
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address."
@@ -420,9 +426,12 @@ describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, phot
 
   it("à l'écran : la hauteur animée d'un seul mouvement (Animated) quand le niveau change, et un défilement de secours vers le bouton", () => {
     const launch = code("src/lib/use-spot-question.ts");
-    expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
-    expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotion.current;");
-    expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");
+    // La grammaire commune du mouvement (theme/motion.ts : `standard`, 240 ms, décélération « out cubic ») ; « Réduire les
+    // animations » lu à l'instant du mouvement, suivi en direct (lib/use-reduce-motion.ts).
+    expect(launch).toContain("const PHOTO_RESIZE_MS = duration.standard;");
+    expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: easing.standard, useNativeDriver: false }).start();");
+    expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotionNow();");
+    expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });");
     // Les lignes, la note et l'accord sont mesurés d'avance, invisibles (jamais lus par VoiceOver).
     const views = code("src/components/spot-launch-views.tsx");
     expect(views).toContain("function PhotoWordsMeasure(");
@@ -439,7 +448,8 @@ describe("le bloc des mots tient la place de l'issue « trouvé » (components/w
     expect(component).toContain("{t.result.wordsFoundTitle(quoted)}");
     expect(component).toContain("{[0, 1, 2, 3].map((position) => (");
     expect(component).toContain("<ProposalCard key={position} piece={GHOST_PIECE}");
-    expect(component).toContain('<View style={[styles.secondary, styles.invisible]} />');
+    // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton secondaire commun (sa hauteur, size.button).
+    expect(component).toContain('<View style={[styles.moreGhost, styles.invisible]} />');
     // Invisible et jamais lue par VoiceOver, jamais touchable.
     expect(component).toContain('<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">');
     // La carte fictive ne charge aucune image et n'ouvre aucun lien réel.
@@ -449,7 +459,59 @@ describe("le bloc des mots tient la place de l'issue « trouvé » (components/w
 
   it("à l'arrivée : la place est tenue puis refermée d'UN seul mouvement (Animated) ; mouvements réduits : aussitôt", () => {
     expect(component).toContain("held.setValue(pendingHeight.current);");
-    expect(component).toContain("Animated.timing(held, { toValue: 0, duration: reduceMotion.current ? 0 : CLOSE_GAP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
+    expect(component).toContain("Animated.timing(held, { toValue: 0, duration: reduceMotionNow() ? 0 : CLOSE_GAP_MS, easing: easing.standard, useNativeDriver: false }).start();");
+    expect(component).toContain("const CLOSE_GAP_MS = duration.standard;");
     expect(component).toContain("style={[styles.block, { minHeight: pending ? undefined : held }]}");
+  });
+});
+
+// Build 11 (décision du fondateur du 15 décembre 2026, « il faut régler ce souci ») : il a entouré des escarpins,
+// écrit « talons », et a eu les mêmes jupes sans un mot. Désormais « talons » est une pièce (la ligne honnête si rien
+// ne la nomme), et des mots qui n'ont rien changé le disent en UNE ligne (wordsIgnored du serveur), jamais le silence.
+describe("build 11 : jamais des mots ignorés en silence (« talons »)", () => {
+  const skirts = [match("l1", 1, 49, "Pleated midi skirt"), match("l2", 2, 59, "Jupe plissée noire")];
+  const ignored = toSpotResult(launched(skirts, { sortedByWords: false, wordsIgnored: true }));
+
+  it("le cas du fondateur rejoué avec le vrai tri du serveur : « talons » sur des jupes → la ligne honnête (« unmatched »)", () => {
+    const sorted = sortByPiece(skirts, "talons");
+    expect(sorted).toMatchObject({ sorted: false, unmatched: true, fullCount: 0 });
+    const result = toSpotResult(launched(sorted.matches, { sortedByWords: false, wordsUnmatched: true }));
+    expect(wordsOutcome(result, "talons", true, false)).toBe("unmatched");
+    // Des escarpins parmi les jupes : ils passent en tête (« Triées selon vos mots »).
+    expect(sortByPiece([...skirts, match("l3", 3, 120, "Black stiletto pumps")], "talons")).toMatchObject({ sorted: true, fullCount: 1 });
+  });
+
+  it("« ignored » : le serveur dit que les mots n'ont rien changé ; seulement au lancement, avec des mots, en succès", () => {
+    expect(ignored.wordsIgnored).toBe(true);
+    expect(wordsOutcome(ignored, "Exemplor", true)).toBe("ignored");
+    expect(wordsOutcome(ignored, "Exemplor", true, true)).toBe("ignored");
+    expect(wordsOutcome(ignored, "Exemplor", false)).toBeNull();
+    expect(wordsOutcome(ignored, "  ", true)).toBeNull();
+    expect(wordsOutcome(toSpotResult(launched([], { status: "failed", errorMessage: "Aucun produit identifié sur cette image.", wordsIgnored: true })), "Exemplor", true)).toBeNull();
+  });
+
+  it("refusé : un ancien serveur (aucun champ), un faux « true », ou des mots qui ont servi (tri, IA) → rien de plus", () => {
+    expect(wordsOutcome(toSpotResult(launched(skirts, { sortedByWords: false })), "Exemplor", true)).toBeNull();
+    expect(toSpotResult(launched(skirts, { wordsIgnored: "true" as unknown as boolean })).wordsIgnored).toBeUndefined();
+    expect(wordsOutcome({ ...ignored, sortedByWords: true }, "Exemplor", true)).toBeNull();
+    expect(wordsOutcome({ ...ignored, pieceFoundByAi: true }, "Exemplor", true)).toBeNull();
+  });
+
+  it("après « Que cherchez-vous ? », ce que les mots disaient de la recherche visuelle reste", () => {
+    expect(withTextSearch(ignored, launched(skirts, { complement: { status: "shown", suggestText: false, textStatus: "shown" } })).wordsIgnored).toBe(true);
+  });
+
+  it("textes FR et EN, en « vous », une ligne courte (espaces insécables du français)", () => {
+    expect(fr.result.wordsIgnored("talons")).toBe("« talons » n'a rien changé : entourez seulement la pièce, ou essayez un autre mot.");
+    expect(en.result.wordsIgnored("heels")).toBe("“heels” changed nothing: circle only the piece, or try another word.");
+  });
+
+  it("à l'écran (components/words-outcome.tsx) : UNE ligne, lue par VoiceOver une fois, sans place réservée ni bouton", () => {
+    const component = code("src/components/words-outcome.tsx");
+    const branch = component.slice(component.indexOf('if (outcome === "ignored") {'), component.indexOf("const { visible, hiddenCount }"));
+    expect(branch).toContain('<View style={styles.block} accessibilityLiveRegion="polite" testID="words-ignored">');
+    expect(branch).toContain("<Text style={styles.unmatched}>{t.result.wordsIgnored(quoted)}</Text>");
+    expect(branch).not.toContain("Pressable");
+    expect(component).toContain('outcome === "ignored"\n        ? t.result.wordsIgnored(quoted)');
   });
 });

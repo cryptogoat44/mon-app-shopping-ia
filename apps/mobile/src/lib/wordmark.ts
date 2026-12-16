@@ -4,7 +4,8 @@
 // components/wordmark.tsx, le texte dans constants/brand.ts (APP_WORDMARK).
 import { font } from "../theme/tokens";
 
-/** « large » : écran Bienvenue ; « small » : en-tête d'un écran. */
+/** « large » : écran Bienvenue ; « small » : en-tête d'une page du site (croquis 37 et 38, validés par le fondateur
+ * le 16 décembre 2026 : le mot-symbole en haut de la page look et de la page introuvable). */
 export type WordmarkSize = "large" | "small";
 
 /** Espace ajouté après chaque capitale, en part de la taille du texte
@@ -25,7 +26,9 @@ const LETTER_WIDTH = 0.69 + WORDMARK_TRACKING;
 // `minFontSize` : en dessous, les capitales ne se lisent plus.
 const SIZES: Record<WordmarkSize, { fontSize: number; maxWidth: number; minFontSize: number }> = {
   large: { fontSize: font.display, maxWidth: 256, minFontSize: 20 },
-  small: { fontSize: font.secondary, maxWidth: 160, minFontSize: 11 },
+  // Croquis 37 et 38 : des capitales de 20 à 22 points en haut des pages du site ; la taille des titres (23) est la
+  // plus proche des jetons. Avant, 15 points (font.secondary), une taille prévue pour un en-tête jamais dessiné.
+  small: { fontSize: font.title, maxWidth: 160, minFontSize: 11 },
 };
 
 export interface WordmarkMetrics {

@@ -280,8 +280,10 @@ describe("statistique visual_capture_opened : des listes et des nombres, jamais 
 
 describe("textes FR et EN, mot pour mot", () => {
   it("la phrase de « Entourez la pièce » quand iOS a envoyé tout l'écran ; plus de phrase « une grande partie de l'écran »", () => {
-    expect(fr.targeting.captureFullScreen).toBe("iOS a envoyé tout l'écran à Spotto. Entourez la pièce pour une recherche exacte, ou touchez Chercher pour toute l'image.");
-    expect(en.targeting.captureFullScreen).toBe("iOS sent the whole screen to Spotto. Circle the piece for an exact search, or tap Search for the whole image.");
+    // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : le bouton s'appelle
+    // « Spotter cette pièce » partout.
+    expect(fr.targeting.captureFullScreen).toBe("iOS a envoyé tout l'écran à Spotto. Entourez la pièce pour une recherche exacte, ou touchez «\u00a0Spotter cette pièce\u00a0» pour toute l'image.");
+    expect(en.targeting.captureFullScreen).toBe("iOS sent the whole screen to Spotto. Circle the piece for an exact search, or tap “Spot this piece” for the whole image.");
     expect(visualCaptureCaption("full_screen")).toBe(fr.targeting.captureFullScreen);
     // Sans cas connu (variante éteinte du build 6) : la phrase d'alors.
     expect(visualCaptureCaption(null)).toBe(fr.targeting.captureCaption);
@@ -292,9 +294,15 @@ describe("textes FR et EN, mot pour mot", () => {
     expect(visualCaptureCaption("full_screen")).toBe(en.targeting.captureFullScreen);
   });
 
-  it("le bouton dont parle la phrase existe : « Chercher cette pièce » / « Search for this piece »", () => {
-    expect(fr.launch.searchPiece).toBe("Chercher cette pièce");
-    expect(en.launch.searchPiece).toBe("Search for this piece");
+  it("le bouton dont parle la phrase existe : « Spotter cette pièce » / « Spot this piece » (croquis 48)", () => {
+    expect(fr.launch.searchPiece).toBe("Spotter cette pièce");
+    expect(en.launch.searchPiece).toBe("Spot this piece");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de cadre posé par l'IA sur le moment d'une vidéo, donc
+    // plus de légende « L'IA a entouré la pièce » ; la phrase de la capture nomme toujours ce bouton.
+    expect(fr.targeting).not.toHaveProperty("aiCaption");
+    expect(en.targeting).not.toHaveProperty("aiCaption");
+    expect(fr.targeting.captureFullScreen).toContain("«\u00a0Spotter cette pièce\u00a0»");
+    expect(en.targeting.captureFullScreen).toContain("“Spot this piece”");
   });
 
   it("capture introuvable : une phrase, au lieu du silence", () => {
@@ -370,11 +378,12 @@ describe("« Votre pièce » : la ligne locale, seulement pour une capture d'iOS
   it("à l'écran : l'appui long montre ou cache la ligne, sans rien envoyer ; le toucher garde son action", () => {
     const piece = read("src/components/your-piece.tsx");
     expect(piece).toContain("onPress={action.onPress}\n        onLongPress={toggleDiagnostic}");
-    expect(piece).toContain("<Pressable onLongPress={toggleDiagnostic} accessible={false} style={styles.longPress}>");
-    expect(piece).toContain("const toggleDiagnostic = image.diagnostic");
+    // Croquis 29 (16 décembre 2026) : la pastille posée sur la grande image ; sans action, la même zone répond à l'appui long.
+    expect(piece).toContain("<Pressable\n      onLongPress={toggleDiagnostic}\n      disabled={!toggleDiagnostic}");
+    expect(piece).toContain("const toggleDiagnostic = image?.diagnostic");
     expect(piece).not.toMatch(/track\(|fetch\(|api\./);
-    // La ligne de l'écran Résultat reste exactement celle des lots précédents (fidélité aux maquettes).
-    expect(read("src/app/(app)/spot/result.tsx")).toContain("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}");
+    // Croquis 29 : sur l'écran Résultat, la pastille posée sur la grande image (cachée pendant un zoom).
+    expect(read("src/app/(app)/spot/result.tsx")).toContain('{yourPiece && zoomState === "idle" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}');
   });
 });
 

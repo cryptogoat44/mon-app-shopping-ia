@@ -11,12 +11,13 @@
 // - `unplayable` (de l'appelant : Meta refuse l'intégration, ou le script lit que la vidéo ne se lit pas ici) → la
 //   carte, avec sa raison.
 // - Cas inconnu (mur de connexion, réseau, page changée) : jamais la carte, on ne dit jamais « réservée ».
-import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { normalizeVideoLink } from "@monapp/shared-types";
-import { color, font, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
 import { lienDansUnePhrase } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
@@ -29,6 +30,7 @@ import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { pendingVideoLinks } from "@/lib/pending-video-link-store";
 import { InstagramElsewhereCard, type FoundPiecesState } from "@/components/instagram-elsewhere-card";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** L'attente la plus longue de la pré-lecture ; au-delà, l'écran du build 8, et le verdict tardif n'est que compté. */
@@ -38,24 +40,23 @@ export const IG_PRECHECK_WAIT_MS = 1_500;
  * mise en page d'une vidéo, « Vidéo Instagram », puis celle des photos) : la sorte de la publication lue par la
  * pré-lecture, transmise au lecteur dès qu'elle est connue (null : pas encore, ou illisible). */
 export const IgKnownKindContext = createContext<"video" | "photos" | "mixed" | null>(null);
+/** Build 11 (croquis 20, « Instagram mêlé en plein cadre », validé par le fondateur le 15 décembre 2026) : le format
+ * de la publication lu par la pré-lecture (largeur ÷ hauteur, null : inconnu), et la pré-lecture finie (son verdict,
+ * ou l'attente passée). Le lecteur d'une publication (« /p/ ») n'est monté qu'ensuite : le cadre d'une publication
+ * mêlée est calculé AVANT, à son format, et ne change plus (components/official-gate.tsx). Hors de la porte : rien à
+ * attendre. */
+export const IgPreReadContext = createContext<{ aspect: number | null; settled: boolean }>({ aspect: null, settled: true });
 /** Hauteur de la barre « ‹ Retour / Fermer » (croquis v3). */
 const NAV_HEIGHT = 44;
-const FADE_MS = 200;
+/** Le fondu court commun (theme/motion.ts ; 200 ms avant). */
+const FADE_MS = duration.quick;
 
 type GateState = { kind: "waiting" } | { kind: "card"; reason: IgCardReason } | { kind: "children" };
 
+/** Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, la même que le lecteur. */
 function TopBar({ onBack }: { onBack: () => void }) {
   const router = useRouter();
-  return (
-    <View style={styles.nav}>
-      <Pressable onPress={onBack} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-        <Text style={styles.navLabel}>‹ {t.common.back}</Text>
-      </Pressable>
-      <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-        <Text style={styles.navLabel}>{t.spotter.close}</Text>
-      </Pressable>
-    </View>
-  );
+  return <SpotFlowHeader onBack={onBack} onClose={() => closeSpotter(router)} />;
 }
 
 /** « La vidéo ne démarre pas ? Ouvrir dans Instagram › » : la ligne passagère d'un cas inconnu (jamais « réservée »),
@@ -77,6 +78,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
   const openUrl = link?.canonicalUrl ?? url;
   const [state, setState] = useState<GateState>({ kind: "waiting" });
   const [knownKind, setKnownKind] = useState<"video" | "photos" | "mixed" | null>(null);
+  const [knownAspect, setKnownAspect] = useState<number | null>(null);
   const [pieces, setPieces] = useState<FoundPiecesState>({ kind: "loading" });
   const piecesRun = useRef<AbortController | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -120,6 +122,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
       const precheck = await precheckInstagram(url, { signal: run.signal });
       if (run.signal.aborted) return;
       if (precheck.playable === true) setKnownKind(precheck.kind);
+      if (precheck.playable === true) setKnownAspect(precheck.aspect);
       track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: decided ? "yes" : "no" });
       if (decided) return;
       decided = true;
@@ -149,11 +152,19 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unplayable]);
   useEffect(() => {
-    if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
+    if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
   }, [cardReason, opacity]);
 
-  // Pendant la pré-lecture et ensuite : le lecteur officiel, monté tout de suite (sous son propre voile).
-  if (cardReason === null) return <IgKnownKindContext.Provider value={knownKind}>{children}</IgKnownKindContext.Provider>;
+  const preRead = useMemo(() => ({ aspect: knownAspect, settled: state.kind !== "waiting" }), [knownAspect, state.kind]);
+
+  // Pendant la pré-lecture et ensuite : le lecteur officiel, monté tout de suite (sous son propre voile) ; build 11 :
+  // celui d'une publication attend la fin de la pré-lecture (1,5 s au plus), dans la page d'attente.
+  if (cardReason === null)
+    return (
+      <IgKnownKindContext.Provider value={knownKind}>
+        <IgPreReadContext.Provider value={preRead}>{children}</IgPreReadContext.Provider>
+      </IgKnownKindContext.Provider>
+    );
 
   const back = () => {
     track("ig_not_playable_action", { action: "back" });
@@ -175,13 +186,9 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   fill: { flex: 1 },
-  nav: { height: NAV_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   waiting: { alignItems: "center" },
   hintLine: { minHeight: size.touchTarget, justifyContent: "center" },
-  hintText: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  hintText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   hintLink: { ...lienDansUnePhrase, color: color.vert },
 }));

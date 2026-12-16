@@ -30,6 +30,10 @@
 // serveur, l'accord du membre sur le nouveau texte (NAMED_PIECE_CONSENT_VERSIONS).
 // Allumer ANTHROPIC_PHOTO_ENABLED lève, pour ce cas précis, la règle du
 // fondateur « pas de photo d'un membre envoyée à l'IA ».
+// Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique
+// d'une vidéo du téléphone est retirée de l'app ; VIDEO_MOMENTS_ENABLED (lu ici
+// aussi, même règle : coupé sauf "true" exact, réglé à la main dans Render)
+// coupe sa route (routes/videoMoments.ts) pour les apps déjà installées.
 import { env } from "../env.js";
 
 /** Toute la voie C : complément « boutiques » au lancement et route « Que cherchez-vous ? ». */
@@ -56,6 +60,17 @@ export function userPhotoToAnthropicAllowed(): boolean {
  * politique de confidentialité (FR et EN). Aucune IA de plus, aucune image. */
 export function wordsShopSearchEnabled(): boolean {
   return env.WORDS_SHOP_SEARCH_ENABLED;
+}
+
+/** Analyse automatique d'une vidéo du téléphone (routes/videoMoments.ts),
+ * retirée de l'app par décision du fondateur du 16 décembre 2026 (au soir) :
+ * VIDEO_MOMENTS_ENABLED (seulement "true" exact, coupé par défaut) ET la clé
+ * d'Anthropic. Coupée : la route dit « enabled: false » et refuse tout envoi,
+ * sans appeler Anthropic. Hors de la liste des variables modifiables par les
+ * outils (render-guard). N'a aucun effet sur la précision par écrit avec
+ * l'IA (namedPieceAiEnabled ci-dessous). */
+export function videoMomentsEnabled(): boolean {
+  return env.VIDEO_MOMENTS_ENABLED && Boolean(env.ANTHROPIC_API_KEY);
 }
 
 /** Précision par écrit avec l'IA (lot 7B) : NAMED_PIECE_AI_ENABLED ET

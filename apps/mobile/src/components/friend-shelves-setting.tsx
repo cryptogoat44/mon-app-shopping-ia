@@ -65,10 +65,13 @@ export function FriendShelvesSetting() {
   const row = (shelf: Shelf, title: string, help: string) => (
     <View style={styles.section}>
       <View style={styles.row}>
-        <Text style={styles.title}>{title}</Text>
+        {/* VoiceOver lit l'interrupteur, qui porte ce titre, une seule fois ; l'aide, visible, est lue juste après (la règle de
+            components/settings-rows.tsx ; analyse VoiceOver du 16 décembre 2026 : titre et aide étaient lus deux fois). */}
+        <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {title}
+        </Text>
         <Switch
           accessibilityLabel={title}
-          accessibilityHint={help}
           value={value[shelf]}
           disabled={saving}
           onValueChange={(next) => void save(shelf, next)}

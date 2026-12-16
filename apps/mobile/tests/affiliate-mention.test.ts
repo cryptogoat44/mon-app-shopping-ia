@@ -97,10 +97,12 @@ const surfaces: Surface[] = [
   {
     name: "Résultat — la grande carte",
     file: "app/(app)/spot/result.tsx",
-    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} explain centered />"],
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la mention reste écrite sous le
+    // lien ; ce qu'elle veut dire est dans « À propos » (section « Liens affiliés », quand un lien affilié est là).
+    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />", "<AboutResultsLink facts={about} />"],
     flag: appRule,
-    options: { explain: true },
-    form: "explain",
+    options: {},
+    form: "plain",
   },
   {
     name: "Résultat — la carte ou la ligne d'une proposition",
@@ -239,7 +241,7 @@ describe("aucun endroit oublié", () => {
 
 describe("liens partagés : la mention voyage avec le lien", () => {
   it("proposition partagée depuis le Résultat : la règle, puis le texte (français et anglais)", () => {
-    expect(read("app/(app)/spot/result.tsx")).toContain("t.result.shareMessage(piece.name, url, isAffiliateLink(piece))");
+    expect(read("app/(app)/spot/result.tsx")).toContain("t.result.shareMessage(target.name, url, isAffiliateLink(target))");
     expect(fr.result.shareMessage("Veste", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Veste\nhttps://reseau.example/clic?id=1 (lien affilié)\n\nRepérée avec Spotto.");
     expect(en.result.shareMessage("Jacket", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Jacket\nhttps://reseau.example/clic?id=1 (affiliate link)\n\nSpotted with Spotto.");
     for (const links of [direct, none]) {
@@ -252,7 +254,10 @@ describe("liens partagés : la mention voyage avec le lien", () => {
     const share = read("lib/share-wish.ts");
     expect(share).toContain("return isAffiliateLink(item);");
     expect(share).toContain("wishShareIsAffiliate(item) ? ` ${t.wishlistItem.affiliateMention}` : \"\"");
-    expect(read("app/(app)/envie.tsx")).toContain("await shareWishOutside(item);");
+    // Croquis 39 « Un seul Envoyer » : « Copier le lien » et « Partager vers… » de la feuille « Envoyer » d'une envie.
+    expect(read("components/send-sheet.tsx")).toContain("(await shareWishOutside(target))");
+    expect(read("components/send-sheet.tsx")).toContain("await copyWishLink(target)");
+    expect(share).toContain("const message = wishShareMessage(item);\n  if (!message) return false;");
   });
 });
 

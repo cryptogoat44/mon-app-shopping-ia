@@ -1,0 +1,99 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Keyboard, Platform, ScrollView, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { PushedHeader } from "@/components/screen-header";
+import { useSiteLayout } from "@/components/site-header";
+import { color, size, space } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// Écrans de connexion, d'inscription et de mot de passe (build 11, croquis 9 et 13 « Connexion », validés par le
+// fondateur le 14 décembre 2026). Avant, le contenu était centré dans un KeyboardAvoidingView : à l'ouverture du
+// clavier, tout l'écran remontait. Maintenant :
+// - le contenu est posé en haut dès la première image et ne bouge plus quand le clavier s'ouvre (la liste ajuste
+//   seulement sa marge basse, `automaticallyAdjustKeyboardInsets`, et ne défile que si le champ touché serait caché) ;
+// - les champs sont pleins et arrondis, le libellé sert d'indication dans le champ et reste lu par VoiceOver ;
+// - le pied (« Pas encore de compte ? » + « Créer un compte ») est posé en bas, au-dessus de la barre d'accueil ;
+//   le clavier passe dessus quand il s'ouvre.
+// Charte d'homogénéité (R11, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+// le retour est celui de tous les écrans poussés (components/screen-header.tsx : « ‹ » de 28 pt dans 44 pt, « Retour »
+// pour VoiceOver, l'appui commun) ; sans retour, la même hauteur reste, pour que les titres tombent au même endroit.
+// Charte (R19, R24) : 16 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
+// page range le clavier.
+// Site, sur un ordinateur (revue « site web » du 16 décembre 2026 ; un seul cadre pour les pages publiques, avec les
+// documents et l'aide) : la barre s'aligne sur la colonne du contenu (« ‹ » au-dessus des champs, plus au bord de la
+// fenêtre), et le pied suit le formulaire, 32 px sous le bouton, au lieu d'être posé au bas de la fenêtre, 350 px plus
+// bas. Le dessin du téléphone (croquis 9 et 13) ne change pas.
+
+/** Le clavier est-il ouvert ? (iPhone : dès qu'il commence à monter.) */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setShown(true));
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setShown(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return shown;
+}
+
+/** La page commune : retour en haut à gauche (ou sa place, pour que les titres tombent au même endroit), le
+ * contenu accroché en haut, et le pied en bas de l'écran. */
+export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; footer?: ReactNode; children: ReactNode }) {
+  const keyboardShown = useKeyboardShown();
+  // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne.
+  const footerUnderForm = useSiteLayout() !== "phone";
+  // Croquis 13 : le pied à 8 pt au-dessus de la barre d'accueil ; sans barre d'accueil (iPhone SE), à 16 pt du bord.
+  const footerBottom = useSafeAreaInsets().bottom > 0 ? space.sm : space.md;
+  return (
+    <SafeAreaView style={styles.screen}>
+      {onBack ? <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} /> : <View style={styles.nav} />}
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+      >
+        <View style={styles.content}>
+          {children}
+          {footer && footerUnderForm ? <View style={styles.footerUnderForm}>{footer}</View> : null}
+        </View>
+      </ScrollView>
+      {footer && !footerUnderForm ? (
+        // Sous le clavier quand il est ouvert : VoiceOver ne s'y arrête plus. Android redimensionne l'écran au lieu
+        // de passer dessus : le pied y est retiré tant que le clavier est ouvert.
+        <View
+          style={[styles.footer, { paddingBottom: footerBottom }, keyboardShown && Platform.OS === "android" ? styles.footerHidden : null]}
+          accessibilityElementsHidden={keyboardShown}
+          importantForAccessibility={keyboardShown ? "no-hide-descendants" : "auto"}
+        >
+          {footer}
+        </View>
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+// Le champ de ces écrans est devenu LE champ de l'app (charte d'homogénéité, R8, 16 décembre 2026) :
+// components/text-field.tsx. `AuthField` reste son nom ici, pour les écrans de connexion.
+export { TextField as AuthField } from "@/components/text-field";
+
+/** Hauteur d'un champ et des boutons de ces écrans (croquis : 52 et 50 pt) : celles de toute l'app (theme/tokens.ts). */
+export const AUTH_FIELD_HEIGHT = size.field;
+export const AUTH_BUTTON_HEIGHT = size.button;
+
+const styles = themedStyles(() => ({
+  screen: { flex: 1, backgroundColor: color.porcelaine },
+  flex: { flex: 1 },
+  scroll: { flexGrow: 1 },
+  // La place de la barre (44 pt) quand l'écran n'a pas de retour.
+  nav: { minHeight: size.touchTarget },
+  content: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  footer: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  footerHidden: { display: "none" },
+  // Site, sur un ordinateur : le pied sous le bouton principal.
+  footerUnderForm: { marginTop: space.xl },
+}));

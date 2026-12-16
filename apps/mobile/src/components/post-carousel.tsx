@@ -6,6 +6,10 @@ import { carouselFrameAccessibility, clampIndex, counterText, indexFromOffset, s
 import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { pressedStyle } from "@/theme/pressed";
+import { reduceMotionNow } from "@/lib/use-reduce-motion";
+import { ChevronIcon } from "@/components/icons";
+import { menuAccessibilityActions, menuActionByName, type MenuAction } from "@/lib/native-menus";
 
 // Plusieurs photos d'une publication (lot « vie sociale », migration 0047) :
 // une liste horizontale, page par page, des points et un compteur « 2/5 ».
@@ -18,7 +22,23 @@ import { themedStyles } from "@/theme/themed-styles";
 // `onPress` (double toucher : « j'aime », comme pour une seule photo).
 // Logique de position : lib/carousel.ts.
 
-export function PostCarousel({ photos, label, recyclingKey, onPress }: { photos: PostPhoto[]; label: string; recyclingKey: string; onPress: () => void }) {
+// Analyse VoiceOver du 16 décembre 2026 (R4) : une publication d'une seule photo porte les actions de « ••• » sur sa
+// photo ; celle de plusieurs photos ne les avait pas. `menuActions` (les mêmes) s'ajoutent, pour VoiceOver, après
+// « photo suivante / précédente » ; pour le doigt, « ••• » reste au-dessus (un appui long dans une liste qui glisse
+// de côté est à essayer sur l'iPhone avant d'être ajouté).
+export function PostCarousel({
+  photos,
+  label,
+  recyclingKey,
+  onPress,
+  menuActions = [],
+}: {
+  photos: PostPhoto[];
+  label: string;
+  recyclingKey: string;
+  onPress: () => void;
+  menuActions?: readonly MenuAction[];
+}) {
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const listRef = useRef<FlatList<PostPhoto>>(null);
@@ -28,7 +48,8 @@ export function PostCarousel({ photos, label, recyclingKey, onPress }: { photos:
   function goTo(next: number) {
     const target = clampIndex(next, count);
     setIndex(target);
-    if (width > 0) listRef.current?.scrollToOffset({ offset: target * width, animated: true });
+    // « Réduire les animations » (le réglage commun, lu à cet instant) : la photo change d'un coup.
+    if (width > 0) listRef.current?.scrollToOffset({ offset: target * width, animated: !reduceMotionNow() });
   }
 
   function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -42,11 +63,13 @@ export function PostCarousel({ photos, label, recyclingKey, onPress }: { photos:
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       {...carouselFrameAccessibility(Platform.OS === "web", label, t.carousel.position(current + 1, count))}
       accessibilityValue={{ text: t.carousel.position(current + 1, count) }}
-      accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }]}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }, ...menuAccessibilityActions(menuActions)]}
       onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "increment") goTo(stepIndex(current, 1, count));
-        else if (event.nativeEvent.actionName === "decrement") goTo(stepIndex(current, -1, count));
-        else onPress();
+        const name = event.nativeEvent.actionName;
+        if (name === "increment") goTo(stepIndex(current, 1, count));
+        else if (name === "decrement") goTo(stepIndex(current, -1, count));
+        else if (name === "activate") onPress();
+        else menuActionByName(menuActions, name)?.onPress?.();
       }}
       testID="carrousel-photos"
     >
@@ -87,13 +110,13 @@ export function PostCarousel({ photos, label, recyclingKey, onPress }: { photos:
       </View>
       {/* Site : des boutons, la souris ne fait pas glisser une liste. */}
       {Platform.OS === "web" && current > 0 ? (
-        <Pressable onPress={() => goTo(current - 1)} style={[styles.arrow, styles.arrowLeft]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
-          <Text style={styles.arrowText}>‹</Text>
+        <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
+          <ChevronIcon size={22} direction="left" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
       {Platform.OS === "web" && current < count - 1 ? (
-        <Pressable onPress={() => goTo(current + 1)} style={[styles.arrow, styles.arrowRight]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
-          <Text style={styles.arrowText}>›</Text>
+        <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
+          <ChevronIcon size={22} direction="right" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
     </View>
@@ -104,10 +127,12 @@ const styles = themedStyles(() => ({
   frame: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
   media: { width: "100%", aspectRatio: 1 },
   counter: { position: "absolute", top: space.sm, right: space.sm, backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 3 },
-  counterText: { fontSize: 12, fontWeight: "600", color: color.surImage },
+  // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
+  counterText: { fontSize: font.label, fontWeight: "600", color: color.surImage },
   dots: { position: "absolute", bottom: space.sm, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 5 },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.surImage, opacity: 0.5 },
   dotActive: { opacity: 1 },
+  // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.
   arrow: {
     position: "absolute",
     top: "50%",
@@ -121,5 +146,4 @@ const styles = themedStyles(() => ({
   },
   arrowLeft: { left: space.sm },
   arrowRight: { right: space.sm },
-  arrowText: { fontSize: font.title, lineHeight: font.title + 2, color: color.surImage, fontWeight: "600" },
 }));

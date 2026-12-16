@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, PanResponder, Platform, Pressable, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { PanResponder, Platform, Pressable, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Svg, { Circle, Path } from "react-native-svg";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { MinusIcon, PlusIcon } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/button";
 import { INITIAL_VIEW, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, cropRect, imageLayout, panView, pinchZoom, touchDistance, zoomView, type CropView, type PixelCrop } from "@/lib/avatar-crop";
 import type { PickedImage } from "@/lib/avatar-photo";
 
@@ -87,11 +89,13 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
   const half = viewport / 2;
 
   return (
-    <SafeAreaView style={styles.screen}>
+    // Le geste d'échappement de VoiceOver (deux doigts en « Z ») vaut « Annuler », sauf pendant l'envoi (analyse
+    // VoiceOver du 16 décembre 2026 : la fenêtre plein écran ne le recevait pas).
+    <SafeAreaView style={styles.screen} onAccessibilityEscape={busy ? undefined : onCancel}>
       <View style={styles.nav}>
-        <Pressable onPress={onCancel} disabled={busy} hitSlop={12} accessibilityRole="button" accessibilityLabel={t.avatarPhoto.cancel} style={styles.navSide}>
-          <Text style={[styles.navLabel, busy ? styles.disabledLabel : null]}>{t.avatarPhoto.cancel}</Text>
-        </Pressable>
+        {/* Charte d'homogénéité (R9) : « Annuler » est le lien d'action commun (le texte seul, 44 pt) ; « Choisir », le
+            bouton plein commun, occupé pendant l'envoi (la roue dans le bouton, R25). */}
+        <Button variant="tertiary" label={t.avatarPhoto.cancel} onPress={onCancel} disabled={busy} />
       </View>
       <View style={styles.content}>
         <Text style={styles.title} accessibilityRole="header">
@@ -121,8 +125,9 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
           <Pressable
             onPress={() => zoomBy(-ZOOM_STEP)}
             disabled={busy || view.zoom <= MIN_ZOOM}
-            style={[styles.round, view.zoom <= MIN_ZOOM ? styles.roundDisabled : null]}
+            style={({ pressed }) => [styles.round, view.zoom <= MIN_ZOOM ? styles.roundDisabled : null, pressed ? pressedStyle : null]}
             accessibilityRole="button"
+            accessibilityState={{ disabled: busy || view.zoom <= MIN_ZOOM }}
             accessibilityLabel={t.avatarPhoto.zoomOut}
           >
             <MinusIcon size={20} tint={color.encre} />
@@ -136,8 +141,9 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
           <Pressable
             onPress={() => zoomBy(ZOOM_STEP)}
             disabled={busy || view.zoom >= MAX_ZOOM}
-            style={[styles.round, view.zoom >= MAX_ZOOM ? styles.roundDisabled : null]}
+            style={({ pressed }) => [styles.round, view.zoom >= MAX_ZOOM ? styles.roundDisabled : null, pressed ? pressedStyle : null]}
             accessibilityRole="button"
+            accessibilityState={{ disabled: busy || view.zoom >= MAX_ZOOM }}
             accessibilityLabel={t.avatarPhoto.zoomIn}
           >
             <PlusIcon size={20} tint={color.encre} />
@@ -146,17 +152,14 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
 
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
 
-        <Pressable
-          style={[styles.cta, busy ? styles.ctaBusy : null]}
+        <Button
+          fullWidth
+          label={t.avatarPhoto.validate}
+          accessibilityLabel={busy ? t.avatarPhoto.sending : undefined}
+          loading={busy}
           onPress={() => onValidate(cropRect(view, image, viewport))}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={busy ? t.avatarPhoto.sending : t.avatarPhoto.validate}
-          accessibilityState={{ busy, disabled: busy }}
-        >
-          {busy ? <ActivityIndicator color={color.blanc} size="small" style={styles.spinner} /> : null}
-          <Text style={styles.ctaLabel}>{busy ? t.avatarPhoto.sending : t.avatarPhoto.validate}</Text>
-        </Pressable>
+          style={styles.cta}
+        />
       </View>
     </SafeAreaView>
   );
@@ -164,13 +167,11 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, flexDirection: "row", alignItems: "center", paddingHorizontal: space.md },
-  navSide: { minHeight: 44, justifyContent: "center" },
-  navLabel: { fontSize: font.body, color: color.encre },
-  disabledLabel: { color: color.acier },
-  content: { flex: 1, alignItems: "center", paddingHorizontal: space.lg, maxWidth: 480, alignSelf: "center", width: "100%" },
+  nav: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm },
+  // R19 : 16 pt de marge ; la largeur du contenu gardée sur le site.
+  content: { flex: 1, alignItems: "center", paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, alignSelf: "flex-start" },
-  hint: { fontSize: font.secondary, color: color.acier, lineHeight: 20, marginTop: space.xs, marginBottom: space.md, alignSelf: "flex-start" },
+  hint: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs, marginBottom: space.md, alignSelf: "flex-start" },
   viewport: { overflow: "hidden", backgroundColor: color.nuit, borderRadius: radius.sm },
   absolute: { position: "absolute", left: 0, top: 0 },
   tools: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.lg, marginTop: space.md },
@@ -187,19 +188,7 @@ const styles = themedStyles(() => ({
   roundDisabled: { opacity: 0.4 },
   previewBlock: { alignItems: "center" },
   preview: { width: PREVIEW_SIZE, height: PREVIEW_SIZE, borderRadius: radius.full, overflow: "hidden", backgroundColor: color.plinthe },
-  previewLabel: { fontSize: font.caption, color: color.acier, marginTop: space.xs },
+  previewLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   error: { fontSize: font.caption, marginTop: space.md, textAlign: "center" },
-  cta: {
-    flexDirection: "row",
-    alignSelf: "stretch",
-    backgroundColor: color.vert,
-    borderRadius: radius.md,
-    paddingVertical: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: space.lg,
-  },
-  ctaBusy: { opacity: 0.7 },
-  spinner: { marginRight: space.sm },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
+  cta: { marginTop: space.lg },
 }));

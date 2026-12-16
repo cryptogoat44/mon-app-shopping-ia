@@ -38,9 +38,10 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
     remove: (s) => s.replace(", pieceMatchesWords(result, selectedIndex))", ")"),
   },
   {
-    name: "WordsOutcome juste après « Votre pièce », au-dessus de la grande carte",
+    // Croquis 29 (16 décembre 2026) : « Votre pièce » est posée sur la grande image ; la rangée des liens reste au-dessus.
+    name: "WordsOutcome juste après la rangée des liens, au-dessus de la grande carte",
     present: (s) => {
-      const at = s.indexOf("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}");
+      const at = s.indexOf("{anotherTarget || sheetActions.length > 0 ? (");
       const block = s.indexOf("<WordsOutcome", at);
       const bigCard = s.indexOf("{showBigCard ? (", at);
       return (
@@ -50,7 +51,9 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
         s.includes("outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}") &&
         s.includes('words={launchWords ?? ""}') &&
         s.includes("pieces={wordsShopPieces(result)}") &&
-        s.includes('onReframe={successList.includes("reframe") ? corrections.actions.reframe.onPress : undefined}')
+        // Croquis 42 « Mauvais résultat : un seul endroit » (16 décembre 2026) : plus de « Entourer une autre pièce » sous
+        // les mots ; « Entourer à nouveau » est dans la feuille « Ce n'est pas la bonne pièce ? », juste au-dessus.
+        !s.slice(block, bigCard).includes("onReframe=")
       );
     },
     remove: (s) => s.replace("outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}", "outcome={wordsOutcome(result, launchWords, true, wordsSentToShops)}"),

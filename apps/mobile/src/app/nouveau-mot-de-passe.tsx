@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, Platform, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { supabase } from "@/lib/supabase";
@@ -9,8 +8,10 @@ import { INITIAL_WEB_URL } from "@/lib/initial-url";
 import { isTestBackend, newPasswordProblem, parseRecoveryUrl, recoveryExchangeProblem } from "@/lib/password-recovery";
 import { useToast } from "@/lib/toast-context";
 import { t } from "@/i18n";
-import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
+import { AuthField, AuthScreen } from "@/components/auth-form";
+import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Phase = "checking" | "ready" | "expired" | "invalid" | "other_device";
@@ -30,6 +31,12 @@ function clearAddressHash(): void {
 // Ouvert depuis le lien de l'e-mail « Mot de passe oublié ». Accessible
 // avec ou sans session (hors des groupes protégés du layout racine) : le
 // lien ouvre justement une session de réinitialisation.
+// Build 11 (croquis 9 et 13 « Connexion », 14 décembre 2026) : la même page que la connexion (components/auth-form.tsx),
+// sans retour (on arrive par le lien de l'e-mail) ; chaque mot de passe a son œil.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+// - la vérification du lien : la roue ET sa phrase, écrite et lue par VoiceOver (avant, une roue seule, muette) ;
+// - les boutons communs (R9) ; occupé, la roue dans le bouton, et la touche du clavier ne renvoie rien pendant l'envoi ;
+// - un lien expiré ou invalide n'est plus une impasse (R18) : « ‹ » ramène à l'accueil (connexion, ou l'app).
 export default function NewPasswordScreen() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -43,6 +50,8 @@ export default function NewPasswordScreen() {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // « Suivant » du clavier du premier champ : passe à la confirmation.
+  const confirmationRef = useRef<TextInput>(null);
 
   const url = Platform.OS === "web" ? INITIAL_WEB_URL : nativeUrl;
   // Un code ne s'échange qu'une fois (l'effet peut être rejoué en développement).
@@ -110,92 +119,83 @@ export default function NewPasswordScreen() {
     router.replace("/");
   }
 
+  const ctaDisabled = submitting || !password || !confirmation;
+  // Le lien n'a rien ouvert (expiré, invalide, autre appareil) : le retour mène à l'accueil. Analyse « parcours » (16
+  // décembre 2026) : pendant la vérification aussi — une vérification qui ne répond pas n'est plus une impasse.
+  const leave = phase === "ready" ? undefined : () => router.replace("/");
+
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.content}>
-            {phase === "checking" ? (
-              <View style={styles.centered} accessibilityLabel={t.auth.reset.checking}>
-                <ActivityIndicator color={color.encre} />
-              </View>
-            ) : phase === "ready" ? (
-              <>
-                <Text style={styles.title} accessibilityRole="header">{t.auth.reset.title}</Text>
-                <Text style={styles.subtitle}>{t.auth.reset.subtitle}</Text>
-                {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-                <View style={styles.field}>
-                  <Text style={styles.label}>{t.auth.reset.password}</Text>
-                  <TextInput
-                    style={styles.input}
-                    secureTextEntry
-                    textContentType="newPassword"
-                    autoComplete="new-password"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    value={password}
-                    onChangeText={setPassword}
-                    accessibilityLabel={t.auth.reset.password}
-                  />
-                </View>
-                <View style={styles.field}>
-                  <Text style={styles.label}>{t.auth.reset.confirm}</Text>
-                  <TextInput
-                    style={styles.input}
-                    secureTextEntry
-                    textContentType="newPassword"
-                    autoComplete="new-password"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    value={confirmation}
-                    onChangeText={setConfirmation}
-                    onSubmitEditing={handleSave}
-                    accessibilityLabel={t.auth.reset.confirm}
-                  />
-                </View>
-                <Pressable
-                  style={[styles.cta, submitting || !password || !confirmation ? styles.ctaDisabled : null]}
-                  onPress={handleSave}
-                  disabled={submitting || !password || !confirmation}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.ctaLabel, submitting || !password || !confirmation ? styles.ctaLabelDisabled : null]}>{submitting ? t.auth.reset.ctaLoading : t.auth.reset.cta}</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Text style={styles.title} accessibilityRole="header">
-                  {phase === "expired" ? t.auth.reset.expiredTitle : phase === "other_device" ? t.accountSafety.resetOtherDeviceTitle : t.auth.reset.invalidTitle}
-                </Text>
-                <Text style={styles.subtitle}>
-                  {phase === "expired" ? t.auth.reset.expiredBody : phase === "other_device" ? t.accountSafety.resetOtherDeviceBody : t.auth.reset.invalidBody}
-                </Text>
-                <Pressable style={styles.cta} onPress={() => router.replace("/mot-de-passe-oublie")} accessibilityRole="button">
-                  <Text style={styles.ctaLabel}>{t.auth.reset.newLink}</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <AuthScreen onBack={leave}>
+      {phase === "checking" ? (
+        <View style={styles.centered} accessible accessibilityRole="progressbar" accessibilityLabel={t.auth.reset.checking}>
+          <ActivityIndicator color={color.encre} />
+          <Text style={styles.checking}>{t.auth.reset.checking}</Text>
+        </View>
+      ) : phase === "ready" ? (
+        <>
+          <Text style={styles.title} accessibilityRole="header">{t.auth.reset.title}</Text>
+          <Text style={styles.subtitle}>{t.auth.reset.subtitle}</Text>
+          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+          <AuthField
+            label={t.auth.reset.password}
+            secure
+            textContentType="newPassword"
+            autoComplete="new-password"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => confirmationRef.current?.focus()}
+            value={password}
+            onChangeText={setPassword}
+          />
+          <View style={styles.gap} />
+          <AuthField
+            label={t.auth.reset.confirm}
+            secure
+            inputRef={confirmationRef}
+            textContentType="newPassword"
+            autoComplete="new-password"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={confirmation}
+            onChangeText={setConfirmation}
+            returnKeyType="done"
+            onSubmitEditing={() => {
+              if (!ctaDisabled) void handleSave();
+            }}
+          />
+          <Button
+            fullWidth
+            label={t.auth.reset.cta}
+            accessibilityLabel={submitting ? t.auth.reset.ctaLoading : undefined}
+            loading={submitting}
+            disabled={!password || !confirmation}
+            onPress={handleSave}
+            style={styles.cta}
+          />
+        </>
+      ) : (
+        <>
+          <Text style={styles.title} accessibilityRole="header">
+            {phase === "expired" ? t.auth.reset.expiredTitle : phase === "other_device" ? t.accountSafety.resetOtherDeviceTitle : t.auth.reset.invalidTitle}
+          </Text>
+          <Text style={styles.subtitle}>
+            {phase === "expired" ? t.auth.reset.expiredBody : phase === "other_device" ? t.accountSafety.resetOtherDeviceBody : t.auth.reset.invalidBody}
+          </Text>
+          <Button fullWidth label={t.auth.reset.newLink} onPress={() => router.replace("/mot-de-passe-oublie")} style={styles.cta} />
+        </>
+      )}
+    </AuthScreen>
   );
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, backgroundColor: color.porcelaine },
-  flex: { flex: 1 },
-  scroll: { flexGrow: 1 },
-  content: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  centered: { alignItems: "center" },
+  centered: { alignItems: "center", paddingTop: space.xxl, gap: space.sm },
+  checking: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, marginBottom: space.xl, lineHeight: 20 },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, marginBottom: space.md },
-  field: { marginBottom: space.md },
-  label: { fontSize: font.caption, color: color.acier, marginBottom: space.xs },
-  input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
-  ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  ctaLabelDisabled: { color: color.surInactif },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
+  gap: { height: space.sm + space.xs },
+  cta: { marginTop: space.lg },
 }));

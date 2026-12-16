@@ -41,7 +41,7 @@ const ALICE = "a0000000-0000-4000-8000-000000000001";
 const BRUNO = "b0000000-0000-4000-8000-000000000002";
 const PROBE = "member_quotas_version";
 const CAPS = { SERPAPI_DAILY_CAP: 25, SERPAPI_MONTHLY_CAP: 225, SERPAPI_USER_DAILY_CAP: 8, SERPAPI_RENEWAL_DAY: 1 };
-const SETTINGS_KEYS = ["SUBSCRIPTIONS_ENABLED", "SUBSCRIBER_MONTHLY_SEARCH_CAP", "SUBSCRIBER_RESERVE_PERCENT", "ANTHROPIC_API_KEY", ...Object.keys(CAPS)] as const;
+const SETTINGS_KEYS = ["SUBSCRIPTIONS_ENABLED", "SUBSCRIBER_MONTHLY_SEARCH_CAP", "SUBSCRIBER_RESERVE_PERCENT", "ANTHROPIC_API_KEY", "VIDEO_MOMENTS_ENABLED", ...Object.keys(CAPS)] as const;
 const saved = Object.fromEntries(SETTINGS_KEYS.map((key) => [key, env[key as keyof typeof env]]));
 
 /** 19 novembre 2026, 13 h à Paris. */
@@ -698,7 +698,9 @@ describe("une app d'avant ce lot (sans v=2) : un refus et un compteur qu'elle co
   });
 
   it("POST /api/video-moments, 101e recherche du mois : sans v=2, « search_capacity_month » et le 1er décembre ; avec v=2, la part du mois ; rien n'est lu", async () => {
-    settings({ ANTHROPIC_API_KEY: "cle-factice-des-tests" });
+    // Décision du fondateur du 16 décembre 2026 (au soir) : la route est coupée par défaut (VIDEO_MOMENTS_ENABLED) ;
+    // allumée ici à la main, pour les apps déjà installées.
+    settings({ ANTHROPIC_API_KEY: "cle-factice-des-tests", VIDEO_MOMENTS_ENABLED: true });
     const base = quotaDatabase();
     base.addEarlierInMonth(ALICE, 100);
     const app = Fastify({ logger: false });

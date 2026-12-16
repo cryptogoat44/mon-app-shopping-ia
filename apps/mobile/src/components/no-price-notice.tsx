@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, Platform, Text, View } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -24,7 +24,8 @@ export function NoPriceNotice() {
 }
 
 const styles = themedStyles(() => ({
-  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.sm, padding: space.md, marginBottom: space.md },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginBottom: space.md },
   title: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
-  text: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: 18 },
+  text: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
 }));

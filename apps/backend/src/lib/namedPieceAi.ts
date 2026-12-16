@@ -11,6 +11,17 @@
 // 2. la demande explicite de l'app (champ « pieceAi », NAMED_PIECE_AI) : un
 //    build 4, « Entourer une autre pièce », un lien analysé ne l'envoient jamais ;
 // 3. des mots qui nomment une pièce (« rose » seul, une marque seule, rien : non) ;
+//    build 11 (décision du fondateur du 15 décembre 2026, « talons ») : ou un
+//    mot que le vocabulaire ne connaît pas (lib/wordSort.ts, unknownWords) —
+//    l'IA comprend la langue courante, le dictionnaire jamais complet. Restent
+//    sautés : rien, des petits mots, ou des mots qui ne font que préciser
+//    (couleur, matière, motif, taille, pour qui, coupe) ; une marque faite de
+//    mots de pièce (« Jean Paul Gaultier ») aussi ; une autre marque seule,
+//    inconnue, part à l'IA (l'accord, le plafond et le délai ci-dessous
+//    tiennent ; la consigne ne rend un cadre que pour une pièce clairement
+//    reconnue, confiance 0,7 au moins, sinon la zone du membre reste). Les
+//    mots ne partent toujours jamais vers Google Lens (décision du fondateur
+//    d'octobre, mesurée : ils baissaient ou vidaient les résultats).
 // 4. l'accord du membre sur le NOUVEAU texte (NAMED_PIECE_CONSENT_VERSIONS ;
 //    les accords pour l'analyse des vidéos ne valent pas ici) ;
 // 5. le plafond à part « named_piece » (10 par membre, 300 en tout, par jour) ;
@@ -23,7 +34,7 @@
 // dans les journaux (une issue et un nombre seulement). Le cadre rendu reste
 // dans la zone du membre et ne contient pas le visage (excludeFace).
 import { NAMED_PIECE_AI, type CropRect } from "@monapp/shared-types";
-import { requestedPiece } from "./wordSort.js";
+import { requestedPiece, unknownWords } from "./wordSort.js";
 import { askVideoMoments, VIDEO_AI_SETTINGS, type FrameForAi, type VideoMomentsResult } from "../services/videoMoments.js";
 
 /** Pourquoi la zone du membre est gardée (journal : un code, jamais un contenu). */
@@ -90,7 +101,8 @@ export async function zoneForNamedPiece(input: NamedPieceInput, deps: NamedPiece
   if (!deps.enabled()) return keep("off");
   if (!input.requested) return keep("not_requested");
   const words = input.words?.trim() ?? "";
-  if (words === "" || requestedPiece(words) === null) return keep("no_piece_word");
+  // Build 11 : un mot inconnu suffit aussi (« no_piece_word » : rien, ou seulement des précisions connues).
+  if (words === "" || (requestedPiece(words) === null && unknownWords(words).length === 0)) return keep("no_piece_word");
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Timeout()), timeoutMs);

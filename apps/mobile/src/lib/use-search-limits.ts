@@ -8,7 +8,7 @@ import { useFocusEffect } from "expo-router";
 import { getActiveLocale } from "../i18n";
 import { fetchSearchCapacity } from "./api";
 import { useAuth } from "./auth-context";
-import { capacityCopy, createLimitsStore, limitsNotice, nextBoundary, onSearchLaunched } from "./search-limits";
+import { capacityCopy, createLimitsStore, limitsNotice, nextBoundary, onSearchLaunched, remainingNotice } from "./search-limits";
 import type { CapacityFailReason } from "./spot-capacity";
 
 const store = createLimitsStore(fetchSearchCapacity);
@@ -42,7 +42,14 @@ export function useSearchLimits() {
 
   // Précision par écrit (lot 7A) : le serveur dit que les mots peuvent partir vers les boutiques (la note sous le champ le dit alors).
   // Lot 7B : la précision par écrit avec l'IA est allumée sur le serveur (note sous le champ, demande d'accord).
-  return { notice: limitsNotice(status, now), refresh: () => store.refresh(owner, true), wordsShop: status?.wordsShop === true, namedPieceAi: status?.namedPieceAi === true };
+  // Croquis 48 : `remaining`, la ligne des recherches restantes de l'écran où l'on entoure (toujours, compteur connu).
+  return {
+    notice: limitsNotice(status, now),
+    remaining: remainingNotice(status, now),
+    refresh: () => store.refresh(owner, true),
+    wordsShop: status?.wordsShop === true,
+    namedPieceAi: status?.namedPieceAi === true,
+  };
 }
 
 /** Messages de limite (écran Résultat, « Que cherchez-vous ? »), avec le

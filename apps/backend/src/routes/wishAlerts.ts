@@ -37,9 +37,10 @@ const SERVER_ERROR = { error: "internal_error", message: GENERIC_SERVER_ERROR } 
 export const ALERTS_UNAVAILABLE = { error: WISH_ALERT_ERRORS.unavailable, message: "Page introuvable." } as const;
 const NOT_TRACKABLE = { error: WISH_ALERT_ERRORS.notTrackable, message: "Requête invalide." } as const;
 const WISH_NOT_FOUND = { error: "wishlist_item_not_found", message: "Envie introuvable." } as const;
+// Décision du fondateur (16 décembre 2026) : « Vault » devient « Mes achats » dans tout ce que lit un membre.
 const WISH_BOUGHT = {
   error: WISH_ALERT_ERRORS.bought,
-  message: "Cette pièce est dans votre Vault : aucune alerte ne partira pour elle.",
+  message: "Cette pièce est dans vos achats : aucune alerte ne partira pour elle.",
 } as const;
 const REPORT_LIMIT = {
   error: WISH_ALERT_ERRORS.reportLimit,

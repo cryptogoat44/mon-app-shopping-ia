@@ -57,3 +57,37 @@ describe("options du build (lib/features.ts)", () => {
     expect(example).toContain("EXPO_PUBLIC_FEATURE_INSTAGRAM_PLAYER");
   });
 });
+
+// Expérience B (décisions du fondateur du 16 décembre 2026) : le code à 6 chiffres de l'inscription (croquis 31) et
+// « Continuer avec Apple » sont prêts mais ÉTEINTS par défaut — seule la valeur exacte « true » les allume, au
+// contraire des lecteurs. Rien ne change pour les membres tant que le fondateur ne les a pas allumés.
+describe("options éteintes par défaut (lib/features.ts) : code d'inscription et « Continuer avec Apple »", () => {
+  it("éteintes sans la valeur exacte « true » (absente, vide, « 1 », « True », « yes », « true » entourée d'espaces)", async () => {
+    const { featureOptIn, readOptInFeatures } = await import("../src/lib/features");
+    for (const value of [undefined, "", "1", "True", "TRUE", "yes", " true", "true ", "false"]) expect(featureOptIn(value), String(value)).toBe(false);
+    expect(featureOptIn("true")).toBe(true);
+    expect(readOptInFeatures({ signupCode: undefined, appleSignIn: undefined })).toEqual({ signupCode: false, appleSignIn: false });
+    expect(readOptInFeatures({ signupCode: "true", appleSignIn: "1" })).toEqual({ signupCode: true, appleSignIn: false });
+  });
+
+  it("ce build : éteintes par défaut ; « true » allume celle qui est nommée, et elle seule", async () => {
+    expect((await import("../src/lib/features")).optInFeatures).toEqual({ signupCode: false, appleSignIn: false });
+    vi.resetModules();
+    vi.stubEnv("EXPO_PUBLIC_FEATURE_APPLE_SIGN_IN", "true");
+    expect((await import("../src/lib/features")).optInFeatures).toEqual({ signupCode: false, appleSignIn: true });
+    vi.resetModules();
+    vi.stubEnv("EXPO_PUBLIC_FEATURE_SIGNUP_CODE", "true");
+    expect((await import("../src/lib/features")).optInFeatures).toEqual({ signupCode: true, appleSignIn: true });
+  });
+
+  it("écrites pour Metro (process.env.EXPO_PUBLIC_… lu tel quel) et documentées dans .env.example, commentées", () => {
+    const code = readFileSync(join(__dirname, "../src/lib/features.ts"), "utf8");
+    expect(code).toContain('signupCode: process.env.EXPO_PUBLIC_FEATURE_SIGNUP_CODE === "true"');
+    expect(code).toContain('appleSignIn: process.env.EXPO_PUBLIC_FEATURE_APPLE_SIGN_IN === "true"');
+    const example = readFileSync(join(__dirname, "../.env.example"), "utf8");
+    expect(example).toContain("# EXPO_PUBLIC_FEATURE_SIGNUP_CODE=true");
+    expect(example).toContain("# EXPO_PUBLIC_FEATURE_APPLE_SIGN_IN=true");
+    // Jamais allumées dans le fichier d'exemple : une ligne non commentée les allumerait chez qui le copie.
+    expect(example).not.toMatch(/^EXPO_PUBLIC_FEATURE_(SIGNUP_CODE|APPLE_SIGN_IN)=/m);
+  });
+});

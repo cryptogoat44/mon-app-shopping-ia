@@ -5,6 +5,7 @@ import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { gridFraming, heroFirstSight, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, getActiveScheme, radius } from "@/theme/tokens";
+import { duration } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type { PieceTileVariant } from "@/lib/piece-image";
@@ -197,8 +198,9 @@ export function PieceTile({
  * lente qui arrive avant reçoit son cadrage normal ; une image chargée sans taille paraît dès son chargement. */
 const HERO_REVEAL_FALLBACK_MS = 15000;
 
-/** Durée du passage en douceur de la photo à sa vraie place (HERO_SHARPER_REFRAME). */
-const REFRAME_MS = 260;
+/** Durée du passage en douceur de la photo à sa vraie place (HERO_SHARPER_REFRAME) : ce qui change de taille sur
+ * place, la durée commune (theme/motion.ts, 240 ms ; 260 avant). */
+const REFRAME_MS = duration.standard;
 
 const tile = (rounded: number): ViewStyle => ({
   width: "100%",
@@ -216,7 +218,7 @@ const tile = (rounded: number): ViewStyle => ({
 
 const styles = themedStyles(() => ({
   hero: tile(radius.piece),
-  grid: tile(radius.pieceGrid),
+  grid: tile(radius.thumb),
   // Enveloppe de zoom (agrandissable) : aussi large que la tuile le serait seule.
   zoomFrame: { width: "100%" },
   // Photo entière, centrée (position au pixel : heroPhotoBox).
@@ -224,7 +226,7 @@ const styles = themedStyles(() => ({
   // Entière dans le passe-partout du fond neutre : coins arrondis au rayon des tuiles, et en thème clair le même filet
   // très fin que la tuile (une photo sur fond blanc garde son bord ; aucun en sombre).
   wholeOnTile: {
-    borderRadius: radius.pieceGrid,
+    borderRadius: radius.thumb,
     borderCurve: "continuous",
     overflow: "hidden",
     borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,

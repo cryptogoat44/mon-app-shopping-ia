@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTACT_SUBJECT, contactEmail, contactMailto } from "../src/lib/contact";
 import { readPublisher } from "../src/legal/publisher";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
 
 // « Nous contacter » : l'adresse de l'éditeur (EXPO_PUBLIC_PUBLISHER_EMAIL),
 // ou rien — jamais un champ à compléter ni un lien cassé. Adresses fictives
@@ -65,5 +67,43 @@ describe("adresse de contact", () => {
     for (const file of ["../src/lib/contact.ts", "../src/components/contact-entry.tsx"]) {
       expect(readFileSync(join(__dirname, file), "utf8"), file).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
     }
+  });
+});
+
+// Retour du fondateur du 15 décembre 2026 : « Nous contacter » (Réglages, page « Aide et contact ») ne montre plus
+// l'adresse. Le lien ouvre toujours la messagerie (moyen de nous joindre demandé par Apple) ; l'adresse ne s'écrit
+// nulle part à l'écran, ni dans ce que lit VoiceOver.
+describe("« Nous contacter » sans l'adresse à l'écran", () => {
+  const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
+  const entry = read("components/contact-entry.tsx");
+
+  it("le lien ouvre la messagerie ; l'adresse n'est ni écrite, ni lue par VoiceOver", () => {
+    expect(entry).toContain("await Linking.openURL(contactMailto(email));");
+    // Refusé : l'adresse en texte (sélectionnable ou non) sous le lien.
+    expect(entry).not.toMatch(/>\s*\{email\}\s*</);
+    expect(entry).not.toContain("selectable");
+    // Le libellé et l'indication : des textes du catalogue, sans l'adresse.
+    expect(entry).toContain("accessibilityLabel={t.contact.link}");
+    expect(entry).toContain("accessibilityHint={t.contact.linkHint}");
+    expect(entry).not.toMatch(/accessibility(Label|Hint)=\{[^}]*email/);
+    // Messagerie impossible à ouvrir : l'adresse est copiée, jamais affichée.
+    expect(entry).toContain("const copied = await Clipboard.setStringAsync(email).catch(() => false);");
+    for (const catalog of [fr, en]) {
+      for (const text of Object.values(catalog.contact)) expect(text).not.toMatch(/@|ci-dessus|above/);
+      expect(catalog.help.contactBody).not.toMatch(/@|cette adresse|this address/);
+    }
+  });
+
+  it("Réglages et « Aide et contact » : seulement le lien ; sans adresse réelle, l'emplacement à compléter, jamais une valeur refusée", () => {
+    const settings = read("app/(app)/settings.tsx");
+    // Charte d'homogénéité (croquis 28) : une ligne de la carte « Aide », comme ses voisines (48 pt, 16 pt).
+    expect(settings).toContain("<ContactEntry email={CONTACT_EMAIL} rowStyle={styles.contactRow} linkStyle={styles.contactLabel} textStyle={styles.contactError} />");
+    // La ligne de Réglages n'agrandit pas sa zone de toucher sur ses voisines.
+    expect(entry).toContain("hitSlop={rowStyle ? undefined : 12}");
+    const help = read("app/aide.tsx");
+    expect(help).toContain("<ContactEntry email={CONTACT_EMAIL} linkStyle={styles.link} textStyle={styles.body} />");
+    expect(help).toContain("if (!parts.some((part) => part.placeholder)) return null;");
+    // Refusé : l'adresse en texte sur la page.
+    expect(help).not.toMatch(/>\s*\{CONTACT_EMAIL\}|<Text[^>]*>\s*\{email\}/);
   });
 });

@@ -127,6 +127,19 @@ export async function shareLookLink(pieceName: string, url: string, reused: bool
   return outcome;
 }
 
+/** « Copier le lien » de la feuille « Envoyer » (croquis 39, validé par le fondateur le 16 décembre 2026) : le même
+ * message que le partage (la pièce et le lien de sa page), copié. « needs_tap » : le navigateur a refusé la copie
+ * (toucher trop ancien, après l'attente de la création du lien). */
+export async function copyLookLink(pieceName: string, url: string, reused: boolean, matchId?: string): Promise<"copied" | "needs_tap"> {
+  // La copie de secours d'expo-clipboard rend false au lieu de lever : rien n'a été copié.
+  const copied = await Clipboard.setStringAsync(lookShareMessage(pieceName, url, t.look)).catch(() => false);
+  if (copied === false) return "needs_tap";
+  track("look_shared", { method: "copy", reused });
+  const remembered = matchId === undefined ? undefined : sharedLookUrls.get(matchId);
+  if (remembered) remembered.notShared = false;
+  return "copied";
+}
+
 async function shareLookOnce(pieceName: string, url: string, reused: boolean): Promise<"shared" | "copied" | "cancelled" | "needs_tap"> {
   const message = lookShareMessage(pieceName, url, t.look);
   try {

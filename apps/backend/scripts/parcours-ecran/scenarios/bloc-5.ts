@@ -40,7 +40,7 @@ export async function run(p: Parcours): Promise<void> {
     await p.capture(visitor, "03-conditions-bas-sans-bouton");
     check((await visitor.getByRole("button", { name: "J'accepte cette version" }).count()) === 0, "pas de bouton d'acceptation sans compte");
     await visitor.getByRole("button", { name: "Retour" }).click();
-    await visitor.getByRole("button", { name: "Commencer" }).waitFor();
+    await visitor.getByRole("button", { name: "J'ai déjà un compte" }).waitFor();
   });
 
   await p.step("Sans compte : liens de l'inscription et adresse directe", async () => {

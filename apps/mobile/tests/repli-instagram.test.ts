@@ -69,7 +69,8 @@ describe("l'avis ne change jamais la taille de la carte", () => {
     expect(component).toContain("LEAVE_NOTICE_MS");
     expect(component).toContain("opacity");
     expect(component).not.toMatch(/translate|scale/);
-    expect(component.match(/duration: 200/g)).toHaveLength(2);
+    // Le fondu court commun (theme/motion.ts), à l'aller et au retour.
+    expect(component.match(/duration: duration\.quick, easing: easing\.standard/g)).toHaveLength(2);
     expect(SCREEN).toContain('if (kind === "leave") return t.player.leaveLink(name);');
     expect(SCREEN).toContain("if (announced) AccessibilityInfo.announceForAccessibility(announced);");
     // Couleurs par jetons seulement.
@@ -91,8 +92,8 @@ describe("lien « /p/ » : des textes neutres (photo, carrousel ou vidéo)", () 
   it("textes FR et EN, mot pour mot ; aucun ne dit « vidéo »", () => {
     expect(fr.player.postTitle("Instagram")).toBe("Publication Instagram");
     expect(fr.player.postBy("Instagram", "exemple")).toBe("Publication Instagram de @exemple");
-    expect(fr.player.postHelp).toBe("Affichez la pièce, puis touchez « Spotter ce moment ».");
-    expect(fr.player.postPrivacy("Instagram")).toBe("Publication affichée par Instagram, sans téléchargement. Seule l'image de l'écran est envoyée, puis effacée de votre téléphone.");
+    expect(fr.player.postHelp).toBe("Affichez la pièce, puis touchez « Spotter ce moment ».");
+    expect(fr.player.postPrivacy("Instagram")).toBe("Publication affichée par Instagram, sans téléchargement. Seule l'image de l'écran est envoyée, puis effacée de votre iPhone.");
     expect(fr.player.postPlay("Instagram")).toBe("Afficher la publication Instagram");
     expect(en.player.postTitle("Instagram")).toBe("Instagram post");
     expect(en.player.postBy("Instagram", "exemple")).toBe("Instagram post by @exemple");
@@ -121,7 +122,8 @@ describe("lien « /p/ » : des textes neutres (photo, carrousel ou vidéo)", () 
   it("écran d'ouverture et indice VoiceOver : permis « /p/ » → neutres ; refusé : « vidéo » sans condition", () => {
     // Permis : « /p/ » prend les textes neutres, « /reel/ » et « /tv/ » gardent ceux d'aujourd'hui.
     // Retours du build 7 : la phrase d'ouverture suit `neutralOpening`, qui contient `post` (et le lien court TikTok).
-    expect(SCREEN).toContain("{neutralOpening ? t.player.postOpening : t.player.opening}");
+    // Charte d'homogénéité (R25, 16 décembre 2026) : l'attente commune des médias, neutre pour une publication.
+    expect(SCREEN).toContain('<MediaPreparing kind={neutralOpening ? "post" : "video"}');
     expect(SCREEN).toContain("const neutralOpening = post || ");
     expect(SCREEN).toContain("accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}");
     // Refusé : le texte « vidéo » affiché ou lu sans tenir compte de « /p/ ».

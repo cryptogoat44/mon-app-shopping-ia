@@ -211,7 +211,7 @@ describe("« Avec prix seulement » : les propositions sans prix masquées, dans
     expect(nothingWithPrice(MIXED, { sort: ASC, withPriceOnly: true })).toBe(false);
   });
 
-  it("une grande carte sans prix est masquée (pas changée) ; avec prix, elle reste", () => {
+  it("une grande carte sans prix n'est pas retenue par le filtre (pas changée) ; avec prix, elle l'est", () => {
     expect(bigCardShown({ sort: "relevance", withPriceOnly: true }, piece("l1", null))).toBe(false);
     expect(bigCardShown({ sort: "relevance", withPriceOnly: true }, piece("l1", 30))).toBe(true);
     expect(bigCardShown({ sort: ASC, withPriceOnly: true }, piece("l1", null))).toBe(false);
@@ -400,10 +400,20 @@ describe("le contrôle de tri change la disposition de l'écran", () => {
     expect(ids(held.sections.shopping)).toEqual(["s2"]);
   });
 
-  it("« Avec prix seulement » retiré : une grande carte sans prix masquée revient, la même", () => {
+  it("« Avec prix seulement » : une grande carte sans prix reste à sa place, marquée ; le filtre retiré, la même, sans marque", () => {
+    // Build 11 (point 7a, décision du fondateur du 14 décembre 2026) : elle disparaissait et la page sautait.
     const filtered = resultLayout(MIXED, { sort: "relevance", withPriceOnly: true }, { ...options, selectedIndex: 0 });
-    expect(filtered.bigCard).toBeNull();
-    expect(resultLayout(MIXED, DEFAULT_RESULT_VIEW, { ...options, selectedIndex: 0 }).bigCard).toBe(0);
+    expect(filtered.bigCard).toBe(0);
+    expect(filtered.bigCardOutside).toBe("price");
+    // Pas comptée dans le titre : le filtre ne la retient pas ; jamais non plus dans les sections.
+    expect(shownProposalCount(filtered)).toBe(filtered.sections.others.length + filtered.sections.shopping.length + filtered.sections.words.length);
+    expect([...filtered.sections.others, ...filtered.sections.shopping, ...filtered.sections.words].map(({ index }) => index)).not.toContain(0);
+    const all = resultLayout(MIXED, DEFAULT_RESULT_VIEW, { ...options, selectedIndex: 0 });
+    expect(all.bigCard).toBe(0);
+    expect(all.bigCardOutside).toBeNull();
+    // Avec un prix : aucune marque. Tri par prix : la grande carte vient du tri, jamais marquée.
+    expect(resultLayout(MIXED, { sort: "relevance", withPriceOnly: true }, { ...options, selectedIndex: 1 }).bigCardOutside).toBeNull();
+    expect(resultLayout(MIXED, { sort: ASC, withPriceOnly: true }, { ...options, selectedIndex: 0 }).bigCardOutside).toBeNull();
   });
 });
 

@@ -133,6 +133,14 @@ describe("photo ou capture", () => {
     expect(JSON.stringify(track.mock.calls)).not.toMatch(/capture\.jpg|tiktok\.com/);
   });
 
+  it("build 11 : une photo de la photothèque (ou un fichier sur le site) est marquée pour « Choisir une autre photo » ; jamais une photo prise ni une capture d'iOS", async () => {
+    expect((await beginPhotoSearch(picked, "app", { entry: photoPickerEntry("ios") })).fromLibrary).toBe(true);
+    expect((await beginPhotoSearch(picked, "web", { entry: photoPickerEntry("web") })).fromLibrary).toBe(true);
+    expect((await beginPhotoSearch(picked, "app", { entry: "photo_camera" })).fromLibrary).toBeUndefined();
+    expect((await beginPhotoSearch(picked, "visual_intelligence", { entry: "photo_visual_search", discardImageAfterSearch: true })).fromLibrary).toBeUndefined();
+    expect((await beginPhotoSearch(picked, "share", { entry: "photo_share", discardImageAfterSearch: true })).fromLibrary).toBeUndefined();
+  });
+
   it("chaque écran qui ouvre une image dit d'où elle vient ; refusée ou annulée, elle n'arrive pas jusque-là", () => {
     const code = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
     const spotter = code("app/(app)/(tabs)/index.tsx");
@@ -156,7 +164,13 @@ describe("photo ou capture", () => {
       .filter((file) => /\.tsx?$/.test(file) && file !== "lib/video-context.ts" && /beginPhotoSearch\(/.test(readFileSync(join(SRC, file), "utf8")))
       .sort();
     // Build 9 : le guide de capture du lecteur officiel (components/official-gate.tsx) ouvre aussi une capture choisie.
-    expect(callers).toEqual(["app/(app)/(tabs)/index.tsx", "app/(app)/spot/lecteur.tsx", "components/official-gate.tsx"]);
+    // Build 11 (décision du fondateur du 15 décembre 2026) : « Choisir une autre photo » (spot/lancer.tsx) rouvre la
+    // photothèque : une nouvelle photo, un nouveau parcours, qui dit d'où vient l'image ; annulée, rien ne part.
+    expect(callers).toEqual(["app/(app)/(tabs)/index.tsx", "app/(app)/spot/lancer.tsx", "app/(app)/spot/lecteur.tsx", "components/official-gate.tsx"]);
+    const launch = code("app/(app)/spot/lancer.tsx");
+    expect(launch).toContain('await beginPhotoSearch(picked, Platform.OS === "web" ? "web" : "app", { entry: photoPickerEntry(Platform.OS) });');
+    expect(launch.indexOf('if (picked.kind !== "picked") return;')).toBeLessThan(launch.indexOf("await beginPhotoSearch("));
+    expect(launch.match(/beginPhotoSearch\(/g)).toHaveLength(1);
     const gate = code("components/official-gate.tsx");
     expect(gate).toContain('await beginPhotoSearch(picked, "app", { entry: photoPickerEntry("ios") });');
     expect(gate.indexOf('if (picked.kind !== "picked") return;')).toBeLessThan(gate.indexOf("await beginPhotoSearch("));

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { RESULT_BAR_TABS, SCROLLED_FROM, TAB_HREFS, pageScrolled, resetPagePosition, resultBarAction, resultPage, resultBarCover, resultBottomSpace } from "../src/lib/result-tab-bar";
+import { RESULT_BAR_TABS, SCROLLED_FROM, TAB_HREFS, pageScrolled, resetPagePosition, resultBarAction, resultBarTabs, resultPage, resultBarCover, resultBottomSpace } from "../src/lib/result-tab-bar";
 import { FLOATING_BAR, barBottom, tabBarSpace } from "../src/lib/tab-bar-metrics";
 import { closeSpotter } from "../src/lib/spot-navigation";
 
@@ -23,7 +23,8 @@ const at = (y: number) => ({ scrollY: y, height: 751 });
 describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi aux résultats", () => {
   it("la barre des onglets dessine avec les trois morceaux sortis, et garde seule le glissé entre onglets", () => {
     expect(tabBar).toContain("<FloatingBarShell insets={insets} rowRef={rowRef} onRowLayout={onRowLayout} rowHandlers={responder.panHandlers}>");
-    expect(tabBar).toContain("{rowWidth > 0 ? <TabBarPill width={pillWidth} opacity={pillOpacity} translateX={pillX} /> : null}");
+    // Build 11 : la pastille se place par ses deux bords (elle s'étire en changeant d'onglet).
+    expect(tabBar).toContain("{rowWidth > 0 ? <TabBarPill lead={pillLead} trail={pillTrail} opacity={pillOpacity} /> : null}");
     expect(tabBar).toContain('onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}');
     expect(tabBar).toContain('<View ref={rowRef} style={styles.row} onLayout={onRowLayout} accessibilityRole="tablist" {...rowHandlers}>');
     // Une seule feuille de styles : la pilule des résultats ne peut pas s'écarter de celle des onglets.
@@ -32,25 +33,38 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
   });
 
   it("refusé : un glissé ou une autre pilule sur les résultats ; permis : les mêmes morceaux, des touchers seulement", () => {
-    // Assemblage 5 : plus le disque du « + » et la pastille, communs aux deux barres.
-    expect(resultBar).toContain('import { FloatingBarShell, PublishDisk, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";');
+    // Assemblage 5 : la pastille, commune aux deux barres (croquis 53 : plus de disque du « + »).
+    expect(resultBar).toContain('import { FloatingBarShell, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";');
     expect(resultBar).not.toMatch(/PanResponder|rowHandlers|panHandlers|onLongPress/);
     expect(resultBar).not.toMatch(/position: "absolute"|backgroundColor: color\.barre|borderRadius: radius\.full,\s*borderWidth: StyleSheet/);
-    // La pastille de l'onglet ouvert, derrière la loupe (première place), immobile.
-    expect(resultBar).toContain("<TabBarPill width={rowWidth / RESULT_BAR_TABS.length} opacity={1} translateX={0} />");
+    // La pastille de l'onglet ouvert, derrière la loupe (première place), immobile : posée par le même calcul que celle
+    // des onglets (lib/tab-bar-motion.ts, pillEdges), jamais animée ici.
+    expect(resultBar).toContain("<TabBarPill {...pillEdges(0, rowWidth, tabs.length)} opacity={1} />");
+    expect(resultBar).toContain('import { pillEdges } from "@/lib/tab-bar-motion";');
+    expect(resultBar).not.toMatch(/Animated|pillSprings|PILL_SPRING/);
+    // Build 11 : le verre, le pli sous le pouce et la légère vibration viennent de la pilule commune
+    // (FloatingBarShell) ; aucune copie ici.
+    expect(resultBar).not.toMatch(/expo-glass-effect|GlassView|expo-haptics|onTouchStart/);
+    expect(resultBar).toContain("<FloatingBarShell");
     expect(resultBar).toContain('focused={tab === "index"}');
   });
 
-  it("mêmes icônes, mêmes libellés, mêmes pastilles, même « + » que les onglets ((tabs)/_layout.tsx)", () => {
-    expect(RESULT_BAR_TABS).toEqual(["index", "feed", "publish", "activite", "profile"]);
-    for (const icon of ["<SearchIcon", "<FeedIcon", "<BellIcon", "<PersonIcon", "<PublishDisk />"]) {
+  it("mêmes icônes, mêmes libellés, mêmes pastilles, même Messages que les onglets ((tabs)/_layout.tsx)", () => {
+    // Croquis 53 (validé par le fondateur le 16 décembre 2026) : Messages au milieu, à la place du « + ».
+    expect(RESULT_BAR_TABS).toEqual(["index", "feed", "messages", "activite", "profile"]);
+    for (const icon of ["<SearchIcon", "<FeedIcon", "<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE}", "<BellIcon", "<PersonIcon"]) {
       expect(layout, icon).toContain(icon);
       expect(resultBar, icon).toContain(icon);
     }
-    // Assemblage 5 : le disque du « + » et la pastille ronde sont UN composant commun (components/tab-bar.tsx), plus
-    // deux copies. Refusé : un disque ou une pastille redessinés dans l'un des deux fichiers.
+    for (const source of [layout, resultBar]) expect(source).not.toMatch(/PublishDisk|PlusMenuButton/);
+    // Messages : le même libellé (« Messages, 3 non lus ») et le même compteur que sur les onglets, et la même règle
+    // pour le cacher (lib/messages-tab.ts).
+    expect(resultBar).toContain("label: messagesTab?.label ?? t.messages.title,");
+    expect(resultBar).toContain("count: messagesTab?.badge ?? undefined,");
+    expect(resultBar).toContain("const tabs = resultBarTabs(useMessagesTabShown());");
+    // Assemblage 5 : la pastille ronde est UN composant commun (components/tab-bar.tsx), plus deux copies. Refusé : une
+    // pastille redessinée dans l'un des deux fichiers.
     const shared = readFileSync(join(__dirname, "..", "src/components/tab-bar.tsx"), "utf8");
-    expect(shared).toMatch(/export function PublishDisk\(\) \{[\s\S]*?width: 46,[\s\S]*?backgroundColor: color\.vertAnglais,[\s\S]*?<PlusIcon size=\{18\} tint=\{color\.dorure\} \/>/);
     expect(shared).toContain("export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });");
     for (const source of [layout, resultBar]) {
       expect(source).toContain("const dot = tabBadgeDot;");
@@ -84,20 +98,20 @@ describe("ce que fait chaque icône sur l'écran des résultats (lib/result-tab-
     expect(pageScrolled(at(Number.NaN))).toBe(false);
   });
 
-  it("fil, activité, profil : fermer les résultats puis ouvrir leur onglet, page en haut ou descendue", () => {
+  it("fil, messages, activité, profil : fermer les résultats puis ouvrir leur onglet, page en haut ou descendue", () => {
     for (const y of [0, 2400]) {
       expect(resultBarAction("feed", at(y))).toEqual({ kind: "close", href: "/feed" });
+      expect(resultBarAction("messages", at(y))).toEqual({ kind: "close", href: "/messages" });
       expect(resultBarAction("activite", at(y))).toEqual({ kind: "close", href: "/activite" });
       expect(resultBarAction("profile", at(y))).toEqual({ kind: "close", href: "/profile" });
     }
-    expect(TAB_HREFS).toEqual({ index: "/", feed: "/feed", activite: "/activite", profile: "/profile" });
+    expect(TAB_HREFS).toEqual({ index: "/", feed: "/feed", messages: "/messages", activite: "/activite", profile: "/profile" });
   });
 
-  it("« + » : la publication par-dessus, comme sur les onglets (refusé : fermer les résultats)", () => {
-    expect(resultBarAction("publish", at(0))).toEqual({ kind: "publish" });
-    expect(resultBarAction("publish", at(900)).kind).not.toBe("close");
-    expect(resultBar).toContain('else if (action.kind === "publish") router.push("/post-item/new");');
-    expect(layout).toContain('router.push("/post-item/new");');
+  it("croquis 53 : plus de « + » sur les résultats ; Messages caché comme sur les onglets quand la messagerie n'est pas disponible", () => {
+    expect(resultBar).not.toMatch(/"publish"|post-item\/new/);
+    expect(resultBarTabs(true)).toEqual(["index", "feed", "messages", "activite", "profile"]);
+    expect(resultBarTabs(false)).toEqual(["index", "feed", "activite", "profile"]);
   });
 
   it("fermer par la barre fait le même ménage que « Fermer » : la même fonction (brouillon effacé), puis l'onglet", () => {
@@ -173,7 +187,9 @@ describe("la barre se cache clavier ouvert, passe sous les feuilles, et n'est pa
     const success = screen.slice(screen.indexOf("const screen = ("));
     const barAt = success.indexOf("{tabBar}");
     expect(barAt).toBeGreaterThan(success.indexOf("</ScrollView>"));
-    for (const sheet of ["<ResultFeedbackSheet", "<StockReportSheet", "<CorrectionsSheet", "<Modal visible={categoryOpen}", "<PurchaseQuestionSheet", "<LookConfirmSheet"]) {
+    // Charte d'homogénéité (R2, 16 décembre 2026) : « Je l'ai achetée » et « Plus » sont des menus accrochés à leur case
+    // (plus de feuille) ; les autres feuilles restent après la barre.
+    for (const sheet of ["<StockReportSheet", "<CorrectionsSheet", "<PurchaseQuestionSheet", "<LookConfirmSheet"]) {
       expect(success.indexOf(sheet), sheet).toBeGreaterThan(barAt);
     }
   });
@@ -181,10 +197,10 @@ describe("la barre se cache clavier ouvert, passe sous les feuilles, et n'est pa
   it("chargement : la barre déjà là (elle n'apparaît pas d'un coup) ; panne et « rien trouvé » : la barre reste, avec leurs boutons", () => {
     const loading = screen.slice(screen.indexOf('if (state.kind === "loading") {'), screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
     expect(loading).toContain("{tabBar}");
-    const failure = screen.slice(screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'), screen.indexOf("const reportedFor"));
+    const failure = screen.slice(screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'), screen.indexOf("const reported = reportedFor(piece);"));
     // Refusé : la barre qui disparaît quand la réponse arrive. Permis : erreur ou introuvable, puis rien trouvé ou échec.
     expect(failure.match(/\{tabBar\}/g)).toHaveLength(2);
-    expect(failure).toContain("t.result.backToSpotter}");
+    expect(failure).toContain("t.result.backToSpotter");
   });
 });
 

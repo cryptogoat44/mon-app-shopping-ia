@@ -1,26 +1,36 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Dimensions, FlatList, PixelRatio, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, type TextInput, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { color, font, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/button";
+import { LoadFailure } from "@/components/load-failure";
+import { AppRefreshControl } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
+import { homeFieldTop } from "@/lib/history-search-travel";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
+import { RecentSearchActionsContext, useRecentSearchActions } from "@/components/recent-search-actions";
+import { MostSpottedSection, useMostSpotted } from "@/components/most-spotted";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
+import { LatestScreenshotsNote, LatestScreenshotsQuestion, LatestScreenshotsStrip, useLatestScreenshots } from "@/components/latest-screenshots";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
-import { VisualSearchTip } from "@/components/visual-search-tip";
+import { VisualSearchTip, useVisualSearchTipDue } from "@/components/visual-search-tip";
+import { ShareGestureCard, useShareGestureDue } from "@/components/share-gesture-card";
 import { useAuth } from "@/lib/auth-context";
 import { importPhotoForSpotter, prepareSharedPhoto, takePhotoForSpotter, type ImportResult } from "@/lib/image-import";
 import { latestVideoUri, loadLatestVideo, loadLatestVideoReduced, saveLatestVideoChoice, saveLatestVideoReduced } from "@/lib/latest-video";
 import type { LatestVideo, LatestVideoChoice, LatestVideoState } from "@/lib/latest-video-state";
+import { screenshotFileUri, type LatestScreenshot } from "@/lib/latest-screenshots";
 import { reopenParams } from "@/lib/recent-searches";
 import { useSearchHistory, type HistoryEntry } from "@/lib/use-search-history";
 import { sharedRefusalMessage, type SharedItem } from "@/lib/shared-item";
@@ -30,6 +40,7 @@ import { photoPickerEntry, type PhotoJourneyEntry } from "@/lib/journey-entries"
 import { adoptSpotVideo, videoImportMessage } from "@/lib/spot-video";
 import { useLinkEntry } from "@/lib/use-link-entry";
 import { usePendingSharedItem, useShareReading, useSharedItemOpener } from "@/lib/use-shared-item";
+import { useAnnounce } from "@/lib/accessibility";
 import { useVideoImport } from "@/lib/use-video-import";
 import { discardLocalFile } from "@/lib/video-frames";
 import { moveIntoCaptureCache } from "@/lib/visual-search-intake";
@@ -53,9 +64,12 @@ import {
 import { trackVisualCaptureOpened } from "@/lib/visual-capture-stats";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { firstRunHelps } from "@/lib/first-run-guide";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
+import { reduceMotionNow } from "@/lib/use-reduce-motion";
+import { onSpotterEntryFocus, takeSpotterEntryFocus } from "@/lib/spotter-entry-focus";
 import {
   historyPinnedAtEdit,
   historyFieldShown,
@@ -206,7 +220,6 @@ function useSpotterEntries(reveal: () => void) {
       };
     }, [])
   );
-  const [query, setQuery] = useState("");
   const { importing, importVideo, importSharedVideo } = useVideoImport(setMessage);
   // Elle ne sert qu'à ce moment-là : refermée quand on quitte Spotter.
   useFocusEffect(useCallback(() => () => setLinkHelp(false), []));
@@ -348,22 +361,35 @@ function useSpotterEntries(reveal: () => void) {
     }
   }
 
-  /** « Lancer » sur la dernière vidéo : elle s'ouvre (téléchargée depuis
-   * iCloud si besoin), puis l'analyse démarre aussitôt. */
+  /** « Choisir l'image » sur la dernière vidéo : elle s'ouvre (téléchargée depuis iCloud si besoin), puis le choix du
+   * moment au curseur. Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique par l'IA, donc
+   * plus de mots à taper ici ; le membre choisit le moment, puis entoure la pièce. */
   async function launchLatest(latest: LatestVideo) {
     setMessage(null);
     setBusy("latest");
     try {
       const result = await adoptSpotVideo(await latestVideoUri(latest.id), null, "latest");
       if (result.kind !== "ready") return setMessage(videoImportMessage(result));
-      router.push({ pathname: "/spot/lancer", params: { source: "video", query: query.trim(), auto: "1" } });
-      // Recherche partie : au retour, le champ est prêt pour une autre vidéo.
-      setQuery("");
+      router.push({ pathname: "/spot/video", params: {} });
     } catch {
       setMessage(t.video.unavailable);
     } finally {
       setBusy(null);
     }
+  }
+
+  /** Croquis 32 (validé par le fondateur le 16 décembre 2026) : une capture de « Vos dernières captures » touchée.
+   * Le même chemin qu'une photo choisie dans la photothèque (« Entourez la pièce ») ; seule la capture choisie est
+   * ouverte, préparée dans le cache de Spotto (une copie réduite), et la galerie n'est jamais modifiée. */
+  async function openScreenshot(shot: LatestScreenshot) {
+    setMessage(null);
+    let picked: ImportResult;
+    try {
+      picked = await prepareSharedPhoto(await screenshotFileUri(shot.id), shot.width, shot.height);
+    } catch {
+      picked = { kind: "unavailable" };
+    }
+    await openPhoto(picked, t.spotter.screenshotUnavailable, "app", { entry: "photo_library" });
   }
 
   return {
@@ -372,11 +398,6 @@ function useSpotterEntries(reveal: () => void) {
     linkHelp,
     showLinkHelp: () => setLinkHelp(true),
     openShared: (item: SharedItem) => void openShared(item),
-    query,
-    onQuery: (value: string) => {
-      setQuery(value);
-      setMessage(null);
-    },
     busy: importing ? ("video" as const) : busy,
     importing,
     addVideo: () => void importVideo(),
@@ -384,6 +405,7 @@ function useSpotterEntries(reveal: () => void) {
     // L'appareil photo : sur l'app iPhone seulement (le site garde l'import).
     takePhoto: Platform.OS === "ios" ? () => void takePhoto() : undefined,
     launchLatest: (latest: LatestVideo) => void launchLatest(latest),
+    openScreenshot,
   };
 }
 
@@ -404,7 +426,7 @@ function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistor
       </Text>
       {/* Lot « effacer l'historique » : à droite du titre, seulement quand le serveur le propose et qu'il y a un historique. */}
       {onEraseAll && history.loaded && !history.empty ? (
-        <Pressable onPress={onEraseAll} style={styles.eraseAll} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.eraseAllLinkLabel} testID="effacer-historique">
+        <Pressable onPress={onEraseAll} style={({ pressed }) => [styles.eraseAll, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.eraseAllLinkLabel} testID="effacer-historique">
           <Text style={styles.eraseAllLabel}>{t.retrouverPieces.eraseAllLink}</Text>
         </Pressable>
       ) : null}
@@ -423,11 +445,10 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
   }
   if (status === "failed" || status === "moreFailed") {
     return (
+      // Charte d'homogénéité (R16 ; croquis 26, validé par le fondateur le 16 décembre 2026) : l'état « erreur » commun,
+      // la phrase puis « Réessayer » (components/load-failure.tsx).
       <View style={styles.historyNote} accessibilityLiveRegion="polite">
-        <ErrorMessage style={styles.historyMessage}>{status === "failed" ? t.retrouverPieces.recentLoadError : t.retrouverPieces.historyMoreFailed}</ErrorMessage>
-        <Pressable onPress={history.retry} style={styles.retry} accessibilityRole="button">
-          <Text style={styles.retryLabel}>{t.common.retry}</Text>
-        </Pressable>
+        <LoadFailure message={status === "failed" ? t.retrouverPieces.recentLoadError : t.retrouverPieces.historyMoreFailed} onRetry={history.retry} />
       </View>
     );
   }
@@ -458,14 +479,22 @@ export default function SpotterScreen() {
   const history = useSearchHistory();
   // Lot « effacer l'historique » : appui long sur une case, lien « Effacer », feuille de confirmation (rien sans 0059).
   const historyErase = useHistoryErase(history);
+  // Croquis 44 et 45 (validés par le fondateur le 16 décembre 2026) : la mention de chaque case, « Garder » et « Envoyer »
+  // à l'appui long, et l'historique relu quand une recherche laissée en cours aboutit (components/recent-search-actions.tsx).
+  const pieceActions = useRecentSearchActions(history);
   // Historique relu au moins une fois : « Comment ça marche » ne s'affiche pas avant.
   const recentLoaded = history.loaded;
   const [refreshing, setRefreshing] = useState(false);
   const list = useRef<FlatList<HistoryRow<HistoryEntry>>>(null);
-  const entries = useSpotterEntries(() => list.current?.scrollToOffset({ offset: 0, animated: true }));
+  // « Réduire les animations » (le réglage commun, lu à cet instant) : la liste saute en haut au lieu de défiler.
+  const entries = useSpotterEntries(() => list.current?.scrollToOffset({ offset: 0, animated: !reduceMotionNow() }));
   useTabScrollToTop(() => list.current);
   const rows = historyRows(history.entries, historyFieldShown(history));
   const latestVideo = useLatestVideo();
+  // Croquis 32 : « Vos dernières captures » (app iPhone, sur accord).
+  const screenshots = useLatestScreenshots();
+  // Croquis 52 : « Les plus spottées cette semaine » (rien tant que le serveur ne la donne pas).
+  const mostSpotted = useMostSpotted();
   const latest = latestVideo.state.kind === "ready" ? latestVideo.state.video : null;
   // Lot limites annoncées : pause du service ou dernières recherches, dites avant de choisir une photo.
   const limits = useSearchLimits();
@@ -474,10 +503,22 @@ export default function SpotterScreen() {
   const pendingShared = usePendingSharedItem();
   const shareReading = useShareReading();
   const hiddenForShare = shareReading || pendingShared?.kind === "link" || entries.openingShared;
+  // Invisible, Spotter sort aussi du parcours de VoiceOver (plus de champs ni de cases touchables sans les voir) ; il
+  // dit ce qui se passe (analyse VoiceOver du 16 décembre 2026).
+  useAnnounce(hiddenForShare ? t.share.opening : null);
   // Lot « recherche confiance » : le guide de la première recherche, une seule fois par appareil, pour un historique vide.
-  const guide = useFirstRunGuide(recentLoaded ? history.empty : null);
+  // Analyse « premier lancement » (16 décembre 2026) : décidé seulement Spotter visible — un partage qui s'ouvre cache
+  // Spotter, et le guide n'y est plus compté « vu » sans avoir été lu.
+  const guide = useFirstRunGuide(recentLoaded && !hiddenForShare ? history.empty : null);
   // Lot « simplicité » : une seule aide à la fois au premier lancement (lib/first-run-guide.ts).
-  const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit);
+  // Analyse « premier lancement » (16 décembre 2026) : après la première recherche aussi, une aide par visite (l'astuce
+  // d'abord, la question sur la dernière vidéo ensuite).
+  const tipDue = useVisualSearchTipDue();
+  // Croquis 50 (validé par le fondateur le 16 décembre 2026) : après la première pièce trouvée, la carte qui apprend à
+  // mettre l'app en favori du partage passe la première ; pas pendant qu'un partage s'ouvre (Spotter est caché, elle y
+  // serait comptée « vue » sans avoir été lue).
+  const shareDue = useShareGestureDue();
+  const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit, tipDue, hiddenForShare ? null : shareDue);
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière rangée remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
   // Taper dans le champ accroché (ou toucher sa croix) : il reste en haut pendant
@@ -494,6 +535,26 @@ export default function SpotterScreen() {
   const holdingRef = useRef(holdingField);
   holdingRef.current = holdingField;
   const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));
+  // Les mots tapés et la croix, dans le champ accroché (site) comme dans la recherche ouverte (iPhone, build 11) :
+  // la même règle, le champ de l'accueil reste où il était pendant que la liste change dessous.
+  const onFieldText = (value: string) => {
+    markEdit();
+    history.onChangeText(value);
+  };
+  const onFieldClear = () => {
+    markEdit();
+    history.clear();
+  };
+  // Build 11 (croquis « Taper dans une recherche », validé par le fondateur le 14 décembre 2026) : toucher le champ
+  // ouvre la recherche en haut de l'écran (components/history-search-mode.tsx) ; le champ part de là où il est —
+  // sa ligne, collante, plus ses 4 pt du haut — et y revient avec « Annuler ».
+  const searchMode = useHistorySearchMode();
+  const fieldOnScreen = () => homeFieldTop(fieldY.current, scrollY.current);
+  function cancelSearch() {
+    // « Annuler » efface les mots : tout l'historique revient sous le champ.
+    if (history.text !== "" || history.query !== null) onFieldClear();
+    searchMode.close(fieldOnScreen());
+  }
   // Hauteur minimale du contenu tant que le champ est gardé en haut : la mise en
   // page ne comble que ce qui manque sous les résultats, sans aucune mesure du
   // contenu qui pourrait être périmée (roue, texte du pied, lignes, largeur).
@@ -507,17 +568,38 @@ export default function SpotterScreen() {
     return () => cancelAnimationFrame(frame);
   }, [history.query]);
 
+  // « Spotter une pièce » (lib/spotter-entry-focus.ts) : Spotter remonte en haut et son champ du lien prend la main,
+  // clavier ouvert — à l'arrivée sur l'onglet, ou tout de suite s'il est déjà à l'écran. Une recherche dans
+  // l'historique ouverte se referme d'abord. Le menu du « + » de la barre qui le demandait est parti (croquis 53,
+  // 16 décembre 2026) ; l'écoute reste, sans effet tant que personne ne le demande.
+  const linkInput = useRef<TextInput>(null);
+  const focusEntryRef = useRef(() => {});
+  focusEntryRef.current = () => {
+    if (searchMode.isOpen) cancelSearch();
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    linkInput.current?.focus();
+  };
+  useFocusEffect(
+    useCallback(() => {
+      if (takeSpotterEntryFocus()) focusEntryRef.current();
+      return onSpotterEntryFocus(() => {
+        if (takeSpotterEntryFocus()) focusEntryRef.current();
+      });
+    }, [])
+  );
+
   const reloadHistory = history.reload;
   useFocusEffect(
     useCallback(() => {
       void reloadHistory();
       void latestVideo.refresh();
-    }, [reloadHistory, latestVideo.refresh])
+      void screenshots.refresh();
+    }, [reloadHistory, latestVideo.refresh, screenshots.refresh])
   );
 
   async function handleRefresh() {
     setRefreshing(true);
-    await Promise.all([history.reload(), latestVideo.refresh(), limits.refresh()]);
+    await Promise.all([history.reload(), latestVideo.refresh(), screenshots.refresh(), limits.refresh(), mostSpotted.refresh()]);
     setRefreshing(false);
   }
 
@@ -530,6 +612,10 @@ export default function SpotterScreen() {
     router.push({ pathname: "/spot/result", params: reopenParams(entry) });
   }
 
+  // Croquis 33 « Transitions comme Instagram » (validé par le fondateur le 16 décembre 2026) : la même ouverture
+  // qu'openEntry, faite par la case elle-même pour qu'elle grandisse jusqu'à la grande image (iPhone, iOS 18 et plus).
+  const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });
+
   const header = (
     <View
       onLayout={(event) => {
@@ -538,21 +624,22 @@ export default function SpotterScreen() {
         setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
       }}
     >
-      <Text style={styles.title} accessibilityRole="header">
-        {t.spotter.title}
-      </Text>
+      {/* Croquis 53 (validé par le fondateur le 16 décembre 2026) : plus d'icône des messages en haut à droite (elle
+          ferait doublon avec l'onglet Messages, au milieu de la barre du bas) ; le titre seul, la ligne garde sa hauteur. */}
+      <View style={styles.titleRow}>
+        <Text style={styles.title} accessibilityRole="header">
+          {t.spotter.title}
+        </Text>
+      </View>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
-      {helps.includes("guide") ? <FirstRunGuide onClose={guide.close} /> : null}
       <SearchLimitsNotice notice={limits.notice} />
-      {/* L'astuce (iPhone, iOS 26) : seulement après une première recherche (lot « simplicité »). */}
-      {helps.includes("tip") ? <VisualSearchTip /> : null}
       {entries.linkHelp ? (
         <View style={styles.sharedHelp}>
           <ScreenshotHelp onAddScreenshot={entries.addPhoto} onAddVideo={entries.addVideo} busy={entries.importing} />
         </View>
       ) : null}
       {/* Retours du build 2 : le champ du lien, toujours visible, avant les tuiles (plus de question à déplier). */}
-      <LinkEntry onHelp={entries.showLinkHelp} />
+      <LinkEntry onHelp={entries.showLinkHelp} inputRef={linkInput} />
       <EntryTiles
         videoLabel={latest ? t.spotter.otherVideo : t.spotter.addVideo}
         onVideo={entries.addVideo}
@@ -561,14 +648,18 @@ export default function SpotterScreen() {
         busy={entries.busy}
       />
       {entries.message ? <ErrorMessage style={styles.feedback}>{entries.message}</ErrorMessage> : null}
+      {/* Charte (R29) : l'appareil photo refusé, un chemin pour avancer (analyse « parcours » du 16 décembre 2026). */}
+      {entries.message === t.cameraCapture.denied && Platform.OS !== "web" ? (
+        <Button variant="tertiary" label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => {})} style={styles.openSettings} />
+      ) : null}
       {Platform.OS === "web" ? <Text style={styles.dropHint}>{t.videoLink.dropHint}</Text> : null}
+      {/* Croquis 32 (validé par le fondateur le 16 décembre 2026) : les dernières captures, sous les outils. */}
+      {screenshots.state.kind === "ready" ? <LatestScreenshotsStrip shots={screenshots.state.shots} now={screenshots.loadedAt} onOpen={entries.openScreenshot} /> : null}
+      {screenshots.note ? <LatestScreenshotsNote message={screenshots.note} openSettings={screenshots.noteOpensSettings} /> : null}
       {latest ? (
         <LatestVideoCard
           video={latest}
-          query={entries.query}
-          onQuery={entries.onQuery}
           onLaunch={() => entries.launchLatest(latest)}
-          onAddVideo={entries.addVideo}
           busy={entries.busy === "latest"}
           expanded={latestVideo.expanded}
           onToggle={latestVideo.toggle}
@@ -577,9 +668,26 @@ export default function SpotterScreen() {
           onReveal={latestVideo.reveal}
         />
       ) : null}
-      {helps.includes("latestVideoQuestion") && latestVideo.state.kind === "ask" ? <LatestVideoQuestion onAnswer={latestVideo.choose} saving={latestVideo.saving} failed={latestVideo.failed} /> : null}
+      {/* Une aide par visite : la question sur les captures (croquis 32) d'abord, celle sur la dernière vidéo à une
+          visite suivante ; répondre à l'une ne fait pas paraître l'autre dans la même visite. */}
+      {helps.includes("latestVideoQuestion") && screenshots.state.kind === "ask" ? (
+        <LatestScreenshotsQuestion onAnswer={screenshots.choose} saving={screenshots.saving} failed={screenshots.failed} />
+      ) : helps.includes("latestVideoQuestion") && !screenshots.answeredThisVisit && latestVideo.state.kind === "ask" ? (
+        <LatestVideoQuestion onAnswer={latestVideo.choose} saving={latestVideo.saving} failed={latestVideo.failed} />
+      ) : null}
       {latestVideo.note ? <LatestVideoNote message={latestVideo.note} /> : null}
+      {/* Croquis 36 « Spotter le premier jour » (validé par le fondateur le 16 décembre 2026) : les outils d'abord,
+          toujours visibles ; le guide dessous, à la place de « Comment ça marche » (l'écran vide de Spotter). */}
+      {helps.includes("guide") ? <FirstRunGuide onClose={guide.close} /> : null}
+      {/* Après une première recherche (lot « simplicité ») : les cartes dessinées qui apprennent un geste (croquis 50),
+          à la même place que le guide, sous les outils : le partage depuis TikTok ou Instagram (app iPhone), puis
+          l'astuce d'iOS 26 (capture, entourer, choisir l'app) à une visite suivante. */}
+      {helps.includes("shareGesture") ? <ShareGestureCard /> : null}
+      {helps.includes("tip") ? <VisualSearchTip /> : null}
       {helps.includes("howItWorks") ? <HowItWorksCard /> : null}
+      {/* Croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) : sous les outils et
+          le guide, avant « Mes vidéos » et l'historique ; remplit aussi l'accueil d'un nouveau membre. */}
+      <MostSpottedSection pieces={mostSpotted.pieces} />
       {/* Build 7, lot « garder » : « Mes vidéos », seulement quand une publication est gardée sur ce téléphone (et le ménage, une fois par visite). */}
       <MyVideosRow />
       <HistoryHeader history={history} />
@@ -588,8 +696,15 @@ export default function SpotterScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <RecentSearchActionsContext.Provider value={pieceActions.context}>
       {/* Lot « effacer l'historique » : appui long des cases et lien « Effacer » (rien sans le feu vert du serveur). */}
       <HistoryEraseContext.Provider value={historyErase.context}>
+      {/* Build 11 : l'accueil glisse vers le haut avec le champ quand la recherche s'ouvre (caché à VoiceOver pendant). */}
+      <Animated.View
+        style={searchMode.restStyle}
+        accessibilityElementsHidden={searchMode.isOpen || hiddenForShare}
+        importantForAccessibility={searchMode.isOpen || hiddenForShare ? "no-hide-descendants" : "auto"}
+      >
       <FlatList
         ref={list}
         style={[holdingField ? WEB_NO_SCROLL_ANCHOR : null, hiddenForShare ? HIDDEN_FOR_SHARE : null]}
@@ -603,14 +718,9 @@ export default function SpotterScreen() {
             <View style={styles.fieldRow}>
               <HistorySearchField
                 value={history.text}
-                onChangeText={(value) => {
-                  markEdit();
-                  history.onChangeText(value);
-                }}
-                onClear={() => {
-                  markEdit();
-                  history.clear();
-                }}
+                onChangeText={onFieldText}
+                onClear={onFieldClear}
+                onActivate={searchMode.available ? () => searchMode.open(fieldOnScreen()) : undefined}
               />
             </View>
           ) : row.kind === "lead" ? (
@@ -618,8 +728,8 @@ export default function SpotterScreen() {
             <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
           ) : (
             <View style={styles.pairRow}>
-              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} />
-              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} /> : <View style={styles.pairEmpty} />}
+              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} zoom={reopenZoom(row.left)} />
+              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} zoom={reopenZoom(row.right)} /> : <View style={styles.pairEmpty} />}
             </View>
           )
         }
@@ -632,38 +742,55 @@ export default function SpotterScreen() {
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
+        // Charte d'homogénéité (R24, 16 décembre 2026) : glisser la liste range le clavier (champ du lien, recherche) ;
+        // pas sur le site, où react-native-web le fermerait à tout défilement.
+        keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+      />
+      </Animated.View>
+      {/* Build 11 : la recherche ouverte, par-dessus tout l'écran (rien tant qu'elle est fermée). */}
+      <HistorySearchMode
+        mode={searchMode}
+        history={history}
+        onChangeText={onFieldText}
+        onClear={onFieldClear}
+        onCancel={cancelSearch}
+        onOpen={openEntry}
+        footer={<HistoryFooter history={history} />}
       />
       </HistoryEraseContext.Provider>
+      </RecentSearchActionsContext.Provider>
       {historyErase.sheet}
+      {pieceActions.sheet}
     </SafeAreaView>
   );
 }
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: 480, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  lead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
-  feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: 18 },
+  content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre passe à la ligne.
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
+  lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
+  feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
+  // Le texte seul du bouton commun, aligné sur le bord du message au-dessus.
+  openSettings: { alignSelf: "flex-start", marginLeft: -space.sm },
   sharedHelp: { marginTop: space.lg },
-  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.sm, textAlign: "center" },
+  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
   recentSection: { marginTop: space.lg },
   recentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   // Le champ, ligne collante : mêmes écarts qu'avant (4 pt sous le titre, 8 au-dessus de la phrase), fond de l'écran.
   fieldRow: { backgroundColor: color.porcelaine, paddingTop: space.xs, paddingBottom: space.xs },
   // Le champ ne colle pas à la première rangée de photos : 12 pt, la maquette (lot « fidélité aux maquettes »).
-  recentLead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, marginBottom: 12 },
+  recentLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, marginBottom: 12 },
   // Deux cases côte à côte ; une case seule en fin de liste garde sa demi-largeur à côté d'une case vide.
   pairRow: { flexDirection: "row" },
   pairEmpty: { width: "50%" },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
-  historyNote: { alignItems: "center", marginTop: space.lg },
-  historyMessage: { fontSize: font.secondary, textAlign: "center", lineHeight: 21 },
-  retry: { marginTop: space.sm, minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
-  historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.lg, textAlign: "center" },
+  historyNote: { marginTop: space.sm },
+  historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },
   // Lot « effacer l'historique » : le titre et « Effacer » sur une ligne ; à 320 pt en grand texte, « Effacer » passe dessous.
   recentTitleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
   eraseAll: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },

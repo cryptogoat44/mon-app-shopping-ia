@@ -43,21 +43,30 @@
 // de la vidéo. La barre s'aimante sur elles (un cran fin par image sur le
 // trait), « ‹ » « › » passent à l'image d'avant ou d'après, et la rangée n'a
 // ni Lecture ni son (il n'y a rien à lire). Sans `stops` : rien ne change.
+// Build 11 (croquis 23, « Croquis 22 23 validés » par le fondateur le 15 décembre 2026) : `capsules`, sous une vidéo du
+// lecteur officiel. La rangée devient celle du croquis : « −1 s » au bout gauche, le temps, Lecture au centre, le son,
+// « +1 s » au bout droit (plus de « ‹ » « › » au dixième : `step` vaut alors une seconde, lib/circled-row.ts). En pause,
+// la barre et les capsules changent le moment sans relancer la vidéo (l'écran fait le saut en pause) ; maintenues, les
+// capsules répètent comme les pas. Un pas qui ne mènerait nulle part (bout de la vidéo) ne demande aucun saut.
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
+import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
-import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
+import { duration as motion, easing } from "@/theme/motion";
 import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { adjacentStop, snapToStop } from "@/lib/filmstrip";
+import { stepMoves } from "@/lib/circled-row";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type PlayerSound = "unknown" | "on" | "muted";
 
+/** Les mouvements de la barre sur le fil de l'affichage (le site n'en a pas). */
+const useNativeDriver = Platform.OS !== "web";
 /** Une position demandée au plus toutes les 250 ms pendant le glissé. */
 const SEEK_THROTTLE_MS = 250;
 /** Pas « ‹ » « › » : une position demandée au plus toutes les 150 ms (la dernière toujours). */
@@ -68,8 +77,9 @@ const STEP_REPEAT_MS = 100;
 /** VoiceOver : balayer haut/bas sur la barre avance ou recule d'une seconde (les pas font le dixième). */
 const ACCESSIBILITY_STEP_S = 1;
 const ICON = 20;
-/** Le temps grandit avec le texte, au plus de 30 %. */
-export const TIME_MAX_FONT_SCALE = 1.3;
+/** Le temps grandit avec le texte, au plus de 40 % (charte d'homogénéité, R20, 16 décembre 2026 : un plafond seulement là où
+ * la rangée ne peut pas grandir, et alors jamais sous 1,4). */
+export const TIME_MAX_FONT_SCALE = 1.4;
 /** Rond au repos et pendant le glissé ; le toucher l'attrape à 22 pt près. */
 const KNOB = 24;
 const KNOB_DRAGGING = 32;
@@ -121,6 +131,8 @@ export interface PlayerControlsProps {
    * 250 ms, la barre du lecteur officiel telle quelle. Le lecteur de Spotto (saut exact, mode « glissé » natif) suit
    * le doigt image par image avec ≈ 33 ms. */
   seekSpacingMs?: number;
+  /** Build 11 (croquis 23) : les pas en capsules « −1 s » « +1 s » aux deux bouts de la rangée (`step` : une seconde). */
+  capsules?: boolean;
 }
 
 export function PlayIcon({ size = ICON, fill }: { size?: number; fill: string }) {
@@ -205,7 +217,10 @@ export function PlayerControls(p: PlayerControlsProps) {
   const [zoneWidth, setZoneWidth] = useState(0);
   const [hintGone, setHintGone] = useState(usedSinceLaunch);
   const trackWidth = Math.max(0, zoneWidth - KNOB);
-  // Position affichée (fraction de la durée), échelle du rond, bulle : pilotées hors des rendus.
+  // Position affichée (fraction de la durée), échelle du rond, bulle : pilotées hors des rendus, sur le fil de
+  // l'affichage (analyse « mouvement » du 16 décembre 2026) : elles ne font bouger que des décalages, une échelle et une
+  // opacité, et le fil JavaScript est occupé par les messages du lecteur pendant la lecture (le rond saccadait).
+  // `setValue` du glissé agit toujours sur ces valeurs natives.
   const position = useRef(new Animated.Value(0)).current;
   const knobScale = useRef(new Animated.Value(1)).current;
   const bubbleOpacity = useRef(new Animated.Value(0)).current;
@@ -280,7 +295,7 @@ export function PlayerControls(p: PlayerControlsProps) {
       position.setValue(fraction);
       return;
     }
-    const animation = Animated.timing(position, { toValue: fraction, duration: since, easing: Easing.linear, useNativeDriver: false });
+    const animation = Animated.timing(position, { toValue: fraction, duration: since, easing: Easing.linear, useNativeDriver });
     animation.start();
     return () => animation.stop();
     // Seulement quand le lecteur donne un autre temps (ou une autre durée).
@@ -325,8 +340,8 @@ export function PlayerControls(p: PlayerControlsProps) {
       knobScale.setValue(1);
       bubbleOpacity.setValue(0);
     } else {
-      Animated.timing(knobScale, { toValue: 1, duration: 120, useNativeDriver: false }).start();
-      Animated.timing(bubbleOpacity, { toValue: 0, duration: 120, useNativeDriver: false }).start();
+      Animated.timing(knobScale, { toValue: 1, duration: motion.quick, easing: easing.standard, useNativeDriver }).start();
+      Animated.timing(bubbleOpacity, { toValue: 0, duration: motion.quick, easing: easing.standard, useNativeDriver }).start();
     }
     reportDragging(false);
     live.current.onSettled?.(target);
@@ -377,7 +392,7 @@ export function PlayerControls(p: PlayerControlsProps) {
   function stepOnce(direction: 1 | -1): boolean {
     const stops = live.current.stops;
     const next = stops ? adjacentStop(stops, shown.current, direction) : stepSeconds(shown.current, direction * live.current.step, live.current.duration);
-    if (next === null) return false;
+    if (!stepMoves(shown.current, next)) return false;
     lastTarget.current = next;
     show(next);
     seekTo(next, false, STEP_THROTTLE_MS);
@@ -394,10 +409,12 @@ export function PlayerControls(p: PlayerControlsProps) {
   function onStepPressIn(direction: 1 | -1) {
     if (!enabled) return;
     stepPressed.current = true;
-    holdingStep.current = true;
     markUsed("step");
-    stepOnce(direction);
     stopRepeat();
+    // Build 11 : au bout de la vidéo, le pas ne mène nulle part : ni saut, ni fin de pas annoncée (elle donnerait à
+    // l'écran l'instant d'un geste plus ancien).
+    if (!stepOnce(direction)) return;
+    holdingStep.current = true;
     repeatDelay.current = setTimeout(() => {
       repeatTimer.current = setInterval(() => {
         if (!stepOnce(direction)) stopRepeat();
@@ -453,6 +470,51 @@ export function PlayerControls(p: PlayerControlsProps) {
   // La pellicule : un cran par image sur le trait, ni Lecture ni son.
   const stills = p.stops !== undefined;
   const ticks = stills && p.duration !== null && p.duration > 0 && trackWidth > 0 ? p.stops!.map((time) => KNOB / 2 + Math.min(1, Math.max(0, time / p.duration!)) * trackWidth) : [];
+  const soundButton = (
+    <Pressable onPress={p.onSound} disabled={soundOff} style={styles.sound} accessibilityRole="button" accessibilityLabel={soundLabel} accessibilityState={{ disabled: soundOff }}>
+      <SoundIcon stroke={color.acier} muted={p.sound === "muted"} />
+    </Pressable>
+  );
+  const playDisc = (
+    <Pressable
+      onPressIn={playPause.onPressIn}
+      onPressOut={playPause.onPressOut}
+      onPress={playPause.onPress}
+      disabled={Boolean(p.locked)}
+      style={[styles.playDisc, p.locked ? styles.playDiscLocked : null]}
+      accessibilityRole="button"
+      accessibilityLabel={p.playing ? t.player.controls.pause : t.player.controls.play}
+      accessibilityState={{ disabled: Boolean(p.locked) }}
+    >
+      {p.playing ? <PauseIcon stroke={color.blanc} /> : <PlayIcon fill={color.blanc} />}
+    </Pressable>
+  );
+  const timeText =
+    fraction !== null && !p.idle ? (
+      <Text style={[styles.time, narrow ? styles.timeNarrow : null, p.capsules ? styles.timeBeside : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+        <LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} />
+        {` / ${formatPlayerTime(total)}`}
+      </Text>
+    ) : null;
+  /** Build 11 (croquis 23) : une capsule « −1 s » ou « +1 s » (44 pt à toucher, la capsule de 36 pt au centre). */
+  const capsule = (direction: 1 | -1) => (
+    <Pressable
+      onPressIn={() => onStepPressIn(direction)}
+      onPressOut={onStepPressOut}
+      onPress={() => onStepPress(direction)}
+      disabled={!enabled}
+      style={styles.capsuleTouch}
+      accessibilityRole="button"
+      accessibilityLabel={direction < 0 ? t.player.scrub.secondBack : t.player.scrub.secondForward}
+      accessibilityState={{ disabled: !enabled }}
+    >
+      <View style={[styles.capsule, narrow ? styles.capsuleNarrow : null]}>
+        <Text style={[styles.capsuleLabel, enabled ? null : styles.capsuleLabelOff]} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+          {direction < 0 ? t.player.scrub.secondBackShort : t.player.scrub.secondForwardShort}
+        </Text>
+      </View>
+    </Pressable>
+  );
 
   return (
     <View style={styles.root} pointerEvents={p.locked ? "none" : "auto"}>
@@ -490,13 +552,26 @@ export function PlayerControls(p: PlayerControlsProps) {
           <LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} />
         </Animated.View>
       </View>
+      {p.capsules ? (
+        // Build 11 (croquis 23) : « −1 s » au bout gauche et le temps ; Lecture au centre exact (deux côtés de même
+        // largeur) ; le son et « +1 s » au bout droit. La même hauteur que la rangée « ‹ Lecture › » (rien ne saute).
+        <View style={styles.row}>
+          <View style={styles.side}>
+            {capsule(-1)}
+            {timeText}
+          </View>
+          {playDisc}
+          <View style={[styles.side, styles.sideEnd]}>
+            {soundButton}
+            {capsule(1)}
+          </View>
+        </View>
+      ) : (
       <View style={styles.row}>
         {stills ? (
           <View style={styles.sound} />
         ) : (
-          <Pressable onPress={p.onSound} disabled={soundOff} style={styles.sound} accessibilityRole="button" accessibilityLabel={soundLabel} accessibilityState={{ disabled: soundOff }}>
-            <SoundIcon stroke={color.acier} muted={p.sound === "muted"} />
-          </Pressable>
+          soundButton
         )}
         <View style={styles.spacer} />
         <View style={[styles.group, narrow ? styles.groupNarrow : null]}>
@@ -513,18 +588,7 @@ export function PlayerControls(p: PlayerControlsProps) {
             <ChevronIcon back stroke={enabled ? color.encre : color.acier} />
           </Pressable>
           {stills ? null : (
-            <Pressable
-              onPressIn={playPause.onPressIn}
-              onPressOut={playPause.onPressOut}
-              onPress={playPause.onPress}
-              disabled={Boolean(p.locked)}
-              style={[styles.playDisc, p.locked ? styles.playDiscLocked : null]}
-              accessibilityRole="button"
-              accessibilityLabel={p.playing ? t.player.controls.pause : t.player.controls.play}
-              accessibilityState={{ disabled: Boolean(p.locked) }}
-            >
-              {p.playing ? <PauseIcon stroke={color.blanc} /> : <PlayIcon fill={color.blanc} />}
-            </Pressable>
+            playDisc
           )}
           <Pressable
             onPressIn={() => onStepPressIn(1)}
@@ -542,42 +606,31 @@ export function PlayerControls(p: PlayerControlsProps) {
         <View style={styles.spacer} />
         {/* Le temps dès que la durée est connue (même sous le voile) ; sans elle, une place de la largeur du son :
             la rangée « ‹ Lecture › » reste centrée, rien ne saute à l'arrivée de la durée. */}
-        {fraction !== null && !p.idle ? (
-          <Text style={[styles.time, narrow ? styles.timeNarrow : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
-            <LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} />
-            {` / ${formatPlayerTime(total)}`}
-          </Text>
-        ) : (
-          <View style={styles.timeSlot} />
-        )}
+        {timeText ?? <View style={styles.timeSlot} />}
       </View>
+      )}
     </View>
   );
 }
 
-/** Fine barre d'attente au bas de la carte du moment : avance vers 90 % en 10 s, sans jamais finir seule. */
+/** Fine barre d'attente au bas de la carte du moment : avance vers 90 % en 10 s, sans jamais finir seule. La partie
+ * remplie est toute la barre, réduite depuis son bord gauche (une échelle, sur le fil de l'affichage) : avant, sa
+ * largeur en % changeait sur le fil JavaScript, occupé à préparer l'image à ce moment-là (la barre saccadait).
+ * « Réduire les animations » (le réglage commun, lu à cet instant) : fixe, au tiers. */
 function MomentWait({ startedAt }: { startedAt: number }) {
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    let active = true;
-    let animation: Animated.CompositeAnimation | null = null;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .catch(() => false)
-      .then((reduce) => {
-        if (!active) return;
-        if (reduce) return progress.setValue(0.3);
-        animation = Animated.timing(progress, { toValue: 0.9, duration: PLAYER_TIMINGS.momentSlowMs, easing: Easing.out(Easing.quad), useNativeDriver: false });
-        animation.start();
-      });
-    return () => {
-      active = false;
-      animation?.stop();
-    };
+    if (reduceMotionNow()) {
+      progress.setValue(0.3);
+      return;
+    }
+    const animation = Animated.timing(progress, { toValue: 0.9, duration: PLAYER_TIMINGS.momentSlowMs, easing: easing.standard, useNativeDriver });
+    animation.start();
+    return () => animation.stop();
   }, [progress, startedAt]);
-  const width = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   return (
     <View pointerEvents="none" style={styles.momentWaitTrack}>
-      <Animated.View style={[styles.momentWaitFill, { width }]} />
+      <Animated.View style={[styles.momentWaitFill, { transform: [{ scaleX: progress }] }]} />
     </View>
   );
 }
@@ -642,7 +695,7 @@ const styles = themedStyles(() => ({
   fill: { height: "100%", borderRadius: TRACK_HEIGHT / 2, backgroundColor: color.encre },
   knob: { position: "absolute", top: TRACK_Y - KNOB / 2, left: 0, width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: color.encre },
   tick: { position: "absolute", top: TRACK_Y - TICK_HEIGHT / 2, width: TICK_WIDTH, height: TICK_HEIGHT, borderRadius: TICK_WIDTH / 2, backgroundColor: color.acier },
-  hint: { position: "absolute", top: HINT_TOP, left: 0, right: 0, textAlign: "center", fontSize: font.caption, lineHeight: 18, color: color.acier },
+  hint: { position: "absolute", top: HINT_TOP, left: 0, right: 0, textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   tail: { position: "absolute", top: BUBBLE_TOP + BUBBLE_HEIGHT - 7, left: 0, width: 10, height: 10, backgroundColor: color.encre },
   bubble: { position: "absolute", top: BUBBLE_TOP, left: 0, width: BUBBLE_WIDTH, height: BUBBLE_HEIGHT, borderRadius: BUBBLE_HEIGHT / 2, backgroundColor: color.encre, alignItems: "center", justifyContent: "center" },
   bubbleText: { fontSize: font.body, fontWeight: "600", color: color.blanc, fontVariant: ["tabular-nums"] },
@@ -660,6 +713,18 @@ const styles = themedStyles(() => ({
   // Colonne étroite (iPhone SE, 320 pt) : le temps en plus petit pour tenir sans être coupé.
   timeNarrow: { fontSize: font.caption },
   timeNow: { color: color.encre, fontWeight: "600" },
+  // Build 11 (croquis 23) : les deux côtés de la rangée des capsules, de même largeur (Lecture au centre exact).
+  side: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.xs },
+  sideEnd: { justifyContent: "flex-end" },
+  // Le temps à côté de « −1 s » : en légende, comme sur le croquis (il rapetisse plutôt que d'être coupé).
+  timeBeside: { fontSize: font.caption, textAlign: "left" },
+  // 44 pt à toucher ; la capsule de 36 pt au centre (fond de carte, filet fin : visible dans les deux thèmes).
+  capsuleTouch: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  capsule: { height: 36, minWidth: 44, paddingHorizontal: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
+  capsuleNarrow: { paddingHorizontal: space.sm },
+  // Charte (R21) : une taille des jetons (13, la légende) ; au plus grand texte, la même taille qu'avant (14 × 1,3 = 13 × 1,4).
+  capsuleLabel: { fontSize: font.caption, fontWeight: "600", color: color.encre, fontVariant: ["tabular-nums"] },
+  capsuleLabelOff: { color: color.acier },
   // La carte du moment : exactement la place de la barre et de sa rangée (108 pt), rien ne saute.
   momentCard: {
     height: CONTROLS_HEIGHT,
@@ -674,14 +739,14 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  momentThumb: { width: 50, height: 88, borderRadius: radius.pieceThumb, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
+  momentThumb: { width: 50, height: 88, borderRadius: radius.thumb, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
   momentText: { flex: 1, justifyContent: "center", gap: 2 },
   momentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  momentLine: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  momentLine: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   momentLinkBox: { alignSelf: "flex-start", paddingTop: 2 },
   momentLink: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   momentCancel: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, justifyContent: "center", alignItems: "center" },
   momentCancelLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert },
   momentWaitTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: color.filet },
-  momentWaitFill: { height: "100%", backgroundColor: color.acier },
+  momentWaitFill: { height: "100%", backgroundColor: color.acier, transformOrigin: "left" },
 }));

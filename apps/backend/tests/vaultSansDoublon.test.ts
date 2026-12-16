@@ -183,11 +183,14 @@ describe("Vault sans doublon, et repères « Gardée » / « Ajoutée au Vault �
     expect(res.json().vaultMatchIds).toEqual([bought]);
     expect(res.json().matches).toHaveLength(3);
 
-    // L'historique (GET /api/searches) ne change pas de forme.
+    // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la case de l'historique
+    // (GET /api/searches) dit aussi si SA proposition — la seule montrée, la première — est gardée ou achetée ; jamais
+    // ce qu'il en est des autres propositions de la recherche, ni ce qu'une autre personne a rangé.
     const list = await app.inject({ method: "GET", url: "/api/searches?limit=20", headers: authHeaders(user.token) });
     const entry = (list.json() as { id: string }[]).find((search) => search.id === searchId);
     expect(entry).toBeDefined();
-    expect(entry).not.toHaveProperty("wishlistMatchIds");
+    expect(entry).toMatchObject({ wishlistMatchIds: [kept] });
+    expect(entry).not.toHaveProperty("vaultMatchIds");
   });
 
   it("fiche d'une envie : « inVault » faux, puis vrai après « Je l'ai achetée » ; une envie sans proposition d'origine : faux", async () => {

@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
 import { Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
+import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { TagIcon, VideoIcon } from "@/components/icons";
 import { isPlayerAvailable } from "@/lib/player-access";
@@ -44,9 +45,12 @@ export function HowItWorksCard() {
 }
 
 const styles = themedStyles(() => ({
-  card: { marginTop: space.xxl - space.xs, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: space.md },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  card: { marginTop: space.xxl - space.xs, borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.md },
+  // Charte (R21) : la police éditoriale seulement pour les grands titres ; un titre de section prend le surtitre commun
+  // (comme « Autres propositions » des résultats, croquis 10, et les sections des Messages).
+  title: { ...surtitre, color: color.acier },
   step: { flexDirection: "row", alignItems: "center", gap: space.md },
   icon: { width: 36, height: 36, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  text: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: 21 },
+  text: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
 }));

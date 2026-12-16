@@ -2,9 +2,23 @@
 // (tests/messages.test.ts). Pas de temps réel : l'app relit pendant qu'un
 // écran des messages est ouvert, toutes les 5 s, puis plus lentement quand
 // rien ne bouge ou que le réseau échoue.
-import type { ChatMessage, ConversationSendMode, ConversationSummary, ConversationThread, MessageQuote, MessagesStatus, MessageWishCard, SendMessageRequest } from "@monapp/shared-types";
+import {
+  DEFAULT_MESSAGE_REACTION,
+  isMessageReactionKind,
+  type ChatMessage,
+  type ConversationSendMode,
+  type ConversationSummary,
+  type ConversationThread,
+  type MessageQuote,
+  type MessageReactionKind,
+  type MessageReactions,
+  type MessagesStatus,
+  type MessageWishCard,
+  type SendMessageRequest,
+} from "@monapp/shared-types";
 import { t } from "../i18n";
 import { formatPrice } from "./format";
+import { clockTime } from "./message-thread";
 import type { Locale } from "./preferences";
 
 /** Relecture rapide, tant qu'il se passe quelque chose. */
@@ -94,9 +108,11 @@ export function withoutContent(messages: readonly ChatMessage[], messageId: stri
     });
 }
 
-/** Un message avec votre « j'aime » posé ou retiré, en attendant la réponse du serveur. */
+/** Un message avec votre « j'aime » posé ou retiré, en attendant la réponse du serveur.
+ * Lot réactions : « aimer » garde votre réaction si vous en aviez une (comme le
+ * serveur), sinon pose un cœur ; ne plus aimer la retire. */
 export function withLike(message: ChatMessage, liked: boolean): ChatMessage {
-  return { ...message, liked: { mine: liked, theirs: message.liked?.theirs === true } };
+  return withReaction(message, liked ? (reactionsOf(message).mine ?? DEFAULT_MESSAGE_REACTION) : null);
 }
 
 /** Ce que VoiceOver lit pour le cœur sous un message ; null : personne ne l'aime. */
@@ -108,11 +124,140 @@ export function likeLabel(message: Pick<ChatMessage, "liked">, otherName: string
   return theirs ? t.messageActions.likedBy(otherName) : null;
 }
 
+// ---- Lot réactions (migration 0060, build 11) ----
+// Décision du fondateur du 14 décembre 2026 (croquis 12 « Réactions » ; une
+// personne qui teste l'app : « on ne peut pas react aux msg ») : six
+// réactions, comme sur Instagram. Une par membre et par message ; en choisir
+// une autre remplace la vôtre, la même une seconde fois la retire. Le serveur
+// ne connaît que les clés (MESSAGE_REACTION_KINDS) : l'app choisit le dessin.
+// Sans la migration 0060 (`reactions` de l'état de la messagerie faux ou
+// absent), seul le cœur, comme avant : « Aimer » dans le menu.
+
+/** L'émoji de chaque réaction, dans l'ordre de la capsule (le croquis). */
+export const REACTION_GLYPHS: Readonly<Record<MessageReactionKind, string>> = {
+  heart: "❤️",
+  laugh: "😂",
+  wow: "😮",
+  sad: "😢",
+  angry: "😡",
+  thumbs: "👍",
+};
+
+/** Le nom d'une réaction (catalogues), lu à l'affichage : la langue peut changer pendant que l'app est ouverte. */
+export function reactionName(kind: MessageReactionKind): string {
+  const names: Record<MessageReactionKind, string> = {
+    heart: t.messageActions.reactionHeart,
+    laugh: t.messageActions.reactionLaugh,
+    wow: t.messageActions.reactionWow,
+    sad: t.messageActions.reactionSad,
+    angry: t.messageActions.reactionAngry,
+    thumbs: t.messageActions.reactionThumbs,
+  };
+  return names[kind];
+}
+
+/** Une réaction lue sur un message : absente du message (serveur plus ancien),
+ * ses « j'aime », qui sont des cœurs ; une clé inconnue (ajoutée plus tard) :
+ * un cœur, comme le serveur (le message est aimé). */
+function reactionOfSide(kind: unknown, liked: boolean | undefined): MessageReactionKind | null {
+  if (kind === undefined) return liked === true ? DEFAULT_MESSAGE_REACTION : null;
+  if (kind === null) return null;
+  return isMessageReactionKind(kind) ? kind : DEFAULT_MESSAGE_REACTION;
+}
+
+/** Votre réaction et celle de l'autre membre (null : aucune). */
+export function reactionsOf(message: Pick<ChatMessage, "liked" | "reactions">): MessageReactions {
+  const reactions: Partial<Record<"mine" | "theirs", unknown>> | undefined = typeof message.reactions === "object" && message.reactions !== null ? message.reactions : undefined;
+  return { mine: reactionOfSide(reactions?.mine, message.liked?.mine), theirs: reactionOfSide(reactions?.theirs, message.liked?.theirs) };
+}
+
+/** Un message avec votre réaction posée, changée ou retirée (null), en
+ * attendant la réponse du serveur ; celle de l'autre membre ne bouge pas.
+ * `liked` suit (vrai pour n'importe quelle réaction, comme le serveur). */
+export function withReaction(message: ChatMessage, kind: MessageReactionKind | null): ChatMessage {
+  const { theirs } = reactionsOf(message);
+  return { ...message, liked: { mine: kind !== null, theirs: theirs !== null }, reactions: { mine: kind, theirs } };
+}
+
+/** La réaction choisie (capsule, action de VoiceOver, ou le cœur des deux
+ * appuis) : la vôtre une seconde fois la retire (null) ; une autre la remplace. */
+export function nextReaction(current: MessageReactionKind | null, chosen: MessageReactionKind): MessageReactionKind | null {
+  return current === chosen ? null : chosen;
+}
+
+/** Peut-on réagir à ce message (la capsule, les actions de VoiceOver) ? Le
+ * serveur a les actions et les six réactions, la conversation est ouverte,
+ * le message n'est pas supprimé. Sinon « Aimer », comme avant (messageActionsFor). */
+export function canReact(message: Pick<ChatMessage, "deleted">, context: { actions: boolean; reactions: boolean; open: boolean }): boolean {
+  return context.actions && context.reactions && context.open && message.deleted !== true;
+}
+
+/** Le bouton de la capsule et l'action de VoiceOver d'une réaction : « Réagir : Rire » ; la vôtre, « Retirer votre réaction : Rire ». */
+export function reactionActionLabel(kind: MessageReactionKind, mine: MessageReactionKind | null): string {
+  return mine === kind ? t.messageActions.removeReaction(reactionName(kind)) : t.messageActions.reactWith(reactionName(kind));
+}
+
+/** Nom des actions de VoiceOver des réactions, sur la bulle (à côté de celles du menu). */
+const REACTION_ACTION_PREFIX = "reaction-";
+
+export function reactionActionName(kind: MessageReactionKind): string {
+  return `${REACTION_ACTION_PREFIX}${kind}`;
+}
+
+/** La réaction d'une action de VoiceOver ; null : une autre action. */
+export function reactionOfAction(name: string): MessageReactionKind | null {
+  if (!name.startsWith(REACTION_ACTION_PREFIX)) return null;
+  const kind = name.slice(REACTION_ACTION_PREFIX.length);
+  return isMessageReactionKind(kind) ? kind : null;
+}
+
+/** Les émojis de la pastille au coin de la bulle : la réaction de l'autre membre, puis la vôtre (les deux membres). */
+export function reactionGlyphs(message: Pick<ChatMessage, "liked" | "reactions">): string[] {
+  const { mine, theirs } = reactionsOf(message);
+  return [theirs, mine].filter((kind): kind is MessageReactionKind => kind !== null).map((kind) => REACTION_GLYPHS[kind]);
+}
+
+/** Ce que VoiceOver lit pour la pastille des réactions ; null : aucune. */
+export function reactionLabel(message: Pick<ChatMessage, "liked" | "reactions">, otherName: string): string | null {
+  const { mine, theirs } = reactionsOf(message);
+  const parts: string[] = [];
+  if (mine) parts.push(t.messageActions.reactionByYou(reactionName(mine)));
+  if (theirs) parts.push(t.messageActions.reactionBy(otherName, reactionName(theirs)));
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
 /** Le texte d'un message cité : son extrait, ou ce qu'il était. */
 export function quoteText(quote: MessageQuote): string {
   if (quote.kind === "unavailable") return t.messageActions.quoteUnavailable;
   if (quote.kind === "post") return t.messageActions.previewPost;
   return quote.excerpt ?? (quote.kind === "wish" ? t.messages.previewWish : t.messageActions.quoteUnavailable);
+}
+
+/** Ce que VoiceOver lit pour une bulle (analyse VoiceOver du 16 décembre 2026, WCAG 1.3.1) : qui l'a écrite (« Vous »
+ * ou le prénom de l'autre membre), le message cité, le contenu (texte, publication, envie avec sa boutique et son prix,
+ * ou « Message supprimé »), puis l'heure (« 14 h 28 »). À l'écran, l'auteur n'est dit que par le côté et la couleur, et
+ * l'heure par la ligne de date au-dessus du groupe : une personne aveugle ne pouvait pas suivre la conversation. La
+ * pastille des réactions reste un élément à part (elle a sa propre étiquette). */
+export function messageSpokenLabel(message: ChatMessage, otherName: string, locale: Locale): string {
+  const who = message.mine ? t.messageActions.quoteFromYou : otherName;
+  const parts: string[] = [];
+  if (message.deleted) parts.push(t.messageActions.deleted);
+  else {
+    const quote = message.replyTo ?? null;
+    if (quote) {
+      if (quote.kind === "unavailable") parts.push(t.messageActions.spokenReplyUnavailable);
+      else parts.push(quote.mine ? t.messageActions.spokenReplyToYou(quoteText(quote)) : t.messageActions.spokenReplyTo(otherName, quoteText(quote)));
+    }
+    if (message.post) {
+      if (message.post.available) parts.push([t.messageActions.attachedPostBy(message.post.author.displayName), message.post.caption].filter(Boolean).join(", "));
+      else parts.push(t.messageActions.postUnavailable);
+    }
+    if (message.wish) parts.push([t.messages.wishLabel(message.wish.title), message.wish.merchantName, wishCardPrice(message.wish, locale)].filter(Boolean).join(", "));
+    if (message.text) parts.push(message.text);
+  }
+  const date = new Date(message.createdAt);
+  const time = Number.isFinite(date.getTime()) ? clockTime(date, locale) : "";
+  return t.messageActions.spokenMessage(who, parts.join(". "), time).trim();
 }
 
 /** Le message auquel la personne s'apprête à répondre (barre au-dessus du champ). */
@@ -133,7 +278,9 @@ export function replyTargetOf(message: ChatMessage, otherName: string): ReplyTar
  *   bulle comme un seul élément : la carte ne peut pas y être touchée) ;
  * - aimer et répondre : seulement si le serveur a ces actions, pour un
  *   message qui n'est pas supprimé ; aimer demande une conversation ouverte,
- *   répondre de pouvoir écrire ;
+ *   répondre de pouvoir écrire. Lot réactions (`reactions` : le serveur a les
+ *   six réactions) : plus de « Aimer » ni de « Ne plus aimer », le cœur de la
+ *   capsule les remplace (canReact) ;
  * - supprimer : ses propres messages ;
  * - signaler et bloquer : les messages reçus, toujours (règle 1.2 d'Apple),
  *   même supprimés, même sur un serveur plus ancien. */
@@ -141,12 +288,12 @@ export type MessageAction = "openPost" | "like" | "unlike" | "reply" | "delete" 
 
 export function messageActionsFor(
   message: Pick<ChatMessage, "mine" | "deleted" | "liked" | "post">,
-  context: { actions: boolean; open: boolean; canWrite: boolean }
+  context: { actions: boolean; open: boolean; canWrite: boolean; reactions?: boolean }
 ): MessageAction[] {
   const list: MessageAction[] = [];
   const live = context.actions && message.deleted !== true;
   if (message.deleted !== true && message.post?.available === true) list.push("openPost");
-  if (live && context.open) list.push(message.liked?.mine === true ? "unlike" : "like");
+  if (live && context.open && context.reactions !== true) list.push(message.liked?.mine === true ? "unlike" : "like");
   if (live && context.canWrite) list.push("reply");
   if (live && message.mine) list.push("delete");
   if (!message.mine) list.push("report", "block");
@@ -170,30 +317,42 @@ export function hasNewFromOther(before: readonly ChatMessage[], after: readonly 
  * exactement ; absent (serveur plus ancien) ou illisible, les notifications
  * ne sont jamais proposées. */
 export function readMessagesStatus(body: unknown): MessagesStatus {
-  if (typeof body !== "object" || body === null) return { enabled: false, unreadCount: 0, push: false, actions: false, activityPush: false };
-  const { enabled, unreadCount, push, actions, activityPush } = body as Record<string, unknown>;
+  if (typeof body !== "object" || body === null) return { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false };
+  const { enabled, unreadCount, push, actions, reactions, activityPush } = body as Record<string, unknown>;
   const count = typeof unreadCount === "number" && Number.isInteger(unreadCount) && unreadCount > 0 ? unreadCount : 0;
   // `activityPush` (lot « découverte ») : vrai seulement si le serveur le dit exactement, avec ou sans la messagerie.
   const activity = activityPush === true;
   // `actions` (lot « messages, plus de confort ») : comme `push`, vrai seulement si le serveur le dit exactement.
+  // `reactions` (lot réactions, 0060) : de même, et seulement avec les actions (la route des réactions en fait partie) ;
+  // absent ou faux, seul le cœur est proposé, comme avant.
   return enabled === true
-    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, activityPush: activity }
-    : { enabled: false, unreadCount: 0, push: false, actions: false, activityPush: activity };
+    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, reactions: actions === true && reactions === true, activityPush: activity }
+    : { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: activity };
 }
 
-/** Pastille de l'onglet Activité : notifications ou messages non lus. */
-export function activityUnread(notifications: number, status: MessagesStatus): number {
-  return notifications + (status.enabled ? status.unreadCount : 0);
+/** Pastille de l'onglet Activité : les notifications non lues seulement.
+ * Croquis 21 (validé par le fondateur le 15 décembre 2026, comme Instagram),
+ * puis croquis 53 (16 décembre 2026) : les messages non lus ont leur propre
+ * compteur, sur l'onglet Messages, au milieu de la barre du bas ; l'onglet
+ * Activité ne montre plus que les notifications et ne les compte plus (une
+ * pastille sans rien de nouveau à l'intérieur tromperait). Le second
+ * paramètre, ignoré, reste pour les barres qui le passent encore. */
+export function activityUnread(notifications: number, _messages?: MessagesStatus): number {
+  return notifications;
 }
 
-/** Libellé du compteur de l'entrée Messages (« 3 », « 99+ »), ou null. */
+/** Libellé du compteur de l'onglet Messages (« 3 », « 99+ »), ou null. */
 export function unreadBadge(count: number): string | null {
   if (count <= 0) return null;
   return count > 99 ? "99+" : String(count);
 }
 
-/** L'entrée « Messages » de l'Activité : son libellé (lu par VoiceOver) et
- * son compteur ; null quand la messagerie n'est pas disponible (entrée cachée). */
+/** L'entrée des messages (croquis 53, 16 décembre 2026 : l'onglet Messages, au
+ * milieu de la barre du bas ; avant, l'icône en haut à droite du Fil et du
+ * Spotter, et plus tôt une ligne de l'Activité) : son libellé lu par VoiceOver
+ * (« Messages, 3 non lus ») et son compteur ; null tant que la messagerie
+ * n'est pas connue comme disponible (l'onglet dit alors « Messages », sans
+ * compteur ; il n'est caché que d'après lib/messages-tab.ts). */
 export function messagesEntry(status: MessagesStatus): { label: string; badge: string | null } | null {
   if (!status.enabled) return null;
   return { label: t.messages.entryLabel(status.unreadCount), badge: unreadBadge(status.unreadCount) };
@@ -269,7 +428,7 @@ export function wishCardPrice(card: Pick<MessageWishCard, "priceMin" | "currency
 
 // ---- Disponibilité et non-lus, partagés entre les écrans ----
 
-let current: MessagesStatus = { enabled: false, unreadCount: 0, push: false, actions: false, activityPush: false };
+let current: MessagesStatus = { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false };
 const listeners = new Set<(status: MessagesStatus) => void>();
 
 export function messagesStatus(): MessagesStatus {
@@ -283,6 +442,7 @@ export function setMessagesStatus(next: MessagesStatus): void {
     next.unreadCount === current.unreadCount &&
     (next.push === true) === (current.push === true) &&
     (next.actions === true) === (current.actions === true) &&
+    (next.reactions === true) === (current.reactions === true) &&
     (next.activityPush === true) === (current.activityPush === true)
   )
     return;

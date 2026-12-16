@@ -41,8 +41,11 @@ export type FallbackReason =
   /** Retours du build 5 : Meta refuse d'intégrer la publication (404 « embed_unavailable » : compte privé,
    * vidéo retirée, intégration désactivée). Définitif. */
   | "embed_refused"
-  /** Retours du build 5 : Instagram ne répond pas pour le moment (503, 429, réseau). Passager : « Réessayer ». */
-  | "embed_busy";
+  /** Retours du build 5 : Instagram ne répond pas pour le moment (503, réseau, réponse inconnue). Passager : « Réessayer ». */
+  | "embed_busy"
+  /** Build 11 (essai du fondateur du 15 décembre 2026) : NOS limites par membre (429, beaucoup de vidéos ouvertes en peu
+   * de temps). Passager : « Réessayez dans N min » (en-tête Retry-After) et « Réessayer ». */
+  | "embed_limited";
 
 export type PlayerDecision =
   /** Lecteur officiel. */
@@ -124,15 +127,21 @@ export function playerPossible(os: string, build: BuildFeatures, platform?: Play
   return platform ? buildFlag(build, platform) : build.tiktokPlayer || build.instagramPlayer;
 }
 
+/** Réponses de notre serveur qui ne changeront pas en réessayant : lien refusé (400, 422), pas de session ou compte
+ * suspendu (401, 403), lecteur coupé (404 « player_off »), mise à jour de l'app exigée (426). */
+const EMBED_DEFINITIVE_STATUSES: readonly number[] = [400, 401, 403, 404, 422, 426];
+
 /** Retours du build 5 : pourquoi le code d'intégration d'Instagram n'est pas venu. 404 « embed_unavailable »
- * (Meta refuse) : définitif ; 503 (ou autre 5xx) ou réseau (pas de réponse de notre serveur) : passager ; tout le reste
- * (lecteur coupé « player_off », lien refusé, réponse illisible, et 429 : NOS limites par membre, jusqu'à une heure,
- * jamais Instagram — « Réessayer » n'y ferait rien) : la phrase d'avant. */
-export function embedFailureReason(error: unknown): "embed_refused" | "embed_busy" | "embed_unavailable" {
+ * (Meta refuse) : définitif ; 503 (ou autre 5xx) ou réseau (pas de réponse de notre serveur) : passager.
+ * Build 11 (essai du fondateur du 15 décembre 2026 : après 8 ou 9 vidéos, « ne peut pas être lue ici » sans rien à
+ * faire) : 429 (NOS limites par membre) a sa raison, « Réessayez dans N min » et « Réessayer » ; une réponse inconnue
+ * est passagère (« Réessayer ») ; seuls les refus connus (EMBED_DEFINITIVE_STATUSES) gardent la phrase d'avant. */
+export function embedFailureReason(error: unknown): "embed_refused" | "embed_busy" | "embed_unavailable" | "embed_limited" {
   if (error instanceof ApiError) {
     if (error.status === 404 && error.body?.error === "embed_unavailable") return "embed_refused";
+    if (error.status === 429) return "embed_limited";
     if (error.status >= 500) return "embed_busy";
-    return "embed_unavailable";
+    return EMBED_DEFINITIVE_STATUSES.includes(error.status) ? "embed_unavailable" : "embed_busy";
   }
   // Annulation, ou pas de session : rien de passager à réessayer.
   if (error instanceof Error && (error.name === "AbortError" || /session/i.test(error.message))) return "embed_unavailable";
@@ -140,9 +149,18 @@ export function embedFailureReason(error: unknown): "embed_refused" | "embed_bus
 }
 
 /** Retours du build 5 : l'écran de secours propose « Réessayer » seulement quand la panne est passagère
- * (Instagram ne répond pas, ou le lecteur est resté muet 12 s) ; jamais pour un refus définitif. */
+ * (Instagram ne répond pas, ou le lecteur est resté muet 12 s ; build 11 : nos limites par membre, le temps
+ * qu'elles passent) ; jamais pour un refus définitif. */
 export function retryOffered(reason: FallbackReason): boolean {
-  return reason === "embed_busy" || reason === "no_answer";
+  return reason === "embed_busy" || reason === "no_answer" || reason === "embed_limited";
+}
+
+/** Build 11 : « Réessayez dans N min », N lu dans l'en-tête Retry-After d'un 429 (arrondi à la minute du dessus, au
+ * moins 1) ; null quand le serveur ne l'a pas donné (« dans quelques minutes »). */
+export function retryAfterMinutes(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 429) return null;
+  const seconds = error.retryAfterSeconds;
+  return typeof seconds === "number" && seconds > 0 ? Math.max(1, Math.ceil(seconds / 60)) : null;
 }
 
 /** Retours du build 5 : « Spotter ce moment » sans aucune image utilisable. Avec nos commandes (la vidéo

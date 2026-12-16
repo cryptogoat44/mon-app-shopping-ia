@@ -1,12 +1,12 @@
 # La fiche App Store de Spotto (textes à coller)
 
-*Chantier 8, point 8 de la feuille de route V1. Pour le fondateur. Brouillon remis à jour le 21 novembre 2026 sur le code de `main` (0474313), puis le 9 décembre 2026 pour le build 9 (recherche d'image d'iOS : on entoure la pièce, puis on choisit Spotto ; plus de « touchez Recherche d'image ») : vie sociale (plusieurs photos, identifications, réponses, compte privé, « Pour vous »), messages (« Vu », j'aime, réponses), liens de vidéos, recherche d'image d'iOS, limite du mois. Les alertes et les notifications restent dans un paragraphe à part, à n'ajouter que si elles sont allumées le jour de l'envoi.*
+*Chantier 8, point 8 de la feuille de route V1. Pour le fondateur. Brouillon remis à jour le 21 novembre 2026 sur le code de `main` (0474313), puis le 9 décembre 2026 pour le build 9 (recherche d'image d'iOS : on entoure la pièce, puis on choisit Spotto ; plus de « touchez Recherche d'image ») : vie sociale (plusieurs photos, identifications, réponses, compte privé, « Pour vous »), messages (« Vu », j'aime, réponses), liens de vidéos, recherche d'image d'iOS, limite du mois. Puis le 16 décembre 2026 au soir, décision du fondateur : l'analyse automatique des vidéos par l'IA est retirée (on choisit le moment, puis on entoure la pièce, et l'on peut préciser laquelle s'il y en a plusieurs) : « PARTAGER VERS SPOTTO » et « LES VIDÉOS » réécrits, recomptés. Les alertes et les notifications restent dans un paragraphe à part, à n'ajouter que si elles sont allumées le jour de l'envoi.*
 
 **Où coller** : App Store Connect → Apps → Spotto → onglet **Distribution** → la version (1.0) → une langue à la fois (**Français**, puis **Anglais (États-Unis)** ou **Anglais (Royaume-Uni)** selon les pays choisis).
 
 **Comment copier** : chaque texte est dans un cadre gris. Copiez tout le contenu du cadre, sans rien ajouter. Les longueurs ont été comptées par un script (le nombre est indiqué sous chaque cadre) ; Apple refuse l'enregistrement au-delà de la limite.
 
-**Ce qui est vrai dans tous les cas** : ces textes ne parlent ni de la « voie C » (autres boutiques, « Que cherchez-vous ? »), ni du lecteur intégré, ni de l'analyse d'un lien par le serveur. La phrase sur les liens de vidéos (« Spotto vous guide… ») reste juste avec ou sans lecteur (l'analyse d'un lien par le serveur n'existe plus depuis le build 9). Toutes les fonctions décrites sont en production (migrations appliquées jusqu'à 0053, registre au 20 novembre 2026). Deux réserves : la phrase « Si vous l'acceptez, Spotto peut repérer ce moment pour vous » suppose `ANTHROPIC_API_KEY` saisie chez Render (sinon, retirez-la) ; les notifications dépendent d'un interrupteur du serveur (`PUSH_ENABLED`) : leur paragraphe est facultatif (partie 4), parce qu'une fiche ne doit décrire que ce que l'app fait vraiment (règle 2.3.1 d'Apple). Ils ne citent aucune marque d'une autre société (TikTok, Instagram, Google…) : la règle 2.3.7 d'Apple l'interdit dans les mots-clés, et c'est plus sûr ailleurs aussi. Ils ne décrivent aucune fonction payante : il n'y en a pas dans cette version.
+**Ce qui est vrai dans tous les cas** : ces textes ne parlent ni de la « voie C » (autres boutiques, « Que cherchez-vous ? »), ni du lecteur intégré, ni de l'analyse d'un lien par le serveur. La phrase sur les liens de vidéos (« Spotto vous guide… ») reste juste avec ou sans lecteur (l'analyse d'un lien par le serveur n'existe plus depuis le build 9). Toutes les fonctions décrites sont en production (migrations appliquées jusqu'à 0053, registre au 20 novembre 2026). Une réserve : les notifications dépendent d'un interrupteur du serveur (`PUSH_ENABLED`) : leur paragraphe est facultatif (partie 4), parce qu'une fiche ne doit décrire que ce que l'app fait vraiment (règle 2.3.1 d'Apple). Ils ne citent aucune marque d'une autre société (TikTok, Instagram, Google…) : la règle 2.3.7 d'Apple l'interdit dans les mots-clés, et c'est plus sûr ailleurs aussi. Ils ne décrivent aucune fonction payante : il n'y en a pas dans cette version.
 
 ---
 
@@ -79,15 +79,15 @@ COMMENT ÇA MARCHE
 3. Spotto cherche la même pièce, ou les plus proches, et vous montre les boutiques qui la proposent. Les propositions avec un prix passent en général en premier.
 
 PARTAGER VERS SPOTTO
-Depuis Photos ou une autre app, touchez « Partager », puis « Spotto » : la photo ou la vidéo s'ouvre directement dans Spotter, prête à être analysée. Sur les iPhone compatibles, après une capture d'écran, entourez la pièce du doigt, puis choisissez Spotto.
+Depuis Photos ou une autre app, touchez « Partager », puis « Spotto » : la photo ou la vidéo s'ouvre directement dans Spotter, prête pour la recherche. Sur les iPhone compatibles, après une capture d'écran, entourez la pièce du doigt, puis choisissez Spotto.
 Une vidéo vue dans une autre app ? Partagez son lien vers Spotto, ou collez-le : Spotto vous guide pour en tirer l'image de la pièce et, s'il y en a, vous montre les pièces que d'autres membres y ont déjà repérées.
 
 LES VIDÉOS
-Choisissez le moment où la pièce se voit bien. Si vous l'acceptez, Spotto peut repérer ce moment pour vous : quelques images réduites de la vidéo sont analysées par une intelligence artificielle. Sans votre accord, aucune image ne part, et la vidéo entière ne quitte jamais votre téléphone.
+Choisissez le moment où la pièce se voit bien, puis entourez-la. Plusieurs pièces dans la zone ? Précisez laquelle en quelques mots. La vidéo entière ne quitte jamais votre téléphone : seule l'image choisie est envoyée.
 
 VOS PIÈCES
 • Envies : gardez en un geste les pièces qui vous plaisent.
-• Vault : rangez celles que vous possédez, avec leur photo.
+• Mes achats : rangez celles que vous possédez, avec leur photo.
 • « Récemment spottées » : retrouvez vos dernières recherches.
 
 PARTAGEZ VOTRE STYLE
@@ -108,7 +108,7 @@ BON À SAVOIR
 • Le nombre de recherches est limité, par jour et par mois.
 • Spotto ne vend rien lui-même : les liens ouvrent le site du marchand. Les résultats viennent d'une recherche visuelle et ne sont pas toujours exacts : vérifiez la pièce et son prix chez le marchand.
 ```
-3 186 caractères.
+3 122 caractères.
 
 Anglais :
 ```text
@@ -120,15 +120,15 @@ HOW IT WORKS
 3. Spotto looks for the same piece, or the closest ones, and shows you the shops that sell it. Results with a price usually come first.
 
 SHARE TO SPOTTO
-From Photos or another app, tap Share, then "Spotto": the photo or video opens straight in Spotter, ready to be analyzed. On compatible iPhones, take a screenshot, circle the piece with your finger, then choose Spotto.
+From Photos or another app, tap Share, then "Spotto": the photo or video opens straight in Spotter, ready for your search. On compatible iPhones, take a screenshot, circle the piece with your finger, then choose Spotto.
 Saw a video in another app? Share its link to Spotto, or paste it: Spotto guides you to get a frame of the piece and, if there are any, shows you the pieces other members have already spotted in it.
 
 VIDEOS
-Pick the moment where the piece is clearly visible. If you agree, Spotto can find that moment for you: a few reduced frames of the video are analyzed by an artificial intelligence. Without your consent, no frame is sent, and the full video never leaves your phone.
+Pick the moment where the piece is clearly visible, then circle it. Several pieces in the area? Say which one in a few words. The full video never leaves your phone: only the frame you choose is sent.
 
 YOUR PIECES
 • Wishlist: save the pieces you like in one tap.
-• Vault: keep the ones you own, with their photo.
+• My purchases: keep the ones you own, with their photo.
 • "Recently spotted": find your latest searches again.
 
 SHARE YOUR STYLE
@@ -149,7 +149,7 @@ GOOD TO KNOW
 • The number of searches is limited, per day and per month.
 • Spotto doesn't sell anything itself: links open the shop's website. Results come from a visual search and aren't always exact: check the piece and its price with the shop.
 ```
-2 749 caractères.
+2 693 caractères.
 
 **Paragraphe facultatif : alertes et notifications.** À insérer après « ENTRE AMIS » / « WITH FRIENDS » **seulement si**, le jour de l'envoi, `PUSH_ENABLED` vaut `true` chez Render (les migrations utiles, 0035, 0036, 0040, 0041 et 0051, sont appliquées depuis le 20 novembre 2026). Sans notifications, la cloche existe, mais personne n'est « prévenu » : la fiche mentirait. Décision à prendre avec celle des notes ([NOTES-VALIDATION.md](NOTES-VALIDATION.md), partie 1, point 10).
 
@@ -158,14 +158,14 @@ Français :
 ALERTES ET NOTIFICATIONS
 Activez la cloche d'une envie pour être prévenu quand son prix passe sous le seuil que vous choisissez, ou quand elle revient en stock dans la même boutique. Vous pouvez aussi être prévenu d'un nouveau message, d'un j'aime, d'un commentaire, d'un nouvel abonné ou d'une mention. Tout est facultatif et se règle dans les Réglages.
 ```
-354 caractères (description complète avec lui : 3 542).
+354 caractères (description complète avec lui : 3 478).
 
 Anglais :
 ```text
 ALERTS AND NOTIFICATIONS
 Turn on the bell of a wish to be told when its price drops below the threshold you choose, or when it is back in stock at the same shop. You can also be notified of a new message, like, comment, follower or mention. Everything is optional and set in Settings.
 ```
-284 caractères (description complète avec lui : 3 035).
+284 caractères (description complète avec lui : 2 979).
 
 **À relire avant de coller** (ce sont vos affirmations, pas des faits que le code garantit seul) :
 - « Aucune publicité, aucune revente de vos données » : vrai aujourd'hui. À préciser le jour où un lien affilié rapporte une commission (décision 10 de l'audit, partie 2).
@@ -179,7 +179,7 @@ Preuves (relues le 21 novembre 2026 sur main 0474313 ; fichier et nom à y cherc
 - entourer la pièce : apps/mobile/src/i18n/fr.ts (targeting) ; propositions avec prix d'abord : fr.ts (result.bestWithPrice, result.withoutPriceTitle)
 - partager vers Spotto : apps/mobile/app.json (expo-share-intent), apps/mobile/plugins/extension-partage.js (nom affiché « Spotto ») ; recherche d'image d'iOS : apps/mobile/plugins/recherche-image.js, fr.ts (visualSearchTip : capture, entourer la pièce, choisir l'app)
 - liens de vidéos : apps/mobile/src/lib/link-step.ts (TikTok et Instagram : écran « vidéo partagée » ; Pinterest : aide « capture d'écran » ; autre site : « importez une capture d'écran ») ; apps/mobile/src/app/(app)/spot/lecteur.tsx et apps/mobile/src/components/official-gate.tsx (lecteur officiel, écran de secours « Spottez cette vidéo ») ; pièces déjà repérées, à partir de 2 membres : apps/backend/src/lib/videoMemory.ts (migrations 0038 et 0039)
-- vidéo : moment choisi fr.ts (video.caption) ; analyse automatique avec accord : apps/mobile/src/components/spot-launch-views.tsx, apps/backend/src/routes/videoMoments.ts (demande ANTHROPIC_API_KEY) ; la vidéo reste sur l'appareil : fr.ts (video.privacy), apps/mobile/src/legal/confidentialite.ts (section « Vidéos… »)
+- vidéo : le moment choisi au curseur, fr.ts (video.caption), apps/mobile/src/app/(app)/spot/video.tsx ; puis la pièce entourée, avec « Plusieurs pièces dans la zone ? Précisez laquelle. » et le champ des mots (fr.ts, launch.wordsWideQuestion) : apps/mobile/src/app/(app)/spot/ciblage.tsx ; plus d'analyse automatique par l'IA (décision du fondateur du 16 décembre 2026) : apps/mobile/tests/video-moment-retire.test.ts ; la vidéo reste sur l'appareil : fr.ts (video.privacy), apps/mobile/src/legal/confidentialite.ts (section « Vidéos… »)
 - Envies (« Garder »), Vault (« Je l'ai achetée », ajout avec photo), « Récemment spottées » : fr.ts (result.keep, result.markAsBought, vaultForm, spotter.recentlySpotted)
 - publications : 5 photos et 5 personnes identifiées au plus : packages/shared-types/src/index.ts (POST_PHOTOS_MAX, PEOPLE_TAGS_MAX, migration 0047) ; visibilité public / abonnés / privé (PRIVACY_LEVELS) ; compte privé : apps/backend/src/lib/audience.ts (migration 0045) ; réponses aux commentaires : apps/backend/src/lib/comments.ts (migration 0046) ; « Pour vous », même classement pour tous : apps/backend/src/lib/forYou.ts (migration 0050)
 - messages : invitation acceptée ou non : apps/backend/src/lib/messaging.ts ; aimer, répondre, envoyer une publication : apps/backend/src/lib/messageActions.ts (migration 0044) ; « Vu », réglage réciproque : apps/backend/src/lib/readReceipts.ts (migration 0043)

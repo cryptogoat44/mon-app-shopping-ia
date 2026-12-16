@@ -1,16 +1,19 @@
-import { useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { useRef, useState, type RefObject } from "react";
+import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { PasteEventPayload } from "expo-clipboard";
-import { color, font, getActiveScheme, radius, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { ClipboardIcon, LinkIcon } from "@/components/icons";
+import { useAnnounce } from "@/lib/accessibility";
+import { ClipboardIcon, CloseIcon, LinkIcon } from "@/components/icons";
+import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { detectLink, type LinkDetection } from "@/lib/link-detection";
 import { linkRefusal, linkStep } from "@/lib/link-step";
 import { useLinkEntry } from "@/lib/use-link-entry";
 import { APPLE_PASTE_TYPES, applePastedText, pasteProblem, showApplePasteButton } from "@/lib/paste-entry";
 import { placeholderFor } from "@/lib/text-fit";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Champ de lien du Spotter (mission « liens vidéo »), sur l'app iPhone comme
@@ -27,6 +30,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // (sur iPhone, le bouton d'Apple : lib/paste-entry.ts).
 
 function DetectionCard({ detection }: { detection: LinkDetection }) {
+  // « Vidéo TikTok détectée », dite aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026) ; un refus passe par
+  // ErrorMessage, déjà annoncé.
+  useAnnounce(detection.kind === "supported" ? t.spotter.detected[detection.platform] : null);
   if (detection.kind === "supported") {
     return (
       <View style={styles.detected} accessibilityLiveRegion="polite">
@@ -41,8 +47,9 @@ function DetectionCard({ detection }: { detection: LinkDetection }) {
   return refusal ? <ErrorMessage style={styles.feedback}>{refusal}</ErrorMessage> : null;
 }
 
-/** `onHelp` : le lien ne peut pas être lu — le Spotter montre l'aide « capture d'écran d'abord ». */
-export function LinkEntry({ onHelp }: { onHelp: () => void }) {
+/** `onHelp` : le lien ne peut pas être lu — le Spotter montre l'aide « capture d'écran d'abord ». `inputRef` : le champ,
+ * pour que Spotter lui donne la main (« Spotter une pièce », lib/spotter-entry-focus.ts). */
+export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?: RefObject<TextInput | null> }) {
   const label = t.player.linkLabel;
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
@@ -50,12 +57,12 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
   const [link, setLink] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [focused, setFocused] = useState(false);
   // Posé dès le toucher (avant la lecture du presse-papiers) : un double toucher n'ouvre la vidéo qu'une fois.
   const opening = useRef(false);
   const detection = detectLink(link);
   // iPhone (iOS 16 et suivants) : le bouton « Coller » d'Apple ; ailleurs, ou constante éteinte, celui d'aujourd'hui.
   const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable);
-  const canContinue = detection.kind === "supported" && !busy;
 
   async function handlePaste() {
     if (opening.current || busy) return;
@@ -136,11 +143,14 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
     <>
       {/* Lot « fidélité aux maquettes » : un bloc plein ; le libellé devient le texte d'attente et reste le nom lu (VoiceOver, aria-label du site).
           Lot « finitions de l'œil » : champ étroit ou texte agrandi, un texte d'attente court (le nom lu reste le libellé entier). */}
-      <View style={styles.field}>
+      {/* Charte d'homogénéité (R8, 16 décembre 2026) : l'aspect du champ commun (components/text-field.tsx) : plein, filet
+          fin dans les deux thèmes, coins de 12 ; touché, le bord à l'encre. */}
+      <View style={[styles.field, focused ? styles.fieldFocused : null]}>
         <View accessible={false}>
           <LinkIcon size={18} tint={color.acier} />
         </View>
         <TextInput
+          ref={inputRef}
           style={styles.input}
           value={link}
           onChangeText={(text) => {
@@ -153,13 +163,21 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
+          // Une adresse : le clavier des adresses, jamais la bulle « Remplir » d'iOS ; le clavier suit le thème de l'app.
+          textContentType="URL"
+          autoComplete="off"
+          importantForAutofill="no"
+          keyboardAppearance={getActiveScheme()}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           returnKeyType="go"
           onSubmitEditing={handleContinue}
           accessibilityLabel={label}
         />
         {link.length > 0 ? (
-          <Pressable onPress={handleClear} hitSlop={10} style={styles.clearButton} accessibilityRole="button" accessibilityLabel={t.spotter.clearLink}>
-            <Text style={styles.clearLabel}>×</Text>
+          <Pressable onPress={handleClear} hitSlop={10} style={({ pressed }) => [styles.clearButton, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.spotter.clearLink}>
+            {/* Charte (R31) : la croix ronde des champs (comme les recherches), plus le signe « × » écrit en texte. */}
+            <CloseIcon size={18} filled tint={color.acier} cross={color.surface} />
           </Pressable>
         ) : null}
         {applePaste ? (
@@ -176,7 +194,7 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
             testID="coller-apple"
           />
         ) : (
-          <Pressable onPress={handlePaste} style={styles.pasteButton} accessibilityRole="button">
+          <Pressable onPress={handlePaste} style={({ pressed }) => [styles.pasteButton, pressed ? pressedStyle : null]} accessibilityRole="button">
             <ClipboardIcon size={15} tint={color.encre} />
             <Text style={styles.pasteLabel}>{t.spotter.paste}</Text>
           </Pressable>
@@ -186,18 +204,17 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
       {link.length > 0 ? <DetectionCard detection={detection} /> : null}
       {message ? <ErrorMessage style={styles.feedback}>{message}</ErrorMessage> : null}
       {link.length > 0 ? (
-        <Pressable
-          style={[styles.primary, !canContinue ? styles.primaryDisabled : null]}
+        // Charte d'homogénéité (R9, R25, 16 décembre 2026) : le bouton principal commun ; occupé, la roue à la place du
+        // libellé (même largeur), « Préparation… » dit à VoiceOver.
+        <Button
+          label={t.player.open}
           onPress={handleContinue}
-          disabled={!canContinue}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canContinue, busy }}
-        >
-          {busy ? <ActivityIndicator color={color.blanc} /> : null}
-          <Text style={[styles.primaryLabel, !canContinue ? styles.primaryLabelDisabled : null]}>
-            {busy ? t.spotter.preparing : t.player.open}
-          </Text>
-        </Pressable>
+          disabled={detection.kind !== "supported"}
+          loading={busy}
+          accessibilityLabel={busy ? t.spotter.preparing : t.player.open}
+          fullWidth
+          style={styles.primary}
+        />
       ) : null}
     </>
   );
@@ -207,26 +224,25 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
 const INPUT_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;
 
 const styles = themedStyles(() => ({
-  hint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.sm },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
   field: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 52,
-    borderRadius: radius.md,
+    minHeight: size.field,
+    borderRadius: radius.field,
     borderCurve: "continuous",
     backgroundColor: color.surface,
-    // Thème clair seulement : un filet (même façon que la tuile de pièce).
-    borderWidth: getActiveScheme() === "light" ? 1 : 0,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
     paddingLeft: 14,
     paddingRight: 6,
     gap: 10,
     marginTop: space.md,
   },
+  fieldFocused: { borderWidth: 1, borderColor: color.encre },
   // 16 sur le site : Safari sur iPhone zoome toute la page quand un champ de moins de 16 px prend le curseur.
   input: { flex: 1, minWidth: 0, fontSize: INPUT_FONT_SIZE, color: color.encre, paddingVertical: 12 },
   clearButton: { minWidth: 32, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  clearLabel: { fontSize: 22, lineHeight: 24, color: color.acier },
   // Un bouton encadré (plus un lien) : la maquette dit 40 de haut, on garde la cible de 44, qui tient dans 52.
   pasteButton: {
     flexDirection: "row",
@@ -242,14 +258,11 @@ const styles = themedStyles(() => ({
   },
   // Le bouton d'Apple : taille fixe obligatoire ; 44 de haut (la cible), assez large pour l'icône et « Coller ».
   applePasteButton: { width: 112, height: 44 },
-  pasteLabel: { fontSize: font.secondary, fontWeight: "500", color: color.encre },
+  pasteLabel: { fontSize: font.secondary, fontWeight: weight.medium, color: color.encre },
   detected: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
   platformChip: { backgroundColor: color.encre, borderRadius: radius.full, paddingHorizontal: 11, height: 26, justifyContent: "center" },
   platformChipLabel: { color: color.blanc, fontSize: font.caption, fontWeight: "600" },
   detectedLabel: { fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: 18 },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: space.lg },
-  primaryDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  primaryLabelDisabled: { color: color.surInactif },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
+  feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
+  primary: { marginTop: space.lg },
 }));

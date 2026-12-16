@@ -226,11 +226,13 @@ describe("les vues posées sur le lecteur (décision 12, remplace l'ancienne rè
 });
 
 describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", () => {
-  it("permis : l'instant (timeAtTap), la vibration et le moment affiché AVANT la première attente ; l'instantané lancé aussitôt", () => {
+  it("permis : l'instant (timeAtTap) et le moment affiché AVANT la première attente ; l'instantané lancé aussitôt ; refusé : une vibration au toucher du bouton (R17)", () => {
     const fn = spotFn();
     const firstAwait = fn.indexOf("await ");
     expect(firstAwait).toBeGreaterThan(0);
-    for (const before of ["const at = tap && now - tap.tappedAt < TAP_FRESH_MS ? tap.at : instantNow(now);", "Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});", "setMoment({ at, startedAt: now", "AccessibilityInfo.announceForAccessibility(", "const snapshotTask = "]) {
+    // Charte d'homogénéité (R17, 16 décembre 2026) : plus de vibration au toucher d'un bouton.
+    expect(fn).not.toContain("Haptics.");
+    for (const before of ["const at = tap && now - tap.tappedAt < TAP_FRESH_MS ? tap.at : instantNow(now);", "setMoment({ at, startedAt: now", "AccessibilityInfo.announceForAccessibility(", "const snapshotTask = "]) {
       expect(fn.indexOf(before), before).toBeGreaterThan(0);
       expect(fn.indexOf(before), before).toBeLessThan(firstAwait);
     }
@@ -313,8 +315,10 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
   it("pendant un moment, la ligne d'avis reste celle du toucher (rien n'apparaît ni ne disparaît) ; le bouton garde une ligne", () => {
     const branch = playerBranch();
     expect(branch).toContain("const shownNotice = moment ? moment.notice : notice;");
-    expect(branch).toContain("{moment ? t.player.moment.button : t.player.spot}");
-    expect(branch).toMatch(/numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.8\}>\s*\{moment \? t\.player\.moment\.button : t\.player\.spot\}/);
+    // Charte d'homogénéité (R9, R25, 16 décembre 2026) : le bouton commun ; pendant un moment, son libellé ne change
+    // plus (la roue se pose dessus, même taille : rien ne saute) et VoiceOver entend « Moment noté… ».
+    expect(branch).toContain("accessibilityLabel={moment ? t.player.moment.button : t.player.spot}");
+    expect(branch).toContain("loading={moment !== null}");
   });
 
   it("pendant un nouveau moment, l'avis « Image floue » d'avant et son lien gardent leur place, invisibles et inactifs ; hors moment, ils sont là", () => {
@@ -472,7 +476,7 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     expect(en.player.preparingVideo).toBe("Preparing the video…");
     expect(fr.player.scrub.hint).toBe("Glissez jusqu'au bon moment");
     expect(en.player.scrub.hint).toBe("Slide to the right moment");
-    expect(fr.player.scrub.value("0:07,4", "0:30")).toBe("0:07,4 sur 0:30");
+    expect(fr.player.scrub.value("0:07,4", "0:30")).toBe("0:07,4 sur 0:30");
     expect(en.player.scrub.value("0:07.4", "0:30")).toBe("0:07.4 of 0:30");
     expect(fr.player.moment.title("0:07,4")).toBe("Moment 0:07,4");
     expect(fr.player.moment.announce("0:07")).toBe("Moment 0:07 choisi.");
@@ -484,7 +488,7 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     for (const text of [en.player.moment.preparing, en.player.moment.button, en.player.moment.slow]) expect(text).not.toMatch(/sharp/i);
     expect(fr.player.moment.blurry).toBe("Image floue à ce moment. Essayez un peu avant ou après.");
     expect(en.player.moment.useScreen).toBe("Continue with the on-screen image");
-    expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");
+    expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");
     expect(Object.keys(fr.player.moment).sort()).toEqual(Object.keys(en.player.moment).sort());
     expect(Object.keys(fr.player.scrub).sort()).toEqual(Object.keys(en.player.scrub).sort());
   });

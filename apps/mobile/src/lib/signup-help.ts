@@ -6,7 +6,8 @@ import { t } from "../i18n";
 
 // Lot « simplicité » (n° 9, oui du fondateur le 30 novembre) : plus de
 // « Confirmez le mot de passe » (un bouton œil permet de relire).
-export type SignUpField = "email" | "password" | "age" | "consent";
+// « Dernière étape » (complete-profile, charte R28, 16 décembre 2026) : le nom d'utilisateur et le nom affiché aussi.
+export type SignUpField = "email" | "password" | "age" | "consent" | "username" | "displayName";
 
 export interface SignUpForm {
   email: string;
@@ -24,6 +25,18 @@ export function missingSignUpFields(form: SignUpForm): SignUpField[] {
   if (!form.password) missing.push("password");
   if (!form.ageChecked) missing.push("age");
   if (!form.consentChecked) missing.push("consent");
+  return missing;
+}
+
+/** « Dernière étape » (complete-profile) : ce qui manque encore, dans l'ordre de l'écran ; les cases ne comptent que
+ * si l'écran les montre (`needsConsents`). « Continuer » reste grisé tant que la liste n'est pas vide, et elle se dit
+ * sous le bouton (charte R28, 16 décembre 2026 : un bouton grisé dit pourquoi). */
+export function missingProfileFields(form: { username: string; displayName: string; needsConsents: boolean; ageChecked: boolean; consentChecked: boolean }): SignUpField[] {
+  const missing: SignUpField[] = [];
+  if (!form.username.trim()) missing.push("username");
+  if (!form.displayName.trim()) missing.push("displayName");
+  if (form.needsConsents && !form.ageChecked) missing.push("age");
+  if (form.needsConsents && !form.consentChecked) missing.push("consent");
   return missing;
 }
 

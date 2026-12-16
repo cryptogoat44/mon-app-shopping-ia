@@ -1,50 +1,67 @@
 import { useState } from "react";
 import { Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { t } from "@/i18n";
 import { contactMailto } from "@/lib/contact";
 import { ErrorMessage } from "@/components/error-message";
 
-/** « Nous contacter » (Réglages, écran d'accueil). Le lien ouvre la
+/** « Nous contacter » (Réglages, page « Aide et contact »). Le lien ouvre la
  * messagerie : sur iPhone, l'app de messagerie ; sur le site, comme un lien
- * « mailto: » ordinaire, dans le même onglet. L'adresse reste affichée en
- * texte sélectionnable, pour qui n'a pas d'app de messagerie. Aucun
- * événement de statistiques. Les écrans ne l'affichent qu'avec une adresse
- * réelle (CONTACT_EMAIL, lib/contact.ts) ; styles fournis par l'écran, dans
- * son thème. */
+ * « mailto: » ordinaire, dans le même onglet. Aucun événement de
+ * statistiques. Les écrans ne l'affichent qu'avec une adresse réelle
+ * (CONTACT_EMAIL, lib/contact.ts) ; styles fournis par l'écran, dans son
+ * thème. Retour du fondateur du 15 décembre 2026 : l'adresse n'est plus
+ * écrite sous « Nous contacter », une seule ligne reste. Elle sert seulement
+ * au lien (Apple demande un moyen simple de nous joindre : le lien reste, rien
+ * d'autre ne change). */
 export function ContactEntry({
   email,
   style,
+  rowStyle,
   linkStyle,
   textStyle,
 }: {
   email: string;
   style?: StyleProp<ViewStyle>;
+  /** La ligne touchable (Réglages : la hauteur des autres lignes de la carte). */
+  rowStyle?: StyleProp<ViewStyle>;
   linkStyle: StyleProp<TextStyle>;
+  /** Le message si la messagerie ne s'ouvre pas. */
   textStyle: StyleProp<TextStyle>;
 }) {
-  const [openFailed, setOpenFailed] = useState(false);
+  // La messagerie ne s'est pas ouverte : l'adresse copiée (« copied ») ou non (« failed ») ; null : rien à dire.
+  const [openFailed, setOpenFailed] = useState<"copied" | "failed" | null>(null);
 
   async function openMail() {
-    setOpenFailed(false);
+    setOpenFailed(null);
     try {
       await Linking.openURL(contactMailto(email));
     } catch {
       // iPhone : aucune app ne sait ouvrir le lien. Le site, lui, n'en sait
       // rien : le navigateur ne dit pas si la messagerie s'est ouverte.
-      setOpenFailed(true);
+      // L'adresse n'est plus écrite à l'écran (15 décembre 2026) : elle est
+      // copiée, à coller dans l'app de messagerie de votre choix.
+      const copied = await Clipboard.setStringAsync(email).catch(() => false);
+      setOpenFailed(copied ? "copied" : "failed");
     }
   }
 
   return (
     <View style={style}>
-      <Pressable accessibilityRole="link" accessibilityHint={t.contact.linkHint} onPress={() => void openMail()} hitSlop={12}>
+      {/* Lu « Nous contacter, lien » : jamais l'adresse (ni dans le libellé, ni dans l'indication). Dans une ligne de
+          Réglages, pas de zone de toucher agrandie : elle déborderait sur la ligne voisine. */}
+      <Pressable
+        style={rowStyle}
+        accessibilityRole="link"
+        accessibilityLabel={t.contact.link}
+        accessibilityHint={t.contact.linkHint}
+        onPress={() => void openMail()}
+        hitSlop={rowStyle ? undefined : 12}
+      >
         <Text style={linkStyle}>{t.contact.link}</Text>
       </Pressable>
-      <Text selectable style={textStyle}>
-        {email}
-      </Text>
-      {openFailed ? <ErrorMessage style={textStyle}>{t.contact.openFailed}</ErrorMessage> : null}
+      {openFailed ? <ErrorMessage style={textStyle}>{openFailed === "copied" ? t.contact.openFailedCopied : t.contact.openFailed}</ErrorMessage> : null}
     </View>
   );
 }

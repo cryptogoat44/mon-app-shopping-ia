@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type PublicProfile } from "@monapp/shared-types";
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { useToast } from "@/lib/toast-context";
-import { timeAgo } from "@/lib/format";
+import { useToast, useToastKeepClear } from "@/lib/toast-context";
+import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { confirmDestructive } from "@/lib/confirm";
+import type { MenuAction } from "@/lib/native-menus";
 import {
   MENTION_SEARCH_DELAY_MS,
   NO_REPLIES,
@@ -26,12 +28,18 @@ import {
   withoutViewerMention,
   type RepliesState,
 } from "@/lib/comment-threads";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
-import { HeartIcon, MoreIcon } from "@/components/icons";
+import { CloseIcon, HeartIcon, MoreIcon } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
+import { LoadFailure } from "@/components/load-failure";
 import { MentionText } from "@/components/mention-text";
-import { ReportBlockMenu } from "@/components/report-block-menu";
+import { TextField } from "@/components/text-field";
+import { Button } from "@/components/button";
+import { Skeleton } from "@/components/skeleton";
+import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { useReportBlock } from "@/components/report-block-menu";
+import { pressedStyle, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 
@@ -47,6 +55,17 @@ import { Avatar } from "@/components/avatar";
 // mot en cours commence par « @ ». Un « @pseudo » n'est un lien que si le
 // serveur a retenu la mention. Sans la migration, le serveur rend la liste à
 // plat d'avant : ni cœur, ni « Répondre », ni suggestions.
+// Charte d'homogénéité (16 décembre 2026 ; croquis 24 « Publication » : « le même menu partout : profils,
+// commentaires… ») : le « ••• » d'un commentaire est le menu d'iOS (R2 : Répondre, Retirer ma mention, Signaler ›,
+// Bloquer en rouge ; Supprimer pour le sien), le même que l'appui long sur le commentaire (R4), que VoiceOver garde ;
+// supprimer demande d'abord, au centre (R3) ; le champ est le champ commun, sur plusieurs lignes (R8), avec
+// « Publier » (le bouton commun, sa roue pendant l'envoi : R9, R25) ; le message flottant ne le couvre jamais (R10) ;
+// chargement en silhouettes, échec avec « Réessayer » (R16, R25) ; 16 pt de marge (R19).
+/** Charte d'homogénéité (R6, 16 décembre 2026) : un commentaire commencé n'est jamais perdu par le geste de retour (le
+ * bord gauche ramène en arrière sur la publication) ; son texte est gardé pour ce membre et cette publication, le temps
+ * que l'app reste ouverte (comme le brouillon d'une conversation), et retrouvé au retour. Jamais écrit sur le téléphone. */
+const commentDrafts = new Map<string, string>();
+
 export function CommentsSection({
   postId,
   viewerId,
@@ -67,14 +86,22 @@ export function CommentsSection({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [replies, setReplies] = useState<Record<string, RepliesState>>({});
   const [loadError, setLoadError] = useState(false);
-  const [draft, setDraft] = useState("");
+  const draftKey = viewerId ? `${viewerId}:${postId}` : null;
+  const [draft, setDraftText] = useState(() => (draftKey ? (commentDrafts.get(draftKey) ?? "") : ""));
+  function setDraft(text: string) {
+    setDraftText(text);
+    if (!draftKey) return;
+    if (text) commentDrafts.set(draftKey, text);
+    else commentDrafts.delete(draftKey);
+  }
   const [cursor, setCursor] = useState(0);
   const [replyTo, setReplyTo] = useState<{ targetId: string; rootId: string; name: string } | null>(null);
   const [suggestions, setSuggestions] = useState<PublicProfile[]>([]);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
-  const [menuFor, setMenuFor] = useState<PostComment | null>(null);
+  const reportBlock = useReportBlock();
+  // R10 : un message flottant (lien copié, commentaire supprimé, erreur) ne se pose jamais sur le champ ni « Publier ».
+  const keepClear = useToastKeepClear();
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -193,8 +220,12 @@ export function CommentsSection({
     onChanged?.();
   }
 
+  /** « Supprimer » : la question au centre (R3) ; seul le bouton rouge supprime. */
+  function askDelete(comment: PostComment) {
+    confirmDestructive({ title: t.comments.deleteConfirm, confirmLabel: t.comments.delete, onConfirm: () => void handleDelete(comment) });
+  }
+
   async function handleDelete(comment: PostComment) {
-    setConfirmingId(null);
     try {
       await deleteComment(comment.id);
       remove(comment);
@@ -242,75 +273,112 @@ export function CommentsSection({
     }
   }
 
+  /** Le menu d'un commentaire (« ••• » et appui long) : Répondre, Supprimer (le sien, ou sous sa publication), puis,
+   * pour celui d'un autre, Retirer ma mention, Signaler › et Bloquer. */
+  function commentActions(comment: PostComment): MenuAction[] {
+    const actions: MenuAction[] = [];
+    if (hasThreadFields(comment)) {
+      actions.push({ key: "reply", label: t.commentThreads.reply, onPress: () => setReplyTo({ targetId: comment.id, rootId: rootIdOf(comment), name: comment.author.displayName }) });
+    }
+    if (comment.canDelete) actions.push({ key: "delete", label: t.comments.delete, systemImage: "trash", destructive: true, onPress: () => askDelete(comment) });
+    if (comment.author.id !== viewerId) {
+      const menuMentionsMe = mentionsViewer(comment, viewerId);
+      actions.push(
+        ...reportBlock.actionsFor(
+          { userId: comment.author.id, commentId: comment.id },
+          {
+            name: comment.author.displayName,
+            extraAction: menuMentionsMe ? { label: t.commentThreads.removeMyMention, onPress: () => void handleRemoveMention(comment) } : undefined,
+            onBlocked: () => {
+              // Ses commentaires, ses réponses et les réponses qu'on lui a faites
+              // disparaissent : le serveur rend le fil tel qu'il est maintenant.
+              setReplyTo(null);
+              void load();
+              onChanged?.();
+            },
+            onReported: () => remove(comment),
+          }
+        )
+      );
+    }
+    return actions;
+  }
+
   function renderComment(comment: PostComment, isReply: boolean) {
     const threaded = hasThreadFields(comment);
     const liked = comment.viewerHasLiked === true;
     const likeCount = comment.likeCount ?? 0;
+    const actions = commentActions(comment);
     return (
       <View key={comment.id} style={[styles.comment, isReply ? styles.reply : null]}>
         <Pressable
           onPress={() => onOpenProfile?.(comment.author.id)}
           disabled={!onOpenProfile || comment.author.id === viewerId}
+          style={withPressed()}
           accessibilityRole="link"
           accessibilityLabel={t.common.viewProfile(comment.author.displayName)}
         >
-          <Avatar uri={comment.author.avatarUrl} userId={comment.author.id} displayName={comment.author.displayName} username={comment.author.username} size={isReply ? 22 : 28} />
+          <Avatar uri={comment.author.avatarUrl} userId={comment.author.id} displayName={comment.author.displayName} username={comment.author.username} size={isReply ? 24 : 32} />
         </Pressable>
+        {/* L'appui long sur le commentaire : le même menu que son « ••• » (R4). La largeur vient de cette vue. */}
         <View style={styles.commentBody}>
-          <Text style={styles.commentText}>
-            <Text style={styles.commentAuthor}>{comment.author.displayName} </Text>
-            <MentionText body={comment.body} mentions={comment.mentions} onOpenProfile={onOpenProfile} />
-          </Text>
-          <View style={styles.commentMeta}>
-            <Text style={styles.time}>{timeAgo(comment.createdAt, getActiveLocale())}</Text>
-            {threaded ? (
-              <>
-                <Pressable
-                  onPress={() => void toggleLike(comment)}
-                  style={styles.like}
-                  accessibilityRole="button"
-                  accessibilityLabel={likeButtonLabel(liked, likeCount)}
-                  accessibilityState={{ selected: liked }}
-                  aria-pressed={liked}
-                  testID="aimer-commentaire"
-                >
-                  <HeartIcon size={15} filled={liked} tint={liked ? color.vert : color.acier} />
-                  {likeCount > 0 ? <Text style={styles.time}>{likeCount}</Text> : null}
-                </Pressable>
-                <Pressable
-                  onPress={() => setReplyTo({ targetId: comment.id, rootId: rootIdOf(comment), name: comment.author.displayName })}
-                  style={styles.metaButton}
-                  accessibilityRole="button"
-                  testID="repondre-commentaire"
-                >
-                  <Text style={styles.metaAction}>{t.commentThreads.reply}</Text>
-                </Pressable>
-              </>
-            ) : null}
-            {comment.canDelete ? (
-              confirmingId === comment.id ? (
-                <>
-                  <Text style={styles.time}>{t.comments.deleteConfirm}</Text>
-                  <Pressable onPress={() => handleDelete(comment)} hitSlop={8} accessibilityRole="button">
-                    <Text style={styles.danger}>{t.comments.delete}</Text>
-                  </Pressable>
-                  <Pressable onPress={() => setConfirmingId(null)} hitSlop={8} accessibilityRole="button">
-                    <Text style={styles.metaAction}>{t.postDetail.cancel}</Text>
-                  </Pressable>
-                </>
-              ) : (
-                <Pressable onPress={() => setConfirmingId(comment.id)} hitSlop={8} accessibilityRole="button">
-                  <Text style={styles.metaAction}>{t.comments.delete}</Text>
-                </Pressable>
-              )
-            ) : null}
-          </View>
+          <ActionContextMenu actions={actions}>
+            {(menu) => (
+              <Pressable {...menu} accessible={false} style={styles.commentPress}>
+                <Text style={styles.commentText}>
+                  <Text style={styles.commentAuthor}>{comment.author.displayName} </Text>
+                  <MentionText body={comment.body} mentions={comment.mentions} onOpenProfile={onOpenProfile} />
+                </Text>
+                <View style={styles.commentMeta}>
+                  <Text style={styles.time} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale())}>
+                    {timeAgo(comment.createdAt, getActiveLocale())}
+                  </Text>
+                  {threaded ? (
+                    <>
+                      <Pressable
+                        onPress={() => void toggleLike(comment)}
+                        style={({ pressed }) => [styles.like, pressed ? pressedStyle : null]}
+                        accessibilityRole="button"
+                        accessibilityLabel={likeButtonLabel(liked, likeCount)}
+                        accessibilityState={{ selected: liked }}
+                        aria-pressed={liked}
+                        testID="aimer-commentaire"
+                      >
+                        <HeartIcon size={15} filled={liked} tint={liked ? color.vert : color.acier} />
+                        {likeCount > 0 ? <Text style={styles.time}>{likeCount}</Text> : null}
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setReplyTo({ targetId: comment.id, rootId: rootIdOf(comment), name: comment.author.displayName })}
+                        style={withPressed(styles.metaButton)}
+                        accessibilityRole="button"
+                        // « Répondre à Marie » : le rotor et la Commande vocale disent à quel commentaire (analyse
+                        // VoiceOver du 16 décembre 2026 ; le mot visible reste au début du nom).
+                        accessibilityLabel={t.commentThreads.replyLabel(comment.author.displayName)}
+                        testID="repondre-commentaire"
+                      >
+                        <Text style={styles.metaAction}>{t.commentThreads.reply}</Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+                  {comment.canDelete ? (
+                    <Pressable
+                      onPress={() => askDelete(comment)}
+                      style={withPressed(styles.metaButton)}
+                      accessibilityRole="button"
+                      accessibilityLabel={comment.author.id === viewerId ? t.comments.deleteOwnLabel : t.comments.deleteLabel(comment.author.displayName)}
+                    >
+                      <Text style={styles.metaAction}>{t.comments.delete}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </Pressable>
+            )}
+          </ActionContextMenu>
         </View>
-        {comment.author.id !== viewerId ? (
-          <Pressable onPress={() => setMenuFor(comment)} hitSlop={10} style={styles.more} accessibilityRole="button" accessibilityLabel={t.comments.more}>
-            <MoreIcon size={16} tint={color.acier} />
-          </Pressable>
-        ) : null}
+        {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
+        <ActionMenu label={t.comments.more} actions={actions} style={styles.more}>
+          <MoreIcon size={20} tint={color.acier} />
+        </ActionMenu>
       </View>
     );
   }
@@ -322,15 +390,15 @@ export function CommentsSection({
       <View key={`${comment.id}-reponses`} style={styles.replies}>
         {thread.open ? thread.items.map((reply) => renderComment(reply, true)) : null}
         {thread.failed ? (
-          <Pressable onPress={() => void loadReplies(comment.id, thread.open)} style={styles.metaButton} accessibilityRole="button">
+          <Pressable onPress={() => void loadReplies(comment.id, thread.open)} style={withPressed(styles.metaButton)} accessibilityRole="button">
             <ErrorMessage style={styles.message}>{t.commentThreads.repliesLoadError}</ErrorMessage>
           </Pressable>
         ) : null}
-        {thread.loading ? <ActivityIndicator color={color.encre} style={styles.repliesLoader} /> : null}
+        {thread.loading ? <ActivityIndicator color={color.encre} style={styles.repliesLoader} accessibilityLabel={t.commentThreads.showReplies(comment.replyCount ?? 0)} /> : null}
         {showsViewReplies(comment, thread) && !thread.loading ? (
           <Pressable
             onPress={() => (thread.items.length > 0 ? setReplies((prev) => ({ ...prev, [comment.id]: { ...thread, open: true } })) : void loadReplies(comment.id))}
-            style={styles.metaButton}
+            style={withPressed(styles.metaButton)}
             accessibilityRole="button"
             testID="voir-reponses"
           >
@@ -338,12 +406,12 @@ export function CommentsSection({
           </Pressable>
         ) : null}
         {thread.open && thread.nextCursor && !thread.loading ? (
-          <Pressable onPress={() => void loadReplies(comment.id, true)} style={styles.metaButton} accessibilityRole="button">
+          <Pressable onPress={() => void loadReplies(comment.id, true)} style={withPressed(styles.metaButton)} accessibilityRole="button">
             <Text style={styles.metaAction}>{t.commentThreads.moreReplies}</Text>
           </Pressable>
         ) : null}
         {thread.open && thread.items.length > 0 ? (
-          <Pressable onPress={() => hideReplies(comment.id)} style={styles.metaButton} accessibilityRole="button">
+          <Pressable onPress={() => hideReplies(comment.id)} style={withPressed(styles.metaButton)} accessibilityRole="button">
             <Text style={styles.metaAction}>{t.commentThreads.hideReplies}</Text>
           </Pressable>
         ) : null}
@@ -352,36 +420,28 @@ export function CommentsSection({
   }
 
   const showCounter = draft.length >= COMMENT_COUNTER_FROM;
-  const menuMentionsMe = menuFor !== null && mentionsViewer(menuFor, viewerId);
 
   return (
     <View style={styles.section}>
       <Text style={styles.title} accessibilityRole="header">{t.comments.title}</Text>
 
-      {comments === null && !loadError ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
-      {loadError ? (
-        <Pressable onPress={load} accessibilityRole="button">
-          <ErrorMessage style={styles.message}>{t.comments.loadError}</ErrorMessage>
-        </Pressable>
-      ) : null}
+      {/* R25 : pendant le chargement, des silhouettes de commentaires, jamais une roue seule. */}
+      {comments === null && !loadError ? <CommentsSkeleton /> : null}
+      {loadError ? <LoadFailure message={t.comments.loadError} onRetry={() => void load()} /> : null}
       {comments !== null && comments.length === 0 ? <Text style={styles.empty}>{t.comments.empty}</Text> : null}
 
       {(comments ?? []).flatMap((comment) => [renderComment(comment, false), renderReplies(comment)])}
 
-      {nextCursor ? (
-        <Pressable onPress={loadMore} style={styles.loadMore} accessibilityRole="button">
-          <Text style={styles.metaAction}>{t.comments.showMore}</Text>
-        </Pressable>
-      ) : null}
+      {nextCursor ? <Button variant="tertiary" label={t.comments.showMore} onPress={loadMore} style={styles.loadMore} /> : null}
 
-      <View style={styles.composerBlock}>
+      <View style={styles.composerBlock} ref={keepClear}>
         {replyTo ? (
           <View style={styles.replyingTo}>
             <Text style={styles.replyingToText} numberOfLines={1} accessibilityLiveRegion="polite">
               {t.commentThreads.replyingTo(replyTo.name)}
             </Text>
-            <Pressable onPress={() => setReplyTo(null)} style={styles.cancelReply} accessibilityRole="button" accessibilityLabel={t.commentThreads.cancelReply} testID="annuler-reponse">
-              <Text style={styles.cancelReplyLabel}>✕</Text>
+            <Pressable onPress={() => setReplyTo(null)} style={withPressed(styles.cancelReply)} accessibilityRole="button" accessibilityLabel={t.commentThreads.cancelReply} testID="annuler-reponse">
+              <CloseIcon size={14} tint={color.acier} />
             </Pressable>
           </View>
         ) : null}
@@ -391,7 +451,7 @@ export function CommentsSection({
               <Pressable
                 key={person.id}
                 onPress={() => chooseSuggestion(person.username)}
-                style={styles.suggestion}
+                style={withPressed(styles.suggestion)}
                 accessibilityRole="button"
                 accessibilityLabel={t.commentThreads.suggestionLabel(person.displayName || person.username)}
                 testID="suggestion-mention"
@@ -406,8 +466,10 @@ export function CommentsSection({
           </View>
         ) : null}
         <View style={styles.composer}>
-          <TextInput
-            style={styles.input}
+          {/* R8 : le champ commun, sur plusieurs lignes (il grandit depuis 52 pt). */}
+          <TextField
+            label={t.comments.placeholder}
+            containerStyle={styles.inputBox}
             value={draft}
             onChangeText={(text) => {
               setDraft(text);
@@ -415,21 +477,14 @@ export function CommentsSection({
               setCursor(text.length);
             }}
             onSelectionChange={(event) => setCursor(event.nativeEvent.selection.end)}
-            placeholder={t.comments.placeholder}
-            placeholderTextColor={color.acier}
             multiline
             maxLength={COMMENT_MAX_LENGTH}
-            accessibilityLabel={t.comments.placeholder}
+            autoCapitalize="sentences"
+            textContentType="none"
             accessibilityHint={mentionsOn ? t.commentThreads.mentionHint : undefined}
           />
-          <Pressable
-            onPress={handleSend}
-            disabled={sending || !draft.trim()}
-            style={[styles.send, sending || !draft.trim() ? styles.sendDisabled : null]}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.sendLabel, sending || !draft.trim() ? styles.sendLabelDisabled : null]}>{sending ? t.comments.sending : t.comments.send}</Text>
-          </Pressable>
+          {/* « Publier » : le texte seul du bouton commun (44 pt) ; désactivé sans texte, sa roue pendant l'envoi. */}
+          <Button variant="tertiary" label={t.comments.send} onPress={handleSend} loading={sending} disabled={!draft.trim()} style={styles.send} />
         </View>
       </View>
       {mentionsOn && draft.length === 0 ? <Text style={styles.hint}>{t.commentThreads.mentionHint}</Text> : null}
@@ -439,66 +494,64 @@ export function CommentsSection({
         </Text>
       ) : null}
       {sendError ? <ErrorMessage style={styles.message}>{sendError}</ErrorMessage> : null}
+    </View>
+  );
+}
 
-      <ReportBlockMenu
-        visible={menuFor !== null}
-        onClose={() => setMenuFor(null)}
-        userId={menuFor?.author.id ?? ""}
-        commentId={menuFor?.id}
-        extraAction={menuFor && menuMentionsMe ? { label: t.commentThreads.removeMyMention, onPress: () => void handleRemoveMention(menuFor) } : undefined}
-        onBlocked={() => {
-          // Ses commentaires, ses réponses et les réponses qu'on lui a faites
-          // disparaissent : le serveur rend le fil tel qu'il est maintenant.
-          setReplyTo(null);
-          void load();
-          onChanged?.();
-        }}
-        onReported={() => {
-          if (menuFor) remove(menuFor);
-        }}
-      />
+/** Trois commentaires en silhouette (R25) : l'avatar, deux lignes. */
+function CommentsSkeleton() {
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {[0, 1, 2].map((index) => (
+        <View key={index} style={styles.comment}>
+          <Skeleton style={styles.avatarSkeleton} />
+          <View style={styles.commentBody}>
+            <Skeleton style={{ width: "70%", height: 13, marginBottom: 6 }} />
+            <Skeleton style={{ width: "35%", height: 11 }} />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  section: { paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, marginBottom: space.sm },
-  loader: { marginVertical: space.md },
+  // R19 : 16 pt de marge, comme la publication au-dessus.
+  section: { paddingHorizontal: space.md, paddingTop: space.sm },
+  title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
   message: { fontSize: font.caption, marginVertical: space.xs },
-  empty: { fontSize: font.secondary, color: color.acier, marginBottom: space.sm },
+  empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.sm },
   comment: { flexDirection: "row", gap: 10, paddingVertical: 8 },
   reply: { paddingVertical: 6 },
   // Un seul cran de retrait : la largeur de l'avatar d'un commentaire et de son écart.
-  replies: { marginLeft: 38 },
+  replies: { marginLeft: 42 },
   repliesLoader: { alignSelf: "flex-start", marginVertical: space.sm },
   commentBody: { flex: 1 },
-  commentText: { fontSize: font.secondary, color: color.encre, lineHeight: 20 },
-  commentAuthor: { fontWeight: "600" },
+  commentPress: { alignSelf: "stretch" },
+  avatarSkeleton: { width: 32, height: 32, borderRadius: radius.full },
+  commentText: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  commentAuthor: { fontWeight: weight.semibold },
   commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "wrap" },
-  time: { fontSize: font.caption, color: color.acier },
-  metaAction: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
+  time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  metaAction: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: weight.semibold },
   // Cibles d'au moins 44 points par le remplissage (le site ignore « hitSlop »).
   like: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12 },
   metaButton: { minHeight: 44, justifyContent: "center", marginVertical: -12 },
-  danger: { fontSize: font.caption, color: color.danger, fontWeight: "600" },
-  more: { paddingTop: 4 },
-  loadMore: { minHeight: 36, justifyContent: "center" },
-  composerBlock: { borderTopWidth: 1, borderTopColor: color.filet, marginTop: space.sm, paddingTop: space.sm },
+  // « ••• » : sa zone de 44 pt, en haut à droite du commentaire, l'icône au bord de la colonne.
+  more: { marginTop: -10, marginRight: -12 },
+  loadMore: { alignSelf: "flex-start", marginLeft: -space.sm },
+  composerBlock: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet, marginTop: space.sm, paddingTop: space.sm },
   replyingTo: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  replyingToText: { flex: 1, fontSize: font.caption, color: color.acier },
+  replyingToText: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   cancelReply: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
-  cancelReplyLabel: { fontSize: font.secondary, color: color.acier },
-  suggestions: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, marginBottom: space.sm },
+  suggestions: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", marginBottom: space.sm },
   suggestion: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md },
   suggestionName: { flex: 1, fontSize: font.secondary, color: color.acier },
-  suggestionHandle: { color: color.encre, fontWeight: "600" },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
-  input: { flex: 1, minHeight: 40, maxHeight: 140, fontSize: font.secondary, color: color.encre, paddingVertical: 10 },
-  send: { minHeight: 40, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: color.vert, justifyContent: "center" },
-  sendDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  sendLabelDisabled: { color: color.surInactif },
-  sendLabel: { color: color.blanc, fontSize: font.secondary, fontWeight: "600" },
-  hint: { fontSize: font.caption, color: color.acier, marginTop: 4 },
+  suggestionHandle: { color: color.encre, fontWeight: weight.semibold },
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.xs },
+  inputBox: { flex: 1, maxHeight: 160 },
+  // « Publier » à côté du champ, aligné sur sa première ligne (52 pt).
+  send: { minHeight: size.field },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 4 },
   counter: { fontSize: font.caption, color: color.acier, textAlign: "right", marginTop: 4 },
 }));

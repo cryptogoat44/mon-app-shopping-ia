@@ -55,6 +55,7 @@ import type {
   ChatMessage,
   SendMessageRequest,
   SendMessageResponse,
+  MessageReactionKind,
   MessageReactionRequest,
   MessageReactionResponse,
   ReceivedPiecesPage,
@@ -76,7 +77,6 @@ import type {
   MentionsFrom,
   PostComment,
   UpdateMentionsFromRequest,
-  VideoMoment,
   StockReportRequest,
   UpdateWishAlertRequest,
   UpdateWishAlertsSettingsRequest,
@@ -85,6 +85,9 @@ import type {
   WishAlertsStatus,
   InstagramEmbedResponse,
   VideoConfirmRequest,
+  VideoKeepRequest,
+  VideoProduct,
+  MostSpottedPiece,
   VideoFoundPiece,
   VideoFoundPieceDetail,
   VideoPieceAttestRequest,
@@ -107,7 +110,7 @@ import type {
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
 import type { ShopOffer } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, parseVideoMomentsResponse, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
@@ -115,14 +118,18 @@ import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
 import { acceptLanguage, t } from "../i18n";
 import { imageFileFromUri } from "./image-file";
-import { ApiError } from "./api-error";
+import { ApiError, memberErrorBody, NoSessionError, parseRetryAfter } from "./api-error";
+import { connectivity, type ProbeResult } from "./connectivity";
+import { isNetworkError } from "./network-error";
+import { reportUnauthorized } from "./session-expiry";
 import { isAdjustedCrop } from "./crop-geometry";
-import { textSearchFailure } from "./spot-result";
+import { pieceTitle, textSearchFailure } from "./spot-result";
 import { requestShops } from "./spot-shops";
 import { deviceTimeZone, type ExportFormat, type ExportResponse } from "./export-file";
 import { searchLaunched } from "./search-limits";
 import { appBuildHeaders, isUpdateRequiredResponse, markUpdateRequired, parseStoreUrl, readAppVersionInfo } from "./app-update";
 import { readMessagesStatus, setMessagesStatus } from "./conversations";
+import { messagesTab } from "./messages-tab";
 import { readCollectionsStatus, setCollectionsStatus } from "./collections";
 import { readNewsList } from "./wish-alert-news";
 import { ALERTS_UNAVAILABLE, isAlertsUnavailable, readWishAlertState, readWishAlertStates, readWishAlertsStatus, setWishAlertsStatus } from "./wish-alerts";
@@ -135,6 +142,7 @@ import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
+import { mostSpottedOff, readMostSpotted } from "./most-spotted";
 import { readShopOffer } from "./shop-offer";
 import { fetchWithUploadSteps, uploadStepsAvailable } from "./upload-request";
 import { uploadPorts } from "./upload-body";
@@ -159,7 +167,7 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
   const token = data.session?.access_token;
 
   if (!token) {
-    throw new Error("Aucune session active — impossible d'appeler le backend.");
+    throw new NoSessionError();
   }
 
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
@@ -186,21 +194,36 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
   // même de partir (délai écoulé pendant la lecture de la session, qui peut
   // attendre le renouvellement du jeton) : rien n'est parti, rien ne compte.
   const settled = init?.signal?.aborted ? () => {} : serverRequestStarted();
+  // Build 11 (croquis 35, lib/connectivity.ts) : chaque appel dit à la capsule si le réseau répond ; un appel que le
+  // membre attend plus de 6 s la fait dire « Spotto se réveille… ». Une photo qui part (recherche, publication,
+  // photo de profil) a sa propre attente, et peut durer sur un réseau lent sans que le serveur dorme : pas comptée.
+  const waited = isFormData || upload ? null : connectivity.waitStarted();
   let response: Response;
   try {
     response = await (upload && uploadStepsAvailable() ? fetchWithUploadSteps(`${apiUrl}${path}`, request, upload, uploadPorts) : fetch(`${apiUrl}${path}`, request));
   } catch (error) {
     const signal = init?.signal;
     settled(signal?.aborted && !wasTimedOut(signal) ? "cancelled" : "failed");
+    waited?.();
+    // Abandonnée (« Annuler », écran quitté, délai de l'app) : rien à dire du réseau.
+    if (!signal?.aborted && isNetworkError(error)) connectivity.networkFailed();
     throw error;
   }
   settled(response.ok ? "ok" : "failed");
+  waited?.();
+  connectivity.reached();
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
     // Build sous le minimum réglé sur le serveur : l'écran « Mettez à jour Spotto » prend la place de l'app.
     if (isUpdateRequiredResponse(response.status, body)) markUpdateRequired(parseStoreUrl((body as { storeUrl?: unknown }).storeUrl));
-    throw new ApiError(response.status, body ?? { error: "unknown", message: t.common.unknownServerError });
+    // Build 11 (erreurs) : session refusée en cours de route, vérifiée auprès de Supabase, fermée si elle l'est
+    // (lib/session-expiry.ts) ; jamais « Jeton d'authentification… » à l'écran.
+    if (response.status === 401) reportUnauthorized();
+    // Build 11 : le délai d'un 429 (« Réessayez dans N min »), quand le serveur le donne.
+    const retryAfter = response.status === 429 ? parseRetryAfter(response.headers?.get?.("Retry-After")) : null;
+    // Build 11 (erreurs) : jamais de texte technique (page illisible, « Requête invalide. », jeton) : lib/api-error.ts.
+    throw new ApiError(response.status, memberErrorBody(response.status, body), retryAfter);
   }
 
   return response;
@@ -210,9 +233,28 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
  * compte (l'accueil aussi doit pouvoir dire « Mettez à jour Spotto »). null :
  * réponse illisible ou en erreur (rien n'est alors bloqué). */
 export async function fetchAppVersionInfo(): Promise<{ minimumBuild: number | null; storeUrl: string | null } | null> {
-  const response = await fetch(`${apiUrl}/api/app/version`, { headers: { ...appBuildHeaders(), "Accept-Language": acceptLanguage() } });
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/app/version`, { headers: { ...appBuildHeaders(), "Accept-Language": acceptLanguage() } });
+  } catch (error) {
+    // Build 11 (croquis 35) : la lecture du build minimal renseigne aussi la capsule « Pas de connexion ».
+    if (isNetworkError(error)) connectivity.networkFailed();
+    throw error;
+  }
+  connectivity.reached();
   if (!response.ok) return null;
   return readAppVersionInfo(await response.json().catch(() => null));
+}
+
+/** La sonde de la capsule « Pas de connexion » (build 11, croquis 35, lib/connectivity.ts) : la même adresse, sans
+ * compte, gratuite. Une réponse, quelle qu'elle soit, dit que le réseau et le serveur répondent. */
+export async function probeServer(signal: AbortSignal): Promise<ProbeResult> {
+  try {
+    await fetch(`${apiUrl}/api/app/version`, { signal, headers: { ...appBuildHeaders(), "Accept-Language": acceptLanguage() } });
+    return "answered";
+  } catch {
+    return "unreachable";
+  }
 }
 
 /** `signal` : pour abandonner un essai resté sans réponse (lib/retry.ts). */
@@ -880,7 +922,11 @@ async function loadMessagesStatus(): Promise<MessagesStatus> {
   let status: MessagesStatus;
   try {
     const response = await authorizedFetch("/api/messages/status");
-    status = readMessagesStatus(await response.json().catch(() => null));
+    const body: unknown = await response.json().catch(() => null);
+    status = readMessagesStatus(body);
+    // Croquis 53 (validé par le fondateur le 16 décembre 2026) : l'onglet Messages suit la dernière réponse claire du
+    // serveur, gardée sur le téléphone (lib/messages-tab.ts) ; une erreur ne la change pas.
+    messagesTab.note(body);
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
     if (e instanceof TypeError) throw e;
@@ -928,10 +974,14 @@ export async function sendMessage(payload: SendMessageRequest): Promise<SendMess
   return response.json();
 }
 
-/** Aimer un message, ou ne plus l'aimer : le serveur renvoie le message tel qu'il est maintenant. */
-export async function setMessageReaction(messageId: string, liked: boolean): Promise<ChatMessage> {
-  const payload: MessageReactionRequest = { liked };
-  const response = await authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction`, { method: "PUT", body: JSON.stringify(payload) });
+/** Aimer un message, ou ne plus l'aimer : le serveur renvoie le message tel qu'il est maintenant.
+ * Lot réactions (migration 0060, build 11) : `kind` choisit la réaction, qui
+ * remplace la vôtre ; sans lui (serveur sans 0060), un cœur, comme avant.
+ * `liked: false` retire votre réaction, quelle qu'elle soit (rien d'autre n'est
+ * envoyé). L'app dit qu'elle comprend `reactions` (v=2), comme ses lectures. */
+export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReactionKind): Promise<ChatMessage> {
+  const payload: MessageReactionRequest = liked && kind ? { liked, kind } : { liked };
+  const response = await authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction?${SPEAKS}`, { method: "PUT", body: JSON.stringify(payload) });
   return ((await response.json()) as MessageReactionResponse).message;
 }
 
@@ -1403,23 +1453,17 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
   setAnalyticsConsent(granted);
 }
 
-/** Consentement « analyse automatique de la vidéo » (lot 4, temps 1 bis) :
- * accord (true) ou refus / retrait (false), événement daté et versionné. */
-export async function recordVideoAiChoice(granted: boolean): Promise<void> {
-  const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: CONSENT_VERSIONS.analyse_video_ia, granted }] };
-  await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
-}
-
 /** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)
  * donné sur SON texte (NAMED_PIECE_CONSENT_VERSION), sous le type
  * « analyse_video_ia ». Choix séparé de celui des vidéos (le serveur filtre la
- * version) : il ne change jamais l'analyse des vidéos, et l'inverse. */
+ * version). Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse
+ * automatique des vidéos est retirée de l'app (plus aucun accord à enregistrer
+ * pour elle) ; les choix déjà enregistrés restent dans l'export des données. */
 export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
   const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
 
-/** L'analyse automatique est-elle active sur le serveur (clé d'API présente) ? */
 // ---- Liens vidéo (mission « liens vidéo ») ----
 // Le serveur reconnaît la vidéo (liens courts TikTok compris), dit quels
 // lecteurs il laisse allumés et rend la mémoire collective. Rien de TikTok ni
@@ -1456,6 +1500,44 @@ export async function recordVideoSpot(request: VideoSpotRequest): Promise<void> 
 /** « C'est bien cette pièce ». */
 export async function confirmVideoProduct(request: VideoConfirmRequest): Promise<void> {
   await authorizedFetch("/api/video-links/confirm", { method: "POST", body: JSON.stringify(request) });
+}
+
+/** Build 11, croquis 46 « Déjà trouvée » : « Garder » une pièce déjà repérée sous cette vidéo. Le serveur la relit dans
+ * la mémoire de la vidéo (nom, image, prix, nom et lien de SA boutique) : seule sa clé part d'ici. Un serveur d'avant
+ * le build 11 (sans cette route : « Not Found ») : le chemin des envies sans résultat (POST /api/wishlist, sans la
+ * proposition d'un autre membre), seulement avec le lien de la boutique elle-même (jamais un lien affilié rangé dans
+ * une envie). « wishlist_full » et les autres refus remontent (ApiError, son message). */
+export async function keepVideoProduct(url: string, product: VideoProduct): Promise<KeepSharedItemResponse> {
+  const request: VideoKeepRequest = { url, productKey: product.productKey };
+  try {
+    const response = await authorizedFetch("/api/video-links/keep", { method: "POST", body: JSON.stringify(request) });
+    return (await response.json()) as KeepSharedItemResponse;
+  } catch (error) {
+    const olderServer = error instanceof ApiError && error.status === 404 && error.body?.error === "Not Found";
+    if (!olderServer || product.isAffiliate) throw error;
+    const item = await addWishlistItem({
+      title: pieceTitle(product.productName),
+      imageUrl: product.imageUrl,
+      priceMin: product.priceMin,
+      currency: product.currency,
+      merchantName: product.merchantName,
+      merchantUrl: product.merchantUrl,
+    });
+    return { item, alreadyKept: false };
+  }
+}
+
+/** Build 11, croquis 52 « Les plus spottées cette semaine » : le classement de la semaine (le même pour tous, sans aucun
+ * nom), ou null quand le serveur ne le donne pas (interrupteur coupé, mémoire absente, serveur plus ancien) : l'app
+ * cache alors la section, sans message. Une autre erreur remonte. */
+export async function fetchMostSpotted(signal?: AbortSignal): Promise<MostSpottedPiece[] | null> {
+  try {
+    const response = await authorizedFetch("/api/video-links/most-spotted", signal ? { signal } : undefined);
+    return readMostSpotted(await response.json());
+  } catch (error) {
+    if (mostSpottedOff(error)) return null;
+    throw error;
+  }
 }
 
 // Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis une vidéo (routes additives, derrière
@@ -1501,25 +1583,10 @@ export async function attestVideoPiece(request: VideoPieceAttestRequest): Promis
   }
 }
 
-export async function fetchVideoAiEnabled(): Promise<boolean> {
-  const response = await authorizedFetch("/api/video-moments/status");
-  const body: unknown = await response.json();
-  return typeof body === "object" && body !== null && "enabled" in body && body.enabled === true;
-}
-
-/** Étage 2 : les images réduites (12 au plus) et quelques mots partent au
- * serveur, qui interroge l'IA ; jusqu'à 3 moments reviennent, vérifiés ici
- * aussi (jamais de confiance aveugle dans le réseau). */
-export async function findVideoMoments(frameUris: readonly string[], query: string, signal?: AbortSignal): Promise<VideoMoment[]> {
-  searchLaunched();
-  const formData = new FormData();
-  formData.append("query", query.trim());
-  for (const uri of frameUris) await appendImageFile(formData, "frame", uri);
-  const response = await authorizedFetch(`/api/video-moments?${SPEAKS}`, { method: "POST", body: formData, signal });
-  const moments = parseVideoMomentsResponse(await response.json(), frameUris.length);
-  if (!moments) throw new ApiError(502, { error: "video_ai_unavailable", message: t.common.unknownServerError });
-  return moments;
-}
+// ---- Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo par l'IA ----
+// Retirés de l'app : l'état de la fonction (GET /api/video-moments/status) et l'envoi des images réduites et des mots
+// (POST /api/video-moments). Le membre choisit toujours le moment lui-même, puis entoure la pièce. Côté serveur, la route
+// répond « désactivé » tant que VIDEO_MOMENTS_ENABLED est éteint (apps déjà installées).
 
 // ---- Build 9 (lot « branchement ») : plus aucun téléchargement de média ----
 // Retirés de l'app : l'analyse d'un lien par l'IA (/api/video-links/analyze et son statut), le relais des médias vers

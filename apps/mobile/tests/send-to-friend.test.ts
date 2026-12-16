@@ -19,7 +19,10 @@ const card = read("components/proposal-card.tsx");
 const list = read("components/price-sorted-list.tsx");
 const complement = read("components/result-complement.tsx");
 const noPrice = read("components/no-price-section.tsx");
-const link = read("components/send-to-friend-link.tsx");
+// Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : le lien « Envoyer à un ami » est devenu
+// la case « Envoyer » de la grande carte, qui ouvre la feuille commune (components/send-sheet.tsx) ; une personne
+// choisie, la proposition part par le même `matchId`.
+const sheet = read("components/send-sheet.tsx");
 const conversation = read("app/(app)/conversation.tsx");
 const choose = read("app/(app)/choisir-conversation.tsx");
 
@@ -60,15 +63,16 @@ describe("l'action n'apparaît qu'avec la messagerie", () => {
     expect(canSendToFriend(piece(), readMessagesStatus({ enabled: true, unreadCount: 0 }))).toBe(true);
   });
 
-  it("l'écran lit la disponibilité (GET /api/messages/status) et ne montre l'action que d'après canSendToFriend", () => {
-    expect(screen).toContain("const messages = useMessagesStatus();");
+  it("l'écran lit la disponibilité (GET /api/messages/status) ; la feuille n'offre les personnes qu'avec la messagerie, pour une vraie proposition", () => {
     expect(screen).toContain("if (!messagesStatus().enabled) fetchMessagesStatus().catch(() => {});");
-    // Grande carte : le lien seulement si l'action est possible.
-    expect(screen).toContain(
-      "{canSendToFriend(piece, messages) ? <SendToFriendLink style={styles.sendToFriend} pieceName={piece.name} onPress={handleSendToFriend} /> : null}"
-    );
+    // Une pièce de démonstration : aucune carte à envoyer (la feuille garde « Copier le lien » et « Partager vers… »).
+    expect(screen).toContain('card={sendShown?.piece.real ? { kind: "match", id: sendShown.piece.id } : null}');
+    // La feuille relit l'état de la messagerie et ne montre les personnes que si une proposition peut partir (lib/send-sheet.ts).
+    expect(sheet).toContain("const route = card && known ? sendRoute(card, status) : null;");
+    expect(sheet).toContain("fetchMessagesStatus()");
     // Retours du build 2 : plus aucun lien sur les cartes ni sur les lignes (voir plus bas).
     expect(card).not.toContain("SendToFriendLink");
+    expect(screen).not.toContain("SendToFriendLink");
   });
 });
 
@@ -124,14 +128,21 @@ describe("l'action envoie la bonne pièce", () => {
       expect(cards[0], name).toContain("piece={piece}");
       expect(cards[0], name).not.toContain("onSend");
     }
-    // Permis : la grande carte garde son lien, un seul dans l'écran.
-    expect(screen.match(/<SendToFriendLink/g)?.length).toBe(1);
-    expect(screen).toContain("onPress={handleSendToFriend}");
+    // Permis : la case « Envoyer » de la grande carte, et l'appui long sur une carte (« Envoyer » de son menu) ; une
+    // seule feuille dans l'écran.
+    expect(screen.match(/<SendSheet\b/g)?.length).toBe(1);
+    expect(screen).toContain("onPress={handleSend}");
+    expect(screen).toContain('setSendTarget({ piece: target, from: priceSort ? "price_list" : "section" })');
   });
 
-  it("le lien de la grande carte garde sa zone tactile et son libellé avec le nom de la pièce", () => {
-    expect(link).toContain("accessibilityLabel={t.messages.sendToFriendLabel(pieceName)}");
-    expect(link).toContain("minHeight: size.touchTarget");
+  it("la feuille envoie la carte par le chemin d'« Envoyer dans une conversation » (POST /api/messages), puis le dit", () => {
+    expect(sheet).toContain("const sent = await sendMessage(sendRequest(card, to.id));");
+    expect(sheet).toContain("t.messages.pieceSentInvitation(to.displayName)");
+    expect(sheet).toContain("t.messages.pieceSent(to.displayName)");
+    // Le refus du serveur (ne reçoit pas de messages de votre part, invitation en attente…) reste dans la feuille.
+    expect(sheet).toContain("setError(loadErrorMessage(e, t.messages.sendError));");
+    // Statistiques : d'où la proposition est partie, comme avant.
+    expect(screen).toContain('if (sendShown) track("piece_sent_to_friend", { from: sendShown.from });');
   });
 
   it("la conversation joint la proposition et l'envoie, puis revient au résultat avec une courte confirmation", () => {
@@ -141,8 +152,9 @@ describe("l'action envoie la bonne pièce", () => {
     expect(success).toContain('track("piece_sent_to_friend", { from: pieceToSend(wish.id)?.from });');
     expect(success).toContain("showToast(");
     expect(success).toContain("router.back();");
-    // Une erreur garde le message existant du serveur (rien de nouveau à inventer).
-    expect(conversation).toContain("setSendError(e instanceof ApiError ? e.message : loadErrorMessage(e, t.messages.sendError));");
+    // Une erreur garde le message existant du serveur (rien de nouveau à inventer) : build 11, la phrase classée
+    // (lib/load-error.ts), qui reprend celle du serveur et dit « hors ligne » sur iPhone aussi.
+    expect(conversation).toContain("setSendError(loadErrorMessage(e, t.messages.sendError));");
   });
 
   it("le choix d'une conversation (ou d'une autre personne) garde la proposition jusqu'à la conversation", () => {
@@ -156,8 +168,8 @@ describe("l'action envoie la bonne pièce", () => {
 
 describe("la grande carte et la liste ne changent pas", () => {
   it("depuis la grande carte : la même pièce, retenue comme pour ses autres boutons (jamais une autre)", () => {
-    const send = body(screen, "function handleSendToFriend(", "async function handleShare");
-    expect(send).toContain('router.push(sendToFriend(piece, "big_card"));');
+    const send = body(screen, "function handleSend(", "async function publishPiece");
+    expect(send).toContain('setSendTarget({ piece, from: "big_card" });');
     expect(send).toContain("holdPiece();");
     for (const forbidden of ["updateChoice", "chooseCard", "selectPiece", "setPickedInPriceList", "scrollTo", "reveal"]) {
       expect(send, forbidden).not.toContain(forbidden);
@@ -169,18 +181,18 @@ describe("la grande carte et la liste ne changent pas", () => {
   it("les boutons de la grande carte restent liés à sa pièce", () => {
     // Retours du build 5 : en tri par prix, la grande carte est celle du tri (bigIndex) ; ses boutons suivent `piece`.
     expect(screen).toContain("const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;");
-    for (const button of [
-      "onPress={handleKeep} disabled={kept.has(piece.id)}",
-      "onPress={openCategory} disabled={bought.has(piece.id)}",
-      "onPress={handleShare}",
-      // Lot « fidélité aux maquettes » : la case « Plus » de la rangée soudée.
-      "{piece.real ? <ResultFeedbackButton onPress={openReport} style={actionCell(3)} /> : null}",
-    ]) {
+    // Charte d'homogénéité (16 décembre 2026, R2) : « Je l'ai achetée » et « Plus » sont des menus accrochés à leur
+    // case (components/action-row.tsx) ; leurs actions visent la pièce de la grande carte.
+    // Croquis 39 : « Garder · Envoyer · Plus » ; « Plus » porte « Je l'ai achetée » et « Partager » de cette pièce.
+    for (const button of ["onPress={handleKeep}\n                disabled={kept.has(piece.id)}", "onPress={handleSend}", "actions={moreActions(piece, true)}"]) {
       expect(screen).toContain(button);
     }
-    // Le lien « Envoyer à un ami » est sous les boutons de la grande carte, dans son bloc.
-    const bigCard = body(screen, "{showBigCard ? (", "{priceSort ? (");
-    expect(bigCard.indexOf("<SendToFriendLink")).toBeGreaterThan(bigCard.indexOf("<ResultFeedbackButton"));
+    const more = body(screen, "function moreActions(", "function handleSend(");
+    expect(more).toContain("submenu: categoryActions(target, hold)");
+    expect(more).toContain("void shareFor(target);");
+    // La feuille vise la pièce retenue à l'ouverture (gardée affichée pendant qu'elle redescend), jamais la grande carte du moment.
+    expect(screen).toContain("const sendShown = useSheetContent(sendTarget);");
+    expect(screen).toContain("shareTo: () => void shareFor(sendShown.piece),");
   });
 });
 
@@ -200,9 +212,9 @@ describe("textes FR / EN", () => {
     expect(en.messages.sendToFriendLabel("Jacket")).toBe("Send Jacket to a friend");
     expect(fr.messages.pieceSent("Alexis")).toBe("Pièce envoyée à Alexis");
     expect(en.messages.pieceSent("Alexis")).toBe("Piece sent to Alexis");
-    expect(fr.messages.chooseHintPiece).toBe("Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.");
-    expect(attachedLabels({ title: "Veste", kind: "match" })).toEqual({ title: "Pièce jointe : Veste", remove: "Retirer la pièce jointe" });
-    expect(attachedLabels({ title: "Sac" })).toEqual({ title: "Envie jointe : Sac", remove: "Retirer l'envie jointe" });
+    expect(fr.messages.chooseHintPiece).toBe("Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.");
+    expect(attachedLabels({ title: "Veste", kind: "match" })).toEqual({ title: "Pièce jointe : Veste", remove: "Retirer la pièce jointe" });
+    expect(attachedLabels({ title: "Sac" })).toEqual({ title: "Envie jointe : Sac", remove: "Retirer l'envie jointe" });
     setActiveLocale("en");
     expect(t.messages.sendToFriend).toBe("Send to a friend");
     expect(attachedLabels({ title: "Jacket", kind: "match" })).toEqual({ title: "Attached piece: Jacket", remove: "Remove the attached piece" });

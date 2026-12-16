@@ -115,15 +115,17 @@ describe("en sortir en un geste ; les mots restent", () => {
 });
 
 describe("plus de fondu : un contour entier", () => {
-  it("un point sur les quatre côtés, dans les deux thèmes ; refusé : un côté à 0 ou un contour réservé au thème clair", () => {
-    const boxed = styleOf("inputBoxed");
-    expect(boxed).toContain("borderWidth: 1,");
-    expect(boxed).not.toContain("borderBottomWidth");
-    expect(boxed).not.toContain("getActiveScheme");
+  // Charte d'homogénéité (R8, 16 décembre 2026) : l'aspect du champ commun (components/text-field.tsx) : un filet fin sur
+  // les quatre côtés dans les deux thèmes, le bord à l'encre au toucher (comme les champs de connexion).
+  it("un filet sur les quatre côtés, dans les deux thèmes ; refusé : un côté à 0 ou un contour réservé au thème clair", () => {
+    const input = styleOf("input");
+    expect(input).toContain("borderWidth: StyleSheet.hairlineWidth,");
+    expect(input).not.toContain("borderBottomWidth");
+    expect(input).not.toContain("getActiveScheme");
   });
 
-  it("au toucher, seule la couleur change (aucune épaisseur)", () => {
-    expect(styleOf("inputBoxedFocused")).toBe("\n  inputBoxedFocused: { borderColor: color.vert },");
+  it("au toucher, le bord passe à l'encre (le champ commun)", () => {
+    expect(styleOf("inputFocused")).toBe("\n  inputFocused: { borderWidth: 1, borderColor: color.encre },");
   });
 });
 
@@ -188,8 +190,8 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
 
   it("à l'écran : la page descend au clavier, quand elle grandit clavier ouvert, et en secours après un changement de taille", () => {
     expect(question).toContain("keyboardShown.current = true;");
-    expect(question).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });");
-    expect(question).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");
+    expect(question).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() });");
+    expect(question).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });");
     // Le bas du bouton est suivi : dès qu'il bouge (note, accord, grand texte), la page posée, l'écran descend jusqu'à lui.
     expect(question).toContain("launchButton.current?.measureInWindow(");
     // L'écran branche le suivi de sa page sur le bloc (sa position et sa hauteur).
@@ -201,11 +203,11 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
     // La place de l'accord est comptée avec la note : un seul mouvement de la photo.
     expect(question).toContain("consent: level === \"noted\" && consentPossible ? contextHeights.consent : 0,");
     // Le bouton n'est jamais lié aux mots, à la note ni au focus.
-    expect(question).toContain("canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),");
+    expect(question).toContain("canLaunch: zoneReady(zone),");
   });
 
   it("la photo ne change jamais de taille quand le doigt se lève : le niveau ne lit ni la zone ni le tracé", () => {
-    expect(question).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD && media.source === \"photo\", whenWide: wordsWhenWide, noteShown });");
+    expect(question).toContain("const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD, whenWide: wordsWhenWide, noteShown });");
     for (const file of [launch, question]) expect(file).not.toContain("notedOnce");
   });
 
@@ -234,11 +236,11 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
 
 describe("textes FR et EN, mot pour mot", () => {
   it("la question (inchangée), le risque et le texte gris du champ", () => {
-    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
+    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
     expect(en.launch.wordsWideQuestion).toBe("Several pieces in the area? Say which one.");
     expect(fr.launch.wordsRisk).toBe("Sans précision, la recherche peut se tromper de pièce.");
     expect(en.launch.wordsRisk).toBe("Without it, the search may pick the wrong piece.");
     expect(fr.launch.photoWordsOptional).toBe("Facultatif · ex. le pantalon rose");
-    expect(en.launch.photoWordsOptional).toBe("Optional · e.g. the pink trousers");
+    expect(en.launch.photoWordsOptional).toBe("Optional · e.g. the pink pants");
   });
 });

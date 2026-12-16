@@ -27,8 +27,9 @@ function sourceFiles(dir: string): string[] {
 describe("chaque envie créée a son suivi", () => {
   it("toute insertion dans wishlist_items est suivie de trackNewWish dans le même fichier", () => {
     const inserting = sourceFiles(SRC).filter((file) => /from\("wishlist_items"\)\s*\.(?:insert|upsert)\(/.test(readFileSync(file, "utf8")));
-    // Les deux chemins connus le 9 novembre 2026 : « Garder » un résultat, « Garder » l'envie d'un ami.
-    expect(inserting.map((file) => file.split("/src/")[1]).sort()).toEqual(["routes/collections.ts", "routes/wishlist.ts"]);
+    // Les chemins connus : « Garder » un résultat, « Garder » l'envie d'un ami (9 novembre 2026) et, build 11 (croquis
+    // 46, 16 décembre 2026), « Garder » une pièce déjà repérée sous une vidéo (POST /api/video-links/keep).
+    expect(inserting.map((file) => file.split("/src/")[1]).sort()).toEqual(["routes/collections.ts", "routes/videoLinks.ts", "routes/wishlist.ts"]);
     for (const file of inserting) {
       const text = readFileSync(file, "utf8");
       const inserts = text.match(/from\("wishlist_items"\)\s*\.(?:insert|upsert)\(/g) ?? [];

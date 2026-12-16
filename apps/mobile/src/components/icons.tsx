@@ -7,16 +7,33 @@ interface IconProps {
   strokeWidth?: number;
 }
 
-export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = 1.5 }: IconProps) {
+// L'onglet choisi de la barre du bas (analyse VoiceOver du 16 décembre 2026, R22 : jamais la couleur seule ; comme
+// Instagram et les apps d'Apple) : `filled` dessine l'icône pleine (Fil, Activité, Profil) ou, pour la loupe, qui n'a
+// pas de forme pleine dans iOS, d'un trait plus appuyé.
+/** La loupe en trait appuyé : l'onglet Spotter choisi. */
+const SEARCH_FILLED_STROKE = 2.2;
+
+export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = 1.5, filled = false }: IconProps & { filled?: boolean }) {
+  const stroke = filled ? SEARCH_FILLED_STROKE : strokeWidth;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={11} cy={11} r={6.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M20 20l-4.3-4.3" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+      <Circle cx={11} cy={11} r={6.5} stroke={tint} strokeWidth={stroke} />
+      <Path d="M20 20l-4.3-4.3" stroke={tint} strokeWidth={stroke} strokeLinecap="round" />
     </Svg>
   );
 }
 
-export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = 1.4 }: IconProps) {
+/** `filled` : le cadre plein, sa ligne du haut gardée en creux (l'onglet Fil choisi). */
+export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
+  if (filled) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        {/* Les bords pleins vont jusqu'où allait le trait (± la moitié de son épaisseur) ; 1 pt de creux au milieu. */}
+        <Path d="M2.8 7a2.7 2.7 0 012.7-2.7h13a2.7 2.7 0 012.7 2.7V9H2.8V7z" fill={tint} />
+        <Path d="M2.8 10h18.4v7a2.7 2.7 0 01-2.7 2.7h-13A2.7 2.7 0 012.8 17v-7z" fill={tint} />
+      </Svg>
+    );
+  }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x={3.5} y={5} width={17} height={14} rx={2} stroke={tint} strokeWidth={strokeWidth} />
@@ -40,11 +57,19 @@ export function BookmarkIcon({ size = 24, tint = color.encre, strokeWidth = 1.4,
   );
 }
 
-export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = 1.4 }: IconProps) {
+/** `filled` : la tête et le buste pleins (l'onglet Profil choisi). */
+export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={8.5} r={3.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+      <Circle cx={12} cy={8.5} r={3.5} stroke={tint} strokeWidth={strokeWidth} fill={filled ? tint : "none"} />
+      <Path
+        d={filled ? "M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5z" : "M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5"}
+        stroke={tint}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill={filled ? tint : "none"}
+      />
     </Svg>
   );
 }
@@ -118,13 +143,15 @@ export function ClockIcon({ size = 24, tint = color.encre, strokeWidth = 1.1 }: 
   );
 }
 
-export function HeartIcon({ size = 19, tint = color.acier, filled = false }: IconProps & { filled?: boolean }) {
+/** Le cœur. `strokeWidth` (pour sa boîte de 18) : réglable comme les autres icônes (charte d'homogénéité, R31 : la
+ * rangée d'actions d'une publication garde un seul trait, croquis 24) ; 1,2 par défaut, comme avant. */
+export function HeartIcon({ size = 19, tint = color.acier, filled = false, strokeWidth = 1.2 }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
       <Path
         d="M9 15.3S2.5 11.4 2.5 6.9A3.4 3.4 0 019 4.8a3.4 3.4 0 016.5 2.1c0 4.5-6.5 8.4-6.5 8.4z"
         stroke={tint}
-        strokeWidth={1.2}
+        strokeWidth={strokeWidth}
         fill={filled ? tint : "none"}
       />
     </Svg>
@@ -157,6 +184,17 @@ export function PlusIcon({ size = 24, tint = color.blanc, strokeWidth = 1.6 }: I
   );
 }
 
+/** Croquis 54 « Publier depuis le Fil » (validé par le fondateur le 16 décembre 2026) : le « + » dans un carré arrondi,
+ * en haut à droite du Fil, après la loupe ; il ouvre « Nouvelle publication » (le tracé et le trait du croquis, 1,5). */
+export function NewPostIcon({ size = 26, tint = color.encre, strokeWidth = 1.5 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={3.5} y={3.5} width={17} height={17} rx={5} stroke={tint} strokeWidth={strokeWidth} />
+      <Path d="M12 8v8M8 12h8" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 /** « Dézoomer » du recadrage de la photo de profil (pendant de PlusIcon). */
 export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = 1.6 }: IconProps) {
   return (
@@ -168,12 +206,30 @@ export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = 1.6 }: 
 
 /** Chevron (retours du build 3, point 3) : vers le haut, « réduire » la carte
  * « Votre dernière vidéo » ; vers le bas, la rouvrir (et la pastille de tri du
- * Résultat, lot « fidélité aux maquettes ») ; vers la gauche, un retour. */
-export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = 1.6, direction }: IconProps & { direction: "up" | "down" | "left" }) {
-  const d = direction === "up" ? "M6 15l6-6 6 6" : direction === "left" ? "M14.5 6l-6 6 6 6" : "M6 9l6 6 6-6";
+ * Résultat, lot « fidélité aux maquettes ») ; vers la gauche, un retour ; vers la droite (build 11), une ligne qui s'ouvre. */
+export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = 1.6, direction }: IconProps & { direction: "up" | "down" | "left" | "right" }) {
+  const d = direction === "up" ? "M6 15l6-6 6 6" : direction === "left" ? "M14.5 6l-6 6 6 6" : direction === "right" ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6";
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d={d} stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** Croix (build 11, croquis des recherches validés le 14 décembre 2026) : retirer un profil des « Récents » ;
+ * `filled` : dans un rond plein (`tint`), la croix de la couleur `cross`, pour effacer un champ de recherche. */
+export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = 1.8, filled = false, cross }: IconProps & { filled?: boolean; cross?: string }) {
+  if (filled) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={9} fill={tint} />
+        <Path d="M9 9l6 6M15 9l-6 6" stroke={cross ?? color.porcelaine} strokeWidth={strokeWidth} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M6 6l12 12M18 6L6 18" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
     </Svg>
   );
 }

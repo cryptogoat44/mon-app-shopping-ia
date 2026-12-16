@@ -4,9 +4,10 @@
 // vue web en erreur, instantané impossible. « Ouvrir la vidéo », puis trois
 // gestes. Le lien reste en attente 10 minutes : la prochaine recherche lui
 // est associée (lib/pending-video-link.ts).
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { Text, View } from "react-native";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { Button } from "@/components/button";
 import { CameraIcon, VideoIcon } from "@/components/icons";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -35,10 +36,7 @@ export function VideoFallback({
       </Text>
       <Text style={styles.body}>{lead}</Text>
       {onOpenVideo ? (
-        <Pressable style={styles.primary} onPress={onOpenVideo} accessibilityRole="button">
-          <VideoIcon size={18} tint={color.blanc} />
-          <Text style={styles.primaryLabel}>{post ? t.player.openPost : t.player.open}</Text>
-        </Pressable>
+        <Button label={post ? t.player.openPost : t.player.open} onPress={onOpenVideo} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.primary} />
       ) : null}
       <View style={styles.steps}>
         {t.videoLink.steps.map((text, index) => (
@@ -49,20 +47,18 @@ export function VideoFallback({
         ))}
       </View>
       <Text style={styles.note}>{post ? t.videoLink.heldPost : t.videoLink.held}</Text>
-      <Pressable style={styles.secondary} onPress={onAddScreenshot} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
-        {busy ? <ActivityIndicator color={color.encre} /> : <CameraIcon size={18} tint={color.encre} />}
-        <Text style={styles.secondaryLabel}>{t.firstTry.linkHelp.addScreenshot}</Text>
-      </Pressable>
+      <Button variant="secondary" label={t.firstTry.linkHelp.addScreenshot} onPress={onAddScreenshot} loading={busy} icon={(tint) => <CameraIcon size={18} tint={tint} />} fullWidth style={styles.secondary} />
     </View>
   );
 }
 
+// Charte d'homogénéité (R9, R21, R27 ; décision du fondateur du 16 décembre 2026) : l'encadré au rayon des encadrés,
+// son titre dans la police du téléphone (la police éditoriale reste aux grands titres), les deux boutons communs.
 const styles = themedStyles(() => ({
-  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, alignSelf: "stretch" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.xs },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 48, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.md },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
+  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, alignSelf: "stretch" },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs },
+  primary: { marginTop: space.md },
   steps: { marginTop: space.md, gap: space.sm },
   stepRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
   stepNumber: {
@@ -72,23 +68,12 @@ const styles = themedStyles(() => ({
     borderWidth: 1,
     borderColor: color.filet,
     textAlign: "center",
-    lineHeight: 20,
+    lineHeight: lineHeight.caption,
     fontSize: font.caption,
     color: color.encre,
-    fontWeight: "600",
+    fontWeight: weight.semibold,
   },
-  stepText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: 21 },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.md },
-  secondary: {
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    minHeight: 48,
-    flexDirection: "row",
-    gap: space.sm,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: space.md,
-  },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  stepText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
+  secondary: { marginTop: space.md },
 }));

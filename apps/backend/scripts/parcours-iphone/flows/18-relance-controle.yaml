@@ -4,11 +4,11 @@
 appId: com.spottoshop.app
 ---
 - extendedWaitUntil:
-    visible: "${ACCUEIL}|Commencer|Get started|Autoriser l.accès complet"
+    visible: "${ACCUEIL}|J.ai déjà un compte|I already have an account|Autoriser l.accès complet"
     timeout: 90000
 - runFlow: accord-photos.yaml
 - extendedWaitUntil:
-    visible: "${ACCUEIL}|Commencer|Get started"
+    visible: "${ACCUEIL}|J.ai déjà un compte|I already have an account"
     timeout: 90000
 - takeScreenshot: ${CAPTURE}
 - assertVisible: ${ACCUEIL}

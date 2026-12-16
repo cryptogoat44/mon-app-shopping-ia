@@ -13,30 +13,39 @@ import { fr } from "../src/i18n/fr";
 //   a une croix qui le vide.
 const source = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 
-/** Les écrans dont le geste de retour est coupé, lus dans la navigation elle-même. */
-function screensWithoutBackGesture(): string[] {
+/** Les écrans dont le geste de retour est réglé (build 11, troisième vague : depuis le bord gauche seulement, coupé
+ * pendant une recherche), lus dans la navigation elle-même. */
+function screensWithBackGestureRule(): string[] {
   const layout = source("app/(app)/_layout.tsx");
-  const fixed = [...layout.matchAll(/<Stack\.Screen name="([^"]+)" options=\{\{ gestureEnabled: false \}\} \/>/g)].map((m) => m[1]!);
-  // Build 10 : des options selon l'entrée (le lecteur ouvert par un partage arrive en fondu) ; le geste reste coupé
-  // dans chaque cas.
+  const fixed = [...layout.matchAll(/<Stack\.Screen name="([^"]+)" options=\{(?:EDGE_BACK_GESTURE|NO_BACK_GESTURE)\} \/>/g)].map((m) => m[1]!);
+  // Build 10 : des options selon l'entrée (le lecteur ouvert par un partage arrive en fondu, geste coupé) ; ouvert
+  // autrement : le geste depuis le bord.
   const byEntry = [...layout.matchAll(/<Stack\.Screen\s+name="([^"]+)"\s+options=\{\(\{ route \}\) => \(([^\n]+)\)\}\s*\/>/g)]
-    .filter((m) => (m[2]!.match(/gestureEnabled: false/g) ?? []).length === 2 && !m[2]!.includes("gestureEnabled: true"))
+    .filter((m) => m[2]!.includes("gestureEnabled: false") && m[2]!.includes("EDGE_BACK_GESTURE"))
     .map((m) => m[1]!);
   return [...fixed, ...byEntry];
 }
 
-describe("écrans sans geste de retour : le retour est écrit en toutes lettres", () => {
-  it("la navigation coupe bien le geste sur les écrans attendus (sinon ce test ne vérifierait rien)", () => {
-    expect(screensWithoutBackGesture().sort()).toEqual(["spot/analysis", "spot/ciblage", "spot/lancer", "spot/lecteur", "spot/video"]);
+// Build 11, troisième vague (« slider vers la droite pour retourner », essai du fondateur du 15 décembre 2026) : le
+// geste revient, depuis le bord gauche seulement, et reste coupé pendant une recherche ; « ‹ Retour » reste écrit (le
+// geste ne se devine pas, et il est parfois coupé).
+describe("écrans au geste de retour réglé (bord gauche seulement) : le retour est écrit en toutes lettres", () => {
+  it("la navigation règle bien le geste sur les écrans attendus (sinon ce test ne vérifierait rien)", () => {
+    expect(screensWithBackGestureRule().sort()).toEqual(["spot/analysis", "spot/ciblage", "spot/lancer", "spot/lecteur", "spot/video"]);
   });
 
-  it("permis : chacun de ces écrans montre « Retour » en toutes lettres ; refusé : la flèche « ‹ » seule", () => {
-    for (const screen of screensWithoutBackGesture()) {
+  // Charte d'homogénéité (R11, décision du 16 décembre 2026 : « pushed screens = ‹ back (44 pt) + the same title style
+  // everywhere ») : ces écrans prennent la barre commune du Spotter (components/spot-flow-header.tsx) : le « ‹ » de 44 pt
+  // des écrans poussés, nommé « Retour » pour VoiceOver, et « Fermer » ; jamais un « ‹ » écrit en texte.
+  it("permis : chacun de ces écrans a le retour commun (« ‹ » de 44 pt nommé « Retour ») ; refusé : la flèche « ‹ » écrite en texte", () => {
+    for (const screen of screensWithBackGestureRule()) {
       const text = source(`app/(app)/${screen}.tsx`);
-      const written = text.includes("‹ {t.common.back}") || text.includes("label: t.common.back");
-      expect(written, screen).toBe(true);
+      const shared = text.includes("<SpotFlowHeader") || text.includes("label: t.common.back");
+      expect(shared, screen).toBe(true);
       expect(text.includes(">‹</Text>"), screen).toBe(false);
+      expect(text.includes("‹ {t.common.back}"), screen).toBe(false);
     }
+    expect(source("components/screen-header.tsx")).toContain("accessibilityLabel={backLabel ?? t.common.back}");
   });
 
   it("le mot affiché existe en français et en anglais", () => {

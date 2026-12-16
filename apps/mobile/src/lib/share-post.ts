@@ -18,6 +18,16 @@ export function postShareMessage(post: Pick<Post, "id" | "caption" | "author">):
   return `${t.post.shareMessage(post.author.displayName, post.caption)}\n${postLink(post.id)}`;
 }
 
+/** « Copier le lien » de la feuille « Envoyer » (croquis 39, validé par le fondateur le 16 décembre 2026) : le lien de
+ * la publication (celui que la copie du site donne déjà). true : copié (prévenir l'utilisateur). */
+export async function copyPostLink(post: Pick<Post, "id">): Promise<boolean> {
+  // La copie de secours d'expo-clipboard rend false au lieu de lever : rien n'a été copié.
+  const copied = await Clipboard.setStringAsync(postLink(post.id)).catch(() => false);
+  if (copied === false) return false;
+  track("post_shared", { method: "copy" });
+  return true;
+}
+
 /** Partage du système ; sur un navigateur sans partage, copie le lien.
  * Renvoie "copied" quand le lien a été copié (pour prévenir l'utilisateur). */
 export async function sharePost(post: Pick<Post, "id" | "caption" | "author">): Promise<"shared" | "copied" | "cancelled"> {

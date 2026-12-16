@@ -33,7 +33,7 @@ const TEXTES_SUPPRESSION = {
     confirmer: "Confirmer la suppression",
     refus: "Ce compte est administrateur et ne peut pas être supprimé tant qu'il a ce rôle. Retirez d'abord le rôle d'administrateur, puis recommencez.",
     mauvaisMot: "SUPPRIME",
-    accueil: "Commencer",
+    accueil: "J'ai déjà un compte",
   },
   en: {
     supprimer: "Delete my account",
@@ -42,7 +42,7 @@ const TEXTES_SUPPRESSION = {
     confirmer: "Confirm deletion",
     refus: "This account is an administrator and can't be deleted while it has this role. Remove the administrator role first, then try again.",
     mauvaisMot: "DELET",
-    accueil: "Get started",
+    accueil: "I already have an account",
   },
 } as const satisfies Record<Locale, Record<string, string>>;
 

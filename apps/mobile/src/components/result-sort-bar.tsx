@@ -1,14 +1,17 @@
-import { useState, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
-import { color, font, radius, size, space } from "@/theme/tokens";
+import { useRef, useState, type ReactNode } from "react";
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { ResultSort, ResultView } from "@/lib/result-sort";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { infoLineContent, infoLineFadeKey, INFO_FADE_MS, reservedInfoHeight } from "@/lib/shops-wave";
 import { fadeMs } from "@/lib/waiting-timeline";
-import { CheckIcon, ChevronIcon } from "@/components/icons";
+import { ChevronIcon } from "@/components/icons";
 import { FadeSwap } from "@/components/fade-swap";
+import { NativeMenuButton } from "@/components/native-menu";
+import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Tri des résultats (2026-11-08, lib/result-sort.ts) : « Pertinence »,
@@ -49,6 +52,7 @@ export function ResultSortBar({
   stockShown = false,
   verdict = null,
   onLayout,
+  trailing = null,
 }: {
   view: ResultView;
   onChange: (view: ResultView) => void;
@@ -59,9 +63,13 @@ export function ResultSortBar({
   verdict?: ReactNode;
   /** Hauteur de la rangée collée, pour poser une section juste dessous (lib/use-hero-reveal.ts). */
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** Croquis 47 « Une seule explication » : « À propos ⓘ », au bout de la rangée, à droite (components/about-results.tsx). */
+  trailing?: ReactNode;
 }) {
   return (
-    <View style={styles.bar} onLayout={onLayout} testID="result-sort-bar">
+    // Croquis 47 (validé par le fondateur le 16 décembre 2026) : « À propos ⓘ » à droite, hors de la partie qui défile :
+    // toujours visible, même quand les pastilles défilent sur le côté (320 points, grand texte), et collé en haut avec elles.
+    <View style={[styles.bar, trailing ? styles.barWithTrailing : null]} onLayout={onLayout} testID="result-sort-bar">
       {/* Une seule rangée de pastilles, qui défile sur le côté quand elle ne tient pas (320 points, grand texte)
           plutôt qu'une pastille seule sur une deuxième rangée (lot « finitions de l'œil »). scrollsToTop={false} :
           toucher l'heure remonte la page, la seule liste de l'écran qui l'accepte (iOS ne remonte rien quand deux
@@ -75,7 +83,7 @@ export function ResultSortBar({
           accessibilityLabel={t.result.withPriceOnly}
           accessibilityHint={t.result.withPriceOnlyHint}
           onPress={() => onChange({ ...view, withPriceOnly: !view.withPriceOnly })}
-          style={styles.chipZone}
+          style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
           testID="with-price-only"
         >
           <View style={[styles.chip, view.withPriceOnly ? styles.chipActive : null]}>
@@ -87,6 +95,7 @@ export function ResultSortBar({
         </Pressable>
         {stockShown ? <InStockOnlyToggle view={view} onChange={onChange} /> : null}
       </ScrollView>
+      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
   );
 }
@@ -141,66 +150,78 @@ export function ResultInfoLine({ summary, verdict = null, shopsAwaited = false }
  * garde le groupe radio d'avant ; toucher une ligne la ferme toujours (celui
  * qui vérifie le tri, ou confirme la ligne cochée avec VoiceOver, n'a pas à
  * chercher le fond) ; le tri ne change que si le choix est nouveau. Site :
- * le Modal de react-native-web (Échap ferme) ; jamais la feuille d'actions d'iOS (absente du site). */
+ * le Modal de react-native-web (Échap ferme) ; jamais la feuille d'actions d'iOS (absente du site).
+ * Build 11, troisième vague (croquis 17 « Trier, menu d'iOS », validé par le fondateur le 15 décembre 2026) :
+ * sur l'iPhone, plus de feuille qui monte avec son voile sombre ; le menu déroulant d'iOS s'ouvre accroché à la
+ * pastille, « Trier les résultats » en tête, la coche sur le tri en cours (components/native-menu.ios.tsx). Mêmes
+ * libellés, même règle (le tri ne change que si le choix est nouveau), même nom lu par VoiceOver. Le site garde la feuille.
+ * Charte d'homogénéité (règle R1 ; croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : la
+ * feuille du site et d'Android est la feuille commune (components/sheet.tsx : le voile en fondu, seule la feuille
+ * monte, glisser pour fermer), son titre centré et ses lignes de 56 pt, la coche sur le tri en cours. */
 function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; onChange: (view: ResultView) => void; hiddenSummary: string | null }) {
   const [open, setOpen] = useState(false);
-  const reduceMotion = useReduceMotion();
+  const sheet = useRef<SheetHandle>(null);
   const close = () => setOpen(false);
   const current = sortOptions().find((option) => option.value === view.sort) ?? sortOptions()[0];
+  const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);
+  const chip = (
+    <View style={[styles.chip, styles.chipActive]}>
+      <Text style={[styles.chipLabel, styles.chipLabelActive]}>
+        {current.label}
+      </Text>
+      <View accessible={false}>
+        <ChevronIcon direction="down" size={14} tint={color.blanc} strokeWidth={1.7} />
+      </View>
+    </View>
+  );
+  if (Platform.OS === "ios") {
+    return (
+      <NativeMenuButton
+        title={t.result.sortLabel}
+        label={label}
+        choices={sortOptions().map((option) => ({ value: option.value, label: option.label, checked: option.value === view.sort }))}
+        onSelect={(value) => { if (value !== view.sort) onChange({ ...view, sort: value }); }}
+        testID="sort-menu"
+      >
+        {/* La zone de 44 points ouvre le menu ; VoiceOver lit le menu d'iOS (son nom : `label`), pas la pastille. */}
+        <View style={styles.menuZone} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {chip}
+        </View>
+      </NativeMenuButton>
+    );
+  }
   return (
     <>
       <Pressable
-        style={styles.chipZone}
+        style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}
+        accessibilityLabel={label}
         accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         testID="sort-menu"
       >
-        <View style={[styles.chip, styles.chipActive]}>
-          <Text style={[styles.chipLabel, styles.chipLabelActive]}>
-            {current.label}
-          </Text>
-          <View accessible={false}>
-            <ChevronIcon direction="down" size={14} tint={color.blanc} strokeWidth={1.7} />
-          </View>
-        </View>
+        {chip}
       </Pressable>
-      {open ? (
-        <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={close}>
-          <Pressable style={styles.backdrop} onPress={close} accessibilityRole="button" accessibilityLabel={t.common.close} />
-          <View style={styles.sheet} accessibilityViewIsModal>
-            <View style={styles.handle} />
-            <Text style={styles.sheetTitle} accessibilityRole="header">
-              {t.result.sortLabel}
-            </Text>
-            <View accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}>
-              {sortOptions().map((option) => {
-                const selected = option.value === view.sort;
-                return (
-                  <Pressable
-                    key={option.value}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
-                    aria-checked={selected}
-                    accessibilityLabel={option.label}
-                    onPress={() => { if (!selected) onChange({ ...view, sort: option.value }); close(); }}
-                    style={styles.option}
-                    testID={`sort-${option.value}`}
-                  >
-                    <Text style={[styles.optionLabel, selected ? styles.optionLabelSelected : null]}>{option.label}</Text>
-                    {selected ? (
-                      <View accessible={false}>
-                        <CheckIcon size={16} tint={color.encre} strokeWidth={2} />
-                      </View>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </Modal>
-      ) : null}
+      <Sheet ref={sheet} visible={open} onClose={close} title={t.result.sortLabel} style={styles.sheet}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}>
+          <SheetRows>
+            {sortOptions().map((option) => {
+              const selected = option.value === view.sort;
+              return (
+                <SheetRow
+                  key={option.value}
+                  label={option.label}
+                  checked={selected}
+                  // La feuille redescend d'abord ; le tri ne change que si le choix est nouveau.
+                  onPress={() => sheet.current?.close(() => { close(); if (!selected) onChange({ ...view, sort: option.value }); })}
+                  testID={`sort-${option.value}`}
+                />
+              );
+            })}
+          </SheetRows>
+        </View>
+      </Sheet>
     </>
   );
 }
@@ -220,7 +241,7 @@ export function InStockOnlyToggle({ view, onChange }: { view: ResultView; onChan
       accessibilityLabel={t.result.inStockOnly}
       accessibilityHint={t.result.inStockOnlyHint}
       onPress={() => onChange({ ...view, inStockOnly: !checked })}
-      style={styles.chipZone}
+      style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
       testID="in-stock-only"
     >
       <View style={[styles.chip, checked ? styles.chipActive : null]}>
@@ -235,11 +256,13 @@ export function InStockOnlyToggle({ view, onChange }: { view: ResultView; onChan
 
 /** « En stock seulement » choisi et plus aucune proposition à montrer (avec
  * ou sans « Avec prix seulement ») : le dire, et proposer de retirer les
- * filtres, plutôt qu'une page vide. */
-export function FiltersEmpty({ onShowAll }: { onShowAll: () => void }) {
+ * filtres, plutôt qu'une page vide. Build 11 (point 7a, après la revue) :
+ * `others`, la grande carte que les filtres ne retiennent pas reste juste
+ * dessous, estompée : « Aucune autre proposition… », pas « Aucune ». */
+export function FiltersEmpty({ onShowAll, others = false }: { onShowAll: () => void; others?: boolean }) {
   return (
     <View style={styles.empty} testID="filters-empty">
-      <Text style={styles.emptyText}>{t.result.filtersEmpty}</Text>
+      <Text style={styles.emptyText}>{others ? t.result.filtersEmptyOthers : t.result.filtersEmpty}</Text>
       <Pressable style={styles.emptyButton} onPress={onShowAll} accessibilityRole="button">
         <Text style={styles.emptyButtonLabel}>{t.result.showAllWithoutFilters}</Text>
       </Pressable>
@@ -266,11 +289,17 @@ const styles = themedStyles(() => ({
   // aucune marge ni hauteur en plus (le haut de la page reste celui mesuré au lot « finitions de l'œil »). La gouttière
   // passe dans la rangée qui défile : les pastilles glissent jusqu'au bord de l'écran au lieu d'être coupées à 16 points.
   bar: { backgroundColor: color.porcelaine, marginHorizontal: -space.md },
+  // Croquis 47 : la rangée qui défile prend la place libre, « À propos ⓘ » garde la sienne, à 16 points du bord droit.
+  barWithTrailing: { flexDirection: "row", alignItems: "center" },
+  trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.xs },
   infoLine: { marginBottom: space.xs },
   filters: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.md },
   // Zone tactile de 44 points autour d'une pastille de 32 (maquette « Écrin » 4). Grand texte : la pastille
   // grandit (minHeight, jamais height), ne dépasse jamais la ligne et son libellé passe à la ligne (aucun numberOfLines).
   chipZone: { minHeight: size.touchTarget, justifyContent: "center", flexShrink: 1, maxWidth: "100%" },
+  // iPhone (croquis 17) : la même zone dans le menu d'iOS, qui prend la taille de la pastille (aucun pourcentage :
+  // la largeur vient du contenu, la rangée défile sur le côté quand elle ne tient pas).
+  menuZone: { minHeight: size.touchTarget, justifyContent: "center" },
   chip: {
     minHeight: 32,
     paddingVertical: 4,
@@ -285,23 +314,9 @@ const styles = themedStyles(() => ({
   chipActive: { backgroundColor: color.vert, borderColor: color.vert },
   chipLabel: { fontSize: font.caption, fontWeight: "500", color: color.encre, flexShrink: 1 },
   chipLabelActive: { color: color.blanc },
-  summary: { fontSize: font.caption, lineHeight: 18, color: color.acier, fontWeight: "400" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xl,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-  },
-  handle: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: radius.full, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
-  sheetTitle: { fontSize: font.body, fontWeight: "600", color: color.encre, marginBottom: space.xs },
-  option: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  optionLabel: { fontSize: font.secondary, color: color.encre },
-  optionLabelSelected: { fontWeight: "500" },
+  summary: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: "400" },
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; l'espace au-dessus de la barre d'accueil.
+  sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center", paddingBottom: space.md },
   empty: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.sm, padding: space.md, marginBottom: space.md },
   emptyText: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
   emptyButton: { minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },

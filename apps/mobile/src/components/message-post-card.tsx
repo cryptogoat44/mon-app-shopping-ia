@@ -1,6 +1,6 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { MessagePostCard as PostCard } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
 import { ImageUnavailable } from "@/components/image-unavailable";
@@ -13,7 +13,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // l'avez signalée, il ne transmet rien d'elle et la carte dit seulement
 // « Publication indisponible ». Sinon : son auteur, sa miniature, le début
 // de sa légende ; la toucher ouvre la publication.
-export function MessagePostCard({ card, onOpen }: { card: PostCard; onOpen: (postId: string) => void }) {
+// Build 11 (14 décembre 2026) : plus de « ••• » à côté des messages ; l'appui
+// long sur la carte ouvre le menu des actions du message (`onLongPress`),
+// comme sur le reste de la bulle (la carte, qui capte le doigt, le transmet).
+export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard; onOpen: (postId: string) => void; onLongPress?: () => void }) {
   if (!card.available) {
     return (
       <View style={[styles.card, styles.unavailable]} testID="carte-publication-indisponible">
@@ -24,6 +27,7 @@ export function MessagePostCard({ card, onOpen }: { card: PostCard; onOpen: (pos
   return (
     <Pressable
       onPress={() => onOpen(card.id)}
+      onLongPress={onLongPress}
       style={styles.card}
       testID="carte-publication"
       accessibilityRole="link"
@@ -48,12 +52,13 @@ export function MessagePostCard({ card, onOpen }: { card: PostCard; onOpen: (pos
 }
 
 const styles = themedStyles(() => ({
-  card: { width: 220, borderRadius: radius.md, backgroundColor: color.surface, borderWidth: 1, borderColor: color.filet, overflow: "hidden" },
+  // Build 11 (croquis « Conversation », 14 décembre 2026) : les coins doux des bulles, un filet fin.
+  card: { width: 220, borderRadius: 16, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, overflow: "hidden" },
   unavailable: { paddingHorizontal: space.sm, paddingVertical: space.md, alignItems: "center" },
   unavailableText: { fontSize: font.secondary, color: color.acier, fontStyle: "italic" },
   author: { flexDirection: "row", alignItems: "center", gap: space.xs, padding: space.xs },
   authorName: { flex: 1, fontSize: font.caption, fontWeight: "600", color: color.encre },
-  image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden" },
+  image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  caption: { padding: space.sm, fontSize: font.secondary, color: color.encre, lineHeight: 19 },
+  caption: { padding: space.sm, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
 }));

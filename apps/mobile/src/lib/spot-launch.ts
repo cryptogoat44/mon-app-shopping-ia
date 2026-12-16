@@ -1,71 +1,23 @@
-// Parcours unique du Spotter (lot 4 ter) : une vidéo (avec quelques mots pour
-// l'IA) ou une photo, « Lancer » — puis tout s'enchaîne sans autre geste.
-// Vidéo : images extraites sur l'appareil, meilleur moment et cadre de la pièce
-// par l'IA (avec l'accord « analyse_video_ia »), identification. Photo :
-// identification directe, sur la zone entourée au doigt (ou l'image entière,
+// Parcours unique du Spotter (lot 4 ter) : une photo (ou l'image d'une vidéo),
+// la zone entourée, « Spotter cette pièce » — puis tout s'enchaîne sans autre
+// geste : identification sur la zone entourée au doigt (ou l'image entière,
 // lot entourer la pièce). Les mots ne partent jamais avec l'image vers Google
-// Lens (petit lot, 2026-10-25) ; ceux d'une photo trient seulement les
-// propositions (petit lot 2, 2026-10-27). Le curseur et le choix manuel ne
-// servent qu'en repli.
-import { VIDEO_LINK_CONSENT_VERSIONS, type ConsentStatus, type CropRect } from "@monapp/shared-types";
-import { setLastSpotResult } from "../api/spotSession";
-import { fetchConsentStatus, fetchVideoAiEnabled } from "./api";
+// Lens (petit lot, 2026-10-25) ; ils trient seulement les propositions (petit
+// lot 2, 2026-10-27), ou servent à la précision par écrit (lots 7A et 7B).
+// Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique
+// d'une vidéo par l'IA est retirée — « entourer va beaucoup plus vite ». Une
+// vidéo passe toujours par le choix du moment (spot/video.tsx), puis par
+// « Entourez la pièce », comme une photo : plus d'accord « analyse_video_ia »
+// à demander, plus d'images envoyées pour trouver le moment.
+import type { CropRect } from "@monapp/shared-types";
 import { DEFAULT_CROP } from "./crop-geometry";
-import { hasCurrentConsent } from "./policy-notice";
 import { updateDraft, type SpotDraft } from "./spot-draft";
 import { checkSearch, identifyDraft, type IdentifyOutcome } from "./spot-identify";
 import type { UnsettledState } from "./spot-recovery";
-import { analyzeVideo, prepareMoment, remainingMoments, type AutoFailure } from "./video-auto";
-import type { OpenedVideo } from "./video-timeline";
-
-/** Accord pour l'analyse par IA : donné (sur le texte en vigueur) ; refusé
- * (jamais redemandé : réactivable d'un geste ou dans Réglages) ; à demander
- * (jamais demandé, ou donné sur un texte qui a changé depuis). */
-export type VideoAiChoice = "granted" | "declined" | "ask";
-
-export function videoAiChoice(statuses: readonly ConsentStatus[]): VideoAiChoice {
-  if (hasCurrentConsent(statuses, "analyse_video_ia")) return "granted";
-  const status = statuses.find((item) => item.type === "analyse_video_ia");
-  return status?.decidedAt && !status.grantedAt ? "declined" : "ask";
-}
-
-/** Même accord, pour un lien TikTok ou Instagram (lot « vidéo auto ») : il
- * ne compte que donné sur un texte qui parle des liens
- * (VIDEO_LINK_CONSENT_VERSIONS, lu dans `version` de GET /api/consents).
- * Un accord donné sur l'ancien texte (vidéo du téléphone seulement) reste
- * valable pour le téléphone, mais ici l'accord est redemandé avec le texte
- * commun. Le serveur fait la même vérification. */
-export function videoLinkAiChoice(statuses: readonly ConsentStatus[]): VideoAiChoice {
-  const choice = videoAiChoice(statuses);
-  if (choice !== "granted") return choice;
-  const version = statuses.find((item) => item.type === "analyse_video_ia")?.version ?? null;
-  return version !== null && VIDEO_LINK_CONSENT_VERSIONS.includes(version) ? "granted" : "ask";
-}
-
-export interface VideoAiReadiness {
-  /** Analyse automatique active sur le serveur (clé présente). */
-  enabled: boolean;
-  choice: VideoAiChoice;
-}
-
-/** Vérifié en arrière-plan dès l'ouverture de l'écran : le champ reste
- * disponible tout de suite, la réponse arrive pendant la saisie. */
-export async function checkVideoAi(): Promise<VideoAiReadiness> {
-  const [enabled, statuses] = await Promise.all([fetchVideoAiEnabled(), fetchConsentStatus()]);
-  return { enabled, choice: videoAiChoice(statuses) };
-}
 
 export type LaunchOutcome =
   /** Identification terminée (réussie ou non) : l'écran Résultat prend le relais. */
   | { kind: "result"; searchId: string | null }
-  /** L'IA n'a pas repéré la pièce : un vrai résultat, pas une panne. */
-  | { kind: "not_found" }
-  | { kind: "failed"; reason: Exclude<AutoFailure, "consent"> }
-  /** Accord retiré entre-temps (sur un autre appareil, par exemple). */
-  | { kind: "consent_required" }
-  /** Moments trouvés, mais l'image n'a pas pu être extraite de la vidéo :
-   * réessayer ne rappelle pas l'IA. */
-  | { kind: "prepare_failed" }
   /** Recherche coupée dont l'issue reste inconnue (lib/spot-recovery.ts) :
    * jamais partie (« Relancer »), Spotto injoignable ou toujours en cours
    * (« Vérifier à nouveau »). */
@@ -89,37 +41,6 @@ export function relaunchDraft(draft: SpotDraft, signal: AbortSignal): Promise<La
 /** « Vérifier à nouveau », ou retour dans l'app : relecture seule, rien n'est relancé. */
 export async function recheckSearch(searchId: string, signal: AbortSignal): Promise<LaunchOutcome> {
   return launchOutcomeOf(await checkSearch(searchId, signal));
-}
-
-/** Meilleur moment pas encore essayé : image en pleine taille, cadre de
- * l'IA, puis identification (1 crédit). `onDraft` reçoit l'image recadrée,
- * affichée pendant l'attente. */
-export async function identifyNextMoment(video: OpenedVideo, signal: AbortSignal, onDraft?: (draft: SpotDraft) => void): Promise<LaunchOutcome> {
-  const rank = remainingMoments(video)[0];
-  if (rank === undefined) return { kind: "not_found" };
-  let draft: SpotDraft;
-  try {
-    draft = await prepareMoment(video, rank);
-  } catch {
-    return { kind: "prepare_failed" };
-  }
-  if (signal.aborted) return { kind: "cancelled" };
-  onDraft?.(draft);
-  return identify(draft, signal);
-}
-
-/** Vidéo : analyse sur l'appareil puis par l'IA, et identification du meilleur moment. */
-export async function launchVideo(video: OpenedVideo, query: string, signal: AbortSignal, onDraft?: (draft: SpotDraft) => void): Promise<LaunchOutcome> {
-  const analysis = await analyzeVideo(video, query, () => undefined, signal);
-  if (analysis.kind === "cancelled" || analysis.kind === "not_found") return analysis;
-  // Plafond des recherches atteint (lot 4 quater) : annoncé sur l'écran
-  // Résultat, comme pour une photo ; aucune identification n'est tentée.
-  if (analysis.kind === "capacity") {
-    setLastSpotResult({ searchId: null, status: "failed", pieces: [], similarPieces: [], failReason: analysis.failure.reason, resumesOn: analysis.failure.resumesOn });
-    return { kind: "result", searchId: null };
-  }
-  if (analysis.kind === "failed") return analysis.reason === "consent" ? { kind: "consent_required" } : { kind: "failed", reason: analysis.reason };
-  return identifyNextMoment(video, signal, onDraft);
 }
 
 /** Zone d'une photo lancée sans zone : celle du brouillon, sinon l'ancienne

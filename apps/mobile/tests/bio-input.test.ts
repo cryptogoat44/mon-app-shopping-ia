@@ -57,7 +57,7 @@ describe("pendant la saisie", () => {
 
 describe("compteur et message", () => {
   it("compteur « 42/160 », signalé quand il est dépassé, lu en entier par VoiceOver", () => {
-    expect(bioCounter("a".repeat(42))).toEqual({ text: "42/160", over: false, label: "42 caractères sur 160" });
+    expect(bioCounter("a".repeat(42))).toEqual({ text: "42/160", over: false, label: "42 caractères sur 160" });
     expect(bioCounter("a".repeat(170)).over).toBe(true);
     setActiveLocale("en");
     expect(bioCounter("abc").label).toBe("3 of 160 characters");
@@ -66,8 +66,8 @@ describe("compteur et message", () => {
   it("message clair tant que la bio ne peut pas être enregistrée (en français et en anglais)", () => {
     expect(bioError("Une bio courte")).toBeNull();
     expect(bioError(`  ${"a".repeat(160)}  `)).toBeNull();
-    expect(bioError("a".repeat(161))).toBe("Votre bio dépasse 160 caractères : raccourcissez-la pour enregistrer.");
-    expect(bioError("1\n2\n3\n4")).toBe("Votre bio dépasse 3 lignes : raccourcissez-la pour enregistrer.");
+    expect(bioError("a".repeat(161))).toBe("Votre bio dépasse 160 caractères : raccourcissez-la pour enregistrer.");
+    expect(bioError("1\n2\n3\n4")).toBe("Votre bio dépasse 3 lignes : raccourcissez-la pour enregistrer.");
     setActiveLocale("en");
     expect(bioError("a".repeat(161))).toBe("Your bio is longer than 160 characters: shorten it to save.");
   });

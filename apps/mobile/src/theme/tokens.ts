@@ -16,9 +16,9 @@
 export interface Palette {
   porcelaine: string; // fond de toute l'app
   surface: string; // cartes, bandeaux, feuilles posés sur le fond
-  plinthe: string; // fond derrière les pièces photographiées uniquement — ne porte jamais de texte
+  plinthe: string; // fond derrière les pièces photographiées ; aussi le fond des champs de recherche (croquis 14, 15) : le texte qui s'y pose est `acierSurPlinthe` ou `acier`, tous deux AA
   encre: string; // texte principal ; aussi fond des éléments « pleins » (puces, bulles)
-  acier: string; // texte secondaire (AA sur fond et surface)
+  acier: string; // texte secondaire (AA sur fond, surface et plinthe)
   acierSurPlinthe: string; // texte exceptionnel sur plinthe (AA)
   filet: string; // séparateurs, bordures fines
   vert: string; // l'accent (il n'est plus vert, le nom est resté) : action principale, liens (soulignés), marque « vérifié » ; même teinte que le texte
@@ -39,6 +39,17 @@ export interface Palette {
   vertAnglais: string; // marque : disque du « + » de la barre du bas (vert british racing du logo), identique dans les deux thèmes
   dorure: string; // marque : cercle fin et signe du « + » de la barre du bas (or du logo), identique dans les deux thèmes
   barre: string; // fond de la barre du bas flottante : la surface à 94 %, très très légèrement translucide (retours du build 3, point 5 ; réglable entre 0,90 et 0,96)
+  // Build 11 (décision du fondateur du 14 décembre 2026, croquis « Barre en verre ») : la barre du bas en verre, sur
+  // un iPhone sous iOS 26 et sans « Réduire la transparence » (ailleurs, `barre` reste).
+  barreVerre: string; // teinte posée sur le verre : la surface à 80 %, pour que les icônes gardent 3:1 même sur une photo noire ou blanche (réglable entre 0,79 et 0,94 ; le croquis montrait 0,58)
+  barreReflet: string; // le bord du haut du verre, 1 point plus clair (la matière du verre)
+  barreOmbre: string; // l'ombre douce sous la barre en verre
+  // Build 11 (après la revue) : le menu en verre et le message soulevé avaient une ombre à l'encre, ivoire en sombre :
+  // un halo clair sur le voile au lieu d'une ombre.
+  ombre: string; // couleur d'une ombre portée (shadowColor, avec son opacité) : l'encre en clair, le noir en sombre
+  // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
+  // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
+  interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, une pierre moyenne en sombre
 }
 
 export const lightPalette: Palette = {
@@ -46,7 +57,9 @@ export const lightPalette: Palette = {
   surface: "#FFFFFF",
   plinthe: "#F1F1EE",
   encre: "#1D1D1F", // 16,3:1 sur porcelaine
-  acier: "#6E6E73", // 4,9:1
+  // Charte d'homogénéité (R22, 16 décembre 2026) : un 255e plus sombre que #6E6E73 (invisible à l'œil) pour passer
+  // AA sur la plinthe aussi (4,48 → 4,55:1), où 17 textes secondaires et textes d'attente se posent (approfondir/echelles.md).
+  acier: "#6D6D72", // 5,0:1 sur porcelaine, 5,1:1 sur surface, 4,55:1 sur plinthe
   acierSurPlinthe: "#57575C", // 6,4:1 sur plinthe
   filet: "#E4E4E0",
   vert: "#1D1D1F", // l'encre : 16,3:1 sur porcelaine
@@ -61,12 +74,19 @@ export const lightPalette: Palette = {
   nuitFilet: "#4A4744",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(20,19,18,0.35)",
-  voileImage: "rgba(20,19,18,0.55)",
+  // 0,62 dans les deux thèmes (analyse « échelles » du 16 décembre 2026, R22) : le texte clair d'une pastille posée
+  // sur une photo blanche (pire cas) passe de 4,1:1 à 5,2:1 (surImage) et de 3,7:1 à 4,6:1 (surNuit).
+  voileImage: "rgba(20,19,18,0.62)",
   inactif: "#E4E4E0",
   surInactif: "#57575C", // 5,5:1 sur inactif
   vertAnglais: "#004225", // 11,2:1 sur porcelaine
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
   barre: "rgba(255, 255, 255, 0.94)", // la surface #FFFFFF à 94 %
+  barreVerre: "rgba(255, 255, 255, 0.8)", // la surface #FFFFFF à 80 %
+  barreReflet: "rgba(255, 255, 255, 0.95)",
+  barreOmbre: "rgba(20, 19, 18, 0.12)", // nuit à 12 %
+  ombre: "#1D1D1F", // l'encre, comme avant
+  interrupteur: "#1D1D1F", // l'accent (encre) : 16,8:1 sous le curseur blanc, 13:1 sur la piste éteinte
 };
 
 export const darkPalette: Palette = {
@@ -89,12 +109,17 @@ export const darkPalette: Palette = {
   nuitFilet: "#4A4744",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(0,0,0,0.6)",
-  voileImage: "rgba(20,19,18,0.6)",
+  voileImage: "rgba(20,19,18,0.62)",
   inactif: "#35322F",
   surInactif: "#B3AFA8", // 5,9:1 sur inactif
   vertAnglais: "#004225", // le cercle doré le détache du fond (8,8:1 sur porcelaine)
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
   barre: "rgba(30, 28, 26, 0.94)", // la surface #1E1C1A à 94 %
+  barreVerre: "rgba(30, 28, 26, 0.8)", // la surface #1E1C1A à 80 %
+  barreReflet: "rgba(244, 242, 238, 0.2)", // l'ivoire (encre) à 20 %
+  barreOmbre: "rgba(0, 0, 0, 0.45)",
+  ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
+  interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,9:1 sur la piste éteinte (filet), au moins 3,2:1 sur celle d'iOS
 };
 
 export type ColorScheme = "light" | "dark";
@@ -133,13 +158,40 @@ export const color: Readonly<Palette> = new Proxy({} as Palette, {
   get: (_target, key: string) => activePalette[key as keyof Palette],
 });
 
-// Cinq tailles maximum, comme validé dans les maquettes.
+// Cinq tailles maximum, comme validé dans les maquettes — plus deux : `button` et `label`.
+// Charte d'homogénéité (décision du fondateur du 16 décembre 2026 : « une application homogène, élégante… ») :
+// R9 et les croquis 25 à 28, validés le même jour, écrivent les boutons, les lignes des feuilles et des Réglages
+// et le titre de la barre d'un écran poussé en 16 pt demi-gras. Avant, le code mettait 17 (body) ou 15.
+// R21 (aucune taille hors des jetons) : les petits libellés de 12 pt des croquis validés (libellés de la rangée
+// d'actions du croquis 10, pastilles posées sur une photo des croquis 39 à 52, ligne du jour et « Vu » de la
+// conversation, ligne des conditions du croquis 16) prennent `label` ; avant, chaque écran écrivait 11,5, 12 ou
+// `font.caption - 1`.
 export const font = {
   display: 34, // nom de l'app (écran Bienvenue), grands titres
   title: 23, // titres de sous-écrans (police éditoriale)
   body: 17, // texte courant (police système)
+  button: 16, // boutons (R9), lignes des feuilles et des Réglages, titre de la barre d'un écran poussé (croquis 25 à 28)
   secondary: 15, // texte secondaire (police système, Acier)
   caption: 13, // légendes, prix (police système, Acier)
+  label: 12, // petits libellés : rangée d'actions, pastille sur une photo, mention discrète (croquis 10, 16, 39 à 52)
+} as const;
+
+// Hauteurs de ligne de la police du téléphone, une par taille (relevé des croquis 1 à 28, approfondir/echelles.md) :
+// la police éditoriale garde les siennes (serifLineHeight, plus bas). Pour tout nouveau texte ; les anciens passent
+// à ces valeurs écran par écran.
+export const lineHeight = {
+  body: 22,
+  button: 21,
+  secondary: 21,
+  caption: 18,
+  label: 17, // croquis 16 : la ligne des conditions, 12 sur 17
+} as const;
+
+// Graisses : trois seulement (le 700 des croquis devient 600, le 500 sert à la police éditoriale et aux surtitres).
+export const weight = {
+  regular: "400",
+  medium: "500",
+  semibold: "600",
 } as const;
 
 export const space = {
@@ -152,15 +204,19 @@ export const space = {
 } as const;
 
 export const radius = {
-  sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, pieceGrid, pieceThumb)
+  sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, thumb)
   md: 10, // boutons
   lg: 16, // feuilles (sheets) — coins hauts uniquement
   full: 999, // pastilles, avatar
   // Pièces, direction « Écrin » (retours du build 3, 26 novembre 2026) :
   // coins doux, en courbe continue sur iPhone (borderCurve: "continuous").
   piece: 14, // vidéo, grandes images des pièces (grande carte, fiches, look)
-  pieceGrid: 10, // tuiles des grilles (100 à 300 pt)
-  pieceThumb: 6, // vignettes de moins de 100 pt
+  // Charte d'homogénéité (R8, R27 ; croquis 14, 15 et 28 validés par le fondateur le 16 décembre 2026) : UN rayon
+  // par rôle. `pieceGrid` (10, tuiles des grilles) et `pieceThumb` (6, vignettes de moins de 100 pt) sont partis avec
+  // la dernière vignette qui les lisait : toutes prennent `thumb`.
+  thumb: 10, // toute vignette (image de 100 pt ou moins, tuile de grille) : la vignette de 52 pt du croquis 14
+  card: 12, // carte, encadré, groupe de Réglages (croquis 28)
+  field: 12, // champ de saisie et de recherche (R8, champ de connexion des croquis 9 et 13)
 } as const;
 
 // Dimensions communes des contrôles (2026-10-15) : zone tactile minimale
@@ -171,6 +227,12 @@ export const size = {
   sheetHandle: { width: 36, height: 5 },
   radio: { diameter: 22, border: 2 },
   contentMaxWidth: 480,
+  // Charte d'homogénéité (16 décembre 2026) : hauteurs MINIMALES (minHeight ; le texte agrandi les fait grandir, R20).
+  button: 50, // bouton principal ou secondaire (R9)
+  buttonCompact: 36, // bouton compact des lignes (« Suivre », « Message » : croquis 25) ; 44 pt sous le doigt
+  field: 52, // champ de saisie (R8)
+  settingsRow: 48, // ligne de Réglages (croquis 28)
+  sheetRow: 56, // ligne d'une feuille (croquis 27)
 } as const;
 
 // Police éditoriale serif (nom de l'app, titres, noms de pièces) : Bodoni Moda

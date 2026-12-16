@@ -49,11 +49,11 @@ describe("« Créer mon compte » grisé : dire ce qui manque", () => {
     );
     expect(missingFieldsText([])).toBeNull();
     setActiveLocale("en");
-    expect(missingFieldsText(["age", "consent"])).toBe("To continue, please confirm your age and accept the terms.");
+    expect(missingFieldsText(["age", "consent"])).toBe("To continue, confirm your age and accept the terms.");
   });
 
   it("la règle des 8 caractères est écrite dès le départ, dans les deux langues", () => {
-    expect(t.firstTry.signUp.passwordHint).toBe("Au moins 8 caractères");
+    expect(t.firstTry.signUp.passwordHint).toBe("Au moins 8 caractères");
     setActiveLocale("en");
     expect(t.firstTry.signUp.passwordHint).toBe("At least 8 characters");
   });
@@ -140,6 +140,9 @@ describe("e-mail repris d'un écran à l'autre (en mémoire seulement)", () => {
 describe("inscription plus courte", () => {
   const SRC = join(__dirname, "../src");
   const signUp = readFileSync(join(SRC, "app/sign-up.tsx"), "utf8");
+  // Build 11 (croquis 9 et 13 « Connexion ») : le champ et son œil, communs à la connexion, l'inscription et au mot de passe.
+  // Charte d'homogénéité (R8, 16 décembre 2026) : ce champ est devenu celui de toute l'app (components/text-field.tsx).
+  const authForm = readFileSync(join(SRC, "components/text-field.tsx"), "utf8");
   const completeProfile = readFileSync(join(SRC, "app/complete-profile.tsx"), "utf8");
 
   it("permis : la création est possible sans « confirmer le mot de passe » ; refusé : jamais sans les cases d'âge et de conditions", () => {
@@ -156,15 +159,19 @@ describe("inscription plus courte", () => {
     expect(signUp).toContain('textContentType="newPassword"');
   });
 
-  it("l'œil : caché par défaut, « Afficher » / « Masquer », 44 pt, nom lu par VoiceOver", () => {
-    expect(signUp).toContain("const [passwordShown, setPasswordShown] = useState(false);");
-    expect(signUp).toContain("secureTextEntry={!passwordShown}");
-    expect(signUp).toContain("accessibilityLabel={passwordShown ? t.auth.signUp.hidePasswordLabel : t.auth.signUp.showPasswordLabel}");
-    expect(signUp).toMatch(/eye: \{ minHeight: 44, minWidth: 44,/);
+  // Build 11 (croquis 9 et 13, validés le 14 décembre 2026) : l'œil devient une icône (ouvert / barré), dans le champ
+  // commun (components/auth-form.tsx) ; son nom, lu par VoiceOver, dit l'action dans ses deux états.
+  it("l'œil : caché par défaut, icône de 44 pt, nom lu par VoiceOver dans les deux états ; le mot de passe de l'inscription l'a", () => {
+    expect(authForm).toContain("const [passwordShown, setPasswordShown] = useState(false);");
+    expect(authForm).toContain("secureTextEntry={secure && !passwordShown}");
+    expect(authForm).toContain("accessibilityLabel={passwordShown ? t.auth.hidePassword : t.auth.showPassword}");
+    expect(authForm).toContain("<EyeIcon crossed={passwordShown} />");
+    expect(authForm).toMatch(/eye: \{ minHeight: 44, minWidth: 44,/);
+    expect(signUp).toMatch(/<AuthField\s+label=\{t\.auth\.password\}\s+secure\b/);
     setActiveLocale("fr");
-    expect([t.auth.signUp.showPassword, t.auth.signUp.hidePassword]).toEqual(["Afficher", "Masquer"]);
+    expect([t.auth.showPassword, t.auth.hidePassword]).toEqual(["Afficher le mot de passe", "Masquer le mot de passe"]);
     setActiveLocale("en");
-    expect([t.auth.signUp.showPassword, t.auth.signUp.hidePassword]).toEqual(["Show", "Hide"]);
+    expect([t.auth.showPassword, t.auth.hidePassword]).toEqual(["Show the password", "Hide the password"]);
   });
 
   it("« Dernière étape » : le nom affiché suit le nom d'utilisateur ; refusé : écraser un nom que le membre a touché (même vidé)", () => {

@@ -176,18 +176,19 @@ describe("politique de confidentialité exacte pour la voie C", () => {
 
   it("textes de l'app : mots d'une photo (4.1), « Que cherchez-vous ? » (4.2, option A), recherche écrite par une IA (4.3)", () => {
     expect(fr.launch.photoWordsNote).toBe(
-      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
+      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
     );
     expect(en.launch.photoWordsNote).toBe(
       "Your words are only used to sort the suggestions: they aren't sent with the image to the search. They only go to a search engine if you start a search with your words yourself."
     );
     expect(fr.result.textSearchNote).toBe(
-      "Vos mots seront envoyés à Google Shopping par notre prestataire SerpApi, sans votre nom ni votre e-mail. Spotto ne les garde pas ; il garde les pièces trouvées avec votre recherche."
+      "Vos mots seront envoyés à Google Shopping par notre prestataire SerpApi, sans votre nom ni votre e-mail. Spotto ne les garde pas ; il garde les pièces trouvées avec votre recherche."
     );
     expect(en.result.textSearchNote).toBe(
       "Your words will be sent to Google Shopping through our provider SerpApi, without your name or email address. Spotto doesn't keep them; it keeps the pieces found with your search."
     );
-    expect(fr.result.complementQuery("baskets X-200")).toBe("Recherche écrite par une IA : “baskets X-200”");
+    // Guillemets français dans le texte français (glossaire, 16 décembre 2026).
+    expect(fr.result.complementQuery("baskets X-200")).toBe("Recherche écrite par une IA\u00a0: «\u00a0baskets X-200\u00a0»");
     expect(en.result.complementQuery("X-200 trainers")).toBe("Search written by an AI: “X-200 trainers”");
   });
 });
@@ -758,8 +759,8 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     }
     const fr = section(privacyPolicy, PROVIDERS);
     const en = section(privacyPolicyEn, PROVIDERS_EN);
-    expect(fr).toContain("Pour une pièce proposée dans vos résultats parmi celles trouvées dans d'autres boutiques ou avec vos mots, ou que vous gardez dans vos Envies ou ajoutez à votre Vault, et qui n'a qu'une petite image, notre serveur peut consulter la page publique de la boutique");
-    expect(en).toContain("For a piece suggested in your results among those found at other retailers or with your words, or that you keep in your Wishlist or add to your Vault, and that only has a small image, our server may visit the shop's public page");
+    expect(fr).toContain("Pour une pièce proposée dans vos résultats parmi celles trouvées dans d'autres boutiques ou avec vos mots, ou que vous gardez dans vos Envies ou ajoutez à « Mes achats », et qui n'a qu'une petite image, notre serveur peut consulter la page publique de la boutique");
+    expect(en).toContain("For a piece suggested in your results among those found at other retailers or with your words, or that you keep in your Wishlist or add to “My purchases”, and that only has a small image, our server may visit the shop's public page");
     expect(fr).toContain("pour 8 pièces au plus de chacune de ces deux listes (12, selon un réglage de notre serveur), les premières dans l'ordre où notre serveur les envoie à l'app, et jamais pour une page de Google");
     expect(en).toContain("for at most 8 pieces of each of these two lists (12, depending on a setting of our server), the first ones in the order our server sends them to the app, and never for a Google page");
     // Refusé (build 6) : « l'ordre où l'app les montre » — l'app peut mettre en tête une pièce chez sa marque que notre serveur n'a pas lue.
@@ -806,9 +807,10 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
   });
 
   it("phrases d'écran du lecteur relues : gardées mot pour mot, vraies avec la politique", () => {
-    expect(fr.player.privacy("TikTok")).toBe("Vidéo lue par TikTok, sans téléchargement. Seule l'image de ce moment est envoyée, puis effacée de votre téléphone.");
-    expect(fr.player.privacyFrame("TikTok")).toBe("Vidéo lue par TikTok. Pour l'image de ce moment, notre serveur demande la vidéo publique à TikTok, sans votre identité, et ne la garde pas. À défaut, seule l'image prise sur votre téléphone est envoyée, puis effacée de votre téléphone.");
-    expect(en.player.privacyFrame("TikTok")).toBe("Video played by TikTok. For the image of this moment, our server requests the public video from TikTok, without your identity, and does not keep it. Failing that, only the frame taken on your phone is sent, then deleted from your phone.");
+    // Glossaire (16 décembre 2026) : « iPhone » dans les phrases du lecteur de l'app iPhone ; le sens ne change pas.
+    expect(fr.player.privacy("TikTok")).toBe("Vidéo lue par TikTok, sans téléchargement. Seule l'image de ce moment est envoyée, puis effacée de votre iPhone.");
+    expect(fr.player.privacyFrame("TikTok")).toBe("Vidéo lue par TikTok. Pour l'image de ce moment, notre serveur demande la vidéo publique à TikTok, sans votre identité, et ne la garde pas. À défaut, seule l'image prise sur votre iPhone est envoyée, puis effacée de votre iPhone.");
+    expect(en.player.privacyFrame("TikTok")).toBe("Video played by TikTok. For the image of this moment, our server requests the public video from TikTok, without your identity, and doesn't keep it. Failing that, only the frame taken on your iPhone is sent, then deleted from your iPhone.");
     expect(fr.player.firstPlay.lineLead("TikTok")).toBe("En touchant Lecture, la vidéo est chargée chez TikTok, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans ");
   });
 });
@@ -854,13 +856,13 @@ describe("politique : effacer l'historique et lecteur Instagram (build 5)", () =
 
   it("effacer — permis : à la demande, ce qui part, ce qui reste, la ligne sans contenu jusqu'au mois suivant", () => {
     expect(frText).toContain("Effacer vos recherches : quand l'app le propose, vous pouvez effacer une recherche");
-    expect(frText).toContain("Restent intactes les pièces que vous en avez gardées : vos Envies et votre Vault (avec leurs alertes de prix)");
+    expect(frText).toContain("Restent intactes les pièces que vous en avez gardées : vos Envies et vos achats (avec leurs alertes de prix)");
     expect(frText).toContain("une ligne sans contenu est gardée");
     expect(frText).toContain("Cette ligne est supprimée à votre première recherche, ou à votre premier effacement, fait un mois civil plus tard (heure de Paris)");
     expect(frText).toContain("y compris les recherches que vous avez effacées pendant le mois en cours");
     expect(frText).toContain("quand vous effacez la recherche dont elle vient");
     expect(enText).toContain("Erasing your searches: when the app offers it, you can erase a search");
-    expect(enText).toContain("The pieces you kept from it stay intact: your Wishlist and your Vault (with their price alerts)");
+    expect(enText).toContain("The pieces you kept from it stay intact: your Wishlist and your purchases (with their price alerts)");
     expect(enText).toContain("a line with no content is kept");
     expect(enText).toContain("This line is deleted at your first search, or your first erasure, made a calendar month later (Paris time)");
     expect(enText).toContain("including the searches you erased during the current month");
@@ -908,10 +910,14 @@ describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
     const fr = section(privacyPolicy, "Les données que nous utilisons");
     const en = section(privacyPolicyEn, "The data we use");
     expect(fr).toContain("notre serveur peut aussi envoyer à Anthropic, avant la recherche visuelle, la zone que vous avez entourée, recadrée et réduite (512 pixels de côté au plus, jamais l'image entière)");
-    expect(fr).toContain("Jamais sans cet accord, jamais quand vos mots ne nomment aucune pièce, jamais pour un résultat rouvert depuis votre historique, et seulement un nombre limité de fois par jour ; si l'IA échoue ou tarde, la recherche part sur votre zone, sans elle.");
+    // Build 11 (décision du fondateur du 15 décembre 2026, « talons ») : l'IA aussi pour un mot inconnu du vocabulaire ;
+    // jamais pour une couleur, une matière ou une taille seules. L'ancienne promesse (« ne nomment aucune pièce ») est fausse.
+    expect(fr).toContain("Jamais sans cet accord, jamais quand vos mots ne donnent qu'une couleur, une matière ou une taille connues de notre serveur (par exemple « rose » ou « en cuir »), jamais pour un résultat rouvert depuis votre historique, et seulement un nombre limité de fois par jour ; si l'IA échoue ou tarde, la recherche part sur votre zone, sans elle.");
+    expect(fr).not.toContain("jamais quand vos mots ne nomment aucune pièce");
     expect(fr).toContain("Si vous avez entouré une personne entière, cette zone peut contenir son visage.");
     expect(en).toContain("our server may also send Anthropic, before the visual search, the area you circled, cropped and reduced (512 pixels on a side at most, never the whole image)");
-    expect(en).toContain("Never without this agreement, never when your words name no piece, never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).toContain("Never without this agreement, never when your words only give a colour, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).not.toContain("never when your words name no piece");
     expect(en).toContain("If you circled a whole person, this area may contain their face.");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé dans l'app avant le premier envoi, distinct de celui de l'analyse des vidéos, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked in the app before the first sending, separate from the one for video analysis, which you can withdraw at any time (Settings → Your data)");
@@ -1106,25 +1112,25 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos et pho
     expect(frVideos).toContain("l'adresse publique de la publication (sans paramètre de suivi), sa plateforme, le nom du compte qui l'a publiée s'il est connu, le moment de la vidéo (au dixième de seconde) ou le numéro de la photo, l'identifiant et la date de la recherche, l'adresse de la photo de boutique de la première pièce trouvée, et une copie de l'image sur laquelle vous avez entouré la pièce (la « copie du moment spotté »), faite par l'app sur votre téléphone.");
     expect(frVideos).toContain("L'app ne garde jamais la vidéo ni les photos de la publication, ni l'adresse de leurs fichiers.");
     expect(frVideos).toContain("dans un dossier de cache de l'app, propre à votre compte et exclu des sauvegardes iCloud ; rien n'en est envoyé à nos serveurs ni montré aux autres membres.");
-    expect(frVideos).toContain("quand vous touchez « Retirer de Mes vidéos et photos » (appui long sur la publication) ou « Vider Mes vidéos et photos » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez une recherche (son moment, et la publication si c'était la seule recherche qui restait liée), quand vous vous déconnectez ou supprimez votre compte, et quand un autre compte se connecte sur ce téléphone.");
+    expect(frVideos).toContain("quand vous touchez « Retirer de “Mes vidéos et photos” » (appui long sur la publication) ou « Effacer “Mes vidéos et photos” » (Réglages → Vos données), quand vous effacez tout l'historique de vos recherches, quand vous effacez une recherche (son moment, et la publication si c'était la seule recherche qui restait liée), quand vous supprimez votre compte, et quand un autre compte se connecte sur ce téléphone. Quand vous vous déconnectez, elles restent sur ce téléphone, invisibles, et réapparaissent quand vous vous reconnectez avec le même compte.");
     expect(frVideos).toContain("L'app garde au plus 40 publications et 50 moments par publication ; elle ne garde pas une copie de plus de 20 Mo, ni aucune copie quand la place libre du téléphone descendrait sous 200 Mo, et au-delà de 200 Mo de copies, celles des moments les plus anciens partent d'abord (le moment reste, sans image).");
     expect(enVideos).toContain("and a copy of the image on which you circled the piece (the “copy of the spotted moment”), made by the app on your phone.");
     expect(enVideos).toContain("The app never keeps the post's video or photos, nor the address of their files.");
     expect(enVideos).toContain("in a cache folder of the app, specific to your account and excluded from iCloud backups; nothing from it is sent to our servers or shown to other members.");
-    expect(enVideos).toContain("when you tap “Remove from My videos and photos” (long press on the post) or “Clear My videos and photos” (Settings → Your data), when you erase your whole search history, when you erase a search (its moment, and the post if it was the only search still linked to it), when you sign out or delete your account, and when another account signs in on this phone.");
+    expect(enVideos).toContain("when you tap “Remove from ‘My videos and photos’” (long press on the post) or “Clear ‘My videos and photos’” (Settings → Your data), when you erase your whole search history, when you erase a search (its moment, and the post if it was the only search still linked to it), when you delete your account, and when another account signs in on this phone. When you sign out, they stay on this phone, hidden, and reappear when you sign back in with the same account.");
     expect(enVideos).toContain("The app keeps at most 40 posts and 50 moments per post; it does not keep a copy of more than 20 MB, nor any copy when the phone's free space would fall below 200 MB, and beyond 200 MB of copies, those of the oldest moments go first (the moment stays, without an image).");
-    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une publication de « Mes vidéos et photos », avec ses moments et leurs copies (app iPhone) : appui long sur elle, puis « Retirer de Mes vidéos et photos » ; toutes à la fois : Réglages → Vos données (« Vider Mes vidéos et photos »).");
-    expect(section(privacyPolicyEn, "Your rights")).toContain("Remove a post from “My videos and photos”, with its moments and their copies (iPhone app): long press on it, then “Remove from My videos and photos”; all at once: Settings → Your data (“Clear My videos and photos”).");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer une publication de « Mes vidéos et photos », avec ses moments et leurs copies (app iPhone) : appui long sur elle, puis « Retirer de “Mes vidéos et photos” » ; toutes à la fois : Réglages → Vos données (« Effacer “Mes vidéos et photos” »).");
+    expect(section(privacyPolicyEn, "Your rights")).toContain("Remove a post from “My videos and photos”, with its moments and their copies (iPhone app): long press on it, then “Remove from ‘My videos and photos’”; all at once: Settings → Your data (“Clear ‘My videos and photos’”).");
     // Refusé : les plafonds et le libellé des vidéos gardées des builds 7-8.
     for (const gone of ["Retirer toutes les vidéos gardées", "publication de plus de 100 Mo", "sous 2 Go", "400 Mo"]) expect(frAll).not.toContain(gone);
     for (const gone of ["Remove all kept videos", "post of more than 100 MB", "below 2 GB", "400 MB"]) expect(enAll).not.toContain(gone);
     // Les libellés cités sont ceux de l'app (build 9 : les traces).
     expect(fr.retrouverPieces.library.title).toBe("Mes vidéos et photos");
-    expect(fr.retrouverPieces.library.removeAction).toBe("Retirer de Mes vidéos et photos");
-    expect(fr.retrouverPieces.library.traces.settingsEntry).toBe("Vider Mes vidéos et photos");
+    expect(fr.retrouverPieces.library.removeAction).toBe("Retirer de « Mes vidéos et photos »");
+    expect(fr.retrouverPieces.library.traces.settingsEntry).toBe("Effacer « Mes vidéos et photos »");
     expect(en.retrouverPieces.library.title).toBe("My videos and photos");
-    expect(en.retrouverPieces.library.removeAction).toBe("Remove from My videos and photos");
-    expect(en.retrouverPieces.library.traces.settingsEntry).toBe("Clear My videos and photos");
+    expect(en.retrouverPieces.library.removeAction).toBe("Remove from “My videos and photos”");
+    expect(en.retrouverPieces.library.traces.settingsEntry).toBe("Clear “My videos and photos”");
     // Les nombres du code.
     const rules = code("src/lib/media-library-rules.ts");
     expect(rules).toContain("export const TRACE_TTL_MS = 30 * DAY_MS;");
@@ -1134,8 +1140,10 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos et pho
     expect(rules).toContain("export const MOMENT_IMAGES_MAX_BYTES = 200 * MB;");
     expect(rules).toContain("export const MOMENT_MIN_FREE_BYTES = 200 * MB;");
     expect(rules).not.toMatch(/LIBRARY_MAX_BYTES|ENTRY_MAX_BYTES|export const MIN_FREE_BYTES/);
-    // Déconnexion (et suppression du compte, qui ferme la session) : tout est retiré.
-    expect(code("src/lib/auth-context.tsx")).toContain("await keepOnlyOwner(null).catch(() => {});");
+    // Build 11 (décision B du fondateur du 15 décembre 2026) : la suppression du compte retire tout ; la simple
+    // déconnexion garde « Mes vidéos et photos » sur le téléphone, jusqu'au retour du même compte.
+    expect(code("src/lib/auth-context.tsx")).toContain("if (erasePhone) await keepOnlyOwner(null).catch(() => {});");
+    expect(code("src/app/(app)/settings.tsx")).toContain("<DeleteAccountSection onDeleted={signOutAfterDeletion} />");
   });
 
   it("« Mes vidéos et photos » — refusé : une durée fixe promise, ou une copie sur nos serveurs ou dans iCloud", () => {
@@ -1238,9 +1246,9 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos et pho
 
   it("Réglages du lecteur : la règle dite est celle du téléphone (le relais du serveur peut charger une vidéo TikTok sans Lecture)", () => {
     expect(fr.player.settings.none).toBe("Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.");
-    expect(en.player.settings.none).toBe("Your phone loads no video from TikTok or Instagram until you press Play.");
+    expect(en.player.settings.none).toBe("Your phone loads no video from TikTok or Instagram until you tap Play.");
     expect(fr.player.settings.withdrawnPlay).toBe("Accord retiré : votre téléphone ne chargera la prochaine vidéo chez TikTok ou Instagram que si vous touchez Lecture.");
-    expect(en.player.settings.withdrawnPlay).toBe("Consent withdrawn: your phone will only load the next video from TikTok or Instagram if you press Play.");
+    expect(en.player.settings.withdrawnPlay).toBe("Consent withdrawn: your phone will only load the next video from TikTok or Instagram if you tap Play.");
     expect(fr.player.settings.on).not.toContain("dans leur lecteur officiel");
     expect(en.player.settings.on).not.toContain("in their official player");
   });
@@ -1363,5 +1371,33 @@ describe("politique et conditions : les lecteurs officiels, sans aucun télécha
     expect(library).not.toMatch(/fetch\(|downloadFileAsync|uploadAsync/);
     expect(frVideos).toContain("pour cela, l'app pose sur le lecteur une copie temporaire de cette image, effacée comme l'image prise dans le lecteur.");
     expect(enVideos).toContain("to do so, the app places a temporary copy of this image on the player, deleted like the image taken in the player.");
+  });
+});
+
+// Build 11, lot réactions (migration 0060 ; croquis 12 « Réactions », validé par le fondateur le 14 décembre 2026) :
+// seule la phrase « aimer un message » de « Qui peut voir quoi » change, sans nouvelle version (relecture de l'avocat
+// à la publication, comme les lots précédents).
+describe("politique : réactions aux messages (build 11)", () => {
+  const code = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+  const frAll = JSON.stringify(privacyPolicy);
+  const enAll = JSON.stringify(privacyPolicyEn);
+
+  it("ni nouvelle version ni nouvelle acceptation ; l'en-tête des deux fichiers dit le lot et la relecture de l'avocat", () => {
+    expect(LEGAL_DOCUMENT_VERSIONS.privacy_policy).toBe("projet-2026-11-05");
+    expect(ACCEPTED_CONSENT_VERSIONS.privacy_policy.at(-1)).toBe("projet-2026-11-05");
+    expect(LEGAL_DOCUMENT_VERSIONS.terms).toBe("projet-2026-09-25");
+    expect(code("src/legal/confidentialite.ts")).toContain(
+      "// Build 11 (2026-12-14), toujours SANS changer LEGAL_DOCUMENT_VERSIONS (consigne du fondateur ; la date affichée\n// changera avec la version, à la publication, après relecture de l'avocat) : les réactions aux messages"
+    );
+    expect(code("src/legal/confidentialite.en.ts")).toContain(
+      "// Build 11 (2026-12-14), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS (founder's instruction; the date shown will\n// change with the version, on publication, after the lawyer's review): reactions to messages"
+    );
+  });
+
+  it("permis : réagir à un message (cœur ou autre réaction) ; refusé : « aimer un message », seul, qui ne dit plus tout", () => {
+    expect(frAll).toContain("Dans une conversation, vous pouvez réagir à un message (cœur ou autre réaction), y répondre, envoyer une publication et supprimer vos propres messages.");
+    expect(enAll).toContain("In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages.");
+    expect(frAll).not.toContain("vous pouvez aimer un message");
+    expect(enAll).not.toContain("you can like a message");
   });
 });

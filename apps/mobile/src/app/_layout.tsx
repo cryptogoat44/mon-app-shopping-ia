@@ -1,7 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, type Theme } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Animated, Platform, View } from "react-native";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { ToastProvider } from "@/lib/toast-context";
 import { PreferencesProvider } from "@/lib/preferences-context";
@@ -18,17 +18,29 @@ import { useAppFonts } from "@/theme/fonts";
 import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update";
 import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
+import { EDGE_BACK_GESTURE } from "@/lib/back-gesture";
+import { themedStyles } from "@/theme/themed-styles";
+import { duration, easing } from "@/theme/motion";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 // Capture l'adresse d'arrivée (jetons du lien « mot de passe oublié ») avant
 // que la navigation ne la réécrive.
 import "@/lib/initial-url";
 import { initErrorTracking } from "@/lib/error-tracking";
 import { EmailConfirmationLanding } from "@/components/email-confirmation-landing";
+import { ConfirmDialogHost } from "@/components/confirm-dialog";
+import { ConnectionCapsule, ConnectivityWatch } from "@/components/connection-capsule";
 
 // Suivi des erreurs (site : lot 2 ; iPhone : lot 3bis) : actif seulement avec une adresse Sentry UE.
 initErrorTracking();
 
 SplashScreen.preventAutoHideAsync();
+// Analyse « fluidité » du 16 décembre 2026 : l'écran de démarrage du système fond dans le premier écran (fondu court
+// commun, theme/motion.ts), comme la navigation après la connexion, au lieu de disparaître d'un coup (iPhone ; un
+// fondu reste sous « Réduire les animations », R13 ; rien sur le site).
+SplashScreen.setOptions({ fade: true, duration: duration.quick });
+
+/** Un changement de contexte à la racine (entrer dans l'app, en sortir) : le fondu court commun (theme/motion.ts). */
+const CONTEXT_CHANGE = { animation: "fade", animationDuration: duration.quick } as const;
 
 // Couleurs de la navigation (fond des transitions entre écrans) selon le
 // thème actif — lot 3.
@@ -59,38 +71,60 @@ function RootNavigator() {
   const updateRequired = useUpdateRequired();
   const showUpdate = updateRequired !== null && fontsReady;
 
+  // Build 11 (point 3 des retours du build 10, décision du fondateur du 14 décembre 2026) : un écran noir d'environ
+  // 0,6 s juste après la connexion. La session arrive, le profil se charge (route « splash ») : la navigation était
+  // retirée et rien n'était affiché, sur le fond de la fenêtre d'iOS (noir en sombre), car l'écran de démarrage du
+  // système, déjà retiré, ne revient jamais. Une fois retiré, l'attente montre le fond de l'app (lib/root-route.ts).
+  const [nativeSplashHidden, setNativeSplashHidden] = useState(false);
+  if (!nativeSplashHidden && (route !== "splash" || showUpdate)) setNativeSplashHidden(true);
+
   useEffect(() => {
     if (route !== "splash" || showUpdate) SplashScreen.hideAsync();
   }, [route, showUpdate]);
 
-  if (showUpdate) return <UpdateRequiredScreen storeUrl={updateRequired.storeUrl} />;
-
   // Site : un écran d'attente pendant le démarrage, jamais une page vide ;
-  // iPhone : l'écran de démarrage du système reste affiché.
-  const content = rootContent(route, pathname, fontsReady, Platform.OS);
+  // iPhone : l'écran de démarrage du système reste affiché, puis le fond de l'app.
+  const content = rootContent(route, pathname, fontsReady, Platform.OS, nativeSplashHidden);
+  // Après le fond de l'app, la navigation (les onglets) paraît en fondu, posée sur ce fond ; au démarrage, elle est là
+  // d'emblée sous l'écran du système, qui s'efface de lui-même.
+  // Valeur gardée par useState (et non useRef lu au rendu) : le compilateur React continue d'optimiser ce composant.
+  const [navigatorOpacity] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (content === "app-background") navigatorOpacity.setValue(0);
+    else if (content === "navigator") {
+      Animated.timing(navigatorOpacity, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
+    }
+  }, [content]);
+
+  if (showUpdate) return <UpdateRequiredScreen storeUrl={updateRequired.storeUrl} />;
   if (content === "native-splash") return null;
   if (content === "waiting") return <StartupWaiting />;
+  if (content === "app-background") return <View style={styles.appBackground} />;
 
   return (
     <ThemeProvider value={navigationTheme()}>
-      {/* Site : « Nouvelle version disponible » en haut, sans rien masquer (lot 4 ter). */}
-      <View style={styles.fill}>
-        <NewVersionBanner />
-        <Stack screenOptions={{ headerShown: false }}>
+      <OnAppBackground opacity={navigatorOpacity}>
+        {/* Charte d'homogénéité (R6) : le geste de retour depuis le bord gauche seulement, comme dans l'app
+            (app/(app)/_layout.tsx) : connexion, inscription, mot de passe, aide, documents. */}
+        <Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>
+          {/* Analyse « mouvement » du 16 décembre 2026 : entrer dans l'app ou en sortir (déconnexion, profil complété,
+              serveur revenu) change de contexte sans qu'on ait touché un lien : un fondu court, comme après la
+              connexion, jamais un glissement de côté. Les écrans poussés depuis l'accueil (connexion, inscription)
+              glissent comme partout. */}
           <Stack.Protected guard={route === "app"}>
-            <Stack.Screen name="(app)" />
+            <Stack.Screen name="(app)" options={CONTEXT_CHANGE} />
           </Stack.Protected>
 
           <Stack.Protected guard={route === "complete-profile"}>
-            <Stack.Screen name="complete-profile" />
+            <Stack.Screen name="complete-profile" options={CONTEXT_CHANGE} />
           </Stack.Protected>
 
           <Stack.Protected guard={route === "unavailable"}>
-            <Stack.Screen name="connexion" />
+            <Stack.Screen name="connexion" options={CONTEXT_CHANGE} />
           </Stack.Protected>
 
           <Stack.Protected guard={route === "welcome"}>
-            <Stack.Screen name="bienvenue" />
+            <Stack.Screen name="bienvenue" options={CONTEXT_CHANGE} />
             <Stack.Screen name="sign-in" />
             <Stack.Screen name="sign-up" />
             <Stack.Screen name="mot-de-passe-oublie" />
@@ -107,8 +141,24 @@ function RootNavigator() {
           {/* La page look (lot « page look ») : lisible par tous, sans compte, en lecture seule. */}
           <Stack.Screen name="look" />
         </Stack>
-      </View>
+        {/* Site : « Nouvelle version disponible » (lot 4 ter), le bandeau commun des annonces, posé par-dessus la
+            navigation (charte d'homogénéité, R10). */}
+        <NewVersionBanner />
+        {/* Build 11 (croquis 35, validé le 16 décembre 2026) : LA capsule « Pas de connexion · Réessayer » /
+            « Spotto se réveille… », une seule pour toute l'app, au même endroit sur chaque écran. */}
+        <ConnectionCapsule />
+      </OnAppBackground>
     </ThemeProvider>
+  );
+}
+
+/** La navigation, posée sur le fond de l'app (build 11, point 3) : pendant son fondu d'apparition, c'est ce fond qui
+ * transparaît, jamais celui de la fenêtre d'iOS (noir en sombre). */
+function OnAppBackground({ opacity, children }: { opacity: Animated.Value; children: ReactNode }) {
+  return (
+    <View style={styles.appBackground}>
+      <Animated.View style={[styles.fill, { opacity }]}>{children}</Animated.View>
+    </View>
   );
 }
 
@@ -126,6 +176,8 @@ function ShareIntake() {
 export default function RootLayout() {
   return (
     <AuthProvider>
+      {/* Build 11 (croquis 35) : la connexion suivie dès le lancement (lib/connectivity.ts). */}
+      <ConnectivityWatch />
       <ShareIntake />
       <WebTitle title={APP_NAME_DISPLAY} />
       <AnalyticsSession />
@@ -134,10 +186,17 @@ export default function RootLayout() {
           {/* Chantier 3 : lien de confirmation d'un e-mail ouvert sur le site (flux PKCE). */}
           <EmailConfirmationLanding />
           <RootNavigator />
+          {/* Charte d'homogénéité (R3) : la question avant une action qui détruit, au centre de la page (site seulement ;
+              le téléphone a son alerte, lib/confirm.ts). */}
+          <ConfirmDialogHost />
         </ToastProvider>
       </PreferencesProvider>
     </AuthProvider>
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = themedStyles(() => ({
+  fill: { flex: 1 },
+  // Build 11 (point 3) : le fond de l'app, sous la navigation et pendant le chargement du profil après la connexion.
+  appBackground: { flex: 1, backgroundColor: color.porcelaine },
+}));

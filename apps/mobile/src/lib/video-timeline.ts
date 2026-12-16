@@ -3,7 +3,6 @@
 // lecteur du navigateur). La vidéo ne quitte jamais l'appareil : seule
 // l'image choisie part, comme une photo. Logique pure, testée.
 import type { ImageProps } from "expo-image";
-import type { FrameSample } from "./frame-sample";
 
 export const VIDEO_MAX_SECONDS = 60;
 /** 100 Mo, au sens où l'iPhone affiche la taille des fichiers. */
@@ -33,9 +32,6 @@ export interface OpenedVideo {
   /** Grande image du moment en cours. */
   preview(timeMs: number, maxEdge: number): Promise<FramePreview>;
   frameFile(timeMs: number, maxEdge: number): Promise<FrameFile>;
-  /** Petite image en niveaux de gris, pour juger netteté et ressemblance
-   * (étage 1 de l'analyse automatique, sur l'appareil). */
-  sampleFrame(timeMs: number, maxEdge: number): Promise<FrameSample>;
   /** Libère le lecteur et efface la copie de la vidéo (iPhone) ou son adresse (site). */
   release(): void;
 }

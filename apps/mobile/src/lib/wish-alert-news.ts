@@ -44,12 +44,16 @@ export function readNewsItem(body: unknown): WishAlertNews | null {
   if (kind !== "price_drop" && kind !== "restock") return null;
   if (typeof title !== "string" || title.trim() === "" || typeof seenOn !== "string" || !DAY.test(seenOn)) return null;
   const merchant = typeof merchantName === "string" && merchantName.trim() !== "" ? merchantName : null;
-  if (kind === "restock") return { id, wishlistItemId, kind, title, merchantName: merchant, price: null, threshold: null, currency: null, seenOn };
+  // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la proposition d'origine de
+  // l'Envie, seulement quand le serveur (récent) la donne lisible ; elle sert à la mention « −20 % » des cases de
+  // « Récemment spottées ». Absente : la nouveauté a exactement la forme d'avant.
+  const origin = typeof fields.productMatchId === "string" && UUID.test(fields.productMatchId) ? { productMatchId: fields.productMatchId } : {};
+  if (kind === "restock") return { id, wishlistItemId, kind, title, merchantName: merchant, price: null, threshold: null, currency: null, seenOn, ...origin };
   const price = amountOrNull(fields.price);
   const threshold = amountOrNull(fields.threshold);
   const currency = typeof fields.currency === "string" && /^[A-Z]{3}$/.test(fields.currency) ? fields.currency : null;
   if (price === null || threshold === null || currency === null || Math.round(price * 100) >= Math.round(threshold * 100)) return null;
-  return { id, wishlistItemId, kind, title, merchantName: merchant, price, threshold, currency, seenOn };
+  return { id, wishlistItemId, kind, title, merchantName: merchant, price, threshold, currency, seenOn, ...origin };
 }
 
 /** GET /api/alerts/news : les nouveautés lisibles, sans doublon. */
@@ -86,6 +90,50 @@ export function bannerItems(items: readonly WishAlertNews[], seen: ReadonlySet<s
 /** Les nouveautés pas encore vues (la pastille, et celles à marquer vues). */
 export function unseenItems(items: readonly WishAlertNews[], seen: ReadonlySet<string>): WishAlertNews[] {
   return items.filter((item) => !seen.has(item.id));
+}
+
+// ---- Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) ----
+// Les baisses de prix arrivent aussi dans Activité (section « Baisses de prix », pastille sur la cloche) ; toute
+// nouveauté pas encore vue met une pastille sur Profil, qui s'ouvre alors sur les Envies. Mêmes données que le bandeau
+// (GET /api/alerts/news), la même mémoire « vu » de l'appareil : rien de plus n'est envoyé ni gardé.
+
+/** Les baisses de prix lisibles (prix, seuil, devise), dans l'ordre du serveur : la section d'Activité. */
+export function priceDrops(items: readonly WishAlertNews[]): WishAlertNews[] {
+  return items.filter((item) => item.kind === "price_drop" && item.price !== null && item.threshold !== null && item.currency !== null);
+}
+
+/** Il reste une baisse de prix pas encore vue : la pastille de la cloche (Activité). */
+export function hasUnseenDrops(items: readonly WishAlertNews[], seen: ReadonlySet<string>): boolean {
+  return unseenItems(priceDrops(items), seen).length > 0;
+}
+
+/** L'écart avec VOTRE seuil, en pour cent arrondi (« −15 % ») ; rien sous 1 %. */
+export function dropPercent(item: Pick<WishAlertNews, "price" | "threshold">): number | null {
+  if (item.price === null || item.threshold === null || !(item.threshold > 0)) return null;
+  const percent = Math.round(((item.threshold - item.price) / item.threshold) * 100);
+  return percent >= 1 ? percent : null;
+}
+
+/** Le jour d'une nouveauté (« AAAA-MM-JJ ») par rapport à aujourd'hui : « Aujourd'hui », « Hier », sinon « 3 décembre ». */
+export function newsDay(seenOn: string, today: string, locale: Locale): string {
+  const days = (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${seenOn}T12:00:00Z`)) / 86_400_000;
+  if (days === 0) return t.wishAlerts.newsToday;
+  if (days === 1) return t.wishAlerts.newsYesterday;
+  return formatDayMonth(seenOn, locale);
+}
+
+/** Une ligne de la section « Baisses de prix » d'Activité : le prix passé de votre seuil au prix vu (« 375 € → 319 €
+ * (−15 %) »), la boutique et le jour ; et ce que lit VoiceOver (le prix vu d'abord, sous votre seuil). */
+export function dropRow(item: WishAlertNews, today: string, locale: Locale): { change: string; meta: string; label: string } {
+  const currency = item.currency ?? "";
+  const price = formatPrice(item.price ?? 0, currency, locale);
+  const threshold = formatPrice(item.threshold ?? 0, currency, locale);
+  const day = newsDay(item.seenOn, today, locale);
+  return {
+    change: t.wishAlerts.dropChange(threshold, price, dropPercent(item)),
+    meta: t.wishAlerts.dropMeta(item.merchantName, day),
+    label: t.wishAlerts.dropLabel(item.title, price, threshold, item.merchantName, day),
+  };
 }
 
 // ---- Statistiques (catalogue fermé : jamais la pièce, la boutique, le prix ni le jour) ----

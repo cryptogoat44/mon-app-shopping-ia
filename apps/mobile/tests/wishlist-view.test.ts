@@ -158,7 +158,7 @@ describe("total : la devise la plus fréquente seulement", () => {
     expect(plain(wishlistTotalText(wishlistTotal(withMissing), "all", "fr").text)).toBe("12 envies · total 1 049 € + 2 sans prix");
     const none = [wish("n1", "N1", null), wish("n2", "N2", 0)];
     expect(wishlistTotal(none)).toMatchObject({ currency: null, amount: 0, counted: 0, withoutPrice: 2 });
-    expect(wishlistTotalText(wishlistTotal(none), "all", "fr").text).toBe("2 envies · aucun prix indiqué");
+    expect(wishlistTotalText(wishlistTotal(none), "all", "fr").text).toBe("2 envies · aucun prix indiqué");
   });
 
   it("une collection : ce qu'elle coûterait ; une recherche : les envies trouvées ; singulier", () => {

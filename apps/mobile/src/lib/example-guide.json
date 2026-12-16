@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "example": true,
+  "image": { "width": 300, "height": 380 },
+  "piece": { "x": 0.6, "y": 0.38, "width": 0.2, "height": 0.24 },
+  "currency": "EUR",
+  "offers": [
+    { "shop": 0, "price": 89 },
+    { "shop": 1, "price": 95 },
+    { "shop": 2, "price": 119 }
+  ]
+}

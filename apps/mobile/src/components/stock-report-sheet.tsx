@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
-import { Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { useEffect, useRef } from "react";
+import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
+import { color, font, lineHeight, size } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { reportStockGone } from "@/lib/api";
+import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
 import { isAlertsUnavailable, stockReportErrorMessage, stockReportRequest, type StockReportTarget } from "@/lib/wish-alerts";
-import { ErrorMessage } from "@/components/error-message";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Lot 2 — « Plus disponible » : un lien discret, en gris, sous une
@@ -20,7 +20,7 @@ import { themedStyles } from "@/theme/themed-styles";
  * la met en grand). Le nom de la pièce est lu par VoiceOver. */
 export function StockReportLink({ pieceName, onPress, style }: { pieceName: string; onPress: () => void; style?: StyleProp<ViewStyle> }) {
   return (
-    <Pressable onPress={onPress} style={[styles.link, style]} accessibilityRole="button" accessibilityLabel={t.wishAlerts.reportLinkLabel(pieceName)} testID="plus-disponible">
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.link, style, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.wishAlerts.reportLinkLabel(pieceName)} testID="plus-disponible">
       <Text style={styles.linkLabel} numberOfLines={1}>
         {t.wishAlerts.reportLink}
       </Text>
@@ -28,100 +28,50 @@ export function StockReportLink({ pieceName, onPress, style }: { pieceName: stri
   );
 }
 
-/** La confirmation. Ouverte tant que `target` n'est pas null ; `onReported`
- * après un signalement accepté. */
+/** La confirmation. Posée dès que `target` n'est plus null ; `onReported` après un signalement accepté.
+ * Charte d'homogénéité (règle R3 ; croquis 18 « Supprimer, alerte au centre », décision du fondateur du 16 décembre
+ * 2026) : un signalement qu'on ne peut pas reprendre se confirme par l'alerte au centre commune (lib/confirm.ts) :
+ * la question en titre, une ligne courte (ce que devient la pièce, et que personne ne saura qui l'a signalée),
+ * « Annuler » et « Oui, plus disponible ». Plus de feuille : l'envoi se fait ensuite, et son issue se dit par un
+ * message court (« Merci, c'est noté », ou l'erreur). Même nom et mêmes propriétés pour les écrans. */
 export function StockReportSheet({ target, onClose, onReported }: { target: StockReportTarget | null; onClose: () => void; onReported?: (target: StockReportTarget) => void }) {
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const sending = useRef(false);
 
-  useEffect(() => {
-    if (!target) return;
-    setSending(false);
-    setError(null);
-  }, [target?.kind, target?.id]);
-
-  async function confirm() {
-    if (!target || sending) return;
-    setSending(true);
-    setError(null);
+  async function confirm(current: StockReportTarget) {
+    // Jamais deux envois pour un seul signalement.
+    if (sending.current) return;
+    sending.current = true;
     try {
-      await reportStockGone(stockReportRequest(target));
+      await reportStockGone(stockReportRequest(current));
       showToast(t.wishAlerts.reportDone);
-      onReported?.(target);
-      onClose();
+      onReported?.(current);
     } catch (e) {
-      // Alertes devenues indisponibles : le lien disparaît, la feuille aussi.
-      if (isAlertsUnavailable(e)) {
-        onClose();
-        return;
-      }
-      setError(stockReportErrorMessage(e));
+      // Alertes devenues indisponibles : le lien disparaît, sans message.
+      if (!isAlertsUnavailable(e)) showToast(stockReportErrorMessage(e));
     } finally {
-      setSending(false);
+      sending.current = false;
+      onClose();
     }
   }
 
-  const dismiss = () => (sending ? undefined : onClose());
-  return (
-    <Modal visible={target !== null} transparent animationType="slide" onRequestClose={dismiss}>
-      <Pressable style={styles.backdrop} onPress={dismiss} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]}>
-        <View style={styles.grab} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.wishAlerts.reportTitle}
-        </Text>
-        {target ? (
-          <Text style={styles.pieceTitle} numberOfLines={2}>
-            {target.title}
-          </Text>
-        ) : null}
-        <Text style={styles.body}>{t.wishAlerts.reportBody}</Text>
-        {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        <View style={styles.row}>
-          <Pressable style={styles.secondary} onPress={onClose} disabled={sending} accessibilityRole="button">
-            <Text style={styles.secondaryLabel}>{t.wishAlerts.reportCancel}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.primary}
-            onPress={() => void confirm()}
-            disabled={sending}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: sending, busy: sending }}
-            testID="confirmer-plus-disponible"
-          >
-            <Text style={styles.primaryLabel}>{sending ? t.wishAlerts.reportSending : t.wishAlerts.reportConfirm}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
-  );
+  // Une pièce visée (un toucher sur « Plus disponible ? ») : une question. Rien n'est envoyé sans le bouton de l'action.
+  useEffect(() => {
+    if (!target) return;
+    confirmDestructive({
+      title: t.wishAlerts.reportTitle,
+      message: t.wishAlerts.reportBody,
+      confirmLabel: t.wishAlerts.reportConfirm,
+      onConfirm: () => void confirm(target),
+      onCancel: onClose,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  return null;
 }
 
 const styles = themedStyles(() => ({
   link: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: 17, color: color.vert, fontWeight: "400" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    gap: space.sm,
-    width: "100%",
-    maxWidth: size.contentMaxWidth,
-    alignSelf: "center",
-  },
-  grab: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: radius.full, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.xs },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  pieceTitle: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 20 },
-  error: { fontSize: font.caption },
-  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.sm, marginTop: space.sm },
-  secondary: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: space.md, alignItems: "center", justifyContent: "center" },
-  secondaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.acier },
-  primary: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
-  primaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.blanc },
+  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
 }));

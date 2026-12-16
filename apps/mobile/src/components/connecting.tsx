@@ -3,7 +3,8 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { WAKING_NOTICE_AFTER_MS } from "@/lib/root-route";
-import { color, font, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { useAnnounce } from "@/lib/accessibility";
+import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Attente d'une réponse du serveur : démarrage du site, relances du
@@ -20,13 +21,19 @@ export function ConnectingScreen({ children }: { children: ReactNode }) {
 }
 
 /** « connecting » : les premières secondes ; « waking » : le serveur se
- * réveille ; « failed » : tous les essais ont échoué. */
-export function ConnectingNotice({ state }: { state: "connecting" | "waking" | "failed" }) {
-  const title = state === "failed" ? t.connection.failedTitle : state === "waking" ? t.connection.wakingTitle : t.connection.connectingTitle;
-  const body = state === "failed" ? t.connection.failedBody : state === "waking" ? t.connection.wakingBody : null;
+ * réveille ; « failed » : tous les essais ont échoué ; « offline » (build 11,
+ * erreurs, point 12) : le téléphone n'a pas de réseau — dit tout de suite,
+ * jamais « le serveur se réveille » pendant une minute en mode avion. */
+export function ConnectingNotice({ state }: { state: "connecting" | "waking" | "failed" | "offline" }) {
+  const title =
+    state === "offline" ? t.connection.offlineTitle : state === "failed" ? t.connection.failedTitle : state === "waking" ? t.connection.wakingTitle : t.connection.connectingTitle;
+  const body = state === "offline" ? t.connection.offlineBody : state === "failed" ? t.connection.failedBody : state === "waking" ? t.connection.wakingBody : null;
+  // La zone annoncée ne parle que sur Android et sur le site : l'iPhone dit le serveur qui se réveille ou l'échec
+  // par une annonce (analyse VoiceOver du 16 décembre 2026).
+  useAnnounce(body ? `${title}. ${body}` : null);
   return (
     <View accessibilityLiveRegion="polite">
-      {state === "failed" ? null : <ActivityIndicator color={color.encre} style={styles.spinner} />}
+      {state === "failed" || state === "offline" ? null : <ActivityIndicator color={color.encre} style={styles.spinner} />}
       <Text style={styles.title} accessibilityRole="header">
         {title}
       </Text>
@@ -54,5 +61,5 @@ const styles = themedStyles(() => ({
   content: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   spinner: { alignSelf: "flex-start", marginBottom: space.lg },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
-  body: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, lineHeight: 21 },
+  body: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.secondary },
 }));

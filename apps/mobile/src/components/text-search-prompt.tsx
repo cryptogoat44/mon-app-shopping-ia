@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Platform, Text, View } from "react-native";
 import type { ProductSearch } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { fetchSearch, runTextSearch } from "@/lib/api";
 import { capacityMessages } from "@/lib/use-search-limits";
 import { recoverTextSearch, settledTextSearch, textSearchFailure, type TextSearchFailure } from "@/lib/spot-result";
+import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { textSearchStatusNote } from "@/components/result-complement";
 import { QueryInput } from "@/components/spot-launch-views";
@@ -61,6 +62,7 @@ export function TextSearchPrompt({
   onClosed,
   withIntro = true,
   autoStart = false,
+  autoFocus = false,
 }: {
   searchId: string;
   /** Mots tapés sous la photo au lancement, quand le brouillon est encore en mémoire. */
@@ -78,6 +80,9 @@ export function TextSearchPrompt({
    * une seule fois pour cette invitation (l'écran s'assure, lui, qu'elle ne
    * part qu'une fois par recherche). */
   autoStart?: boolean;
+  /** Croquis 42 : ouverte depuis « Décrire avec des mots » (« Ce n'est pas la bonne pièce ? ») : le champ prend le
+   * clavier tout de suite. */
+  autoFocus?: boolean;
 }) {
   const [words, setWords] = useState(initialWords ?? "");
   const [state, setState] = useState<PromptState>({ kind: "idle", failure: null });
@@ -174,7 +179,7 @@ export function TextSearchPrompt({
           {t.launch.title}
         </Text>
       )}
-      <QueryInput value={words} onChangeText={setWords} onSubmit={search} testID="text-search-words" label={t.launch.title} placeholder={t.launch.placeholder} />
+      <QueryInput value={words} onChangeText={setWords} onSubmit={search} autoFocus={autoFocus} testID="text-search-words" label={t.launch.title} placeholder={t.launch.placeholder} />
       <Text style={styles.note}>{t.result.textSearchNote}</Text>
       {limit ? (
         <>
@@ -190,14 +195,11 @@ export function TextSearchPrompt({
         <View style={styles.running} accessibilityLiveRegion="polite">
           <ActivityIndicator color={color.acier} />
           <Text style={styles.runningLabel}>{t.result.textSearchRunning}</Text>
-          <Pressable onPress={cancel} hitSlop={10} style={styles.cancel} accessibilityRole="button">
-            <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-          </Pressable>
+          <Button variant="tertiary" label={t.common.cancel} onPress={cancel} />
         </View>
       ) : (
-        <Pressable style={styles.button} onPress={search} disabled={!canSearch} accessibilityRole="button" accessibilityState={{ disabled: !canSearch }}>
-          <Text style={[styles.buttonLabel, canSearch ? null : styles.buttonLabelDisabled]}>{t.result.textSearchButton}</Text>
-        </Pressable>
+        // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun ; désactivé, il le dit à VoiceOver.
+        <Button variant="secondary" label={t.result.textSearchButton} onPress={search} disabled={!canSearch} fullWidth style={styles.button} />
       )}
     </View>
   );
@@ -210,19 +212,17 @@ export function TextSearchAlreadyUsed() {
   return <Text style={styles.closed}>{t.result.textSearchAlreadyUsed}</Text>;
 }
 
+// Charte d'homogénéité (R9, R27, 16 décembre 2026) : l'encadré au rayon des encadrés, les boutons communs.
 const styles = themedStyles(() => ({
-  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.sm, padding: space.md, marginTop: space.xl },
-  intro: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  label: { fontSize: font.secondary, color: color.encre, fontWeight: "600", marginTop: space.md },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.sm },
-  closed: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.xl },
-  message: { fontSize: font.secondary, lineHeight: 21, marginTop: space.md },
-  tip: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.xs },
-  button: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, alignItems: "center", justifyContent: "center", marginTop: space.md },
-  buttonLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
-  buttonLabelDisabled: { color: color.acier },
-  running: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
-  runningLabel: { flex: 1, fontSize: font.secondary, color: color.acier },
-  cancel: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.sm },
-  cancelLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
+  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.xl },
+  intro: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  label: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold, marginTop: space.md },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm },
+  closed: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xl },
+  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.md },
+  tip: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs },
+  button: { marginTop: space.md },
+  // La même hauteur que le bouton qu'elle remplace : rien ne saute.
+  running: { minHeight: size.button, flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
+  runningLabel: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
 }));

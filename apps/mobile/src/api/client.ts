@@ -73,14 +73,23 @@ export class HistorySearchUnavailableError extends Error {}
  * correspond, et c'est CETTE pièce qui est renvoyée (rouverte en grand). Un
  * serveur qui renverrait une pièce qui ne correspond pas ignore `q` :
  * HistorySearchUnavailableError, jamais un résultat faux à l'écran. */
-export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece }[]> {
+export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece; kept?: true; bought?: true }[]> {
   const searches = await listRecentSearches(HISTORY_PAGE_SIZE, options);
   const q = options.q;
   if (q && searches.some((search) => search.matches[0] !== undefined && !matchesHistoryQuery(search.matches[0], q))) throw new HistorySearchUnavailableError();
   return searches.flatMap((search) => {
     const shown = search.matches[0];
-    return shown ? [{ searchId: search.id, createdAt: search.createdAt, piece: matchToPiece(shown) }] : [];
+    // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la pièce de la case est-elle
+    // gardée ou achetée ? Dit par un serveur récent (lib/recent-search-state.ts) ; sinon rien, la case d'avant.
+    return shown ? [{ searchId: search.id, createdAt: search.createdAt, piece: matchToPiece(shown), ...shownOwnership(search, shown.id) }] : [];
   });
+}
+
+/** Les mentions de la case : seulement un vrai « oui » du serveur pour SA proposition (jamais `false` écrit : une case sans
+ * mention garde exactement la forme d'avant). */
+function shownOwnership(search: { wishlistMatchIds?: unknown; vaultMatchIds?: unknown }, shownId: string): { kept?: true; bought?: true } {
+  const has = (ids: unknown) => Array.isArray(ids) && ids.includes(shownId);
+  return { ...(has(search.wishlistMatchIds) ? { kept: true as const } : {}), ...(has(search.vaultMatchIds) ? { bought: true as const } : {}) };
 }
 
 // Branché sur le vrai backend (table wishlist_items) — "Garder" persiste

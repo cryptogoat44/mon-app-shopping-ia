@@ -12,6 +12,7 @@ import { ApiError, fetchSearch, runSearch } from "./api";
 import { abortForTimeout } from "./app-timeout";
 import { captureCategoryFor } from "./capture-category";
 import { reportUnexpectedError } from "./error-tracking";
+import { isNetworkError } from "./network-error";
 import { capacityFailure } from "./spot-capacity";
 import { freshSearchId, markSearchUsed, settleLaunch } from "./spot-flow";
 import { toSpotResult } from "./spot-result";
@@ -93,6 +94,9 @@ function failReasonOf(error: unknown): SpotFailReason {
   if (error instanceof ApiError && error.status === 429) return "rate_limited";
   // Disjoncteur ouvert (lot garde-fous) : panne du fournisseur, rien n'a été compté.
   if (error instanceof ApiError && error.body.error === "search_paused") return "paused";
+  // Build 11 (erreurs, point 16) : le téléphone hors ligne avant le lancement (la préparation n'a pas pu partir) n'est
+  // ni une panne du service, ni une erreur à envoyer à Sentry : « Pas de connexion internet », la photo est gardée.
+  if (isNetworkError(error)) return "offline";
   // Erreur côté app (ex. image refusée à l'envoi) : invisible du serveur,
   // donc signalée à Sentry (lot 3bis).
   if (!(error instanceof ApiError)) reportUnexpectedError(error, "spot_analysis");

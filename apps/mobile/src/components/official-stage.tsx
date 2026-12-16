@@ -25,17 +25,20 @@
 // L'app dessine elle-même, en haut à gauche du cadre, le logo d'Instagram (son glyphe, en blanc) suivi du compte, comme
 // TikTok montre son en-tête (demande du fondateur du 13 décembre 2026 : « on ne voit clairement que c'est Instagram, il
 // n'y a pas le logo ») : jamais sur l'image agrandie, ni une fois la pièce entourée, et jamais dans l'image cherchée.
+// Build 11 (croquis 20, « Instagram mêlé en plein cadre », validé par le fondateur le 15 décembre 2026) : le logo et le
+// compte sont posés SUR l'image, dans une pastille sombre translucide (lisible sur une image claire comme sombre).
 // Build 10, pause tenue d'une vidéo TikTok (`heldVisual`) : la vue figée posée sur le lecteur par le téléphone EST
 // l'image de la pause (le lecteur tel qu'il jouait : rien ne bouge). L'image posée, elle, est la page de TikTok en
 // pause (image de la vidéo grossie de 5 %, en-tête du créateur, bande du bas) : la montrer à ×1 faisait « changer le
 // cadre ». Elle reste donc cachée à ×1 et ne se montre qu'agrandie (components/zoom-trace.tsx) ou quand elle couvre
 // le lecteur : pièce entourée (elle rétrécit) et retour à la pleine hauteur.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Circle, Rect } from "react-native-svg";
 import type { WebView } from "react-native-webview";
 import { color, font, radius } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
 import { t } from "@/i18n";
 import type { Size } from "@/lib/crop-geometry";
 import type { PieceZone } from "@/lib/piece-trace";
@@ -48,8 +51,8 @@ import { ZoomTrace } from "@/components/zoom-trace";
 import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { themedStyles } from "@/theme/themed-styles";
 
-/** Le fondu de l'attente quand le lecteur prêt la remplace. */
-const REVEAL_MS = 180;
+/** Le fondu de l'attente quand le lecteur prêt la remplace (le fondu court commun, theme/motion.ts). */
+const REVEAL_MS = duration.quick;
 
 export interface OfficialStageProps {
   /** Le cadre à l'ouverture : la taille de la vue web, qui ne change jamais. */
@@ -112,9 +115,9 @@ export interface OfficialStageProps {
 
 /** Le glyphe d'Instagram (le carré arrondi, l'objectif et le point), en blanc, comme le permettent les ressources de la
  * marque pour désigner un contenu d'Instagram. Décoratif : le compte et « Instagram » sont dits sous le cadre. */
-const GLYPH = 22;
+const GLYPH = 18;
 function InstagramGlyph() {
-  // La même ombre que le texte du compte : lisible aussi sur une image claire.
+  // Sur la pastille sombre (build 11) : lisible sur toute image, sans ombre.
   return (
     <View style={styles.glyph}>
       <Svg width={GLYPH} height={GLYPH} viewBox="0 0 24 24" accessible={false}>
@@ -141,7 +144,7 @@ export function OfficialStage(p: OfficialStageProps) {
       setVeilShown(true);
       return;
     }
-    Animated.timing(veil, { toValue: 0, duration: REVEAL_MS, useNativeDriver: true }).start(({ finished }) => finished && setVeilShown(false));
+    Animated.timing(veil, { toValue: 0, duration: REVEAL_MS, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start(({ finished }) => finished && setVeilShown(false));
   }, [unveiled, veil]);
 
   const playing = p.phase === "playing";
@@ -205,7 +208,7 @@ export function OfficialStage(p: OfficialStageProps) {
                 <View pointerEvents="none" style={styles.badge} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <InstagramGlyph />
                   {p.badge.account ? (
-                    <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                    <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.4}>
                       {accountTag(p.badge.account)}
                     </Text>
                   ) : null}
@@ -243,9 +246,25 @@ const styles = themedStyles(() => ({
   stage: { width: "100%" },
   center: { alignItems: "center" },
   clip: { overflow: "hidden", borderRadius: radius.piece, borderCurve: "continuous" },
-  // Sur l'image (photo, vidéo ou bande sombre) : clair, avec une ombre douce pour rester lisible sur une image claire.
-  // À droite, la place du bouton des réglages (44 pt) reste libre.
-  badge: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 58, paddingTop: 12 },
-  glyph: { shadowColor: color.voileImage, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 3 },
-  badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit, textShadowColor: color.voileImage, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
+  // Build 11 (croquis 20) : une pastille sombre translucide posée sur l'image, en haut à gauche (14 pt des bords), le
+  // logo puis le compte ; jamais plus large que les trois quarts du cadre (le compte se coupe).
+  badge: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    maxWidth: "75%",
+    minHeight: 32,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 8,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    borderCurve: "continuous",
+    backgroundColor: color.voileImage,
+  },
+  glyph: { width: GLYPH, height: GLYPH },
+  // Charte (R21) : 15 pt, le jeton `secondary` (avant écrit `font.caption + 2`, la même taille).
+  badgeText: { flexShrink: 1, fontSize: font.secondary, fontWeight: "600", color: color.surNuit },
 }));

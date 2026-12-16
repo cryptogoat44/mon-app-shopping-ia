@@ -1,53 +1,52 @@
-import { createContext, useCallback, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, Text } from "react-native";
+import { color, font, lineHeight, size } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
-import { deleteSearch, eraseMessage, eraseSheetText, useHistoryEraseAvailable, type EraseResult, type HistoryEraseScope } from "@/lib/history-erase";
+import { deleteSearch, eraseAlertText, eraseMessage, useHistoryEraseAvailable, type EraseResult, type HistoryEraseScope } from "@/lib/history-erase";
 import { useAuth } from "@/lib/auth-context";
-import { forgetSearch, removeAll } from "@/lib/media-library";
-import { useKeptMedia } from "@/lib/use-media-library";
+import { forgetSearch, listKept, removeAll } from "@/lib/media-library";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Effacer l'historique de ses recherches (lot « effacer l'historique ») : la
-// feuille de confirmation, la même pour une recherche (appui long sur sa
-// case, ou « Supprimer cette recherche » sur l'écran du résultat) et pour
-// tout l'historique (lien « Effacer » de l'accueil, ligne de Réglages).
-// Même forme que la feuille de la page look (components/look-confirm-sheet.tsx) ;
-// boutons d'une feuille destructrice : « Effacer » en couleur de danger,
-// « Annuler » plein et gras, le bouton par défaut.
-// Elle dit ce qui part et ce qui reste ; « Effacer » efface, et tout le reste
-// (« Annuler », toucher hors de la feuille, retour d'Android, Échap sur le
-// site) annule : rien n'est jamais effacé sans ce bouton.
+// question, la même pour une recherche (appui long sur sa case, ou
+// « Supprimer cette recherche » sur l'écran du résultat) et pour tout
+// l'historique (lien « Effacer » de l'accueil, ligne de Réglages).
+// Elle dit ce qui part et ce qui reste ; seul le bouton rouge efface, et tout
+// le reste (« Annuler », toucher à côté sur Android, Échap sur le site) annule.
+// Build 11, troisième vague (croquis 18 « Supprimer, alerte au centre »,
+// validé par le fondateur le 15 décembre 2026 : « des alertes au centre ») :
+// sur l'iPhone, l'alerte centrée d'iOS, courte (lib/history-erase.ts, eraseAlertText),
+// « Annuler » en gras et le bouton rouge (« Supprimer », ou « Effacer » pour tout).
+// Charte d'homogénéité (règles R1 et R3 ; décision du fondateur du 16 décembre 2026 : « une application homogène,
+// élégante… ») : plus de feuille faite à la main ailleurs non plus ; l'alerte au centre commune (lib/confirm.ts) sur
+// l'iPhone, Android et le site (la boîte au centre de la page, en fondu). Même question partout.
 
-export function HistoryEraseSheet({ scope, searching = false, onConfirm, onClose }: { scope: HistoryEraseScope; searching?: boolean; onConfirm: () => void; onClose: () => void }) {
-  const reduceMotion = useReduceMotion();
-  // Build 7, lot « garder » : la feuille dit aussi que les vidéos gardées partent — seulement s'il y en a.
-  const kept = useKeptMedia().items.length > 0;
-  const text = eraseSheetText(scope, searching, kept);
-  return (
-    <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {text.title}
-        </Text>
-        {/* Grand texte sur un petit écran : le texte défile, les boutons restent visibles. */}
-        <ScrollView style={styles.scroll}>
-          <Text style={styles.body}>{text.body}</Text>
-        </ScrollView>
-        <Pressable style={styles.confirm} onPress={onConfirm} accessibilityRole="button" testID="effacer-confirmer">
-          <Text style={styles.confirmLabel}>{t.retrouverPieces.eraseConfirm}</Text>
-        </Pressable>
-        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button" testID="effacer-annuler">
-          <Text style={styles.cancelLabel}>{t.retrouverPieces.eraseCancel}</Text>
-        </Pressable>
-      </View>
-    </Modal>
-  );
+type EraseConfirmProps = { scope: HistoryEraseScope; searching?: boolean; onConfirm: () => void; onClose: () => void };
+
+/** La question, posée une fois, à l'arrivée (elle n'est montée que le temps de la question). La phrase des vidéos
+ * gardées est lue sur le téléphone d'abord : son texte ne change plus une fois l'alerte ouverte. Aucun moyen de la
+ * fermer sans choisir : « Annuler » (onClose) ou le bouton rouge (onConfirm). Ne dessine rien. */
+export function HistoryEraseSheet({ scope, searching = false, onConfirm, onClose }: EraseConfirmProps) {
+  const userId = useAuth().session?.user.id ?? null;
+  // Une seule fois, à l'arrivée : les fonctions reçues changent à chaque rendu de l'écran, l'alerte ne doit pas revenir.
+  useEffect(() => {
+    let active = true;
+    void listKept(userId)
+      .then((items) => items.length > 0, () => false)
+      .then((kept) => {
+        if (!active) return;
+        const text = eraseAlertText(scope, searching, kept);
+        confirmDestructive({ title: text.title, message: text.message, confirmLabel: text.confirm, onConfirm, onCancel: onClose });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return null;
 }
 
 type HistoryEraseTarget = { scope: "one"; searchId: string } | { scope: "all" };
@@ -83,8 +82,15 @@ export function useHistoryErase(history: { query: string | null; remove: (search
   const askAll = useCallback(() => setTarget({ scope: "all" }), []);
   const context = useMemo<HistoryEraseActions>(() => (available ? { askOne, askAll } : {}), [available, askOne, askAll]);
 
+  // Une demande, une question (build 11) : la clé pose une nouvelle alerte d'iOS pour chaque recherche demandée.
   const sheet = target ? (
-    <HistoryEraseSheet scope={target.scope} searching={target.scope === "all" && history.query !== null} onConfirm={() => void confirm(target)} onClose={() => setTarget(null)} />
+    <HistoryEraseSheet
+      key={target.scope === "one" ? target.searchId : "all"}
+      scope={target.scope}
+      searching={target.scope === "all" && history.query !== null}
+      onConfirm={() => void confirm(target)}
+      onClose={() => setTarget(null)}
+    />
   ) : null;
   return { context, sheet };
 }
@@ -111,7 +117,7 @@ export function EraseThisSearchLink({ searchId, onErased }: { searchId: string; 
 
   return (
     <>
-      <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.linkRow} testID="supprimer-cette-recherche">
+      <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={({ pressed }) => [styles.linkRow, pressed ? pressedStyle : null]} testID="supprimer-cette-recherche">
         <Text style={styles.link}>{t.retrouverPieces.eraseResultEntry}</Text>
       </Pressable>
       {asking ? <HistoryEraseSheet scope="one" onConfirm={() => void confirm()} onClose={() => setAsking(false)} /> : null}
@@ -120,27 +126,6 @@ export function EraseThisSearchLink({ searchId, onErased }: { searchId: string; 
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xl,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-  },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
-  scroll: { maxHeight: 320 },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm, textAlign: "center" },
-  // Action destructrice nette, sans être le bouton plein : « Annuler » est le bouton par défaut
-  // (même convention que les autres feuilles destructrices de l'app, remove-follower-sheet.tsx).
-  confirm: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  confirmLabel: { fontSize: font.body, fontWeight: "600", color: color.danger, textAlign: "center" },
-  cancel: { marginTop: space.sm, minHeight: 48, borderRadius: radius.md, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  cancelLabel: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
-  linkRow: { minHeight: 44, minWidth: 44, justifyContent: "center", alignSelf: "flex-start" },
-  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "400" },
+  linkRow: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
+  link: { ...lienSouligne, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.vert, fontWeight: "400" },
 }));

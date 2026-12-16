@@ -109,9 +109,9 @@ describe("« Modifier le profil » : la règle du serveur, vérifiée tout de su
     for (const value of ["exemple.com", "http://exemple.com", "javascript:alert(1)", "https://127.0.0.1", "https://xn--exmple-cua.com", "https://exämple.com", "https://a:b@exemple.com"]) {
       expect(bioLinkError(value), value).toBe("Ce lien n'est pas valide. Il doit commencer par https://.");
     }
-    expect(bioLinkError(`https://exemple.com/${"a".repeat(181)}`)).toBe("Ce lien est trop long (200 caractères au plus).");
+    expect(bioLinkError(`https://exemple.com/${"a".repeat(181)}`)).toBe("Ce lien est trop long (200 caractères au plus).");
     setActiveLocale("en");
-    expect(bioLinkError("http://exemple.com")).toBe("This link is not valid. It must start with https://.");
+    expect(bioLinkError("http://exemple.com")).toBe("This link isn't valid. It must start with https://.");
     expect(bioLinkError(`https://exemple.com/${"a".repeat(181)}`)).toBe("This link is too long (200 characters maximum).");
   });
 
@@ -136,7 +136,8 @@ describe("« Modifier le profil » : la règle du serveur, vérifiée tout de su
     const screen = read("app/(app)/edit-profile.tsx");
     expect(screen).toContain("const linkShown = profile?.linkUrl !== undefined;");
     expect(screen).toContain("{linkShown ? (");
-    for (const prop of ['keyboardType="url"', 'autoCapitalize="none"', "autoCorrect={false}", 'placeholder="https://"', "accessibilityLabel={t.profilePins.linkLabel}"]) {
+    // Charte d'homogénéité (R8) : le champ commun, son libellé écrit dans le champ vide et lu par VoiceOver.
+    for (const prop of ['keyboardType="url"', 'autoCapitalize="none"', "autoCorrect={false}", "label={t.profilePins.linkLabel}"]) {
       expect(screen, prop).toContain(prop);
     }
     expect(screen).toContain("const linkUrl = linkToSend(profile?.linkUrl, link);");
@@ -158,16 +159,20 @@ describe("« Vous allez quitter Spotto » : rien ne s'ouvre sans confirmation, n
     expect(sheet).not.toMatch(/openURL\((?!parts\.href)/);
     expect(sheet).not.toMatch(/window\.open\((?!parts\.href)/);
     expect(sheet).not.toMatch(/\btrack\(|analytics|affiliate/i);
-    // Fermée tant que l'adresse n'est pas une adresse https.
-    expect(sheet).toContain("<Modal visible={parts !== null}");
+    // Fermée tant que l'adresse n'est pas une adresse https (build 11, troisième vague : la feuille partagée, qui
+    // garde l'adresse affichée pendant qu'elle redescend).
+    expect(sheet).toContain("const parts = shownUrl === null ? null : httpsParts(shownUrl);");
+    expect(sheet).toContain("<Sheet visible={url !== null && parts !== null}");
   });
 
   it("l'adresse complète : le nom du site seul sur sa ligne, en gras, puis le reste ; le titre, la phrase et les deux boutons", () => {
     expect(sheet).toMatch(/<Text style=\{styles\.host\}[^>]*>\s*\{parts\.host\}/);
     expect(sheet).toMatch(/<Text style=\{styles\.rest\}[^>]*>\s*\{parts\.rest\}/);
-    expect(sheet).toMatch(/host: \{[^}]*fontWeight: "700"/);
+    // Le demi-gras commun (theme/tokens.ts : plus de 700 dans l'app).
+    expect(sheet).toMatch(/host: \{[^}]*fontWeight: weight\.semibold/);
     for (const key of ["leaveTitle", "leaveBody", "leaveAddress", "open", "cancel"]) expect(sheet, key).toContain(`t.profilePins.${key}`);
-    expect(sheet).toContain("accessibilityViewIsModal");
+    // VoiceOver reste dans la feuille : porté par la feuille partagée (components/sheet.tsx).
+    expect(read("components/sheet.tsx")).toContain("accessibilityViewIsModal");
   });
 
   it("une adresse longue ou un grand texte : tout défile dans la feuille, « Ouvrir le lien » reste atteignable, après l'adresse", () => {
@@ -175,7 +180,8 @@ describe("« Vous allez quitter Spotto » : rien ne s'ouvre sans confirmation, n
     expect(sheet).toMatch(/sheet: \{[^}]*maxHeight: "80%"/);
     const scrollStart = sheet.indexOf("<ScrollView style={styles.scroll}");
     const scrollEnd = sheet.indexOf("</ScrollView>");
-    expect(scrollStart).toBeGreaterThan(sheet.indexOf("<View style={styles.handle} />"));
+    // La poignée est celle de la feuille partagée (components/sheet.tsx), avant tout le contenu.
+    expect(scrollStart).toBeGreaterThan(sheet.indexOf("<Sheet visible="));
     // Le titre, la phrase, l'adresse et les deux boutons sont DANS la zone qui défile, dans cet ordre.
     const order = ["t.profilePins.leaveTitle", "t.profilePins.leaveBody", "{parts.host}", 'testID="ouvrir-le-lien"', 'testID="annuler-le-lien"'].map((marker) => sheet.indexOf(marker));
     for (const position of order) {
@@ -258,10 +264,11 @@ describe("épingler : l'entrée, et les épinglées en tête sans doublon", () =
 
   it("les écrans : l'entrée dans sa publication, la marque sur les épinglées, les deux profils en tête de grille", () => {
     const publication = read("app/(app)/publication.tsx");
-    expect(publication).toContain("{pinEntryShown(post, isMine) ? (");
+    // Charte d'homogénéité (16 décembre 2026, R2) : « Épingler » est une entrée du menu « ••• » de sa publication.
+    expect(publication).toContain("if (pinEntryShown(current, isMine)) {");
     expect(publication).toContain('await updatePostPin(post.id, action === "pin")');
-    // Un refus (3 au plus) : la phrase du serveur.
-    expect(publication).toContain("setError(e instanceof ApiError ? e.message : t.profilePins.pinError);");
+    // Un refus (3 au plus) : la phrase du serveur, en message flottant (R10).
+    expect(publication).toContain("showToast(e instanceof ApiError ? e.message : t.profilePins.pinError);");
     const own = read("app/(app)/(tabs)/profile/index.tsx");
     expect(own).toContain("const lifestyleGrid = pinnedFirst(lifestylePosts);");
     const other = read("app/(app)/profil.tsx");
@@ -279,8 +286,9 @@ describe("épingler : l'entrée, et les épinglées en tête sans doublon", () =
     expect(publication).toContain("const ownerBusy = changingPrivacy || pinning;");
     expect(publication).toContain("if (!post || post.privacy === privacy || ownerBusy) return;");
     expect(publication).toContain("if (!post || ownerBusy) return;");
-    expect(publication.match(/disabled=\{ownerBusy\}/g)).toHaveLength(2);
-    expect(publication).not.toMatch(/disabled=\{(changingPrivacy|pinning)\}/);
+    // Les deux entrées du menu (« Épingler », « Visibilité › ») sont grisées pendant l'une ou l'autre demande.
+    expect(publication.match(/disabled: ownerBusy/g)).toHaveLength(2);
+    expect(publication).not.toMatch(/disabled: (changingPrivacy|pinning)\b/);
   });
 
   it("VoiceOver : « Épinglée » est lu dans le libellé de la case, jamais par une marque cachée dans la case", () => {
@@ -292,7 +300,8 @@ describe("épingler : l'entrée, et les épinglées en tête sans doublon", () =
     // Les deux grilles : le libellé de la case touchable porte l'épingle ; la
     // marque n'est plus un élément accessible à part (jamais atteint).
     const own = read("app/(app)/(tabs)/profile/index.tsx");
-    expect(own).toContain("accessibilityLabel={gridCellLabel(post.caption ?? t.profile.lifestylePhoto, lifestyleGrid.pinnedIds.has(post.id))}");
+    // Charte d'homogénéité (R13, 16 décembre 2026) : « plusieurs photos » rejoint aussi ce libellé (cellLabel).
+    expect(own).toContain("accessibilityLabel={cellLabel(gridCellLabel(post.caption ?? t.profile.lifestylePhoto, lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}");
     const other = read("app/(app)/profil.tsx");
     expect(other).toContain("accessibilityLabel={gridCellLabel(post.caption ?? t.postDetail.title, pinnedIds.has(post.id))}");
     for (const [screen, source] of [["profil", other], ["profile/index", own]] as const) {
@@ -321,7 +330,7 @@ describe("modération : retirer la bio retire aussi le lien, et chacun le sait",
     expect(link).toEqual({
       part: "bio",
       label: "Retirer le lien",
-      warning: "Retirer le lien de ce profil ? Il sera effacé : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en mettre un autre, sauf si son compte est suspendu.",
+      warning: "Retirer le lien de ce profil ? Il sera effacé : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en mettre un autre, sauf si son compte est suspendu.",
       saved: "Lien retiré.",
     });
     // Une bio faite d'espaces compte comme vide.
@@ -403,16 +412,16 @@ describe("textes", () => {
     const expected: [keyof typeof fr.profilePins, string, string][] = [
       ["pin", "Épingler sur mon profil", "Pin to my profile"],
       ["unpin", "Retirer l'épingle", "Unpin"],
-      ["pinned", "Publication épinglée.", "Post pinned."],
+      ["pinned", "Publication épinglée", "Post pinned"],
       ["pinnedMark", "Épinglée", "Pinned"],
       ["linkLabel", "Lien", "Link"],
       ["linkHelp", "Une adresse qui commence par https://. Elle est visible sur votre profil.", "An address starting with https://. It is visible on your profile."],
-      ["linkInvalid", "Ce lien n'est pas valide. Il doit commencer par https://.", "This link is not valid. It must start with https://."],
+      ["linkInvalid", "Ce lien n'est pas valide. Il doit commencer par https://.", "This link isn't valid. It must start with https://."],
       ["leaveTitle", "Vous allez quitter Spotto", "You are about to leave Spotto"],
       [
         "leaveBody",
         "Ce lien a été ajouté par un membre. Spotto ne contrôle pas ce site et ne peut pas vérifier où il mène. Ne saisissez jamais votre mot de passe Spotto ailleurs que dans l'app.",
-        "This link was added by a member. Spotto does not control this site and cannot check where it leads. Never enter your Spotto password anywhere but in the app.",
+        "This link was added by a member. Spotto doesn't control this site and can't check where it leads. Never enter your Spotto password anywhere but in the app.",
       ],
       ["open", "Ouvrir le lien", "Open link"],
       ["cancel", "Annuler", "Cancel"],

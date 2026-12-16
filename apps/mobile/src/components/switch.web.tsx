@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Animated, Pressable, View, type ColorValue, type SwitchProps } from "react-native";
 import { color } from "@/theme/tokens";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { duration, easing } from "@/theme/motion";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Interrupteur du site (lot « fidélité aux maquettes », partie B) : la forme
@@ -34,7 +35,8 @@ export function Switch({ value = false, onValueChange, disabled = false, accessi
   useEffect(() => {
     const to = value ? ON_LEFT : OFF_LEFT;
     if (reduceMotion) left.setValue(to);
-    else Animated.timing(left, { toValue: to, duration: 150, useNativeDriver: false }).start();
+    // Le fondu court commun et sa courbe (theme/motion.ts ; 150 ms avant). Le site n'a pas de pilote natif.
+    else Animated.timing(left, { toValue: to, duration: duration.quick, easing: easing.standard, useNativeDriver: false }).start();
   }, [value, reduceMotion, left]);
   // `onKeyDown` existe dans le Pressable de react-native-web, pas dans les types de React Native.
   const webKeys = {

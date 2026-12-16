@@ -183,14 +183,15 @@ describe("le texte d'un commentaire : quels « @pseudo » deviennent des liens",
     expect(after.mentions).toEqual([{ handle: "dora", userId: DORA }]);
 
     const section = read("components/comments-section.tsx");
-    expect(section).toContain("const menuMentionsMe = menuFor !== null && mentionsViewer(menuFor, viewerId);");
-    expect(section).toContain("extraAction={menuFor && menuMentionsMe ? { label: t.commentThreads.removeMyMention, onPress: () => void handleRemoveMention(menuFor) } : undefined}");
+    // Charte d'homogénéité (16 décembre 2026, R2 et R4) : le menu d'iOS du commentaire (« ••• » et appui long).
+    expect(section).toContain("const menuMentionsMe = mentionsViewer(comment, viewerId);");
+    expect(section).toContain("extraAction: menuMentionsMe ? { label: t.commentThreads.removeMyMention, onPress: () => void handleRemoveMention(comment) } : undefined,");
     expect(section).toContain("await removeMyMention(comment.id);");
     const api = read("lib/api.ts");
     expect(api).toContain("await authorizedFetch(`/api/comments/${commentId}/mentions/me`, { method: \"DELETE\" });");
     // Le menu n'ajoute rien quand aucune action n'est donnée.
     const menu = read("components/report-block-menu.tsx");
-    expect(menu).toContain("{extraAction ? (");
+    expect(menu).toContain("if (extraAction) actions.push(");
   });
 });
 
@@ -224,7 +225,8 @@ describe("le fil : commentaires d'origine, réponses à part", () => {
     expect(rootIdOf(comment("r1", { parentId: "1" }))).toBe("1");
     const section = read("components/comments-section.tsx");
     // Un seul cran de retrait, et les réponses ne sont jamais chargées d'avance.
-    expect(section).toContain("replies: { marginLeft: 38 },");
+    // L'avatar d'un commentaire (32) et son écart (10) : la charte agrandit l'avatar, le cran suit.
+    expect(section).toContain("replies: { marginLeft: 42 },");
     expect(section).toContain("{thread.open ? thread.items.map((reply) => renderComment(reply, true)) : null}");
     expect(section.match(/fetchReplies\(/g)).toHaveLength(1);
     expect(section.slice(section.indexOf("const load = useCallback"), section.indexOf("async function loadMore"))).not.toContain("fetchReplies");
@@ -291,7 +293,7 @@ describe("le fil : commentaires d'origine, réponses à part", () => {
 
   it("après un blocage depuis le menu, le fil est relu auprès du serveur (les réponses faites à ce compte partent aussi)", () => {
     const section = read("components/comments-section.tsx");
-    const blocked = section.slice(section.indexOf("onBlocked={() => {"), section.indexOf("onReported={() => {"));
+    const blocked = section.slice(section.indexOf("onBlocked: () => {"), section.indexOf("onReported: () =>"));
     expect(blocked).toContain("void load();");
     expect(blocked).toContain("onChanged?.();");
   });
@@ -325,8 +327,8 @@ describe("aimer un commentaire", () => {
   });
 
   it("accessibilité : le cœur annonce son action, son état et son nombre ; cible d'au moins 44 points par le remplissage", () => {
-    expect(likeButtonLabel(false, 0)).toBe("Aimer ce commentaire, 0 j'aime");
-    expect(likeButtonLabel(true, 3)).toBe("Ne plus aimer, 3 j'aime");
+    expect(likeButtonLabel(false, 0)).toBe("Aimer ce commentaire, 0 j'aime");
+    expect(likeButtonLabel(true, 3)).toBe("Ne plus aimer, 3 j'aime");
     setActiveLocale("en");
     expect(likeButtonLabel(false, 1)).toBe("Like this comment, 1 like");
     expect(likeButtonLabel(true, 2)).toBe("Unlike, 2 likes");
@@ -409,7 +411,7 @@ describe("onglet Activité : « reply » et « mention »", () => {
     expect(NOTIFICATION_TYPES).toContain("reply");
     expect(NOTIFICATION_TYPES).toContain("mention");
     expect(notificationActionText("reply")).toBe("a répondu à votre commentaire.");
-    expect(notificationActionText("mention")).toBe("vous a mentionné(e) dans un commentaire.");
+    expect(notificationActionText("mention")).toBe("vous a mentionné dans un commentaire.");
     setActiveLocale("en");
     expect(notificationActionText("reply")).toBe("replied to your comment.");
     expect(notificationActionText("mention")).toBe("mentioned you in a comment.");
@@ -425,11 +427,11 @@ describe("textes", () => {
     expect(fr.commentThreads.reply).toBe("Répondre");
     expect(fr.commentThreads.replyingTo("Carl")).toBe("Réponse à Carl");
     expect(fr.commentThreads.showReplies(1)).toBe("Voir la réponse");
-    expect(fr.commentThreads.showReplies(4)).toBe("Voir les 4 réponses");
+    expect(fr.commentThreads.showReplies(4)).toBe("Voir les 4 réponses");
     expect(fr.commentThreads.hideReplies).toBe("Masquer les réponses");
     expect(fr.commentThreads.like).toBe("Aimer ce commentaire");
     expect(fr.commentThreads.unlike).toBe("Ne plus aimer");
-    expect(fr.commentThreads.likes(3)).toBe("3 j'aime");
+    expect(fr.commentThreads.likes(3)).toBe("3 j'aime");
     expect(fr.commentThreads.mentionHint).toBe("Tapez @ pour mentionner un membre");
     expect(fr.commentThreads.settingTitle).toBe("Qui peut me mentionner");
     expect(fr.commentThreads.settingHelp).toBe("Dans un commentaire ou sur une photo.");

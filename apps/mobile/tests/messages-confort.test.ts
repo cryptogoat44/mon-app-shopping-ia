@@ -304,13 +304,19 @@ describe("envoyer une publication", () => {
   it("le bouton « Envoyer dans un message » du fil : caché tant que le serveur n'a pas ces actions, et pour une publication que vous seul voyez", () => {
     const card = read("components/post-card.tsx");
     expect(card).toContain("const canSendInMessage = useMessagesStatus().actions === true;");
-    const button = /\{canSendInMessage && post\.privacy !== "private" \? \(\s*<Pressable([\s\S]*?)>\s*<SendIcon size=\{19\} \/>\s*<\/Pressable>\s*\) : null\}/.exec(card);
+    const button = /\{canSendInMessage && post\.privacy !== "private" \? \(\s*<Pressable([\s\S]*?)>\s*<SendIcon size=\{ACTION_ICON\} tint=\{color\.encre\} strokeWidth=\{ACTION_STROKE\} \/>\s*<\/Pressable>\s*\) : null\}/.exec(card);
     expect(button).not.toBeNull();
-    expect(button![1]).toContain("onPress={() => router.push(sendPostHref(post.id))}");
+    // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : l'avion en papier ouvre la feuille
+    // commune (components/send-sheet.tsx) ; une personne choisie, la publication part par le même `postId`.
+    expect(button![1]).toContain("setSendOpen(true);");
     expect(button![1]).toContain("accessibilityLabel={t.messageActions.sendPost}");
-    // À la fin de la rangée d'actions, après le partage (les autres boutons ne changent pas d'ordre).
-    expect(card.indexOf("<ShareIcon size={19} />")).toBeLessThan(card.indexOf("<SendIcon size={19} />"));
-    expect(card.indexOf("<SendIcon size={19} />")).toBeLessThan(card.indexOf("const styles = themedStyles"));
+    expect(card).toContain('card={{ kind: "post", id: post.id }}');
+    // Sans la migration 0044, la feuille ne propose personne pour une publication (lib/send-sheet.ts, sendRoute).
+    expect(read("lib/send-sheet.ts")).toContain('if (status.enabled) return card.kind === "post" && status.actions !== true ? null : "messages";');
+    // Croquis 24 (charte d'homogénéité, 16 décembre 2026) : après les commentaires, avant le signet ; « Partager » est
+    // passé dans le menu de la publication.
+    expect(card.indexOf("<CommentIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<SendIcon size={ACTION_ICON}"));
+    expect(card.indexOf("<SendIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<BookmarkIcon size={ACTION_ICON}"));
   });
 
   it("la carte reçue : « Publication indisponible » sans rien d'autre quand le serveur ne transmet rien", () => {
@@ -339,7 +345,7 @@ describe("aperçu de la liste et état de la messagerie", () => {
     // Même si un serveur renvoyait un texte avec un message supprimé, l'app ne le montre pas.
     expect(conversationPreview(summary({ ...last, deleted: true, text: "contenu" }))).toBe("Message supprimé");
     expect(conversationPreview(summary({ ...last, hasPost: true }))).toBe("Publication partagée");
-    expect(conversationPreview(summary({ ...last, hasPost: true, mine: true }))).toBe("Vous : Publication partagée");
+    expect(conversationPreview(summary({ ...last, hasPost: true, mine: true }))).toBe("Vous : Publication partagée");
     expect(conversationPreview(summary({ ...last, hasPost: true, text: "Regarde" }))).toBe("Regarde");
     // Masqué ou signalé par vous : comme avant, avant tout le reste.
     expect(conversationPreview(summary({ ...last, hidden: true, deleted: true }))).toBe("Message indisponible");
@@ -368,7 +374,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(api).toContain("authorizedFetch(`/api/conversations/${encodeURIComponent(id)}?${SPEAKS}${page}${changed}`)");
     expect(api).toContain("authorizedFetch(`/api/conversations/with/${encodeURIComponent(userId)}?${SPEAKS}`)");
     expect(api).toContain('authorizedFetch(`/api/messages?${SPEAKS}`, { method: "POST", body: JSON.stringify(payload) })');
-    expect(api).toContain('authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction`, { method: "PUT", body: JSON.stringify(payload) })');
+    // Lot réactions (build 11) : la réaction aussi dit v=2 (le message renvoyé porte `reactions`).
+    expect(api).toContain('authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction?${SPEAKS}`, { method: "PUT", body: JSON.stringify(payload) })');
     expect(api).toContain('authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}`, { method: "DELETE" })');
     expect(screen).toContain("data = await fetchConversation(conversationId, { after: newestCreatedAt(messagesRef.current), changedSince: syncedAt.current });");
     expect(screen).toContain("const next = applyChanges(merged, data.changed);");
@@ -379,29 +386,45 @@ describe("les écrans, lus comme du texte", () => {
     for (const action of ["like", "unlike", "reply", "delete", "report", "block"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
     expect(sheet).toContain("openPost: t.messageActions.viewPost,");
     expect(fr.messageActions.viewPost).toBe("Voir la publication");
-    expect(sheet).toContain('if (action === "delete" && !confirmDelete) {');
-    expect(sheet).toContain("{t.messageActions.deleteConfirm}");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : le menu en verre se ferme, puis l'écran pose l'alerte au centre
+    // (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au centre de la page sur le site) ; seul « Supprimer » supprime.
+    expect(sheet).not.toContain("confirmDelete");
+    expect(screen).toContain("confirmDestructive({ title: t.messageActions.deleteConfirm, confirmLabel: t.messageActions.delete, onConfirm: () => void handleDelete(message) });");
+    expect(screen).toContain('else if (action === "delete") afterSheet.schedule(() => askDelete(message));');
     expect(sheet).not.toContain("Platform.OS");
     expect(sheet).not.toContain("onLongPress");
-    expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
+    expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
     // L'écran ne propose ces actions que si le serveur les a.
     expect(screen).toContain("const actionsEnabled = useMessagesStatus().actions === true;");
-    expect(screen).toContain('return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false });');
+    expect(screen).toContain(
+      'return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false, reactions: reactionsEnabled });'
+    );
   });
 
   it("« Signaler » et « Bloquer » passent par le menu existant (règle 1.2 d'Apple), ouvert à la bonne étape", () => {
     const menu = read("components/report-block-menu.tsx");
-    expect(menu).toContain("if (visible && initialStep) setStep(initialStep);");
+    // Charte d'homogénéité (16 décembre 2026, R3) : « Signaler » ouvre la feuille sur ses motifs ; « Bloquer », l'alerte
+    // au centre seule.
+    expect(menu).toContain('const asking = visible && initialStep === "confirmBlock";');
+    expect(menu).toContain('const reportOnly = initialStep === "report";');
     expect(menu).toContain("await reportContent(reportRequest(target, reason));");
     expect(screen).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
     // La feuille ne signale ni ne bloque elle-même.
     expect(sheet).not.toMatch(/reportContent|blockUser/);
   });
 
-  it("deux appuis aiment le message ; un « j'aime » refusé revient en arrière, avec le message du serveur", () => {
+  // Build 11 (lot réactions, croquis 12 validé par le fondateur le 14 décembre 2026) : deux appuis posent ou retirent le
+  // cœur ; avec les six réactions, comme le ❤️ de la capsule, sinon « Aimer » ou « Ne plus aimer », comme le menu.
+  it("deux appuis posent ou retirent le cœur ; un « j'aime » refusé revient en arrière, avec le message du serveur", () => {
     const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
-    expect(bubble).toContain("if (onLike && now - lastTap.current < DOUBLE_TAP_DELAY_MS) onLike();");
-    expect(screen).toContain('onLike={actionsFor(message).includes("like") ? () => void toggleLike(message, true) : undefined}');
+    const press = bubble.slice(bubble.indexOf("function handlePress()"), bubble.indexOf("function handleLongPress()"));
+    expect(press).toContain("if (onLike && now - lastTap.current < DOUBLE_TAP_DELAY_MS) {");
+    expect(screen).toContain("onLike={doubleTapFor(message)}");
+    const doubleTap = screen.slice(screen.indexOf("function doubleTapFor("), screen.indexOf("async function handleDelete("));
+    expect(doubleTap).toContain('if (reactable(message)) return () => react(message, "heart");');
+    expect(doubleTap).toContain('if (list.includes("like")) return () => toggleLike(message, true);');
+    expect(doubleTap).toContain('if (list.includes("unlike")) return () => toggleLike(message, false);');
+    expect(doubleTap).toContain("if (!toggle) return undefined;");
     const toggle = screen.slice(screen.indexOf("async function toggleLike("), screen.indexOf("async function handleDelete("));
     expect(toggle).toContain("withLike(entry, liked)");
     expect(toggle).toContain("withLike(entry, !liked)");
@@ -410,9 +433,28 @@ describe("les écrans, lus comme du texte", () => {
     expect(bubble).toContain("accessibilityLabel={liked}");
   });
 
+  // Relecture du build 11 : les deux appuis sont une bascule ; trois appuis rapides ne posent pas puis retirent le cœur.
+  it("refusé : un troisième appui rapide qui retire le cœur posé, un double appui pendant la demande du précédent ; permis : un nouveau double appui ensuite", () => {
+    const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
+    const press = bubble.slice(bubble.indexOf("function handlePress()"), bubble.indexOf("function handleLongPress()"));
+    // Le double appui reconnu remet le compte à zéro : le troisième appui est le premier d'un nouveau double appui.
+    const recognised = press.slice(press.indexOf("onLike();"), press.indexOf("return;"));
+    expect(recognised).toContain("lastTap.current = 0;");
+    expect(press.indexOf("return;")).toBeLessThan(press.lastIndexOf("lastTap.current = now;"));
+    // Un message à la fois : la demande en route garde la main jusqu'à sa réponse (réussie ou refusée).
+    const doubleTap = screen.slice(screen.indexOf("function doubleTapFor("), screen.indexOf("function heartToggleFor("));
+    expect(screen).toContain("const heartsInFlight = useRef(new Set<string>());");
+    expect(doubleTap).toContain("if (pending.has(message.id)) return;");
+    expect(doubleTap).toContain("pending.add(message.id);");
+    expect(doubleTap).toContain("void toggle().finally(() => pending.delete(message.id));");
+    expect(doubleTap.indexOf("if (pending.has(message.id)) return;")).toBeLessThan(doubleTap.indexOf("pending.add(message.id);"));
+  });
+
   it("un message supprimé n'affiche que « Message supprimé » : ni citation, ni carte, ni texte", () => {
     const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
-    const deleted = bubble.slice(bubble.indexOf("{message.deleted ? ("), bubble.indexOf("<Text style={[styles.bubbleTime"));
+    // (Build 11 : plus d'heure dans la bulle, une ligne de date entre les moments ; la bulle s'arrête à son </Pressable>.)
+    const deleted = bubble.slice(bubble.indexOf("{message.deleted ? ("), bubble.indexOf("</Pressable>"));
+    expect(bubble).not.toContain("bubbleTime");
     expect(deleted).toMatch(/\{message\.deleted \? \(\s*<Text [^>]*>\{t\.messageActions\.deleted\}<\/Text>\s*\) : \(/);
     // Tout le reste est dans l'autre branche.
     const live = deleted.slice(deleted.indexOf(") : ("));
@@ -435,7 +477,7 @@ describe("textes FR / EN (fiche)", () => {
       ["unlike", "Ne plus aimer", "Unlike"],
       ["reply", "Répondre", "Reply"],
       ["delete", "Supprimer", "Delete"],
-      ["deleteConfirm", "Supprimer ce message pour vous deux ?", "Delete this message for both of you?"],
+      ["deleteConfirm", "Supprimer ce message pour vous deux ?", "Delete this message for both of you?"],
       ["deleted", "Message supprimé", "Message deleted"],
       ["cancelReply", "Annuler la réponse", "Cancel reply"],
       ["quoteUnavailable", "Message indisponible", "Message unavailable"],
@@ -465,7 +507,7 @@ describe("textes FR / EN (fiche)", () => {
     }
     expect(Object.keys(en.messageActions).sort()).toEqual(Object.keys(fr.messageActions).sort());
     for (const value of Object.values(fr.messageActions)) {
-      const text = typeof value === "function" ? value("Alexis") : value;
+      const text = typeof value === "function" ? (value as (...args: string[]) => string)("Alexis", "Rire") : value;
       expect(text).not.toMatch(/\b(tu|toi|ton|ta|tes)\b/i);
     }
   });
@@ -475,14 +517,18 @@ describe("politique de confidentialité", () => {
   const text = (policy: { sections: readonly { title: string; blocks: readonly unknown[] }[] }, title: RegExp) =>
     JSON.stringify(policy.sections.find((section) => title.test(section.title))?.blocks ?? []);
 
-  it("section « Qui peut voir quoi » : aimer, répondre, envoyer une publication, supprimer ; ce qui reste d'un message supprimé", () => {
+  // Build 11 (lot réactions, 0060) : « aimer un message » devient « réagir à un message (cœur ou autre réaction) »,
+  // sans changer LEGAL_DOCUMENT_VERSIONS (tests/legal.test.ts) ; le reste du bloc ne change pas.
+  it("section « Qui peut voir quoi » : réagir, répondre, envoyer une publication, supprimer ; ce qui reste d'un message supprimé", () => {
     const french = text(privacyPolicy, /^Qui peut voir quoi/);
-    expect(french).toContain("Dans une conversation, vous pouvez aimer un message, y répondre, envoyer une publication et supprimer vos propres messages.");
+    expect(french).toContain(
+      "Dans une conversation, vous pouvez réagir à un message (cœur ou autre réaction), y répondre, envoyer une publication et supprimer vos propres messages."
+    );
     expect(french).toContain("Un message supprimé est effacé pour vous deux ; seule la mention « Message supprimé » reste. L'autre membre a pu le lire avant.");
     expect(french).toContain("S'il avait été signalé avant d'être supprimé, son contenu est conservé pour la modération : l'autre membre ne peut plus le lire, et vous le retrouvez dans l'export de vos données.");
     expect(french).toContain("Une publication envoyée n'est montrée à l'autre membre que s'il a le droit de la voir, au moment où il regarde.");
     const english = text(privacyPolicyEn, /^Who can see what/);
-    expect(english).toContain("In a conversation you can like a message, reply to it, send a post and delete your own messages.");
+    expect(english).toContain("In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages.");
     expect(english).toContain("A deleted message is erased for both of you; only the line “Message deleted” remains. The other member may have read it before.");
     expect(english).toContain("If it had been reported before being deleted, its content is kept for moderation: the other member can no longer read it, and you will find it in your data export.");
     expect(english).toContain("A post you send is shown to the other member only if they are allowed to see it, at the time they look.");
@@ -490,7 +536,7 @@ describe("politique de confidentialité", () => {
 
   it("le nouveau bloc est ajouté à la fin de la section, dans les deux langues", () => {
     const last = (policy: { sections: readonly { title: string; blocks: readonly unknown[] }[] }, title: RegExp) => policy.sections.find((section) => title.test(section.title))?.blocks.at(-1);
-    expect(String(last(privacyPolicy, /^Qui peut voir quoi/))).toMatch(/^Dans une conversation, vous pouvez aimer un message/);
-    expect(String(last(privacyPolicyEn, /^Who can see what/))).toMatch(/^In a conversation you can like a message/);
+    expect(String(last(privacyPolicy, /^Qui peut voir quoi/))).toMatch(/^Dans une conversation, vous pouvez réagir à un message/);
+    expect(String(last(privacyPolicyEn, /^Who can see what/))).toMatch(/^In a conversation you can react to a message/);
   });
 });

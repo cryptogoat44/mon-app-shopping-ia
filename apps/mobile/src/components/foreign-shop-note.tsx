@@ -19,5 +19,6 @@ export function ForeignShopNote({ piece, compact = false }: { piece: Pick<Piece,
 
 const styles = themedStyles(() => ({
   note: { fontSize: font.caption, color: color.acier, marginTop: 2 },
-  compact: { fontSize: 12, color: color.acier, marginTop: 1 },
+  // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
+  compact: { fontSize: font.label, color: color.acier, marginTop: 1 },
 }));

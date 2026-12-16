@@ -238,7 +238,7 @@ describe("garde-fou : pas de bouton « Essayer » pour une pièce qui ne se port
     const refusal = server("tryon_item_not_wearable", "Message du serveur.");
     setActiveLocale("fr");
     expect(failureView(refusal, ON, "fr").message).toBe(
-      "L'essayage ne fonctionne que pour les vêtements : les chaussures, sacs, bijoux, montres, lunettes, chapeaux, ceintures et autres accessoires ne peuvent pas être essayés. Cet essai n'a pas été décompté."
+      "L'essayage ne fonctionne que pour les vêtements : les chaussures, sacs, bijoux, montres, lunettes, chapeaux, ceintures et autres accessoires ne peuvent pas être essayés. Cet essai n'a pas été décompté."
     );
     setActiveLocale("en");
     expect(failureView(refusal, ON, "en").message).toBe(
@@ -494,9 +494,9 @@ describe("erreurs : chaque code du serveur a son message, en français et en ang
   });
 
   it("photo refusée sur l'appareil : un message par motif", () => {
-    expect(photoRefusalMessage("format")).toBe("Format non accepté : choisissez une photo JPEG, PNG, WebP ou HEIC.");
-    expect(photoRefusalMessage("too_large")).toBe("Cette photo est trop lourde (30 Mo maximum). Choisissez-en une autre.");
-    expect(photoRefusalMessage("upload_too_large")).toBe("Cette photo est trop lourde (10 Mo maximum). Choisissez-en une autre.");
+    expect(photoRefusalMessage("format")).toBe("Format non accepté : choisissez une photo JPEG, PNG, WebP ou HEIC.");
+    expect(photoRefusalMessage("too_large")).toBe("Cette photo est trop lourde (30 Mo maximum). Choisissez-en une autre.");
+    expect(photoRefusalMessage("upload_too_large")).toBe("Cette photo est trop lourde (10 Mo maximum). Choisissez-en une autre.");
     expect(photoRefusalMessage("heic_browser")).toContain("HEIC");
     expect(photoRefusalMessage("unreadable")).toBe("Cette photo n'a pas pu être ouverte. Choisissez-en une autre.");
   });
@@ -555,12 +555,12 @@ describe("quotas par membre (lot quotas) : 5 essais par mois pour un compte grat
 
   it("plus aucun essai : « Vous avez utilisé vos 5 essais de novembre. Ils reviennent le 1er décembre. », en français et en anglais", () => {
     const used = { ...ON, remaining: { ...LIMITED, free: 0, bonus: 0 } };
-    expect(quotaMessage(used, "fr")).toBe("Vous avez utilisé vos 5 essais de novembre. Ils reviennent le 1er décembre.");
+    expect(quotaMessage(used, "fr")).toBe("Vous avez utilisé vos 5 essais de novembre. Ils reviennent le 1er décembre.");
     setActiveLocale("en");
     expect(quotaMessage(used, "en")).toBe("You've used your 5 try-ons for November. They'll be back on December 1.");
     setActiveLocale("fr");
     // Avril : « d'avril » ; serveur plus ancien (sans limite) : le texte d'avant.
-    expect(quotaMessage({ ...ON, remaining: { ...LIMITED, free: 0, bonus: 0, nextReset: "2027-04-30T22:00:00.000Z" } }, "fr")).toBe("Vous avez utilisé vos 5 essais d'avril. Ils reviennent le 1er mai.");
+    expect(quotaMessage({ ...ON, remaining: { ...LIMITED, free: 0, bonus: 0, nextReset: "2027-04-30T22:00:00.000Z" } }, "fr")).toBe("Vous avez utilisé vos 5 essais d'avril. Ils reviennent le 1er mai.");
     expect(quotaMessage({ ...ON, remaining: { ...REMAINING, free: 0, bonus: 0 } }, "fr")).toBe(tryonFr.remaining.none("1er décembre"));
   });
 

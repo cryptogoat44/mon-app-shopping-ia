@@ -1,0 +1,120 @@
+import { useState, type Ref } from "react";
+import { Pressable, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
+import { t } from "@/i18n";
+import { ErrorMessage } from "@/components/error-message";
+import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// LE champ de saisie de l'app (charte d'homogénéité, règles R8 et R28 ; décision du fondateur du 16 décembre 2026 :
+// « une application homogène, élégante… Je ne veux que tu rates aucun endroit »). C'est le champ des écrans de
+// connexion (build 11, croquis 9 et 13 « Connexion », validés le 14 décembre 2026), rendu commun à tous les écrans :
+// - plein et arrondi (52 pt de haut au moins, coins de 12), sur la surface avec un filet fin ; touché, son bord passe
+//   à l'encre ; une erreur : son bord et sa phrase, juste sous lui, dans la couleur d'erreur, annoncée par VoiceOver ;
+// - le libellé sert d'indication dans le champ vide et reste son nom pour VoiceOver ;
+// - sur plusieurs lignes (`multiline`), il grandit avec le texte, depuis la même hauteur ;
+// - le clavier suit le thème de l'app, pas celui du téléphone (croquis 9 : clavier sombre en thème sombre) ;
+// - clavier, remplissage automatique, majuscules et correction viennent de l'écran (tests/champs-de-saisie.test.ts les
+//   relit champ par champ) ; « Suivant » va au champ suivant (`inputRef` + `onSubmitEditing`), le dernier envoie.
+// `AuthField` (components/auth-form.tsx) est ce même champ, sous son ancien nom.
+
+/** L'œil : ouvert pour « Afficher », barré pour « Masquer ». */
+function EyeIcon({ crossed }: { crossed: boolean }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke={color.acier} strokeWidth={1.4} />
+      <Circle cx={12} cy={12} r={3} stroke={color.acier} strokeWidth={1.4} />
+      {crossed ? <Path d="M4 4l16 16" stroke={color.acier} strokeWidth={1.4} strokeLinecap="round" /> : null}
+    </Svg>
+  );
+}
+
+export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "placeholderTextColor" | "accessibilityLabel" | "secureTextEntry"> & {
+  /** Le libellé : écrit dans le champ vide, et nom du champ pour VoiceOver. */
+  label: string;
+  /** Mot de passe : caché, avec l'œil pour le relire (« Afficher » / « Masquer », 44 pt). */
+  secure?: boolean;
+  inputRef?: Ref<TextInput>;
+  /** L'erreur de CE champ (R28 : à côté de lui) : bord et phrase dans la couleur d'erreur, sous le champ. Le texte
+   * tapé reste. */
+  error?: string | null;
+  /** Placement seulement (marges) : l'aspect est celui du champ commun. */
+  containerStyle?: StyleProp<ViewStyle>;
+};
+
+/** Un champ plein et arrondi (52 pt de haut au moins, coins de 12), sur la surface avec un filet fin ; touché, son bord passe
+ * à l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
+export function TextField({ label, secure = false, inputRef, error, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
+  const [focused, setFocused] = useState(false);
+  // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
+  const [passwordShown, setPasswordShown] = useState(false);
+  const invalid = !!error;
+  return (
+    <View style={containerStyle}>
+      <View style={[styles.field, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null]}>
+        <TextInput
+          {...input}
+          ref={inputRef}
+          multiline={multiline}
+          style={[styles.input, secure ? styles.inputWithEye : null, multiline ? styles.inputMultiline : null]}
+          placeholder={label}
+          placeholderTextColor={color.acier}
+          accessibilityLabel={label}
+          // L'erreur est relue quand VoiceOver revient sur le champ (elle a déjà été annoncée en paraissant).
+          accessibilityHint={error ?? input.accessibilityHint}
+          // Le clavier aux couleurs du thème de l'app, pas de celui du téléphone (croquis 9 : clavier sombre).
+          keyboardAppearance={getActiveScheme()}
+          secureTextEntry={secure && !passwordShown}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
+        />
+        {secure ? (
+          <Pressable
+            onPress={() => setPasswordShown((shown) => !shown)}
+            style={styles.eye}
+            accessibilityRole="button"
+            accessibilityLabel={passwordShown ? t.auth.hidePassword : t.auth.showPassword}
+            testID="oeil-mot-de-passe"
+          >
+            <EyeIcon crossed={passwordShown} />
+          </Pressable>
+        ) : null}
+      </View>
+      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+    </View>
+  );
+}
+
+const styles = themedStyles(() => ({
+  // 52 pt au repos (le croquis), plus haut si le texte grandit (« Texte plus grand » d'iOS, relecture du build 11) :
+  // une hauteur fixe rognait le texte tapé et le libellé.
+  field: {
+    minHeight: size.field,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: 14,
+  },
+  fieldFocused: { borderWidth: 1, borderColor: color.encre },
+  // Après le bord touché : un champ en erreur garde son bord d'erreur, même touché.
+  fieldInvalid: { borderWidth: 1, borderColor: color.erreur },
+  // Plusieurs lignes : le texte part du haut et le champ grandit avec lui.
+  fieldMultiline: { alignItems: "stretch" },
+  // Site : le bord du champ montre déjà où l'on écrit ; pas d'anneau du navigateur en plus, dans la boîte.
+  input: { flex: 1, minWidth: 0, alignSelf: "stretch", paddingRight: 14, fontSize: font.body, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },
+  inputWithEye: { paddingRight: 0 },
+  // (52 − 22) / 2 : la première ligne tombe où tombe le texte d'un champ d'une ligne.
+  inputMultiline: { minHeight: size.field, lineHeight: lineHeight.body, paddingTop: 15, paddingBottom: 15, textAlignVertical: "top" },
+  eye: { minHeight: 44, minWidth: 44, marginRight: 4, alignItems: "center", justifyContent: "center" },
+  error: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, paddingHorizontal: 14 },
+}));

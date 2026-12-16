@@ -40,6 +40,7 @@ import {
   FEEDBACK_REASON_LABELS,
   COLLECTION_VISIBILITY_LABELS,
   INVITATION_LABELS,
+  MESSAGE_REACTION_LABELS,
   MATCH_ORIGIN_LABELS,
   MENTIONS_FROM_LABELS,
   MESSAGES_FROM_LABELS,
@@ -915,11 +916,16 @@ function messageCard(ctx: Ctx, row: ExportRow): Html {
   return card.render(plainDate(ctx, row.created_at));
 }
 
-/** Un « j'aime » sur un message (migration 0044) : dans quelle conversation,
- * et quand. L'autre membre n'est jamais nommé s'il est en relation de
- * blocage avec vous (« un compte Spotto »). */
+/** Une réaction à un message (migration 0044 ; laquelle, lot réactions,
+ * migration 0060) : dans quelle conversation, laquelle, et quand. L'autre
+ * membre n'est jamais nommé s'il est en relation de blocage avec vous
+ * (« un compte Spotto »). */
 function messageReactionCard(ctx: Ctx, row: ExportRow): Html {
-  return new Card(ctx, "messageReactions", row).field("other_user_id", capitalize(person(ctx, row.other_user_id))).field("created_at").render();
+  return new Card(ctx, "messageReactions", row)
+    .field("other_user_id", capitalize(person(ctx, row.other_user_id)))
+    .field("kind", enumLabel(ctx, MESSAGE_REACTION_LABELS, row.kind))
+    .field("created_at")
+    .render();
 }
 
 /** Du plus ancien au plus récent : une conversation se lit dans l'ordre. */

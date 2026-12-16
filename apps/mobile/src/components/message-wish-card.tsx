@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import type { MessageWishCard as WishCard } from "@monapp/shared-types";
 import { color, font, radius, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
@@ -40,8 +40,9 @@ export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean 
 }
 
 const styles = themedStyles(() => ({
-  card: { width: 220, borderRadius: radius.md, backgroundColor: color.surface, borderWidth: 1, borderColor: color.filet, overflow: "hidden" },
-  image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden" },
+  // Build 11 (croquis « Conversation », 14 décembre 2026) : les coins doux des bulles, un filet fin.
+  card: { width: 220, borderRadius: 16, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, overflow: "hidden" },
+  image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
   body: { padding: space.sm, gap: 4 },
   title: { fontSize: font.secondary, fontWeight: "600", color: color.encre },

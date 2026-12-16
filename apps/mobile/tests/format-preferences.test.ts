@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDayMonth, formatLongDate, formatPrice, timeAgo } from "../src/lib/format";
+import { formatDayMonth, formatLongDate, formatPrice, timeAgo, timeAgoSpoken } from "../src/lib/format";
 import { detectLocale, parseLocale, parseThemePreference, resolveScheme } from "../src/lib/preferences";
 
 // Espaces insécables des formats français ramenés à des espaces simples.
@@ -28,9 +28,20 @@ describe("formats selon la langue (lot 3)", () => {
     const now = Date.parse("2026-09-30T12:00:00Z");
     expect(timeAgo("2026-09-30T11:59:30Z", "fr", now)).toBe("à l'instant");
     expect(timeAgo("2026-09-30T11:55:00Z", "en", now)).toBe("5 min ago");
-    expect(timeAgo("2026-09-30T09:00:00Z", "fr", now)).toBe("il y a 3 h");
+    // Le nombre et son unité ne se séparent pas (glossaire, 16 décembre 2026).
+    expect(timeAgo("2026-09-30T09:00:00Z", "fr", now)).toBe("il y a 3\u00a0h");
     expect(timeAgo("2026-09-29T12:00:00Z", "en", now)).toBe("1 day ago");
     expect(timeAgo("2026-09-27T12:00:00Z", "en", now)).toBe("3 days ago");
+  });
+
+  it("le même temps en mots entiers pour VoiceOver (« il y a 3 j » se lisait « trois j »)", () => {
+    const now = Date.parse("2026-09-30T12:00:00Z");
+    expect(timeAgoSpoken("2026-09-30T11:59:30Z", "fr", now)).toBe("à l'instant");
+    expect(timeAgoSpoken("2026-09-30T11:59:00Z", "fr", now)).toBe("il y a 1 minute");
+    expect(timeAgoSpoken("2026-09-30T09:00:00Z", "fr", now)).toBe("il y a 3 heures");
+    expect(timeAgoSpoken("2026-09-27T12:00:00Z", "fr", now)).toBe("il y a 3 jours");
+    expect(timeAgoSpoken("2026-09-30T11:00:00Z", "en", now)).toBe("1 hour ago");
+    expect(timeAgoSpoken("2026-09-27T12:00:00Z", "en", now)).toBe("3 days ago");
   });
 });
 

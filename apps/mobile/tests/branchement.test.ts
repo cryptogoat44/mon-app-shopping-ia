@@ -97,15 +97,17 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
     expect(gate).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>");
     expect(gate).toContain("controlsAllowed={lookup?.players.instagramControls !== false}");
     // Meta refuse l'intégration : la carte « À voir dans Instagram » (raison « refusée »), jamais une carte morte.
-    expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }');
+    // Build 11 : le repli garde aussi le délai de nos limites par membre (« Réessayez dans N min »).
+    expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason, waitMinutes }');
     // Le script lit que la vidéo ne se lit pas ici : la carte aussi.
     expect(gate).toContain('onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}');
   });
 
   it("le repli final : le guide de capture « Spottez cette vidéo », le lien en attente 10 minutes, « Réessayer » si la panne passe", () => {
-    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)}");
+    // Build 11 : le délai de nos limites par membre (« Réessayez dans N min ») passe à la phrase ; elles ont « Réessayer ».
+    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)}");
     expect(gate).toContain("void pendingVideoLinks.hold({ url: canonicalUrl, platform, creatorHandle: handle });");
-    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer"];');
+    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited"];');
     expect(gate).toContain("{TRANSIENT.includes(stage.reason) ? (");
     // Refusé : un repli vers le lecteur du build 6 ou vers un téléchargement.
     expect(gate).not.toMatch(/SharedVideo|renderBuild6|acquireMedia|importMedia/);
@@ -261,16 +263,18 @@ describe("statistiques (les apps installées des builds 7-8 les envoient encore 
 
 describe("retours du build 7 : « Une autre pièce de cette vidéo › » aussi sur un résultat rouvert depuis l'historique", () => {
   const screen = read("src/app/(app)/spot/result.tsx");
-  const row = screen.slice(screen.indexOf("{yourPiece || anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+  const row = screen.slice(screen.indexOf("{anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
   const link = read("src/components/another-piece-link.tsx");
 
   it("permis : le lien lit la trace, dans l'app iPhone (plus de constante du lecteur des builds 7-8)", () => {
     expect(screen).toContain('const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, Platform.OS === "ios");');
   });
 
-  it("permis : sans vignette « Votre pièce », le lien est posé seul dans la rangée ; jamais deux lignes", () => {
-    expect(row).toContain("{!yourPiece && anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}");
+  it("permis : le lien est posé seul à gauche de la rangée (croquis 29 : « Votre pièce » est sur la grande image) ; jamais deux lignes", () => {
+    expect(row).toContain("{anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}");
     expect(row.match(/AnotherPieceButton/g)?.length).toBe(1);
+    // La pastille « Votre pièce » ne refait jamais la même action : avec le lien, elle ne fait que montrer la zone.
+    expect(screen).toContain('!anotherTarget && successList.includes("reframe") && !anotherPiece.pending');
   });
 
   it("le bouton seul : même texte, même nom VoiceOver et même toucher que la ligne d'action", () => {
@@ -285,7 +289,9 @@ describe("retours du build 7 : l'ouverture du lecteur du build 6 (site, Android)
 
   it("permis : lien court TikTok et /photo/ → « Ouverture de la publication… »", () => {
     expect(screen).toContain('const neutralOpening = post || (platform === "tiktok" && (parseVideoLink(url)?.kind === "tiktok_short" || /\\/photo\\/\\d/.test(url)));');
-    expect(screen).toContain("{neutralOpening ? t.player.postOpening : t.player.opening}");
+    // Charte d'homogénéité (R25, 16 décembre 2026) : l'attente commune des médias (components/media-preparing.tsx) ;
+    // « post » y dit « Ouverture de la publication… », « video » « Préparation de la vidéo… ».
+    expect(screen).toContain('<MediaPreparing kind={neutralOpening ? "post" : "video"}');
   });
 
   it("refusé : la phrase d'ouverture qui ne regarde que les /p/ d'Instagram", () => {

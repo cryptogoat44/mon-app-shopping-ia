@@ -250,17 +250,23 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
   const APP_DIR = new URL("../src/app/(app)/", import.meta.url);
   // Build 9 (lot « Instagram prévisible ») : « La pièce trouvée depuis cette vidéo » (spot/piece-video), une lecture seule.
   const SPOT_SCREENS = ["spot/lecteur", "spot/lancer", "spot/analysis", "spot/result", "spot/ciblage", "spot/video", "spot/piece-video"];
-  const READ_ONLY_ADDED = ["collection-ami", "enregistrees", "looks-partages", "messages"];
+  // Croquis 40 (16 décembre 2026) : Enregistrements réunit les Envies, les publications enregistrées, les collections
+  // et les pièces reçues ; /enregistrees et /pieces-recues y mènent (et restent dans la liste).
+  // Croquis 53 (16 décembre 2026) : la liste des conversations (« messages ») est devenue un onglet ; elle n'est plus
+  // une page de la pile, elle revient au Spotter comme les autres onglets.
+  const READ_ONLY_ADDED = ["collection-ami", "enregistrees", "looks-partages", "enregistrements"];
 
   beforeEach(() => {
     takeSharedItem();
   });
 
   it("onglets et pages de simple lecture : on peut revenir au Spotter", () => {
-    for (const tab of ["index", "feed/index", "activite", "profile/index"]) expect(canLeaveForSharedItem(navigation([], { tab }))).toBe(true);
+    for (const tab of ["index", "feed/index", "messages", "activite", "profile/index"]) expect(canLeaveForSharedItem(navigation([], { tab }))).toBe(true);
     for (const page of ["recentes", "pieces-recues", "profil", "envie", "blocked-users", ...READ_ONLY_ADDED]) expect(canLeaveForSharedItem(navigation([page])), page).toBe(true);
     expect(canLeaveForSharedItem(navigation(["envie", "profil"]))).toBe(true);
-    expect(canLeaveForSharedItem(navigation(["messages", "profil"]))).toBe(true);
+    expect(canLeaveForSharedItem(navigation(["profil"], { tab: "messages" }))).toBe(true);
+    // Une conversation ouverte depuis l'onglet Messages : on y écrit, le partage attend.
+    expect(canLeaveForSharedItem(navigation(["conversation"], { tab: "messages" }))).toBe(false);
   });
 
   it("retours du build 5 : le parcours du Spotter se referme pour un élément ouvrable (option spotFlow), jamais sans elle", () => {

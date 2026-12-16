@@ -98,10 +98,11 @@ describe("textes demandés par le lot", () => {
   });
 
   it("photo : conseils, case « Cette photo est la mienne », « Lancer l'essai », durée annoncée", () => {
-    expect(tryonFr.photo.tips).toEqual(["Seul·e sur la photo", "En pied ou à mi-corps", "Une bonne lumière", "Des vêtements ajustés"]);
+    // Glossaire (16 décembre 2026) : ni « (e) » ni « · ».
+    expect(tryonFr.photo.tips).toEqual(["Personne d'autre sur la photo", "En pied ou à mi-corps", "Une bonne lumière", "Des vêtements ajustés"]);
     expect(tryonFr.photo.attest).toBe("Cette photo est la mienne");
     expect(tryonFr.photo.launch).toBe("Lancer l'essai");
-    expect(tryonFr.running.duration).toBe("Environ 10 secondes.");
+    expect(tryonFr.running.duration).toBe("Environ 10 secondes.");
     expect([tryonFr.result.save, tryonFr.result.report]).toEqual(["Enregistrer l'image", "Signaler"]);
   });
 
@@ -120,8 +121,9 @@ describe("textes demandés par le lot", () => {
     expect(contract).not.toContain(TRYON_CONSENT_TEXT_VERSION);
   });
 
-  it("Réglages : « Essayage virtuel : retirer mon consentement »", () => {
-    expect(tryonFr.settings.withdrawLabel).toBe("Essayage virtuel : retirer mon consentement");
+  // Glossaire (16 décembre 2026) : « accord » dans l'app ; le texte d'accord versionné garde « consentement ».
+  it("Réglages : « Essayage virtuel : retirer mon accord »", () => {
+    expect(tryonFr.settings.withdrawLabel).toBe("Essayage virtuel\u00a0: retirer mon accord");
     expect(tryonEn.settings.withdrawLabel).toBe("Virtual try-on: withdraw my consent");
   });
 });

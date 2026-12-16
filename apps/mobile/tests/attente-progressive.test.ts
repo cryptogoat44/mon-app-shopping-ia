@@ -87,9 +87,12 @@ describe("temps 2 : la pièce, sans rien que les boutiques pourraient démentir"
     expect(INFO_LINE_MIN_LINES).toBe(2);
     expect(reservedInfoHeight(1, 0)).toBe(36);
     expect(reservedInfoHeight(1.5, 0)).toBe(54);
-    // Le squelette réserve deux lignes vides du même style (13/18).
-    expect(skeleton).toContain("const RESERVED_INFO = `${NBSP}\\n${NBSP}`;");
-    expect(bar).toMatch(/\n  summary: \{ fontSize: font\.caption, lineHeight: 18, /);
+    // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la ligne grise est passée sous le prix de la grande carte,
+    // où elle garde ces deux lignes pendant l'attente des boutiques ; le squelette n'en réserve plus sous les pastilles.
+    expect(skeleton).not.toContain("RESERVED_INFO");
+    expect(screen).toContain("<View style={styles.infoUnderPrice}>\n              <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
+    expect(bar).toMatch(/\n  summary: \{ fontSize: font\.caption, lineHeight: lineHeight\.caption, /);
     expect(INFO_LINE_HEIGHT).toBe(18);
     // Valeurs illisibles : deux lignes, jamais rien.
     expect(reservedInfoHeight(Number.NaN, Number.NaN)).toBe(36);
@@ -129,7 +132,7 @@ describe("temps 3 : les autres boutiques arrivent", () => {
     expect(infoLineContent({ awaited: false, verdict: false, summary: null })).toBe("empty");
   });
 
-  it("un seul fondu : seulement au passage « attendues → arrivées » ; 240 ms (150 sous « Réduire les animations »)", () => {
+  it("un seul fondu : seulement au passage « attendues → arrivées » ; 240 ms (le fondu commun sous « Réduire les animations »)", () => {
     expect(infoLineFadeKey(true)).toBe("awaited");
     expect(infoLineFadeKey(false)).toBe("arrived");
     expect(INFO_FADE_MS).toBe(240);
@@ -224,7 +227,8 @@ describe("l'écran Résultat (source)", () => {
 
   it("la ligne grise reçoit l'attente des boutiques ; le nombre du titre suit la même liste, dans la même image", () => {
     expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
-    expect(screen).toContain("{total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query)) : nav}");
+    // Croquis 29 : la barre des résultats porte la pastille « prix · Voir chez … » (buyPill), avec ou sans décompte.
+    expect(screen).toContain("{total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query), buyPill) : renderNav(t.result.title, undefined, buyPill)}");
   });
 
   it("l'annonce du temps 3 : à l'arrivée des boutiques, écran devant, en file d'attente", () => {

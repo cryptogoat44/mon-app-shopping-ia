@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
+import { DEFAULT_MESSAGE_REACTION } from "@monapp/shared-types";
 import { chunks, readAll } from "./pagedReads.js";
-import { messageActionsReady, messagesReady } from "./messaging.js";
+import { messageActionsReady, messageReactionKindsReady, messagesReady } from "./messaging.js";
 import { collectionsReady } from "./collections.js";
 import { collectionModerationReady } from "./collectionModeration.js";
 import { activityPushReady, pushReady } from "./push.js";
@@ -103,7 +104,9 @@ export interface ExportData {
   videoConfirmations: ExportRow[];
   /** Messages, plus de confort (migration 0044) : vos « j'aime » sur des
    * messages — la date, la conversation et l'autre membre (son identifiant ;
-   * le fichier lisible ne nomme jamais un compte en relation de blocage). */
+   * le fichier lisible ne nomme jamais un compte en relation de blocage).
+   * Lot réactions (migration 0060) : et la réaction choisie (une clé de
+   * MESSAGE_REACTION_KINDS ; « heart » sans 0060, ce qu'est chaque « j'aime »). */
   messageReactions: ExportRow[];
   /** Compte privé (lot « vie sociale », migration 0045) : vos demandes
    * d'abonnement en attente (à qui, depuis quand)… */
@@ -423,14 +426,23 @@ export function messagesForExport(rows: ExportRow[], userId: string): ExportRow[
 }
 
 /** Vos « j'aime » sur des messages, avec la conversation et l'autre membre
- * (retrouvés dans ce que l'export contient déjà : aucune lecture de plus). */
-async function listMessageReactions(db: Db, userId: string, messages: ExportRow[], conversations: ExportRow[]): Promise<ExportRow[]> {
-  const rows = await listWhere(db, "message_reactions", "message_id, created_at", "user_id", userId, ["created_at", "message_id"]);
+ * (retrouvés dans ce que l'export contient déjà : aucune lecture de plus).
+ * Lot réactions : et votre réaction (`kinds` : la base a la migration 0060 ;
+ * sans elle, chaque « j'aime » est un cœur). La valeur de la base est
+ * recopiée telle quelle : jamais une réaction changée pour l'export. */
+async function listMessageReactions(db: Db, userId: string, messages: ExportRow[], conversations: ExportRow[], kinds: boolean): Promise<ExportRow[]> {
+  const rows = await listWhere(db, "message_reactions", kinds ? "message_id, kind, created_at" : "message_id, created_at", "user_id", userId, ["created_at", "message_id"]);
   const conversationOf = new Map(messages.map((row) => [String(row.id), String(row.conversation_id)]));
   const otherOf = new Map(conversations.map((row) => [String(row.conversation_id), row.other_user_id]));
   return rows.map((row) => {
     const conversationId = conversationOf.get(String(row.message_id)) ?? null;
-    return { message_id: row.message_id, conversation_id: conversationId, other_user_id: (conversationId ? otherOf.get(conversationId) : null) ?? null, created_at: row.created_at };
+    return {
+      message_id: row.message_id,
+      conversation_id: conversationId,
+      other_user_id: (conversationId ? otherOf.get(conversationId) : null) ?? null,
+      kind: typeof row.kind === "string" ? row.kind : DEFAULT_MESSAGE_REACTION,
+      created_at: row.created_at,
+    };
   });
 }
 
@@ -762,9 +774,15 @@ export async function collectExport(
     section("videoConfirmations", () => (withVideoMemory ? listVideoConfirmations(db, userId) : Promise.resolve(none)), none),
   ]);
 
-  // Messages, plus de confort : sans la migration 0044, section vide.
+  // Messages, plus de confort : sans la migration 0044, section vide. Lot
+  // réactions : la réaction est lue avec 0060 ; sans elle, un cœur.
   const withMessageActions = withMessages && (await messageActionsReady(fastify));
-  const messageReactions = await section("messageReactions", () => (withMessageActions ? listMessageReactions(db, userId, messages, conversations) : Promise.resolve(none)), none);
+  const withReactionKinds = withMessageActions && (await messageReactionKindsReady(fastify));
+  const messageReactions = await section(
+    "messageReactions",
+    () => (withMessageActions ? listMessageReactions(db, userId, messages, conversations, withReactionKinds) : Promise.resolve(none)),
+    none
+  );
 
   // Compte privé : sans la migration 0045, aucune demande (sections vides).
   const withFollowRequests = await privateAccountsReady(fastify);

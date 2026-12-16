@@ -14,9 +14,14 @@ import { authHeaders, buildMultipart, createTestUser, deleteTestUser, type Multi
 // Lot 4, temps 1 bis : point d'accès de l'analyse automatique. L'IA est
 // SIMULÉE (aucun appel à Anthropic) ; comptes et consentements réels sur
 // spotto-dev ; vraies images JPEG.
+// Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse est retirée
+// de l'app et sa route coupée par défaut (VIDEO_MOMENTS_ENABLED) ; ces tests
+// l'allument à la main pour vérifier la route d'avant, à l'identique, et
+// vérifient qu'elle est bien coupée sans l'interrupteur (aussi sans base :
+// momentsVideoRetires.test.ts).
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
-  return { env: { ...original.env, ANTHROPIC_API_KEY: "cle-factice-des-tests" } };
+  return { env: { ...original.env, ANTHROPIC_API_KEY: "cle-factice-des-tests", VIDEO_MOMENTS_ENABLED: true } };
 });
 vi.mock("../src/services/videoMoments.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/services/videoMoments.js")>();
@@ -110,11 +115,12 @@ describe("analyse automatique d'une vidéo (POST /api/video-moments)", () => {
     askMock.mockReset();
     askMock.mockResolvedValue({ moments: MOMENTS, candidates: MOMENTS.map((moment) => ({ ...moment, confidence: 0.9 })), usage: { inputTokens: 900, outputTokens: 50 } });
     env.ANTHROPIC_API_KEY = "cle-factice-des-tests";
+    env.VIDEO_MOMENTS_ENABLED = true;
     capacityMock.mockReset();
     capacityMock.mockResolvedValue({ allowed: true });
   });
 
-  it("indique si la fonction est active (clé d'API présente), compte connecté seulement", async () => {
+  it("indique si la fonction est active (interrupteur allumé et clé d'API présente), compte connecté seulement", async () => {
     expect((await app.inject({ method: "GET", url: "/api/video-moments/status" })).statusCode).toBe(401);
     const enabled = await app.inject({ method: "GET", url: "/api/video-moments/status", headers: authHeaders(consenting.token) });
     expect(enabled.json()).toEqual({ enabled: true });
@@ -151,6 +157,17 @@ describe("analyse automatique d'une vidéo (POST /api/video-moments)", () => {
       expect(response.json().error).toBe("video_ai_consent_required");
     }
     expect(askMock).not.toHaveBeenCalled();
+  });
+
+  it("interrupteur coupé (par défaut depuis le 16 décembre 2026), clé présente : l'état dit « enabled: false », l'envoi est refusé (503), rien n'est envoyé", async () => {
+    env.VIDEO_MOMENTS_ENABLED = false;
+    const status = await app.inject({ method: "GET", url: "/api/video-moments/status", headers: authHeaders(consenting.token) });
+    expect(status.json()).toEqual({ enabled: false });
+    const response = await send(consenting, { query: QUERY });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toBe("video_ai_disabled");
+    expect(askMock).not.toHaveBeenCalled();
+    expect(capacityMock).not.toHaveBeenCalled();
   });
 
   it("clé d'API absente : fonction désactivée proprement (503), rien n'est envoyé", async () => {

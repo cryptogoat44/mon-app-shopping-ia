@@ -67,7 +67,8 @@ describe("champ du lien toujours visible sur l'accueil (point 6)", () => {
   it("plus de question à déplier ; ordre : messages, champ du lien, tuiles, dernière vidéo, « Récemment spottées »", () => {
     expect(home).not.toContain("linkQuestion");
     expect(home).not.toContain("function LinkHelp");
-    const order = ["<ScreenshotHelp", "<LinkEntry onHelp={entries.showLinkHelp} />", "<EntryTiles", "<LatestVideoCard", "<LatestVideoQuestion", "<HistoryHeader history={history} />"].map((part) => home.indexOf(part));
+    // « Spotter une pièce » (menu du « + », 16 décembre 2026) : le champ reçoit aussi sa référence, pour prendre la main.
+    const order = ["<ScreenshotHelp", "<LinkEntry onHelp={entries.showLinkHelp} inputRef={linkInput} />", "<EntryTiles", "<LatestVideoCard", "<LatestVideoQuestion", "<HistoryHeader history={history} />"].map((part) => home.indexOf(part));
     for (const position of order) expect(position).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(fr.player).not.toHaveProperty("linkQuestion");
@@ -76,7 +77,8 @@ describe("champ du lien toujours visible sur l'accueil (point 6)", () => {
 
   it("refusé : champ vide, ni pastille ni « Ouvrir la vidéo » ; permis : champ rempli, les deux", () => {
     expect(entry).toContain("{link.length > 0 ? <DetectionCard detection={detection} /> : null}");
-    expect(entry).toMatch(/\{link\.length > 0 \? \(\s*<Pressable\s+style=\{\[styles\.primary/);
+    // Charte d'homogénéité (R9, 16 décembre 2026) : « Ouvrir la vidéo » est le bouton principal commun.
+    expect(entry).toMatch(/\{link\.length > 0 \? \(\s*<Button\s+label=\{t\.player\.open\}/);
   });
 
   it("« Coller » sur un lien de vidéo TikTok ou Instagram l'ouvre tout de suite ; un autre lien remplit seulement le champ ; le presse-papiers n'est lu qu'au toucher", () => {
@@ -140,10 +142,15 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
   const cardFn = card.slice(card.indexOf("export function LatestVideoCard("), card.indexOf("export function LatestVideoQuestion("));
   const hook = home.slice(home.indexOf("function useLatestVideo()"), home.indexOf("function useSpotterEntries("));
 
-  it("la carte entière : vignette, « Votre dernière vidéo · 0:27 », toucher la ligne déplie les mots et « Rechercher »", () => {
+  // Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo, donc plus de champ des
+  // mots dans la carte ; la ligne déplie seulement « Choisir l'image », qui ouvre le choix du moment.
+  it("la carte entière : vignette, « Votre dernière vidéo · 0:27 », toucher la ligne déplie « Choisir l'image » (plus aucun champ)", () => {
     expect(card).toContain("const title = duration ? `${t.spotter.latestVideo} · ${duration}` : t.spotter.latestVideo;");
     expect(card).toContain("accessibilityState={{ expanded: open, disabled: !canExpand }}");
-    expect(card).toMatch(/\{open \? \(\s*<>\s*<QueryInput/);
+    expect(cardFn).toContain("{open ? <Button label={t.launch.chooseImage} onPress={onLaunch} loading={busy} fullWidth style={styles.primary} /> : null}");
+    for (const gone of ["<QueryInput", "VIDEO_AI", "LinkNotice", 'testID="latest-query"']) expect(cardFn, gone).not.toContain(gone);
+    expect(home).toContain('router.push({ pathname: "/spot/video", params: {} });');
+    expect(home).not.toContain('source: "video", query: query.trim(), auto: "1"');
   });
 
   it("refusé : la croix, sa note et son lien vers Réglages ; permis : un bouton « réduire » de 44 pt, nommé pour VoiceOver, à la même place", () => {
@@ -151,8 +158,9 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
       expect(card, gone).not.toContain(gone);
       expect(home, gone).not.toContain(gone);
     }
-    expect(card).toContain('reduce: { width: 44, height: 44, alignItems: "center", justifyContent: "center" }');
-    expect(cardFn).toContain('<Pressable onPress={onReduce} style={styles.reduce} accessibilityRole="button" accessibilityLabel={t.spotter.latestVideoReduce}>');
+    expect(card).toContain('reduce: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" }');
+    // Charte d'homogénéité (R23, 16 décembre 2026) : le bouton pâlit au toucher (l'appui commun).
+    expect(cardFn).toContain('<Pressable onPress={onReduce} style={({ pressed }) => [styles.reduce, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.spotter.latestVideoReduce}>');
     expect(cardFn).toContain('<ChevronIcon direction="up" size={18} tint={color.acier} />');
   });
 
@@ -171,7 +179,8 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
     expect(slim.match(/<Pressable/g)).toHaveLength(1);
     expect(card).toMatch(/slim: \{[^}]*minHeight: 44,/);
     expect(card).toMatch(/slim: \{[^}]*borderColor: color\.filet,/);
-    expect(card).toContain("slimThumb: { width: 32, height: 32, borderRadius: radius.pieceThumb,");
+    // Charte d'homogénéité (R27, 16 décembre 2026) : un seul rayon pour les vignettes (radius.thumb).
+    expect(card).toContain("slimThumb: { width: 32, height: 32, borderRadius: radius.thumb,");
     expect(card).toContain('slimLabel: { flex: 1, fontSize: font.secondary, color: color.encre, fontVariant: ["tabular-nums"] }');
     // Lot « fidélité aux maquettes » : deux textes, le titre en 500 puis la durée en acier ; jamais de « @pseudo ».
     expect(slim).toContain("<Text style={styles.slimTitle}>{t.spotter.latestVideo}</Text>");
@@ -217,7 +226,7 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
     for (const lang of [fr, en]) {
       for (const gone of ["latestVideoDismiss", "latestVideoDismissed", "latestVideoSettingsLink"]) expect(lang.spotter).not.toHaveProperty(gone);
     }
-    expect(fr.spotter.latestVideoReduce).toBe("Réduire la carte « Votre dernière vidéo »");
+    expect(fr.spotter.latestVideoReduce).toBe("Réduire la carte « Votre dernière vidéo »");
     expect(en.spotter.latestVideoReduce).toBe("Collapse the “Your latest video” card");
     expect(fr.spotter.latestVideoReveal).toBe("Affiche la carte en entier");
     expect(en.spotter.latestVideoReveal).toBe("Shows the full card");
@@ -271,7 +280,7 @@ describe("« Coller » sans la question d'iOS", () => {
     expect(apple).toContain("style={styles.applePasteButton}");
     expect(entry).toContain("applePasteButton: { width: 112, height: 44 },");
     // Le repli : le bouton d'aujourd'hui, inchangé.
-    expect(entry).toMatch(/\) : \(\s*<Pressable onPress=\{handlePaste\} style=\{styles\.pasteButton\} accessibilityRole="button">/);
+    expect(entry).toMatch(/\) : \(\s*<Pressable onPress=\{handlePaste\} style=\{\(\{ pressed \}\) => \[styles\.pasteButton, pressed \? pressedStyle : null\]\} accessibilityRole="button">/);
   });
 
   it("refusé : une image collée par le bouton d'Apple n'ouvre rien ; permis : un lien (texte ou URL) ouvre la vidéo par le même chemin", () => {

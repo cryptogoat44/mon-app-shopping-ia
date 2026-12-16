@@ -222,8 +222,22 @@ describe("ce qui est montré", () => {
     const id = alert(wishId, { old_price: "89.00", new_price: "69.50", currency: "EUR", created_on: day(2) });
     const target = await newsApp(fake.db);
     expect(await newsOf(target, ALICE)).toEqual([
-      { id, wishlistItemId: wishId, kind: "price_drop", title: "Veste Nuage 07", merchantName: "Boutique Exemple", price: 69.5, threshold: 89, currency: "EUR", seenOn: day(2) },
+      { id, wishlistItemId: wishId, kind: "price_drop", title: "Veste Nuage 07", merchantName: "Boutique Exemple", price: 69.5, threshold: 89, currency: "EUR", seenOn: day(2), productMatchId: null },
     ] satisfies WishAlertNews[]);
+  });
+
+  // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la proposition d'origine de
+  // l'Envie accompagne la nouveauté (ajout compatible), pour la mention « −20 % » de sa case dans « Récemment spottées ».
+  it("la proposition d'origine de l'Envie accompagne la nouveauté (null pour une envie sans proposition)", async () => {
+    const { fake, wish, alert } = seeded();
+    const fromSearch = wish({ productMatchId: MATCH });
+    const byHand = wish({ title: "Robe ajoutée à la main" });
+    alert(fromSearch, { old_price: "89.00", new_price: "69.50", currency: "EUR", created_on: day(2) });
+    alert(byHand, { old_price: "89.00", new_price: "69.50", currency: "EUR", created_on: day(1) });
+    const target = await newsApp(fake.db);
+    const news = await newsOf(target, ALICE);
+    expect(news.find((item) => item.wishlistItemId === fromSearch)?.productMatchId).toBe(MATCH);
+    expect(news.find((item) => item.wishlistItemId === byHand)?.productMatchId).toBeNull();
   });
 
   it("un retour en stock : ni prix, ni seuil, ni devise ; boutique absente : null", async () => {
@@ -232,7 +246,7 @@ describe("ce qui est montré", () => {
     const id = alert(wishId, { kind: "restock" });
     const target = await newsApp(fake.db);
     expect(await newsOf(target, ALICE)).toEqual([
-      { id, wishlistItemId: wishId, kind: "restock", title: "Veste Nuage 07", merchantName: null, price: null, threshold: null, currency: null, seenOn: day(1) },
+      { id, wishlistItemId: wishId, kind: "restock", title: "Veste Nuage 07", merchantName: null, price: null, threshold: null, currency: null, seenOn: day(1), productMatchId: null },
     ] satisfies WishAlertNews[]);
   });
 

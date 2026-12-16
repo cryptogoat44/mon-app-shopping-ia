@@ -157,7 +157,8 @@ describe("l'écran vidéo (build 9) : la pré-lecture tourne EN MÊME TEMPS que 
     // Sans accord : aucune pré-lecture.
     expect(gate.indexOf("if (!consent) {")).toBeLessThan(gate.indexOf("await precheckInstagram(url"));
     // Le lecteur officiel est monté TOUT DE SUITE (sous son propre voile) ; la carte le remplace seulement si besoin.
-    expect(gate).toContain("if (cardReason === null) return <IgKnownKindContext.Provider value={knownKind}>{children}</IgKnownKindContext.Provider>;");
+    // Build 11 : avec le format lu et la fin de la pré-lecture (celui d'une publication attend cette fin : official-gate).
+    expect(gate).toMatch(/if \(cardReason === null\)\s*return \(\s*<IgKnownKindContext\.Provider value=\{knownKind\}>\s*<IgPreReadContext\.Provider value=\{preRead\}>\{children\}<\/IgPreReadContext\.Provider>\s*<\/IgKnownKindContext\.Provider>\s*\);/);
     expect(gate).toContain('if (decision.show !== "card") return setState({ kind: "children" });');
     // L'appelant peut aussi demander la carte (Meta refuse l'intégration ; le script lit que la vidéo ne se lit pas ici).
     expect(gate).toContain('const cardReason = state.kind === "card" ? state.reason : unplayable;');
@@ -175,12 +176,13 @@ describe("la carte « À voir dans Instagram »", () => {
     expect(card).not.toMatch(/\.sort\(/);
   });
 
-  it("chaque état : chargement (ligne fine, pas de rond), vide, erreur ou hors ligne avec « Réessayer », section absente quand le serveur ne la donne pas", () => {
+  it("chaque état : chargement (squelette des lignes, pas de rond), vide, erreur ou hors ligne avec « Réessayer », section absente quand le serveur ne la donne pas", () => {
     expect(card).toContain('state.kind === "loading"');
     expect(card).not.toContain("ActivityIndicator");
+    // Charte d'homogénéité (R25 et R16, 16 décembre 2026) : le squelette commun, puis l'état « erreur » commun.
+    expect(card).toContain("<Skeleton style={styles.thumb} />");
     expect(card).toContain("t.videoLink.elsewhere.piecesEmpty");
-    expect(card).toContain("{state.offline ? t.common.offline : t.videoLink.elsewhere.piecesFailed}");
-    expect(card).toContain("t.videoLink.retry");
+    expect(card).toContain("<LoadFailure message={state.offline ? t.common.offline : t.videoLink.elsewhere.piecesFailed} onRetry={onRetry} />");
     expect(card).toContain('{pieces.kind !== "off" ? <FoundPiecesSection state={pieces} onRetry={onRetry} onOpen={openPiece} /> : null}');
   });
 
@@ -221,7 +223,11 @@ describe("la page « La pièce trouvée depuis cette vidéo »", () => {
   });
 
   it("chaque état : chargement (ligne fine), pièce plus montrée, erreur, hors ligne avec « Réessayer » ; prix datés du jour de la recherche", () => {
-    expect(page).toContain('{state.kind === "gone" ? t.videoLink.elsewhere.pieceGone : state.offline ? t.common.offline : t.common.genericError}');
+    // Charte d'homogénéité (R16 et R25, 16 décembre 2026) : le squelette de la page, l'état « erreur » commun, l'état vide
+    // commun pour la pièce plus montrée (une phrase, UNE action).
+    expect(page).toContain("<LoadFailure message={state.offline ? t.common.offline : t.common.genericError} onRetry={load} />");
+    expect(page).toContain("<EmptyState title={t.videoLink.elsewhere.pieceGone}");
+    expect(page).toContain("<Skeleton style={styles.skeletonButton} />");
     expect(page).not.toContain("ActivityIndicator");
     expect(page).toContain("t.videoLink.elsewhere.pieceTop(formatDayMonth(notedOn, locale))");
     expect(page).toContain("<ResultTabBar");
@@ -247,9 +253,9 @@ describe("textes (français et anglais, « vous »)", () => {
     expect(fr.videoLink.elsewhere.title).toBe("À voir dans Instagram");
     expect(fr.videoLink.elsewhere.notThereLead).toBe(`Votre pièce n'y est pas${NB}?`);
     expect(fr.videoLink.elsewhere.attestThanks).toBe(`Merci${NB}: elle pourra être montrée, sans votre nom, aux personnes qui ouvrent cette vidéo.`);
-    expect(fr.videoLink.elsewhere.heldCapture).toBe("Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.");
+    expect(fr.videoLink.elsewhere.heldCapture).toBe("Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.");
     expect(fr.videoLink.elsewhere.pieceTop("3 décembre")).toBe("Trouvée par la communauté Spotto · prix relevés le 3 décembre");
-    expect(en.videoLink.elsewhere.pieceTop("December 3")).toBe("Found by the Spotto community · prices noted on December 3");
+    expect(en.videoLink.elsewhere.pieceTop("December 3")).toBe("Found by the Spotto community · prices checked on December 3");
     // Jamais « vérifiés à l'instant » : rien n'est relu.
     for (const catalogue of [fr, en]) expect(JSON.stringify(catalogue.videoLink.elsewhere)).not.toMatch(/instant|verified/i);
   });

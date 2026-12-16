@@ -111,6 +111,13 @@ export const IG_PILOT_SETTINGS = {
   /** Build 10 (demande du fondateur du 13 décembre 2026 : « la vidéo recommence de zéro toute seule avec la
    * musique ») : la vidéo tourne en boucle, par la boucle de la balise vidéo elle-même (aucun arrêt entre deux tours). */
   loop: true,
+  /** Build 11 (croquis 20 validé par le fondateur le 15 décembre 2026 : « Photos et vidéo : le même cadre, l'image le
+   * remplit toujours ») : une publication mêlée dont l'app a calé le cadre sur son format (la vue web a ce format, à
+   * cette part près) : chaque élément remplit tout le cadre (« cover »). Ailleurs, l'image entière (« contain »). */
+  fillTolerance: 0.03,
+  /** Build 11 (la première photo d'une publication mêlée restait vide jusqu'à un aller-retour d'élément) : une photo
+   * adoptée, ou dont le cadre vient d'être étiré, est redessinée ce délai après (le dernier étirement compté). */
+  repaintAfterMs: 150,
 } as const;
 
 /** Messages du script vers la page hôte, en plus de ceux des builds 4 à 6 (liste fermée, relayée par
@@ -655,11 +662,24 @@ const SCRIPT = String.raw`(function () {
     };
     // Build 10 : l'élément montré commence tout en haut du cadre (plus sous l'en-tête d'Instagram, qui n'est plus montré).
     var offset = function () { return S.fullFrame ? 0 : top; };
+    // Build 11 (croquis 20, « l'image le remplit toujours ») : une publication mêlée (lue dans la page) dont la vue web a
+    // le format, à S.fillTolerance près (l'app a calé le cadre sur lui, avant de monter la vue web) : chaque élément
+    // remplit le cadre. Une photo du carrousel a ce format (Instagram les y met toutes) : au plus un point rogné ; une
+    // vidéo d'un autre format est rognée comme dans le carrousel d'Instagram. Ailleurs : l'image entière, comme avant.
+    var fit = function () {
+      try {
+        if (!flags || flags.playable !== true || flags.kind !== "mixed" || !finite(flags.aspect) || !(flags.aspect > 0)) return "contain";
+        var width = window.innerWidth;
+        var height = window.innerHeight - offset();
+        if (!(width > 0 && height > 0)) return "contain";
+        return Math.abs(width / height - flags.aspect) <= flags.aspect * S.fillTolerance ? "cover" : "contain";
+      } catch (error) { return "contain"; }
+    };
     var place = function () {
       put(target, {
         visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
         height: "calc(100% - " + offset() + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
-        margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": "contain",
+        margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": fit(),
         "object-position": "50% 50%", background: "transparent", "z-index": "2147483646"
       }, "media");
     };
@@ -683,7 +703,9 @@ const SCRIPT = String.raw`(function () {
         var naturalWidth = node.tagName === "VIDEO" ? node.videoWidth : node.naturalWidth;
         var naturalHeight = node.tagName === "VIDEO" ? node.videoHeight : node.naturalHeight;
         var x = rect.left, y = rect.top, width = rect.width, height = rect.height;
-        if (naturalWidth > 0 && naturalHeight > 0 && width > 0 && height > 0) {
+        // Build 11 : un élément qui remplit le cadre (« cover ») : l'image montrée est tout le cadre.
+        var covering = node.style.getPropertyValue("object-fit") === "cover";
+        if (!covering && naturalWidth > 0 && naturalHeight > 0 && width > 0 && height > 0) {
           var scale = Math.min(width / naturalWidth, height / naturalHeight);
           x += (width - naturalWidth * scale) / 2;
           y += (height - naturalHeight * scale) / 2;
@@ -740,9 +762,14 @@ const SCRIPT = String.raw`(function () {
           target.style.setProperty("height", "calc(100% - " + offset() + "px)", "important");
           if (shield) shield.style.setProperty("top", offset() + "px", "important");
         }
+        // Build 11 : le cadre a pris sa taille (la page hôte l'étire dès l'adoption) : la façon de remplir suit.
+        var filling = fit();
+        if (target.style.getPropertyValue("object-fit") !== filling) target.style.setProperty("object-fit", filling, "important");
         // Le cadre vient d'être étiré : Instagram a pu remettre le décalage de son carrousel.
         if (!landed()) placeChecked();
         sendRect();
+        // Build 11 : une photo étirée avec le cadre est redessinée (l'iPhone peut la laisser vide).
+        if (!video) scheduleRepaint();
       } catch (error) {}
     };
     // Build 10 (le « grand blanc » des photos sur l'iPhone, reproduit sur la vraie carte le 13 décembre 2026) : quand le
@@ -785,7 +812,7 @@ const SCRIPT = String.raw`(function () {
         var styles = {
           visibility: "visible", position: "fixed", top: offset() + "px", left: "0", right: "auto", bottom: "auto", width: "100%",
           height: "calc(100% - " + offset() + "px)", "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0",
-          margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": "contain",
+          margin: "0", padding: "0", border: "0", transform: "none", opacity: "1", display: "block", "object-fit": fit(),
           "object-position": "50% 50%", background: "transparent", "pointer-events": "none", "z-index": layer
         };
         for (var name in styles) { if (Object.prototype.hasOwnProperty.call(styles, name)) copy.style.setProperty(name, styles[name], "important"); }
@@ -840,7 +867,7 @@ const SCRIPT = String.raw`(function () {
         copy.getContext("2d").drawImage(target, 0, 0, copy.width, copy.height);
         var styles = {
           visibility: "visible", position: "fixed", top: offset() + "px", left: "0", width: "100%", height: "calc(100% - " + offset() + "px)",
-          margin: "0", padding: "0", border: "0", display: "block", "object-fit": "contain", "object-position": "50% 50%",
+          margin: "0", padding: "0", border: "0", display: "block", "object-fit": fit(), "object-position": "50% 50%",
           background: S.background, "pointer-events": "none", "z-index": "2147483643"
         };
         for (var name in styles) { if (Object.prototype.hasOwnProperty.call(styles, name)) copy.style.setProperty(name, styles[name], "important"); }
@@ -1172,6 +1199,8 @@ const SCRIPT = String.raw`(function () {
       else {
         primed = true;
         setTimeout(warmUp, S.warmAfterMs);
+        // Build 11 : toujours redessinée après l'adoption (et après l'étirement du cadre qui la suit).
+        scheduleRepaint();
       }
     };
 
@@ -1529,6 +1558,77 @@ const SCRIPT = String.raw`(function () {
         setTimeout(poll, S.itemPollMs);
       };
       step();
+    };
+
+    // ---- Build 11 : la photo adoptée, toujours redessinée ----
+    // La première photo d'une publication mêlée restait vide tant qu'on n'allait pas à un autre élément pour revenir
+    // (croquis 20 validé par le fondateur le 15 décembre 2026) : sur l'iPhone, une photo calée puis étirée avec le cadre
+    // (la page hôte l'étire dès l'adoption) peut ne pas être redessinée. Le parcours en coulisse la redessinait pour une
+    // publication de photos ; il n'a jamais lieu pour une publication mêlée (ni pour une ou deux photos). Une fois son
+    // image décodée : le même aller-retour qu'un changement d'élément, sans toucher au carrousel — sa copie posée et
+    // dessinée, la photo rendue à sa place le temps d'une image peinte, puis recalée par-dessus ; la copie part ensuite.
+    // Rien n'est annoncé à l'app (l'élément n'a pas changé) ; rien n'est lu de la photo, rien n'est chargé (la copie est
+    // la même balise, déjà chargée). Un changement d'élément demandé pendant ce temps part juste après.
+    var repaintTimer = null;
+    var scheduleRepaint = function () {
+      clearTimeout(repaintTimer);
+      repaintTimer = setTimeout(repaint, S.repaintAfterMs);
+    };
+    // Deux images peintes (ou, au plus tard, 100 ms) : la page a été dessinée une fois dans l'état intermédiaire.
+    var afterPaint = function (then) {
+      var done = false;
+      var once = function () {
+        if (done) return;
+        done = true;
+        then();
+      };
+      try {
+        if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(function () { window.requestAnimationFrame(once); });
+      } catch (error) {}
+      setTimeout(once, 100);
+    };
+    var repaint = function () {
+      try {
+        var element = target;
+        if (!adopted || navigating || video || !element || element.tagName !== "IMG" || !loaded(element) || element.isConnected === false) return;
+        whenPainted(element, function () {
+          try {
+            if (!adopted || navigating || video || element !== target || element.isConnected === false) return;
+            navigating = true;
+            clearTimeout(copiesTimer);
+            raiseGhost();
+            if (!ghost) return repainted(element);
+            whenPainted(ghost, function () {
+              try { undo("media"); } catch (error) {}
+              afterPaint(function () { repainted(element); });
+            });
+          } catch (error) {
+            if (navigating) repainted(element);
+          }
+        });
+      } catch (error) {}
+    };
+    var repainted = function (element) {
+      try {
+        // La même photo ; si Instagram a remplacé sa balise entre-temps, celle qui est montrée (chargée).
+        var now = element.isConnected === false ? currentMedia() : null;
+        target = now && now.tagName === "IMG" ? now : element;
+        navigating = false;
+        // Recalée par-dessus sa copie, qui part un instant plus tard. Sinon (rien de prévu) : la copie reste à l'écran,
+        // et le recalage de la demi-seconde réessaie.
+        if (placeChecked()) {
+          clearTimeout(copiesTimer);
+          copiesTimer = setTimeout(dropCopies, S.ghostMs);
+          sendRect();
+        }
+        if (queued !== null) {
+          var next = queued;
+          queued = null;
+          setTimeout(function () { go(next); }, 0);
+        } else if (!warmed) setTimeout(warmUp, S.warmAfterMs);
+      } catch (error) {
+        navigating = false;
+      }
     };
 
     // ---- Commandes de notre page hôte (et d'elle seule) ----

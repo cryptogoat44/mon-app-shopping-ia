@@ -58,6 +58,12 @@ export const CONVERSATION_NOT_OPEN = {
   error: "conversation_not_open",
   message: "Cette conversation n'est pas encore ouverte : vous pourrez aimer un message quand elle le sera.",
 } as const;
+// Lot réactions (migration 0060) : sans elle, seul le cœur. Jamais une autre
+// réaction changée en cœur en silence.
+export const MESSAGE_REACTIONS_UNAVAILABLE = {
+  error: "message_reactions_unavailable",
+  message: "Cette réaction n'est pas encore disponible : vous pouvez aimer ce message.",
+} as const;
 
 // ---- États (conversation_participants.invitation) ----
 
@@ -478,4 +484,49 @@ export function resetMessageActionsProbe(): void {
   actionsReadyAt = null;
   actionsMissingAt = null;
   actionsProbe = null;
+}
+
+// ---- Schéma de la base (migration 0060, lot réactions) ----
+
+let kindsReadyAt: number | null = null;
+let kindsMissingAt: number | null = null;
+let kindsProbe: Promise<boolean> | null = null;
+
+async function probeReactionKinds(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+  try {
+    const check = await fastify.supabaseAdmin.from("message_reactions").select("message_id, user_id, kind").limit(0);
+    if (!check.error) return true;
+    fastify.log.warn({ code: check.error.code ?? null }, "Réactions aux messages : seul le cœur, migration 0060 absente");
+  } catch {
+    fastify.log.warn({ code: null }, "Réactions aux messages : seul le cœur, schéma illisible");
+  }
+  return false;
+}
+
+/** La base a-t-elle la migration 0060 (la réaction de chaque « j'aime ») ?
+ * Même sonde que pour 0044 (messageActionsReady) : mémorisée une fois vue ;
+ * absente, un avertissement, puis la sonde n'est refaite qu'au bout de 5
+ * minutes. Sans elle : chacun peut toujours aimer un message (cœur), une
+ * autre réaction répond « indisponible », toutes les réactions lues sont des
+ * cœurs (ce qu'elles sont), et l'app ne propose que « Aimer ». */
+export async function messageReactionKindsReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
+  if (kindsReadyAt !== null) return true;
+  if (kindsMissingAt !== null && now() - kindsMissingAt < SCHEMA_RETRY_MS) return false;
+  kindsProbe ??= probeReactionKinds(fastify)
+    .then((ready) => {
+      if (ready) kindsReadyAt = now();
+      else kindsMissingAt = now();
+      return ready;
+    })
+    .finally(() => {
+      kindsProbe = null;
+    });
+  return kindsProbe;
+}
+
+/** Tests seulement : oublie la sonde. */
+export function resetMessageReactionKindsProbe(): void {
+  kindsReadyAt = null;
+  kindsMissingAt = null;
+  kindsProbe = null;
 }

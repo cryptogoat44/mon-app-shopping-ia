@@ -88,8 +88,8 @@ describe("titres, listes vides et actions", () => {
     expect(showsFindPeople("following", false)).toBe(false);
     expect(showsFindPeople("followers", true)).toBe(false);
     const screen = read("app/(app)/membres.tsx");
-    expect(screen).toContain("showsFindPeople(kind, own) ? (");
-    expect(screen).toContain('onPress={() => router.push("/people-search")}');
+    // Charte d'homogénéité (R16, croquis 26) : l'unique action de l'écran vide commun.
+    expect(screen).toContain('emptyAction={showsFindPeople(kind, own) ? { label: t.memberLists.findPeople, onPress: () => router.push("/people-search") } : undefined}');
   });
 
   it("« Retirer » : seulement sur SES abonnés — jamais sur les abonnés d'un autre, ses abonnements, ni sa propre ligne", () => {
@@ -100,8 +100,9 @@ describe("titres, listes vides et actions", () => {
     expect(showsRemoveFollower("followers", true, { isMe: true })).toBe(false);
     const screen = read("app/(app)/membres.tsx");
     expect(screen).toContain("{showsRemoveFollower(kind, own, member) ? (");
-    // Toucher « Retirer » ne retire rien : cela ouvre la confirmation.
-    expect(screen).toContain("onPress={() => setRemoving(member)}");
+    // Toucher « Retirer » ne retire rien : cela pose la question au centre (charte, R3).
+    expect(screen).toContain("onPress={() => askRemove(member)}");
+    expect(screen).toContain("const askRemove = useRemoveFollower(gone);");
     expect(screen).not.toContain("removeFollower(");
   });
 });
@@ -109,28 +110,30 @@ describe("titres, listes vides et actions", () => {
 describe("retirer un abonné : la confirmation", () => {
   const sheet = read("components/remove-follower-sheet.tsx");
 
-  it("la phrase nomme la personne et dit qu'elle ne sera pas prévenue ; un seul appel, après « Retirer »", () => {
-    expect(fr.memberLists.removeConfirm("Alice")).toBe("Retirer Alice de vos abonnés ? Cette personne ne sera pas prévenue.");
-    expect(en.memberLists.removeConfirm("Alice")).toBe("Remove Alice from your followers? They will not be notified.");
-    expect(sheet).toContain("t.memberLists.removeConfirm(member.displayName)");
+  // Charte d'homogénéité (16 décembre 2026, R3 ; croquis 18 « Supprimer, alerte au centre ») : l'alerte au centre, la
+  // question nommant la personne, une ligne (« Cette personne ne sera pas prévenue. »), « Retirer » en rouge.
+  it("la question nomme la personne, la ligne dit qu'elle ne sera pas prévenue ; un seul appel, après « Retirer »", () => {
+    expect(fr.memberLists.removeConfirm("Alice")).toBe("Retirer Alice de vos abonnés\u00a0?");
+    expect(fr.memberLists.removeConfirmLine).toBe("Cette personne ne sera pas prévenue.");
+    expect(en.memberLists.removeConfirm("Alice")).toBe("Remove Alice from your followers?");
+    expect(en.memberLists.removeConfirmLine).toBe("They won't be notified.");
+    expect(sheet).toContain("title: t.memberLists.removeConfirm(member.displayName),");
+    expect(sheet).toContain("message: t.memberLists.removeConfirmLine,");
+    expect(sheet).toContain("confirmLabel: t.memberLists.remove,");
     expect(sheet.match(/removeFollower\(member\.id\)/g)).toHaveLength(1);
-    expect(sheet).toContain('onPress={() => void run("remove")}');
-    expect(sheet).toContain("showToast(action === \"remove\" ? t.memberLists.removed : t.moderation.blockSuccess);");
+    expect(sheet).toContain("onConfirm: () => void run(member),");
+    expect(sheet).toContain("showToast(t.memberLists.removed);");
   });
 
-  it("compte public : la feuille dit que la personne pourra se réabonner et propose de la bloquer, avec une seconde confirmation", () => {
-    expect(sheet).toContain("{publicAccount ? <Text style={styles.note}>{t.memberLists.removeNotePublic}</Text> : null}");
-    expect(sheet).toContain('onPress={() => setStep("confirmBlock")}');
-    expect(sheet).toContain("<Text style={styles.confirmText}>{t.moderation.blockConfirm}</Text>");
-    expect(sheet.match(/blockUser\(member\.id\)/g)).toHaveLength(1);
-    // Compte privé : ni la note, ni le blocage proposé ici.
+  it("bloquer n'est plus proposé ici : il reste dans le « ••• » du profil et l'appui long sur la ligne, avec sa propre alerte", () => {
+    expect(sheet).not.toMatch(/blockUser|Sheet\b/);
     const screen = read("app/(app)/membres.tsx");
-    expect(screen).toContain("publicAccount={profile?.isPrivate !== true}");
+    expect(screen).toContain("...reportBlock.actionsFor({ userId: member.id }, { name: member.displayName, onBlocked: gone })");
   });
 
   it("un échec le dit et laisse la ligne en place", () => {
     expect(sheet).toContain("t.memberLists.removeError");
-    const run = sheet.slice(sheet.indexOf("async function run"), sheet.indexOf("return ("));
+    const run = sheet.slice(sheet.indexOf("async function run"), sheet.indexOf("return (member"));
     expect(run.indexOf("onGone(member.id)")).toBeLessThan(run.indexOf("} catch"));
     expect(run.slice(run.indexOf("} catch"))).not.toContain("onGone");
   });
@@ -138,11 +141,11 @@ describe("retirer un abonné : la confirmation", () => {
 
 describe("compteurs des profils", () => {
   it("libellés lus par les lecteurs d'écran, au singulier et au pluriel, dans les deux langues", () => {
-    expect(fr.memberLists.openFollowers(0)).toBe("0 abonné, ouvrir la liste");
-    expect(fr.memberLists.openFollowers(1)).toBe("1 abonné, ouvrir la liste");
-    expect(fr.memberLists.openFollowers(12)).toBe("12 abonnés, ouvrir la liste");
-    expect(fr.memberLists.openFollowing(1)).toBe("1 abonnement, ouvrir la liste");
-    expect(fr.memberLists.openFollowing(12)).toBe("12 abonnements, ouvrir la liste");
+    expect(fr.memberLists.openFollowers(0)).toBe("0 abonné, ouvrir la liste");
+    expect(fr.memberLists.openFollowers(1)).toBe("1 abonné, ouvrir la liste");
+    expect(fr.memberLists.openFollowers(12)).toBe("12 abonnés, ouvrir la liste");
+    expect(fr.memberLists.openFollowing(1)).toBe("1 abonnement, ouvrir la liste");
+    expect(fr.memberLists.openFollowing(12)).toBe("12 abonnements, ouvrir la liste");
     expect(en.memberLists.openFollowers(1)).toBe("1 follower, open the list");
     expect(en.memberLists.openFollowers(12)).toBe("12 followers, open the list");
     expect(en.memberLists.openFollowing(12)).toBe("12 following, open the list");
@@ -161,8 +164,9 @@ describe("compteurs des profils", () => {
     expect(screen).toContain("accessibilityLabel={t.memberLists.openFollowers(profile?.followersCount ?? 0)}");
     expect(screen).toContain("accessibilityLabel={t.memberLists.openFollowing(profile?.followingCount ?? 0)}");
     expect(screen.match(/accessibilityRole="link"/g)!.length).toBeGreaterThanOrEqual(2);
-    // Le nombre de pièces du Vault et de publications restent du texte.
-    expect(screen).toContain('<View style={styles.statItem}>\n          <Text style={styles.statNumber}>{vaultTotal}</Text>');
+    // Le nombre de pièces du Vault et de publications restent du texte ; chacun lu d'un seul arrêt par VoiceOver
+    // (« 12 achats » ; analyse VoiceOver du 16 décembre 2026).
+    expect(screen).toContain('<View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>\n          <Text style={styles.statNumber}>{vaultTotal}</Text>');
   });
 
   it("profil d'un autre : abonnés et abonnements ouvrent sa liste — sauf pour un compte privé dont on n'est pas un abonné accepté", () => {
@@ -214,7 +218,8 @@ describe("chargement de la suite", () => {
     const list = read("components/member-list.tsx");
     expect(list).toContain("<FlatList");
     expect(list).toContain("onEndReached={onEndReached}");
-    expect(list).toContain("<RefreshControl");
+    // Charte (R24) : la roue du thème (components/refresh-control.tsx).
+    expect(list).toContain("<AppRefreshControl");
     // Jamais de date dans une ligne.
     expect(list).not.toMatch(/createdAt|timeAgo|formatLongDate/);
   });
@@ -223,9 +228,11 @@ describe("chargement de la suite", () => {
     const screen = read("app/(app)/membres.tsx");
     expect(screen).toContain("member.isMe ? null : (");
     expect(screen).toContain('onState(member.id, await followUser(member.id, "list"));');
-    expect(screen).toContain("const button = followButton(state, t.peopleSearch.following);");
+    expect(screen).toContain("const button = followButton(state, t.peopleSearch.following, member.displayName);");
     expect(screen).toContain("accessibilityHint={button.hint}");
-    expect(screen).toMatch(/action: \{ minHeight: 44,/);
+    // Charte (R9) : le bouton compact commun (36 pt dessinés, 44 pt sous le doigt).
+    expect(screen).toContain('size="compact"');
+    expect(screen).not.toMatch(/action: \{ minHeight/);
     // Lot « découverte » : « suggestion » en plus (comptes à découvrir).
     expect(read("lib/analytics-events.ts")).toContain('follow_added: { context: oneOf(["search", "profile", "list", "suggestion"]) }');
   });
@@ -248,9 +255,9 @@ describe("textes", () => {
       followingEmpty: "Vous ne suivez encore personne.",
       followingEmptyOther: "Ce compte ne suit encore personne.",
       remove: "Retirer",
-      removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
-      removed: "Abonné retiré.",
-      loadMore: "Voir la suite",
+      removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
+      removed: "Abonné retiré",
+      loadMore: "Afficher la suite",
       findPeople: "Rechercher des profils",
     });
     expect(en.memberLists).toMatchObject({
@@ -258,11 +265,11 @@ describe("textes", () => {
       followingTitle: "Following",
       followersEmpty: "No one follows you yet.",
       followersEmptyOther: "This account has no followers yet.",
-      followingEmpty: "You are not following anyone yet.",
-      followingEmptyOther: "This account is not following anyone yet.",
+      followingEmpty: "You aren't following anyone yet.",
+      followingEmptyOther: "This account isn't following anyone yet.",
       remove: "Remove",
       removeNotePublic: "Your account is public: this person can follow you again. To prevent it, block them.",
-      removed: "Follower removed.",
+      removed: "Follower removed",
       loadMore: "Show more",
       findPeople: "Search for profiles",
     });

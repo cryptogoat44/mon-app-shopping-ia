@@ -125,7 +125,8 @@ describe("l'état du signet : affiché tout de suite, confirmé par le serveur, 
 
   it("pour les lecteurs d'écran : l'état dans le libellé, et ce que fait le toucher quand il ouvre les choix", () => {
     expect(bookmarkA11y(NOT_SAVED)).toEqual({ label: "Enregistrer la publication", hint: undefined });
-    expect(bookmarkA11y({ saved: true, collectionId: null })).toEqual({ label: "Publication enregistrée", hint: "Ouvre les choix : la ranger dans une collection, ou la retirer." });
+    // Charte d'homogénéité (R30, glossaire du 16 décembre 2026) : « Ajouter à une collection », jamais « Ranger ».
+    expect(bookmarkA11y({ saved: true, collectionId: null })).toEqual({ label: "Publication enregistrée", hint: "Ouvre les choix\u00a0: l'ajouter à une collection, ou la retirer." });
     setActiveLocale("en");
     expect(bookmarkA11y(NOT_SAVED).label).toBe("Save post");
     expect(bookmarkA11y({ saved: true, collectionId: null }).label).toBe("Post saved");
@@ -156,8 +157,9 @@ describe("la feuille « Ranger dans une collection »", () => {
   });
 
   it("le message après un choix nomme la collection ; sans collection, le dit", () => {
-    expect(filedMessage(SUMMER, COLLECTIONS)).toBe("Rangée dans « Été »");
-    expect(filedMessage(null, COLLECTIONS)).toBe("Rangée sans collection");
+    // Charte (R30) : « Ajouter à une collection » (guillemets avec espaces insécables).
+    expect(filedMessage(SUMMER, COLLECTIONS)).toBe("Ajoutée à «\u00a0Été\u00a0»");
+    expect(filedMessage(null, COLLECTIONS)).toBe("Enregistrée sans collection");
     expect(filedMessage(SUMMER, null)).toBe("Enregistrée");
     setActiveLocale("en");
     expect(filedMessage(WINTER, COLLECTIONS)).toBe("Added to “Hiver”");
@@ -167,7 +169,10 @@ describe("la feuille « Ranger dans une collection »", () => {
     const sheet = read("components/save-post-sheet.tsx");
     expect(sheet).toContain('accessibilityRole="radiogroup"');
     expect(sheet).toContain('accessibilityRole="radio"');
-    expect(sheet).toContain("checked: option.selected");
+    // Charte (croquis 27) : les lignes communes de la feuille, la coche sur le choix en cours.
+    expect(sheet).toContain("checked={option.selected}");
+    expect(sheet).toContain("<Sheet visible={visible} onClose={onClose} title={t.savedPosts.sheetTitle}");
+    expect(sheet).not.toContain("t.common.close");
     expect(sheet).toContain("fetchCollections()");
     expect(sheet).toContain("if (!visible) return;");
     expect(sheet).toContain("t.savedPosts.privateNote");
@@ -177,9 +182,12 @@ describe("la feuille « Ranger dans une collection »", () => {
 describe("la carte d'une publication", () => {
   const card = read("components/post-card.tsx");
 
-  it("le signet est au bout de la rangée des actions, après « Partager », sans réordonner la rangée", () => {
+  // Croquis 24 « Publication » (charte d'homogénéité, 16 décembre 2026) : le cœur, les commentaires, « Envoyer », puis le
+  // signet tout à droite ; « Partager » est passé dans le menu de la publication (« ••• » et appui long).
+  it("le signet est au bout de la rangée des actions (croquis 24), « Partager » dans le menu de la publication", () => {
     const actions = card.slice(card.indexOf("<View style={styles.actions}>"), card.indexOf("{withBookmark ? (\n        <SavePostSheet"));
-    const order = ["bouton-jaime", "t.comments.countLabel", "t.comments.share", "bouton-enregistrer"].map((marker) => actions.indexOf(marker));
+    expect(card).toContain('actions.push({ key: "share", label: t.post.share, systemImage: "square.and.arrow.up", onPress: () => void share() });');
+    const order = ["bouton-jaime", "t.comments.countLabel", "envoyer-publication", "bouton-enregistrer"].map((marker) => actions.indexOf(marker));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -208,8 +216,9 @@ describe("la carte d'une publication", () => {
 
 describe("la liste « Publications enregistrées »", () => {
   it("l'adresse : toutes, ou celles d'une de ses collections ; un identifiant qui n'en est pas un ne demande rien au serveur", () => {
-    expect(savedListRoute()).toEqual({ pathname: "/enregistrees", params: {} });
-    expect(savedListRoute(SUMMER)).toEqual({ pathname: "/enregistrees", params: { collection: SUMMER } });
+    // Croquis 40 (16 décembre 2026) : la puce Publications d'Enregistrements ; l'ancienne adresse y mène.
+    expect(savedListRoute()).toEqual({ pathname: "/enregistrements", params: { section: "publications" } });
+    expect(savedListRoute(SUMMER)).toEqual({ pathname: "/enregistrements", params: { section: "publications", collection: SUMMER } });
     expect(parseSavedListParams({})).toEqual({ collectionId: null });
     expect(parseSavedListParams({ collection: "" })).toEqual({ collectionId: null });
     expect(parseSavedListParams({ collection: SUMMER.toUpperCase() })).toEqual({ collectionId: SUMMER });
@@ -224,26 +233,49 @@ describe("la liste « Publications enregistrées »", () => {
   });
 
   it("l'écran : la règle des pages vides des listes de membres, « Réessayer », vous seul, relu au retour", () => {
-    const screen = read("app/(app)/enregistrees.tsx");
+    // Croquis 40 (16 décembre 2026) : la grille est la puce Publications d'Enregistrements (components/saved-posts-grid.tsx) ;
+    // l'ancienne adresse /enregistrees y mène (« ?collection=… » compris), un identifiant faux revient au Profil.
+    const screen = read("components/saved-posts-grid.tsx");
+    const old = read("app/(app)/enregistrees.tsx");
+    const hub = read("app/(app)/enregistrements.tsx");
     expect(screen).toContain("nextEmptyStreak(");
     expect(screen).toContain("loadsWithoutTap(emptyStreak)");
     expect(screen).toContain("<LoadFailure");
     expect(screen).toContain("t.savedPosts.privateNote");
     expect(screen).toContain("useFocusEffect(");
-    expect(screen).toContain('<Redirect href="/profile" />');
+    expect(old).toContain('<Redirect href="/profile" />');
+    expect(old).toContain("return <Redirect href={savedListRoute(target.collectionId)} />;");
+    expect(hub).toContain('if (!target) return <Redirect href="/profile" />;');
+    // Charte d'homogénéité (16 décembre 2026) : la barre commune des écrans poussés (R11), l'écran vide commun (R16) ;
+    // l'appui long sur une case ouvre le menu d'iOS (R4) : « Retirer des enregistrées » enlève la case tout de suite et
+    // la remet si le serveur refuse, avec un message (R26) ; « Partager ».
+    expect(hub).toContain('<PushedHeader onBack={onBack} title={t.savedHub.title} align="leading" />');
+    expect(hub).toContain("<SavedPostsGrid collectionId={null} scrollProps={scrollProps} />");
+    // Les publications d'une collection : leur écran, sous la barre « Publications enregistrées », comme avant.
+    expect(hub).toContain("<PushedHeader onBack={onBack} title={t.savedPosts.listTitle} scrolled={scrolled} />");
+    expect(hub).toContain("<SavedPostsGrid collectionId={collectionId} scrollProps={scrollProps} />");
+    expect(screen).toContain("<ActionContextMenu actions={cellActions(post)}>");
+    expect(screen).toContain('{ key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", onPress: () => void unsave(post) }');
+    // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : la case est cachée tout de suite, « Annuler » 5 s ;
+    // le serveur n'est appelé qu'à la fin du message ; un refus la remet à sa place, avec sa phrase.
+    expect(screen).toContain('kind: "savedPost",');
+    expect(screen).toContain("send: () => unsavePost(post.id),");
+    expect(screen).toContain('data={chunk(posts.filter((post) => !removalHidden("savedPost", post.id)), 3)}');
+    expect(screen).toContain("failedMessage: (e) => (e instanceof ApiError ? e.message : t.savedPosts.unsaveError),");
+    expect(screen).toContain("title={savedListEmptyText(collectionId !== null)}");
   });
 
   it("l'entrée, sous les Envies, et le lien d'une collection : seulement quand le serveur les connaît", () => {
     const panel = read("components/wishlist-panel.tsx");
-    expect(panel).toContain("{collectionsAvailable.savedPosts ? (");
-    expect(panel).toContain("router.push(savedListRoute())");
-    // Retours du build 2 : le lien d'une collection passe dans la feuille « … » de la collection choisie.
-    expect(panel).toContain("onPosts={(collection) => router.push(savedListRoute(collection.id))}");
-    expect(panel).toContain("savedPosts={collectionsAvailable.savedPosts === true}");
-    expect(panel.match(/collectionsAvailable\.savedPosts \?/g)).toHaveLength(1);
-    const options = read("components/collection-options-sheet.tsx");
-    expect(options.match(/\{savedPosts \? \(/g)).toHaveLength(1);
-    expect(options).toContain("onPress={() => then(() => onPosts(collection))}");
+    // Croquis 40 (16 décembre 2026) : sous les Envies, l'entrée d'Enregistrements (Pièces et Reçues toujours) ; sa puce
+    // Publications n'existe que quand le serveur connaît les publications enregistrées (lib/saved-hub.ts).
+    expect(panel).toContain("onPress={() => router.push(savedHubRoute())}");
+    expect(read("lib/saved-hub.ts")).toContain('section === "posts" ? status.enabled && status.savedPosts === true');
+    // Retours du build 2 : le lien d'une collection passe dans le « … » de la collection choisie. Charte d'homogénéité
+    // (R2, R4, 16 décembre 2026) : une action de son menu d'iOS (et de l'appui long sur sa puce), seulement quand le
+    // serveur connaît les publications enregistrées.
+    expect(panel).toMatch(/\.\.\.\(collectionsAvailable\.savedPosts\s+\? \[\{ key: "posts", label: t\.collections\.ownOptionsPosts, systemImage: "bookmark" as const, onPress: \(\) => router\.push\(savedListRoute\(collection\.id\)\) \}\]\s+: \[\]\)/);
+    expect(panel.match(/collectionsAvailable\.savedPosts\s+\?/g)).toHaveLength(1);
   });
 
   it("l'état des collections : `savedPosts` n'est gardé que vrai, et seulement avec les collections", () => {
@@ -324,11 +356,14 @@ describe("textes", () => {
       ["save", "Enregistrer", "Save"],
       ["unsave", "Retirer des enregistrées", "Remove from saved"],
       ["saved", "Enregistrée", "Saved"],
-      ["file", "Ranger", "Add to a collection"],
-      ["sheetTitle", "Ranger dans une collection", "Add to a collection"],
+      // Charte (R30, glossaire du 16 décembre 2026) : « Ajouter à une collection », comme en anglais et pour les envies.
+      ["file", "Ajouter à une collection", "Add to a collection"],
+      ["sheetTitle", "Ajouter à une collection", "Add to a collection"],
       ["noCollection", "Sans collection", "No collection"],
       ["listTitle", "Publications enregistrées", "Saved posts"],
-      ["listEmpty", "Vous n'avez encore enregistré aucune publication. Touchez le signet sous une publication pour la retrouver ici.", "You have not saved any posts yet. Tap the bookmark under a post to find it here."],
+      // Charte d'homogénéité (R16, croquis 26, 16 décembre 2026) : l'écran vide commun, un titre court puis une phrase.
+      ["listEmpty", "Aucune publication enregistrée", "No saved posts yet"],
+      ["listEmptyHint", "Touchez le signet sous une publication pour la retrouver ici.", "Tap the bookmark under a post to find it here."],
       ["collectionTab", "Publications", "Posts"],
       ["collectionEmpty", "Aucune publication rangée dans cette collection.", "No posts in this collection."],
       ["privateNote", "Vous seul voyez vos publications enregistrées.", "Only you can see your saved posts."],

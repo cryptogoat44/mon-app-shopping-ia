@@ -1,19 +1,25 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import type { CollectionSummary } from "@monapp/shared-types";
 import { fetchCollections } from "@/lib/api";
 import { saveSheetOptions, type SaveSheetOption, type SaveState } from "@/lib/saved-posts";
 import { ErrorMessage } from "@/components/error-message";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 
-// « Ranger dans une collection » (publications enregistrées, migration 0048) :
+// « Ajouter à une collection » (publications enregistrées, migration 0048) :
 // ses collections, « Sans collection », et « Retirer des enregistrées » quand
-// la publication l'est. Les choix de rangement se comportent comme des boutons
-// radio (un seul coché). C'est le seul chemin vers ces choix sur le site ; sur
-// l'iPhone, l'appui long sur le signet l'ouvre aussi. Vos collections sont
-// relues à chaque ouverture ; illisibles, les deux derniers choix restent.
+// la publication l'est. Les choix se comportent comme des boutons radio (un
+// seul coché). Ouverte par le signet d'une publication enregistrée, son appui
+// long, ou le menu « ••• » de la publication. Vos collections sont relues à
+// chaque ouverture ; illisibles, les deux derniers choix restent.
+// Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026, qui dessine
+// justement cette feuille : « poignée, titre centré (17 pt), lignes de 56 pt séparées par un filet, au plus UN bouton
+// principal en bas. Pas de bouton « Fermer » : on tire vers le bas ou on touche le fond. ») : le titre de la feuille,
+// les lignes communes (la coche sur la collection choisie), « Retirer des enregistrées » en rouge ; toucher une ligne
+// suffit (la feuille se ferme), donc aucun bouton en bas.
 
 interface SavePostSheetProps {
   visible: boolean;
@@ -62,76 +68,47 @@ export function SavePostSheet({ visible, state, busy, onClose, onChoose, onRemov
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.savedPosts.sheetTitle}
-        </Text>
-        <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
-        {loading ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
-        {failed ? <ErrorMessage style={styles.error}>{t.savedPosts.collectionsLoadError}</ErrorMessage> : null}
-        <ScrollView style={styles.list} accessibilityRole="radiogroup" accessibilityLabel={t.savedPosts.sheetTitle}>
-          {filing.map((option) => (
-            <Pressable
-              key={option.key}
-              style={[styles.row, busy ? styles.busy : null]}
-              onPress={() => choose(option)}
-              disabled={busy}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: option.selected, selected: option.selected, disabled: busy }}
-              aria-checked={option.selected}
-              accessibilityLabel={option.label}
-              testID={option.kind === "none" ? "ranger-sans-collection" : `ranger-${option.key}`}
-            >
-              <View style={[styles.radio, option.selected ? styles.radioOn : null]}>{option.selected ? <View style={styles.radioDot} /> : null}</View>
-              <Text style={[styles.label, option.kind === "none" ? styles.labelNone : null]} numberOfLines={2}>
-                {option.label}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        {remove ? (
-          <Pressable
-            style={[styles.remove, busy ? styles.busy : null]}
-            onPress={() => {
-              if (!busy) onRemove();
-            }}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy }}
-            testID="retirer-des-enregistrees"
-          >
-            <Text style={styles.removeLabel}>{remove.label}</Text>
-          </Pressable>
-        ) : null}
-        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.cancelLabel}>{t.common.close}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={onClose} title={t.savedPosts.sheetTitle} style={styles.sheet}>
+      <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
+      {loading ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
+      {failed ? <ErrorMessage style={styles.error}>{t.savedPosts.collectionsLoadError}</ErrorMessage> : null}
+      <ScrollView style={styles.list}>
+        {/* Un groupe de boutons radio : la coche sur le choix en cours (SheetRow, `checked`). */}
+        <View accessibilityRole="radiogroup" accessibilityLabel={t.savedPosts.sheetTitle}>
+          <SheetRows>
+            {filing.map((option) => (
+              <SheetRow
+                key={option.key}
+                label={option.label}
+                onPress={() => choose(option)}
+                checked={option.selected}
+                disabled={busy}
+                accessibilityRole="radio"
+                testID={option.kind === "none" ? "ranger-sans-collection" : `ranger-${option.key}`}
+              />
+            ))}
+            {remove ? (
+              <SheetRow
+                label={remove.label}
+                destructive
+                disabled={busy}
+                onPress={() => {
+                  if (!busy) onRemove();
+                }}
+                testID="retirer-des-enregistrees"
+              />
+            ) : null}
+          </SheetRows>
+        </View>
+      </ScrollView>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl, maxHeight: "75%" },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
-  note: { fontSize: font.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.sm, lineHeight: 18 },
+  sheet: { paddingBottom: space.md, maxHeight: "75%" },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
   loader: { paddingVertical: space.sm },
-  error: { fontSize: font.secondary, textAlign: "center", paddingHorizontal: space.lg, paddingBottom: space.sm },
-  list: { paddingHorizontal: space.lg },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 52, borderBottomWidth: 1, borderBottomColor: color.filet },
-  radio: { width: 22, height: 22, borderRadius: radius.full, borderWidth: 1.5, borderColor: color.acier, alignItems: "center", justifyContent: "center" },
-  radioOn: { borderColor: color.vert },
-  radioDot: { width: 11, height: 11, borderRadius: radius.full, backgroundColor: color.vert },
-  label: { flex: 1, fontSize: font.secondary, color: color.encre },
-  labelNone: { color: color.acier },
-  busy: { opacity: 0.6 },
-  remove: { marginTop: space.md, marginHorizontal: space.lg, minHeight: 44, justifyContent: "center", alignItems: "center" },
-  removeLabel: { fontSize: font.secondary, fontWeight: "600", color: color.danger },
-  cancel: { marginTop: space.sm, marginHorizontal: space.lg, minHeight: 44, paddingVertical: space.md, alignItems: "center", backgroundColor: color.plinthe, borderRadius: radius.md },
-  cancelLabel: { fontSize: font.body, color: color.encre, fontWeight: "600" },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
+  list: { flexGrow: 0 },
 }));

@@ -46,7 +46,8 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
     expect(code(tabs.accueil)).toContain("useTabScrollToTop(() => list.current);");
     expect(code(tabs.accueil)).toContain("ref={list}");
     expect(code(tabs.activite)).toContain("useTabScrollToTop(() => list.current);");
-    expect(code(tabs.activite)).toMatch(/<ScrollView\s+ref=\{list\}/);
+    // Analyse « fluidité » du 16 décembre 2026 : l'Activité est une liste qui ne monte que les lignes à l'écran.
+    expect(code(tabs.activite)).toMatch(/<FlatList\s+ref=\{list\}/);
     // Le Fil : deux listes montées, l'aiguillage choisit celle qui est affichée.
     const feed = code(tabs.fil);
     expect(feed).toContain('useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));');
@@ -57,8 +58,9 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
     expect(profile).toContain('loading ? loadingList.current : segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current');
     for (const ref of ["loadingList", "vaultList", "lifestyleList"]) expect(profile).toContain(`ref={${ref}}`);
     expect(profile).toContain("scrollRef={wishlistList}");
+    // Croquis 40 (16 décembre 2026) : les Envies n'ont plus qu'une liste (« Reçues » est la puce d'Enregistrements).
     const wishlist = code("components/wishlist-panel.tsx");
-    expect(wishlist.match(/ref=\{attachScroll\}/g)).toHaveLength(2);
+    expect(wishlist.match(/ref=\{attachScroll\}/g)).toHaveLength(1);
   });
 
   it("le mécanisme : useScrollToTop d'expo-router (aucune dépendance) ; « Réduire les animations » : remontée sans animation", () => {
@@ -351,6 +353,7 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
     // L'écran d'entourage accepte déjà `auto` et ne lance pas si le compteur bloque.
     // Lot « socle » du build 7 : le lancement est dans le bloc partagé ; l'écran lui passe ses paramètres.
     expect(code("lib/use-spot-question.ts")).toContain('auto: params.auto === "1" && !blocked');
-    expect(code("app/(app)/spot/lancer.tsx")).toContain("useSpotQuestion({ media, setMedia, params, preview, zone, zoneFromAi, imageSize })");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de vidéo sur cet écran (ni aperçu, ni cadre de l'IA).
+    expect(code("app/(app)/spot/lancer.tsx")).toContain("useSpotQuestion({ media, params, zone, imageSize })");
   });
 });

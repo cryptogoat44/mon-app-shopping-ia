@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { DraftVideoContext } from "@/lib/spot-draft";
-import { color, font, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { attestVideoPiece } from "@/lib/api";
@@ -58,9 +58,9 @@ export function VideoAttestLine({ video, searchId, fromLaunch, hasResults }: { v
 
 const styles = themedStyles(() => ({
   box: { marginBottom: space.sm },
-  question: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  question: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   action: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
   actionLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  thanks: { fontSize: font.caption, lineHeight: 18, color: color.acier },
-  error: { fontSize: font.caption, lineHeight: 18 },
+  thanks: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  error: { fontSize: font.caption, lineHeight: lineHeight.caption },
 }));

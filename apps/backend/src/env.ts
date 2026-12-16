@@ -25,10 +25,30 @@ const envSchema = z.object({
   // lib/searchCapacity.ts le vérifie ; une valeur invalide est ignorée avec un
   // avertissement dans le journal, jamais un arrêt du serveur.
   SERPAPI_WARN_PERCENT: z.string().optional(),
-  // Analyse automatique des vidéos (lot 4, temps 1 bis) : clé secrète
-  // d'Anthropic, saisie par le fondateur dans Render. Absente : la fonction se
-  // désactive proprement et l'app propose le curseur manuel.
+  // Clé secrète d'Anthropic (lot 4, temps 1 bis), saisie par le fondateur dans
+  // Render. Absente : toute l'IA se coupe proprement (voie C, précision par
+  // écrit, analyse automatique des vidéos), sans arrêter le serveur.
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  // Analyse automatique d'une vidéo du téléphone (lot 4, temps 1 bis,
+  // routes/videoMoments.ts : quelques images réduites et les mots du membre
+  // partent à Anthropic, qui rend le moment de la pièce). RETIRÉE de l'app
+  // par décision du fondateur du 16 décembre 2026 (au soir) : entourer va
+  // bien plus vite ; le membre choisit toujours le moment lui-même, puis
+  // entoure la pièce. VIDEO_MOMENTS_ENABLED, COUPÉE par défaut : même règle
+  // que les interrupteurs ci-dessous, seule la valeur exacte "true" l'allume
+  // (jamais z.coerce.boolean, jamais un arrêt du serveur), et il faut aussi
+  // ANTHROPIC_API_KEY. Coupée : GET /api/video-moments/status répond
+  // « enabled: false » (une app déjà installée n'envoie alors aucune image
+  // et propose de choisir l'image soi-même) et POST /api/video-moments
+  // refuse avant tout appel à Anthropic. Ne coupe PAS la précision par écrit
+  // avec l'IA (NAMED_PIECE_AI_ENABLED), qui se sert du même service mais pas
+  // de cette route. Lue seulement par lib/aiSwitches.ts. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul
+  // la change, à la main, dans le tableau de bord de Render.
+  VIDEO_MOMENTS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Interrupteurs de la voie C (lot c, 2026-11-02), COUPÉS par défaut. Seule
   // la valeur exacte "true" en allume un ; toute autre valeur (absente,
   // « TRUE », « 1 », « true » suivi d'une espace…) le laisse coupé, sans
@@ -266,6 +286,20 @@ const envSchema = z.object({
   // Apple, quand le build 9 est assemblé ; ensuite, il ne sert qu'à couper.
   // Hors de la liste des variables modifiables par les outils (render-guard).
   VIDEO_FOUND_PIECES_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Build 11, croquis 52 « Les plus spottées cette semaine » (validé par le
+  // fondateur le 16 décembre 2026) : GET /api/video-links/most-spotted, le
+  // classement des pièces confirmées par plusieurs membres pendant 7 jours,
+  // sans aucun nom (lib/mostSpotted.ts : lecture des tables de 0038 et 0039,
+  // aucune migration). ÉTEINT par défaut : seule la valeur exacte "true"
+  // l'allume, et seulement avec VIDEO_FOUND_PIECES_ENABLED (toucher une pièce
+  // ouvre sa page, GET /api/video-links/piece) ; éteint, la route répond 404
+  // « most_spotted_off » et l'app cache la section. Allumé par le fondateur, à
+  // la main, dans Render, après relecture de la politique de confidentialité.
+  // Hors de la liste des variables modifiables par les outils (render-guard).
+  MOST_SPOTTED_ENABLED: z
     .string()
     .optional()
     .transform((value) => value === "true"),

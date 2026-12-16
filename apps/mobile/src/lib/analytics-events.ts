@@ -226,7 +226,7 @@ export const ANALYTICS_EVENTS = {
   player_unavailable: {
     platform: PLAYER_PLATFORM,
     // Retours du build 3 : « snapshot_blurry », l'instantané flou refusé (et pas d'image du serveur).
-    reason: oneOf(["build_off", "server_off", "server_unknown", "not_ios", "no_snapshot", "consent_refused", "embed_unavailable", "player_error", "no_answer", "webview_error", "snapshot_failed", "snapshot_blurry", "embed_not_playable", "embed_refused", "embed_busy"]),
+    reason: oneOf(["build_off", "server_off", "server_unknown", "not_ios", "no_snapshot", "consent_refused", "embed_unavailable", "player_error", "no_answer", "webview_error", "snapshot_failed", "snapshot_blurry", "embed_not_playable", "embed_refused", "embed_busy", "embed_limited"]),
     link_platform: PLAYER_PLATFORM,
     // Retours du build 2 (« la vidéo d'abord ») : ce qui suit, « ai » (la recherche
     // automatique) ou « screenshot » (l'écran de secours) ; absent : version d'avant.

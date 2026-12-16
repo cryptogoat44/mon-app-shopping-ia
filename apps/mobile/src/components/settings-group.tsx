@@ -1,5 +1,5 @@
 import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
-import { color, font, getActiveScheme, radius, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { themedStyles } from "@/theme/themed-styles";
@@ -44,7 +44,7 @@ export function settingsGroupValues(): SettingsGroupValues {
     },
     row: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
     rowTitle: { flex: 1, flexShrink: 1, fontSize: font.secondary, color: color.encre, fontWeight: "400" },
-    hint: { fontSize: font.caption, lineHeight: 18, color: color.acier, paddingBottom: 12 },
+    hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingBottom: 12 },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
     link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
     linkRow: { minHeight: 44, justifyContent: "center" },

@@ -29,7 +29,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimens
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import type { VideoLookupResponse } from "@monapp/shared-types";
-import { color, font, radius, size as sizes, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
@@ -38,7 +38,7 @@ import { features } from "@/lib/features";
 import { importPhotoForSpotter } from "@/lib/image-import";
 import { photoPickerEntry } from "@/lib/journey-entries";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
-import { decidePlayer, embedFailureReason, retryOffered, type FallbackReason } from "@/lib/player-decision";
+import { decidePlayer, embedFailureReason, retryAfterMinutes, retryOffered, type FallbackReason } from "@/lib/player-decision";
 import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
 import { instagramHostPage } from "@/lib/player-host-page";
 import { videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
@@ -51,9 +51,11 @@ import { officialTikTokTarget } from "@/lib/tiktok-official";
 import { useMomentTraceRecorder, useTraceStart, type TraceShot } from "@/lib/use-moment-trace";
 import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import type { IgCardReason } from "@/lib/instagram-playability";
+import { Button } from "@/components/button";
 import { MediaPreparing } from "@/components/media-preparing";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { OfficialInstagramSpot, OfficialSpot, type OfficialShot, type OfficialStart } from "@/components/official-spot";
-import { IgKnownKindContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
+import { IgKnownKindContext, IgPreReadContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { PlayIcon, PlayerControls } from "@/components/player-controls";
 import { VideoFallback } from "@/components/video-fallback";
 import { VideoProducts } from "@/components/video-products";
@@ -68,8 +70,8 @@ export interface OfficialGateProps {
 }
 
 /** Les replis que le guide de capture présente avec « Réessayer » : une panne passagère (serveur injoignable, Instagram
- * ou le lecteur muets), jamais un refus. */
-const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer"];
+ * ou le lecteur muets ; build 11 : nos limites par membre, le temps qu'elles passent), jamais un refus. */
+const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited"];
 
 type Stage =
   /** Les lectures (lien, accord, trace) : quelques centaines de millisecondes, la page déjà dessinée. */
@@ -79,10 +81,13 @@ type Stage =
   | { kind: "tiktok"; videoId: string; tiktokKind: "video" | "photos"; canonicalUrl: string; playNow: boolean }
   /** `html` null : le code d'intégration est demandé à notre serveur. `unplayable` : la carte « À voir dans Instagram ». */
   | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; unplayable: IgCardReason | null; mount: number; resumeAt: number | null }
-  | { kind: "fallback"; reason: FallbackReason };
+  /** `waitMinutes` (build 11) : nos limites par membre (429), « Réessayez dans N min » (null : « dans quelques minutes »). */
+  | { kind: "fallback"; reason: FallbackReason; waitMinutes?: number | null };
 
-function fallbackLead(reason: FallbackReason, platformName: string, post = false): string {
+function fallbackLead(reason: FallbackReason, platformName: string, post = false, waitMinutes: number | null = null): string {
   if (reason === "consent_refused") return post ? t.videoLink.fallbackLead.refusedPost : t.videoLink.fallbackLead.refused;
+  // Build 11 (essai du fondateur du 15 décembre 2026) : beaucoup de vidéos ouvertes d'un coup, dit tel quel, avec le délai.
+  if (reason === "embed_limited") return post ? t.videoLink.leadLimitedPost(waitMinutes) : t.videoLink.leadLimited(waitMinutes);
   if (reason === "embed_not_playable") return post ? t.videoLink.leadNotPlayablePost : t.videoLink.leadNotPlayable;
   if (reason === "embed_refused") return post ? t.videoLink.leadRefusedPost : t.videoLink.leadRefused;
   if (retryOffered(reason)) return t.videoLink.leadBusy(platformName);
@@ -181,9 +186,11 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       .catch((error: unknown) => {
         if (!live) return;
         const reason = embedFailureReason(error);
+        // Build 11 : nos limites par membre (429) disent dans combien de minutes réessayer (en-tête Retry-After).
+        const waitMinutes = retryAfterMinutes(error);
         // Meta refuse d'intégrer la publication (compte privé, retirée, partage désactivé) : la carte « À voir dans
         // Instagram », raison « refusée » ; une panne passagère : le guide avec « Réessayer ».
-        setStage((current) => (current.kind !== "instagram" ? current : reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }));
+        setStage((current) => (current.kind !== "instagram" ? current : reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason, waitMinutes }));
       });
     return () => {
       live = false;
@@ -290,31 +297,31 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     const initialKind: OfficialKind = opening?.startAt.photoIndex ? "photos" : "video";
     return (
       <InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>
-        {html ? (
-          <OfficialInstagramSpot
-            key={stage.mount}
-            html={html}
-            kind={initialKind}
-            controlsAllowed={lookup?.players.instagramControls !== false}
-            url={stage.canonicalUrl}
-            creatorHandle={handle}
-            startAt={stage.resumeAt !== null ? { ...opening?.startAt, seconds: stage.resumeAt } : opening?.startAt}
-            momentImage={stage.mount === 0 ? (opening?.image ?? null) : null}
-            playWhenReady={stage.playNow && stage.mount === 0}
-            onFallback={(reason) => toFallback(reason ?? "player_error")}
-            onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}
-            onCrash={(seconds) =>
-              setStage((current) =>
-                current.kind !== "instagram" ? current : current.mount >= 1 ? { kind: "fallback", reason: "webview_error" } : { ...current, mount: current.mount + 1, resumeAt: seconds }
-              )
-            }
-            onShot={onShot}
-            belowFold={belowFold}
-            waitingSince={openedAt}
-          />
-        ) : (
-          <InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />
-        )}
+        <InstagramMount post={isInstagramPost(stage.canonicalUrl)} waiting={<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />}>
+          {html ? (
+            <OfficialInstagramSpot
+              key={stage.mount}
+              html={html}
+              kind={initialKind}
+              controlsAllowed={lookup?.players.instagramControls !== false}
+              url={stage.canonicalUrl}
+              creatorHandle={handle}
+              startAt={stage.resumeAt !== null ? { ...opening?.startAt, seconds: stage.resumeAt } : opening?.startAt}
+              momentImage={stage.mount === 0 ? (opening?.image ?? null) : null}
+              playWhenReady={stage.playNow && stage.mount === 0}
+              onFallback={(reason) => toFallback(reason ?? "player_error")}
+              onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}
+              onCrash={(seconds) =>
+                setStage((current) =>
+                  current.kind !== "instagram" ? current : current.mount >= 1 ? { kind: "fallback", reason: "webview_error" } : { ...current, mount: current.mount + 1, resumeAt: seconds }
+                )
+              }
+              onShot={onShot}
+              belowFold={belowFold}
+              waitingSince={openedAt}
+            />
+          ) : null}
+        </InstagramMount>
       </InstagramPrecheckGate>
     );
   }
@@ -325,11 +332,9 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     return (
       <GatePage>
         <View style={styles.content}>
-          <VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
+          <VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
           {TRANSIENT.includes(stage.reason) ? (
-            <Pressable style={styles.secondary} onPress={retry} accessibilityRole="button">
-              <Text style={styles.secondaryLabel}>{t.videoLink.retry}</Text>
-            </Pressable>
+            <Button variant="secondary" label={t.videoLink.retry} onPress={retry} fullWidth style={styles.secondary} />
           ) : null}
           {belowFold}
         </View>
@@ -339,21 +344,15 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   return <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} since={openedAt} />;
 }
 
-/** La barre du haut et la page (le geste « glisser pour revenir » est coupé sur le lecteur : « ‹ Retour » écrit). */
+/** La barre du haut et la page. Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter
+ * (components/spot-flow-header.tsx), la même que celle du lecteur qui prend sa place : rien ne change à l'écran. */
 function GatePage({ children }: { children: ReactNode }) {
   const router = useRouter();
   // Les marges de l'écran dès la première image (comme le lecteur, qui prend sa place : rien ne saute).
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <View style={styles.nav}>
-        <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.navLabel}>‹ {t.common.back}</Text>
-        </Pressable>
-        <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-          <Text style={styles.navLabel}>{t.spotter.close}</Text>
-        </Pressable>
-      </View>
+      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />
       <ScrollView contentContainerStyle={styles.scroll}>{children}</ScrollView>
     </View>
   );
@@ -393,10 +392,21 @@ function AttributionLine({ platform, kind, handle, openUrl, url }: { platform: P
   );
 }
 
-function useFrame(kind: OfficialKind, mixed = false) {
+function useFrame(kind: OfficialKind, mixed = false, aspect: number | null = null) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind, mixed);
+  return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind, mixed, aspect);
+}
+
+/** Build 11 (croquis 20, « Instagram mêlé en plein cadre », validé par le fondateur le 15 décembre 2026 : la première
+ * photo d'une publication mêlée restait vide, la vue web changeant de taille à l'adoption) : le lecteur d'une
+ * publication (« /p/ » : photos, carrousel, mêlée) n'est monté qu'une fois la pré-lecture finie (son verdict, ou
+ * l'attente de IG_PRECHECK_WAIT_MS passée), le code d'intégration arrivé : son cadre est calculé AVANT, au format de la
+ * publication, et ne change plus. D'ici là, la page d'attente (les deux lectures partent ensemble : l'attente n'est
+ * allongée que si la pré-lecture finit après le code). Un reel (une vidéo) n'attend pas. */
+function InstagramMount({ post, waiting, children }: { post: boolean; waiting: ReactNode; children: ReactNode }) {
+  const preRead = useContext(IgPreReadContext);
+  return children && (preRead.settled || !post) ? children : waiting;
 }
 
 /** La page déjà dessinée pendant les lectures (le lien, l'accord, le code d'intégration) : le cadre et « Préparation de
@@ -409,11 +419,31 @@ function InstagramWaiting({ platform, url, handle, openUrl, since }: { platform:
   const guess = known ?? (isInstagramPost(url) ? "photos" : "video");
   // Publication mêlée (photos et vidéo) lue par la pré-lecture : le cadre et la place de la barre du lecteur, dès
   // l'attente (le cadre ne change jamais de taille quand le lecteur prend la place).
-  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} mixed={guess === "mixed"} url={url} handle={handle} openUrl={openUrl} since={since} />;
+  // Build 11 : son cadre, au format lu par la pré-lecture, est celui que le lecteur prendra (calculé de même).
+  const { aspect } = useContext(IgPreReadContext);
+  return <OfficialWaiting platform={platform} kind={guess === "video" ? "video" : "photos"} mixed={guess === "mixed"} aspect={aspect} url={url} handle={handle} openUrl={openUrl} since={since} />;
 }
 
-function OfficialWaiting({ platform, kind, mixed = false, url, handle, openUrl, since }: { platform: PlayerPlatform; kind: OfficialKind; mixed?: boolean; url: string; handle: string | null; openUrl: string | null; since: number }) {
-  const frame = useFrame(kind, mixed && kind === "photos");
+function OfficialWaiting({
+  platform,
+  kind,
+  mixed = false,
+  aspect = null,
+  url,
+  handle,
+  openUrl,
+  since,
+}: {
+  platform: PlayerPlatform;
+  kind: OfficialKind;
+  mixed?: boolean;
+  aspect?: number | null;
+  url: string;
+  handle: string | null;
+  openUrl: string | null;
+  since: number;
+}) {
+  const frame = useFrame(kind, mixed && kind === "photos", aspect);
   const post = platform === "instagram" && isInstagramPost(url);
   return (
     <GatePage>
@@ -484,12 +514,8 @@ const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 // Mêmes mesures que components/official-spot.tsx : la page ne bouge pas quand le lecteur prend sa place.
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
   scroll: { flexGrow: 1 },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: sizes.contentMaxWidth, alignSelf: "center", width: "100%" },
   stage: { width: "100%", alignItems: "center" },
   controls: { marginTop: OFFICIAL_GAP },
   photoRow: { marginTop: OFFICIAL_GAP, height: 52 },
@@ -497,7 +523,7 @@ const styles = themedStyles(() => ({
   reserved: { height: CONTROLS_HEIGHT },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
-  caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   openLink: { alignSelf: "flex-start" },
   link: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   poster: {
@@ -521,8 +547,8 @@ const styles = themedStyles(() => ({
     paddingLeft: 3,
   },
   consentLine: { minHeight: sizes.touchTarget, justifyContent: "center", alignSelf: "stretch" },
-  consentText: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  consentText: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   consentLink: { ...lienDansUnePhrase, color: color.encre },
-  secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: space.md },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton secondaire commun.
+  secondary: { marginTop: space.md },
 }));

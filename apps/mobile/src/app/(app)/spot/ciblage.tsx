@@ -1,109 +1,142 @@
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useEffect, useState } from "react";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { closeSpotter } from "@/lib/spot-navigation";
-import { PhotoFrame } from "@/components/spot-launch-views";
-import { zoneReady, type PieceZone } from "@/lib/piece-trace";
+import type { Size } from "@/lib/crop-geometry";
+import { previousZone, type PieceZone } from "@/lib/piece-trace";
 import { draftImageUri, getDraft, updateDraft } from "@/lib/spot-draft";
+import { searchUnderway } from "@/lib/back-gesture";
+import { useBackGesture } from "@/lib/use-back-gesture";
+import { useSpotQuestion, type SpotQuestionMedia } from "@/lib/use-spot-question";
+import { SpotDraftMissing, SpotFlowHeader } from "@/components/spot-flow-header";
+import { PhotoFrame } from "@/components/spot-launch-views";
+import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { themedStyles } from "@/theme/themed-styles";
 
-// Étape 2 : l'utilisateur entoure la pièce (seule cette zone part à
-// l'analyse, sans mots depuis le petit lot, 2026-10-25 ; les mots tapés sous
-// la photo, s'il y en a, trient encore les propositions : petit lot 2). Aucun
-// crédit consommé : c'est « Lancer l'identification » qui engage la recherche.
-// Comme pour une photo (lot entourer la pièce), il attend la zone : entourée
-// au doigt, ou l'image entière. « Recadrer » repart d'une image sans tracé.
+// Étape 2 : l'utilisateur entoure la pièce, sur l'image d'une vidéo de la galerie (`moment`, choisie sur spot/video.tsx,
+// juste dessous) ou de nouveau sur l'image d'une recherche (`again`, « Entourer à nouveau » depuis les résultats).
+// Aucun crédit consommé tant que « Spotter cette pièce » n'est pas touché.
+// Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : « Entourer à
+// nouveau » depuis les résultats (`again`) ne repart plus d'une image sans tracé : la zone de la recherche précédente
+// est redessinée, modifiable (son tracé s'il est connu, sinon son rectangle) ; un nouveau tracé la remplace. Ailleurs
+// (moment d'une vidéo de la galerie), rien n'est tracé d'avance.
+// Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : photo, capture, vidéo de la
+// galerie ou lecteur, LE MÊME écran pour entourer. Cet écran prend donc le bloc partagé de spot/lancer.tsx
+// (lib/use-spot-question.ts + components/spot-question.tsx) : l'avis des limites AVANT de lancer (un membre sans
+// recherche restante n'est plus refusé après coup), « Il vous reste N recherches aujourd'hui. » au-dessus du bouton, les
+// mots quand la zone est large (avec leur note : ils ne partent vers les boutiques que si la note est affichée), la photo
+// qui rétrécit pour que le bouton reste visible, « Spotter cette pièce », et la même attente, dans l'écran (plus de
+// passage par spot/analysis.tsx). Le geste de retour suit la recherche, comme sur spot/lancer.tsx.
+// Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo par l'IA. Toute vidéo de
+// la galerie finit ici : le moment choisi au curseur, la pièce entourée, puis, sous l'image, « Plusieurs pièces dans la
+// zone ? Précisez laquelle. » et le champ des mots, comme pour une photo (précision par écrit, avec l'IA si le serveur
+// l'annonce et que le membre l'a acceptée).
 export default function TargetingScreen() {
   const router = useRouter();
-  const { searchId } = useLocalSearchParams<{ searchId?: string }>();
-  const { height: windowHeight } = useWindowDimensions();
-  const draft = getDraft();
+  // `moment` : l'image vient du choix du moment d'une vidéo de la galerie (spot/video.tsx, juste dessous).
+  const { moment, again } = useLocalSearchParams<{ searchId?: string; moment?: string; again?: string }>();
+  const [media] = useState<SpotQuestionMedia>(() => ({ draft: getDraft() }));
+  const draft = media.draft;
   const imageUri = draft ? draftImageUri(draft) : null;
 
-  const [zone, setZone] = useState<PieceZone | null>(null);
+  const [zone, setZone] = useState<PieceZone | null>(() => (again === "1" && draft ? previousZone(draft.crop, draft.circle) : null));
   const [dragging, setDragging] = useState(false);
+  // Lot 7A : la taille de l'image (règle « silhouette » de la zone large).
+  const [imageSize, setImageSize] = useState<Size | null>(() => draft?.imageSize ?? null);
+  /** Le membre entoure la pièce (ou choisit l'image entière) : la zone est la sienne, jamais celle de l'IA ; son tracé
+   * est gardé avec elle, pour « Entourer à nouveau » après la recherche (croquis 42). */
+  const changeZone = (next: PieceZone) => {
+    setZone(next);
+    updateDraft({ circle: next, zoneByAi: false });
+  };
+  // « Entourer à nouveau » : la zone redessinée est celle du membre, plus le cadre de l'IA d'une recherche précédente.
+  useEffect(() => {
+    if (again === "1") updateDraft({ zoneByAi: false });
+  }, [again]);
+  // Le bloc partagé : la question, les limites, « Spotter cette pièce », le lancement et l'attente (spot/lancer.tsx).
+  // Aucun paramètre de lancement automatique ici : rien ne part sans un geste.
+  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize });
+  const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
+  // Comme spot/lancer.tsx (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « ‹ » ; coupé
+  // pendant la recherche et son attente (« Annuler » ou « Fermer »).
+  useBackGesture(!searchUnderway(question.flow));
 
   // Brouillon perdu (page rechargée sur le web avec une photo importée,
   // qui ne vit que dans cet onglet) : on repart proprement.
-  if (!draft || !imageUri) {
-    return (
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.centered}>
-          <Text style={styles.lead}>{t.preview.missing}</Text>
-          <Pressable style={styles.primary} onPress={() => closeSpotter(router)} accessibilityRole="button">
-            <Text style={styles.primaryLabel}>{t.preview.back}</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  const ready = zoneReady(zone);
-  function handleLaunch() {
-    if (!zoneReady(zone)) return;
-    // La zone entourée ici est celle de la personne, plus celle de l'IA.
-    // Précision par écrit (lot 7A) : aucun champ ni note ici — les mots du brouillon ne partent jamais vers les boutiques.
-    updateDraft({ crop: zone.crop, zoneByAi: false, wordsShopAnnounced: false, pieceAiAsked: false });
-    router.push({ pathname: "/spot/analysis", params: { searchId: searchId ?? "" } });
-  }
-
-  const cropHeight = Math.min(Math.max(windowHeight * 0.48, 300), 460);
+  if (!draft || !imageUri) return <SpotDraftMissing />;
+  // L'attente de la recherche, en plein écran : rendue par le bloc partagé (components/spot-question.tsx).
+  if (question.flow.phase.kind === "working") return <SpotQuestionWaiting question={question} />;
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹ {t.common.back}</Text>
-        </Pressable>
-        <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-          <Text style={styles.close}>{t.spotter.close}</Text>
-        </Pressable>
-      </View>
+      {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
+      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} />
 
-      <View style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-          <PhotoFrame
-            uri={imageUri}
-            zone={zone}
-            onChange={setZone}
-            onDragChange={setDragging}
-            onImageSize={(size) => updateDraft({ imageSize: size })}
-            wideHint
-            height={cropHeight}
-          />
-
-          <Pressable
-            style={[styles.primary, ready ? null : styles.primaryDisabled]}
-            onPress={handleLaunch}
-            disabled={!ready}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !ready }}
-          >
-            <Text style={[styles.primaryLabel, ready ? null : styles.primaryLabelDisabled]}>{t.targeting.launch}</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        scrollEnabled={!dragging}
+        keyboardShouldPersistTaps="handled"
+        // Un glissé de la page ferme le clavier, les mots restent (pas sur le site, qui le fermerait à tout défilement).
+        keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
+        automaticallyAdjustKeyboardInsets
+        onScroll={question.onScroll}
+        scrollEventThrottle={32}
+        onContentSizeChange={question.onContentSizeChange}
+      >
+        <SpotQuestionLimits question={question} style={styles.limits} />
+        {question.flow.phase.kind === "ask" ? (
+          <View>
+            <PhotoFrame
+              uri={imageUri}
+              zone={zone}
+              onChange={changeZone}
+              onDragChange={setDragging}
+              onImageSize={(size) => {
+                setImageSize(size);
+                updateDraft({ imageSize: size });
+              }}
+              // La zone est toujours celle du membre ; avec la précision par écrit (lot 7A), la question « Plusieurs
+              // pièces… » au-dessus du champ remplace ce conseil, comme sur spot/lancer.tsx.
+              wideHint={!wordsWhenWide}
+              // La photo la plus grande possible, le bouton visible sans défiler (la photo rétrécit, jamais le bouton ne sort).
+              height={photoHeight}
+              onHintMeasure={measureHint}
+              onCaptionMeasure={measureCaption}
+              // Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : l'image d'une vidéo de la
+              // galerie : « Choisir un autre moment » revient au choix du moment (la vidéo et le curseur y sont restés).
+              // Pas après « Recadrer » (l'écran du moment n'est alors pas dessous).
+              another={moment === "1" ? { label: t.targeting.anotherMoment, onPress: () => router.back() } : undefined}
+            />
+            {/* Champ touché : un toucher sur la photo ferme seulement le clavier, sans tracer ; les mots restent. */}
+            {wordsFocused ? (
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setWordsFocused(false);
+                }}
+                accessible={false}
+                importantForAccessibility="no"
+                testID="spot-words-shield"
+              />
+            ) : null}
+          </View>
+        ) : null}
+        <SpotQuestion question={question} photoShown />
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
+/** Aucun paramètre de l'adresse pour la question (ni mots de l'accueil, ni lancement automatique). */
+const NO_PARAMS = {};
+
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  flex: { flex: 1 },
-  centered: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  // « ‹ Retour » écrit en toutes lettres : sur cet écran, le geste « glisser pour revenir » est coupé.
-  back: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  lead: { fontSize: font.secondary, color: color.acier, lineHeight: 21 },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, alignItems: "center", justifyContent: "center", marginTop: space.lg },
-  primaryDisabled: { backgroundColor: color.inactif },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  primaryLabelDisabled: { color: color.surInactif },
+  // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  limits: { marginTop: 0, marginBottom: space.md },
 }));

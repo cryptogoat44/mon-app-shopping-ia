@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, Platform, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { getActiveLocale } from "@/i18n";
 import { isQuietNotice, noticeText, type LimitsNotice } from "@/lib/search-limits";
 import { themedStyles } from "@/theme/themed-styles";
@@ -39,8 +39,9 @@ export function SearchLimitsNotice({ notice, style }: { notice: LimitsNotice | n
 }
 
 const styles = themedStyles(() => ({
-  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.md, padding: space.md, marginTop: space.md },
-  title: { fontSize: font.secondary, color: color.encre, fontWeight: "600", lineHeight: 21 },
-  body: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: 18 },
-  low: { fontSize: font.caption, color: color.acier, marginTop: space.sm, lineHeight: 18 },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.md },
+  title: { fontSize: font.secondary, color: color.encre, fontWeight: "600", lineHeight: lineHeight.secondary },
+  body: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
+  low: { fontSize: font.caption, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.caption },
 }));

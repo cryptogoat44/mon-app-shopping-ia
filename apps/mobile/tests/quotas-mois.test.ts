@@ -71,10 +71,10 @@ describe("ce qui est annoncé avant de chercher", () => {
     expect(low).toEqual({ kind: "month_low", remaining: 12 });
     expect(isQuietNotice(low)).toBe(true);
     expect(blocksLaunch(low)).toBe(false);
-    expect(noticeText(low!, NOW, "fr")).toEqual({ title: "Il vous reste 12 recherches ce mois-ci.", body: null });
+    expect(noticeText(low!, NOW, "fr")).toEqual({ title: "Il vous reste 12 recherches ce mois-ci.", body: null });
     expect(limitsNotice(status({ monthly: quota(20) }), NOW)).toEqual({ kind: "month_low", remaining: 20 });
     expect(limitsNotice(status({ monthly: quota(21) }), NOW)).toBeNull();
-    expect(noticeText({ kind: "month_low", remaining: 1 }, NOW, "fr").title).toBe("Il vous reste 1 recherche ce mois-ci.");
+    expect(noticeText({ kind: "month_low", remaining: 1 }, NOW, "fr").title).toBe("Il vous reste 1 recherche ce mois-ci.");
     setActiveLocale("en");
     expect(noticeText({ kind: "month_low", remaining: 12 }, NOW, "en").title).toBe("You have 12 searches left this month.");
   });
@@ -84,16 +84,16 @@ describe("ce qui est annoncé avant de chercher", () => {
     expect(usedUp).toEqual({ kind: "month_used_up", limit: 100, resetsOn: "2026-12-01" });
     expect(blocksLaunch(usedUp)).toBe(true);
     expect(isQuietNotice(usedUp)).toBe(false);
-    expect(noticeText(usedUp!, NOW, "fr", PARIS)).toEqual({ title: "Vous avez utilisé vos 100 recherches de novembre.", body: "Elles reviennent le 1er décembre." });
+    expect(noticeText(usedUp!, NOW, "fr", PARIS)).toEqual({ title: "Vous avez utilisé vos 100 recherches de novembre.", body: "Elles reviennent le 1er décembre." });
     setActiveLocale("en");
     expect(noticeText(usedUp!, NOW, "en", PARIS)).toEqual({ title: "You've used your 100 searches for November.", body: "They'll be back on December 1." });
   });
 
   it("le mois dans la langue de l'app, avec l'élision du français (« d'avril », « d'août », « d'octobre »)", () => {
-    expect(monthlyQuotaCopy(100, "2027-05-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'avril.");
-    expect(monthlyQuotaCopy(100, "2027-09-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'août.");
-    expect(monthlyQuotaCopy(100, "2026-11-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'octobre.");
-    expect(monthlyQuotaCopy(100, "2027-01-01", "fr")).toEqual(["Vous avez utilisé vos 100 recherches de décembre.", "Elles reviennent le 1er janvier."]);
+    expect(monthlyQuotaCopy(100, "2027-05-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'avril.");
+    expect(monthlyQuotaCopy(100, "2027-09-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'août.");
+    expect(monthlyQuotaCopy(100, "2026-11-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'octobre.");
+    expect(monthlyQuotaCopy(100, "2027-01-01", "fr")).toEqual(["Vous avez utilisé vos 100 recherches de décembre.", "Elles reviennent le 1er janvier."]);
     // Limite ou date inconnues : sans elles, jamais un chiffre inventé.
     expect(monthlyQuotaCopy(null, null, "fr")).toEqual(["Vous avez utilisé toutes vos recherches de ce mois-ci.", "Elles reviennent au début du mois prochain."]);
   });
@@ -134,14 +134,14 @@ describe("refus du serveur : part du mois atteinte", () => {
 
   it("le message de l'écran Résultat : la limite du dernier compteur lu, sinon sans chiffre", () => {
     expect(capacityCopy("capacity_user_month", "2026-12-01", status({ monthly: quota(0) }), NOW, "fr")).toEqual([
-      "Vous avez utilisé vos 100 recherches de novembre.",
+      "Vous avez utilisé vos 100 recherches de novembre.",
       "Elles reviennent le 1er décembre.",
     ]);
     expect(capacityCopy("capacity_user_month", "2026-12-01", null, NOW, "fr")).toEqual(["Vous avez utilisé toutes vos recherches de ce mois-ci.", "Elles reviennent le 1er décembre."]);
   });
 
   it("aucune correction proposée : un nouvel essai serait refusé", () => {
-    expect(failureCorrections("capacity_user_month", { hasDraft: true, hasVideo: true, fromLink: false, remainingMoments: 2 })).toEqual([]);
+    expect(failureCorrections("capacity_user_month", { hasDraft: true, hasVideo: true, fromLink: false })).toEqual([]);
   });
 
   it("une app d'avant ce lot (sans v=2) reçoit le plafond du mois, qu'elle connaît : la bonne date, jamais « par heure »", () => {
@@ -149,20 +149,22 @@ describe("refus du serveur : part du mois atteinte", () => {
     const older = capacityFailure({ error: SEARCH_CAPACITY_ERRORS.month, message: "Vous avez utilisé toutes vos recherches de ce mois-ci.", resumesOn: "2026-12-01" });
     expect(older).toEqual({ reason: "capacity_month", resumesOn: "2026-12-01" });
     expect(capacityMonthTip(older!.resumesOn, "fr")).toBe("Réessayez à partir du 1er décembre.");
-    expect(failureCorrections(older!.reason, { hasDraft: true, hasVideo: true, fromLink: false, remainingMoments: 2 })).toEqual([]);
+    expect(failureCorrections(older!.reason, { hasDraft: true, hasVideo: true, fromLink: false })).toEqual([]);
   });
 });
 
 describe("l'app dit au serveur qu'elle comprend la part du mois (v=2)", () => {
   const api = readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8");
 
-  it("sur les lancements (photo, vos mots, vidéo, lien) et sur le compteur", () => {
+  it("sur les lancements (photo, vos mots) et sur le compteur", () => {
     // Build 8 (l'attente, 1 bis) : le lancement porte aussi le suivi de l'envoi de la photo (lib/upload-request.ts).
     expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/run?${SPEAKS}`, { method: \"POST\", body: formData, signal }, params.imageUri ? uploadSteps : undefined)");
     expect(api).toContain("authorizedFetch(`/api/searches/${searchId}/text?${SPEAKS}`, { method: \"POST\", body: JSON.stringify(payload), signal })");
-    expect(api).toContain("authorizedFetch(`/api/video-moments?${SPEAKS}`, { method: \"POST\", body: formData, signal })");
     // Build 9 : l'analyse d'un lien par l'IA est retirée de l'app (plus aucun appel à /api/video-links/analyze).
+    // Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse d'une vidéo du téléphone aussi (plus aucun appel
+    // à /api/video-moments, ni à son état).
     expect(api.replace(/^\s*\/\/.*$/gm, "")).not.toContain("/api/video-links/analyze");
+    expect(api.replace(/^\s*\/\/.*$/gm, "")).not.toContain("/api/video-moments");
     expect(api).toContain("authorizedFetch(`/api/searches/capacity?${SPEAKS}`)");
     // Aucune autre forme de ces adresses, sans le paramètre.
     expect(api).not.toMatch(/authorizedFetch\((["'`])\/api\/(searches\/capacity|video-moments|video-links\/analyze)\1/);

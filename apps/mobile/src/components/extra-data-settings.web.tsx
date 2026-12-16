@@ -6,7 +6,7 @@
 // Version iPhone : rien (extra-data-settings.tsx), règle 2.5.19 d'Apple.
 import { useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { color, font, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 import { tryonText } from "@/i18n/tryon.web";
@@ -90,7 +90,7 @@ const styles = themedStyles(() => {
   const g = settingsGroupValues();
   return {
     // Un titre seul, sans interrupteur : 44 pt par son propre air (le site ignore textAlignVertical).
-    title: { fontSize: font.secondary, lineHeight: 20, color: color.encre, fontWeight: "400", paddingVertical: 12 },
+    title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "400", paddingVertical: 12 },
     body: g.hint,
     link: g.linkRow,
     linkLabel: g.link,

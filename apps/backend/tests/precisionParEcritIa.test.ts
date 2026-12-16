@@ -58,12 +58,40 @@ describe("les garde-fous, dans l'ordre : la zone du membre dès qu'un manque", (
     expect(outcome).toEqual({ crop: ZONE, byAi: false, skip: "not_requested" });
   });
 
-  it("refusé : « rose » seul, une marque seule, des espaces, rien → aucun appel ; permis : « pantalon rose »", async () => {
+  it("refusé : « rose » seul, une marque faite de mots de pièce (build 11 : une marque inconnue part à l'IA, voir plus bas), des espaces, rien → aucun appel ; permis : « pantalon rose »", async () => {
     for (const words of ["rose", "Jean Paul Gaultier", "   ", "", null]) {
       const outcome = await zoneForNamedPiece({ ...ASKED, words }, deps({ hasConsent: noCall, reserve: noCall, zoneImage: noCall, ask: noCall }));
       expect(outcome).toEqual({ crop: ZONE, byAi: false, skip: "no_piece_word" });
     }
     expect((await zoneForNamedPiece(ASKED, deps())).byAi).toBe(true);
+  });
+
+  // Build 11 (décision du fondateur du 15 décembre 2026, « talons ») : un mot inconnu du vocabulaire ne coupe plus l'IA.
+  it("build 11 — permis : « talons » (ajouté au vocabulaire), un nom de modèle ou un mot inconnu, une tournure libre → l'IA, avec les mots tels quels", async () => {
+    for (const words of ["talons", "les talons noirs", "Birkin", "kitten", "celles de gauche"]) {
+      const seen: string[] = [];
+      const outcome = await zoneForNamedPiece({ ...ASKED, words }, deps({ ask: async (_frame, given) => (seen.push(given), { moments: [{ frame: 0, box: { x: 0.1, y: 0.5, width: 0.8, height: 0.45 } }], candidates: [], usage: { inputTokens: 0, outputTokens: 0 } }) }));
+      expect(outcome.byAi, words).toBe(true);
+      expect(seen).toEqual([words]);
+    }
+  });
+
+  it("build 11 — refusé : seulement des mots qui précisent (couleur, nuance, matière, motif, taille, pour qui, coupe) → aucun appel, comme avant", async () => {
+    for (const words of ["noir", "noir et blanc", "rose poudré", "en cuir verni", "rayé", "taille 38", "XL femme", "oversize", "la"]) {
+      const outcome = await zoneForNamedPiece({ ...ASKED, words }, deps({ hasConsent: noCall, reserve: noCall, zoneImage: noCall, ask: noCall }));
+      expect(outcome, words).toEqual({ crop: ZONE, byAi: false, skip: "no_piece_word" });
+    }
+  });
+
+  it("build 11 — un mot inconnu garde TOUS les autres garde-fous : demande de l'app, interrupteurs, accord, plafond, délai", async () => {
+    const unknown = { ...ASKED, words: "Birkin" };
+    expect(await zoneForNamedPiece({ ...unknown, requested: false }, deps({ hasConsent: noCall, reserve: noCall, zoneImage: noCall, ask: noCall }))).toEqual({ crop: ZONE, byAi: false, skip: "not_requested" });
+    expect(await zoneForNamedPiece(unknown, deps({ enabled: () => false, hasConsent: noCall, reserve: noCall, zoneImage: noCall, ask: noCall }))).toEqual({ crop: ZONE, byAi: false, skip: "off" });
+    expect(await zoneForNamedPiece(unknown, deps({ hasConsent: async () => false, reserve: noCall, zoneImage: noCall, ask: noCall }))).toEqual({ crop: ZONE, byAi: false, skip: "no_consent" });
+    expect(await zoneForNamedPiece(unknown, deps({ reserve: async () => false, zoneImage: noCall, ask: noCall }))).toEqual({ crop: ZONE, byAi: false, skip: "quota" });
+    expect(await zoneForNamedPiece(unknown, deps({ ask: () => new Promise<never>(() => undefined) }), 60)).toEqual({ crop: ZONE, byAi: false, skip: "timeout" });
+    const empty: VideoMomentsResult = { moments: [], candidates: [], usage: { inputTokens: 0, outputTokens: 0 } };
+    expect(await zoneForNamedPiece(unknown, deps({ ask: async () => empty }))).toEqual({ crop: ZONE, byAi: false, skip: "not_found" });
   });
 
   it("refusé : sans l'accord sur le nouveau texte → ni plafond, ni IA", async () => {

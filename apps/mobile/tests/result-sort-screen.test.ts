@@ -22,9 +22,12 @@ const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 describe("le contrôle de tri, en haut de la liste", () => {
   it("trois choix exclusifs, annoncés comme un groupe de boutons radio (état coché aussi sur le site)", () => {
     expect(bar).toContain('accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}');
-    expect(bar).toContain('accessibilityRole="radio"');
-    expect(bar).toContain("accessibilityState={{ checked: selected }}");
-    expect(bar).toContain("aria-checked={selected}");
+    // Charte d'homogénéité (R1, croquis 27, 16 décembre 2026) : les lignes de la feuille commune ; une ligne avec
+    // `checked` est un bouton radio coché ou non (aussi aria-checked sur le site, components/sheet.tsx).
+    expect(bar).toContain("checked={selected}");
+    const row = read("components/sheet.tsx");
+    expect(row).toContain('accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}');
+    expect(row).toContain("aria-checked={choice ? checked : undefined}");
     for (const [value, label] of [
       ["relevance", "t.result.sortRelevance"],
       ["price_asc", "t.result.sortPriceAsc"],
@@ -34,16 +37,20 @@ describe("le contrôle de tri, en haut de la liste", () => {
     }
     // Toucher un choix change le tri ; le choix en cours ne change rien. Lot « fidélité aux maquettes » : les trois
     // choix sont dans la feuille de la pastille, et tout toucher sur une ligne la ferme.
-    expect(bar).toContain("onPress={() => { if (!selected) onChange({ ...view, sort: option.value }); close(); }}");
+    expect(bar).toContain("onPress={() => sheet.current?.close(() => { close(); if (!selected) onChange({ ...view, sort: option.value }); })}");
     expect(bar).not.toContain("onPress={() => onChange({ ...view, sort: option.value })}");
-    const sheet = bar.slice(bar.indexOf("<Modal"), bar.indexOf("</Modal>"));
+    const sheet = bar.slice(bar.indexOf("<Sheet ref={sheet}"), bar.indexOf("</Sheet>"));
     expect(sheet).toContain('accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}');
     expect(sheet).toContain("testID={`sort-${option.value}`}");
-    expect(sheet).toContain("onRequestClose={close}");
+    // La feuille commune se ferme par le voile, le glissé, le retour d'Android et Échap (onClose).
+    expect(sheet).toContain("onClose={close}");
     // La pastille : un bouton qui dit le tri choisi ; refusé : la feuille d'iOS (absente du site), un hitSlop.
     expect(bar).toContain('testID="sort-menu"');
     // Lot « finitions de l'œil » : avec le verdict à l'œil, le résumé des prix est lu dans le nom de la pastille du tri.
-    expect(bar).toContain("accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}");
+    // Build 11, troisième vague (croquis 17) : le même nom pour la pastille du site et le menu d'iOS de l'iPhone.
+    expect(bar).toContain("const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);");
+    expect(bar).toContain("accessibilityLabel={label}");
+    expect(bar).toContain("label={label}");
     expect(bar).not.toContain("ActionSheetIOS");
     expect(bar).not.toContain("hitSlop");
   });
@@ -62,9 +69,13 @@ describe("le contrôle de tri, en haut de la liste", () => {
 
   it("l'écran le place en haut, avant « Votre pièce » et la grande carte ; les filtres viennent de l'appareil, le tri de cette recherche", () => {
     // Retours du build 4 : la rangée de pastilles (collée en haut) puis la ligne grise, deux enfants de la page.
-    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />\n        <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la ligne grise passe sous le prix de la grande carte quand
+    // il y en a une ; « Votre pièce » est posée sur la grande image.
+    // Croquis 47 (16 décembre 2026) : « À propos ⓘ » au bout de la rangée (components/about-results.tsx).
+    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n          // Croquis 47 : UN « À propos ⓘ » au bout de la rangée collée, à la place des ⓘ éparpillés.\n          trailing={<AboutResultsLink facts={about} />}\n        />");
     expect(sortBar).toBeGreaterThan(-1);
-    expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} />"));
+    expect(sortBar).toBeLessThan(screen.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />"));
+    expect(sortBar).toBeLessThan(screen.indexOf("<YourPieceChip image={yourPiece} action={yourPieceAction} />"));
     expect(sortBar).toBeLessThan(screen.indexOf("onLayout={heroReveal.onHeroLayout}"));
     expect(screen).toContain("const { resultView: keptView, chooseResultView } = usePreferences();");
     expect(screen).toContain("const view: ResultView = { ...keptView, sort };");
@@ -78,16 +89,35 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
 
   it("mêmes sections, dans le même ordre : autres propositions, ligne d'attente, boutiques, vos mots, « Sans prix »", () => {
     let from = screen.indexOf(") : (", screen.indexOf("{priceSort ? ("));
-    for (const marker of ["{t.result.otherProposals}", "<ShopsPending />", '<ResultComplement source="ai"', 'source="words"', "<NoPriceSection", "{textSearch(true)}"]) {
+    // Croquis 42 (16 décembre 2026) : « Que cherchez-vous ? » reste tout en bas, ouvert depuis la feuille « Ce n'est pas
+    // la bonne pièce ? » (ou parti de lui-même), plus affiché d'office.
+    for (const marker of ["{t.result.otherProposals}", "<ShopsPending />", '<ResultComplement source="ai"', 'source="words"', "<NoPriceSection", "textSearch(!describeOpen)"]) {
       const at = screen.indexOf(marker, from);
       expect(at, marker).toBeGreaterThan(from);
       from = at;
     }
   });
 
-  it("la grande carte n'est masquée que par un filtre (resultLayout) ; en « Pertinence », elle reste celle de l'écran", () => {
+  it("la grande carte : en « Pertinence », toujours celle de l'écran, jamais retirée par un filtre (resultLayout)", () => {
     expect(screen).toContain("const showBigCard = layout.bigCard !== null;");
     expect(screen).toContain("{showBigCard ? (");
+    // Build 11 (point 7a) : « Avec prix » ou « En stock » qui ne la retient pas : à sa place, image estompée,
+    // ce qui lui manque à la suite du surtitre (« Meilleure proposition · Sans prix affiché ») ; ses boutons restent.
+    expect(screen).toContain("const bigOutside = layout.bigCardOutside;");
+    expect(screen).toContain("dimmed={bigOutside !== null}");
+    expect(screen).toContain('style={bigOutside !== null && zoomState === "idle" ? styles.dimmed : undefined}');
+    expect(screen).toContain("{bigOutside ? <Text style={styles.outsideNote}>{` ·\\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}");
+    expect(screen).not.toMatch(/bigOutside[^\n]*disabled/);
+    // Croquis 11 (build 11) : son titre passe au gris lui aussi ; il reste le titre lu (accessibilityRole « header »).
+    expect(screen).toContain('<Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header">');
+    expect(screen).toMatch(/\n  nameOutside: \{ color: color\.acier \}/);
+    // Après la revue : tout est épuisé et « En stock » est choisi (emptyWithStockFilter avec bigCardOutside « stock »,
+    // stock-visible.test.ts). La carte gardée est juste sous l'encart : il ne dit plus « Aucune proposition… »
+    // (contredit par la carte), mais « Aucune autre proposition… ».
+    expect(screen).toContain("<FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />");
+    expect(bar).toContain("{others ? t.result.filtersEmptyOthers : t.result.filtersEmpty}");
+    expect(fr.result.filtersEmptyOthers).toBe("Aucune autre proposition ne correspond à ces filtres pour l'instant.");
+    expect(en.result.filtersEmptyOthers).toBe("No other suggestions match these filters for now.");
     // `piece` : en « Pertinence », celle de selectedIndex ; en tri par prix, la carte du tri (retours du build 5).
     expect(screen).toContain("const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;");
     expect(screen).toContain("const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;");

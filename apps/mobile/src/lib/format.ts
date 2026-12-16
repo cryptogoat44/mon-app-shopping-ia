@@ -30,7 +30,8 @@ export function formatMonthName(isoDay: string, locale: Locale): string {
   return new Date(`${isoDay}T12:00:00`).toLocaleDateString(INTL[locale], { month: "long" });
 }
 
-/** Prix dans sa devise d'origine ; code devise inconnu : nombre suivi du code. */
+/** Prix dans sa devise d'origine ; code devise inconnu : nombre suivi du code, séparés par une espace insécable
+ * (glossaire des textes, 16 décembre 2026 : le code ne part jamais seul à la ligne). */
 export function formatPrice(amount: number, currency: string | null, locale: Locale): string {
   const digits = { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 };
   if (currency && /^[A-Z]{3}$/.test(currency)) {
@@ -40,11 +41,12 @@ export function formatPrice(amount: number, currency: string | null, locale: Loc
       // Code refusé par le moteur : repli ci-dessous.
     }
   }
-  return `${amount.toLocaleString(INTL[locale], digits)} ${currency ?? ""}`.trim();
+  return `${amount.toLocaleString(INTL[locale], digits)}\u00a0${currency ?? ""}`.trim();
 }
 
 const AGO: Record<Locale, { now: string; min: (n: number) => string; hour: (n: number) => string; day: (n: number) => string }> = {
-  fr: { now: "à l'instant", min: (n) => `il y a ${n} min`, hour: (n) => `il y a ${n} h`, day: (n) => `il y a ${n} j` },
+  // Nombre et unité liés par une espace insécable (« il y a 5 min » ne se coupe pas).
+  fr: { now: "à l'instant", min: (n) => `il y a ${n}\u00a0min`, hour: (n) => `il y a ${n}\u00a0h`, day: (n) => `il y a ${n}\u00a0j` },
   en: { now: "just now", min: (n) => `${n} min ago`, hour: (n) => `${n} h ago`, day: (n) => (n === 1 ? "1 day ago" : `${n} days ago`) },
 };
 
@@ -57,6 +59,28 @@ export function timeAgo(iso: string, locale: Locale, now: number = Date.now()): 
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return words.hour(hours);
   return words.day(Math.floor(hours / 24));
+}
+
+/** Le même temps écoulé, en mots entiers, pour VoiceOver (analyse VoiceOver du 16 décembre 2026) : « il y a 3 j » se
+ * lisait « trois j ». « il y a 3 jours », « il y a 1 heure » ; « 3 days ago », « 1 hour ago ». À poser en
+ * `accessibilityLabel` du texte court, ou dans l'étiquette d'une ligne. */
+const AGO_SPOKEN: Record<Locale, { now: string; unit: (n: number, unit: "minute" | "hour" | "day") => string }> = {
+  fr: {
+    now: "à l'instant",
+    unit: (n, unit) => `il y a ${n} ${{ minute: "minute", hour: "heure", day: "jour" }[unit]}${n > 1 ? "s" : ""}`,
+  },
+  en: { now: "just now", unit: (n, unit) => `${n} ${unit}${n > 1 ? "s" : ""} ago` },
+};
+
+export function timeAgoSpoken(iso: string, locale: Locale, now: number = Date.now()): string {
+  const words = AGO_SPOKEN[locale];
+  const seconds = Math.max(0, (now - new Date(iso).getTime()) / 1000);
+  if (seconds < 60) return words.now;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return words.unit(minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return words.unit(hours, "hour");
+  return words.unit(Math.floor(hours / 24), "day");
 }
 
 const MONTHS: Record<Locale, string[]> = {

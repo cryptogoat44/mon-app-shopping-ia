@@ -1,6 +1,7 @@
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { Text, View } from "react-native";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { Button } from "@/components/button";
 import { CameraIcon, VideoIcon } from "@/components/icons";
 import { currentDevice } from "@/components/link-notice";
 import { themedStyles } from "@/theme/themed-styles";
@@ -27,23 +28,19 @@ export function ScreenshotHelp({ onAddScreenshot, onAddVideo, busy }: { onAddScr
           </View>
         ))}
       </View>
-      <Pressable style={styles.primary} onPress={onAddScreenshot} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy }}>
-        <CameraIcon size={18} tint={color.blanc} />
-        <Text style={styles.primaryLabel}>{t.firstTry.linkHelp.addScreenshot}</Text>
-      </Pressable>
+      <Button label={t.firstTry.linkHelp.addScreenshot} onPress={onAddScreenshot} disabled={busy} icon={(tint) => <CameraIcon size={18} tint={tint} />} fullWidth style={styles.primary} />
       <Text style={[styles.body, styles.spaced]}>{t.firstTry.linkHelp.recording(t.linkNotice.how[device])}</Text>
-      <Pressable style={styles.secondary} onPress={onAddVideo} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
-        {busy ? <ActivityIndicator color={color.encre} /> : <VideoIcon size={18} tint={color.encre} />}
-        <Text style={styles.secondaryLabel}>{t.linkNotice.addVideo}</Text>
-      </Pressable>
+      <Button variant="secondary" label={t.linkNotice.addVideo} onPress={onAddVideo} loading={busy} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.secondary} />
     </View>
   );
 }
 
+// Charte d'homogénéité (R9, R21, R27 ; décision du fondateur du 16 décembre 2026) : l'encadré au rayon des encadrés,
+// son titre dans la police du téléphone (la police éditoriale reste aux grands titres), les deux boutons communs.
 const styles = themedStyles(() => ({
-  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.xs },
+  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs },
   spaced: { marginTop: space.lg },
   steps: { marginTop: space.sm, gap: space.sm },
   stepRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
@@ -54,24 +51,12 @@ const styles = themedStyles(() => ({
     borderWidth: 1,
     borderColor: color.filet,
     textAlign: "center",
-    lineHeight: 20,
+    lineHeight: lineHeight.caption,
     fontSize: font.caption,
     color: color.encre,
-    fontWeight: "600",
+    fontWeight: weight.semibold,
   },
-  stepText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: 21 },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 48, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.md },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  secondary: {
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    minHeight: 48,
-    flexDirection: "row",
-    gap: space.sm,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: space.sm,
-  },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  stepText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  primary: { marginTop: space.md },
+  secondary: { marginTop: space.sm },
 }));

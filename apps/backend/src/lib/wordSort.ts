@@ -11,7 +11,7 @@
 //   « veste en cuir noir » trouve « Black leather jacket ») ; les marques
 //   passent telles quelles.
 
-import { BRAND_PHRASES, COLOUR_SHADES, COLOUR_WORDS, ENGLISH_PIECE_WORDS, FRENCH_MARKERS, FRENCH_PIECE_WORDS, isTranslationForm, MATERIAL_WORDS, PIECE_FAMILIES, translationsOf } from "./fashionWords.js";
+import { BRAND_PHRASES, COLOUR_SHADES, COLOUR_WORDS, DESCRIPTOR_WORDS, ENGLISH_PIECE_WORDS, FRENCH_MARKERS, FRENCH_PIECE_WORDS, isTranslationForm, MATERIAL_WORDS, PIECE_FAMILIES, translationsOf } from "./fashionWords.js";
 
 /** Petits mots qui ne désignent pas une pièce (français et anglais). Exportés
  * pour le tri léger de la voie C (lib/lightSort.ts). */
@@ -92,6 +92,18 @@ function tokensOf(text: string): Token[] {
     .replace(/\bpull[\s-]+over(s?)\b/g, " pullover$1 ")
     .replace(/\bboot[\s-]+cut\b/g, " bootcut ")
     .replace(/\brose[\s-]+(gold|golden|dore|doree)\b/g, " $1 ")
+    // Build 11 (décision du fondateur du 15 décembre 2026) : mots composés lus comme UNE pièce
+    // (« talons hauts » : des talons, jamais un « haut ») ; « jaune banane » est une couleur, pas un sac.
+    .replace(/\btalons?[\s-]+(?:hauts?|aiguilles?)\b/g, " talons ")
+    .replace(/\b(?:hauts?|petits?)[\s-]+talons?\b/g, " talons ")
+    .replace(/\bjaune[\s-]+banane\b/g, " jaune ")
+    .replace(/\bflip[\s-]?flops?\b/g, " flipflop ")
+    .replace(/\bnu[\s-]+pieds?\b/g, " nupieds ")
+    .replace(/\bmary[\s-]+janes?\b/g, " maryjane ")
+    .replace(/\bcoupe[\s-]+vents?\b/g, " coupevent ")
+    .replace(/\bporte[\s-]+monnaies?\b/g, " portemonnaie ")
+    .replace(/\bfanny[\s-]+packs?\b/g, " fannypack ")
+    .replace(/\bpolo[\s-]+shirts?\b/g, " polo ")
     .replace(/\bw\//g, " with ");
   const tokens: Token[] = [];
   // Séparateurs : « - », « | », « , », parenthèses… (morceaux) ; « & », « + » (fin de la pièce principale).
@@ -104,11 +116,12 @@ function tokensOf(text: string): Token[] {
   return tokens;
 }
 
-/** Le mot, puis ses singuliers possibles (« jeans » → « jean », « dresses » → « dress »). */
+/** Le mot, puis ses singuliers possibles (« jeans » → « jean », « dresses » → « dress », « derbies » → « derby »). */
 function singularForms(word: string): string[] {
   const forms = [word];
   if (word.length > 3 && (word.endsWith("s") || word.endsWith("x"))) forms.push(word.slice(0, -1));
   if (word.length > 4 && word.endsWith("es")) forms.push(word.slice(0, -2));
+  if (word.length > 4 && word.endsWith("ies")) forms.push(`${word.slice(0, -3)}y`);
   return forms;
 }
 
@@ -126,6 +139,10 @@ const isPieceWord = (word: string) => groupsOf(word, PIECE_FAMILIES).length > 0;
 const isColourWord = (word: string) => groupsOf(word, COLOUR_WORDS).length > 0;
 const inSet = (word: string, set: ReadonlySet<string>) => singularForms(word).some((form) => set.has(form));
 
+/** Build 11 : les mots qui disent « à talons » dans un nom, et la famille des talons (celle de « talon »). */
+const HEEL_WORDS: ReadonlySet<string> = new Set(["talon", "heel", "heeled", "stiletto"]);
+const HEEL_FAMILIES: readonly number[] = groupsOf("talon", PIECE_FAMILIES);
+
 const colourGroupOf = (marker: string) => COLOUR_WORDS.findIndex((group) => group.includes(marker));
 /** Nuance → groupe de base (« marine » → « bleu »), par indice. */
 const SHADE_TO_BASE: ReadonlyMap<number, number> = new Map(COLOUR_SHADES.map(([shade, base]) => [colourGroupOf(shade), colourGroupOf(base)]));
@@ -136,6 +153,8 @@ interface ParsedName {
   /** Couleurs, dans l'ordre : chaque suite de mots de couleur liés par une nuance forme une seule couleur. */
   colours: Set<number>[];
   materials: Set<number>[];
+  /** Build 11 : « à talons », « heeled », « high heel » ailleurs que dans la pièce principale (« Heeled sandals »). */
+  heeled: boolean;
 }
 
 /** Lit un nom de proposition, ou les mots du membre : sa pièce principale, ses couleurs, ses matières. */
@@ -200,7 +219,8 @@ function parseName(text: string): ParsedName {
     const groups = groupsOf(word, MATERIAL_WORDS);
     if (groups.length > 0) materials.push(new Set(groups));
   }
-  return { families, colours, materials };
+  const heeled = words.some((word) => word !== head && singularForms(word).some((form) => HEEL_WORDS.has(form)));
+  return { families, colours, materials, heeled };
 }
 
 /** « et / and » entre deux mots de couleur (« noire et blanche ») : pas une fin de pièce. */
@@ -215,6 +235,23 @@ function withShades(colour: ReadonlySet<number>): Set<number> {
   const accepted = new Set(colour);
   for (const [shade, base] of SHADE_TO_BASE) if (colour.has(base)) accepted.add(shade);
   return accepted;
+}
+
+// ---- Build 11 (décision du fondateur du 15 décembre 2026) : les mots que le vocabulaire ne connaît pas ----
+// L'IA qui resserre la zone (lib/namedPieceAi.ts) n'était demandée qu'avec
+// un mot de pièce connu : « talons », inconnu, la coupait aussi. Elle l'est
+// désormais pour tout mot inconnu ; seuls des mots qui ne font que préciser
+// (couleur, matière, motif, taille, pour qui, coupe : DESCRIPTOR_WORDS) ou les
+// petits mots la sautent encore. Même lecture que le tri : marques faites de
+// mots de pièce effacées, mots composés collés.
+
+const isDescriptorWord = (word: string) =>
+  /^\p{N}+$/u.test(word) || isColourWord(word) || groupsOf(word, MATERIAL_WORDS).length > 0 || inSet(word, DESCRIPTOR_WORDS);
+
+/** Les mots du membre qui ne sont ni une pièce, ni une précision connue, ni un petit mot (vide : tout est connu). */
+export function unknownWords(text: string | null | undefined): string[] {
+  const words = tokensOf(text ?? "").flatMap((token) => ("word" in token ? [token.word] : []));
+  return [...new Set(words.filter((word) => word.length >= 2 && !SMALL_WORDS.has(word) && !FRENCH_MARKERS.has(word) && !isPieceWord(word) && !isDescriptorWord(word)))];
 }
 
 export interface PieceRequest {
@@ -234,7 +271,10 @@ export function requestedPiece(text: string | null | undefined): PieceRequest | 
 /** La pièce principale du nom est-elle de la même famille, et le nom nomme-t-il chaque couleur et chaque matière demandées ? */
 export function nameIsFullMatch(name: string, request: PieceRequest): boolean {
   const parsed = parseName(name);
-  if (![...parsed.families].some((family) => request.families.has(family))) return false;
+  // Build 11 (« talons », 15 décembre 2026) : une sandale, une mule ou une bottine à talons est aussi « des talons »
+  // — du côté du NOM seulement (les mots « sandales à talons » ne trouvent pas des escarpins).
+  const families = parsed.heeled ? new Set([...parsed.families, ...HEEL_FAMILIES]) : parsed.families;
+  if (![...families].some((family) => request.families.has(family))) return false;
   const named = (wanted: ReadonlySet<number>, found: readonly Set<number>[]) => found.some((set) => [...set].some((group) => wanted.has(group)));
   return request.colours.every((colour) => named(colour, parsed.colours)) && request.materials.every((material) => named(material, parsed.materials));
 }

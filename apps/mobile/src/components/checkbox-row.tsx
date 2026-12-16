@@ -1,9 +1,19 @@
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, space } from "@/theme/tokens";
+import { CheckIcon } from "@/components/icons";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Case à cocher avec son libellé (consentements : inscription, nouvelle
 // version des conditions). Toute la ligne est touchable.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+// - le contour de la case vide est en acier : 3:1 au moins sur le fond, dans les deux thèmes (R22 ; le filet d'avant
+//   faisait 1,2:1, la case vide se voyait à peine) ; cochée, pleine à l'accent ;
+// - la coche est l'icône commune (components/icons.tsx, R31), plus un « ✓ » de texte ;
+// - la ligne fait 44 pt sous le doigt (R13), sans zone agrandie qui déborderait sur la ligne voisine ; touchée, elle
+//   pâlit (R23).
+export const CHECKBOX_SIZE = 20;
+
 export function CheckboxRow({
   label,
   checked,
@@ -17,34 +27,31 @@ export function CheckboxRow({
 }) {
   return (
     <Pressable
-      style={[styles.row, style]}
+      style={({ pressed }) => [styles.row, style, pressed ? pressedStyle : null]}
       onPress={onToggle}
-      hitSlop={12}
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
+      aria-checked={checked}
       accessibilityLabel={label}
     >
-      <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <Text style={styles.mark}>✓</Text> : null}</View>
+      <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <CheckIcon size={14} tint={color.blanc} /> : null}</View>
       <Text style={styles.label}>{label}</Text>
     </Pressable>
   );
 }
 
-export const CHECKBOX_SIZE = 20;
-
 const styles = themedStyles(() => ({
-  row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, minHeight: 24 },
+  // 12 + 20 + 12 : 44 pt pour une ligne ; un long libellé passe à la ligne, la case reste en face de sa première ligne.
+  row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, minHeight: size.touchTarget, paddingVertical: (size.touchTarget - CHECKBOX_SIZE) / 2 },
   box: {
     width: CHECKBOX_SIZE,
     height: CHECKBOX_SIZE,
     borderRadius: 4,
-    borderWidth: 1,
-    borderColor: color.filet,
+    borderWidth: 1.5,
+    borderColor: color.acier,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 1,
   },
   boxChecked: { backgroundColor: color.vert, borderColor: color.vert },
-  mark: { color: color.blanc, fontSize: font.caption, fontWeight: "700", lineHeight: 14 },
-  label: { flex: 1, fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  label: { flex: 1, fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: 1 },
 }));

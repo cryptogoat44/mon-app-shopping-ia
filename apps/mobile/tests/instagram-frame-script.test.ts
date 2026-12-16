@@ -1341,6 +1341,119 @@ describe("carrousel : les flèches d'Instagram, trouvées par leur position, pre
   });
 });
 
+describe("build 11, croquis 20 (« Instagram mêlé en plein cadre », validé le 15 décembre 2026)", () => {
+  const copies = (frame: ReturnType<typeof page>) => frame.body.children.filter((child) => (child as FakeElement & { __igCopy?: boolean }).__igCopy === true);
+  /** Le cadre calé par l'app sur le format de la publication (4:5 : 358 × 447, lib/official-layout.ts). */
+  const fitted = (frame: ReturnType<typeof page>) => {
+    frame.env.innerWidth = 358;
+    frame.env.innerHeight = 447;
+    return frame;
+  };
+
+  it("permis : publication mêlée dans un cadre à son format → la photo, la vidéo et leurs copies remplissent le cadre (cover) ; le rectangle est tout le cadre", async () => {
+    expect(S.fillTolerance).toBe(0.03);
+    const frame = fitted(page({ carousel: true }));
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(frame.images[1]!.style.props["object-fit"]).toEqual({ value: "cover", priority: "important" });
+    expect(frame.last("rect")).toEqual({ header: 0, x: 0, y: 0, width: 358, height: 447, viewWidth: 358, viewHeight: 447 });
+    frame.command("item", 1);
+    // La copie de la photo d'avant (pendant le changement) remplit le cadre elle aussi.
+    expect(copies(frame).every((copy) => copy.style.props["object-fit"]?.value === "cover")).toBe(true);
+    await vi.advanceTimersByTimeAsync(S.settleMs + 500);
+    expect(frame.last("item")).toEqual({ index: 1, media: "video" });
+    expect(frame.video!.style.props["object-fit"]?.value).toBe("cover");
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("refusé : le cadre 9:16 (format inconnu de l'app), des photos seules, une vidéo seule → l'image entière (contain), comme avant", async () => {
+    const tall = page({ carousel: true });
+    tall.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(tall.images[1]!.style.props["object-fit"]?.value).toBe("contain");
+    const photos = fitted(page({ carousel: true, carouselPhotos: 3 }));
+    photos.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(photos.images[1]!.style.props["object-fit"]?.value).toBe("contain");
+    const reel = await primedPage();
+    expect(reel.video!.style.props["object-fit"]?.value).toBe("contain");
+  });
+
+  it("le cadre étiré par la page hôte juste après l'adoption (au format de la publication) : la photo passe à « cover », le rectangle suit", async () => {
+    const frame = page({ carousel: true });
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(frame.images[1]!.style.props["object-fit"]?.value).toBe("contain");
+    fitted(frame).fireWindow("resize");
+    expect(frame.images[1]!.style.props["object-fit"]?.value).toBe("cover");
+    expect(frame.last("rect")).toEqual({ header: 0, x: 0, y: 0, width: 358, height: 447, viewWidth: 358, viewHeight: 447 });
+  });
+
+  it("la photo adoptée est toujours redessinée : sa copie posée, la photo rendue à sa place un instant puis recalée ; rien d'annoncé, aucune erreur", async () => {
+    expect(S.repaintAfterMs).toBe(150);
+    const frame = fitted(page({ carousel: true }));
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    const items = frame.all("item").length;
+    const photo = frame.images[1]!;
+    expect(photo.style.props.position?.value).toBe("fixed");
+    await vi.advanceTimersByTimeAsync(S.repaintAfterMs - 100 + 10);
+    // L'aller-retour d'un changement d'élément, sans toucher au carrousel : la copie à l'écran, la photo rendue.
+    expect(copies(frame)).toHaveLength(1);
+    expect(photo.style.props.position).toBeUndefined();
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(photo.style.props.position?.value).toBe("fixed");
+    expect(photo.style.props["object-fit"]?.value).toBe("cover");
+    await vi.advanceTimersByTimeAsync(S.ghostMs + 10);
+    expect(copies(frame)).toEqual([]);
+    expect(frame.all("item")).toHaveLength(items);
+    expect(frame.all("error")).toEqual([]);
+    // Une seule fois par adoption (pas de boucle) ; jamais de parcours en coulisse pour une publication mêlée.
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(copies(frame)).toEqual([]);
+    expect(photo.style.props.position?.value).toBe("fixed");
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual([]);
+  });
+
+  it("un élément demandé pendant le redessin part juste après (la vidéo amorcée) ; une photo étirée plus tard est redessinée à nouveau", async () => {
+    const frame = fitted(page({ carousel: true }));
+    frame.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(S.repaintAfterMs + 10);
+    expect(copies(frame)).toHaveLength(1);
+    frame.command("item", 1);
+    await vi.advanceTimersByTimeAsync(100 + S.settleMs + 500);
+    expect(frame.env.log.filter((entry) => entry.startsWith("click:"))).toEqual(["click:suivant"]);
+    expect(frame.last("item")).toEqual({ index: 1, media: "video" });
+    expect(frame.last("primed")).toEqual({ time: 0 });
+    expect(frame.all("error")).toEqual([]);
+    // Retour à la photo, puis le cadre étiré : un nouveau redessin, ce délai après le dernier étirement.
+    frame.command("item", 0);
+    await vi.advanceTimersByTimeAsync(S.settleMs + 500 + S.repaintAfterMs + 100 + S.ghostMs);
+    expect(copies(frame)).toEqual([]);
+    frame.fireWindow("resize");
+    await vi.advanceTimersByTimeAsync(S.repaintAfterMs + 10);
+    expect(copies(frame)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(100 + S.ghostMs + 10);
+    expect(copies(frame)).toEqual([]);
+    expect(frame.images[1]!.style.props.position?.value).toBe("fixed");
+    expect(frame.all("error")).toEqual([]);
+  });
+
+  it("refusé : une vidéo adoptée n'est pas redessinée (elle se peint à chaque image) ; une photo retirée de la page non plus (le recalage de la demi-seconde s'en charge)", async () => {
+    const reel = await primedPage();
+    await vi.advanceTimersByTimeAsync(S.repaintAfterMs + 200);
+    expect(copies(reel)).toEqual([]);
+    const single = page({ singlePhoto: true, block: null });
+    await vi.advanceTimersByTimeAsync(S.noVideoMs + 10);
+    single.command("adopt", 0);
+    await vi.advanceTimersByTimeAsync(100);
+    (single.images[1] as FakeElement).removed = true;
+    await vi.advanceTimersByTimeAsync(S.repaintAfterMs);
+    expect(copies(single)).toEqual([]);
+  });
+});
+
 describe("protocole : messages relayés et lus par l'app (liste fermée)", () => {
   it("chaque message du script est dans la liste du relais ; chaque erreur est lue", () => {
     for (const type of IG_PILOT_MESSAGES) expect(INSTAGRAM_FRAME_MESSAGES as readonly string[]).toContain(type);

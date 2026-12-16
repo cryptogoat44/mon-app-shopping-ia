@@ -1,22 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
-import type { Post, UserProfile } from "@monapp/shared-types";
+import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
 import { ApiError, fetchUserPosts, fetchUserProfile, followUser, unfollowUser } from "@/lib/api";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { LockIcon, MoreIcon, PhotosIcon, PinIcon } from "@/components/icons";
+import { FeedIcon, LockIcon, MoreIcon, PhotosIcon, PinIcon } from "@/components/icons";
 import { hasSeveralPhotos } from "@/lib/post-extras";
 import { appendGridPage, gridCellLabel, profileGrid } from "@/lib/profile-pins";
 import { ProfileLink } from "@/components/profile-link";
-import { ReportBlockMenu } from "@/components/report-block-menu";
+import { useReportBlock } from "@/components/report-block-menu";
+import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { Button } from "@/components/button";
+import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { loadErrorMessage } from "@/lib/load-error";
+import { ProfileTabs } from "@/components/profile-tabs";
+import { Skeleton } from "@/components/skeleton";
+import { AppRefreshControl } from "@/components/refresh-control";
 import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
-import { ErrorMessage } from "@/components/error-message";
 import { FriendCollections } from "@/components/friend-collections";
+import { withPressed } from "@/theme/pressed";
 import { useToast } from "@/lib/toast-context";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { followActionFor, followButton, followStateOf, showsPrivateShell } from "@/lib/follow-state";
@@ -32,10 +39,11 @@ const COUNT_SEPARATOR = " · ";
 /** Une rangée de la grille : trois publications, ou trois cases d'une étagère. */
 type GridRow = { kind: "posts"; row: Post[] } | { kind: "shelf"; row: ShelfItem[] };
 
-/** Le nom de chaque onglet : les mêmes que sur son propre profil pour les
- * Envies et le Vault ; « Publications » pour toutes ses publications. */
+/** Le nom de chaque onglet : « Envies » comme sur son propre profil, « Achats » pour ses achats (« Mes achats » serait
+ * faux chez un ami : décision du fondateur du 16 décembre 2026, « Vault » devient « Mes achats ») ; « Publications »
+ * pour toutes ses publications. */
 function tabLabel(tab: ProfileTab): string {
-  return tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.vault : t.userProfile.posts;
+  return tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.purchases : t.userProfile.posts;
 }
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -57,6 +65,14 @@ function chunk<T>(items: T[], size: number): T[][] {
 // Épingles et lien en bio (migration 0049) : ses publications épinglées en
 // tête de la grille, avec une marque ; son lien sous la bio (jamais pour un
 // compte privé vu par un inconnu : le serveur ne le donne pas).
+// Charte d'homogénéité (16 décembre 2026 ; croquis 25 « Le haut d'un profil », validé par le fondateur le même jour) :
+// la barre des écrans poussés (R11 : « ‹ », @nom au centre, « ••• » à droite, le menu d'iOS : Signaler ›, Bloquer en
+// rouge, R2) ; « Suivre » (plein) et « Message » (encadré), le bouton compact commun, côte à côte (R9) ; suivre change
+// l'écran tout de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; les
+// onglets d'un ami sont ceux de son propre profil (croquis 34, vague 6 : components/profile-tabs.tsx), une seule
+// rangée, qui ne défile sur le côté que si elle ne tient pas ; l'appui long sur une case de la grille
+// ouvre le menu de la publication (R4) ; chargement en silhouette (R25), échec avec « Réessayer », vides communs (R16) ;
+// tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -66,9 +82,14 @@ export default function UserProfileScreen() {
   const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(new Set());
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Build 11 (erreurs, point 9) : la suite des publications qui n'a pas pu venir le dit, avec « Réessayer » (comme
+  // les étagères de cet écran).
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
-  const [followBusy, setFollowBusy] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const followBusy = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const reportBlock = useReportBlock();
+  const { scrolled, scrollProps } = useScrolledUnder();
   // Lot messages : bouton « Message », seulement si la messagerie est disponible.
   const messages = useMessagesStatus();
   // Étagères des amis : l'onglet choisi, et la case ouverte en grand.
@@ -81,9 +102,10 @@ export default function UserProfileScreen() {
   const vaultShelf = useFriendShelf(id ?? "", "vault", Boolean(id) && activeTab === "vault", refreshKey);
   const shelf = activeTab === "wishes" ? wishesShelf : activeTab === "vault" ? vaultShelf : null;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     if (!id) return;
-    setState("loading");
+    // Tirer pour rafraîchir garde l'écran affiché (seule la roue du haut tourne).
+    if (!quiet) setState("loading");
     try {
       const [loadedProfile, page] = await Promise.all([fetchUserProfile(id), fetchUserPosts(id)]);
       // Son propre profil : l'onglet Profil, qui montre aussi le Vault.
@@ -98,7 +120,7 @@ export default function UserProfileScreen() {
       setNextCursor(page.nextCursor);
       setState("ready");
     } catch (e) {
-      setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
+      if (!quiet) setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
     }
   }, [id, router]);
 
@@ -106,28 +128,41 @@ export default function UserProfileScreen() {
     load();
   }, [load]);
 
-  async function handleLoadMore() {
-    if (!id || !nextCursor || loadingMore) return;
+  async function handleRefresh() {
+    setRefreshing(true);
+    await load(true);
+    setRefreshing(false);
+  }
+
+  /** `retry` : « Réessayer » sous la grille ; sinon, la fin de la grille atteinte (pas de relance après un échec). */
+  async function handleLoadMore(retry = false) {
+    if (!id || !nextCursor || loadingMore || (moreError && !retry)) return;
     setLoadingMore(true);
+    setMoreError(null);
     try {
       const page = await fetchUserPosts(id, nextCursor);
       // Une épinglée revient à sa place chronologique : jamais deux fois.
       setPosts((prev) => appendGridPage(prev ?? [], page.posts));
       setNextCursor(page.nextCursor);
-    } catch {
-      // silencieux : re-scroller relance le chargement
+    } catch (e) {
+      setMoreError(loadErrorMessage(e, t.common.loadMoreError));
     } finally {
       setLoadingMore(false);
     }
   }
 
   async function handleFollow() {
-    if (!profile) return;
+    if (!profile || followBusy.current) return;
     // Abonné(e) : ne plus suivre. Demande en attente : l'annuler. Sinon : suivre
     // (compte privé : le serveur enregistre une demande).
+    const before = profile;
     const action = followActionFor(followStateOf(profile));
-    setFollowBusy(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    followBusy.current = true;
+    // R26 : le bouton et le nombre d'abonnés changent tout de suite ; la réponse du serveur, relue, fait foi.
+    const next: FollowState = action === "follow" ? (profile.isPrivate ? "requested" : "following") : "none";
+    const wasFollowing = followStateOf(profile) === "following";
+    const followersDelta = next === "following" ? 1 : wasFollowing ? -1 : 0;
+    setProfile({ ...profile, followState: next, isFollowing: next === "following", followersCount: Math.max(0, profile.followersCount + followersDelta) });
     try {
       if (action === "follow") await followUser(profile.id, "profile");
       else await unfollowUser(profile.id);
@@ -139,9 +174,10 @@ export default function UserProfileScreen() {
       setPinnedIds(grid.pinnedIds);
       setNextCursor(page.nextCursor);
     } catch (e) {
+      setProfile(before);
       showToast(e instanceof ApiError ? e.message : t.userProfile.followError);
     } finally {
-      setFollowBusy(false);
+      followBusy.current = false;
     }
   }
 
@@ -150,44 +186,45 @@ export default function UserProfileScreen() {
     else router.replace("/feed");
   }
 
+  // Le menu « ••• » du profil (R2) : Signaler ce profil ›, Bloquer en rouge (l'alerte au centre, R3).
+  const profileActions = profile ? reportBlock.actionsFor({ userId: profile.id }, { name: profile.displayName, onBlocked: () => goBack() }) : [];
   const nav = (
-    <View style={styles.nav}>
-      <Pressable onPress={goBack} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-        <Text style={styles.back}>‹</Text>
-      </Pressable>
-      {profile ? (
-        <Pressable onPress={() => setMenuOpen(true)} hitSlop={12} style={[styles.navSide, styles.navRight]} accessibilityRole="button" accessibilityLabel={t.userProfile.more}>
-          <MoreIcon size={20} tint={color.encre} />
-        </Pressable>
-      ) : null}
-    </View>
+    <PushedHeader
+      onBack={goBack}
+      title={state === "ready" && profile ? `@${profile.username}` : undefined}
+      scrolled={scrolled}
+      right={
+        profile ? (
+          <ActionMenu label={t.userProfile.more} actions={profileActions} testID="profil-options">
+            <MoreIcon size={22} tint={color.encre} />
+          </ActionMenu>
+        ) : undefined
+      }
+    />
   );
 
   if (state !== "ready" || !profile) {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
-        <View style={styles.centered}>
-          {state === "loading" ? (
-            <ActivityIndicator color={color.encre} />
-          ) : (
-            <>
-              <ErrorMessage style={styles.message}>{state === "not_found" ? t.userProfile.notFound : t.userProfile.loadError}</ErrorMessage>
-              {state === "error" ? (
-                <Pressable onPress={load} style={styles.retry} accessibilityRole="button">
-                  <Text style={styles.retryLabel}>{t.common.retry}</Text>
-                </Pressable>
-              ) : null}
-            </>
-          )}
-        </View>
+        {state === "loading" ? (
+          <ProfileSkeleton />
+        ) : state === "not_found" ? (
+          <EmptyState title={t.userProfile.notFound} style={styles.centered} />
+        ) : (
+          <View style={styles.centered}>
+            <LoadFailure message={t.userProfile.loadError} onRetry={() => void load()} />
+          </View>
+        )}
       </SafeAreaView>
     );
   }
 
   const isShell = showsPrivateShell(profile);
   const followState = followStateOf(profile);
-  const follow = followButton(followState, t.userProfile.unfollow);
+  // R30 (glossaire du 16 décembre 2026) : l'état est « Suivi », comme partout ; le toucher ne suit plus (VoiceOver le dit).
+  const follow = followButton(followState, t.peopleSearch.following);
+  const followHint = followState === "following" ? t.userProfile.unfollowHint : follow.hint;
 
   const header = (
     <View style={styles.header}>
@@ -205,7 +242,7 @@ export default function UserProfileScreen() {
           <Text style={styles.count}>{t.userProfile.followers(profile.followersCount)}</Text>
         ) : (
           <Pressable
-            style={styles.countLink}
+            style={withPressed(styles.countLink)}
             onPress={() => router.push(memberListRoute("followers", profile.id))}
             accessibilityRole="link"
             accessibilityLabel={t.memberLists.openFollowers(profile.followersCount)}
@@ -219,7 +256,7 @@ export default function UserProfileScreen() {
           <Text style={styles.count}>{t.userProfile.following(profile.followingCount)}</Text>
         ) : (
           <Pressable
-            style={styles.countLink}
+            style={withPressed(styles.countLink)}
             onPress={() => router.push(memberListRoute("following", profile.id))}
             accessibilityRole="link"
             accessibilityLabel={t.memberLists.openFollowing(profile.followingCount)}
@@ -229,28 +266,27 @@ export default function UserProfileScreen() {
           </Pressable>
         )}
       </View>
+      {/* Croquis 25 : « Suivre » (plein) et « Message » (encadré), côte à côte, le bouton compact commun. */}
       <View style={styles.actions}>
-        <Pressable
-          style={[styles.follow, follow.primary ? null : styles.following, followBusy ? styles.busy : null]}
-          onPress={handleFollow}
-          disabled={followBusy}
-          accessibilityRole="button"
-          accessibilityLabel={follow.label}
-          accessibilityHint={follow.hint}
+        <Button
+          variant={follow.primary ? "primary" : "secondary"}
+          size="compact"
+          label={follow.label}
+          accessibilityHint={followHint}
+          onPress={() => void handleFollow()}
+          style={styles.actionButton}
           testID="bouton-suivre"
-        >
-          <Text style={[styles.followLabel, follow.primary ? null : styles.followingLabel]}>{follow.label}</Text>
-        </Pressable>
+        />
         {messages.enabled ? (
-          <Pressable
-            style={[styles.follow, styles.following]}
-            onPress={() => router.push({ pathname: "/conversation", params: { userId: profile.id } })}
-            accessibilityRole="button"
+          <Button
+            variant="secondary"
+            size="compact"
+            label={t.messages.messageButton}
             accessibilityLabel={t.messages.messageButtonLabel(profile.displayName)}
+            onPress={() => router.push({ pathname: "/conversation", params: { userId: profile.id } })}
+            style={styles.actionButton}
             testID="bouton-message"
-          >
-            <Text style={[styles.followLabel, styles.followingLabel]}>{t.messages.messageButton}</Text>
-          </Pressable>
+          />
         ) : null}
       </View>
       {isShell ? (
@@ -266,32 +302,23 @@ export default function UserProfileScreen() {
           <FriendCollections userId={profile.id} displayName={profile.displayName} refreshKey={String(profile.isFollowing)} />
           {tabs.length > 1 ? (
             <>
-              {/* Étagères des amis : les onglets, seulement ceux que le serveur annonce. Une seule rangée, qui
-                  défile sur le côté quand elle ne tient pas (320 points avec un grand texte) : jamais un onglet
-                  seul sur une deuxième ligne, où il se lirait comme un titre. */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                alwaysBounceHorizontal={false}
-                style={styles.tabsRow}
-                contentContainerStyle={styles.tabs}
-                accessibilityRole="tablist"
-                accessibilityLabel={t.friendShelves.tabsLabel}
-                testID="onglets-ami"
-              >
-                {tabs.map((name) => (
-                  <Pressable
-                    key={name}
-                    style={styles.tab}
-                    onPress={() => setTab(name)}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: activeTab === name }}
-                    testID={`onglet-ami-${name}`}
-                  >
-                    <Text style={[styles.tabLabel, activeTab === name ? styles.tabLabelActive : null]}>{tabLabel(name)}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+              {/* Étagères des amis : les onglets, seulement ceux que le serveur annonce. Vague 6 (16 décembre 2026,
+                  croquis 34) : les onglets de son propre profil (components/profile-tabs.tsx), pour que les deux
+                  profils se ressemblent : toute la largeur, le trait qui glisse sous l'onglet ouvert, le petit toucher
+                  de la barre du bas (R17, donné par les onglets : rien de plus ici, sinon deux vibrations). Une seule
+                  rangée, qui défile sur le côté seulement quand elle ne tient pas (320 points avec un grand texte) :
+                  jamais un onglet seul sur une deuxième ligne, où il se lirait comme un titre. Une seule rangée par
+                  écran : aucun souvenir d'un autre profil (`memory={null}`). */}
+              <View style={styles.tabsRow}>
+                <ProfileTabs
+                  label={t.friendShelves.tabsLabel}
+                  options={tabs.map((name) => ({ value: name, label: tabLabel(name) }))}
+                  value={activeTab}
+                  onChange={setTab}
+                  testID="onglets-ami"
+                  memory={null}
+                />
+              </View>
               {activeTab === "posts" ? null : <Text style={styles.shelfHint}>{t.friendShelves.shownBecauseFriends}</Text>}
             </>
           ) : (
@@ -302,22 +329,25 @@ export default function UserProfileScreen() {
     </View>
   );
 
-  // Une étagère : chargement, erreur (hors ligne compris, avec « Réessayer ») ou vide.
+  // Une étagère : chargement, erreur (hors ligne compris, avec « Réessayer ») ou vide : les états communs (R16).
   const shelfEmpty = !shelf ? null : shelf.status === "error" ? (
-    <View style={styles.shelfState}>
-      <ErrorMessage style={styles.message}>{shelf.error ?? t.friendShelves.loadError}</ErrorMessage>
-      <Pressable onPress={shelf.reload} style={styles.retry} accessibilityRole="button">
-        <Text style={styles.retryLabel}>{t.common.retry}</Text>
-      </Pressable>
-    </View>
+    <LoadFailure message={shelf.error ?? t.friendShelves.loadError} onRetry={shelf.reload} />
   ) : shelf.status === "ready" ? (
-    <Text style={styles.empty}>{activeTab === "wishes" ? t.friendShelves.emptyWishes : t.friendShelves.emptyVault}</Text>
+    <EmptyState title={activeTab === "wishes" ? t.friendShelves.emptyWishes : t.friendShelves.emptyVault} />
   ) : (
     <ActivityIndicator color={color.encre} style={styles.footer} />
   );
 
+  /** L'appui long sur une case de la grille (R4) : la publication s'ouvre, ou se signale. */
+  function cellActions(post: Post) {
+    return [
+      { key: "open", label: t.messageActions.viewPost, onPress: () => router.push({ pathname: "/publication", params: { id: post.id } }) },
+      ...reportBlock.actionsFor({ userId: post.author.id, postId: post.id }, { name: post.author.displayName, onBlocked: () => goBack(), onReported: () => setPosts((prev) => (prev ? prev.filter((p) => p.id !== post.id) : prev)) }),
+    ];
+  }
+
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {nav}
       <FlatList<GridRow>
         data={
@@ -330,6 +360,8 @@ export default function UserProfileScreen() {
         keyExtractor={(item) => (item.kind === "posts" ? item.row.map((post) => post.id).join("-") : item.row.map((entry) => `${entry.kind}-${entry.item.id}`).join("-"))}
         contentContainerStyle={styles.content}
         ListHeaderComponent={header}
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />}
+        {...scrollProps}
         renderItem={({ item }) =>
           item.kind === "shelf" ? (
             <View style={styles.gridRow}>
@@ -340,116 +372,131 @@ export default function UserProfileScreen() {
           ) : (
           <View style={styles.gridRow}>
             {item.row.map((post) => (
-              <Pressable
-                key={post.id}
-                style={styles.cell}
-                onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
-                accessibilityRole="button"
-                accessibilityLabel={gridCellLabel(post.caption ?? t.postDetail.title, pinnedIds.has(post.id))}
-              >
-                {/* Grille : miniature (480 px) d'une photo publiée ; image HD du
-                    marchand pour un « achat » ; repli sur l'image d'origine.
-                    Image retirée par la modération : « Image indisponible ». */}
-                {post.mediaUrl === null ? (
-                  <ImageUnavailable variant="tile" />
-                ) : (
-                  <SpotImage
-                    size="small"
-                    hdUri={post.mediaUrl}
-                    fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}
-                    style={styles.fill}
-                    fit="cover"
-                    recyclingKey={post.id}
-                  />
-                )}
-                {/* Plusieurs photos (migration 0047) : une petite marque dans le coin. */}
-                {hasSeveralPhotos(post) ? (
-                  <View style={styles.photosMark} accessible accessibilityLabel={t.carousel.morePhotos}>
-                    <PhotosIcon size={14} />
-                  </View>
-                ) : null}
-                {/* Épinglée (migration 0049) : une punaise dans l'autre coin ;
-                    VoiceOver lit « Épinglée » dans le libellé de la case. */}
-                {pinnedIds.has(post.id) ? (
-                  <View style={styles.pinMark} testID="marque-epinglee">
-                    <PinIcon size={13} />
-                  </View>
-                ) : null}
-              </Pressable>
+              // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
+              <View key={post.id} style={styles.cellBox}>
+                <ActionContextMenu actions={cellActions(post)}>
+                  {(menu) => (
+                    <Pressable
+                      style={withPressed(styles.cell)}
+                      onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
+                      {...menu}
+                      accessibilityRole="button"
+                      accessibilityLabel={gridCellLabel(post.caption ?? t.postDetail.title, pinnedIds.has(post.id))}
+                    >
+                      {/* Grille : miniature (480 px) d'une photo publiée ; image HD du
+                          marchand pour un « achat » ; repli sur l'image d'origine.
+                          Image retirée par la modération : « Image indisponible ». */}
+                      {post.mediaUrl === null ? (
+                        <ImageUnavailable variant="tile" />
+                      ) : (
+                        <SpotImage
+                          size="small"
+                          hdUri={post.mediaUrl}
+                          fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}
+                          style={styles.fill}
+                          fit="cover"
+                          recyclingKey={post.id}
+                        />
+                  )}
+                      {/* Plusieurs photos (migration 0047) : une petite marque dans le coin. */}
+                      {hasSeveralPhotos(post) ? (
+                        <View style={styles.photosMark} accessible accessibilityLabel={t.carousel.morePhotos}>
+                          <PhotosIcon size={14} />
+                        </View>
+                      ) : null}
+                      {/* Épinglée (migration 0049) : une punaise dans l'autre coin ;
+                          VoiceOver lit « Épinglée » dans le libellé de la case. */}
+                      {pinnedIds.has(post.id) ? (
+                        <View style={styles.pinMark} testID="marque-epinglee">
+                          <PinIcon size={13} />
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  )}
+                </ActionContextMenu>
+              </View>
             ))}
           </View>
           )
         }
-        ListEmptyComponent={isShell ? null : shelf ? shelfEmpty : <Text style={styles.empty}>{t.userProfile.noPostsNamed(profile.displayName)}</Text>}
-        onEndReached={isShell ? undefined : shelf ? shelf.loadMore : handleLoadMore}
+        ListEmptyComponent={
+          isShell ? null : shelf ? (
+            shelfEmpty
+          ) : (
+            <EmptyState icon={<FeedIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />} title={t.userProfile.noPostsNamed(profile.displayName)} />
+          )
+        }
+        onEndReached={isShell ? undefined : shelf ? shelf.loadMore : () => void handleLoadMore()}
         onEndReachedThreshold={0.4}
         ListFooterComponent={
           shelf ? (
             shelf.loadingMore ? (
               <ActivityIndicator color={color.encre} style={styles.footer} />
             ) : shelf.moreError ? (
-              <View style={styles.shelfState}>
-                <ErrorMessage style={styles.message}>{shelf.moreError}</ErrorMessage>
-                <Pressable onPress={shelf.retryMore} style={styles.retry} accessibilityRole="button">
-                  <Text style={styles.retryLabel}>{t.common.retry}</Text>
-                </Pressable>
-              </View>
+              <LoadFailure message={shelf.moreError} onRetry={shelf.retryMore} />
             ) : null
           ) : loadingMore ? (
             <ActivityIndicator color={color.encre} style={styles.footer} />
+          ) : moreError ? (
+            <LoadFailure message={moreError} onRetry={() => void handleLoadMore(true)} />
           ) : null
         }
       />
       <FriendShelfSheet entry={openEntry} onClose={() => setOpenEntry(null)} />
-      <ReportBlockMenu
-        visible={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        userId={profile.id}
-        onBlocked={() => goBack()}
-      />
     </SafeAreaView>
+  );
+}
+
+/** La silhouette du haut d'un profil (R25) : la photo, le nom, les deux boutons, une rangée de cases. */
+function ProfileSkeleton() {
+  return (
+    <View style={[styles.content, styles.header]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Skeleton style={styles.avatarSkeleton} />
+      <Skeleton style={{ width: 140, height: 18, marginTop: space.md }} />
+      <Skeleton style={{ width: 90, height: 13, marginTop: space.sm }} />
+      <View style={styles.actions}>
+        <Skeleton style={[styles.actionButton, styles.buttonSkeleton]} />
+        <Skeleton style={[styles.actionButton, styles.buttonSkeleton]} />
+      </View>
+      <View style={[styles.gridRow, styles.gridSkeleton]}>
+        {[0, 1, 2].map((index) => (
+          <Skeleton key={index} style={styles.cellBox} />
+        ))}
+      </View>
+    </View>
   );
 }
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 },
-  navSide: { minWidth: 44, height: 44, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  back: { fontSize: 26, color: color.encre },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
-  message: { fontSize: font.secondary, textAlign: "center" },
-  retry: { marginTop: space.md, minHeight: 44, justifyContent: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  centered: { flex: 1, justifyContent: "center" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
   header: { alignItems: "center", paddingBottom: space.md },
   fill: { width: "100%", height: "100%" },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
   handle: { fontSize: font.secondary, color: color.acier, marginTop: 2 },
-  bio: { fontSize: font.secondary, color: color.encre, textAlign: "center", marginTop: space.sm, lineHeight: 20 },
+  bio: { fontSize: font.secondary, color: color.encre, textAlign: "center", marginTop: space.sm, lineHeight: lineHeight.secondary },
   counts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", minHeight: 44 },
-  count: { fontSize: font.caption, color: color.acier },
+  count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   countLink: { minHeight: 44, justifyContent: "center" },
-  actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.sm, marginTop: space.md },
-  follow: { minHeight: 44, minWidth: 130, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
-  following: { backgroundColor: "transparent", borderWidth: 1, borderColor: color.filet },
-  busy: { opacity: 0.6 },
-  followLabel: { color: color.blanc, fontSize: font.secondary, fontWeight: "600" },
-  followingLabel: { color: color.encre },
-  sectionTitle: { alignSelf: "flex-start", fontSize: font.body, fontWeight: "600", color: color.encre, marginTop: space.xl },
+  // Croquis 25 : les deux boutons compacts côte à côte, sur toute la largeur, 8 pt entre eux.
+  actions: { flexDirection: "row", alignSelf: "stretch", gap: space.sm, marginTop: space.md },
+  actionButton: { flex: 1 },
+  avatarSkeleton: { width: 88, height: 88, borderRadius: radius.full },
+  buttonSkeleton: { height: size.buttonCompact, borderRadius: radius.md },
+  gridSkeleton: { alignSelf: "stretch", marginTop: space.xl },
+  sectionTitle: { alignSelf: "flex-start", fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginTop: space.xl },
   shell: { alignItems: "center", gap: space.sm, marginTop: space.xl, paddingHorizontal: space.lg },
-  shellText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: 20 },
+  shellText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: lineHeight.secondary },
   gridRow: { flexDirection: "row", gap: space.sm, marginBottom: space.sm },
-  cell: { width: "32%", aspectRatio: 1, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
+  cellBox: { width: "32%", aspectRatio: 1 },
+  cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.md },
-  tabsRow: { alignSelf: "stretch", flexGrow: 0, marginTop: space.xl, borderBottomWidth: 1, borderBottomColor: color.filet },
-  tabs: { flexDirection: "row", gap: space.lg },
-  tab: { minHeight: 44, justifyContent: "center" },
-  tabLabel: { fontSize: font.body, color: color.acier },
-  tabLabelActive: { color: color.encre, fontWeight: "600" },
-  shelfHint: { alignSelf: "flex-start", fontSize: font.caption, color: color.acier, marginTop: space.sm },
-  shelfState: { alignItems: "center", marginTop: space.md },
+  // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 16 pt, la rangée les annule),
+  // comme sur son propre profil ; une seule rangée (components/profile-tabs.tsx la fait défiler si elle ne tient pas).
+  tabsRow: { alignSelf: "stretch", marginHorizontal: -space.md, marginTop: space.xl },
+  shelfHint: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
   footer: { paddingVertical: space.lg },
 }));

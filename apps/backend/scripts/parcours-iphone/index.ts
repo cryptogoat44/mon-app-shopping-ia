@@ -29,7 +29,7 @@ import { verifierSentry } from "./sentry.js";
 
 const FLOWS = join(import.meta.dirname, "flows");
 // Écrans possibles au démarrage, selon l'état laissé par la fois précédente.
-const DEMARRAGE = "Commencer|Récemment spottées|Ajouter une photo|Nouveau mot de passe|Connexion à Spotto.*|Spotto est momentanément injoignable.*";
+const DEMARRAGE = "J.ai déjà un compte|Récemment spottées|Ajouter une photo|Nouveau mot de passe|Connexion à Spotto.*|Spotto est momentanément injoignable.*";
 
 async function image(texte: string, fond: string, largeur = 900, hauteur = 1200): Promise<Buffer> {
   const svg = `<svg width="${largeur}" height="${hauteur}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${fond}"/>

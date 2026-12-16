@@ -32,6 +32,7 @@ import { pageKey } from "../services/matchFilters.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
 import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
 import { searchEraseReady } from "./searchErase.js";
+import { keptMatchRows } from "./searchRows.js";
 
 /** Pièces rattachées à un spot, au plus (les premières de la recherche). */
 export const SPOT_ITEMS_MAX = 10;
@@ -128,13 +129,15 @@ const PRODUCT_ROWS = z.array(
   })
 );
 
-/** Les pièces déjà repérées dans une vidéo, pour la personne `viewerId` :
- * celles trouvées par au moins VIDEO_MEMORY_MIN_MEMBERS membres distincts
- * (comptes suspendus écartés), triées par la base (confirmations d'autres
- * membres que ceux qui l'ont apportée, puis nombre de membres, puis récence —
- * jamais d'après une commission), sans aucun identifiant de membre. Vidéo
- * inconnue : liste vide. Lecture impossible : DatabaseReadError. */
-export async function readVideoProducts(fastify: FastifyInstance, link: VideoLink, viewerId: string, limit: number = VIDEO_PRODUCTS_LIMIT): Promise<VideoProduct[]> {
+/** Une pièce déjà repérée, telle que la base la rend (usage interne : contient l'identifiant de son résultat). */
+export type VideoProductRow = z.infer<typeof PRODUCT_ROWS>[number];
+
+/** Les lignes de video_products que l'on peut montrer : un lien web ordinaire (sinon, rien à ouvrir), et pas une
+ * boutique masquée depuis par le fondateur ni une offre très suspecte (lib/shopTrust.ts, comme l'écran Résultat et les
+ * pièces trouvées depuis une vidéo ; build 11 : « masque DHgate » vaut aussi ici). Usage interne : « Garder » une
+ * pièce (POST /api/video-links/keep) relit ici le lien de SA boutique, jamais un lien affilié. Lecture impossible :
+ * DatabaseReadError. */
+export async function readVideoProductRows(fastify: FastifyInstance, link: VideoLink, viewerId: string, limit: number = VIDEO_PRODUCTS_LIMIT): Promise<VideoProductRow[]> {
   const rows = parseDbRows(
     PRODUCT_ROWS,
     await fastify.supabaseAdmin.rpc("video_products", {
@@ -146,8 +149,18 @@ export async function readVideoProducts(fastify: FastifyInstance, link: VideoLin
     }),
     "Pièces d'une vidéo"
   );
-  // Une pièce sans lien web ordinaire n'est pas montrée (rien à ouvrir).
-  const shown = rows.filter((row) => webUrlOrNull(row.merchant_url) !== null);
+  return rows.filter((row) => webUrlOrNull(row.merchant_url) !== null && keptMatchRows([row]).length === 1);
+}
+
+/** Les pièces déjà repérées dans une vidéo, pour la personne `viewerId` :
+ * celles trouvées par au moins VIDEO_MEMORY_MIN_MEMBERS membres distincts
+ * (comptes suspendus écartés), triées par la base (confirmations d'autres
+ * membres que ceux qui l'ont apportée, puis nombre de membres, puis récence —
+ * jamais d'après une commission), sans aucun identifiant de membre. Vidéo
+ * inconnue : liste vide. Lecture impossible : DatabaseReadError. */
+export async function readVideoProducts(fastify: FastifyInstance, link: VideoLink, viewerId: string, limit: number = VIDEO_PRODUCTS_LIMIT): Promise<VideoProduct[]> {
+  // Une pièce sans lien web ordinaire n'est pas montrée (rien à ouvrir), ni une boutique masquée.
+  const shown = await readVideoProductRows(fastify, link, viewerId, limit);
   // Lien affilié, s'il existe : le même que partout ailleurs, avec sa mention. L'ordre n'en dépend pas.
   const affiliateUrls = await fetchAffiliateUrls(
     fastify,

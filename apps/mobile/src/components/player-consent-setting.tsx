@@ -7,7 +7,7 @@
 import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { color, font } from "@/theme/tokens";
+import { color, font, lineHeight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { isPlayerAvailable, readPlayerConsent, withdrawPlayerConsent } from "@/lib/player-access";
 import { PLAYER_CONSENT_BY_PLAY_BUTTON, PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
@@ -54,7 +54,7 @@ const styles = themedStyles(() => {
   const g = settingsGroupValues();
   return {
     // Un titre seul, sans interrupteur : 44 pt par son propre air (le site ignore textAlignVertical).
-    title: { fontSize: font.secondary, lineHeight: 20, color: color.encre, fontWeight: "400", paddingVertical: 12 },
+    title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "400", paddingVertical: 12 },
     body: g.hint,
     link: g.linkRow,
     linkLabel: g.link,

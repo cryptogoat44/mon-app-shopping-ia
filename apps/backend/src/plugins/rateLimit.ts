@@ -83,7 +83,7 @@ export function limitReached(
 export const RATE_LIMITED_MESSAGE = "Trop de tentatives en peu de temps. Réessayez dans quelques instants.";
 
 async function sendRateLimited(reply: FastifyReply, retryAfterMs: number, rule: RateLimitRule): Promise<void> {
-  reply.header("Retry-After", Math.ceil(retryAfterMs / 1000).toString());
+  reply.header("Retry-After", retryAfterSeconds(retryAfterMs));
   await reply.code(429).send({ error: rule.error ?? "rate_limited", message: rule.message ?? RATE_LIMITED_MESSAGE });
 }
 
@@ -124,8 +124,20 @@ function countRateLimitHit(request: FastifyRequest, name: RateLimitName): void {
  * lancement servi par le cache). Toujours permise quand les limites sont
  * coupées (tests). */
 export function consumeRateLimit(request: FastifyRequest, name: RateLimitName): boolean {
-  if (isDisabled()) return true;
-  return registerHit(keyFor(request, name), ruleFor(name)).allowed;
+  return takeRateLimit(request, name).allowed;
+}
+
+/** Comme consumeRateLimit, et rend aussi le délai avant de réessayer : pour
+ * une route qui répond elle-même son 429, avec l'en-tête Retry-After (build
+ * 11 : l'app en tire « Réessayez dans N min »). */
+export function takeRateLimit(request: FastifyRequest, name: RateLimitName): { allowed: boolean; retryAfterMs: number } {
+  if (isDisabled()) return { allowed: true, retryAfterMs: 0 };
+  return registerHit(keyFor(request, name), ruleFor(name));
+}
+
+/** La valeur de l'en-tête Retry-After (en secondes, au moins 1). */
+export function retryAfterSeconds(retryAfterMs: number): string {
+  return Math.max(1, Math.ceil(retryAfterMs / 1000)).toString();
 }
 
 /** Comme consumeRateLimit, mais compté sous une clé choisie par la route (par

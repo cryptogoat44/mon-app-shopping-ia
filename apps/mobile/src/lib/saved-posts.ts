@@ -1,5 +1,6 @@
 import type { CollectionSummary, Post } from "@monapp/shared-types";
 import { t } from "../i18n";
+import { savedHubRoute } from "./saved-hub";
 
 // Publications enregistrées (lot « vie sociale », migration 0048) : la
 // logique sans écran, testée à part (tests/publications-enregistrees.test.ts).
@@ -123,13 +124,14 @@ export function filedMessage(collectionId: string | null, collections: readonly 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Où mène l'entrée « Publications enregistrées » (toutes, ou celles d'une de ses collections). */
-export function savedListRoute(collectionId?: string | null): { pathname: "/enregistrees"; params: { collection?: string } } {
-  return collectionId ? { pathname: "/enregistrees", params: { collection: collectionId } } : { pathname: "/enregistrees", params: {} };
+/** Où mènent les publications enregistrées (toutes, ou celles d'une de ses collections). Croquis 40 (validé par le
+ * fondateur le 16 décembre 2026) : la puce Publications d'Enregistrements (lib/saved-hub.ts), plus un écran à part. */
+export function savedListRoute(collectionId?: string | null): ReturnType<typeof savedHubRoute> {
+  return savedHubRoute("posts", collectionId);
 }
 
-/** Lit l'adresse « /enregistrees?collection=… ». Absente : toutes. Un
- * identifiant qui n'en est pas un : null (l'écran ne demande rien au serveur). */
+/** Lit l'ancienne adresse « /enregistrees?collection=… » (elle mène à Enregistrements). Absente : toutes. Un
+ * identifiant qui n'en est pas un : null (rien n'est demandé au serveur). */
 export function parseSavedListParams(params: { collection?: unknown }): { collectionId: string | null } | null {
   const value = params.collection;
   if (value === undefined || value === null || value === "") return { collectionId: null };

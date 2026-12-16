@@ -1,20 +1,26 @@
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { PostAuthor } from "@monapp/shared-types";
 import { ApiError, removePeopleTag } from "@/lib/api";
+import { confirmDestructive } from "@/lib/confirm";
 import { Avatar } from "@/components/avatar";
+import { Button } from "@/components/button";
 import { useToast } from "@/lib/toast-context";
-import { color, font, radius, space } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet, SheetRows } from "@/components/sheet";
 
 // Personnes identifiées sur une publication (lot « vie sociale », migration
 // 0047). Le serveur ne donne que celles que ce lecteur peut voir (ni compte
 // en blocage, ni suspendu, ni compte privé qu'il ne suit pas). Chaque ligne
 // ouvre le profil ; la sienne propose « Retirer mon identification » (le
 // serveur le permet toujours, même sans voir la publication).
+// Charte d'homogénéité (16 décembre 2026) : la feuille type du croquis 27 (titre centré, lignes de 56 pt séparées par
+// un filet, aucun bouton « Fermer ») ; retirer son identification ne revient jamais : l'alerte au centre d'abord (R3).
 
 interface TaggedPeopleSheetProps {
   postId: string;
@@ -47,24 +53,29 @@ export function TaggedPeopleSheet({ postId, people, visible, viewerId, onClose, 
     }
   }
 
+  /** « Retirer mon identification » : la question au centre ; seul « Retirer » retire. */
+  function askRemoveMine() {
+    confirmDestructive({
+      title: t.carousel.removeMyTagConfirm,
+      message: t.carousel.removeMyTagLine,
+      confirmLabel: t.carousel.removeMyTagCta,
+      onConfirm: () => void removeMine(),
+    });
+  }
+
   function openProfile(person: PostAuthor) {
     onClose();
     router.push({ pathname: "/profil", params: { id: person.id } });
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.carousel.peopleTitle}
-        </Text>
-        <ScrollView style={styles.list}>
+    <Sheet visible={visible} onClose={onClose} title={t.carousel.peopleTitle} style={styles.sheet}>
+      <ScrollView style={styles.list}>
+        <SheetRows>
           {people.map((person) => (
             <View key={person.id} style={styles.row}>
-              <Pressable style={styles.person} onPress={() => openProfile(person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
-                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={36} />
+              <Pressable style={withPressed(styles.person)} onPress={() => openProfile(person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
+                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={40} />
                 <View style={styles.names}>
                   <Text style={styles.displayName} numberOfLines={1}>
                     {person.displayName}
@@ -75,42 +86,23 @@ export function TaggedPeopleSheet({ postId, people, visible, viewerId, onClose, 
                 </View>
               </Pressable>
               {person.id === viewerId ? (
-                <Pressable
-                  style={[styles.remove, busy ? styles.busy : null]}
-                  onPress={() => void removeMine()}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: busy }}
-                  testID="retirer-mon-identification"
-                >
-                  <Text style={styles.removeLabel}>{t.carousel.removeMyTag}</Text>
-                </Pressable>
+                <Button variant="destructive" size="compact" label={t.carousel.removeMyTag} onPress={askRemoveMine} loading={busy} testID="retirer-mon-identification" />
               ) : null}
             </View>
           ))}
-        </ScrollView>
-        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.cancelLabel}>{t.common.close}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+        </SheetRows>
+      </ScrollView>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl, maxHeight: "70%" },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center", paddingBottom: space.sm },
-  list: { paddingHorizontal: space.lg },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56, borderBottomWidth: 1, borderBottomColor: color.filet },
-  person: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
+  sheet: { paddingBottom: space.md, maxHeight: "70%" },
+  list: { flexGrow: 0 },
+  // Une ligne du croquis 27 : 56 pt au moins, 16 pt de marge.
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.sheetRow, paddingHorizontal: space.md },
+  person: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
   names: { flexShrink: 1 },
-  displayName: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  username: { fontSize: font.caption, color: color.acier },
-  remove: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.xs },
-  removeLabel: { fontSize: font.caption, fontWeight: "600", color: color.danger },
-  busy: { opacity: 0.6 },
-  cancel: { marginTop: space.md, marginHorizontal: space.lg, minHeight: 44, paddingVertical: space.md, alignItems: "center", backgroundColor: color.plinthe, borderRadius: radius.md },
-  cancelLabel: { fontSize: font.body, color: color.encre, fontWeight: "600" },
+  displayName: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
+  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

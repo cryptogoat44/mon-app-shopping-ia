@@ -227,13 +227,14 @@ describe("textes : ce qui est dit à la personne avant que sa description parte"
     const { fr } = await import("../src/i18n/fr");
     const { en } = await import("../src/i18n/en");
     expect(fr.launch.linkWordsNote).toBe(
-      "Votre description trie les propositions : elle ne part pas avec l'image vers la recherche. Si aucune proposition n'affiche de prix, elle est envoyée à Google Shopping par notre prestataire SerpApi pour trouver des boutiques, sans votre nom ni votre e-mail."
+      "Votre description trie les propositions : elle ne part pas avec l'image vers la recherche. Si aucune proposition n'affiche de prix, elle est envoyée à Google Shopping par notre prestataire SerpApi pour trouver des boutiques, sans votre nom ni votre e-mail."
     );
     expect(en.launch.linkWordsNote).toBe(
       "Your description sorts the suggestions: it isn't sent with the image to the search. If no suggestion shows a price, it is sent to Google Shopping through our provider SerpApi to find shops, without your name or email address."
     );
     expect(code("src/components/spot-launch-views.tsx")).toContain("{p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}");
     // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
-    expect(code("src/lib/use-spot-question.ts")).toContain("linkWords: photoWords && media.draft?.textSearchIfNoPrice === true,");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : le bloc ne reçoit plus que des images (plus de vidéo analysée par l'IA).
+    expect(code("src/lib/use-spot-question.ts")).toContain("linkWords: media.draft?.textSearchIfNoPrice === true,");
   });
 });

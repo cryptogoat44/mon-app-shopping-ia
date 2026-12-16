@@ -141,8 +141,8 @@ describe("ce que montre la page : prix datés, stock daté, verdict daté, « Li
     expect(lookPriceText(look.offers[0]!, look.searchedOn, en.look, en.result.priceOnSite, "en")).toBe("€49.95 · seen on Nov 23, 2026");
     expect(lookPriceText(look.offers[2]!, look.searchedOn, fr.look, fr.result.priceOnSite, "fr")).toBe(fr.result.priceOnSite);
     expect(lookShopLinkLabel(look.offers[1]!, look.searchedOn, fr.look, "fr")).toBe("Voir chez Zalando, 59 €, vu le 23 nov. 2026");
-    expect(lookShopLinkLabel(look.offers[2]!, look.searchedOn, en.look, "en")).toBe("View at Boutique, check the price with the retailer");
-    expect(lookDateNote(look.searchedOn, fr.look, "fr")).toBe("Prix et stock vus dans les boutiques le 23 novembre 2026. Ils ont pu changer depuis : vérifiez sur le site de la boutique.");
+    expect(lookShopLinkLabel(look.offers[2]!, look.searchedOn, en.look, "en")).toBe("View at Boutique, check the price on the shop's site");
+    expect(lookDateNote(look.searchedOn, fr.look, "fr")).toBe("Prix et stock vus dans les boutiques le 23 novembre 2026. Ils ont pu changer depuis\u00a0: vérifiez sur le site de la boutique.");
   });
 
   it("le stock dit d'où et de quand il vient ; rien quand il est inconnu", () => {
@@ -153,7 +153,7 @@ describe("ce que montre la page : prix datés, stock daté, verdict daté, « Li
 
   it("le verdict : la date à la place de « au moment de la recherche » ; les autres niveaux, la phrase du résultat telle quelle", () => {
     const identified = lookVerdictSentence(look.verdict!, look.searchedOn, fr, "fr");
-    expect(identified).toBe("Pièce identifiée, d'après les titres des boutiques : 3 boutiques, de 49,95 € à 64 € le 23 nov. 2026.");
+    expect(identified).toBe("Pièce identifiée, d'après les titres des boutiques : 3 boutiques, de 49,95 € à 64 € le 23 nov. 2026.");
     expect(identified).not.toContain("au moment de la recherche");
     expect(lookVerdictSentence({ level: "identified", shopCount: 2, priceRange: { min: 70, max: 70, currency: "EUR" } }, look.searchedOn, en, "en")).toBe(
       "Piece identified from the shops' titles: 2 shops, all at €70 on Nov 23, 2026."
@@ -172,7 +172,7 @@ describe("ce que montre la page : prix datés, stock daté, verdict daté, « Li
   });
 
   it("le message partagé : la phrase et le lien de la page, sans mention « lien affilié »", () => {
-    expect(lookShareMessage("Robe", "https://site.example/look?l=x", fr.look)).toBe("Regardez ce que j'ai trouvé avec Spotto : Robe\nhttps://site.example/look?l=x");
+    expect(lookShareMessage("Robe", "https://site.example/look?l=x", fr.look)).toBe("Regardez ce que j'ai trouvé avec Spotto : Robe\nhttps://site.example/look?l=x");
     expect(lookShareMessage("Robe", "https://site.example/look?l=x", en.look)).toBe("Look what I found with Spotto: Robe\nhttps://site.example/look?l=x");
     expect(lookShareMessage("Robe", "https://x", fr.look)).not.toMatch(/affili/i);
   });
@@ -289,7 +289,7 @@ describe("le bouton « Partager le look »", () => {
   });
 
   it("la feuille ne promet pas 30 jours pleins (un lien repris peut disparaître plus tôt)", () => {
-    expect(fr.look.sheetBody("22 novembre 2026")).toContain("Le lien disparaît au plus tard 30 jours après sa création");
+    expect(fr.look.sheetBody("22 novembre 2026")).toContain("Le lien disparaît au plus tard 30 jours après sa création");
     expect(en.look.sheetBody("November 22, 2026")).toContain("The link disappears no later than 30 days after it was created");
     expect(fr.look.sheetBody("x")).not.toContain("disparaît dans 30 jours");
     expect(en.look.sheetBody("x")).not.toContain("disappears in 30 days");
@@ -303,11 +303,19 @@ describe("le bouton « Partager le look »", () => {
 
   it("sans statut, l'ancien « Partager » est intact (message, lien de la boutique, mention affiliée)", () => {
     const result = source("app/(app)/spot/result.tsx");
-    const handler = result.slice(result.indexOf("async function handleShare()"), result.indexOf("async function confirmLook()"));
-    expect(handler).toContain("if (lookAllowed) {");
-    expect(handler).toContain("const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));");
+    const handler = result.slice(result.indexOf("async function shareFor("), result.indexOf("async function confirmLook()"));
+    // Charte d'homogénéité (R4, 16 décembre 2026) : le même partage sert à la grande carte et à l'appui long sur une
+    // carte (shareFor) ; la page look se décide pour la pièce visée.
+    expect(handler).toContain("if (lookShareAllowed(lookStatus, target, result)) {");
+    expect(handler).toContain("const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));");
     expect(handler).toContain("await afterForeignScreen(Share.share({ message }));"); // Assemblage 5 : barre d'état réaffirmée au retour.
-    expect(result).toContain("{lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}");
+    // Croquis 39 « Un seul Envoyer » (16 décembre 2026) : « Partager » est dans « Plus » (« Partager le look » quand la page
+    // est possible), et « Plus » tourne pendant la création du lien.
+    expect(result).toContain("label: lookShareAllowed(lookStatus, target, result) ? t.look.share : t.result.share,");
+    expect(result).toContain("busy={lookBusy}");
+    // « Copier le lien » de la feuille « Envoyer » passe par la même page look, puis copie au lieu de partager.
+    expect(handler).toContain("if (known) await shareLook(target, known, rememberedLookReused(target.id), mode);");
+    expect(result).toContain("await shareLook(target, look.url, !look.created, lookMode.current);");
     expect(fr.look.share).toBe("Partager le look");
     expect(en.look.share).toBe("Share the look");
   });
@@ -355,7 +363,7 @@ describe("textes FR et EN", () => {
     expect(Object.keys(fr).slice(-2)).toEqual(["look", "friendShelves"]);
     expect(Object.keys(en).slice(-2)).toEqual(["look", "friendShelves"]);
     expect(Object.keys(en.look)).toEqual(Object.keys(fr.look));
-    expect(fr.look.sheetTitle).toBe("Créer un lien vers cette pièce ?");
+    expect(fr.look.sheetTitle).toBe("Créer un lien vers cette pièce ?");
     expect(en.look.goneTitle).toBe("This page is no longer available");
     expect(fr.look.footer("23 décembre 2026")).toBe("Page partagée par un membre de Spotto. Elle disparaît au plus tard le 23 décembre 2026.");
     for (const text of [fr.look.pageTitle, fr.look.findMineExplain, en.look.pageTitle]) expect(text).not.toMatch(/promotion|authentique|authentic|prix de référence/i);

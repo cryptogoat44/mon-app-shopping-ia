@@ -21,14 +21,16 @@ describe("publication mêlée : un cadre de taille fixe", () => {
 
   it("l'attente reprend le cadre et la place de la barre du lecteur quand la pré-lecture a lu une publication mêlée", () => {
     expect(GATE).toContain('mixed={guess === "mixed"}');
-    expect(GATE).toContain('const frame = useFrame(kind, mixed && kind === "photos");');
-    expect(GATE).toContain("return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind, mixed);");
+    // Build 11 : le cadre de l'attente au format lu par la pré-lecture, comme le lecteur qui prendra sa place.
+    expect(GATE).toContain('const frame = useFrame(kind, mixed && kind === "photos", aspect);');
+    expect(GATE).toContain("return officialFrame(width - insets.left - insets.right, height - insets.top - insets.bottom, kind, mixed, aspect);");
     expect(GATE).toContain("{mixed ? <View style={styles.reserved} /> : null}");
     expect(GATE).toContain("reserved: { height: CONTROLS_HEIGHT },");
   });
 
   it("dans le lecteur : le même cadre pour chaque élément ; sous une photo, la place des commandes reste réservée", () => {
-    expect(SPOT).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);");
+    // Build 11 : au format de la publication, lu par la pré-lecture avant l'ouverture (croquis 20).
+    expect(SPOT).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed, tk.postAspect);");
     expect(SPOT).toContain("{canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}");
     expect(SPOT).toContain("reserved: { height: CONTROLS_HEIGHT },");
     // La sorte « mêlée » vient de la pré-lecture tant que la page n'a rien dit, puis de la page (avant le voile levé).

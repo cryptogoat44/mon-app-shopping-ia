@@ -16,6 +16,9 @@
 // - « En stock seulement » (lot « stock visible ») masque les offres que Google
 //   disait épuisées au moment de la recherche, dans tous les modes ; celles
 //   dont le stock est inconnu restent.
+// - Build 11 (point 7a) : en « Pertinence », la grande carte n'est jamais
+//   retirée par ces deux filtres (la page sautait) ; elle reste à sa place,
+//   estompée, avec ce qui lui manque (« Sans prix affiché », « Épuisée »).
 // - Les indices restent ceux de la liste complète de l'écran (allPieces) :
 //   chaque carte et ses boutons visent toujours sa propre pièce.
 // Logique pure, testée. Imports relatifs : fichier testé par vitest.
@@ -267,16 +270,26 @@ export function sectionsInStockOnly(sections: PriceFirstSections): PriceFirstSec
   return { others: available(sections.others), shopping: available(sections.shopping), words: available(sections.words), withoutPrice: available(sections.withoutPrice) };
 }
 
-/** La grande carte de « Pertinence » est-elle montrée ? Oui, toujours la même
- * (lib/price-first.ts), sauf si un filtre la cache :
- * - « Avec prix seulement » : pas une grande carte sans prix. Elle est
- *   seulement masquée : elle ne change pas, et revient le filtre retiré.
+/** Le filtre que la grande carte ne remplit pas : « price » (« Avec prix
+ * seulement », elle n'a pas de prix), sinon « stock » (« En stock seulement »,
+ * elle est annoncée épuisée) ; null quand les filtres la retiennent. */
+export type BigCardMiss = "price" | "stock";
+
+export function bigCardFilterMiss(view: ResultView, bigCard: Pick<Piece, "priceFrom" | "inStock">): BigCardMiss | null {
+  if (view.withPriceOnly && !hasPrice(bigCard)) return "price";
+  return view.inStockOnly && isSoldOut(bigCard) ? "stock" : null;
+}
+
+/** Les filtres retiennent-ils la grande carte de « Pertinence » (toujours la
+ * même, lib/price-first.ts) ? Non pour une carte sans prix avec « Avec prix
+ * seulement », ni pour une carte épuisée avec « En stock seulement ».
+ * Build 11 (point 7a, décision du fondateur du 14 décembre 2026) : elle n'est
+ * plus retirée de l'écran pour autant (la page sautait) ; elle reste à sa
+ * place, estompée, avec ce qui lui manque (resultLayout, bigCardOutside).
  * En tri par prix, la grande carte vient de la liste triée (sortedBigCardIndex),
  * qui respecte déjà les filtres. */
 export function bigCardShown(view: ResultView, bigCard: Pick<Piece, "priceFrom" | "inStock">): boolean {
-  if (view.withPriceOnly && !hasPrice(bigCard)) return false;
-  // « En stock seulement » : pas une grande carte épuisée (masquée seulement, comme ci-dessus).
-  return !(view.inStockOnly && isSoldOut(bigCard));
+  return bigCardFilterMiss(view, bigCard) === null;
 }
 
 /** Plus aucune proposition à montrer avec « Avec prix seulement » : l'écran le
@@ -304,6 +317,9 @@ export function stockFilterShown(result: ResultLists, view: ResultView): boolean
 export interface ResultLayout {
   /** Indice de la proposition montrée en grand (allPieces), ou null : pas de grande carte. */
   bigCard: number | null;
+  /** « Pertinence » : la grande carte reste à sa place quand un filtre ne la retient pas (build 11, point 7a) ;
+   * ce qui lui manque (bigCardFilterMiss), null quand elle remplit les filtres. Toujours null en tri par prix. */
+  bigCardOutside: BigCardMiss | null;
   /** Sections de « Pertinence » (lib/price-first.ts), filtrées par « Avec prix seulement ». */
   sections: PriceFirstSections;
   /** Tri par prix : la liste unique, sans la grande carte ; null en « Pertinence ». */
@@ -334,13 +350,11 @@ export function resultLayout(result: ResultLists, view: ResultView, options: { s
   const emptyWithStockFilter = view.inStockOnly === true && nothingWithFilters(result, view);
   const summary = priceSummary(result, country, { inStockOnly: view.inStockOnly === true });
   const sorted = isPriceSort(view.sort) ? priceSortedList(result, view.sort, priceOptions) : null;
-  const shown = sorted
-    ? sortedBigCardIndex(sorted, pickedInPriceList ? selectedIndex : null)
-    : bigCard !== undefined && bigCardShown(view, bigCard)
-      ? selectedIndex
-      : null;
+  // « Pertinence » : la grande carte ne quitte jamais l'écran pour un filtre (build 11, point 7a) : elle est marquée.
+  const shown = sorted ? sortedBigCardIndex(sorted, pickedInPriceList ? selectedIndex : null) : bigCard !== undefined ? selectedIndex : null;
   return {
     bigCard: shown,
+    bigCardOutside: !sorted && bigCard !== undefined ? bigCardFilterMiss(view, bigCard) : null,
     sections: view.inStockOnly ? sectionsInStockOnly(priced) : priced,
     priceList: sorted ? priceListShown(sorted, shown) : null,
     summary,
@@ -356,11 +370,12 @@ export function resultLayout(result: ResultLists, view: ResultView, options: { s
  * — la grande carte comprise, et ce qui attend derrière « Voir plus » ou dans
  * la section repliée « Sans prix ». Les sections et la liste triée ne
  * contiennent jamais la grande carte (priceFirstSections, priceListShown) :
- * elle n'est comptée qu'une fois. */
+ * elle n'est comptée qu'une fois. Restée à sa place hors des filtres
+ * (bigCardOutside) : pas comptée, les filtres ne la retiennent pas. */
 export function shownProposalCount(layout: ResultLayout): number {
   const { sections } = layout;
   const listed = layout.priceList ? layout.priceList.length : sections.others.length + sections.shopping.length + sections.words.length + sections.withoutPrice.length;
-  return (layout.bigCard !== null ? 1 : 0) + listed;
+  return (layout.bigCard !== null && layout.bigCardOutside === null ? 1 : 0) + listed;
 }
 
 /** Propriétés de l'événement « result_view_changed » (analytics-events.ts) :

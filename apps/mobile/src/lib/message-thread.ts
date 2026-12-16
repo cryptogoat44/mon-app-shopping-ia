@@ -1,0 +1,217 @@
+// Build 11, la messagerie plus belle (croquis « Conversation » et
+// « Conversations » validés par le fondateur le 14 décembre 2026) : la mise
+// en page d'une conversation, sans écran, testée à part
+// (tests/messages-verre.test.ts).
+// - Les messages qui se suivent du même membre forment un groupe : 2 points
+//   entre eux, et un coin plus petit du côté où ils se touchent.
+// - L'heure n'est plus écrite dans chaque bulle : une ligne « Aujourd'hui ·
+//   14 h 28 » s'intercale quand le jour change ou après un long silence.
+// - La liste des conversations dit l'heure du dernier message comme le
+//   croquis : « 14 h 32 » aujourd'hui, « Hier », « lun. », puis « 2 nov. ».
+// - Le menu en verre d'un message se pose sous le message touché, qu'il
+//   remonte s'il le faut pour que tout tienne à l'écran, au-dessus du
+//   clavier quand il est ouvert.
+// - Retour du fondateur du 15 décembre 2026 (capture : appui long sur le
+//   dernier message, le menu posé dessous, sur la zone d'écriture, « ça rend
+//   mal ») : sans la place sous le message (au-dessus de la zone d'écriture,
+//   du clavier ou du bord sûr), le menu s'ouvre AU-DESSUS de lui et le
+//   message reste à sa place (croquis 19 « le menu s'ouvre vers le haut »).
+// Imports relatifs : fichier testé par vitest.
+import type { Locale } from "./preferences";
+import { recentDayLabel } from "./recent-searches";
+
+/** Au-delà de ce silence, une ligne de date et d'heure s'intercale, même le même jour. */
+export const SEPARATOR_GAP_MS = 60 * 60_000;
+/** Au-delà de ce silence, un nouveau groupe commence, même sans changement de membre. */
+export const GROUP_GAP_MS = 10 * 60_000;
+
+/** Place d'une bulle dans son groupe : seule, première, au milieu, dernière. */
+export type BubblePosition = "alone" | "first" | "middle" | "last";
+
+export interface ThreadSlot {
+  position: BubblePosition;
+  /** « Aujourd'hui · 14 h 28 », au-dessus de ce message ; null : rien. */
+  separator: string | null;
+}
+
+const INTL: Record<Locale, string> = { fr: "fr-FR", en: "en-US" };
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/** Jours entiers entre deux dates, à l'heure de l'appareil (arrondi : un jour de changement d'heure dure 23 ou 25 heures). */
+function daysBetween(date: Date, now: Date): number {
+  return Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+}
+
+/** L'heure, à l'heure de l'appareil, comme ailleurs dans l'app (lib/format.ts,
+ * formatReadAt) : « 14 h 28 », « 9 h 05 » ; « 2:28 pm », « 9:05 am ». */
+export function clockTime(date: Date, locale: Locale): string {
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  if (locale === "fr") return `${date.getHours()} h ${minutes}`;
+  const hours12 = date.getHours() % 12 === 0 ? 12 : date.getHours() % 12;
+  return `${hours12}:${minutes} ${date.getHours() < 12 ? "am" : "pm"}`;
+}
+
+/** La ligne entre deux moments d'une conversation : « Aujourd'hui · 14 h 28 »,
+ * « Hier · 21 h 10 », « Lundi 2 novembre · 9 h 05 » ; « Today · 2:28 pm ». */
+export function separatorLabel(iso: string, locale: Locale, now: Date = new Date()): string {
+  const day = recentDayLabel(iso, locale, now);
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)} · ${clockTime(new Date(iso), locale)}`;
+}
+
+/** L'heure du dernier message, dans la liste des conversations : « 14 h 32 »
+ * aujourd'hui, « Hier », le jour de la semaine (« lun. », « Mon ») jusqu'à
+ * six jours, puis la date courte (« 2 nov. », « Nov 2 »), l'année seulement
+ * si ce n'est pas l'année en cours. Date illisible : rien. */
+export function conversationTime(iso: string, locale: Locale, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  const days = daysBetween(date, now);
+  // Une date un peu en avance (horloge de l'appareil) reste « aujourd'hui ».
+  if (days <= 0) return clockTime(date, locale);
+  if (days === 1) return recentDayLabel(iso, locale, now);
+  if (days < 7) return date.toLocaleDateString(INTL[locale], { weekday: "short" });
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString(INTL[locale], { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** La même heure, en mots entiers pour VoiceOver (analyse VoiceOver du 16 décembre 2026 : « lun. », « 2 nov. » se
+ * lisaient tels quels) : « 14 h 32 », « hier », « lundi », « 2 novembre » ; « 2:32 pm », « yesterday », « Monday »,
+ * « November 2 ». Date illisible : rien. */
+export function conversationTimeSpoken(iso: string, locale: Locale, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  const days = daysBetween(date, now);
+  if (days <= 0) return clockTime(date, locale);
+  if (days === 1) return recentDayLabel(iso, locale, now);
+  if (days < 7) return date.toLocaleDateString(INTL[locale], { weekday: "long" });
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** Pour chaque message (du plus ancien au plus récent) : sa place dans son
+ * groupe, et la ligne de date à poser au-dessus de lui. Le premier message
+ * affiché a toujours la sienne ; ensuite, quand le jour change ou après plus
+ * d'une heure de silence. Un groupe s'arrête au changement de membre, à une
+ * ligne de date, ou après dix minutes de silence. */
+export function threadLayout(messages: readonly { createdAt: string; mine: boolean }[], locale: Locale, now: Date = new Date()): ThreadSlot[] {
+  const times = messages.map((message) => new Date(message.createdAt));
+  const separators = messages.map((message, index) => {
+    if (index === 0) return separatorLabel(message.createdAt, locale, now);
+    const previous = times[index - 1]!;
+    const current = times[index]!;
+    const sameDay = startOfDay(previous) === startOfDay(current);
+    const gap = current.getTime() - previous.getTime();
+    return !sameDay || gap >= SEPARATOR_GAP_MS ? separatorLabel(message.createdAt, locale, now) : null;
+  });
+  // Un nouveau groupe commence-t-il à ce message ?
+  const breaks = messages.map((message, index) => {
+    if (index === 0 || separators[index] !== null) return true;
+    if (messages[index - 1]!.mine !== message.mine) return true;
+    return times[index]!.getTime() - times[index - 1]!.getTime() > GROUP_GAP_MS;
+  });
+  return messages.map((_, index) => {
+    const joinedAbove = !breaks[index];
+    const joinedBelow = index + 1 < messages.length && !breaks[index + 1];
+    const position: BubblePosition = joinedAbove ? (joinedBelow ? "middle" : "last") : joinedBelow ? "first" : "alone";
+    return { position, separator: separators[index]! };
+  });
+}
+
+/** Les coins plus petits d'une bulle, du côté de son auteur (à droite pour
+ * vous, à gauche pour l'autre membre), comme le croquis : en bas pour une
+ * bulle seule ou la première d'un groupe, en haut et en bas au milieu, en
+ * haut pour la dernière. */
+export function bubbleCorners(position: BubblePosition): { smallTop: boolean; smallBottom: boolean } {
+  return { smallTop: position === "middle" || position === "last", smallBottom: position !== "last" };
+}
+
+/** La bulle touche-t-elle la précédente (2 points d'écart au lieu d'un nouveau groupe) ? */
+export function joinedAbove(position: BubblePosition): boolean {
+  return position === "middle" || position === "last";
+}
+
+export interface MenuPlacement {
+  /** Le menu sous le message (la mise en page d'avant) ou, faute de place dessous, au-dessus de lui. */
+  side: "below" | "above";
+  /** Haut du message soulevé, dans la fenêtre. */
+  previewTop: number;
+  /** Hauteur montrée du message soulevé (un très long message est coupé). */
+  previewHeight: number;
+  /** Haut du menu : juste sous le message ; au-dessus de lui, son bas posé sur la capsule des réactions (ou à `gap`
+   * du message sans elle). */
+  menuTop: number;
+}
+
+/** Le bas de la zone où le menu peut se poser, dans la fenêtre : au-dessus du
+ * bord sûr du bas ou, s'il est ouvert, du clavier, avec une marge. Sur
+ * l'iPhone, le clavier reste au-dessus d'une fenêtre (Modal) : un menu posé
+ * dessous était caché (appui long en écrivant). Retour du fondateur du 15
+ * décembre 2026 : au-dessus aussi de la zone d'écriture de la conversation
+ * (`composerHeight`, posée sur le clavier ou, fermé, sur le bas de l'écran,
+ * bord sûr compris) ; le menu ne se pose plus sur elle. */
+export function menuBottom(input: { windowHeight: number; insetBottom: number; keyboardHeight: number; composerHeight?: number; margin: number }): number {
+  const { windowHeight, insetBottom, keyboardHeight, composerHeight = 0, margin } = input;
+  return windowHeight - Math.max(insetBottom, keyboardHeight + composerHeight) - margin;
+}
+
+/** Où le message peut se poser entre `low` (son haut au plus haut) et `high` (son bas au plus bas) : à sa place s'il
+ * y tient, sinon déplacé juste assez ; plus haut que la place, il est coupé. `fits` : faux quand même coupé à rien,
+ * il n'y a pas la place (le menu sortirait de l'écran de ce côté). */
+function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: number): { previewTop: number; previewHeight: number; fits: boolean } {
+  const previewHeight = Math.max(0, Math.min(anchorHeight, high - low));
+  return { previewTop: Math.max(low, Math.min(anchorTop, high - previewHeight)), previewHeight, fits: high >= low };
+}
+
+/** Où poser le message touché, la capsule des réactions et le menu.
+ * - Sous le message (la mise en page d'avant, gardée quand elle tient) : la
+ *   capsule au-dessus du message, le menu dessous.
+ * - Retour du fondateur du 15 décembre 2026 : sans la place dessous (le
+ *   dernier message, juste au-dessus de la zone d'écriture), le menu s'ouvre
+ *   au-dessus : de haut en bas, le menu, la capsule, le message, qui reste à
+ *   sa place (croquis 19). La capsule reste toujours collée au haut du message.
+ * - Sans place ni dessous ni dessus sans bouger le message, le côté qui le
+ *   déplace le moins ; à égalité, dessous, comme avant. Jamais un côté où le
+ *   menu sortirait de l'écran quand l'autre tient ; si aucun ne tient (texte
+ *   très agrandi, clavier ouvert), au-dessus : le menu reste sous la zone de
+ *   l'heure, le message est coupé.
+ * Le message ne passe jamais au-dessus de `messageTop` (le bas de l'en-tête
+ * de l'écran) ni le reste au-dessus de `top` ; un message plus haut que la
+ * place restante est coupé, comme avant. `top` et `bottom` : la zone
+ * utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ;
+ * `capsuleHeight` : 0 sans capsule ; `side` : un côté imposé (la confirmation
+ * de « Supprimer » garde celui du menu : rien ne saute). */
+export function menuPlacement(input: {
+  anchorTop: number;
+  anchorHeight: number;
+  menuHeight: number;
+  top: number;
+  bottom: number;
+  gap: number;
+  capsuleHeight?: number;
+  messageTop?: number;
+  side?: MenuPlacement["side"];
+}): MenuPlacement {
+  const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0 } = input;
+  const messageTop = Math.max(top, input.messageTop ?? top);
+  // La place de la capsule au-dessus du message (elle et son écart) ; rien sans elle.
+  const capsule = capsuleHeight > 0 ? capsuleHeight + gap : 0;
+  const below = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + capsule), bottom - gap - menuHeight);
+  const above = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + menuHeight + gap + capsule), bottom);
+  const chosen: MenuPlacement["side"] =
+    below.fits && above.fits
+      ? Math.abs(below.previewTop - anchorTop) <= Math.abs(above.previewTop - anchorTop)
+        ? "below"
+        : "above"
+      : below.fits
+        ? "below"
+        : "above";
+  // Le côté imposé (« Supprimer ? ») seulement s'il tient encore : la confirmation, plus haute, ne sort pas de l'écran.
+  const side = input.side && (input.side === "below" ? below.fits : above.fits) ? input.side : chosen;
+  if (side === "below") {
+    return { side: "below", previewTop: below.previewTop, previewHeight: below.previewHeight, menuTop: below.previewTop + below.previewHeight + gap };
+  }
+  return { side: "above", previewTop: above.previewTop, previewHeight: above.previewHeight, menuTop: above.previewTop - capsule - gap - menuHeight };
+}

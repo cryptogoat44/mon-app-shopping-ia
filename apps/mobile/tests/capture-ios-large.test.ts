@@ -109,7 +109,9 @@ describe("à l'écran (source)", () => {
 
   it("« Entourez la pièce » dit la légende tant que la zone n'a pas changé ; refusé : la garder après un tracé", () => {
     // Build 9 (lot 7a) : une phrase par cas (tout l'écran, une grande partie), lib/visual-capture-texts.ts.
-    expect(launch).toContain("caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : plus de cadre posé par l'IA (ni sa légende) sur cet écran.
+    expect(launch).toContain("caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}");
+    expect(launch).not.toContain("aiCaption");
     // Lot « socle » du build 7 : les limites ont déménagé dans lib/use-spot-question.ts ; changeZone s'arrête
     // désormais là où commence le bloc partagé. Les deux bornes doivent exister (sinon la tranche irait au bout du fichier).
     const start = launch.indexOf("const changeZone = (next: PieceZone) => {");
@@ -125,7 +127,8 @@ describe("à l'écran (source)", () => {
   it("la légende sur deux lignes est comptée : la photo rétrécit, le bouton reste visible", () => {
     expect(launch).toContain("onCaptionMeasure={measureCaption}");
     // Lot « socle » du build 7 : la hauteur de la photo est calculée par le bloc partagé.
-    expect(code("src/lib/use-spot-question.ts")).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
+    // Croquis 48 (16 décembre 2026) : la ligne des recherches restantes, au-dessus du bouton, est comptée aussi.
+    expect(code("src/lib/use-spot-question.ts")).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom) + contextHeights.limits,");
   });
 
   // Build 7 (lot « textes juridiques du build 7 ») : la règle « capture large montrée d'abord » est éteinte

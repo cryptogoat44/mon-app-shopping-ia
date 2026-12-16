@@ -270,7 +270,9 @@ describe("l'écran (lecture du code)", () => {
   it("la grande image seulement : galerie quand la constante est vraie, sinon la tuile d'avant, telle quelle", () => {
     expect(screen.match(/<PieceGallery\b/g)).toHaveLength(1);
     expect(screen).toMatch(/\{PIECE_GALLERY \? \(\s*<PieceGallery/);
-    expect(screen).toMatch(/\) : \(\s*<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{1\}/);
+    // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la tuile et la galerie prennent la même forme plafonnée.
+    expect(screen).toMatch(/\) : \(\s*<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{heroRatio\}/);
+    expect(screen).toMatch(/<PieceGallery[^/]*aspectRatio=\{heroRatio\}/);
     // Pas ailleurs : ni les cartes de la liste, ni les Envies, ni le Vault, ni les messages.
     for (const path of ["src/app/(app)/envie.tsx", "src/app/(app)/vault-item/[id].tsx", "src/components/proposal-card.tsx", "src/components/post-card.tsx"]) {
       expect(read(path), path).not.toContain("PieceGallery");
@@ -295,14 +297,19 @@ describe("l'écran (lecture du code)", () => {
     expect(gallery).toMatch(/const handleZoom = [\s\S]*align\(current, false\);/);
   });
 
-  it("la hauteur de la carte est la même avec et sans galerie : un cadre carré, des points hors du flux", () => {
+  it("la hauteur de la carte est la même avec et sans galerie : un cadre de la forme donnée (carré par défaut), des points hors du flux", () => {
     expect(gallery).toContain('frame: { width: "100%", aspectRatio: 1, overflow: "hidden" }');
+    // Croquis 29 : la forme donnée par l'écran (`aspectRatio`, carré par défaut) pour le cadre, chaque page et sa place.
+    expect(gallery).toContain("  aspectRatio = 1,\n");
+    expect(gallery).toContain("<View style={[styles.frame, { aspectRatio }]} onLayout={handleFrameLayout}>");
+    expect(gallery).toContain("<View style={[styles.waiting, { aspectRatio }]} />");
     expect(gallery).toMatch(/dots: \{ position: "absolute"/);
     expect(gallery).toMatch(/arrow: \{\s*position: "absolute"/);
     expect(gallery).toMatch(/check: \{ position: "absolute"/);
     // La première page est la tuile d'avant (même cadrage « hero », carrée), toujours à la même place (clé « shown »).
     // Retours du build 5 : la grande image affichée est l'image vérifiée par le serveur une fois chargée (shownHd), sinon celle d'avant.
-    expect(gallery).toContain('<PieceTile variant="hero" aspectRatio={1} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />');
+    expect(gallery).toContain('<PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />');
+    expect(gallery).toContain('<PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />');
     expect(gallery).toContain("const shownHd = sharpReady ? sharp : hdUri;");
     expect(gallery).toContain("keyExtractor={pageId}");
     expect(pageId({ kind: "shown" })).toBe("shown");

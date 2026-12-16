@@ -67,18 +67,32 @@ export const lienSouligne: TextStyle =
  * continu. Jamais pour un lien seul sur sa ligne. */
 export const lienDansUnePhrase: TextStyle = Platform.OS === "web" ? traitDuSite : { textDecorationLine: "underline" };
 
-/** Couleurs d'un interrupteur. Allumé, la piste prend l'accent : ivoire en
- * sombre, où le curseur blanc d'iOS ne se verrait plus (1,1:1) ; le curseur
- * prend alors `blanc` du thème (brun très profond en sombre, blanc en clair :
- * 16,6:1 et 16,8:1 sur la piste). Éteint, le curseur reste blanc (`surImage`,
- * blanc dans les deux thèmes, comme le curseur d'iOS). Sur le site,
- * react-native-web peint le curseur allumé avec `activeThumbColor` (un vert
- * d'eau par défaut) : il reçoit la même couleur. */
-export function couleursInterrupteur(allume: boolean): Pick<SwitchProps, "trackColor" | "thumbColor"> {
-  const curseur = allume ? color.blanc : color.surImage;
+/** Couleurs d'un interrupteur.
+ *
+ * Build 11 (point 4 des retours du build 10, décision du fondateur du 14
+ * décembre 2026 : allumé et éteint impossibles à confondre, dans les deux
+ * thèmes). En sombre, un interrupteur allumé paraissait parfois tout blanc :
+ * la piste allumée était l'ivoire de l'accent et le curseur changeait avec la
+ * valeur (brun allumé, blanc éteint). Or iOS bascule l'interrupteur dès le
+ * geste, avant que l'app n'ait rendu la nouvelle valeur (plus longtemps quand
+ * le réglage attend le serveur), et iOS 26 peint pendant le geste son propre
+ * curseur, de verre clair : dans les deux cas, du blanc sur l'ivoire (1,1:1).
+ *
+ * Le curseur est donc blanc partout (`surImage`, blanc dans les deux thèmes,
+ * comme celui d'iOS) et ne dépend plus de la valeur : quoi que peigne iOS, il
+ * se voit. Allumé, la piste prend `interrupteur` : l'accent (encre) en clair ;
+ * en sombre une pierre moyenne, où le curseur blanc se détache (3,3:1) et
+ * nettement plus claire que la piste éteinte (au moins 3,2:1 ;
+ * tests/contrast.test.ts). Éteint, la piste grise d'iOS, du thème de l'app
+ * (lib/preferences-context.tsx) ; `filet` sur le site. `allume` reste demandé
+ * (chaque interrupteur passe sa valeur : tests/couleurs-et-logo.test.ts), mais
+ * les couleurs n'en dépendent plus. Sur le site, react-native-web peint le
+ * curseur allumé avec `activeThumbColor` (un vert d'eau par défaut) : il
+ * reçoit le même blanc. */
+export function couleursInterrupteur(_allume: boolean): Pick<SwitchProps, "trackColor" | "thumbColor"> {
   return {
-    trackColor: { true: color.vert, false: color.filet },
-    thumbColor: curseur,
-    ...(Platform.OS === "web" ? ({ activeThumbColor: color.blanc } as Pick<SwitchProps, "thumbColor">) : null),
+    trackColor: { true: color.interrupteur, false: color.filet },
+    thumbColor: color.surImage,
+    ...(Platform.OS === "web" ? ({ activeThumbColor: color.surImage } as Pick<SwitchProps, "thumbColor">) : null),
   };
 }

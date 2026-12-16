@@ -1341,6 +1341,28 @@ describe("précision par écrit (lot 7A) : le cas du fondateur, par les routes",
     expect(JSON.stringify(db.rows("product_searches"))).not.toContain("pantalon rose");
   });
 
+  // Build 11 (décision du fondateur du 15 décembre 2026, « talons ») : jamais des mots ignorés en silence.
+  it("build 11 : « talons » (désormais une pièce) → wordsUnmatched ; un mot inconnu ou une couleur absente → wordsIgnored ; un mot trouvé → le tri d'avant, sans wordsIgnored", async () => {
+    const target = await buildApp();
+    const talons = (await launch(target, preparedSearch(), { complement: "deferred", query: "talons" })).json();
+    expect(talons).toMatchObject({ sortedByWords: false, wordsUnmatched: true });
+    expect("wordsIgnored" in talons).toBe(false);
+    for (const query of ["Exemplor", "rouge"]) {
+      const ignored = (await launch(target, preparedSearch(), { complement: "deferred", query })).json();
+      expect(ignored, query).toMatchObject({ sortedByWords: false, wordsIgnored: true });
+      expect("wordsUnmatched" in ignored).toBe(false);
+      expect(ignored.matches.map((match: { productName: string }) => match.productName)).toEqual(FOUNDER_LENS.map((match) => match.productName));
+    }
+    // « noir » : « Black leather biker jacket » remonte (traduction) — les mots ont servi.
+    const noir = (await launch(target, preparedSearch(), { complement: "deferred", query: "noir" })).json();
+    expect(noir.sortedByWords).toBe(true);
+    expect("wordsIgnored" in noir).toBe(false);
+    // Sans mots, ou des petits mots seulement : rien à dire.
+    for (const fields of [{ complement: "deferred" }, { complement: "deferred", query: "la" }] as Record<string, string>[]) expect("wordsIgnored" in (await launch(target, preparedSearch(), fields)).json()).toBe(false);
+    // Les mots ne sont toujours pas enregistrés.
+    expect(JSON.stringify(db.rows("product_searches"))).not.toContain("Exemplor");
+  });
+
   it("interrupteur ÉTEINT (par défaut) : les mots envoyés par la nouvelle app ne changent rien — l'IA écrit la requête, une recherche, origine « shopping »", async () => {
     const target = await buildApp();
     const id = await deferredLaunch(target, { query: "pantalon rose" });

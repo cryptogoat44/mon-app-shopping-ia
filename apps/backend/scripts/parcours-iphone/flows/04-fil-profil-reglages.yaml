@@ -85,7 +85,7 @@ appId: com.spottoshop.app
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 13-vault-nouvelle-photo
-- tapOn: "Retour au vault"
+- tapOn: "Retour à Mes achats"
 - tapOn: "Envies"
 - tapOn:
     text: "Kelly 28.*"

@@ -174,7 +174,7 @@ describe("la feuille", () => {
     const frTexts = fr.result.luxuryResale;
     const enTexts = en.result.luxuryResale;
     expect([frTexts.entry, enTexts.entry]).toEqual(["Seconde main de luxe", "Pre-owned luxury"]);
-    expect(frTexts.entryLabel("Dior")).toBe("Seconde main de luxe : chercher cette pièce Dior sur des sites de revente");
+    expect(frTexts.entryLabel("Dior")).toBe("Seconde main de luxe : chercher cette pièce Dior sur des sites de revente");
     expect(enTexts.entryLabel("Dior")).toBe("Pre-owned luxury: search for this Dior piece on resale sites");
     expect([frTexts.entryHint, enTexts.entryHint]).toEqual(["Ouvre la liste des sites de revente.", "Opens the list of resale sites."]);
     expect([frTexts.sheetTitle, enTexts.sheetTitle]).toEqual(["Seconde main de luxe", "Pre-owned luxury"]);
@@ -182,42 +182,61 @@ describe("la feuille", () => {
       `D'après les boutiques trouvées, cette pièce semble venir de la maison Dior. Vous pouvez la chercher d'occasion sur ces sites de revente, choisis par ${BRAND} et rangés par ordre alphabétique.`
     );
     expect(enTexts.intro("Dior")).toBe(`Based on the shops found, this piece seems to come from Dior. You can look for it pre-owned on these resale sites, chosen by ${BRAND} and listed in alphabetical order.`);
-    expect(frTexts.words("Dior Saddle")).toBe("Recherche déjà remplie : “Dior Saddle”");
+    expect(frTexts.words("Dior Saddle")).toBe("Recherche déjà remplie\u00a0: «\u00a0Dior Saddle\u00a0»");
     expect(enTexts.words("Dior Saddle")).toBe("Search already filled in: “Dior Saddle”");
     expect([frTexts.site("Vestiaire Collective"), enTexts.site("Vestiaire Collective")]).toEqual(["Chercher sur Vestiaire Collective", "Search on Vestiaire Collective"]);
-    expect(frTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Chercher sur Vestiaire Collective, fr.vestiairecollective.com, s'ouvre hors de ${BRAND}`);
-    expect(enTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Search on Vestiaire Collective, fr.vestiairecollective.com, opens outside ${BRAND}`);
+    // Décision du fondateur du 16 décembre 2026 (au soir) : VoiceOver entend aussi que c'est un site de revente.
+    expect(frTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(
+      `Chercher sur Vestiaire Collective, site de revente en seconde main, fr.vestiairecollective.com, s'ouvre hors de ${BRAND}`
+    );
+    expect(enTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Search on Vestiaire Collective, second-hand resale site, fr.vestiairecollective.com, opens outside ${BRAND}`);
+    expect([frTexts.siteKind, enTexts.siteKind]).toEqual(["Site de revente en seconde main", "Second-hand resale site"]);
     expect(frTexts.limits).toBe(
-      `${BRAND} ne voit pas les pièces de ces sites, ni leur prix, ni leur état : c'est le site de revente qui les présente et en répond, selon ses propres conditions. Vérifiez avant d'acheter.`
+      `${BRAND} ne voit pas les pièces de ces sites, ni leur prix, ni leur état : c'est le site de revente qui les présente et en répond, selon ses propres conditions. Vérifiez avant d'acheter.`
     );
     expect(enTexts.limits).toBe(
       `${BRAND} doesn't see the pieces on these sites, their prices or their condition: the resale site presents them and answers for them, under its own terms. Check before you buy.`
     );
-    expect(frTexts.leave).toBe(`Vous allez quitter ${BRAND} : le site s'ouvre dans votre navigateur. Aucun de ces liens n'est affilié : ${BRAND} ne touche rien sur ces achats.`);
+    expect(frTexts.leave).toBe(`Vous allez quitter ${BRAND} : le site s'ouvre dans votre navigateur. Aucun de ces liens n'est affilié : ${BRAND} ne touche rien sur ces achats.`);
     expect(enTexts.leave).toBe(`You're about to leave ${BRAND}: the site opens in your browser. None of these links is an affiliate link: ${BRAND} earns nothing on these purchases.`);
     expect([frTexts.close, enTexts.close]).toEqual(["Fermer", "Close"]);
   });
 
-  it("« Vous allez quitter … » : la même annonce que la feuille des liens extérieurs, toujours montrée dans la feuille, avant « Fermer »", () => {
+  it("« Vous allez quitter … » : la même annonce que la feuille des liens extérieurs, toujours montrée dans la feuille, après les boutons", () => {
     expect(fr.result.luxuryResale.leave.startsWith(fr.profilePins.leaveTitle)).toBe(true);
     expect(component).toContain("{texts.leave}");
     expect(component.indexOf("{texts.leave}")).toBeGreaterThan(component.indexOf("resale.sites.map("));
-    expect(component.indexOf("{texts.leave}")).toBeLessThan(component.indexOf("{texts.close}</Text>"));
   });
 
-  it("dans l'ordre : titre (rôle header), introduction, mots sélectionnables, boutons, limites, « vous quittez », « Fermer »", () => {
-    const order = ["{texts.sheetTitle}", "{texts.intro(resale.house)}", "{texts.words(resale.words)}", "resale.sites.map(", "{texts.limits}", "{texts.leave}", "{texts.close}</Text>"].map((part) => component.indexOf(part));
+  it("dans l'ordre : titre (celui de la feuille commune), introduction, mots sélectionnables, boutons, limites, « vous quittez » ; « Fermer » nomme la poignée", () => {
+    // Charte d'homogénéité (croquis 27 « La feuille type », 16 décembre 2026) : le titre centré de la feuille commune,
+    // aucun bouton « Fermer » (on tire la feuille vers le bas ou on touche le fond) ; « Fermer » reste le nom lu de la poignée.
+    const order = ["title={texts.sheetTitle}", "{texts.intro(resale.house)}", "{texts.words(resale.words)}", "resale.sites.map(", "{texts.limits}", "{texts.leave}"].map((part) => component.indexOf(part));
     for (const position of order) expect(position).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const part of ['accessibilityRole="header"', "accessibilityViewIsModal", "selectable", '"80%"', "<ScrollView", 'animationType={reduceMotion ? "none" : "slide"}']) expect(component, part).toContain(part);
+    expect(component).not.toContain("{texts.close}</Text>");
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
+    // confiné dans la feuille et « Réduire les animations » (un fondu).
+    for (const part of ["<Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet} title={texts.sheetTitle}>", "selectable", '"80%"', "<ScrollView"]) expect(component, part).toContain(part);
+    expect(read("src/components/sheet.tsx")).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header">');
+    for (const part of ["accessibilityViewIsModal", "if (reduceMotionNow()) {"]) expect(read("src/components/sheet.tsx"), part).toContain(part);
     // Ni hauteur fixe ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
   });
 
-  it("chaque bouton : rôle « link », le libellé VoiceOver avec l'hôte, l'hôte visible sous le libellé ; l'entrée : rôle « button », libellé et indice", () => {
-    expect(component).toContain('accessibilityRole="link"');
+  it("chaque bouton : le bouton commun, son libellé VoiceOver avec l'hôte (« s'ouvre hors de Spotto »), l'hôte visible sous le libellé ; l'entrée : rôle « button », libellé et indice", () => {
+    // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; le nom lu dit où il mène.
+    expect(component).toContain("<Button label={texts.site(site.name)}");
     expect(component).toContain("accessibilityLabel={texts.siteLabel(site.name, host)}");
     expect(component.indexOf("{texts.site(site.name)}")).toBeLessThan(component.indexOf("{host}</Text>"));
+    // Décision du fondateur du 16 décembre 2026 (au soir) : sous chaque bouton, la petite ligne dit d'abord « Site de
+    // revente en seconde main », puis l'hôte ; même style que l'hôte (légende, acier : jetons et rôle existants), cachée à
+    // VoiceOver qui l'entend déjà dans le libellé du bouton.
+    expect(component).toContain(
+      '<Text style={styles.siteHost} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="seconde-main-luxe-revente">{texts.siteKind} · {host}</Text>'
+    );
+    expect(component.match(/\{texts\.siteKind\}/g)).toHaveLength(1);
+    expect(component).toContain("siteHost: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier,");
     expect(component).toContain("accessibilityLabel={t.result.luxuryResale.entryLabel(resale.house)}");
     expect(component).toContain("accessibilityHint={t.result.luxuryResale.entryHint}");
   });

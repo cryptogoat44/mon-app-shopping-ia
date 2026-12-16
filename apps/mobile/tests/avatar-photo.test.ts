@@ -68,16 +68,16 @@ describe("formats acceptés : JPEG, PNG, HEIC", () => {
     for (const file of [{ mimeType: "image/gif", fileName: "a.gif" }, { mimeType: "image/webp" }, { mimeType: "image/svg+xml", fileName: "logo.svg" }, { mimeType: "", fileName: "photo.tiff" }, { mimeType: "application/pdf", fileName: "doc.pdf" }]) {
       expect(checkSourceFile(file), JSON.stringify(file)).toBe("format");
     }
-    expect(refusalMessage("format")).toBe("Format non accepté : choisissez une photo JPEG, PNG ou HEIC.");
+    expect(refusalMessage("format")).toBe("Format non accepté : choisissez une photo JPEG, PNG ou HEIC.");
   });
 
   it("trop lourde avant même d'être ouverte (30 Mo) ; carré envoyé : 5 Mo au plus, comme le serveur", () => {
     expect(checkSourceFile({ mimeType: "image/jpeg", fileSize: AVATAR_SOURCE_MAX_BYTES })).toBeNull();
     expect(checkSourceFile({ mimeType: "image/jpeg", fileSize: AVATAR_SOURCE_MAX_BYTES + 1 })).toBe("too_large");
-    expect(refusalMessage("too_large")).toBe("Cette photo est trop lourde (30 Mo maximum). Choisissez-en une autre.");
+    expect(refusalMessage("too_large")).toBe("Cette photo est trop lourde (30 Mo maximum). Choisissez-en une autre.");
     expect(isUploadTooLarge(AVATAR_MAX_BYTES)).toBe(false);
     expect(isUploadTooLarge(AVATAR_MAX_BYTES + 1)).toBe(true);
-    expect(uploadTooLargeMessage()).toBe("Cette photo est trop lourde (5 Mo maximum). Choisissez-en une autre.");
+    expect(uploadTooLargeMessage()).toBe("Cette photo est trop lourde (5 Mo maximum). Choisissez-en une autre.");
   });
 
   it("HEIC illisible par le navigateur : message clair (Safari ou l'app) ; autre fichier illisible : message général", () => {
@@ -265,7 +265,8 @@ describe("textes de la photo de profil (FR et EN)", () => {
       .map((text) => (typeof text === "function" ? (text as (...args: number[]) => string)(160, 3) : text))
       .join("\n");
     expect(all).not.toMatch(/\b(tu|te|toi|ton|ta|tes|t')\b/i);
-    expect(fr.avatarPhoto.removeConfirm).toContain("Votre");
+    // Charte d'homogénéité (R3) : la question de l'alerte au centre vouvoie (« Supprimer votre photo de profil ? »).
+    expect(fr.avatarPhoto.removeTitle).toContain("votre");
   });
 
   it("anglais : chaque texte traduit", () => {

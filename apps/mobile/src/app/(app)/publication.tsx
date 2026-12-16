@@ -1,38 +1,46 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { Post, PrivacyLevel } from "@monapp/shared-types";
 import { ApiError, deletePost, fetchPost, updatePostPin, updatePostPrivacy } from "@/lib/api";
 import { pinActionOf, pinEntryShown } from "@/lib/profile-pins";
-import { PinIcon } from "@/components/icons";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
-import { color, font, radius, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { confirmDestructive } from "@/lib/confirm";
+import type { MenuAction } from "@/lib/native-menus";
+import { color, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { PostCard } from "@/components/post-card";
 import { CommentsSection } from "@/components/comments-section";
-import { ReportBlockMenu } from "@/components/report-block-menu";
-import { ErrorMessage } from "@/components/error-message";
+import { useReportBlock } from "@/components/report-block-menu";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { EmptyState } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { Skeleton } from "@/components/skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Détail d'une publication (Lot Q, bloc 3, UX-03) : la sienne peut être
 // supprimée (après confirmation) ; celle d'un autre se signale ou mène à
 // son profil. Visible seulement si le serveur l'autorise (confidentialité,
 // blocages) — sinon « n'est pas disponible ».
+// Charte d'homogénéité (16 décembre 2026 ; croquis 24 « Publication », validé par le fondateur le même jour) : la
+// barre des écrans poussés (R11) ; sur SA publication, le « ••• » (et l'appui long sur la photo) ouvre le menu d'iOS
+// (R2) : Épingler ou Retirer l'épingle, Visibilité › (la coche sur le choix en cours), Supprimer en rouge, qui demande
+// d'abord au centre (R3, une ligne : ce qui reste) ; sur celle d'un autre : Signaler ›, Bloquer ; chargement en
+// silhouette de publication (R25), échec avec « Réessayer » (R16) ; le résultat d'un geste est un message flottant
+// (R10), qui ne couvre jamais le champ du commentaire (components/comments-section.tsx).
 export default function PostDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { session } = useAuth();
   const { showToast } = useToast();
+  const reportBlock = useReportBlock();
+  const { scrolled, scrollProps } = useScrolledUnder();
   const [post, setPost] = useState<Post | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
-  const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [commentCount, setCommentCount] = useState<number | null>(null);
   const [changingPrivacy, setChangingPrivacy] = useState(false);
   const [pinning, setPinning] = useState(false);
@@ -79,13 +87,12 @@ export default function PostDetailScreen() {
   async function handlePrivacy(privacy: PrivacyLevel) {
     if (!post || post.privacy === privacy || ownerBusy) return;
     setChangingPrivacy(true);
-    setError(null);
     try {
       const updated = await updatePostPrivacy(post.id, privacy);
       setPost(updated);
       showToast(t.postDetail.visibilityChanged(t.vaultLabels.privacy[privacy]));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.postDetail.visibilityError);
+      showToast(e instanceof ApiError ? e.message : t.postDetail.visibilityError);
     } finally {
       setChangingPrivacy(false);
     }
@@ -98,132 +105,95 @@ export default function PostDetailScreen() {
     if (!post || ownerBusy) return;
     const action = pinActionOf(post);
     setPinning(true);
-    setError(null);
     try {
       const { pinnedAt } = await updatePostPin(post.id, action === "pin");
       setPost((current) => (current ? { ...current, pinnedAt } : current));
       showToast(pinnedAt === null ? t.profilePins.unpinned : t.profilePins.pinned);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.profilePins.pinError);
+      showToast(e instanceof ApiError ? e.message : t.profilePins.pinError);
     } finally {
       setPinning(false);
     }
   }
 
   async function handleDelete() {
-    if (!post) return;
+    if (!post || deleting) return;
     setDeleting(true);
-    setError(null);
     try {
       await deletePost(post.id);
       showToast(t.postDetail.deleted);
       goBack();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.postDetail.deleteError);
+      showToast(e instanceof ApiError ? e.message : t.postDetail.deleteError);
       setDeleting(false);
     }
   }
 
+  /** « Supprimer » : la question au centre (R3) et une ligne, ce qui part ou ce qui reste ; seul le bouton rouge supprime. */
+  function askDelete(current: Post) {
+    confirmDestructive({
+      title: t.postDetail.deleteTitle,
+      message: current.type === "purchase" ? t.postDetail.deleteConfirmPurchase : current.type === "wish" ? t.postDetail.deleteConfirmWish : t.postDetail.deleteConfirm,
+      confirmLabel: t.postDetail.confirm,
+      onConfirm: () => void handleDelete(),
+    });
+  }
+
   const isMine = post !== null && post.author.id === session?.user.id;
 
-  return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={goBack} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.navTitle}>{t.postDetail.title}</Text>
-        <View style={styles.navSide} />
-      </View>
+  /** Le menu de la publication, après Enregistrer et Partager (components/post-card.tsx). */
+  function menuActions(current: Post): MenuAction[] {
+    if (!isMine) {
+      return reportBlock.actionsFor({ userId: current.author.id, postId: current.id }, { name: current.author.displayName, onBlocked: goBack, onReported: goBack });
+    }
+    const actions: MenuAction[] = [];
+    // Épingler sur mon profil (migration 0049) : ses photos seulement ; caché sans 0049.
+    if (pinEntryShown(current, isMine)) {
+      actions.push({ key: "pin", label: pinActionOf(current) === "pin" ? t.profilePins.pin : t.profilePins.unpin, disabled: ownerBusy, onPress: () => void handlePin() });
+    }
+    // Lot F : l'auteur change la visibilité sans supprimer la publication (« j'aime » et commentaires conservés) ;
+    // un choix parmi trois, la coche sur celui en cours (R2).
+    actions.push({
+      key: "visibility",
+      label: t.postDetail.visibilityMenu,
+      disabled: ownerBusy,
+      submenu: PRIVACY_LEVELS.map((level) => ({ key: level, label: t.vaultLabels.privacy[level], checked: current.privacy === level, onPress: () => void handlePrivacy(level) })),
+    });
+    actions.push({ key: "delete", label: t.postDetail.delete, systemImage: "trash", destructive: true, disabled: deleting, onPress: () => askDelete(current) });
+    return actions;
+  }
 
-      {state !== "ready" || !post ? (
-        <View style={styles.centered}>
-          {state === "loading" ? (
-            <ActivityIndicator color={color.encre} />
-          ) : (
-            <>
-              <ErrorMessage style={styles.message}>{state === "not_found" ? t.postDetail.notFound : t.userProfile.loadError}</ErrorMessage>
-              {state === "error" ? (
-                <Pressable onPress={load} style={styles.retry} accessibilityRole="button">
-                  <Text style={styles.retryLabel}>{t.common.retry}</Text>
-                </Pressable>
-              ) : null}
-            </>
-          )}
-        </View>
+  return (
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <PushedHeader onBack={goBack} title={t.postDetail.title} scrolled={scrolled} />
+
+      {state === "loading" ? (
+        <PostSkeleton />
+      ) : state !== "ready" || !post ? (
+        state === "not_found" ? (
+          <EmptyState title={t.postDetail.notFound} style={styles.centered} />
+        ) : (
+          <View style={styles.centered}>
+            <LoadFailure message={t.userProfile.loadError} onRetry={() => void load()} />
+          </View>
+        )
       ) : (
         <View style={styles.flex}>
-        {/* iPhone : le champ touché (ex. commentaire, en bas de page) remonte au-dessus du clavier — lot 3bis. */}
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {/* iPhone : le champ touché (ex. commentaire, en bas de page) remonte au-dessus du clavier — lot 3bis ; glisser la
+            page range le clavier, le premier toucher agit (R24). */}
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
+          {...scrollProps}
+        >
           <PostCard
             post={post}
-            onOpenMenu={isMine ? undefined : () => setMenuOpen(true)}
+            menuActions={menuActions(post)}
             onPressAuthor={isMine ? undefined : () => router.push({ pathname: "/profil", params: { id: post.author.id } })}
             commentCount={commentCount ?? post.commentCount}
           />
-
-          {isMine ? (
-            <View style={styles.owner}>
-              {/* Lot F : l'auteur change la visibilité sans supprimer la
-                  publication (« j'aime » et commentaires conservés). */}
-              <Text style={styles.label}>{t.postDetail.visibility}</Text>
-              <View style={styles.pillRow} accessibilityRole="radiogroup">
-                {PRIVACY_LEVELS.map((level) => (
-                  <Pressable
-                    key={level}
-                    hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-                    style={[styles.pill, post.privacy === level ? styles.pillActive : null]}
-                    onPress={() => handlePrivacy(level)}
-                    disabled={ownerBusy}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: post.privacy === level, disabled: ownerBusy }}
-                  >
-                    <Text style={[styles.pillLabel, post.privacy === level ? styles.pillLabelActive : null]}>{t.vaultLabels.privacy[level]}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {/* Épingler sur mon profil (migration 0049) : ses photos seulement ; caché sans 0049. */}
-              {pinEntryShown(post, isMine) ? (
-                <Pressable
-                  onPress={handlePin}
-                  disabled={ownerBusy}
-                  hitSlop={8}
-                  style={[styles.pinRow, ownerBusy ? styles.busy : null]}
-                  accessibilityRole="button"
-                  accessibilityHint={t.profilePins.pinHint}
-                  accessibilityState={{ disabled: ownerBusy }}
-                  testID="epingler"
-                >
-                  <PinIcon size={16} tint={color.encre} />
-                  <Text style={styles.pinLabel}>{pinActionOf(post) === "pin" ? t.profilePins.pin : t.profilePins.unpin}</Text>
-                </Pressable>
-              ) : null}
-              {error ? <ErrorMessage style={styles.message}>{error}</ErrorMessage> : null}
-              {!confirming ? (
-                <Pressable onPress={() => setConfirming(true)} hitSlop={12} style={styles.deleteRow} accessibilityRole="button">
-                  <Text style={styles.deleteLabel}>{t.postDetail.delete}</Text>
-                </Pressable>
-              ) : (
-                <View style={styles.confirm}>
-                  <Text style={styles.confirmText} accessibilityRole="alert">
-                    {post.type === "purchase"
-                      ? t.postDetail.deleteConfirmPurchase
-                      : post.type === "wish"
-                        ? t.postDetail.deleteConfirmWish
-                        : t.postDetail.deleteConfirm}
-                  </Text>
-                  <View style={styles.confirmButtons}>
-                    <Pressable onPress={() => setConfirming(false)} disabled={deleting} hitSlop={12} accessibilityRole="button">
-                      <Text style={styles.cancelLabel}>{t.postDetail.cancel}</Text>
-                    </Pressable>
-                    <Pressable onPress={handleDelete} disabled={deleting} hitSlop={12} accessibilityRole="button">
-                      <Text style={styles.deleteLabel}>{deleting ? t.postDetail.deleting : t.postDetail.confirm}</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-            </View>
-          ) : null}
 
           <CommentsSection
             postId={post.id}
@@ -234,40 +204,31 @@ export default function PostDetailScreen() {
         </ScrollView>
         </View>
       )}
-
-      {post && !isMine ? (
-        <ReportBlockMenu visible={menuOpen} onClose={() => setMenuOpen(false)} userId={post.author.id} postId={post.id} onBlocked={goBack} onReported={goBack} />
-      ) : null}
     </SafeAreaView>
+  );
+}
+
+/** La silhouette d'une publication (R25) : l'auteur, la photo carrée, une ligne. */
+function PostSkeleton() {
+  return (
+    <View style={styles.skeleton} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.skeletonAuthor}>
+        <Skeleton style={styles.skeletonAvatar} />
+        <Skeleton style={{ width: 100, height: 12 }} />
+      </View>
+      <Skeleton style={styles.skeletonMedia} />
+      <Skeleton style={{ width: "70%", height: 12, marginTop: 12 }} />
+    </View>
   );
 }
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
-  nav: { height: 47, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 },
-  navSide: { minWidth: 44, height: 44, justifyContent: "center" },
-  navTitle: { fontSize: font.caption, color: color.acier },
-  back: { fontSize: 26, color: color.encre },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
-  message: { fontSize: font.secondary, textAlign: "center" },
-  retry: { marginTop: space.md, minHeight: 44, justifyContent: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  owner: { paddingHorizontal: space.lg },
-  label: { fontSize: font.caption, color: color.acier, marginBottom: 10 },
-  pillRow: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, marginBottom: space.md },
-  pill: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 6, paddingHorizontal: 12 },
-  pillActive: { backgroundColor: color.vert, borderColor: color.vert },
-  pillLabel: { fontSize: font.caption, color: color.acier },
-  pillLabelActive: { color: color.blanc, fontWeight: "600" },
-  pinRow: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 44, marginBottom: space.sm },
-  pinLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
-  busy: { opacity: 0.6 },
-  deleteRow: { alignItems: "center", minHeight: 44, justifyContent: "center" },
-  deleteLabel: { color: color.danger, fontSize: font.secondary, fontWeight: "600" },
-  confirm: { backgroundColor: color.plinthe, borderRadius: radius.md, padding: space.md },
-  confirmText: { fontSize: font.secondary, color: color.encre, marginBottom: space.sm, lineHeight: 20 },
-  confirmButtons: { flexDirection: "row", gap: space.lg },
-  cancelLabel: { color: color.acier, fontSize: font.secondary, fontWeight: "600" },
+  centered: { flex: 1, justifyContent: "center" },
+  content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeleton: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeletonAuthor: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
+  skeletonAvatar: { width: 32, height: 32, borderRadius: radius.full },
+  skeletonMedia: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous" },
 }));

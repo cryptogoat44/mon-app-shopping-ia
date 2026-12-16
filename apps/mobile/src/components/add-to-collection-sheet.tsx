@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, fetchCollections, fetchWishCollections, setWishCollections } from "@/lib/api";
 import { selectionChanged, toggleSelection } from "@/lib/collections";
 import { loadErrorMessage } from "@/lib/load-error";
-import { useToast } from "@/lib/toast-context";
+import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
 import { showsWishes } from "@/lib/friend-shelves";
+import { Button } from "@/components/button";
 import { CollectionNameSheet } from "@/components/collection-name-sheet";
+import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { PlusIcon } from "@/components/icons";
+import { Skeleton } from "@/components/skeleton";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 
 // « Ajouter à une collection » (lot collections), depuis une envie : ses
 // collections, à cocher (une envie peut être dans plusieurs), et « Nouvelle
@@ -23,20 +26,32 @@ import { themedStyles } from "@/theme/themed-styles";
 // allumé, une phrase dit qu'une envie rangée dans une collection « Privée »
 // n'est pas dans les Envies que voient ses amis (une nouvelle collection est
 // « Privée » au départ).
+// Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026, qui dessine
+// justement cette feuille : « poignée, titre centré (17 pt), lignes de 56 pt séparées par un filet, au plus UN bouton
+// principal en bas. Pas de bouton « Fermer » ») : le titre de la feuille ; une ligne commune par collection, la coche
+// à droite quand l'envie y est (une case à cocher pour VoiceOver) ; « Nouvelle collection » en dernière ligne ; « OK »,
+// le bouton principal commun, en bas (« Annuler » disparaît : glisser la feuille ou toucher le fond ne change rien).
+// Pendant la lecture, des lignes-squelettes (R25) ; un échec, l'état d'erreur commun avec « Réessayer » (R16). Le
+// message « Collection créée » ne couvre jamais « OK » (R10).
 export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: string; visible: boolean; onClose: () => void }) {
   const { showToast } = useToast();
+  const keepToastClear = useToastKeepClear();
   const { profile } = useAuth();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
   const [initial, setInitial] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
+  // « Réessayer » relance la lecture.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
     setCollections(null);
+    setLoadError(null);
     setError(null);
     Promise.all([fetchCollections(), fetchWishCollections(wishId)])
       .then(([all, ids]) => {
@@ -46,12 +61,12 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
         setSelected(ids);
       })
       .catch((e) => {
-        if (!cancelled) setError(loadErrorMessage(e, t.collections.loadError));
+        if (!cancelled) setLoadError(loadErrorMessage(e, t.collections.loadError));
       });
     return () => {
       cancelled = true;
     };
-  }, [visible, wishId]);
+  }, [visible, wishId, attempt]);
 
   async function handleDone() {
     if (!selectionChanged(initial, selected)) {
@@ -66,112 +81,110 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
       showToast(t.collections.saved);
       onClose();
     } catch (e) {
+      // Les cases cochées restent (R28) : « OK » réessaie.
       setError(e instanceof ApiError ? e.message : t.collections.saveError);
     } finally {
       setSaving(false);
     }
   }
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.collections.close} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.collections.sheetTitle}
-        </Text>
-        <Text style={styles.hint}>{t.collections.sheetHint}</Text>
-        {showsWishes(profile) ? (
-          <Text style={styles.hint} testID="collection-privee-hors-etagere">
-            {t.collections.privateNotOnShelf}
-          </Text>
-        ) : null}
-        <ScrollView contentContainerStyle={styles.list}>
-          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-          {collections === null && !error ? <ActivityIndicator color={color.encre} /> : null}
-          {collections?.length === 0 ? <Text style={styles.empty}>{t.collections.sheetEmpty}</Text> : null}
-          {collections?.map((collection) => {
-            const checked = selected.includes(collection.id);
-            const shared = collection.visibility === "friends";
-            return (
-              <Pressable
-                key={collection.id}
-                style={styles.row}
-                onPress={() => setSelected((current) => toggleSelection(current, collection.id))}
-                disabled={saving}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                aria-checked={checked}
-                accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
-              >
-                <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <Text style={styles.mark}>✓</Text> : null}</View>
-                <Text style={styles.rowTitle} numberOfLines={1}>
-                  {collection.name}
-                </Text>
-                {shared ? <Text style={styles.badge}>{t.collections.sharedBadge}</Text> : null}
-              </Pressable>
-            );
-          })}
-          {collections !== null ? (
-            <Pressable style={styles.row} onPress={() => setCreating(true)} disabled={saving} accessibilityRole="button" testID="nouvelle-collection">
-              <View style={styles.plus}>
-                <PlusIcon size={14} tint={color.vert} />
-              </View>
-              <Text style={styles.newLabel}>{t.collections.newCollection}</Text>
-            </Pressable>
-          ) : null}
-        </ScrollView>
-        <View style={styles.buttons}>
-          <Pressable style={styles.button} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.buttonLabel}>{t.collections.cancel}</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.button, styles.primary]}
-            onPress={() => void handleDone()}
-            disabled={saving || collections === null}
-            accessibilityRole="button"
-            accessibilityState={{ busy: saving }}
-            testID="valider-collections"
-          >
-            <Text style={[styles.buttonLabel, styles.primaryLabel]}>{saving ? t.collections.saving : t.collections.sheetDone}</Text>
-          </Pressable>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      closeLabel={t.collections.close}
+      dismissible={!saving}
+      style={styles.sheet}
+      title={t.collections.sheetTitle}
+      footer={
+        // R10 : le message flottant passe au-dessus de ce bouton, jamais dessus.
+        <View ref={keepToastClear}>
+          <Button label={t.collections.sheetDone} onPress={handleDone} loading={saving} disabled={collections === null} fullWidth testID="valider-collections" />
         </View>
-      </View>
-      <CollectionNameSheet
-        visible={creating}
-        onClose={() => setCreating(false)}
-        onCreated={(collection) => {
-          // La nouvelle collection est cochée d'office.
-          setCollections((current) => [...(current ?? []), collection]);
-          setSelected((current) => [...current, collection.id]);
-          setCreating(false);
-          showToast(t.collections.created);
-        }}
-      />
-    </Modal>
+      }
+      nested={
+        <CollectionNameSheet
+          visible={creating}
+          onClose={() => setCreating(false)}
+          onCreated={(collection) => {
+            // La nouvelle collection est cochée d'office.
+            setCollections((current) => [...(current ?? []), collection]);
+            setSelected((current) => [...current, collection.id]);
+            setCreating(false);
+            showToast(t.collections.created);
+          }}
+        />
+      }
+    >
+      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
+      {showsWishes(profile) ? (
+        <Text style={styles.hint} testID="collection-privee-hors-etagere">
+          {t.collections.privateNotOnShelf}
+        </Text>
+      ) : null}
+      <ScrollView style={styles.list}>
+        {loadError ? (
+          <EmptyState variant="error" message={loadError} onRetry={() => setAttempt((count) => count + 1)} />
+        ) : collections === null ? (
+          // La forme des lignes à venir (R25), jamais une roue seule.
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {[0, 1, 2].map((index) => (
+              <View key={index} style={styles.skeletonRow}>
+                <Skeleton style={styles.skeletonLabel} />
+              </View>
+            ))}
+          </View>
+        ) : (
+          <>
+            {collections.length === 0 ? <Text style={styles.empty}>{t.collections.sheetEmpty}</Text> : null}
+            <SheetRows>
+              {collections.map((collection) => {
+                const checked = selected.includes(collection.id);
+                const shared = collection.visibility === "friends";
+                return (
+                  <SheetRow
+                    key={collection.id}
+                    label={collection.name}
+                    onPress={() => setSelected((current) => toggleSelection(current, collection.id))}
+                    disabled={saving}
+                    checked={checked}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
+                    trailing={shared ? <Text style={styles.badge}>{t.collections.sharedBadge}</Text> : undefined}
+                  />
+                );
+              })}
+              <SheetRow
+                label={t.collections.newCollection}
+                onPress={() => setCreating(true)}
+                disabled={saving}
+                leading={
+                  // Croquis 27 : la case en pointillés et son « + ».
+                  <View style={styles.plus}>
+                    <PlusIcon size={18} tint={color.acier} />
+                  </View>
+                }
+                testID="nouvelle-collection"
+              />
+            </SheetRows>
+          </>
+        )}
+      </ScrollView>
+      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { maxHeight: "80%", backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, paddingHorizontal: space.lg },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: 18, paddingHorizontal: space.lg, marginTop: 4, marginBottom: space.sm },
-  list: { paddingHorizontal: space.lg, paddingBottom: space.md },
-  error: { fontSize: font.secondary, marginBottom: space.sm },
-  empty: { fontSize: font.secondary, color: color.acier, lineHeight: 20, marginBottom: space.sm },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 48 },
-  box: { width: 22, height: 22, borderRadius: 4, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  boxChecked: { backgroundColor: color.vert, borderColor: color.vert },
-  mark: { color: color.blanc, fontSize: font.caption, fontWeight: "700" },
-  rowTitle: { flex: 1, fontSize: font.body, color: color.encre },
-  badge: { fontSize: font.caption, color: color.vert, fontWeight: "600" },
-  plus: { width: 22, height: 22, borderRadius: radius.full, borderWidth: 1, borderColor: color.vert, alignItems: "center", justifyContent: "center" },
-  newLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
-  buttons: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.lg, marginTop: space.sm },
-  button: { flex: 1, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  primary: { backgroundColor: color.vert, borderColor: color.vert },
-  buttonLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  primaryLabel: { color: color.blanc },
+  sheet: { maxHeight: "80%" },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md, textAlign: "center", marginBottom: space.sm },
+  list: { flexGrow: 0 },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, marginTop: space.sm, textAlign: "center" },
+  empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, marginBottom: space.sm },
+  skeletonRow: { minHeight: size.sheetRow, paddingHorizontal: space.md, justifyContent: "center" },
+  skeletonLabel: { width: "45%", height: 14 },
+  badge: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
+  plus: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", borderWidth: 1, borderStyle: "dashed", borderColor: color.filet, alignItems: "center", justifyContent: "center" },
 }));

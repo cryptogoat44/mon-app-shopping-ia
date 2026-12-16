@@ -29,6 +29,8 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { pressedStyle } from "@/theme/pressed";
+import { ChevronIcon } from "@/components/icons";
 
 // Galerie de photos d'une pièce (retours du build 4, demande 7, capture 13) :
 // sur la grande image du résultat, un doigt qui balaye vers la gauche montre
@@ -77,6 +79,8 @@ export function PieceGallery({
   onLayout,
   onZoomStateChange,
   onOffer,
+  dimmed = false,
+  aspectRatio = 1,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
   matchId: string | null;
@@ -92,6 +96,12 @@ export function PieceGallery({
   onZoomStateChange: (state: ZoomState) => void;
   /** Retours du build 5 : le prix lu sur la page de la boutique (proposition sans prix), remis à l'écran. */
   onOffer?: (matchId: string, offer: ShopOffer) => void;
+  /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
+   * (jamais pendant un zoom : la photo pincée reste nette). */
+  dimmed?: boolean;
+  /** Forme du cadre (largeur / hauteur) : le carré d'avant par défaut. Croquis 29 (validé par le fondateur le 16 décembre
+   * 2026) : la grande carte des résultats est plafonnée en hauteur (lib/result-hero.ts) ; chaque photo s'y pose entière. */
+  aspectRatio?: number;
 }) {
   const reduceMotion = useReduceMotion();
   const web = Platform.OS === "web";
@@ -273,9 +283,9 @@ export function PieceGallery({
     : {};
 
   return (
-    <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : null]} onLayout={onLayout} {...a11y} testID="galerie-piece">
+    <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : dimmed ? styles.dimmed : null]} onLayout={onLayout} {...a11y} testID="galerie-piece">
       <EnlargeableImage hdUri={viewed.hdUri} fallbackUri={viewed.fallbackUri} label={label} style={styles.zoomFrame} onZoomStateChange={handleZoom}>
-        <View style={styles.frame} onLayout={handleFrameLayout}>
+        <View style={[styles.frame, { aspectRatio }]} onLayout={handleFrameLayout}>
           <FlatList
             ref={listRef}
             data={data}
@@ -301,11 +311,11 @@ export function PieceGallery({
             renderItem={({ item, index }) => (
               <View style={{ width }}>
                 {item.kind === "shown" ? (
-                  <PieceTile variant="hero" aspectRatio={1} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
+                  <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
                 ) : pageDrawn(data, index, current, verdicts) ? (
-                  <PieceTile variant="hero" aspectRatio={1} hdUri={null} fallbackUri={item.url} fullResolution />
+                  <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />
                 ) : (
-                  <View style={styles.waiting} />
+                  <View style={[styles.waiting, { aspectRatio }]} />
                 )}
               </View>
             )}
@@ -321,13 +331,13 @@ export function PieceGallery({
       ) : null}
       {/* Site : des boutons (la souris ne fait pas glisser une liste), atteints au clavier. */}
       {web && shown && current > 0 ? (
-        <Pressable onPress={() => goTo(current - 1)} style={[styles.arrow, styles.arrowLeft]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
-          <Text style={styles.arrowText}>‹</Text>
+        <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
+          <ChevronIcon size={22} direction="left" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
       {web && shown && current < count - 1 ? (
-        <Pressable onPress={() => goTo(current + 1)} style={[styles.arrow, styles.arrowRight]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
-          <Text style={styles.arrowText}>›</Text>
+        <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
+          <ChevronIcon size={22} direction="right" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
       {/* Vérification : la photo en cours et la suivante, chargées dans une image d'un point, invisible. */}
@@ -355,6 +365,7 @@ const styles = themedStyles(() => ({
   wrap: { width: "100%" },
   // Pendant le zoom, la galerie passe devant le titre et les boutons qui la suivent (comme la tuile seule).
   lifted: { zIndex: 10, overflow: "visible" },
+  dimmed: { opacity: 0.5 },
   zoomFrame: { width: "100%" },
   // Le cadre de la liste : carré, comme la tuile (aucun fond ni coin à lui : ceux de chaque tuile).
   frame: { width: "100%", aspectRatio: 1, overflow: "hidden" },
@@ -367,6 +378,7 @@ const styles = themedStyles(() => ({
   dots: { position: "absolute", left: 0, right: 0, top: "100%", height: space.sm, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier },
   dotActive: { backgroundColor: color.encre },
+  // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.
   arrow: {
     position: "absolute",
     top: "50%",
@@ -380,7 +392,6 @@ const styles = themedStyles(() => ({
   },
   arrowLeft: { left: space.sm },
   arrowRight: { right: space.sm },
-  arrowText: { fontSize: font.title, lineHeight: font.title + 2, color: color.surImage, fontWeight: "600" },
   check: { position: "absolute", left: 0, top: 0, width: 1, height: 1, opacity: 0, overflow: "hidden" },
   checkImage: { width: 1, height: 1 },
 }));

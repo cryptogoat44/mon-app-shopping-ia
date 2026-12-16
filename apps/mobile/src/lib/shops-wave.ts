@@ -16,7 +16,7 @@ export type InfoLineContent = "awaited" | "verdict" | "summary" | "empty";
 export const INFO_LINE_MIN_LINES = 2;
 /** Hauteur d'une ligne de la ligne grise (style `summary` de components/result-sort-bar.tsx, 13/18). */
 export const INFO_LINE_HEIGHT = 18;
-/** Le passage des boutiques attendues au verdict (ou au résumé) : un seul fondu (150 ms sous « Réduire les animations »). */
+/** Le passage des boutiques attendues au verdict (ou au résumé) : un seul fondu (le fondu commun sous « Réduire les animations », lib/waiting-timeline.ts). */
 export const INFO_FADE_MS = 240;
 
 export function infoLineContent(state: { awaited: boolean; verdict: boolean; summary: string | null }): InfoLineContent {

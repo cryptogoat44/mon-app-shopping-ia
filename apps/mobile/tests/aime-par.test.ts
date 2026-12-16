@@ -63,32 +63,34 @@ describe("le nombre de « j'aime » sous une publication", () => {
     const card = read("components/post-card.tsx");
     const heart = card.slice(card.indexOf("onPress={handleReactButton}"), card.indexOf("{likeCountOpensList(reactionCount) ? ("));
     expect(heart).not.toContain("hitSlop");
-    expect(heart).toContain("style={[styles.likeButton, likeCountOpensList(reactionCount) ? styles.likeButtonBeforeCount : styles.likeButtonAlone]}");
+    // Charte d'homogénéité (16 décembre 2026, croquis 24 « Publication ») : l'appui commun (theme/pressed.ts) en plus.
+    expect(heart).toContain("style={({ pressed }) => [styles.likeButton, likeCountOpensList(reactionCount) ? styles.likeButtonBeforeCount : styles.likeButtonAlone, pressed ? pressedStyle : null]}");
 
     const style = (name: string): Record<string, number | string> => {
       const body = card.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))![1]!;
       return Object.fromEntries(body.split(",").map((pair) => pair.split(":").map((part) => part.trim())).map(([key, value]) => [key!, Number.isNaN(Number(value)) ? value!.replace(/"/g, "") : Number(value)]));
     };
-    const ICON = 19;
+    // Croquis 24 : les icônes de la rangée font 26 pt (R31), chacune dans sa cible de 44 pt.
+    const ICON = 26;
+    const PAD = (44 - ICON) / 2;
+    expect(card).toContain(`const ACTION_ICON = ${ICON};`);
+    expect(card).toContain("const ICON_PAD = (44 - ACTION_ICON) / 2;");
     const button = style("likeButton");
     const beforeCount = style("likeButtonBeforeCount");
     const alone = style("likeButtonAlone");
     const count = style("likeCount");
-    expect(heart).toContain(`<HeartIcon size={${ICON}}`);
+    expect(heart).toContain("<HeartIcon size={ACTION_ICON}");
     expect(button).toMatchObject({ minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center" });
     // Suivi du nombre cliquable : 44 de large, tout en remplissage réel.
     expect(Number(button.paddingLeft) + ICON + Number(beforeCount.paddingRight)).toBeGreaterThanOrEqual(44);
-    // L'icône ne bouge pas, et la zone reste dans la marge de la publication.
-    expect(button.marginLeft).toBe(-Number(button.paddingLeft));
-    expect(card).toContain("post: { paddingHorizontal: space.lg,");
-    expect(Number(button.paddingLeft)).toBeLessThanOrEqual(24);
+    // L'icône rejoint le bord du contenu : la rangée déborde dans la marge de la publication (16 pt, R19) d'autant
+    // que le remplissage du cœur.
+    expect(Number(button.paddingLeft)).toBe(PAD);
+    expect(card).toContain("post: { paddingHorizontal: space.md,");
+    expect(card).toMatch(/actions: \{[^}]*marginHorizontal: -ICON_PAD/);
     // Le nombre reste à 6 points de l'icône, dans les deux cas : aucun point mort entre les deux.
-    expect(Number(beforeCount.paddingRight) + Number(count.paddingLeft ?? 0)).toBe(6);
+    expect(Number(beforeCount.paddingRight) + Number(count.marginLeft ?? 0)).toBe(6);
     expect(alone.gap).toBe(6);
-    // À zéro : la zone déborde à droite du « 0 » sans déplacer le bouton des commentaires.
-    expect(alone.marginRight).toBe(-Number(alone.paddingRight));
-    // La rangée garde sa hauteur (44 - 2 × 6 = 32).
-    expect(button.marginVertical).toBe(-6);
   });
 
   it("accessibilité : un lien, annoncé avec le nombre, d'au moins 44 points de haut par le remplissage (pas un texte plus gros)", () => {
@@ -96,16 +98,16 @@ describe("le nombre de « j'aime » sous une publication", () => {
     const link = card.slice(card.indexOf("router.push(likesListRoute"), card.indexOf("onPress={onOpenComments}"));
     expect(link).toContain('accessibilityRole="link"');
     expect(link).toContain("accessibilityLabel={t.memberLists.openLikes(reactionCount)}");
-    expect(link).toContain("style={styles.likeCount}");
+    expect(link).toContain("style={withPressed(styles.likeCount)}");
     expect(link).toContain("<Text style={styles.reactCount}>{reactionCount}</Text>");
     expect(card).toMatch(/likeCount: \{ minHeight: 44, /);
-    // Le même style de texte qu'à zéro et que le nombre de commentaires.
-    expect(card.match(/reactCount: \{[^}]*\}/)![0]).toBe("reactCount: { fontSize: font.secondary, color: color.acier }");
+    // Le même style de texte qu'à zéro et que le nombre de commentaires : à l'encre, demi-gras (croquis 24).
+    expect(card.match(/reactCount: \{[^}]*\}/)![0]).toBe("reactCount: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre }");
   });
 
   it("libellé lu par les lecteurs d'écran, au singulier et au pluriel, dans les deux langues", () => {
-    expect(fr.memberLists.openLikes(1)).toBe("1 j'aime, voir qui a aimé");
-    expect(fr.memberLists.openLikes(12)).toBe("12 j'aime, voir qui a aimé");
+    expect(fr.memberLists.openLikes(1)).toBe("1 j'aime, voir qui a aimé");
+    expect(fr.memberLists.openLikes(12)).toBe("12 j'aime, voir qui a aimé");
     expect(en.memberLists.openLikes(1)).toBe("1 like, see who liked");
     expect(en.memberLists.openLikes(12)).toBe("12 likes, see who liked");
   });
@@ -113,7 +115,11 @@ describe("le nombre de « j'aime » sous une publication", () => {
   it("trop de « j'aime » en peu de temps (429) : la phrase du serveur est montrée, le cœur revient à son état", () => {
     const card = read("components/post-card.tsx");
     expect(card).toContain("if (e instanceof ApiError && e.status === 429) showToast(e.message);");
-    expect(card.match(/tooManyLikes\(e\);/g)).toHaveLength(2);
+    // Build 11 (erreurs, R26) : tout autre échec le dit aussi, jamais un cœur qui revient sans un mot.
+    expect(card).toContain("else showToast(t.feed.likeError);");
+    expect(card.match(/likeFailed\(e\);/g)).toHaveLength(2);
+    expect(fr.feed.likeError).toBe("Votre j'aime n'a pas pu être enregistré. Réessayez.");
+    expect(en.feed.likeError).toBe("Your like couldn't be saved. Try again.");
   });
 });
 
@@ -179,7 +185,7 @@ describe("« Certains comptes n'apparaissent pas dans cette liste. »", () => {
     expect(fr.memberLists.likesPartial).not.toMatch(/\d/);
     expect(en.memberLists.likesPartial).not.toMatch(/\d/);
     setActiveLocale("en");
-    expect(likesListTexts(3, false, 5).note).toBe("Some accounts do not appear in this list.");
+    expect(likesListTexts(3, false, 5).note).toBe("Some accounts don't appear in this list.");
     expect(likesListTexts(0, false, 0).emptyText).toBe("No one has liked this post yet.");
   });
 });
@@ -192,7 +198,8 @@ describe("l'écran « Aimé par »", () => {
     expect(likes).toContain("<MemberList");
     expect(likes).toContain("renderActions={(member) => (member.isMe ? null : <RowFollowButton member={member} onState={pages.setFollowState} onChanged={countsChanged} />)}");
     expect(likes).toContain('onOpenProfile={(member) => router.push({ pathname: "/profil", params: { id: member.id } })}');
-    expect(screen).toContain('<LikesList key={target.postId} postId={target.postId} reactionCount={parseLikeCount(params.count)} />');
+    // Charte (R32) : le défilement de la liste suivi par la barre de l'écran (son filet).
+    expect(screen).toContain("<LikesList key={target.postId} postId={target.postId} reactionCount={parseLikeCount(params.count)} scrollProps={scrollProps} />");
   });
 
   it("chargement : défilement, tirer pour rafraîchir, « Voir la suite », échec avec « Réessayer »", () => {
@@ -241,7 +248,7 @@ describe("textes", () => {
     expect(en.memberLists).toMatchObject({
       likesTitle: "Liked by",
       likesEmpty: "No one has liked this post yet.",
-      likesPartial: "Some accounts do not appear in this list.",
+      likesPartial: "Some accounts don't appear in this list.",
     });
     expect(Object.keys(en.memberLists).sort()).toEqual(Object.keys(fr.memberLists).sort());
   });

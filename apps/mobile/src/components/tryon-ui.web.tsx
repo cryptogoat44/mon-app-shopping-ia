@@ -1,10 +1,15 @@
 // Essayage virtuel photo (site) : petits éléments communs aux étapes du
 // parcours (titres, paragraphes, listes, boutons), dans le style des écrans
 // de l'app (fiches, feuilles). Fichier .web : jamais dans l'app iPhone.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+// que tu rates aucun endroit ») : les boutons sont LE bouton commun (components/button.tsx, R9) : plein, toute la
+// largeur, pour l'action de l'étape ; encadré pour une autre action ; le texte seul pour la plus discrète. Les boutons
+// d'une étape s'empilent, l'action principale en premier (ButtonRow). Les titres des étapes, dans une feuille, sont
+// dans la police du système (R21 : la police éditoriale reste aux grands titres).
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { Text, View } from "react-native";
+import { Button } from "@/components/button";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 export function StepTitle({ children }: { children: string }) {
@@ -43,6 +48,7 @@ export function BulletList({ items }: { items: readonly string[] }) {
   );
 }
 
+/** Les boutons d'une étape, empilés sur toute la largeur : l'action principale d'abord. */
 export function ButtonRow({ children }: { children: ReactNode }) {
   return <View style={styles.row}>{children}</View>;
 }
@@ -57,92 +63,35 @@ interface ButtonProps {
   testID?: string;
 }
 
+/** L'action de l'étape : le bouton plein commun, toute la largeur. Occupé : la roue à la place du libellé. */
 export function PrimaryButton({ label, onPress, disabled = false, busy = false, accessibilityLabel, testID }: ButtonProps) {
-  const off = disabled || busy;
-  return (
-    <Pressable
-      style={[styles.primary, off ? styles.primaryOff : null]}
-      onPress={onPress}
-      disabled={off}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: off, busy }}
-      testID={testID}
-    >
-      <Text style={[styles.primaryLabel, off ? styles.primaryLabelOff : null]}>{label}</Text>
-    </Pressable>
-  );
+  return <Button fullWidth label={label} onPress={onPress} disabled={disabled} loading={busy} accessibilityLabel={accessibilityLabel} testID={testID} style={styles.button} />;
 }
 
+/** Une autre action : le bouton encadré commun, toute la largeur. */
 export function SecondaryButton({ label, onPress, disabled = false, busy = false, accessibilityLabel, testID }: ButtonProps) {
-  const off = disabled || busy;
   return (
-    <Pressable
-      style={styles.secondary}
-      onPress={onPress}
-      disabled={off}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: off, busy }}
-      testID={testID}
-    >
-      <Text style={[styles.secondaryLabel, off ? styles.labelOff : null]}>{label}</Text>
-    </Pressable>
+    <Button variant="secondary" fullWidth label={label} onPress={onPress} disabled={disabled} loading={busy} accessibilityLabel={accessibilityLabel} testID={testID} style={styles.button} />
   );
 }
 
-/** Lien discret (« En savoir plus », « Fermer ») ; `expanded` : il ouvre un bloc. */
+/** L'action discrète (« En savoir plus », « Annuler ») : le texte seul ; `expanded` : il ouvre un bloc. */
 export function TextButton({ label, onPress, expanded, disabled = false }: { label: string; onPress: () => void; expanded?: boolean; disabled?: boolean }) {
-  return (
-    <Pressable
-      style={styles.textButton}
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityState={expanded === undefined ? { disabled } : { disabled, expanded }}
-    >
-      <Text style={styles.textButtonLabel}>{label}</Text>
-    </Pressable>
-  );
+  return <Button variant="tertiary" label={label} onPress={onPress} expanded={expanded} disabled={disabled} style={styles.textButton} />;
 }
 
 const styles = themedStyles(() => ({
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.sm },
-  subtitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre, marginTop: space.md, marginBottom: space.xs },
-  paragraph: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginBottom: space.sm },
-  strong: { fontSize: font.body, color: color.encre, lineHeight: 24 },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
+  subtitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginTop: space.md, marginBottom: space.xs },
+  paragraph: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginBottom: space.sm },
+  strong: { fontSize: font.body, color: color.encre, lineHeight: lineHeight.body },
   list: { marginBottom: space.sm, gap: space.xs },
   item: { flexDirection: "row", gap: space.sm },
-  bullet: { fontSize: font.secondary, color: color.acier, lineHeight: 21, fontWeight: "700" },
-  itemText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: 21 },
-  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.sm, marginTop: space.md },
-  primary: {
-    minHeight: 48,
-    minWidth: size.touchTarget,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: color.vert,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: space.sm,
-  },
-  primaryOff: { backgroundColor: color.inactif },
-  primaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.blanc },
-  primaryLabelOff: { color: color.surInactif },
-  secondary: {
-    minHeight: 48,
-    minWidth: size.touchTarget,
-    paddingHorizontal: space.lg,
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: space.sm,
-  },
-  secondaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  labelOff: { color: color.acier },
-  textButton: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
-  textButtonLabel: { ...lienSouligne, fontSize: font.secondary, fontWeight: "600", color: color.vert },
+  bullet: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, fontWeight: weight.semibold },
+  itemText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  // Empilés : l'action principale, puis les autres, 4 pt plus bas chacune (elles portent déjà leur marge).
+  row: { gap: space.xs, marginTop: space.md },
+  button: { marginTop: space.sm },
+  // Le texte seul s'aligne sur le texte de l'étape (sa marge intérieure rattrapée).
+  textButton: { alignSelf: "flex-start", marginLeft: -space.sm },
 }));

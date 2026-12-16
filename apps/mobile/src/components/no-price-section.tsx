@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { Text, View } from "react-native";
+import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import { withoutPriceShown, type ClickPlacement } from "@/lib/price-first";
+import { Button } from "@/components/button";
 import { ProposalCard } from "@/components/proposal-card";
 import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
@@ -51,17 +52,8 @@ export function NoPriceSection({
         {someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}
       </Text>
       {/* État « déplié » : accessibilityState pour l'iPhone ; aria-expanded aussi, que le site
-          (react-native-web ignore accessibilityState) donne au lecteur d'écran. */}
-      <Pressable
-        style={styles.toggle}
-        onPress={onToggle}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        aria-expanded={open}
-        testID="sans-prix"
-      >
-        <Text style={styles.toggleLabel}>{open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)}</Text>
-      </Pressable>
+          (react-native-web ignore accessibilityState) donne au lecteur d'écran (le bouton commun les pose, `expanded`). */}
+      <Button variant="secondary" label={open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)} onPress={onToggle} expanded={open} fullWidth testID="sans-prix" />
       {open ? (
         <>
           {caption ? <Text style={styles.caption}>{t.result.noPriceText}</Text> : null}
@@ -71,9 +63,7 @@ export function NoPriceSection({
             ))}
           </View>
           {hiddenCount > 0 ? (
-            <Pressable style={styles.more} onPress={() => setShowAll(true)} accessibilityRole="button">
-              <Text style={styles.toggleLabel}>{t.result.showMore(hiddenCount)}</Text>
-            </Pressable>
+            <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
           ) : null}
         </>
       ) : null}
@@ -81,34 +71,13 @@ export function NoPriceSection({
   );
 }
 
-// Même titre que les autres sections ; mêmes boutons que « Voir plus » ;
-// même grille que « Autres propositions ».
+// Même titre que les autres sections ; mêmes boutons que « Voir plus » (le bouton secondaire commun, R9, charte
+// d'homogénéité du 16 décembre 2026) ; même grille que « Autres propositions ».
 const styles = themedStyles(() => ({
   // Titre de section en Bodoni 23/34, comme « Autres propositions » (lot « fidélité aux maquettes »).
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.xl, marginBottom: space.md },
-  toggle: {
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    minHeight: 52,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-  },
-  more: {
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    minHeight: 52,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    marginTop: space.sm,
-  },
-  toggleLabel: { color: color.encre, fontSize: font.body, fontWeight: "500", textAlign: "center" },
-  caption: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.md },
+  more: { marginTop: space.sm },
+  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
   // Deux colonnes à 8 pt, portés par chaque carte (lot « fidélité aux maquettes »).
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg, marginTop: space.md },
 }));

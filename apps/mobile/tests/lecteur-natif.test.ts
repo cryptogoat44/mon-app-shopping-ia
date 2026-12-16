@@ -347,6 +347,10 @@ describe("textes FR et EN (contrat § 5 : clés existantes d'abord)", () => {
       zoneChosen: "Zone choisie.",
       playHint: "Touchez deux fois pour la lire.",
       resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
+      // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : un autre moment sans relancer la vidéo.
+      otherMoment: "Autre moment",
+      otherMomentHint: "Touchez deux fois pour effacer la zone sans relancer la vidéo, puis choisir un autre moment avec la barre.",
+      slideThenCircle: "Glissez la barre, puis entourez la pièce",
     });
     expect(pausedAt("0:03")).toBe("Vidéo, en pause à 0:03");
     expect(en.player.native.pausedAt("0:03")).toBe("Video, paused at 0:03");
@@ -446,7 +450,10 @@ describe("corrections après relecture", () => {
       const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
       return (hi! + 0.05) / (lo! + 0.05);
     };
-    expect(ratio(lightPalette.acier, lightPalette.plinthe)).toBeLessThan(4.5);
+    // Charte d'homogénéité (R22, 16 décembre 2026) : l'acier passe AA sur la plinthe aussi (de justesse, 4,55:1) ; le gris
+    // prévu pour la plinthe reste le plus lisible des deux, et c'est lui que prend ce texte.
+    expect(ratio(lightPalette.acier, lightPalette.plinthe)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(lightPalette.acierSurPlinthe, lightPalette.plinthe)).toBeGreaterThan(ratio(lightPalette.acier, lightPalette.plinthe));
     for (const palette of [lightPalette, darkPalette]) expect(ratio(palette.acierSurPlinthe, palette.plinthe)).toBeGreaterThanOrEqual(4.5);
   });
 });

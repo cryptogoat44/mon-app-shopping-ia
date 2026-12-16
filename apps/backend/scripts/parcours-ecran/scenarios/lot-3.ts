@@ -171,7 +171,7 @@ interface Screen {
 }
 
 const SIGNED_OUT: Screen[] = [
-  { name: "bienvenue", path: () => "/bienvenue", ready: { fr: "Commencer", en: "Get started" } },
+  { name: "bienvenue", path: () => "/bienvenue", ready: { fr: "J'ai déjà un compte", en: "I already have an account" } },
   { name: "connexion", path: () => "/sign-in", ready: { fr: "Bon retour", en: "Welcome back" } },
   { name: "inscription", path: () => "/sign-up", ready: { fr: "Créer un compte", en: "Create an account" } },
   { name: "mot-de-passe-oublie", path: () => "/mot-de-passe-oublie", ready: { fr: "Envoyer le lien", en: "Send the link" } },
@@ -186,7 +186,7 @@ const SIGNED_IN: Screen[] = [
   { name: "publication-commentaires", path: (s) => `/publication?id=${s.postId}`, ready: { fr: "Qui peut voir cette publication", en: "Who can see this post" } },
   { name: "activite", path: () => "/activite", ready: { fr: "a commenté votre publication.", en: "commented on your post." } },
   { name: "profil-vault", path: () => "/profile", ready: { fr: "Kelly 28", en: "Kelly 28" } },
-  { name: "piece-du-vault", path: (s) => `/vault-item/${s.kellyId}`, ready: { fr: "Votre Vault est privé", en: "Your Vault is private" } },
+  { name: "piece-du-vault", path: (s) => `/vault-item/${s.kellyId}`, ready: { fr: "Vos achats sont privés", en: "Your purchases are private" } },
   { name: "envie", path: (s) => `/envie?id=${s.wishId}`, ready: { fr: "Retirer de mes Envies", en: "Remove from my Wishlist" } },
   { name: "nouvelle-publication", path: () => "/post-item/new", ready: { fr: "Nouvelle publication", en: "New post" } },
   { name: "recherche-profils", path: () => "/people-search", ready: { fr: "", en: "" } },
@@ -340,11 +340,11 @@ export async function run(p: Parcours): Promise<void> {
   await p.step("Bienvenue : choix de la langue avant l'inscription, mémorisé", async () => {
     const phone = await p.newPhone({ locale: "fr-FR", colorScheme: "light" });
     await phone.goto(`${p.siteUrl}/bienvenue`);
-    await phone.getByText("Commencer").waitFor();
+    await phone.getByText("J'ai déjà un compte").waitFor();
     await phone.getByRole("radio", { name: "English" }).click();
-    await phone.getByText("Get started").waitFor();
+    await phone.getByText("I already have an account").waitFor();
     await phone.reload();
-    await phone.getByText("Get started").waitFor();
+    await phone.getByText("I already have an account").waitFor();
     await p.capture(phone, "bienvenue-choix-anglais-memorise");
     await phone.context().close();
   });

@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { ApiError, prepareSearch } from "./api";
+import { isNetworkError } from "./network-error";
 import { getDraft, startDraft, updateDraft, type DraftVideoContext, type ImageSize, type SpotDraft } from "./spot-draft";
 import type { UnsettledLaunch } from "./spot-recovery";
 
@@ -43,8 +44,9 @@ export { getDraft };
  * serveur Spotto indisponible (panne, ou réveil du serveur gratuit). */
 export function prepareFailureKind(error: unknown): "network" | "server" | "other" {
   if (error instanceof ApiError) return error.status >= 500 ? "server" : "other";
-  // fetch échoue sans réponse (hors ligne, serveur injoignable).
-  return error instanceof TypeError ? "network" : "other";
+  // fetch échoue sans réponse (hors ligne, serveur injoignable). Build 11 (erreurs) : sur iPhone aussi (expo/fetch,
+  // « fetch failed: … ») ; avant, seule la TypeError du site était reconnue.
+  return isNetworkError(error) ? "network" : "other";
 }
 
 /** Message affiché quand « préparer » échoue (Spotter, choix d'une image dans une vidéo). */

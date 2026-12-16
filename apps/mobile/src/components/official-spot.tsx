@@ -31,9 +31,21 @@
 //    TikTok en pause : image de la vidéo grossie de 5 %, en-tête, bande du bas) reste cachée dessous à ×1 ; elle se
 //    montre agrandie, et une fois la pièce entourée. Une zone tracée sur la vue figée lui est rapportée (×1,05 autour
 //    du centre). Aucun chemin ne laisse la page de TikTok en pause à l'écran : sans image, la vue figée est posée seule.
-// 4. Entourée : l'image posée rétrécit (240 ms) ; « Reprendre la vidéo » (ou « Changer de photo ») · « Utiliser toute
-//    l'image », la pastille « Associée à la vidéo TikTok · 0:03 », la question, « Chercher cette pièce » sans défiler.
+// 4. Entourée : l'image posée rétrécit (240 ms) ; « Reprendre la vidéo » · « Autre moment », ou des photos
+//    « ‹ Photo 3/8 › » · « Effacer » (build 11, plus bas) ; « Utiliser toute l'image » pour VoiceOver ; la pastille
+//    « Associée à la vidéo TikTok · 0:03 », la question, « Chercher cette pièce » sans défiler.
 //    La recherche part avec la source « tiktok_player » ou « instagram_player ».
+// Build 11 (« Croquis 22 23 validés » par le fondateur le 15 décembre 2026 ; sa plainte : « Changer de photo… je retourne
+// exactement au même endroit… photos seules, carrousels, Instagram ou TikTok, photos et vidéos emmêlées, vidéos ») :
+// - croquis 22 : les flèches de la rangée « entourée » changent VRAIMENT de photo (la même navigation que les points :
+//   `goTo`, la zone et l'image posée s'effacent ; dans une publication mêlée, elles passent aussi par les vidéos) ;
+//   « Effacer » efface la zone et garde la photo ; une seule photo : ni flèches ni compteur ;
+// - croquis 23 : « Autre moment » efface la zone SANS relancer la vidéo (le cadre reprend sa taille, notre barre
+//   revient, « Glissez la barre, puis entourez la pièce » sur le cadre) ; en pause, la barre et les capsules « −1 s »
+//   « +1 s » changent le moment sans lecture. Vidéo TikTok tenue : le saut en pause est le pas de la machine (son coupé,
+//   saut, courte lecture SOUS la vue figée, puis une nouvelle vue figée posée à la place de l'ancienne, à l'image du
+//   nouveau moment : lib/tiktok-official.ts, `stepCycle`) ; aucun réglage validé ne change. Instagram : le saut en pause
+//   du script, suivi jusqu'à l'image affichée (« Image en chargement… » d'ici là), comme avant.
 // 5. Erreurs : TikTok 1001 « plus disponible » + « Ouvrir dans TikTok » ; 2001 « ne répond pas » + « Réessayer » ;
 //    3002 : « Touchez Lecture pour lancer la vidéo. » ; Instagram, lecture refusée : « Touchez la vidéo pour la
 //    préparer. » (nos couches retirées le temps du toucher) ; script d'Instagram coupé ou en échec : la carte
@@ -48,14 +60,14 @@ import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSta
 import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
-import { color, font, radius, size as sizes, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { track } from "@/lib/analytics";
 import { isAdjustedCrop, type Size } from "@/lib/crop-geometry";
 import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
-import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
+import { MOMENT_STEP_SECONDS, arrowTarget, itemArrows } from "@/lib/circled-row";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
@@ -75,9 +87,13 @@ import { useScreenReader } from "@/lib/use-screen-reader";
 import { ChevronIcon, PlayIcon, PlayerControls, SoundIcon } from "@/components/player-controls";
 import { PhotoDots } from "@/components/photo-strip";
 import { OfficialStage } from "@/components/official-stage";
-import { IgKnownKindContext } from "@/components/instagram-precheck-gate";
+import { IgKnownKindContext, IgPreReadContext } from "@/components/instagram-precheck-gate";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
+import { searchUnderway } from "@/lib/back-gesture";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { VideoContextLabel } from "@/components/video-context-label";
+import { Button } from "@/components/button";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le changement d'état « entourée » : un seul mouvement doux. */
@@ -251,7 +267,9 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // photos ; « /reel/ » : une vidéo).
   const known = useContext(IgKnownKindContext);
   const guess = known ?? (rest.url && isInstagramPost(rest.url) ? "photos" : null);
-  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
+  // Build 11 : le format lu par la pré-lecture ; le pilote ne garde que celui de l'ouverture (le cadre ne change plus).
+  const { aspect } = useContext(IgPreReadContext);
+  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, aspect, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
   // Instagram ne laisse pas lire cette vidéo ici (relu par le script, ou aucune vidéo dans la page) : jamais une carte
   // morte, la carte « À voir dans Instagram » de l'appelant.
   const unplayable = useOnce(onUnplayable);
@@ -317,6 +335,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const [scrubbing, setScrubbing] = useState(false);
   const [tracing, setTracing] = useState(false);
   const [zoomResetKey, setZoomResetKey] = useState(0);
+  // Build 11 (croquis 23) : après « Autre moment », la consigne « Glissez la barre, puis entourez la pièce » sur le cadre,
+  // jusqu'à la pièce entourée, la lecture ou un autre élément.
+  const [momentHint, setMomentHint] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   // La carte d'Instagram telle quelle, figée par « Figer cette image » : nos couches reviennent sur l'image posée.
   const [frozen, setFrozen] = useState(false);
@@ -662,6 +683,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     invalidateFrame();
     dropPosed();
     setZoomResetKey((value) => value + 1);
+    setMomentHint(false);
     dispatch({ type: "play" });
     hook.play();
   }, [canPlay, hook, invalidateFrame, dropPosed]);
@@ -718,6 +740,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const chooseZone = useCallback(
     (zone: PieceZone) => {
       if (phaseRef.current !== "paused" && phaseRef.current !== "circled") return;
+      setMomentHint(false);
       dispatch({ type: "zone", zone });
       if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(t.player.native.zoneChosen);
       void ensureFrame();
@@ -749,6 +772,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       if (platform === "instagram") bridgePosed();
       else dropPosed();
       setZoomResetKey((value) => value + 1);
+      setMomentHint(false);
       dispatch({ type: "item", kind: "photo" });
       hook.goToPhoto(next);
       if (Platform.OS !== "web") {
@@ -798,12 +822,36 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (wanted !== tk.photoIndex) goTo(wanted);
   }, [tk.pendingPhoto, tk.photoIndex, goTo]);
 
-  /** « ‹ Changer de photo » : la zone s'efface, la rangée revient. */
+  /** « Effacer » (build 11, croquis 22 : l'ancien « ‹ Changer de photo », qui ne changeait pas de photo) : la zone
+   * s'efface, la photo reste, la rangée revient. */
   const clearZone = useCallback(() => {
     Keyboard.dismiss();
     invalidateFrame();
     dispatch({ type: "clear" });
   }, [invalidateFrame]);
+
+  /** Build 11 (croquis 22) : « ‹ » « › » de la rangée « entourée » : l'élément d'avant ou d'après, par la MÊME navigation
+   * que les points (`goTo` : la zone et l'image posée s'effacent, l'élément demandé est montré ; une photo est
+   * entourable aussitôt). Dans une publication mêlée, l'élément peut être une vidéo. Au bout : rien (flèche éteinte). */
+  const goToNeighbour = useCallback(
+    (direction: -1 | 1) => {
+      const current = tkRef.current;
+      const target = arrowTarget(itemArrows({ index: current.photoIndex, count: current.photoCount, canGoForward: hook.canGoForward }), direction);
+      if (target !== null) goTo(target);
+    },
+    [goTo, hook.canGoForward]
+  );
+
+  /** Build 11 (croquis 23) : « Autre moment » : la zone s'efface SANS relancer la vidéo ; le cadre reprend sa taille,
+   * notre barre revient (elle se glisse en pause, avec « −1 s » « +1 s ») et la consigne se pose sur le cadre. Une
+   * relance demandée pendant qu'une image se figeait est oubliée. L'image posée reste : c'est toujours celle de ce
+   * moment (entourer de nouveau sans bouger la barre la cherche). */
+  const otherMoment = useCallback(() => {
+    resumeWanted.current = null;
+    clearZone();
+    setMomentHint(true);
+    if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(t.player.native.slideThenCircle);
+  }, [clearZone]);
 
   // « Une autre pièce de cette vidéo » revient à CE lecteur pour une autre recherche (router.dismissTo) : la zone
   // s'efface, la copie du moment est posée aussitôt, et le lecteur se remet à l'instant (ou à la photo) gardé.
@@ -818,6 +866,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     invalidateFrame();
     dispatch({ type: "clear" });
     setZoomResetKey((value) => value + 1);
+    setMomentHint(false);
     if (isPhotos && startAt?.photoIndex !== undefined) goTo(startAt.photoIndex);
     else if (!isPhotos && startAt?.seconds !== undefined) seek(startAt.seconds);
     const image = momentRef.current;
@@ -858,18 +907,16 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // ---- Le bloc « question » : il ne connaît la zone qu'une fois l'image prise ----
   const frameReady = frame.status === "ready" ? frame : null;
   const question = useSpotQuestion({
-    media: { source: "photo", video: null, draft: frameReady?.draft ?? null },
-    setMedia: noop,
+    media: { draft: frameReady?.draft ?? null },
     params: NO_PARAMS,
-    preview: NO_PREVIEW,
     zone: frameReady && state.phase === "circled" ? state.zone : null,
-    zoneFromAi: false,
     imageSize: frameReady?.size ?? null,
   });
 
   // ---- Les hauteurs ----
   const available = windowHeight - insets.top - insets.bottom;
-  const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);
+  // Build 11 : une publication mêlée au format connu à l'ouverture a un cadre à son format (le même pour chaque élément).
+  const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed, tk.postAspect);
   const circled = state.phase === "circled";
   // Seule l'image posée rétrécit (la vue web ne change jamais de taille) : sans elle, le cadre garde sa place.
   // Le bas « entourée » mesuré d'abord (sa première mise en page donne les hauteurs du bloc « question ») : le cadre
@@ -885,7 +932,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const panel = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!circled) return panel.setValue(0);
-    Animated.timing(panel, { toValue: 1, duration: GLIDE_MS, useNativeDriver: true }).start();
+    // La courbe commune (theme/motion.ts), celle du glissé du cadre qu'il accompagne.
+    Animated.timing(panel, { toValue: 1, duration: GLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [circled, panel]);
 
   // La recherche est partie : l'attente prend tout l'écran (le bloc « question » la rend), en CALQUE par-dessus. L'écran
@@ -896,6 +944,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   useEffect(() => {
     if (working) Keyboard.dismiss();
   }, [working]);
+  // Build 11, troisième vague (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « Retour »
+  // (la barre de lecture et le tracé, plus à l'intérieur, gardent leurs gestes) ; coupé pendant la recherche et son
+  // attente, qui couvre le lecteur. Aucun réglage du lecteur ne change.
+  useBackGesture(!searchUnderway(question.flow));
 
   const openUrl = videoOpenUrl(url, platform, null);
   const openInApp = () => {
@@ -939,13 +991,25 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       onSeek={seek}
       onSound={hook.toggleSound}
       onSettled={hook.settle}
-      step={PLAYER_STEP_SECONDS}
+      // Build 11 (croquis 23) : les capsules « −1 s » « +1 s » aux deux bouts de la rangée, à la place de « ‹ » « › ».
+      step={MOMENT_STEP_SECONDS}
+      capsules
       hint={t.player.scrub.hint}
       locked={!hook.revealed}
       onDraggingChange={setScrubbing}
       seekSpacingMs={hook.seekSpacingMs}
     />
   );
+  // Build 11 (croquis 22) : les flèches de la rangée « entourée » (des photos seulement ; une seule photo : rien).
+  const arrows = itemArrows({ index: tk.photoIndex, count: tk.photoCount, canGoForward: hook.canGoForward });
+  const arrowsShown = isPhotos && arrows.shown;
+  // Publication mêlée : l'élément d'à côté peut être une vidéo (« Élément précédent ») ; sinon « Photo précédente ».
+  const previousLabel = tk.mixed ? t.player.photos.previous : t.player.photos.previousPhoto;
+  const nextLabel = tk.mixed ? t.player.photos.next : t.player.photos.nextPhoto;
+  const counterText = arrows.count !== null ? t.player.photos.counter(arrows.position, arrows.count) : t.player.official.photoPositionUnknown(arrows.position);
+  // Build 11 (croquis 23) : la consigne sur le cadre après « Autre moment » ; jamais pendant le glissé (la bulle du temps
+  // déborde sur le bas du cadre) ni pendant le tracé.
+  const momentHintShown = momentHint && paused && canPlay && revealed && layersShown && !card && !scrubbing && !tracing;
 
   return (
     <View style={styles.root}>
@@ -958,14 +1022,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         accessibilityElementsHidden={working}
         importantForAccessibility={working ? "no-hide-descendants" : "auto"}
       >
-        <View style={styles.nav}>
-          <Pressable onPress={onBack ?? (() => router.back())} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-            <Text style={styles.navLabel}>‹ {t.common.back}</Text>
-          </Pressable>
-          <Pressable onPress={question.flow.close} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-            <Text style={styles.navLabel}>{t.spotter.close}</Text>
-          </Pressable>
-        </View>
+        {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
+        <SpotFlowHeader onBack={onBack ?? (() => router.back())} onClose={question.flow.close} />
         <ScrollView
           ref={question.scrollRef}
           contentContainerStyle={styles.content}
@@ -1036,6 +1094,17 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               }}
               onZoom={(gesture) => track("player_zoom", { gesture })}
             />
+            {/* Build 11 (croquis 23) : « Glissez la barre, puis entourez la pièce », en bas au centre du cadre (le doigt
+                passe au travers ; annoncée à VoiceOver par « Autre moment »). */}
+            {momentHintShown ? (
+              <View pointerEvents="none" style={styles.momentHint} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <View style={styles.momentHintPill}>
+                  <Text style={styles.momentHintText} numberOfLines={2} maxFontSizeMultiplier={1.4}>
+                    {t.player.native.slideThenCircle}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
           </Animated.View>
           {/* Champ touché (clavier ouvert) : un toucher sur l'image ferme seulement le clavier. */}
           {circled && question.wordsFocused ? (
@@ -1059,15 +1128,55 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     <Text style={styles.link}>{t.player.officialCard.unfreeze(platformName)}</Text>
                   </Pressable>
                 ) : !canPlay ? (
-                  <Pressable onPress={clearZone} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.photos.changePhoto}>
-                    <ChevronIcon back stroke={color.encre} />
-                    <Text style={styles.link}>{t.player.photos.changePhoto}</Text>
-                  </Pressable>
+                  // Build 11 (croquis 22) : « ‹ Photo 3/8 › » change VRAIMENT de photo (une seule photo : ni flèches ni
+                  // compteur) ; « Effacer » à droite efface la zone et garde la photo. Aucune hauteur de plus.
+                  <>
+                    {arrowsShown ? (
+                      <View style={styles.itemNav}>
+                        <Pressable
+                          onPress={() => goToNeighbour(-1)}
+                          disabled={!arrows.back}
+                          style={styles.arrow}
+                          accessibilityRole="button"
+                          accessibilityLabel={previousLabel}
+                          accessibilityState={{ disabled: !arrows.back }}
+                        >
+                          <View style={arrows.back ? null : styles.arrowOff}>
+                            <ChevronIcon back stroke={arrows.back ? color.encre : color.acier} />
+                          </View>
+                        </Pressable>
+                        <Text style={styles.counter} numberOfLines={1} maxFontSizeMultiplier={1.4} accessibilityLabel={stepLabel}>
+                          {counterText}
+                        </Text>
+                        <Pressable
+                          onPress={() => goToNeighbour(1)}
+                          disabled={!arrows.forward}
+                          style={styles.arrow}
+                          accessibilityRole="button"
+                          accessibilityLabel={nextLabel}
+                          accessibilityState={{ disabled: !arrows.forward }}
+                        >
+                          <View style={arrows.forward ? null : styles.arrowOff}>
+                            <ChevronIcon back={false} stroke={arrows.forward ? color.encre : color.acier} />
+                          </View>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                    <Pressable onPress={clearZone} style={styles.clear} accessibilityRole="button" accessibilityLabel={t.player.photos.clearZoneLabel}>
+                      <Text style={styles.clearLabel}>{t.player.photos.clearZone}</Text>
+                    </Pressable>
+                  </>
                 ) : (
-                  <Pressable onPress={playWhenFree} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
-                    <PlayIcon size={14} fill={color.encre} />
-                    <Text style={styles.link}>{t.player.native.resume}</Text>
-                  </Pressable>
+                  // Build 11 (croquis 23) : « Reprendre la vidéo » reste ; « Autre moment » efface la zone sans relancer.
+                  <>
+                    <Pressable onPress={playWhenFree} style={styles.resume} accessibilityRole="button" accessibilityLabel={t.player.native.resume}>
+                      <PlayIcon size={14} fill={color.encre} />
+                      <Text style={styles.link}>{t.player.native.resume}</Text>
+                    </Pressable>
+                    <Pressable onPress={otherMoment} style={styles.clear} accessibilityRole="button" accessibilityHint={t.player.native.otherMomentHint}>
+                      <Text style={styles.link}>{t.player.native.otherMoment}</Text>
+                    </Pressable>
+                  </>
                 )}
                 {screenReader ? (
                   <Pressable onPress={chooseWhole} style={styles.wholeRight} accessibilityRole="button">
@@ -1140,9 +1249,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                       <Text style={styles.link}>{t.player.officialCard.unfreeze(platformName)}</Text>
                     </Pressable>
                   ) : (
-                    <Pressable onPress={() => void freeze()} style={styles.freezeButton} accessibilityRole="button" accessibilityHint={t.player.officialCard.freezeHint}>
-                      <Text style={styles.freezeLabel}>{t.player.officialCard.freeze}</Text>
-                    </Pressable>
+                    <Button variant="secondary" label={t.player.officialCard.freeze} onPress={() => void freeze()} accessibilityHint={t.player.officialCard.freezeHint} fullWidth />
                   )}
                   <Pressable onPress={openInApp} style={styles.inlineAction} accessibilityRole="link" accessibilityLabel={`${t.videoLink.elsewhere.notStartingLead} ${t.videoLink.elsewhere.notStartingLink}`}>
                     <Text style={styles.noticeText}>
@@ -1161,8 +1268,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                         onPress={hook.toggleMusic}
                         style={styles.musicButton}
                         accessibilityRole="button"
+                        // Une seule convention : le nom dit l'action (« Couper le son » / « Activer le son »), sans un
+                        // « sélectionné » qui la contredisait (analyse VoiceOver du 16 décembre 2026).
                         accessibilityLabel={tk.music ? t.player.controls.mute : t.player.controls.unmute}
-                        accessibilityState={{ selected: tk.music }}
                       >
                         <SoundIcon stroke={tk.music ? color.encre : color.acier} muted={!tk.music} />
                       </Pressable>
@@ -1235,7 +1343,6 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 
 const noop = () => {};
 const NO_PARAMS = {};
-const NO_PREVIEW = { source: null };
 const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 
 const styles = themedStyles(() => ({
@@ -1243,35 +1350,42 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Le cadre glisse depuis son bord haut (useStageGlide).
   stageGlide: { transformOrigin: "top" },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » est coupé sur le lecteur.
-  navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: sizes.contentMaxWidth, alignSelf: "center", width: "100%" },
   controls: { marginTop: OFFICIAL_GAP },
   reserved: { height: CONTROLS_HEIGHT },
   // Posé sur la rangée des points, à gauche (les points restent au centre) : 44 pt à toucher, centré dans les 52 pt.
   musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
-  caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   openLink: { alignSelf: "flex-start" },
   link: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   wholeSlot: { flexShrink: 0 },
   wholeButton: { minHeight: sizes.touchTarget, justifyContent: "center", alignItems: "flex-end" },
   hidden: { opacity: 0 },
-  zoneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: sizes.touchTarget, marginTop: 4 },
+  // Build 11 : une seule rangée de 44 pt (croquis 22 et 23) ; en très grand texte, elle passe à la ligne plutôt que de
+  // couper un bouton.
+  zoneRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm, minHeight: sizes.touchTarget, marginTop: 4 },
   resume: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: sizes.touchTarget, flexShrink: 1 },
   wholeRight: { minHeight: sizes.touchTarget, justifyContent: "center", alignItems: "flex-end", flexShrink: 1 },
+  // Build 11 (croquis 22) : « ‹ Photo 3/8 › » à gauche (les flèches font 44 pt, leur chevron est centré).
+  itemNav: { flexDirection: "row", alignItems: "center", gap: space.xs, flexShrink: 1 },
+  arrow: { width: sizes.touchTarget, height: sizes.touchTarget, alignItems: "center", justifyContent: "center" },
+  arrowOff: { opacity: 0.45 },
+  counter: { minWidth: 74, textAlign: "center", fontSize: font.secondary, fontWeight: "600", color: color.encre, fontVariant: ["tabular-nums"] },
+  // « Effacer » (photos) et « Autre moment » (vidéo) : à droite de la rangée.
+  clear: { minHeight: sizes.touchTarget, minWidth: sizes.touchTarget, justifyContent: "center", alignItems: "flex-end", marginLeft: "auto", flexShrink: 1 },
+  clearLabel: { fontSize: font.secondary, fontWeight: "500", color: color.acier },
+  // Build 11 (croquis 23) : la consigne sur le cadre, en bas au centre, sur le voile des images (lisible sur toute image).
+  momentHint: { position: "absolute", left: space.md, right: space.md, bottom: 14, alignItems: "center" },
+  momentHintPill: { minHeight: 34, paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.full, backgroundColor: color.voileImage, justifyContent: "center" },
+  momentHintText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.surNuit, textAlign: "center" },
   failedBlock: { marginTop: space.xs },
-  frameFailed: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  frameFailed: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   inlineAction: { minHeight: sizes.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
   noticeBlock: { marginTop: OFFICIAL_GAP, justifyContent: "center" },
-  noticeText: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  noticeText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   sentenceLink: { ...lienDansUnePhrase, color: color.vert },
-  freezeButton: { minHeight: sizes.touchTarget, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md, alignSelf: "stretch" },
-  freezeLabel: { fontSize: font.body, fontWeight: "500", color: color.encre },
   limits: { marginTop: space.sm, marginBottom: 0 },
   shield: { position: "absolute", top: 0, left: space.md, right: space.md },
 }));

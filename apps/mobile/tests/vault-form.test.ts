@@ -91,7 +91,7 @@ describe("textes du formulaire, dans la langue active", () => {
     expect(ISSUES.map(vaultFormIssueMessage)).toEqual([
       "Ajoutez une photo de la pièce.",
       "Indiquez un titre.",
-      "Le titre est trop long (120 caractères maximum).",
+      "Le titre est trop long (120 caractères maximum).",
       "Choisissez une catégorie.",
     ]);
     setActiveLocale("en");
@@ -142,8 +142,8 @@ describe("erreur d'un envoi (ajout ou modification)", () => {
   it("photo trop lourde (413) : un texte de l'app, même quand la réponse ne vient pas de notre serveur", () => {
     const fromServer = new ApiError(413, { error: "file_too_large", message: "Le fichier est trop volumineux (10 Mo maximum)." });
     const fromProxy = new ApiError(413, { error: "unknown", message: t.common.unknownServerError });
-    expect(vaultSaveErrorMessage(fromServer, FALLBACK)).toBe("Cette photo est trop lourde (10 Mo maximum). Choisissez-en une autre.");
-    expect(vaultSaveErrorMessage(fromProxy, FALLBACK)).toBe("Cette photo est trop lourde (10 Mo maximum). Choisissez-en une autre.");
+    expect(vaultSaveErrorMessage(fromServer, FALLBACK)).toBe("Cette photo est trop lourde (10 Mo maximum). Choisissez-en une autre.");
+    expect(vaultSaveErrorMessage(fromProxy, FALLBACK)).toBe("Cette photo est trop lourde (10 Mo maximum). Choisissez-en une autre.");
     setActiveLocale("en");
     expect(vaultSaveErrorMessage(fromProxy, FALLBACK)).toBe("This photo is too large (10 MB maximum). Choose another one.");
   });

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Profile } from "@monapp/shared-types";
 import { resolveRootRoute, rootContent, showsNavigator } from "../src/lib/root-route";
 import { AttemptTimeoutError, RetryCancelledError, retryWithDelays, withTimeout } from "../src/lib/retry";
@@ -128,6 +130,48 @@ describe("démarrage du site : jamais une page vide (défaut repéré le 2026-10
     expect(rootContent("app", "/", true, "web")).toBe("navigator");
     expect(rootContent("unavailable", "/", true, "ios")).toBe("navigator");
     expect(rootContent("splash", "/nouveau-mot-de-passe", true, "web")).toBe("navigator");
+  });
+});
+
+// Build 11 (point 3 des retours du build 10, décision du fondateur du 14 décembre 2026) : un écran noir d'environ
+// 0,6 s juste après la connexion. La session arrive, le profil se charge (route « splash ») : l'iPhone n'affichait
+// rien, sur le fond noir de la fenêtre d'iOS, car l'écran de démarrage du système, déjà retiré, ne revient jamais.
+describe("après la connexion : le fond de l'app, puis les onglets en fondu (build 11, point 3)", () => {
+  it("iPhone, écran de démarrage déjà retiré : le fond de l'app pendant le chargement du profil", () => {
+    for (const profileStatus of ["idle", "loading"] as const) {
+      const route = resolveRootRoute({ session: {}, profileStatus, profile: null });
+      expect(route).toBe("splash");
+      expect(rootContent(route, "/sign-in", true, "ios", true)).toBe("app-background");
+      // Refusé : rien (le fond noir de la fenêtre d'iOS).
+      expect(rootContent(route, "/sign-in", true, "ios", true)).not.toBe("native-splash");
+    }
+    // Profil chargé : la navigation.
+    expect(rootContent(resolveRootRoute({ session: {}, profileStatus: "ready", profile: profile("camille") }), "/sign-in", true, "ios", true)).toBe("navigator");
+  });
+
+  it("au lancement, l'écran du système reste affiché ; le site garde son écran d'attente", () => {
+    expect(rootContent("splash", "/", true, "ios", false)).toBe("native-splash");
+    expect(rootContent("splash", "/", false, "ios", true)).toBe("app-background");
+    expect(rootContent("splash", "/", true, "web", true)).toBe("waiting");
+    expect(rootContent("app", "/", true, "ios", true)).toBe("navigator");
+  });
+
+  it("branchement : l'écran du système retiré une fois pour toutes, le fond de l'app, la navigation en fondu posée sur ce fond", () => {
+    const layout = readFileSync(join(__dirname, "../src/app/_layout.tsx"), "utf8");
+    expect(layout).toContain('if (!nativeSplashHidden && (route !== "splash" || showUpdate)) setNativeSplashHidden(true);');
+    expect(layout).toContain("const content = rootContent(route, pathname, fontsReady, Platform.OS, nativeSplashHidden);");
+    expect(layout).toContain('if (content === "app-background") return <View style={styles.appBackground} />;');
+    expect(layout).toContain("appBackground: { flex: 1, backgroundColor: color.porcelaine },");
+    // Le fondu : à zéro pendant le fond de l'app, puis vers 1 quand la navigation paraît.
+    expect(layout).toContain('if (content === "app-background") navigatorOpacity.setValue(0);');
+    // Le fondu court commun (theme/motion.ts).
+    expect(layout).toMatch(/else if \(content === "navigator"\) \{\s+Animated\.timing\(navigatorOpacity, \{ toValue: 1, duration: duration\.quick,/);
+    // Pendant le fondu, c'est le fond de l'app qui transparaît (jamais celui de la fenêtre).
+    expect(layout).toMatch(/<View style=\{styles\.appBackground\}>\s+<Animated\.View style=\{\[styles\.fill, \{ opacity \}\]\}>\{children\}<\/Animated\.View>\s+<\/View>/);
+    expect(layout).toContain("<OnAppBackground opacity={navigatorOpacity}>");
+    // Tout le reste de la navigation est dedans (un seul retour de navigation).
+    expect(layout.indexOf("<OnAppBackground opacity={navigatorOpacity}>")).toBeLessThan(layout.indexOf("<NewVersionBanner />"));
+    expect(layout.indexOf("</OnAppBackground>")).toBeGreaterThan(layout.indexOf('<Stack.Screen name="look" />'));
   });
 });
 

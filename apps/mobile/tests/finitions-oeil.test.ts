@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale } from "../src/i18n";
-import { actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor } from "../src/lib/text-fit";
+import { ACTION_ICON_SIZE, ACTION_LABEL_SIZE, actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor } from "../src/lib/text-fit";
 import { rowHasMarksAt } from "../src/lib/result-sections";
 import { recentDayLabel, recentDayShort } from "../src/lib/recent-searches";
 import { marksPullUp } from "../src/lib/price-row";
@@ -42,7 +42,10 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(info).toMatch(/^verdict \? \(\s*verdict\s*\) : \(\s*<Text style=\{styles\.summary\}/);
     expect(bar).toMatch(/\{content === "awaited" \? \(\s*<Text style=\{styles\.summary\} testID="shops-awaited">\s*\{t\.result\.shopsPending\}\s*<\/Text>\s*\) : verdict \? \(/);
     expect(bar).toContain("<SortMenuButton view={view} onChange={onChange} hiddenSummary={verdict ? summary : null} />");
-    expect(bar).toContain("accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}");
+    // Build 11, troisième vague (croquis 17) : le même nom pour la pastille du site et le menu d'iOS de l'iPhone.
+    expect(bar).toContain("const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);");
+    expect(bar).toContain("accessibilityLabel={label}");
+    expect(bar).toContain("label={label}");
   });
 
   it("refusé : la phrase du verdict ET le résumé rendus ensemble ; une seule phrase du verdict dans l'écran", () => {
@@ -54,15 +57,19 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
   });
 
-  it("le « ⓘ » est lié au dernier mot par une espace insécable ; les mots du verdict ne changent pas", () => {
-    expect(verdict).toContain('{sentence}{"\\u00A0"}<Text style={styles.more}>ⓘ</Text>');
-    expect(verdict).toContain("accessibilityLabel={sentence}");
+  // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la phrase n'a plus de « ⓘ » ;
+  // celui de « À propos » est lié à son mot par une espace insécable (jamais seul sur une ligne).
+  it("le « ⓘ » de « À propos » est lié à son mot par une espace insécable ; les mots du verdict ne changent pas", () => {
+    expect(read("src/components/about-results.tsx")).toContain('{t.result.about.link}\n          {"\\u00A0"}ⓘ');
+    expect(verdict).toContain("<Text style={styles.sentence}>{sentence}</Text>");
     expect(verdict).toContain("return Boolean(verdict && verdictSentence(verdict, t.result.verdict, getActiveLocale()));");
   });
 
-  it("deux lignes de 36 points, zone touchable de 44 sur l'iPhone ; les mentions ne réservent plus leur marge vide", () => {
+  it("deux lignes de 36 points (la même place qu'avant, rien ne bouge dessous) ; les mentions ne réservent plus leur marge vide", () => {
     expect(verdict).toContain('box: { minHeight: 36, justifyContent: "center" }');
-    expect(verdict).toContain("hitSlop={{ top: 4, bottom: 4 }}");
+    // Croquis 47 : la phrase n'est plus touchable ; « À propos ⓘ » garde 44 points sous le doigt.
+    expect(verdict).not.toContain("hitSlop");
+    expect(read("src/components/about-results.tsx")).toContain("link: { minHeight: size.touchTarget, minWidth: size.touchTarget,");
     expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
     // Retours du build 5 : le stock lu sur la page et « Prix lu sur le site » sont aussi des mentions de la rangée.
@@ -89,7 +96,10 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(style(link, "link")).not.toMatch(/margin\w*: -/);
     expect(style(link, "linkTrailing")).not.toMatch(/margin\w*: -/);
     expect(screen).not.toContain('pointerEvents="box-none"');
-    expect(screen).not.toContain("zIndex: 1");
+    // Le seul zIndex de l'écran : l'enveloppe de la grande image pendant un zoom (croquis 29 : « Votre pièce » posée sur
+    // elle), jamais pour le lien.
+    expect(screen.match(/zIndex: /g)).toEqual(["zIndex: "]);
+    expect(style(screen, "heroLifted")).toContain("zIndex: 10");
   });
 
   it("le prix en grand, à l'encre, la boutique à sa suite dans le même texte ; refusé : le prix en petit gris ; sans prix, toute la ligne en gris", () => {
@@ -127,7 +137,9 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(marksPullUp(1, false)).toBe(8);
     expect(marksPullUp(1, true)).toBe(6);
     expect(screen).not.toContain("marksWithBadge");
-    expect(read("src/components/stock-note.tsx")).toContain("hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}");
+    // Croquis 47 : sur le Résultat, les mentions sont écrites (plus touchables) ; la mention de boutique garde sa zone de
+    // 44 points là où elle ouvre encore sa feuille (page look, pièce d'une vidéo).
+    expect(read("src/components/stock-note.tsx")).not.toContain("hitSlop");
     expect(read("src/components/offer-mark.tsx")).toContain("hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}");
   });
 });
@@ -222,7 +234,12 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(estimatedTextWidth("abc", 12, 0.8)).toBe(estimatedTextWidth("abc", 12, 1));
   });
 
-  it("rangée soudée : une rangée de quatre à 390 pt ; deux rangées de deux à 320 pt, et à 390 pt texte × 1,3", () => {
+  it("rangée d'actions : une rangée de quatre à 390 pt ; deux rangées de deux à 320 pt, et à 390 pt texte × 1,3", () => {
+    // Build 11 (croquis 10) : sans cadre ni filets, la case est le quart entier de la largeur (358 / 4 = 89,5 pt à 390).
+    // 15 caractères × 1,03 : 89 pt estimés, tiennent dans 89,5 (refusé : l'ancienne case de 88 pt, cadre et filet retirés).
+    expect(actionsInTwoRows(390, 1.03, ["x".repeat(15)])).toBe(false);
+    expect(actionsInTwoRows(390, 1, ["x".repeat(16)])).toBe(true);
+    expect([ACTION_LABEL_SIZE, ACTION_ICON_SIZE]).toEqual([12, 26]);
     expect(actionsInTwoRows(390, 1, actions)).toBe(false);
     expect(actionsInTwoRows(320, 1, actions)).toBe(true);
     expect(actionsInTwoRows(390, 1.3, actions)).toBe(true);
@@ -233,17 +250,18 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(actionsInTwoRows(1280, 1, actions)).toBe(false);
   });
 
-  it("« Partager le look » ne compte pas : une rangée à 390 pt (FR, texte normal) ; deux à 320 pt et à 390 pt texte × 1,3", () => {
+  it("croquis 39 « Garder · Envoyer · Plus » : trois libellés courts, une rangée de 320 pt au texte doublé ; « Partager le look » et « Je l'ai achetée » sont dans « Plus »", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
-    expect(screen).toContain("const actionLabels = [t.result.keep, t.result.markAsBought, t.result.share, ...(piece.real ? [t.result.moreShort] : [])];");
-    expect(screen).not.toMatch(/const actionLabels = [^\n]*t\.look\.share/);
-    // Refusé : avec « Partager le look » (16 caractères), la rangée passait à deux rangées à 390 pt.
+    expect(screen).toContain("const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];");
+    expect(screen).not.toMatch(/const actionLabels = [^\n]*(t\.look\.share|t\.result\.markAsBought)/);
+    const three = [fr.result.keep, fr.sendSheet.title, fr.result.moreShort];
+    const threeEn = [en.result.keep, en.sendSheet.title, en.result.moreShort];
+    for (const [width, scale] of [[320, 1], [390, 1], [390, 1.3], [320, 2]] as const) {
+      expect(actionsInTwoRows(width, scale, three, 3), `${width} × ${scale}`).toBe(false);
+      expect(actionsInTwoRows(width, scale, threeEn, 3), `${width} × ${scale} (EN)`).toBe(false);
+    }
+    // Refusé avant le croquis 39 : avec « Partager le look » (16 caractères) parmi quatre cases, deux rangées à 390 pt.
     expect(actionsInTwoRows(390, 1, [...actions.slice(0, 2), fr.look.share, actions[3]])).toBe(true);
-    // Permis : les libellés qui doivent tenir sur une ligne.
-    expect(actionsInTwoRows(390, 1, actions)).toBe(false);
-    expect(actionsInTwoRows(393, 1, actions)).toBe(false);
-    expect(actionsInTwoRows(320, 1, actions)).toBe(true);
-    expect(actionsInTwoRows(390, 1.3, actions)).toBe(true);
   });
 
   it("fiche d'une envie : côte à côte à 390 pt ; l'un sous l'autre à 320 pt et à 390 pt texte × 1,3 ; un seul bouton, jamais « empilé »", () => {
@@ -269,13 +287,17 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
 
   it("les écrans s'en servent : rangée d'actions, fiche d'une envie, trois champs (le nom lu reste le libellé entier)", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
-    expect(screen).toContain("const wideText = actionsInTwoRows(windowWidth, fontScale, actionLabels, actionCount);");
+    // Charte d'homogénéité (16 décembre 2026) : le Résultat passe par la rangée commune (components/action-row.tsx),
+    // qui fait la même mesure ; contenu calé en haut dans chaque case.
+    expect(screen).toContain("<ActionRow labels={actionLabels} style={styles.actions}>");
     expect(screen).not.toContain("fontScale > 1.3");
-    expect(screen).toMatch(/\n  action: \{[^}]*justifyContent: "flex-start"/);
-    expect(screen).toMatch(/\n  actionHalf: \{[^}]*justifyContent: "flex-start"/);
+    expect(read("src/components/action-row.tsx")).toMatch(/\n  inner: \{[^}]*justifyContent: "flex-start"/);
     const envie = read("src/app/(app)/envie.tsx");
     expect(envie).not.toContain("fontScale > 1.3");
-    expect(envie).toContain('flexDirection: pairStackedNow ? "column" : "row"');
+    // Charte d'homogénéité (R7, 16 décembre 2026) : la fiche d'une envie a la rangée d'actions du Résultat
+    // (components/action-row.tsx), qui passe à deux cases par rangée avec la même mesure.
+    expect(envie).toContain("<ActionRow");
+    expect(read("src/components/action-row.tsx")).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
     const link = read("src/components/link-entry.tsx");
     expect(link).toContain("accessibilityLabel={label}");
     expect(link).toContain("onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}");
@@ -323,7 +345,8 @@ describe("7 · l'accueil : la date courte des cases, le maillon du lien", () => 
     const tile = read("src/components/recent-searches.tsx");
     expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale());");
     expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName]");
-    expect(tile).toContain("accessibilityLabel={`${piece.name}, ${spoken}`}");
+    // Croquis 44 (validé par le fondateur le 16 décembre 2026) : le prix et la mention de la case, lus avant le jour.
+    expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(\", \")}");
     expect(tile).not.toMatch(/<Text style=\{styles\.meta\} numberOfLines=\{1\}>\s*\{meta\}/);
     // La date ne rétrécit pas avant la boutique, mais reste bornée à la case (refusé : elle débordait au grand texte).
     expect(tile).toMatch(/\n  metaDay: \{ flexShrink: 0, maxWidth: "100%" \}/);
@@ -396,9 +419,10 @@ describe("9 · la famille visuelle", () => {
     expect(lecteur).not.toMatch(/\n  content: \{ paddingHorizontal: space\.lg,/);
   });
 
-  it("« Voir chez … » : la même taille (17 points) sur le Résultat et sur la fiche d'une envie", () => {
-    expect(read("src/app/(app)/spot/result.tsx")).toMatch(/\n  primaryLabel: \{[^}]*fontSize: font\.body/);
-    expect(read("src/components/merchant-link-button.tsx")).toMatch(/\n  primaryLabel: \{[^}]*fontSize: font\.body/);
+  it("« Voir chez … » : le même bouton sur le Résultat et sur la fiche d'une envie", () => {
+    // Charte d'homogénéité (R9, 16 décembre 2026) : les deux sont le bouton principal commun (16 pt demi-gras).
+    expect(read("src/app/(app)/spot/result.tsx")).toMatch(/<Button\s+label=\{opensOfferPage\(piece\) \? t\.result\.viewOffer : t\.result\.viewAt\(piece\.merchantName \?\? ""\)\}/);
+    expect(read("src/components/merchant-link-button.tsx")).toContain('variant={primary ? "primary" : "secondary"}');
   });
 
   it("« Dernier prix vu » : le libellé en gris, la valeur en clair ; phrase d'une autre forme : tout en valeur", () => {

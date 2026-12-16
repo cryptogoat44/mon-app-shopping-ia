@@ -7,10 +7,16 @@
 // un essai en cours est abandonné, rien n'est écrit dans le navigateur
 // (ni localStorage, ni IndexedDB). Aucun partage vers le fil ou une
 // publication, aucun suivi d'usage. Fichier .web : jamais dans l'app iPhone.
+// Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour : « Toutes
+// les feuilles : poignée, titre centré (17 pt)… Pas de bouton « Fermer » : on tire vers le bas ou on touche le fond. Le
+// fond sombre apparaît en fondu, seul le panneau glisse. ») : la feuille commune (components/sheet.tsx, R1) à la place
+// d'une fenêtre plein écran qui montait toujours (même avec « Réduire les animations ») : le voile en fondu, le panneau
+// qui monte, un fondu seul sous « Réduire les animations », fermée par le fond, la poignée, le glissé ou Échap ; son
+// titre « Essayage virtuel » centré. Les étapes défilent dedans. Fermer abandonne toujours l'essai en cours et libère
+// les images (la fenêtre démontée, comme avant).
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { color, font, size, space } from "@/theme/tokens";
+import { ScrollView, Text } from "react-native";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { getActiveLocale } from "@/i18n";
 import { tryonText } from "@/i18n/tryon.web";
@@ -36,6 +42,7 @@ import { useTryonStatus } from "@/lib/use-tryon-status.web";
 import { AgeStep, ConsentReloadStep, ConsentStep, LoadFailedStep, LoadingStep, MinorStep, UnavailableStep } from "./tryon-steps.web";
 import { PhotoStep, RunningStep } from "./tryon-photo-step.web";
 import { ResultStep } from "./tryon-result.web";
+import { Sheet, type SheetHandle } from "@/components/sheet";
 
 /** Au-delà, l'essai est abandonné côté site. Le serveur abandonne le sien au
  * plus tard 100 s après l'avoir réservé (un seul délai pour tout l'appel au
@@ -78,7 +85,9 @@ function useBlobUrls() {
 }
 
 export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: string; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
+  const sheet = useRef<SheetHandle>(null);
+  // « Annuler » du consentement : la feuille redescend (son mouvement), puis l'appelant la démonte (`onClose`).
+  const close = useCallback(() => sheet.current?.close(), []);
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useTryonStatus();
@@ -262,20 +271,20 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
       case "loading":
         return <LoadingStep />;
       case "load_failed":
-        return <LoadFailedStep message={failureView(flow.failure, status, locale).message} onRetry={() => void reload()} onClose={onClose} />;
+        return <LoadFailedStep message={failureView(flow.failure, status, locale).message} onRetry={() => void reload()} />;
       case "unavailable":
-        return <UnavailableStep onClose={onClose} />;
+        return <UnavailableStep />;
       case "age":
         return <AgeStep failure={messageOf(flow.failure)} busy={submitting} onSubmit={confirmBirthDate} />;
       case "minor":
-        return <MinorStep onClose={onClose} />;
+        return <MinorStep />;
       case "consent": {
         // La version du texte affiché ici (jamais celle annoncée par le serveur).
         const version = flow.version;
-        return <ConsentStep renewed={flow.renewed} failure={messageOf(flow.failure)} busy={submitting} onAccept={() => acceptConsent(version)} onCancel={onClose} />;
+        return <ConsentStep renewed={flow.renewed} failure={messageOf(flow.failure)} busy={submitting} onAccept={() => acceptConsent(version)} onCancel={close} />;
       }
       case "consent_reload":
-        return <ConsentReloadStep onReload={reloadPage} onClose={onClose} />;
+        return <ConsentReloadStep onReload={reloadPage} />;
       case "photo":
         return (
           <PhotoStep
@@ -294,44 +303,27 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
       case "running":
         return <RunningStep />;
       case "result":
-        return resultUrl ? <ResultStep itemId={itemId} imageUrl={resultUrl} remaining={flow.remaining} onSave={saveImage} onAnother={tryAnother} onClose={onClose} /> : null;
+        return resultUrl ? <ResultStep itemId={itemId} imageUrl={resultUrl} remaining={flow.remaining} onSave={saveImage} onAnother={tryAnother} /> : null;
     }
   }
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <View style={styles.header}>
-          <Text style={styles.heading}>{tryonText.sheet.title}</Text>
-          <Pressable onPress={onClose} hitSlop={12} style={styles.close} accessibilityRole="button" accessibilityLabel={tryonText.sheet.close}>
-            <Text style={styles.closeLabel}>{tryonText.sheet.close}</Text>
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.piece} numberOfLines={2}>
-            {title}
-          </Text>
-          {renderStep()}
-        </ScrollView>
-      </View>
-    </Modal>
+    <Sheet ref={sheet} visible onClose={onClose} title={tryonText.sheet.title} closeLabel={tryonText.sheet.close} avoidKeyboard style={styles.sheet} testID="feuille-essayage">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <Text style={styles.piece} numberOfLines={2}>
+          {title}
+        </Text>
+        {renderStep()}
+      </ScrollView>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, backgroundColor: color.porcelaine },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 52,
-    paddingHorizontal: space.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: color.filet,
-  },
-  heading: { fontSize: font.secondary, fontWeight: "600", color: color.acier },
-  close: { minHeight: size.touchTarget, minWidth: size.touchTarget, alignItems: "flex-end", justifyContent: "center" },
-  closeLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  content: { padding: space.lg, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  piece: { fontSize: font.caption, color: color.acier, marginBottom: space.sm },
+  // Haute (de longs textes : consentement, signalement), jamais sous l'heure ; la largeur du contenu sur un grand écran.
+  sheet: { maxHeight: "92%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
+  // Rétrécit dans la feuille au lieu de la faire déborder ; tout défile dedans.
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  piece: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginBottom: space.md },
 }));

@@ -64,15 +64,16 @@ describe("guide de la première recherche : montré, passé, terminé", () => {
     expect(sanitizeProps("first_search_guide", { action: "closed", step: "deux" })).toEqual({});
   });
 
-  it("au bon moment : montré une fois (marque rangée, écran encore là), « Passer », puis la dernière étape", () => {
+  it("au bon moment : montré une fois (marque rangée, écran encore là), puis « Compris », compté une seule fois", () => {
     const hook = code("lib/use-first-run-guide.ts");
     const claimed = hook.slice(hook.indexOf("claimFirstRunGuide(AsyncStorage).then("));
     expect(claimed.indexOf("if (!mounted.current) return;")).toBeLessThan(claimed.indexOf('if (claimed) trackFirstRunGuide("shown");'));
     expect(hook.match(/trackFirstRunGuide\(/g)).toHaveLength(1);
+    // Croquis 36 (16 décembre 2026) : les trois étapes se lisent d'un coup ; « Compris » termine le guide (la dernière
+    // étape, envoyée 3), une seule fois même touché deux fois pendant le fondu.
     const guide = code("components/first-run-guide.tsx");
-    expect(guide).toContain('if (following === null) {\n      trackFirstRunGuide("finished", step);\n      return onClose();\n    }');
-    expect(guide).toContain('function skip() {\n    trackFirstRunGuide("skipped", step);\n    onClose();\n  }');
-    expect(guide).toContain("<Pressable onPress={skip} hitSlop={8} style={styles.skip}");
+    expect(guide).toContain('if (closing.current) return;\n    closing.current = true;\n    trackFirstRunGuide("finished", FIRST_RUN_GUIDE_STEPS - 1);');
+    expect(guide.match(/trackFirstRunGuide\(/g)).toHaveLength(1);
   });
 });
 
@@ -102,7 +103,7 @@ describe("enregistrer depuis l'écran Résultat : les deux gestes sont déjà co
   it("les boutons de l'écran passent par ces deux appels", () => {
     const screen = code("app/(app)/spot/result.tsx");
     expect(screen.slice(screen.indexOf("async function handleKeep()"), screen.indexOf("function openCategory()"))).toContain("await addToWishlist(piece);");
-    expect(screen.slice(screen.indexOf("async function handleBought("), screen.indexOf("function openReport()"))).toContain("await addVaultItemFromMatch(");
+    expect(screen.slice(screen.indexOf("async function handleBought("), screen.indexOf("function reportActions("))).toContain("await addVaultItemFromMatch(");
     expect(code("api/client.ts")).toContain("await addWishlistItem({");
   });
 });

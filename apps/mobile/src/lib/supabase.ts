@@ -1,6 +1,8 @@
 import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
+import { connectivity } from "./connectivity";
+import { isNetworkError } from "./network-error";
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -22,7 +24,22 @@ const noopStorage = {
   removeItem: async () => {},
 };
 
+/** Build 11 (croquis 35, lib/connectivity.ts) : les appels de Supabase (connexion, renouvellement du jeton) disent
+ * aussi à la capsule « Pas de connexion » si le réseau répond. Rien d'autre ne change. */
+const reportingFetch: typeof fetch = (input, init) =>
+  fetch(input, init).then(
+    (response) => {
+      connectivity.reached();
+      return response;
+    },
+    (error: unknown) => {
+      if (!init?.signal?.aborted && isNetworkError(error)) connectivity.networkFailed();
+      throw error;
+    }
+  );
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: reportingFetch },
   auth: {
     storage: typeof window === "undefined" ? noopStorage : AsyncStorage,
     autoRefreshToken: true,

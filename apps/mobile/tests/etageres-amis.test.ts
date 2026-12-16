@@ -100,14 +100,14 @@ describe("les réglages : seulement quand le serveur les a, allumés sur un vrai
     expect(shelfToast("wishes", true, true, true)).toBe(fr.friendShelves.wishesShown);
     expect(shelfToast("vault", true, true, true)).toBe(fr.friendShelves.vaultShown);
     // Refusé : « voient maintenant » avant l'information.
-    expect(shelfToast("wishes", true, false, true)).toBe("C'est allumé. Vos amis verront vos Envies quand vous aurez lu « Ce que vos amis peuvent voir ».");
-    expect(shelfToast("vault", true, false, true)).toBe("C'est allumé. Vos amis verront votre Vault quand vous aurez lu « Ce que vos amis peuvent voir ».");
+    expect(shelfToast("wishes", true, false, true)).toBe("Activé. Vos amis verront vos Envies quand vous aurez lu « Ce que vos amis peuvent voir ».");
+    expect(shelfToast("vault", true, false, true)).toBe("Activé. Vos amis verront vos achats quand vous aurez lu « Ce que vos amis peuvent voir ».");
     // Éteint : avec les collections, celles « Mes amis » restent visibles.
     expect(shelfToast("wishes", false, true, true)).toBe(fr.friendShelves.wishesPrivateAgainCollections);
     expect(shelfToast("wishes", false, true, false)).toBe(fr.friendShelves.wishesPrivateAgain);
     expect(shelfToast("vault", false, false, true)).toBe(fr.friendShelves.vaultPrivateAgain);
     setActiveLocale("en");
-    expect(shelfToast("wishes", true, false, true)).toBe("It's on. Your friends will see your wishes once you have read “What your friends can see”.");
+    expect(shelfToast("wishes", true, false, true)).toBe("Turned on. Your friends will see your Wishlist once you've read “What your friends can see”.");
   });
 });
 
@@ -190,7 +190,10 @@ describe("l'information « Ce que vos amis peuvent voir » : prévenu avant d'ê
     expect(notice).toContain("await updateFriendShelves(noticeAnswer(choice));");
     expect(notice).toContain('accessibilityRole="alert"');
     expect(notice).toContain('if (next.announce && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(');
-    expect(notice).toContain("button: { minHeight: 44, minWidth: 44");
+    // Charte d'homogénéité (R9) : les boutons communs (50 pt de haut au moins), occupés pendant l'envoi.
+    expect(notice).toContain('loading={saving === "off"}');
+    expect(notice).toContain('loading={saving === "ok"}');
+    expect(source("components/button.tsx")).toContain("regular: { minHeight: size.button,");
     expect(notice).toContain("{t.friendShelves.noticeOk}");
     expect(notice).toContain("{t.friendShelves.noticeOff}");
     // Aucune case à cocher : une information, pas un consentement ; pas de fenêtre qui bloque l'app.
@@ -212,24 +215,25 @@ describe("l'information « Ce que vos amis peuvent voir » : prévenu avant d'ê
 
   it("textes de l'information, mot pour mot, FR et EN", () => {
     expect(fr.friendShelves.noticeTitle).toBe("Ce que vos amis peuvent voir");
-    expect(fr.friendShelves.noticeIntro).toBe("Vos amis (les membres que vous suivez et qui vous suivent) pourront voir sur votre profil, sans rien pouvoir modifier :");
+    expect(fr.friendShelves.noticeIntro).toBe("Vos amis (les membres que vous suivez et qui vous suivent) pourront voir sur votre profil, sans rien pouvoir modifier :");
     expect(fr.friendShelves.noticeWishes).toBe(
-      "Vos Envies, avec leur prix, votre alerte de prix et le nom de vos collections « Mes amis ». Une Envie rangée dans une collection « Privée » n'y apparaît pas, sauf si elle est aussi dans une collection « Mes amis »."
+      "Vos Envies, avec leur prix, votre alerte de prix et le nom de vos collections « Mes amis ». Une envie rangée dans une collection « Privée » n'y apparaît pas, sauf si elle est aussi dans une collection « Mes amis »."
     );
     expect(en.friendShelves.noticeWishes).toBe(
-      "Your wishes, with their price, your price alert and the names of your “My friends” collections. A wish in a “Private” collection does not appear there, unless it is also in a “My friends” collection."
+      "Your Wishlist, with prices, your price alert and the names of your “My friends” collections. A wish in a “Private” collection doesn't appear there, unless it is also in a “My friends” collection."
     );
     expect(fr.friendShelves.noticeVault).toBe(
-      "Les pièces de votre Vault, avec leur photo (y compris celles que vous avez prises vous-même), leur date d'ajout et la mention « Achat vérifié »."
+      "Vos achats, avec leur photo (y compris celles que vous avez prises vous-même), leur date d'ajout et la mention « Achat vérifié »."
     );
     expect(fr.friendShelves.noticeOutro).toBe(
-      "Vos Envies et votre Vault ne s'ouvrent à vos amis qu'après votre réponse (vos collections « Mes amis » restent montrées comme avant). Personne n'est prévenu quand vos amis regardent. Vous pourrez changer d'avis à tout moment dans Réglages."
+      "Vos Envies et vos achats ne s'ouvrent à vos amis qu'après votre réponse (vos collections « Mes amis » restent montrées comme avant). Personne n'est prévenu quand vos amis regardent. Vous pourrez changer d'avis à tout moment dans Réglages."
     );
-    expect([fr.friendShelves.noticeOk, fr.friendShelves.noticeOff]).toEqual(["Compris", "Éteindre"]);
+    // Glossaire (16 décembre 2026) : « OK » accuse réception, « Désactiver » pour l'interrupteur (la politique suit).
+    expect([fr.friendShelves.noticeOk, fr.friendShelves.noticeOff]).toEqual(["OK", "Désactiver"]);
     expect(en.friendShelves.noticeTitle).toBe("What your friends can see");
-    expect([en.friendShelves.noticeOk, en.friendShelves.noticeOff]).toEqual(["Got it", "Turn off"]);
+    expect([en.friendShelves.noticeOk, en.friendShelves.noticeOff]).toEqual(["OK", "Turn off"]);
     expect(en.friendShelves.noticeOutro).toBe(
-      "Your wishes and your Vault only open to your friends after you answer (your “My friends” collections stay shown as before). No one is told when your friends look. You can change your mind at any time in Settings."
+      "Your Wishlist and your purchases only open to your friends after you answer (your “My friends” collections stay shown as before). No one is told when your friends look. You can change your mind at any time in Settings."
     );
   });
 });
@@ -269,11 +273,20 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
   });
 
   it("onglets accessibles : rôle, état choisi, 44 points, mêmes noms que sur son propre profil", () => {
-    expect(profile).toContain('accessibilityRole="tablist"');
-    expect(profile).toContain('accessibilityRole="tab"');
-    expect(profile).toContain("accessibilityState={{ selected: activeTab === name }}");
-    expect(profile).toContain("tab: { minHeight: 44");
-    expect(profile).toContain('tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.vault : t.userProfile.posts');
+    // Vague 6 (16 décembre 2026, croquis 34) : les onglets de son propre profil (components/profile-tabs.tsx : une
+    // rangée d'onglets, l'état sélectionné, 44 points sous le doigt), avec le nom de la rangée.
+    expect(profile).toContain("<ProfileTabs\n                  label={t.friendShelves.tabsLabel}");
+    expect(profile).toContain("value={activeTab}");
+    const tabs = source("components/profile-tabs.tsx");
+    expect(tabs).toContain('accessibilityRole="tablist" accessibilityLabel={label}');
+    expect(tabs).toContain("accessibilityState={{ selected }}");
+    expect(tabs).toContain("minHeight: size.touchTarget,");
+    // Chez un ami, « Achats » (« Mes achats » serait faux ; décision du fondateur du 16 décembre 2026).
+    expect(profile).toContain('tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.purchases : t.userProfile.posts');
+    // Relecture de la charte (R17) : le petit toucher d'un changement d'onglet vient des onglets communs, une seule
+    // fois ; refusé : l'écran qui le donne en plus (deux vibrations à chaque toucher), ici et sur son propre profil.
+    expect(tabs).toContain('if (Platform.OS === "ios") Haptics.selectionAsync().catch(() => {});');
+    for (const screen of ["app/(app)/profil.tsx", "app/(app)/(tabs)/profile/index.tsx"]) expect(source(screen), screen).not.toContain("selectionAsync");
   });
 
   it("lecture seule : ni « Garder », ni cloche, ni « Envoyer », ni « En parler » ; « Voir chez … » seulement", () => {
@@ -287,15 +300,15 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
   it("chaque état d'une étagère : chargement, erreur (hors ligne compris) avec « Réessayer », vide, suite en erreur", () => {
     expect(grid).toContain("setError(loadErrorMessage(e, t.friendShelves.loadError));");
     expect(grid).toContain("setMoreError(loadErrorMessage(e, t.friendShelves.loadMoreError));");
-    expect(profile).toContain("<Pressable onPress={shelf.reload} style={styles.retry} accessibilityRole=\"button\">");
+    // Charte (R16) : l'état d'erreur commun, avec « Réessayer ».
+    expect(profile).toContain("<LoadFailure message={shelf.error ?? t.friendShelves.loadError} onRetry={shelf.reload} />");
     expect(profile).toContain('activeTab === "wishes" ? t.friendShelves.emptyWishes : t.friendShelves.emptyVault');
     expect(profile).toContain("t.userProfile.noPostsNamed(profile.displayName)");
   });
 
   it("la suite en erreur : « Réessayer » relance ; la fin de liste seule ne relance pas", () => {
-    // Permis : le bouton, 44 points, rôle bouton.
-    expect(profile).toContain("<Pressable onPress={shelf.retryMore} style={styles.retry} accessibilityRole=\"button\">");
-    expect(profile).toContain("retry: { marginTop: space.md, minHeight: 44");
+    // Permis : « Réessayer » de l'état d'erreur commun (le bouton commun, 44 points, rôle bouton).
+    expect(profile).toContain("<LoadFailure message={shelf.moreError} onRetry={shelf.retryMore} />");
     // Refusé : onEndReached (loadMore) ne relance pas après une erreur.
     expect(grid).toContain("if (moreError !== null && !retry) return;");
     expect(grid).toContain("const loadMore = useCallback(() => fetchMore(false), [fetchMore]);");
@@ -341,9 +354,9 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
 
   it("la feuille « Qui voit vos Envies », trois états : montrées à vos amis ; éteint ; fonction absente (ou information pas vue)", () => {
     const shown = { showWishesToFriends: true, showVaultToFriends: false, friendShelvesInformed: true };
-    expect(wishlistPrivacyNote(shown, true)).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez l'éteindre dans Réglages.");
+    expect(wishlistPrivacyNote(shown, true)).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.");
     expect(wishlistPrivacyNote({ ...shown, showWishesToFriends: false }, true)).toBe(
-      "Vous avez éteint « Montrer mes Envies à mes amis » : vos Envies sont privées, sauf celles que vous rangez dans une collection « Mes amis »."
+      "Vous avez désactivé « Montrer mes Envies à mes amis » : vos Envies sont privées, sauf celles que vous rangez dans une collection « Mes amis »."
     );
     // Fonction absente, ou pas encore informé : la phrase d'avant (vraie : rien n'est montré par l'étagère).
     for (const profile of [null, {}, { ...shown, friendShelvesInformed: false }]) {
@@ -351,30 +364,32 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
       expect(wishlistPrivacyNote(profile, false)).toBe(fr.wishlist.privateNote);
     }
     setActiveLocale("en");
-    expect(wishlistPrivacyNote(shown, true)).toBe("Your friends see your wishes, except those only in “Private” collections. You can turn it off in Settings.");
+    expect(wishlistPrivacyNote(shown, true)).toBe("Your friends see your Wishlist, except wishes only in “Private” collections. You can turn this off in Settings.");
     expect(wishlistPrivacyNote({ ...shown, showWishesToFriends: false }, false)).toBe(en.wishlist.privateNoteOff);
   });
 
   it("« Privée » reste privée : « Privée : vous seul la voyez » dans tous les cas, la variante de la première version est retirée", () => {
-    expect(visibilityState("private")).toBe("Privée : vous seul la voyez.");
+    expect(visibilityState("private")).toBe("Privée : vous seul la voyez.");
     expect(collectionState({ visibility: "private" })).toBe(fr.collections.privateState);
     expect(visibilityState("friends")).toBe(fr.collections.friendsState);
     // Refusé : la variante « Nom privé : vos amis peuvent voir ses envies », et tout ce qui la portait.
     expect("privateStateFriendsSeeWishes" in fr.collections).toBe(false);
     expect("privateStateFriendsSeeWishes" in en.collections).toBe(false);
     expect(source("lib/collections.ts")).not.toContain("showsWishesToFriends");
-    expect(source("components/collection-options-sheet.tsx")).toContain("{collectionState(collection)}");
+    // Charte d'homogénéité (R2, 16 décembre 2026) : la feuille d'options de la collection choisie est devenue le menu
+    // d'iOS du « ••• » des Envies (components/wishlist-panel.tsx), qui garde la même phrase en tête.
+    expect(source("components/wishlist-panel.tsx")).toContain("title={collectionState(selected)}");
     expect(source("components/collection-settings-sheet.tsx")).toContain("{collectionState(current)}");
-    for (const file of ["components/collection-options-sheet.tsx", "components/collection-settings-sheet.tsx"]) expect(source(file), file).not.toContain("showsWishes");
+    for (const file of ["components/wishlist-panel.tsx", "components/collection-settings-sheet.tsx"]) expect(source(file), file).not.toContain("showsWishes");
     setActiveLocale("en");
     expect(visibilityState("private")).toBe(en.collections.privateState);
   });
 
   it("là où l'on range une envie : une phrase courte dit qu'une collection « Privée » la garde hors des Envies que voient vos amis", () => {
     expect(fr.collections.privateNotOnShelf).toBe(
-      "Une Envie rangée dans une collection « Privée » n'apparaît pas dans les Envies que voient vos amis, sauf si elle est aussi dans une collection « Mes amis »."
+      "Une envie rangée dans une collection « Privée » n'apparaît pas dans les Envies que voient vos amis, sauf si elle est aussi dans une collection « Mes amis »."
     );
-    expect(en.collections.privateNotOnShelf).toBe("A wish in a “Private” collection does not appear in the wishes your friends see, unless it is also in a “My friends” collection.");
+    expect(en.collections.privateNotOnShelf).toBe("A wish in a “Private” collection doesn't appear in the wishes your friends see, unless it is also in a “My friends” collection.");
     const sheet = source("components/add-to-collection-sheet.tsx");
     // Seulement réglage allumé (éteint, la phrase serait sans objet).
     expect(sheet).toMatch(/\{showsWishes\(profile\) \? \(\s*<Text style=\{styles\.hint\} testID="collection-privee-hors-etagere">\s*\{t\.collections\.privateNotOnShelf\}/);
@@ -382,7 +397,7 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
 
   it("collection masquée par la modération : « vos amis ne la voient plus », privée ou « Mes amis »", () => {
     for (const visibility of ["private", "friends"] as const) {
-      expect(collectionState({ visibility, hidden: true }), visibility).toBe("Masquée par la modération : vos amis ne la voient plus.");
+      expect(collectionState({ visibility, hidden: true }), visibility).toBe("Masquée par la modération : vos amis ne la voient plus.");
     }
     expect("hiddenStateFriendsSeeWishes" in fr.collections).toBe(false);
     expect("hiddenStateFriendsSeeWishes" in en.collections).toBe(false);
@@ -393,7 +408,7 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
   it("notification de collection masquée : la phrase d'origine pour tous, sans le réglage", () => {
     const hide = { action: "hide" as const, targetType: "collection" as const, reason: null, note: null };
     const notification = { id: "n1", type: "moderation" as const, actor: null, createdAt: "2026-11-24T10:00:00.000Z", read: false, postId: null, moderation: hide, reportedType: null };
-    expect(moderationNoticeLines(hide)).toEqual(["Une de vos collections a été masquée par la modération : vos amis ne la voient plus."]);
+    expect(moderationNoticeLines(hide)).toEqual(["Une de vos collections a été masquée par la modération : vos amis ne la voient plus."]);
     expect(systemNotificationLines(notification)).toEqual([fr.notifications.moderationHiddenCollection]);
     expect(moderationNoticeLines({ ...hide, action: "restore" })).toEqual([fr.notifications.moderationRestoredCollection]);
     setActiveLocale("en");
@@ -434,14 +449,14 @@ describe("textes FR / EN", () => {
     // Limites de mot qui connaissent les lettres accentuées (« êtes » n'est pas « tes »).
     for (const text of texts) expect(String(text)).not.toMatch(/(?<!\p{L})(tu|toi|ton|ta|tes|t')(?!\p{L})/iu);
     expect(fr.friendShelves.settingWishesTitle).toBe("Montrer mes Envies à mes amis");
-    expect(fr.friendShelves.settingVaultTitle).toBe("Montrer mon Vault à mes amis");
+    expect(fr.friendShelves.settingVaultTitle).toBe("Montrer mes achats à mes amis");
     expect(en.friendShelves.settingWishesTitle).toBe("Show my Wishlist to my friends");
-    expect(en.friendShelves.settingVaultTitle).toBe("Show my Vault to my friends");
+    expect(en.friendShelves.settingVaultTitle).toBe("Show my purchases to my friends");
     // Refusé : « Éteint au départ » (les réglages sont allumés par défaut).
     expect(fr.friendShelves.settingWishesHelp).not.toContain("Éteint au départ");
     expect(fr.friendShelves.settingVaultHelp).not.toContain("Éteint au départ");
     expect(en.friendShelves.settingWishesHelp).not.toContain("Off at first");
-    expect(fr.friendShelves.settingWishesHelp).toContain("sauf celles rangées seulement dans des collections « Privée »");
+    expect(fr.friendShelves.settingWishesHelp).toContain("sauf celles rangées seulement dans des collections « Privée »");
     expect(fr.friendShelves.settingVaultHelp).toContain("y compris les photos que vous avez prises vous-même");
     expect(fr.userProfile.noPostsNamed("Jade")).toBe("Jade n'a encore rien publié.");
     expect(en.userProfile.noPostsNamed("Jade")).toBe("Jade hasn't posted anything yet.");
@@ -472,26 +487,26 @@ describe("une Envie « Privée » aussi rangée dans une collection « Mes amis 
   ];
 
   it("permis : l'exception « Mes amis » est dite (FR et EN)", () => {
-    expect(fr.collections.privateNotOnShelf).toContain("sauf si elle est aussi dans une collection « Mes amis »");
-    expect(fr.friendShelves.noticeWishes).toContain("sauf si elle est aussi dans une collection « Mes amis »");
+    expect(fr.collections.privateNotOnShelf).toContain("sauf si elle est aussi dans une collection « Mes amis »");
+    expect(fr.friendShelves.noticeWishes).toContain("sauf si elle est aussi dans une collection « Mes amis »");
     expect(en.collections.privateNotOnShelf).toContain("unless it is also in a “My friends” collection");
     expect(en.friendShelves.noticeWishes).toContain("unless it is also in a “My friends” collection");
     for (const text of [fr.friendShelves.wishShareHint, fr.wishlist.privateNoteFriends, fr.friendShelves.settingWishesHelp]) {
-      expect(text).toContain("sauf celles rangées seulement dans des collections « Privée »");
+      expect(text).toContain("sauf celles rangées seulement dans des collections « Privée »");
     }
     for (const text of [en.friendShelves.wishShareHint, en.wishlist.privateNoteFriends, en.friendShelves.settingWishesHelp]) {
-      expect(text).toContain("except those only in “Private” collections");
+      expect(text).toContain("except wishes only in “Private” collections");
     }
-    expect(fr.friendShelves.noticeOutro).toContain("vos collections « Mes amis » restent montrées comme avant");
+    expect(fr.friendShelves.noticeOutro).toContain("vos collections « Mes amis » restent montrées comme avant");
     expect(en.friendShelves.noticeOutro).toContain("your “My friends” collections stay shown as before");
   });
 
   it("refusé : les anciennes promesses sans exception (« n'apparaît pas. », « Rien n'est montré avant votre réponse »)", () => {
     for (const text of sentences()) {
-      expect(text).not.toMatch(/« Privée » n'(apparaît pas dans les Envies que voient vos amis|y apparaît pas)\./);
-      expect(text).not.toContain("sauf celles rangées dans une collection « Privée »");
+      expect(text).not.toMatch(/«[ \u00a0]Privée[ \u00a0]» n'(apparaît pas dans les Envies que voient vos amis|y apparaît pas)\./);
+      expect(text.replace(/\u00a0/g, " ")).not.toContain("sauf celles rangées dans une collection « Privée »");
       expect(text).not.toContain("Rien n'est montré avant votre réponse");
-      expect(text).not.toMatch(/“Private” collection does not appear (in the wishes your friends see|there)\./);
+      expect(text).not.toMatch(/“Private” collection does(?: not|n't) appear (in the wishes your friends see|there)\./);
       expect(text).not.toContain("except those in a “Private” collection");
       expect(text).not.toContain("Nothing is shown before you answer");
     }
@@ -530,25 +545,25 @@ describe("qui voit vos Envies et votre Vault : des phrases courtes qui prévienn
 
   it("permis : les phrases de l'app, mot pour mot, avec leurs avertissements gardés", () => {
     expect(fr.friendShelves.settingWishesHelp).toBe(
-      `Allumé, vos amis (les membres que vous suivez et qui vous suivent) voient vos Envies, sauf celles rangées seulement dans des collections « Privée » : titre, image (une copie faite par ${BRAND}), prix, lien vers la boutique, votre alerte de prix et le nom de vos collections « Mes amis ». Ils ne peuvent rien modifier. Jamais les pièces reçues ni vos publications enregistrées.`
+      `Activé : vos amis (les membres que vous suivez et qui vous suivent) voient vos Envies, sauf celles rangées seulement dans des collections « Privée » : titre, image (une copie faite par ${BRAND}), prix, lien vers la boutique, votre alerte de prix et le nom de vos collections « Mes amis ». Ils ne peuvent rien modifier. Jamais les pièces reçues ni vos publications enregistrées.`
     );
     expect(fr.friendShelves.settingVaultHelp).toBe(
-      "Allumé, vos amis voient les pièces de votre Vault : nom, catégorie, photo (y compris les photos que vous avez prises vous-même), date d'ajout et mention « Achat vérifié ». Ils ne peuvent rien modifier."
+      "Activé : vos amis voient vos achats, avec leur nom, leur catégorie, leur photo (y compris les photos que vous avez prises vous-même), leur date d'ajout et la mention « Achat vérifié ». Ils ne peuvent rien modifier."
     );
     expect(fr.friendShelves.vaultItemNote).toBe(
-      "Vos amis voient votre Vault, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne le voit. Pour montrer cette pièce à d'autres, partagez-la dans votre fil."
+      "Vos amis voient vos achats, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne les voit. Pour montrer cette pièce à d'autres, publiez-la sur votre profil."
     );
-    expect(fr.friendShelves.vaultFormNote).toBe("Vos amis verront cette pièce dans votre Vault (Réglages, « Montrer mon Vault à mes amis »).");
-    expect(fr.friendShelves.wishShareHint).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez l'éteindre dans Réglages.");
-    expect(fr.wishlist.privateNoteFriends).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez l'éteindre dans Réglages.");
+    expect(fr.friendShelves.vaultFormNote).toBe("Vos amis verront cette pièce dans vos achats (Réglages › « Montrer mes achats à mes amis »).");
+    expect(fr.friendShelves.wishShareHint).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.");
+    expect(fr.wishlist.privateNoteFriends).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.");
     expect(en.friendShelves.settingWishesHelp).toBe(
-      `When on, your friends (members you follow who follow you back) see your wishes, except those only in “Private” collections: title, image (a copy made by ${BRAND}), price, link to the shop, your price alert and the names of your “My friends” collections. They cannot change anything. Never the pieces you received or your saved posts.`
+      `On: your friends (members you follow who follow you back) see your Wishlist, except wishes only in “Private” collections: title, image (a copy made by ${BRAND}), price, link to the shop, your price alert and the names of your “My friends” collections. They can't change anything. Never the pieces you received or your saved posts.`
     );
     expect(en.friendShelves.settingVaultHelp).toBe(
-      "When on, your friends see the pieces in your Vault: name, category, photo (including photos you took yourself), date added and the “Verified purchase” mark. They cannot change anything."
+      "On: your friends see your purchases, with their name, category, photo (including photos you took yourself), the date added and the “Verified purchase” mark. They can't change anything."
     );
-    expect(en.friendShelves.wishShareHint).toBe("Your friends see your wishes, except those only in “Private” collections. You can turn it off in Settings.");
-    expect(en.wishlist.privateNoteFriends).toBe("Your friends see your wishes, except those only in “Private” collections. You can turn it off in Settings.");
+    expect(en.friendShelves.wishShareHint).toBe("Your friends see your Wishlist, except wishes only in “Private” collections. You can turn this off in Settings.");
+    expect(en.wishlist.privateNoteFriends).toBe("Your friends see your Wishlist, except wishes only in “Private” collections. You can turn this off in Settings.");
   });
 
   it("refusé : ni « toutes » / « chaque », ni exception de la modération dans les phrases de l'app", () => {
@@ -572,19 +587,19 @@ describe("qui voit vos Envies et votre Vault : des phrases courtes qui prévienn
   it("permis : la politique décrit les deux étagères allumées par défaut, l'information d'abord, « Privée » reste privée, et dit l'exception une fois", () => {
     const frText = all(privacyPolicy);
     const enText = all(privacyPolicyEn);
-    expect(frText).toContain("« Montrer mes Envies à mes amis » et « Montrer mon Vault à mes amis », allumés au départ et enregistrés avec votre profil ; vous pouvez les éteindre à tout moment dans Réglages.");
+    expect(frText).toContain("« Montrer mes Envies à mes amis » et « Montrer mes achats à mes amis », allumés au départ et enregistrés avec votre profil ; vous pouvez les éteindre à tout moment dans Réglages.");
     expect(frText).toContain("Rien n'est montré avant que vous en ayez été informé dans l'app");
     expect(frText).toContain("Réglage des Envies allumé : vos amis voient vos Envies, sauf celles rangées dans une collection « Privée »");
     expect(frText).toContain("votre alerte de prix (allumée ou non, et son seuil) et le nom de vos collections « Mes amis » où l'Envie est rangée ; jamais le nom d'une collection privée");
     expect(frText).toContain("leur date d'ajout et la mention « Achat vérifié »");
     const frException =
-      "Par exception, ces réglages ne montrent pas une Envie rangée dans une collection masquée par la modération, ni une pièce du Vault dont la publication d'achat est masquée par la modération.";
+      "Par exception, ces réglages ne montrent pas une Envie rangée dans une collection masquée par la modération, ni une pièce de vos achats dont la publication d'achat est masquée par la modération.";
     expect(frText.split(frException)).toHaveLength(2);
-    expect(enText).toContain("“Show my Wishlist to my friends” and “Show my Vault to my friends”, on at first and stored with your profile; you can turn them off at any time in Settings.");
+    expect(enText).toContain("“Show my Wishlist to my friends” and “Show my purchases to my friends”, on at first and stored with your profile; you can turn them off at any time in Settings.");
     expect(enText).toContain("Nothing is shown before you have been informed in the app");
     expect(enText).toContain("With the Wishlist setting on, your friends see your wishes, except those in a “Private” collection");
     const enException =
-      "As an exception, these settings do not show a wish that is in a collection hidden by moderation, nor a Vault piece whose purchase post is hidden by moderation.";
+      "As an exception, these settings do not show a wish that is in a collection hidden by moderation, nor a piece from your purchases whose purchase post is hidden by moderation.";
     expect(enText.split(enException)).toHaveLength(2);
     expect(frText).toContain("La copie d'une image est effacée quand vous éteignez le réglage ou rangez l'Envie dans une collection « Privée » (sauf si l'Envie est aussi rangée dans une collection « Mes amis »)");
     expect(enText).toContain("The copy of an image is deleted when you turn the setting off or put the wish in a “Private” collection (unless the wish is also in a “My friends” collection)");
@@ -597,7 +612,7 @@ describe("qui voit vos Envies et votre Vault : des phrases courtes qui prévienn
     const frText = all(privacyPolicy);
     const enText = all(privacyPolicyEn);
     for (const old of [
-      "« Montrer mon Vault à mes amis », éteints au départ",
+      "« Montrer mes achats à mes amis », éteints au départ",
       "y compris celles de vos collections privées, sans le nom de ces collections",
       "Jamais la date d'ajout, la mention « Achat vérifié »",
       "jamais vos notes, vos alertes et leurs seuils",
@@ -606,7 +621,7 @@ describe("qui voit vos Envies et votre Vault : des phrases courtes qui prévienn
     ]) {
       expect(frText, old).not.toContain(old);
     }
-    for (const old of ["“Show my Vault to my friends”, off at first", "including those in your private collections, without the names of those collections", "Never the date you added them, the “Verified purchase” mark", "never your notes, your alerts and their thresholds", "your friends see all your wishes"]) {
+    for (const old of ["“Show my purchases to my friends”, off at first", "including those in your private collections, without the names of those collections", "Never the date you added them, the “Verified purchase” mark", "never your notes, your alerts and their thresholds", "your friends see all your wishes"]) {
       expect(enText, old).not.toContain(old);
     }
   });
@@ -642,14 +657,14 @@ describe("politique de confidentialité : « vos amis les voient, sauf si vous l
     const frText = all(privacyPolicy);
     const enText = all(privacyPolicyEn);
     expect(frText).toContain(
-      "Vos amis (les membres que vous suivez et qui vous suivent) voient votre Vault et vos Envies, sauf si vous l'éteignez dans Réglages, et seulement après que vous en avez été informé dans l'app. Une Envie rangée dans une collection « Privée » n'apparaît pas dans les Envies que voient vos amis, sauf si elle est aussi dans une collection « Mes amis »."
+      "Vos amis (les membres que vous suivez et qui vous suivent) voient vos achats et vos Envies, sauf si vous l'éteignez dans Réglages, et seulement après que vous en avez été informé dans l'app. Une Envie rangée dans une collection « Privée » n'apparaît pas dans les Envies que voient vos amis, sauf si elle est aussi dans une collection « Mes amis »."
     );
-    expect(frText).toContain("Votre Vault : vos amis, sauf si vous éteignez « Montrer mon Vault à mes amis » dans Réglages, et seulement après que vous en avez été informé dans l'app ; sinon, vous seul.");
+    expect(frText).toContain("Vos achats : vos amis, sauf si vous éteignez « Montrer mes achats à mes amis » dans Réglages, et seulement après que vous en avez été informé dans l'app ; sinon, vous seul.");
     expect(frText).toContain("Si vos amis voient vos Envies, ils voient aussi, pour chacune, si votre alerte de prix est allumée, et son seuil ; jamais les autres sortes d'alerte, vos nouveautés ni vos notifications.");
     expect(enText).toContain(
-      "Your friends (members you follow who follow you back) see your Vault and your Wishlist, unless you turn this off in Settings, and only after you have been informed in the app. A wish in a “Private” collection does not appear in the wishes your friends see, unless it is also in a “My friends” collection."
+      "Your friends (members you follow who follow you back) see your purchases and your Wishlist, unless you turn this off in Settings, and only after you have been informed in the app. A wish in a “Private” collection does not appear in the wishes your friends see, unless it is also in a “My friends” collection."
     );
-    expect(enText).toContain("Your Vault: your friends, unless you turn off “Show my Vault to my friends” in Settings, and only after you have been informed in the app; otherwise, you alone.");
+    expect(enText).toContain("Your purchases: your friends, unless you turn off “Show my purchases to my friends” in Settings, and only after you have been informed in the app; otherwise, you alone.");
     expect(enText).toContain("If your friends see your Wishlist, they also see, for each wish, whether your price alert is on, and its threshold; never the other kinds of alert, your news or your notifications.");
   });
 
@@ -666,6 +681,9 @@ describe("politique de confidentialité : « vos amis les voient, sauf si vous l
     ]) {
       expect(frText, old).not.toContain(old);
     }
+    // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) : le mot ne se lit plus dans la politique.
+    expect(frText).not.toContain("Vault");
+    expect(enText).not.toContain("Vault");
     for (const old of ["Your Vault is visible to you alone", "Your Vault: you alone, or your friends if you chose so", "Your Vault remains visible to you alone", "Your alerts remain visible to you alone", "What other members see: nothing about you."]) {
       expect(enText, old).not.toContain(old);
     }
@@ -676,7 +694,7 @@ describe("politique de confidentialité : « vos amis les voient, sauf si vous l
     const enText = all(privacyPolicyEn);
     for (const words of [
       "les membres que vous suivez et qui vous suivent",
-      "l'information « Ce que vos amis peuvent voir » s'affiche sur votre profil et dans Réglages jusqu'à ce que vous touchiez « Compris » ou « Éteindre »",
+      "l'information « Ce que vos amis peuvent voir » s'affiche sur votre profil et dans Réglages jusqu'à ce que vous touchiez « OK » ou « Désactiver »",
       "jamais le nom d'une collection privée, les pièces reçues, vos publications enregistrées, la recherche d'origine, vos nouveautés d'alerte ni vos notifications",
       "Vos amis ne peuvent rien modifier.",
       "ne garde aucune trace de qui a regardé",
@@ -686,7 +704,7 @@ describe("politique de confidentialité : « vos amis les voient, sauf si vous l
     }
     for (const words of [
       "the members you follow who follow you back",
-      "the notice “What your friends can see” appears on your profile and in Settings until you tap “Got it” or “Turn off”",
+      "the notice “What your friends can see” appears on your profile and in Settings until you tap “OK” or “Turn off”",
       "Your friends cannot change anything.",
       "keeps no record of who looked",
       "Both settings and the date of the notice are included in your data export.",
@@ -702,13 +720,13 @@ describe("profil d'un ami : ce qu'il voit en plus, en lecture seule", () => {
 
   it("permis : alerte de prix (avec ou sans seuil), collections « Mes amis », date d'ajout, « Achat vérifié »", () => {
     expect(friendShelfDetails({ kind: "wishes", item: { ...wish, priceAlert: { targetPrice: 99, targetCurrency: "EUR" }, collections: ["Hiver", "Mariage"] } }, "fr")).toEqual([
-      expect.stringMatching(/^Alerte de prix : sous 99/),
-      "Dans ses collections : Hiver, Mariage",
+      expect.stringMatching(/^Alerte de prix\u00a0: sous 99/),
+      "Dans ses collections : Hiver, Mariage",
     ]);
-    expect(friendShelfDetails({ kind: "wishes", item: { ...wish, priceAlert: { targetPrice: null, targetCurrency: null } } }, "fr")).toEqual(["Alerte de prix allumée"]);
-    expect(friendShelfDetails({ kind: "vault", item: { ...piece, createdAt: "2026-11-03T10:00:00+00:00", verified: true } }, "fr")).toEqual(["Ajoutée au Vault le 3 novembre 2026", "Achat vérifié"]);
+    expect(friendShelfDetails({ kind: "wishes", item: { ...wish, priceAlert: { targetPrice: null, targetCurrency: null } } }, "fr")).toEqual(["Alerte de prix activée"]);
+    expect(friendShelfDetails({ kind: "vault", item: { ...piece, createdAt: "2026-11-03T10:00:00+00:00", verified: true } }, "fr")).toEqual(["Ajoutée le 3 novembre 2026", "Achat vérifié"]);
     setActiveLocale("en");
-    expect(friendShelfDetails({ kind: "vault", item: { ...piece, createdAt: "2026-11-03T10:00:00+00:00", verified: true } }, "en")).toEqual(["Added to the Vault on November 3, 2026", en.profile.verified]);
+    expect(friendShelfDetails({ kind: "vault", item: { ...piece, createdAt: "2026-11-03T10:00:00+00:00", verified: true } }, "en")).toEqual(["Added on November 3, 2026", en.profile.verified]);
   });
 
   it("refusé : rien d'inventé quand le serveur ne l'envoie pas (serveur plus ancien, alerte éteinte, pas vérifié, aucune collection)", () => {

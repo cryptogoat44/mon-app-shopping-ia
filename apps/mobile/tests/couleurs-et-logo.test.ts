@@ -56,11 +56,18 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
     expect(interrupteurConforme(bloc!)).toBe(true);
   });
 
-  it("allumé : curseur `blanc` du thème ; éteint : blanc ; sur le site, le curseur allumé suit (activeThumbColor)", () => {
+  // Build 11 (point 4 des retours du build 10, 14 décembre 2026) : en sombre, un interrupteur allumé paraissait parfois
+  // tout blanc (curseur blanc sur la piste ivoire). Contrastes : tests/contrast.test.ts.
+  it("curseur blanc dans les deux positions et les deux thèmes, piste allumée `interrupteur` ; sur le site, le curseur allumé suit (activeThumbColor)", () => {
     const accent = readFileSync(join(SRC, "theme/accent.ts"), "utf8");
-    expect(accent).toContain("const curseur = allume ? color.blanc : color.surImage;");
-    expect(accent).toContain("trackColor: { true: color.vert, false: color.filet }");
-    expect(accent).toContain("activeThumbColor: color.blanc");
+    const fonction = accent.slice(accent.indexOf("export function couleursInterrupteur"));
+    expect(fonction).toContain("thumbColor: color.surImage,");
+    expect(fonction).toContain("trackColor: { true: color.interrupteur, false: color.filet }");
+    expect(fonction).toContain("activeThumbColor: color.surImage");
+    // Refusé : un curseur qui change avec la valeur (iOS bascule l'interrupteur avant le rendu suivant : blanc sur
+    // la piste allumée), ou la piste allumée ivoire de l'accent en sombre (le curseur de verre d'iOS 26 s'y perd).
+    expect(fonction).not.toMatch(/allume \?|_allume \?/);
+    expect(fonction).not.toMatch(/thumbColor: color\.blanc|activeThumbColor: color\.blanc|true: color\.vert/);
   });
 });
 
@@ -72,44 +79,31 @@ function textesEnAccent(code: string): { cle: string; definition: string }[] {
 // Textes en accent qui ne sont PAS des liens, donc pas soulignés : libellés
 // d'un bouton encadré (filet) ou plein, textes d'état qu'on ne touche pas,
 // mentions « ⓘ » qui ouvrent une explication (le signe dit qu'on peut toucher).
+// Charte d'homogénéité (R9, 16 décembre 2026) : les boutons encadrés de Messages, du compte privé, de l'aide à
+// l'inscription et de l'essayage du site sont devenus LE bouton commun (components/button.tsx) : leurs libellés à
+// l'accent ont disparu de cette liste.
 const PAS_DES_LIENS: Record<string, string> = {
-  "app/(app)/(tabs)/activite.tsx:secondaryLabel": "bouton encadré",
-  "app/(app)/collection-ami.tsx:actionLabel": "bouton encadré",
-  "app/(app)/enregistrees.tsx:moreLabel": "bouton encadré",
-  "app/(app)/envie.tsx:secondaryLabel": "bouton encadré",
-  "app/(app)/messages.tsx:secondaryLabel": "bouton encadré",
-  "app/(app)/moderation.tsx:secondaryLabel": "bouton encadré",
-  "components/collection-settings-sheet.tsx:buttonLabel": "bouton encadré",
-  "components/load-failure.tsx:buttonLabel": "bouton encadré",
-  "components/member-list.tsx:moreLabel": "bouton encadré",
-  "components/moderation-item.tsx:actionLabel": "bouton encadré",
-  "components/piece-extra-actions.web.tsx:label": "bouton encadré",
-  "components/private-account-setting.tsx:buttonLabel": "bouton encadré",
-  "components/received-pieces.tsx:loadMoreLabel": "bouton encadré",
-  "components/robot-check.tsx:retryLabel": "bouton encadré",
-  "components/signup-help.tsx:buttonLabel": "bouton encadré",
-  "components/tryon-ui.web.tsx:secondaryLabel": "bouton encadré",
-  "components/wish-alert-sheet.tsx:buttonLabel": "bouton encadré",
-  "components/wish-bought-button.tsx:label": "bouton encadré",
   "components/wishlist-panel.tsx:chipNewLabel": "puce encadrée en pointillés",
   "app/(app)/envie.tsx:priceDrop": "texte d'état",
-  "app/(app)/moderation.tsx:lookOk": "texte d'état",
   "app/(app)/vault-item/[id].tsx:verifiedBadgeText": "texte d'état",
   "components/add-to-collection-sheet.tsx:badge": "texte d'état",
   "components/link-entry.tsx:detectedLabel": "texte d'état",
   "components/wishlist-panel.tsx:priceDrop": "texte d'état, dans une vignette",
   "components/offer-mark.tsx:known": "mention ⓘ",
-  "components/stock-note.tsx:inStock": "mention ⓘ",
+  // Croquis 47 (16 décembre 2026) : sur le Résultat, les mentions sont écrites, leur explication est dans « À propos ».
+  "components/stock-note.tsx:inStock": "texte d'état (mention écrite)",
 };
 
 // Actions d'une barre de titre ou de l'en-tête d'une feuille (décision du
 // 25 novembre 2026) : reconnues à leur place, comme partout sur iPhone, elles
 // ne sont PAS soulignées ; elles restent en demi-gras (600). Les liens dans le
 // corps d'un écran, eux, restent soulignés.
-const ACTIONS_DE_BARRE: Record<string, string> = {
-  "app/(app)/post-item/new.tsx:publishLabel": "« Publier », en haut à droite de l'écran de publication",
-  "components/tryon-sheet.web.tsx:closeLabel": "« Fermer », dans l'en-tête de la feuille d'essayage du site",
-};
+// Charte d'homogénéité (R9, 16 décembre 2026) : « Publier » est devenu le bouton principal commun, en bas du formulaire
+// (app/(app)/post-item/new.tsx) ; il n'est plus une action de barre.
+// Charte d'homogénéité (croquis 27, 16 décembre 2026 : « Pas de bouton « Fermer » ») : l'essayage du site est une
+// feuille commune, fermée par le fond, la poignée ou Échap ; son « Fermer » d'en-tête a disparu. Plus aucune action de
+// barre en accent : la liste reste, pour la prochaine.
+const ACTIONS_DE_BARRE: Record<string, string> = {};
 
 // Lot « soulignés nets et continus » : un lien seul sur sa ligne prend `...lienSouligne` (trait à nous sur
 // iPhone), un lien au milieu d'une phrase `...lienDansUnePhrase` (trait d'iOS) ; les deux sont soulignés.
@@ -124,7 +118,11 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
   it("chaque texte en accent est soit souligné (lien), soit une action de barre, soit un libellé de bouton ou un texte d'état listé ici", () => {
     // Lot « fidélité aux maquettes » : les liens de Réglages passent par le style commun de components/settings-group.tsx
     // (une définition au lieu de huit) ; ce lien commun est lui-même souligné.
-    expect(tous.length).toBeGreaterThanOrEqual(75);
+    // Charte d'homogénéité (R9, 16 décembre 2026) : les libellés de boutons écrits à la main en accent sont devenus le
+    // bouton commun (components/button.tsx) ; il en reste moins, la lecture doit toujours en trouver beaucoup.
+    // Croquis 29 (16 décembre 2026) : « Entourer à nouveau » écrit sous « Votre pièce » est parti (la pastille posée sur la
+    // grande image est le bouton) : deux définitions de moins.
+    expect(tous.length).toBeGreaterThanOrEqual(45);
     expect(souligne(tous.find(({ id }) => id === "components/settings-group.tsx:link")?.definition ?? "")).toBe(true);
     const nonClasses = tous.filter(({ id, definition }) => !souligne(definition) && !(id in PAS_DES_LIENS) && !(id in ACTIONS_DE_BARRE)).map(({ id }) => id);
     expect(nonClasses).toEqual([]);
@@ -136,7 +134,9 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     expect(Object.keys(ACTIONS_DE_BARRE).filter((id) => id in PAS_DES_LIENS)).toEqual([]);
     // Au moins les liens des réglages, des documents et de l'inscription.
     // (Lot « fidélité aux maquettes » : huit liens de Réglages réunis en un seul style commun, vérifié ci-dessus.)
-    expect(tous.filter(({ definition }) => souligne(definition)).length).toBeGreaterThanOrEqual(45);
+    // Charte d'homogénéité (croquis 28, 16 décembre 2026) : les lignes des Réglages qui ouvrent un écran ne sont plus
+    // des liens soulignés mais des lignes avec « › » ; il en reste moins.
+    expect(tous.filter(({ definition }) => souligne(definition)).length).toBeGreaterThanOrEqual(35);
   });
 
   it("actions de barre (« Publier », « Fermer » de la feuille d'essayage) : à leur place, sans soulignement, en demi-gras", () => {
@@ -148,9 +148,11 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     }
     // Elles sont bien dans une barre : à côté du titre de l'écran ou de la feuille.
     const publication = readFileSync(join(SRC, "app/(app)/post-item/new.tsx"), "utf8");
-    expect(publication.slice(publication.indexOf("<View style={styles.nav}>"), publication.indexOf("{/* Envoi des photos"))).toContain("styles.publishLabel");
+    expect(publication).not.toContain("publishLabel");
+    expect(publication).toMatch(/<Button\s+label=\{t\.publish\.publish\}/);
     const essayage = readFileSync(join(SRC, "components/tryon-sheet.web.tsx"), "utf8");
-    expect(essayage.slice(essayage.indexOf("<View style={styles.header}>"), essayage.indexOf("<ScrollView"))).toContain("styles.closeLabel");
+    expect(essayage).toContain("<Sheet ref={sheet} visible onClose={onClose} title={tryonText.sheet.title}");
+    expect(essayage).not.toContain("styles.closeLabel");
   });
 
   it("le garde-fou refuse une action de barre soulignée ou sans demi-gras, et accepte le demi-gras seul", () => {
@@ -182,35 +184,34 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
   });
 });
 
-describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs du logo", () => {
+// Croquis 53 (validé par le fondateur le 16 décembre 2026 : « Messages devient l'onglet central ») : le disque vert et or
+// du « + » a quitté la barre du bas (Messages y prend la place du milieu, un onglet comme les autres ; on publie depuis
+// le Fil, croquis 54). Les couleurs du logo ne servent plus qu'à l'image du premier écran (son trait doré).
+describe("les couleurs du logo : plus de disque du « + » dans la barre du bas (croquis 53)", () => {
   const onglets = readFileSync(join(SRC, "app/(app)/(tabs)/_layout.tsx"), "utf8");
-  // Assemblage 5 : un seul disque pour les onglets et la barre des résultats (components/tab-bar.tsx, PublishDisk).
   const barreCommune = readFileSync(join(SRC, "components/tab-bar.tsx"), "utf8");
-  const plus = barreCommune.slice(barreCommune.indexOf("export function PublishDisk()"), barreCommune.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
 
-  it("disque vert anglais, cercle fin (1,5 point) et signe « + » dorés", () => {
-    expect(plus).toContain("backgroundColor: color.vertAnglais,");
-    expect(plus).toContain("borderWidth: 1.5,");
-    expect(plus).toContain("borderColor: color.dorure,");
-    expect(plus).toContain("<PlusIcon size={18} tint={color.dorure} />");
-    // Refusé : l'accent, qui serait devenu un disque noir ou ivoire.
-    expect(plus).not.toContain("color.vert,");
-    // Les onglets posent ce disque-là, et lui seul, sur le « + ».
-    expect(onglets.slice(onglets.indexOf('name="publish"'), onglets.indexOf('name="activite"'))).toContain("tabBarIcon: () => <PublishDisk />,");
+  it("refusé : le disque du « + » (PublishDisk) dans la barre des onglets, celle des résultats ou ailleurs", () => {
+    expect(barreCommune).not.toContain("PublishDisk");
+    expect(onglets).not.toContain("PublishDisk");
+    expect(sources.filter(({ code }) => /\bPublishDisk\b/.test(code)).map(({ fichier }) => fichier)).toEqual([]);
+    // La barre commune n'a plus aucune couleur de marque : l'onglet Messages a la couleur des autres onglets.
+    expect(barreCommune).not.toMatch(/color\.(vertAnglais|dorure)\b/);
   });
 
-  it("les deux couleurs de marque ne servent nulle part ailleurs dans l'app", () => {
+  it("les deux couleurs de marque ne servent nulle part ailleurs que sur l'image du premier écran (l'or seul)", () => {
+    // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : l'image du premier écran
+    // entoure sa pièce d'un trait doré (l'or du logo) ; elle seule, et jamais le vert anglais.
+    const imageDuPremierEcran = join("components", "welcome-visual.tsx");
     const ailleurs = sources
-      // Assemblage 5 : le disque du « + » vit dans components/tab-bar.tsx (PublishDisk), commun aux onglets et aux résultats.
-      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== join("components", "tab-bar.tsx"))
+      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== imageDuPremierEcran)
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
-    // Dans la barre commune, ces couleurs ne servent qu'au disque du « + » (PublishDisk), rien d'autre.
-    const barre = sources.find(({ fichier }) => fichier === join("components", "tab-bar.tsx"))?.code ?? "";
-    const disque = barre.slice(barre.indexOf("export function PublishDisk()"), barre.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
-    expect(disque.match(/color\.(vertAnglais|dorure)\b/g)).toHaveLength(3);
-    expect(barre.replace(disque, "")).not.toMatch(/color\.(vertAnglais|dorure)\b/);
+    const image = sources.find(({ fichier }) => fichier === imageDuPremierEcran)?.code ?? "";
+    // Le trait qui entoure la pièce et le fermoir du sac : deux fois l'or, rien d'autre.
+    expect(image.match(/color\.(vertAnglais|dorure)\b/g)).toEqual(["color.dorure", "color.dorure"]);
+    expect(image).toMatch(/stroke=\{color\.dorure\}\s+strokeWidth=\{3\}/);
     expect(/color\.(vertAnglais|dorure)\b/.test("<View style={{ backgroundColor: color.dorure }} />")).toBe(true);
   });
 });

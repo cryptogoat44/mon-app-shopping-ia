@@ -162,19 +162,33 @@ describe("branchements", () => {
     expect(row).toContain("if (items.length === 0) return null;");
     // Le toucher rouvre le lecteur officiel au dernier moment spotté (la trace), sinon le lien seul.
     expect(row).toContain('if (item.lastSearchId) return router.push({ pathname: "/spot/lecteur", params: { url: item.url, search: item.lastSearchId } });');
-    expect(row).toContain("onLongPress={onRemove}");
+    // Charte d'homogénéité (R4, 16 décembre 2026) : l'appui long ouvre le menu de l'affiche (« Rouvrir », « Retirer » en
+    // rouge) ; VoiceOver garde les deux actions.
+    expect(row).toContain("<ActionContextMenu actions={actions}>");
+    expect(row).toContain('{ key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },');
+    // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : plus de question, l'affiche part tout de suite avec
+    // « Annuler » 5 s ; la trace ne quitte le téléphone qu'à la fin du message (tests/annuler-plutot.test.ts).
+    expect(row).not.toContain("confirmMediaRemove(");
+    expect(row).toContain('kind: "media",');
+    expect(row).toContain("send: () => remove(userId, item.id),");
+    expect(row).toContain('const items = kept.filter((item) => !removalHidden("media", item.id));');
     expect(row).toContain("setTimeout(() => void sweep(userId), SWEEP_DELAY_MS)");
     const settings = source("app/(app)/settings.tsx");
     expect(settings.indexOf("<MediaLibrarySetting />")).toBeGreaterThan(settings.indexOf("<HistoryEraseSetting />"));
     expect(source("components/media-library-setting.tsx")).toContain("if (items.length === 0 || !userId) return null;");
   });
 
-  it("la déconnexion retire tout AVANT de fermer la session ; le changement de compte garde seulement le compte connecté", () => {
+  it("décision B du fondateur (15 décembre 2026) : la déconnexion GARDE tout ; la suppression du compte retire tout AVANT de fermer la session ; un autre compte connecté efface les dossiers des autres", () => {
     const auth = source("lib/auth-context.tsx");
-    const signOut = auth.slice(auth.indexOf("const signOut = useCallback"));
-    expect(signOut.indexOf("await keepOnlyOwner(null)")).toBeGreaterThan(-1);
-    expect(signOut.indexOf("await keepOnlyOwner(null)")).toBeLessThan(signOut.indexOf("await supabase.auth.signOut("));
-    expect(auth).toContain("void keepOnlyOwner(current).catch(() => {});");
+    const close = auth.slice(auth.indexOf("const closeSession = useCallback"));
+    expect(close.indexOf("if (erasePhone) await keepOnlyOwner(null).catch(() => {});")).toBeGreaterThan(-1);
+    expect(close.indexOf("if (erasePhone) await keepOnlyOwner(null)")).toBeLessThan(close.indexOf("await supabase.auth.signOut("));
+    expect(auth).toContain("const signOut = useCallback(() => closeSession(false), [closeSession]);");
+    expect(auth).toContain("const signOutAfterDeletion = useCallback(() => closeSession(true), [closeSession]);");
+    // Personne de connecté : rien n'est effacé ; un compte connecté : seuls ses dossiers restent.
+    expect(auth).toContain("if (current) void keepOnlyOwner(current).catch(() => {});");
+    expect(auth.match(/keepOnlyOwner\(null\)/g)).toHaveLength(1);
+    expect(source("app/(app)/settings.tsx")).toContain("<DeleteAccountSection onDeleted={signOutAfterDeletion} />");
   });
 
   it("les effacements de l'historique retirent les traces, seulement après la réponse « fait » du serveur", () => {
@@ -213,8 +227,9 @@ describe("textes FR et EN : ceux des traces (plus aucune phrase sur des vidéos 
     expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
-    // Refusé : la phrase des builds 7-8 (« vidéos et photos gardées »), qui serait fausse.
-    expect(eraseSheetText("all", false, true).body).not.toContain(fr.retrouverPieces.library.eraseAllKept);
+    // Refusé : la phrase des builds 7-8 (« vidéos et photos gardées »), qui serait fausse (sa clé a quitté les catalogues
+    // le 16 décembre 2026 : plus aucun code ne la lisait).
+    expect(eraseSheetText("all", false, true).body).not.toContain("Les vidéos et photos gardées sur ce téléphone sont aussi retirées.");
     expect(eraseSheetText("all", true, true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
   });
 });

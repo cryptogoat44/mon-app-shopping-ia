@@ -180,13 +180,13 @@ describe("textes FR / EN", () => {
     expect(fr.settings.readReceiptsTitle).toBe("Confirmations de lecture");
     expect(en.settings.readReceiptsTitle).toBe("Read receipts");
     expect(fr.settings.readReceiptsHint).toBe(
-      "Dans une conversation, « Vu » s'affiche sous le dernier message envoyé quand l'autre membre l'a lu. Si vous désactivez ce réglage, l'autre membre ne voit plus « Vu » pour vos lectures, et vous ne voyez plus les siennes. Ce que vous lisez pendant qu'il est désactivé n'est jamais montré ensuite, même si vous le réactivez."
+      "Dans une conversation, « Vu » s'affiche sous le dernier message envoyé quand l'autre membre l'a lu. Si vous désactivez ce réglage, l'autre membre ne voit plus « Vu » pour vos lectures, et vous ne voyez plus les siennes. Ce que vous lisez pendant qu'il est désactivé n'est jamais montré ensuite, même si vous le réactivez."
     );
     expect(en.settings.readReceiptsHint).toBe(
       "In a conversation, “Seen” appears under the last message sent once the other member has read it. If you turn this off, the other member no longer sees “Seen” for your reads, and you no longer see theirs. What you read while it is off is never shown later, even if you turn it back on."
     );
     // Le mot de l'explication est celui affiché dans la conversation.
-    expect(fr.settings.readReceiptsHint).toContain(`« ${fr.messages.receiptSeen} »`);
+    expect(fr.settings.readReceiptsHint).toContain(`« ${fr.messages.receiptSeen} »`);
     expect(en.settings.readReceiptsHint).toContain(`“${en.messages.receiptSeen}”`);
     // Ce qui est lu réglage éteint n'est jamais montré ensuite : dit sous l'interrupteur, avec « vous ».
     expect(fr.settings.readReceiptsHint).toContain("Ce que vous lisez pendant qu'il est désactivé n'est jamais montré ensuite, même si vous le réactivez.");
@@ -197,7 +197,7 @@ describe("textes FR / EN", () => {
     expect(fr.settings.readReceiptsSwitchLabel).toBe("Montrer quand j'ai lu un message, et voir quand les miens sont lus");
     expect(en.settings.readReceiptsSwitchLabel).toBe("Show when I've read a message, and see when mine are read");
     expect(fr.settings.readReceiptsError).toBe("Ce réglage n'a pas pu être enregistré. Réessayez.");
-    expect(en.settings.readReceiptsError).toBe("This setting couldn't be saved. Please try again.");
+    expect(en.settings.readReceiptsError).toBe("This setting couldn't be saved. Try again.");
   });
 
   it("vouvoiement en français", () => {

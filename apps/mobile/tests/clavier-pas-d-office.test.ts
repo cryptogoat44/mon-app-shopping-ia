@@ -35,7 +35,10 @@ describe("plus de clavier d'office", () => {
     expect(code("components/wishlist-tools.tsx")).toContain("autoFocus={searchOpened}");
     expect(code("app/(app)/vault-item/[id].tsx")).toMatch(/autoFocus/);
     expect(code("components/collection-name-sheet.tsx")).toMatch(/autoFocus/);
-    expect(code("app/(app)/people-search.tsx")).toMatch(/autoFocus/);
+    // « Rechercher un profil » : la recherche du Fil ouverte d'emblée (charte d'homogénéité, R5) ; son champ (celui de
+    // components/profile-search.tsx) prend le clavier en paraissant.
+    expect(code("app/(app)/people-search.tsx")).toContain("useProfileSearch({ openAtStart: true })");
+    expect(code("components/profile-search.tsx")).toMatch(/autoFocus/);
     expect(code("app/(app)/post-item/new.tsx")).toMatch(/autoFocus/);
   });
 });

@@ -16,11 +16,27 @@
 // - une app plus ancienne (sans `v=2`) ne reçoit aucun de ces champs : un
 //   message supprimé ou qui ne porte qu'une publication lui arrive avec une
 //   phrase fixe à la place du texte, dans sa langue.
+// Lot réactions (migration 0060, décision du fondateur du 14 décembre 2026) :
+// chaque « j'aime » porte une réaction parmi six (MESSAGE_REACTION_KINDS).
+// L'app reçoit `reactions` (celle de chacun des deux membres) à côté de
+// `liked`, gardé tel quel pour les apps plus anciennes : vrai pour n'importe
+// quelle réaction, qu'elles montrent comme un cœur.
 // Une lecture impossible ne fait jamais échouer la conversation : elle vaut
 // « indisponible » (publication, citation) ou « pas aimé ».
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
-import { MESSAGE_QUOTE_MAX_LENGTH, type ChatMessage, type ConversationLastMessage, type MessagePostCard, type MessageQuote, type PostAuthor } from "@monapp/shared-types";
+import {
+  DEFAULT_MESSAGE_REACTION,
+  MESSAGE_QUOTE_MAX_LENGTH,
+  isMessageReactionKind,
+  type ChatMessage,
+  type ConversationLastMessage,
+  type MessagePostCard,
+  type MessageQuote,
+  type MessageReactionKind,
+  type MessageReactions,
+  type PostAuthor,
+} from "@monapp/shared-types";
 import type { Locale } from "./locale.js";
 import { clip, toChatMessages, type MessageRow } from "./messaging.js";
 import { withoutSuspendedFaces } from "./profileModeration.js";
@@ -44,11 +60,15 @@ export interface ShownOptions {
   actions: boolean;
   /** L'app comprend les nouveaux champs (paramètre `v=2`). */
   v2: boolean;
+  /** La base a la migration 0060 (la colonne kind des « j'aime ») ; sans
+   * elle, chaque « j'aime » lu est un cœur, ce qu'il est. */
+  kinds: boolean;
   locale: Locale;
 }
 
 const ID = z.guid();
-const REACTION_ROWS = z.array(z.object({ message_id: ID, user_id: ID }));
+// `kind` : absente d'une base sans 0060 (jamais demandée alors).
+const REACTION_ROWS = z.array(z.object({ message_id: ID, user_id: ID, kind: z.string().nullable().optional() }));
 const QUOTED_ROWS = z.array(
   z.object({
     id: ID,
@@ -76,29 +96,49 @@ const POST_ROWS = z.array(
 const AUTHOR_ROWS = z.array(z.object({ id: ID, username: z.string().nullable(), display_name: z.string(), avatar_url: z.string().nullable() }));
 
 const UNAVAILABLE_POST: MessagePostCard = { available: false };
+const NO_REACTIONS: MessageReactions = { mine: null, theirs: null };
+
+/** La réaction d'une ligne de message_reactions. Sans la colonne (base sans
+ * 0060), vide ou inconnue (clé ajoutée plus tard, lue par ce serveur plus
+ * ancien) : un cœur, jamais « pas de réaction » ; la ligne existe, le
+ * message est aimé. */
+export function reactionKindOf(value: unknown): MessageReactionKind {
+  return isMessageReactionKind(value) ? value : DEFAULT_MESSAGE_REACTION;
+}
+
+/** Les « j'aime » d'avant les réactions, pour les apps plus anciennes : vrai pour n'importe quelle réaction. */
+function likesOf(reactions: MessageReactions): { mine: boolean; theirs: boolean } {
+  return { mine: reactions.mine !== null, theirs: reactions.theirs !== null };
+}
 
 /** Ce message a été supprimé par la personne qui l'a écrit. */
 export function isDeleted(row: Pick<MessageRow, "deleted_at">): boolean {
   return typeof row.deleted_at === "string";
 }
 
-/** « J'aime » de chaque message : celui de la personne qui lit, celui de l'autre membre. */
-async function readLikes(fastify: FastifyInstance, log: FastifyBaseLogger, ids: string[], readerId: string): Promise<Map<string, { mine: boolean; theirs: boolean }>> {
-  const likes = new Map<string, { mine: boolean; theirs: boolean }>();
-  if (ids.length === 0) return likes;
-  const result = await fastify.supabaseAdmin.from("message_reactions").select("message_id, user_id").in("message_id", ids);
+/** Réactions de chaque message (lot réactions, 0060) : celle de la personne
+ * qui lit, celle de l'autre membre. `kinds` : la base a la colonne. Une
+ * seule lecture, comme les « j'aime » d'avant. */
+async function readReactions(fastify: FastifyInstance, log: FastifyBaseLogger, ids: string[], readerId: string, kinds: boolean): Promise<Map<string, MessageReactions>> {
+  const reactions = new Map<string, MessageReactions>();
+  if (ids.length === 0) return reactions;
+  const result = await fastify.supabaseAdmin
+    .from("message_reactions")
+    .select(kinds ? "message_id, user_id, kind" : "message_id, user_id")
+    .in("message_id", ids);
   const rows = REACTION_ROWS.safeParse(result.data);
   if (result.error || !rows.success) {
     log.warn({ code: result.error?.code ?? null }, "« J'aime » des messages illisibles : aucun n'est montré");
-    return likes;
+    return reactions;
   }
   for (const row of rows.data) {
-    const entry = likes.get(row.message_id) ?? { mine: false, theirs: false };
-    if (row.user_id === readerId) entry.mine = true;
-    else entry.theirs = true;
-    likes.set(row.message_id, entry);
+    const entry = reactions.get(row.message_id) ?? { ...NO_REACTIONS };
+    // Seuls les deux membres peuvent réagir (route) : toute autre ligne est celle de l'autre membre.
+    if (row.user_id === readerId) entry.mine = reactionKindOf(row.kind);
+    else entry.theirs = reactionKindOf(row.kind);
+    reactions.set(row.message_id, entry);
   }
-  return likes;
+  return reactions;
 }
 
 /** Le message cité, tel que la personne qui lit peut le voir (règle 4). */
@@ -188,13 +228,13 @@ export async function toShownMessages(fastify: FastifyInstance, log: FastifyBase
   // Le contenu d'un message supprimé ne passe jamais par ici, conservé ou non.
   const base = new Map((await toChatMessages(fastify, live, reader.id)).map((message) => [message.id, message]));
   const rich = options.actions && options.v2;
-  const [likes, quotes, posts] = rich
+  const [reactions, quotes, posts] = rich
     ? await Promise.all([
-        readLikes(fastify, log, live.map((row) => row.id), reader.id),
+        readReactions(fastify, log, live.map((row) => row.id), reader.id, options.kinds),
         readQuotes(fastify, log, live, reader),
         readPostCards(fastify, log, live.filter((row) => row.shared_post === true && typeof row.post_id === "string").map((row) => row.post_id as string), reader.id),
       ])
-    : [new Map<string, { mine: boolean; theirs: boolean }>(), new Map<string, MessageQuote>(), new Map<string, MessagePostCard>()];
+    : [new Map<string, MessageReactions>(), new Map<string, MessageQuote>(), new Map<string, MessagePostCard>()];
 
   return rows.map((row) => {
     const mine = row.sender_id === reader.id;
@@ -210,7 +250,8 @@ export async function toShownMessages(fastify: FastifyInstance, log: FastifyBase
       return sharesPost && message.text === null && message.wish === null ? { ...message, text: FALLBACK_TEXT.sharedPost[options.locale] } : message;
     }
     const post: MessagePostCard | null = sharesPost ? ((typeof row.post_id === "string" ? posts.get(row.post_id) : undefined) ?? UNAVAILABLE_POST) : null;
-    return { ...message, liked: likes.get(row.id) ?? { mine: false, theirs: false }, replyTo: quotes.get(row.id) ?? null, post };
+    const reacted = reactions.get(row.id) ?? NO_REACTIONS;
+    return { ...message, liked: likesOf(reacted), reactions: { ...reacted }, replyTo: quotes.get(row.id) ?? null, post };
   });
 }
 

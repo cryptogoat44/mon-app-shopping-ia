@@ -214,7 +214,8 @@ describe("grilles de publications : la miniature d'abord, jamais la photo entiè
     const grids: Array<[string, string]> = [
       ["app/(app)/(tabs)/profile/index.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaUrl}"],
       ["app/(app)/profil.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}"],
-      ["app/(app)/enregistrees.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}"],
+      // Croquis 40 (16 décembre 2026) : la grille des publications enregistrées (puce Publications d'Enregistrements).
+      ["components/saved-posts-grid.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}"],
     ];
     for (const [path, fallback] of grids) {
       const code = src(path).replace(/\s+/g, " ");
@@ -830,7 +831,7 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       expect(tileSrc).toContain("const box = heroPhotoBox(sight.natural, inner, shown, PixelRatio.get(), sight.sharperComing);");
       expect(tileSrc).toContain('shown.kind === "whole-on-tile" ? styles.wholeOnTile : null');
       const whole = tileSrc.slice(tileSrc.indexOf("wholeOnTile: {"), tileSrc.indexOf("hidden: { opacity: 0 }"));
-      expect(whole).toContain("borderRadius: radius.pieceGrid,");
+      expect(whole).toContain("borderRadius: radius.thumb,");
       expect(whole).toContain('borderCurve: "continuous",');
       expect(whole).toContain('overflow: "hidden",');
       // Thème clair seulement : le filet des tuiles autour de la photo (refusé : un filet en sombre).

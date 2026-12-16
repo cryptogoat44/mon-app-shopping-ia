@@ -292,9 +292,12 @@ describe("B. la file des demandes « prix » : une fois chacune, 2 à la fois, 2
     expect(fr.result.shopPrice.label).toBe("Prix lu sur le site");
     expect(en.result.shopPrice.label).toBe("Price read on the site");
     expect(fr.result.shopPrice.from("149 €")).toBe("à partir de 149 €");
-    const all = JSON.stringify([fr.result.shopPrice.explanation("x"), fr.result.shopPrice.stockExplanation("x"), en.result.shopPrice.explanation("x"), en.result.shopPrice.stockExplanation("x")]);
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : l'explication d'un prix lu est
+    // dans « À propos » (components/about-results.tsx) ; jamais « d'après Google » pour un prix lu par nous.
+    const all = JSON.stringify([fr.result.about.readPrice("x"), en.result.about.readPrice("x")]);
     expect(all).not.toMatch(/Google|promotion|barré|référence|authentique/i);
-    expect(fr.result.shopPrice.explanation("aujourd'hui à 14 h 32")).toContain("aujourd'hui à 14 h 32");
+    expect(fr.result.about.readPrice("aujourd'hui à 14 h 32")).toContain("aujourd'hui à 14 h 32");
+    expect(fr.result.about.readPrice("x")).toContain("taille, de la couleur ou du pays de livraison");
   });
 });
 
@@ -359,16 +362,20 @@ describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
     expect(resultLayout(r, { sort: "price_asc", withPriceOnly: false }, { selectedIndex: 1, pickedInPriceList: false, country: "fr" }).bigCard).toBe(0);
     expect(allPieces(r)).toHaveLength(3);
   });
-  it("l'écran et les textes : « Chez la marque », la feuille ⓘ nouvelle seulement quand une pièce chez sa marque est là", async () => {
+  it("l'écran et les textes : « Chez la marque », la règle nouvelle dans « À propos » seulement quand une pièce chez sa marque est là", async () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen).toContain('if (label === "brand") return t.result.brandStore;');
-    expect(screen).toContain("<BrandShopFirstContext.Provider value={allPieces(result).some((p) => p.brandShop === true)}>");
+    // Croquis 47 : la règle est dite dans « À propos » (lib/about-results.ts, brandFirst), plus dans la feuille ⓘ de la mention.
+    expect(screen).toContain("const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale) });");
+    expect(read("src/lib/about-results.ts")).toContain("brandFirst: pieces.some((piece) => piece.brandShop === true),");
+    expect(read("src/components/about-results.tsx")).toContain("facts.brandFirst ? texts.marksBrandFirst : texts.marksOfficial");
     const { fr } = await import("../src/i18n/fr");
     const { en } = await import("../src/i18n/en");
     expect(fr.result.brandStore).toBe("Chez la marque");
     expect(en.result.brandStore).toBe("At the brand's store");
-    expect(fr.result.brandFirstExplanation).toContain("la même règle pour toutes les marques");
-    expect(fr.result.brandFirstExplanation).not.toMatch(/met en avant une marque|authentique/);
+    expect(fr.result.about.marksBrandFirst).toContain("la même règle pour toutes les marques");
+    expect(fr.result.about.marksBrandFirst).toContain("aucune ne paie pour cela");
+    expect(fr.result.about.marksBrandFirst).not.toMatch(/met en avant une marque|authentique/);
   });
 });
 

@@ -1,15 +1,24 @@
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { PublicProfile } from "@monapp/shared-types";
 import { ApiError, searchUsers, sendPiece } from "@/lib/api";
+import { backGestureOptions } from "@/lib/back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useToast } from "@/lib/toast-context";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { SearchIcon } from "@/components/icons";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
+import { CloseIcon, SearchIcon } from "@/components/icons";
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { Skeleton } from "@/components/skeleton";
+// Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
+import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
 import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
@@ -18,17 +27,32 @@ import { Avatar } from "@/components/avatar";
 // volontaire, vers une personne choisie. Le serveur applique son réglage
 // « Qui peut m'envoyer des pièces », les blocages et la limite de débit ; un
 // refus est expliqué sans dire pourquoi la personne refuse.
+// Charte d'homogénéité (16 décembre 2026, règles R5, R6, R9, R11, R16, R24, R25 ; décision du fondateur : « une
+// application homogène, élégante… ») :
+// - la barre commune des écrans poussés (« ‹ » de 44 pt, le titre en 16 pt demi-gras) ;
+// - toucher le champ ouvre la recherche en haut de l'écran, comme celle du Fil et de Spotter : la barre, le titre et
+//   l'explication s'effacent dans un seul mouvement (un fondu sous « Réduire les animations »), le champ monte, et
+//   « Annuler » à sa droite efface les mots et rend l'écran ; pendant la recherche, ni le geste de retour par le bord
+//   ni le retour d'Android ne quittent l'écran (« Annuler » d'abord) ;
+// - les résultats ont la ligne de la recherche du Fil (photo de 48 pt, sans filet) et « Envoyer » est le bouton
+//   compact commun, qui tourne sur place pendant l'envoi ; pendant la recherche, des lignes-squelettes ; aucun
+//   résultat : l'écran vide commun.
 export default function SendPieceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { showToast } = useToast();
+  const reduceMotion = useReduceMotion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PublicProfile[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestIdRef = useRef(0);
+  const { scrolled, scrollProps } = useScrolledUnder();
+  // La recherche reste en haut tant qu'un mot est tapé (jamais un filtre invisible).
+  const searching = searchOpen || query.length > 0;
 
   useEffect(() => {
     return () => {
@@ -47,6 +71,7 @@ export default function SendPieceScreen() {
     setError(null);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (!text.trim()) {
+      requestIdRef.current += 1;
       setResults(null);
       setLoading(false);
       return;
@@ -65,6 +90,37 @@ export default function SendPieceScreen() {
     }, 350);
   }
 
+  function nextLayout() {
+    if (Platform.OS !== "web") LayoutAnimation.configureNext(reduceMotion ? FADE_ONLY : EXPAND);
+  }
+
+  /** Le champ touché : la recherche monte en haut de l'écran. */
+  function startSearch() {
+    if (searchOpen) return;
+    nextLayout();
+    setSearchOpen(true);
+  }
+
+  /** « Annuler » (et le retour d'Android) : les mots sont effacés, l'écran revient. */
+  const cancelRef = useRef(() => {});
+  cancelRef.current = () => {
+    Keyboard.dismiss();
+    nextLayout();
+    handleSearch("");
+    setSearchOpen(false);
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android" || !searching) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        cancelRef.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [searching])
+  );
+
   async function handleSend(person: PublicProfile) {
     if (!id || sendingTo) return;
     setSendingTo(person.id);
@@ -82,56 +138,103 @@ export default function SendPieceScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={goBack} hitSlop={12} style={styles.navBack} accessibilityRole="button" accessibilityLabel={t.sendPiece.back}>
-          <Text style={styles.backLabel}>‹ {t.sendPiece.back}</Text>
-        </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title} accessibilityRole="header">{t.sendPiece.title}</Text>
-        <Text style={styles.hint}>{t.sendPiece.hint}</Text>
-
+      {/* Pendant la recherche, revenir passe par « Annuler » (R6). */}
+      <Stack.Screen options={backGestureOptions(!searching)} />
+      {searching ? null : (
+        <>
+          <PushedHeader onBack={goBack} title={t.sendPiece.title} backLabel={t.sendPiece.back} />
+          <Text style={styles.hint}>{t.sendPiece.hint}</Text>
+        </>
+      )}
+      {/* Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS. */}
+      <View style={[styles.searchRow, scrolled ? styles.searchRowScrolled : null]}>
         <View style={styles.searchBar}>
-          <SearchIcon size={18} tint={color.acier} strokeWidth={1.6} />
+          <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
           <TextInput
             style={styles.searchInput}
             placeholder={t.sendPiece.searchLabel}
-            placeholderTextColor={color.acier}
+            placeholderTextColor={color.acierSurPlinthe}
             value={query}
             onChangeText={handleSearch}
+            onFocus={startSearch}
             autoCapitalize="none"
             autoCorrect={false}
+            spellCheck={false}
+            // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
+            textContentType="none"
+            autoComplete="off"
+            importantForAutofill="no"
+            returnKeyType="search"
+            keyboardAppearance={getActiveScheme()}
             // Lot « simplicité » : plus de clavier d'office ; il s'ouvre quand le membre touche le champ.
             accessibilityLabel={t.sendPiece.searchLabel}
+            testID="envoyer-envie-recherche"
           />
+          {query.length > 0 ? (
+            <Pressable
+              onPress={() => handleSearch("")}
+              style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
+              accessibilityRole="button"
+              accessibilityLabel={t.wishlist.clearSearch}
+            >
+              <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
+            </Pressable>
+          ) : null}
         </View>
-
+        {searching ? (
+          <Pressable onPress={() => cancelRef.current()} style={({ pressed }) => [styles.cancel, pressed ? pressedStyle : null]} accessibilityRole="button" testID="envoyer-envie-annuler">
+            <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {/* Clavier ouvert, les derniers membres trouvés restent atteignables au-dessus de lui ; glisser la liste le range. */}
+      <ScrollView
+        {...scrollProps}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+      >
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        {loading ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
-        {!loading && results?.length === 0 ? <Text style={styles.empty}>{t.sendPiece.empty}</Text> : null}
-
-        {results?.map((person) => {
-          const busy = sendingTo === person.id;
-          return (
-            <View key={person.id} style={styles.row}>
-              <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={40} />
-              <View style={styles.rowText}>
-                <Text style={styles.displayName}>{person.displayName}</Text>
-                <Text style={styles.username}>@{person.username}</Text>
+        {loading ? (
+          // Des lignes de la forme des résultats (R25), le temps de la recherche.
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={styles.row}>
+                <Skeleton style={styles.avatarSkeleton} />
+                <View style={styles.rowText}>
+                  <Skeleton style={styles.nameSkeleton} />
+                  <Skeleton style={styles.handleSkeleton} />
+                </View>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.sendPiece.sendTo(person.displayName)}
-                accessibilityState={{ disabled: sendingTo !== null, busy }}
-                onPress={() => handleSend(person)}
-                disabled={sendingTo !== null}
-                style={[styles.sendButton, sendingTo !== null && !busy ? styles.sendButtonDisabled : null]}
-              >
-                <Text style={styles.sendLabel}>{busy ? t.sendPiece.sending : t.sendPiece.send}</Text>
-              </Pressable>
-            </View>
-          );
-        })}
+            ))}
+          </View>
+        ) : null}
+        {!loading && results?.length === 0 ? <EmptyState title={t.sendPiece.empty} /> : null}
+
+        {loading
+          ? null
+          : results?.map((person) => (
+              <View key={person.id} style={styles.row}>
+                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
+                <View style={styles.rowText}>
+                  <Text style={styles.displayName} numberOfLines={1}>
+                    {person.displayName}
+                  </Text>
+                  <Text style={styles.username} numberOfLines={1}>
+                    @{person.username}
+                  </Text>
+                </View>
+                <Button
+                  size="compact"
+                  label={t.sendPiece.send}
+                  accessibilityLabel={t.sendPiece.sendTo(person.displayName)}
+                  onPress={() => handleSend(person)}
+                  loading={sendingTo === person.id}
+                  disabled={sendingTo !== null && sendingTo !== person.id}
+                />
+              </View>
+            ))}
       </ScrollView>
     </SafeAreaView>
   );
@@ -139,31 +242,46 @@ export default function SendPieceScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: space.lg },
-  navBack: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
-  backLabel: { color: color.encre, fontSize: font.secondary },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.xs },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginBottom: space.md },
-  searchBar: {
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md, paddingTop: space.xs, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // Le champ, à la largeur du contenu (480 au plus) ; le filet dessous seulement quand la liste passe dessous (R32).
+  searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.full,
+    gap: 12,
     paddingHorizontal: space.md,
-    paddingVertical: 10,
-    marginBottom: space.lg,
+    paddingVertical: space.sm,
+    maxWidth: size.contentMaxWidth,
+    alignSelf: "center",
+    width: "100%",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: color.porcelaine,
   },
-  searchInput: { flex: 1, fontSize: font.body, color: color.encre, padding: 0 },
-  error: { fontSize: font.secondary, marginBottom: space.md },
-  loader: { marginTop: space.md },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.filet },
-  rowText: { flex: 1 },
-  displayName: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  username: { fontSize: font.caption, color: color.acier },
-  sendButton: { backgroundColor: color.vert, borderRadius: radius.full, paddingHorizontal: space.md, minHeight: 36, minWidth: 44, justifyContent: "center" },
-  sendButtonDisabled: { backgroundColor: color.inactif },
-  sendLabel: { fontSize: font.caption, fontWeight: "600", color: color.blanc },
+  searchRowScrolled: { borderBottomColor: color.filet },
+  // Le champ de Spotter en haut de l'écran (components/recent-searches.tsx, croquis 14) : plein, coins de 12.
+  searchBar: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: size.touchTarget,
+    backgroundColor: color.plinthe,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    paddingLeft: 12,
+  },
+  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
+  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
+  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
+  // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
+  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },
+  rowText: { flex: 1, minWidth: 0, gap: 2 },
+  displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
+  nameSkeleton: { width: "55%", height: 13, marginBottom: space.xs },
+  handleSkeleton: { width: "35%", height: 11 },
 }));

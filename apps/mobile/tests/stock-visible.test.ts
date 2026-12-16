@@ -199,7 +199,7 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
     expect(layout.emptyWithStockFilter).toBe(false);
   });
 
-  it("refusé : filtre éteint, rien n'est retiré (l'écran d'avant) ; une grande carte épuisée est seulement masquée avec le filtre", () => {
+  it("refusé : filtre éteint, rien n'est retiré (l'écran d'avant) ; une grande carte épuisée n'est pas retenue par le filtre", () => {
     const layout = resultLayout(result, DEFAULT_RESULT_VIEW, { selectedIndex: 0, pickedInPriceList: false, country: "fr" });
     expect(layout.sections).toEqual(priceFirstSections(result, 0));
     expect(ids(priceSortedList(result, "price_asc", { country: "fr" }))).toEqual(["s1", "l1", "s2", "l2", "l3", "l4"]);
@@ -211,7 +211,8 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
   it("permis : plus rien à montrer — un seul message, celui des filtres ; refusé : jamais quand une offre reste", () => {
     const soldOut = lists([piece("l1", 30, false)]);
     expect(nothingWithFilters(soldOut, STOCK_ONLY)).toBe(true);
-    expect(resultLayout(soldOut, STOCK_ONLY, { selectedIndex: 0, pickedInPriceList: false })).toMatchObject({ emptyWithStockFilter: true, emptyWithFilter: false, bigCard: null });
+    // Build 11 (point 7a) : la grande carte épuisée reste à sa place, marquée « Épuisée » (la page ne saute plus).
+    expect(resultLayout(soldOut, STOCK_ONLY, { selectedIndex: 0, pickedInPriceList: false })).toMatchObject({ emptyWithStockFilter: true, emptyWithFilter: false, bigCard: 0, bigCardOutside: "stock" });
     // Avec les deux filtres : une offre en stock sans prix ne suffit pas.
     expect(resultLayout(lists([piece("l1", null, true), piece("l2", 30, false)]), { ...STOCK_ONLY, withPriceOnly: true }, { selectedIndex: 0, pickedInPriceList: false })).toMatchObject({ emptyWithStockFilter: true, emptyWithFilter: false });
     expect(nothingWithFilters(lists([piece("l1", 30, false), piece("l2", null)]), STOCK_ONLY)).toBe(false);
@@ -276,22 +277,22 @@ describe("statistiques : result_view_changed, sans changer le sens des propriét
 
 describe("les textes et l'accessibilité", () => {
   it("les textes exacts, en français et en anglais, avec d'où et de quand vient le stock", () => {
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : plus de feuille ⓘ à la mention ;
+    // d'où et de quand vient le stock est dit dans « À propos » (section « Prix et stock »), et lu par VoiceOver (`source`).
     expect(fr.result.stock).toEqual({
       inStock: "En stock",
       soldOut: "Épuisée",
       source: "d'après Google, au moment de la recherche",
-      hint: "Explique d'où vient cette information.",
-      explanation: "D'après Google, au moment de la recherche. Le stock a pu changer depuis : vérifiez-le sur le site de la boutique avant d'acheter.",
-      close: "J'ai compris",
     });
     expect(en.result.stock).toEqual({
       inStock: "In stock",
       soldOut: "Sold out",
       source: "according to Google, at the time of the search",
-      hint: "Explains where this information comes from.",
-      explanation: "According to Google, at the time of the search. Stock may have changed since then: check it on the shop's website before you buy.",
-      close: "Got it",
     });
+    expect(fr.result.about.prices).toBe("Relevés au moment de la recherche ; ils ont pu changer depuis. Vérifiez-les chez la boutique avant d'acheter.");
+    expect(fr.result.about.stock).toBe("« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par Spotto. Toutes les tailles ne sont pas forcément disponibles.");
+    expect(en.result.about.prices).toBe("Recorded at the time of the search; they may have changed since. Check them at the shop before you buy.");
+    expect(en.result.about.stock).toBe("“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by Spotto. Not every size is necessarily available.");
     expect([fr.result.inStockOnly, en.result.inStockOnly]).toEqual(["En stock seulement", "In stock only"]);
     // Retours du build 5 (relecture du lot « résultats-données ») : le filtre masque aussi ce que la page de la boutique dit épuisé.
     expect(fr.result.inStockOnlyHint).toBe("Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.");
@@ -302,18 +303,16 @@ describe("les textes et l'accessibilité", () => {
     expect(JSON.stringify([fr.result.stock, en.result.stock])).not.toMatch(/authentique|promotion|dernière|vite|hurry|last one/i);
   });
 
-  it("la mention : une zone à part, touchable, dont le libellé lu dit la source ; rien quand c'est inconnu", () => {
+  it("la mention : une zone à part, écrite, dont le libellé lu dit la source ; rien quand c'est inconnu", () => {
     const note = read("src/components/stock-note.tsx");
     // Retours du build 5 : le stock de Google d'abord, sinon celui lu sur la page (shownStock) ; inconnu : rien.
     expect(note).toContain("const found = shownStock(piece);");
     expect(note).toContain("const stock = found && (withReadStock || !found.read) ? found : null;\n  if (!stock) return null;");
-    expect(note).toContain('accessibilityRole="button"');
     expect(note).toContain("const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;");
-    expect(note).toContain("accessibilityLabel={`${label}, ${source}`}");
-    expect(note).toContain("accessibilityHint={t.result.stock.hint}");
-    expect(note).toContain(": t.result.stock.explanation;");
-    expect(note).toContain("accessibilityViewIsModal");
-    expect(note).toContain('animationType={reduceMotion ? "none" : "slide"}');
+    // Croquis 47 (16 décembre 2026) : un seul élément lu (libellé, source, et l'heure d'un stock lu sur la page) ; plus de
+    // « ⓘ », de bouton ni de feuille à elle : l'explication est dans « À propos ».
+    expect(note).toContain('<View style={styles.note} accessible accessibilityLabel={[label, source, when].filter(Boolean).join(", ")} testID="mention-stock">');
+    expect(note).not.toMatch(/<Text style=\{styles\.more\}>|accessibilityRole="button"|<Sheet|<Pressable/);
   });
 
   it("sur la grande carte, les cartes des sections et la liste triée, juste après la mention de la boutique", () => {
@@ -339,9 +338,10 @@ describe("les textes et l'accessibilité", () => {
     expect(filters.indexOf('testID="with-price-only"')).toBeGreaterThan(-1);
     expect(filters.indexOf("{stockShown ? <InStockOnlyToggle view={view} onChange={onChange} /> : null}")).toBeGreaterThan(filters.indexOf('testID="with-price-only"'));
     const screen = read("src/app/(app)/spot/result.tsx");
-    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />");
+    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n          // Croquis 47 : UN « À propos ⓘ » au bout de la rangée collée, à la place des ⓘ éparpillés.\n          trailing={<AboutResultsLink facts={about} />}\n        />");
     expect(sortBar).toBeGreaterThan(-1);
-    expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} />"));
+    // Croquis 29 (16 décembre 2026) : « Votre pièce » est une pastille posée sur la grande image, sous la barre.
+    expect(sortBar).toBeLessThan(screen.indexOf("<YourPieceChip image={yourPiece} action={yourPieceAction} />"));
     // Refusé : plus de rendu séparé sous la barre.
     expect(screen).not.toContain("<InStockOnlyToggle");
     expect(screen).toContain("changeView({ ...view, withPriceOnly: false, inStockOnly: false })");

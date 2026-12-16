@@ -31,7 +31,8 @@ describe("les textes, FR et EN", () => {
   });
 
   it("ajoutés à la fin de leur section, sans déplacer les clés existantes", () => {
-    expect(Object.keys(fr.analysis)).toEqual(["title", "usual", "slow", "cancel", "uploadSending", "uploadSent", "uploadComparing"]);
+    // Croquis 45 (validé par le fondateur le 16 décembre 2026) : « Continuer à naviguer » et son indication, à la fin aussi.
+    expect(Object.keys(fr.analysis)).toEqual(["title", "usual", "slow", "cancel", "uploadSending", "uploadSent", "uploadComparing", "leave", "leaveHint"]);
     expect(Object.keys(en.analysis)).toEqual(Object.keys(fr.analysis));
   });
 });
@@ -48,9 +49,13 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
   });
 
   it("13/18 acier, la coche à l'encre, des jetons seulement ; la dernière ligne de la page (elle ne déplace rien)", () => {
-    expect(styleOf(skeleton, "upload")).toBe(" fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs ");
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
+    expect(styleOf(skeleton, "upload")).toBe(" fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs ");
     expect(styleOf(skeleton, "uploadCheck")).toBe(" color: color.encre ");
-    expect(skeleton).toMatch(/<UploadLine step=\{upload\} \/>\s+\)\}\s+<\/ScrollView>/);
+    // Croquis 45 : seul « Continuer à naviguer » vient après elle, et seulement une fois la photo envoyée (la ligne ne
+    // change plus alors) : elle ne déplace toujours rien.
+    expect(skeleton).toMatch(/<UploadLine step=\{upload\} \/>\s+\)\}\s+\{onLeave \? \(/);
+    expect(skeleton.slice(skeleton.indexOf("{onLeave ? (")).match(/<\/ScrollView>/)).not.toBeNull();
   });
 
   // Relecture finale du build 8 : la ligne de durée change de texte au milieu de son fondu (« C'est plus long que
@@ -64,7 +69,8 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
     expect(skeleton).not.toMatch(/<\/FadingText>\s*\)?\s*(: null\})?\s*<UploadLine/);
     // Permis : le texte et ce qui est dessous partagent une seule opacité, et le texte ne change que quand elle est à 0.
     expect(fading).toMatch(/<Animated\.View style=\{\{ opacity \}\}>\s+<Text style=\{style\} accessibilityLiveRegion="polite">\s+\{shown\}\s+<\/Text>\s+\{children\}\s+<\/Animated\.View>/);
-    expect(fading).toMatch(/Animated\.timing\(opacity, \{ toValue: 0, duration: half, useNativeDriver: true \}\);\s+fade\.start\(\(\) => \{\s+setShown\(text\);/);
+    // Grammaire commune du mouvement (theme/motion.ts) : la courbe commune, sur le fil de l'affichage (hors du site).
+    expect(fading).toMatch(/Animated\.timing\(opacity, \{ toValue: 0, duration: half, easing: easing\.standard, useNativeDriver \}\);\s+fade\.start\(\(\) => \{\s+setShown\(text\);/);
     expect(skeleton).toMatch(/\{note \? \(\s+<FadingText text=\{note\} style=\{styles\.note\}>\s+<UploadLine step=\{upload\} \/>\s+<\/FadingText>\s+\) : \(\s+<UploadLine step=\{upload\} \/>\s+\)\}/);
   });
 
@@ -73,14 +79,16 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
     expect(skeleton).toContain('const NBSP = "\\u00a0";');
   });
 
-  it("un fondu de 180 ms (150 sous « Réduire les animations ») ; jamais un mouvement", () => {
+  it("un fondu de 180 ms (le fondu commun sous « Réduire les animations ») ; jamais un mouvement", () => {
     expect(UPLOAD_FADE_MS).toBe(180);
     expect(fadeMs(UPLOAD_FADE_MS, false)).toBe(180);
     expect(fadeMs(UPLOAD_FADE_MS, true)).toBe(REDUCED_FADE_MS);
     expect(uploadLine).toContain("<FadeSwap swapKey={step} durationMs={fadeMs(UPLOAD_FADE_MS, reduceMotion)}>");
     expect(fadeSwap).not.toMatch(/translate|scale|LayoutAnimation|height:/);
-    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 0, duration: half, useNativeDriver: true })");
-    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 1, duration: half, useNativeDriver: true })");
+    // La courbe commune (theme/motion.ts), sur le fil de l'affichage hors du site (FADE).
+    expect(fadeSwap).toContain('const FADE = { easing: easing.standard, useNativeDriver: Platform.OS !== "web" } as const;');
+    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 0, duration: half, ...FADE })");
+    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 1, duration: half, ...FADE })");
   });
 
   it("VoiceOver lit la ligne sans la coche : « Photo envoyée. Comparaison avec les sites en ligne… »", () => {
@@ -105,9 +113,11 @@ describe("l'attente : ce qu'elle lit, ce qu'elle annonce, ce qu'elle passe au ca
     expect(screen).toContain("const upload = useSyncExternalStore(onUploadStepChange, readUpload, readUpload);");
     // Une seule valeur, `upload`, pour les trois : le squelette, l'annonce de VoiceOver, le calque d'entrée.
     expect(screen.match(/useSyncExternalStore\(/g)).toHaveLength(1);
-    expect(screen).toContain("upload={upload} />");
+    expect(screen).toContain("upload={upload} onLeave={leave ? onLeave : undefined} />");
     expect(screen).toContain("}, [upload, focused]);");
-    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload }, focused);");
+    // Croquis 45 : « Continuer à naviguer » se lit de la même valeur (la photo envoyée).
+    expect(screen).toContain('const leave = onLeave !== undefined && upload === "sent";');
+    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload, leave }, focused);");
   });
 
   it("« Photo envoyée » annoncé une fois, en file d'attente, sans l'autre phrase ; seulement devant, seulement sur iPhone", () => {
@@ -122,6 +132,6 @@ describe("l'attente : ce qu'elle lit, ce qu'elle annonce, ce qu'elle passe au ca
     takeWaitingLook();
     rememberWaitingLook(look, true);
     expect(takeWaitingLook()).toEqual(look);
-    expect(waiting.slice(waiting.indexOf("export function WaitingEntryOverlay("))).toContain("breathing={false} upload={look.upload} />");
+    expect(waiting.slice(waiting.indexOf("export function WaitingEntryOverlay("))).toContain("breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />");
   });
 });

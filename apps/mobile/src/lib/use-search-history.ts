@@ -5,12 +5,16 @@ import { getHistoryPage, HistorySearchUnavailableError } from "@/api/client";
 import type { Piece } from "@/api/types";
 import { HISTORY_SEARCH_DELAY_MS, historyCursor, mergeHistoryPage, normalizeHistoryQuery } from "@/lib/recent-searches";
 import { deleteAllSearches, deleteSearch, erasedLocally, visibleHistory, type EraseResult } from "@/lib/history-erase";
+import { useResumeRefresh } from "@/lib/use-resume-refresh";
 
-/** Une ligne de l'historique : la recherche, sa date et la pièce montrée. */
+/** Une ligne de l'historique : la recherche, sa date et la pièce montrée. Croquis 44 (16 décembre 2026) : `kept` et
+ * `bought`, seulement quand un serveur récent dit que CETTE pièce est dans vos Envies ou dans Mes achats. */
 export interface HistoryEntry {
   searchId: string;
   createdAt: string;
   piece: Piece;
+  kept?: true;
+  bought?: true;
 }
 
 /** `loading` : première page en cours ; `more` : la suite ; `failed` :
@@ -166,6 +170,9 @@ export function useSearchHistory() {
 
   // Stables : l'accueil relit l'historique à chaque retour sur Spotter (useFocusEffect), une seule fois.
   const reload = useCallback(() => load(), [load]);
+  // Build 11 (erreurs, point 14) : retour dans l'app après un long moment, ou connexion revenue : relu sans bruit (une
+  // relecture ratée garde les lignes affichées).
+  useResumeRefresh(() => void load());
   const more = useCallback(() => void loadMore(), [loadMore]);
 
   // Effacer l'historique (lot « effacer l'historique ») : la case disparaît

@@ -122,7 +122,8 @@ describe("F0-3 : l'élément vidéo d'un carrousel garde notre barre, son pas de
     expect(photos).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
     expect(photos).toContain("{canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}");
     const controls = between(SCREEN, "const playerControls = (", "  );\n");
-    for (const prop of ["onSeek={seek}", "onSound={hook.toggleSound}", "onSettled={hook.settle}", "step={PLAYER_STEP_SECONDS}", "onDraggingChange={setScrubbing}"]) expect(controls).toContain(prop);
+    // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : les pas sont les capsules « −1 s » « +1 s ».
+    for (const prop of ["onSeek={seek}", "onSound={hook.toggleSound}", "onSettled={hook.settle}", "step={MOMENT_STEP_SECONDS}", "capsules", "onDraggingChange={setScrubbing}"]) expect(controls).toContain(prop);
     expect(SCREEN).toContain("reserved: { height: CONTROLS_HEIGHT },");
     // Le message de la plateforme et la carte telle quelle prennent la même hauteur (rien ne saute).
     expect(SCREEN).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;");
@@ -147,7 +148,8 @@ describe("F0-4 : « Toute l'image » d'Instagram rapportée au cadre MONTRÉ", (
   });
 
   it("le pilote tire le cadre de l'écran sûr avec SA sorte (photos, mêlée), par le même calcul que l'écran", () => {
-    expect(DRIVER).toContain("const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed);");
+    // Build 11 : avec le format de la publication mêlée retenu à l'ouverture (le cadre montré le suit).
+    expect(DRIVER).toContain("const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed, openingAspect);");
     expect(DRIVER).toContain("instagramWholeCrop(frame, ig.headerHeight, ig.videoRect)");
     expect(DRIVER).not.toContain("instagramWholeCrop(input.frame");
     const spot = between(SCREEN, "export function OfficialInstagramSpot(", "interface ViewProps");
@@ -155,6 +157,6 @@ describe("F0-4 : « Toute l'image » d'Instagram rapportée au cadre MONTRÉ", (
     expect(spot).not.toContain("officialFrame(");
     // L'écran : le même écran sûr, la même sorte, le même `mixed`.
     expect(SCREEN).toContain("const available = windowHeight - insets.top - insets.bottom;");
-    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);");
+    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed, tk.postAspect);");
   });
 });

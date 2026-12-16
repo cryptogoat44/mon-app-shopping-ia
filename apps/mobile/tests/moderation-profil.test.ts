@@ -24,12 +24,12 @@ describe("ce que la personne concernée apprend", () => {
   it("bio retirée, photo retirée : la décision, le motif choisi et la précision, jamais qui l'a prise", () => {
     expect(moderationNoticeLines({ action: "remove_bio", targetType: "user", reason: "harassment", note: "Propos visant une personne." })).toEqual([
       "Votre bio a été retirée par la modération, avec le lien de votre profil s'il y en avait un.",
-      "Motif : Harcèlement",
-      "Précision : « Propos visant une personne. »",
+      "Motif : Harcèlement",
+      "Précision : « Propos visant une personne. »",
     ]);
     expect(moderationNoticeLines({ action: "remove_avatar", targetType: "user", reason: "inappropriate", note: null })).toEqual([
-      "Votre photo de profil a été retirée par la modération : son fichier est effacé.",
-      "Motif : Contenu inapproprié",
+      "Votre photo de profil a été retirée par la modération : son fichier est effacé.",
+      "Motif : Contenu inapproprié",
     ]);
   });
 
@@ -43,7 +43,7 @@ describe("ce que la personne concernée apprend", () => {
 
   it("compte suspendu : la personne apprend aussi que sa bio et sa photo ne sont plus montrées aux autres", () => {
     expect(moderationNoticeLines({ action: "suspend", targetType: "user", reason: "spam", note: null })[0]).toBe(
-      "Votre compte a été suspendu : vous ne pouvez plus publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres."
+      "Votre compte a été suspendu : vous ne pouvez plus publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres."
     );
     setActiveLocale("en");
     expect(moderationNoticeLines({ action: "suspend", targetType: "user", reason: "spam", note: null })[0]).toContain("Your bio and profile photo are no longer shown to other members.");
@@ -55,7 +55,7 @@ describe("ce que voit l'administrateur", () => {
     const actions = profileRemovalActions({ preview: userPreview, canRemoveBio: true, canRemoveAvatar: true });
     expect(actions.map((action) => [action.part, action.label, action.saved])).toEqual([
       ["bio", "Retirer la bio", "Bio retirée."],
-      ["avatar", "Retirer la photo de profil", "Photo de profil retirée : son fichier est effacé."],
+      ["avatar", "Retirer la photo de profil", "Photo de profil retirée : son fichier est effacé."],
     ]);
     for (const action of actions) {
       expect(action.warning).toContain("cette décision ne s'annule pas");
@@ -90,7 +90,8 @@ describe("branchement de l'écran et de l'envoi au serveur", () => {
   it("la carte de la file passe par profileRemovalActions, demande un motif (même panneau que masquer et suspendre) et appelle la route de 0037", () => {
     const card = source("components/moderation-item.tsx");
     expect(card).toContain("const removals = profileRemovalActions(item);");
-    expect(card).toContain("removal={{ warning: removal.warning }}");
+    // Charte (R3) : le libellé du retrait sert aussi de question à l'alerte au centre (« Retirer la bio ? »).
+    expect(card).toContain("removal={{ warning: removal.warning, label: removal.label }}");
     expect(card).toContain("removeProfilePart({ userId: item.targetId, part, reason");
     expect(card).toMatch(/removals\.map\(\(entry\) => \(\s*<ActionButton key=\{entry\.part\} label=\{entry\.label\}/);
     const api = source("lib/api.ts");

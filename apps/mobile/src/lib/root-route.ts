@@ -59,8 +59,23 @@ export const WAKING_NOTICE_AFTER_MS = 3_000;
 /** Ce que montre la racine : la navigation ; sinon, pendant le démarrage,
  * un écran d'attente sur le site — jamais une page vide (charte, règle 1 ;
  * défaut repéré le 2026-10-16) — et rien sur iPhone, où l'écran de démarrage
- * du système reste affiché. */
-export function rootContent(route: RootRoute, pathname: string, fontsReady: boolean, platform: string): "navigator" | "waiting" | "native-splash" {
+ * du système reste affiché.
+ *
+ * Build 11 (point 3 des retours du build 10, décision du fondateur du 14
+ * décembre 2026) : juste après la connexion, le profil se charge (route
+ * « splash », ~0,6 s) alors que l'écran de démarrage du système est déjà
+ * retiré, et il ne revient jamais. « Rien » laissait alors voir le fond de la
+ * fenêtre d'iOS : noir en thème sombre. Une fois cet écran retiré
+ * (`nativeSplashHidden`), l'iPhone montre le fond de l'app (« app-background ») ;
+ * la navigation y paraît ensuite en fondu (app/_layout.tsx). */
+export function rootContent(
+  route: RootRoute,
+  pathname: string,
+  fontsReady: boolean,
+  platform: string,
+  nativeSplashHidden = false
+): "navigator" | "waiting" | "native-splash" | "app-background" {
   if (showsNavigator(route, pathname, fontsReady)) return "navigator";
-  return platform === "web" ? "waiting" : "native-splash";
+  if (platform === "web") return "waiting";
+  return nativeSplashHidden ? "app-background" : "native-splash";
 }

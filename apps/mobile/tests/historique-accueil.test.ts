@@ -92,18 +92,21 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(home).toContain("<FlatList");
     // Retours du build 3, point 7 : deux colonnes (voir « grille de deux colonnes » plus bas) ;
     // retours du build 4, point 3 : par paires de cases, dans des lignes typées.
-    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} />');
-    expect(home).toContain('<RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} />');
+    // Croquis 33 (16 décembre 2026) : la case ouvre la même page en grandissant (iPhone) ; « Rouvrir » du menu garde openEntry.
+    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} zoom={reopenZoom(row.left)} />');
+    expect(home).toContain('<RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} zoom={reopenZoom(row.right)} />');
+    expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');
     expect(home).toContain("onEndReached={history.loadMore}");
     expect(home).toContain("onEndReachedThreshold={0.5}");
     expect(home).toContain('keyboardShouldPersistTaps="handled"');
     expect(home).toContain("automaticallyAdjustKeyboardInsets");
-    expect(home).toContain("list.current?.scrollToOffset({ offset: 0, animated: true })");
+    expect(home).toContain("list.current?.scrollToOffset({ offset: 0, animated: !reduceMotionNow() })");
     // L'en-tête est un élément, jamais un composant recréé à chaque rendu (les champs perdraient le clavier).
     expect(home).toContain("ListHeaderComponent={header}");
     expect(home).toContain("const header = (");
     // Largeur maximale du site, comme avant.
-    expect(home).toContain('maxWidth: 480, alignSelf: "center", width: "100%"');
+    // Charte d'homogénéité (R19) : la largeur du contenu par son jeton (size.contentMaxWidth, 480).
+    expect(home).toContain('maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%"');
     // La réouverture : toujours relue sur le serveur, la pièce de la ligne en grand.
     const open = home.slice(home.indexOf("function openEntry("), home.indexOf("const header = ("));
     expect(open.indexOf("clearLastSpotResult();")).toBeLessThan(open.indexOf('router.push({ pathname: "/spot/result", params: reopenParams(entry) });'));
@@ -169,8 +172,9 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(footer).toContain("t.retrouverPieces.historyNoMatch(query)");
     expect(footer).toContain("t.retrouverPieces.historyMoreFailed");
     expect(footer).toContain("t.retrouverPieces.recentLoadError");
-    expect(footer).toContain("onPress={history.retry}");
-    expect(footer).toContain("{t.common.retry}");
+    // Charte d'homogénéité (R16, 16 décembre 2026) : l'état « erreur » commun, dont « Réessayer » est t.common.retry.
+    expect(footer).toContain("onRetry={history.retry} />");
+    expect(source("components/empty-state.tsx")).toContain("label: t.common.retry");
     expect(footer).toContain("t.retrouverPieces.historyEnd");
     expect(footer).toContain("t.retrouverPieces.historyUnavailable");
     expect(hook).toContain("AccessibilityInfo.announceForAccessibility(page.length === 0 ? t.retrouverPieces.historyNoMatch(q) : t.retrouverPieces.historyResultsShown)");
@@ -210,7 +214,8 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     expect(home).toContain('pairEmpty: { width: "50%" }');
     // Le champ de recherche ne colle pas à la première rangée de photos.
     // Lot « fidélité aux maquettes » : 12 pt, la maquette (jamais 0) — sous la phrase du quota, désormais une ligne à part.
-    expect(home).toContain("recentLead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, marginBottom: 12 }");
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
+    expect(home).toContain("recentLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, marginBottom: 12 }");
     expect(home).not.toMatch(/recentLead: \{[^}]*marginBottom: 0/);
   });
 
@@ -219,7 +224,7 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     expect(tiles).not.toContain("borderBottomColor");
     expect(tile).toContain('<PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} />');
     // Sans image : une case 4:5 aux mêmes coins, avec l'horloge.
-    expect(tiles).toContain("tileEmpty: { width: \"100%\", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.pieceGrid, borderCurve: \"continuous\",");
+    expect(tiles).toContain("tileEmpty: { width: \"100%\", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: \"continuous\",");
     expect(tile).toContain("<ClockIcon size={22} tint={color.acier} />");
   });
 
@@ -230,7 +235,8 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     expect(tiles).toContain("cellRight: { paddingLeft: 4 }");
     expect(tiles).not.toContain("cellLeft: { paddingRight: 6 }");
     expect(tile).toContain('column === "left" ? styles.cellLeft : styles.cellRight');
-    expect(tiles).toMatch(/name: \{[^}]*lineHeight: 20,/);
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 15/21, par le jeton (lineHeight.secondary).
+    expect(tiles).toMatch(/name: \{[^}]*lineHeight: lineHeight\.secondary,/);
     expect(tiles).not.toMatch(/name: \{[^}]*minHeight: 40/);
     expect(tile).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
     expect(tile).not.toMatch(/<Text style=\{styles\.name\} numberOfLines=\{2\}>/);
@@ -239,10 +245,11 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     expect(tile).toMatch(/<Text style=\{\[styles\.meta, styles\.metaShop\]\} numberOfLines=\{1\}>/);
   });
 
-  it("VoiceOver : refusé, une étiquette sur la tuile (l'image lue en plus) ; permis, une seule étiquette par case, « nom, jour, boutique »", () => {
+  it("VoiceOver : refusé, une étiquette sur la tuile (l'image lue en plus) ; permis, une seule étiquette par case, « nom, prix, mention, jour, boutique »", () => {
     expect(tile.match(/accessibilityLabel=/g)).toHaveLength(1);
-    // Lot « finitions de l'œil » : la date entière lue (la case écrit la date courte).
-    expect(tile).toContain("accessibilityLabel={`${piece.name}, ${spoken}`}");
+    // Lot « finitions de l'œil » : la date entière lue (la case écrit la date courte). Croquis 44 (validé par le fondateur
+    // le 16 décembre 2026) : le prix et la mention (« Gardée », « Baisse de prix de 20 % »…) avant le jour.
+    expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(\", \")}");
     expect(tile).toContain('accessibilityRole="button"');
     const pieceTile = tile.slice(tile.indexOf("<PieceTile"), tile.indexOf("/>", tile.indexOf("<PieceTile")));
     expect(pieceTile).not.toContain("accessibilityLabel");
@@ -258,7 +265,7 @@ describe("textes : français (« vous ») et anglais, à égalité ; politique d
       expect(typeof en.retrouverPieces[key], key).toBe("string");
       expect(fr.retrouverPieces[key], key).not.toMatch(/\b(tu|ton|ta|tes|toi)\b/i);
     }
-    expect(fr.retrouverPieces.historyNoMatch("sac noir")).toBe("Aucune recherche ne correspond à « sac noir ».");
+    expect(fr.retrouverPieces.historyNoMatch("sac noir")).toBe("Aucune recherche ne correspond à « sac noir ».");
     expect(en.retrouverPieces.historyNoMatch("black bag")).toBe("No search matches “black bag”.");
     expect(fr.retrouverPieces.historyMoreFailed).toContain("votre historique");
   });

@@ -1,0 +1,157 @@
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Platform, Pressable, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle } from "react-native";
+import { t } from "@/i18n";
+import { ChevronIcon } from "@/components/icons";
+import { NativeActionContextMenu, NativeActionMenu } from "@/components/native-menu";
+import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
+import { holdForNativeMenu, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "@/lib/native-menus";
+import { pressedStyle } from "@/theme/pressed";
+import { color, size } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// Les menus d'actions de toute l'app (charte d'homogénéité du 16 décembre 2026, règles R2 et R4 ; croquis 24
+// « Publication » validé par le fondateur le même jour : « « ••• » ou appui long sur la publication → ce menu d'iOS
+// (le même partout : profils, commentaires, pièces reçues). Bloquer → alerte au centre. »).
+// - ActionMenu : le bouton « ••• » (ou tout autre bouton qui ouvre des actions) et son menu. Sur l'iPhone, le menu
+//   déroulant d'iOS accroché au bouton (components/native-menu.ios.tsx) : actions en rouge si elles détruisent,
+//   sous-menu (« Signaler › »), coche pour un choix. Ailleurs (site, Android), la feuille commune avec ses lignes.
+// - ActionContextMenu : l'appui long sur une case ou une ligne, avec LA MÊME liste ; elle donne aussi ses actions à
+//   VoiceOver (balayer vers le haut ou le bas), sous-menus compris.
+// Une action qui détruit ne détruit rien ici : elle demande l'alerte au centre (lib/confirm.ts, R3).
+// Le menu de la messagerie (menu en verre, components/message-glass.tsx) reste à part (R15).
+
+/** Le bouton qui ouvre le menu : 44 pt sous le doigt (R13). */
+export interface ActionMenuProps {
+  /** Le nom du bouton pour VoiceOver (« Plus d'options », t.common.moreOptions). */
+  label: string;
+  /** L'en-tête du menu (iPhone) et le titre de la feuille (ailleurs) ; facultatif. */
+  title?: string;
+  actions: readonly MenuAction[];
+  /** Ce qu'on voit du bouton (l'icône « ••• », MoreIcon) ; il est posé dans une zone de 44 pt. */
+  children: ReactNode;
+  /** Placement de la zone de 44 pt (marges) seulement. */
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}
+
+export function ActionMenu({ label, title, actions, children, style, testID }: ActionMenuProps) {
+  const [open, setOpen] = useState(false);
+  if (actions.length === 0) return null;
+  if (Platform.OS === "ios") {
+    return (
+      <NativeActionMenu label={label} title={title} actions={actions} testID={testID}>
+        {/* La zone de 44 pt ouvre le menu ; VoiceOver lit le menu d'iOS (son nom : `label`), pas le dessin. */}
+        <View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {children}
+        </View>
+      </NativeActionMenu>
+    );
+  }
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
+        testID={testID}
+        style={({ pressed }) => [styles.zone, style, pressed ? pressedStyle : null]}
+      >
+        {children}
+      </Pressable>
+      <ActionSheet visible={open} onClose={() => setOpen(false)} title={title} actions={actions} />
+    </>
+  );
+}
+
+/** Ce que la case ou la ligne reçoit de ActionContextMenu : à poser sur son Pressable (`{...menu}`). */
+export interface ContextMenuTriggerProps {
+  onLongPress: () => void;
+  accessibilityActions: { name: string; label: string }[];
+  onAccessibilityAction: (event: AccessibilityActionEvent) => void;
+}
+
+/** L'appui long (R4). `children` reçoit les propriétés à poser sur le Pressable de la case :
+ * `{(menu) => <Pressable onPress={ouvrir} {...menu}>…</Pressable>}`. Sur l'iPhone, la case se soulève et le menu
+ * d'iOS s'ouvre (la largeur vient de la vue autour : comme components/recent-searches.tsx, la colonne va à une vue
+ * qui entoure le menu) ; ailleurs, l'appui long ouvre la feuille commune. VoiceOver : une action par entrée.
+ * `hug` (ajout compatible du 16 décembre 2026) : sur l'iPhone, la case prend la largeur de son contenu (une pastille
+ * dans une rangée qui défile sur le côté, sans largeur donnée par l'écran). */
+export function ActionContextMenu({ actions, title, hug = false, children }: { actions: readonly MenuAction[]; title?: string; hug?: boolean; children: (menu: ContextMenuTriggerProps) => ReactElement }) {
+  const [open, setOpen] = useState(false);
+  const native = Platform.OS === "ios" && actions.length > 0;
+  const trigger = children({
+    // iPhone : l'appui long appartient au menu d'iOS ; ce « rien » empêche seulement le toucher simple de partir
+    // quand le doigt se lève (lib/native-menus.ts, holdForNativeMenu).
+    onLongPress: native ? holdForNativeMenu : () => setOpen(actions.length > 0),
+    accessibilityActions: menuAccessibilityActions(actions),
+    onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),
+  });
+  if (native) return <NativeActionContextMenu actions={actions} hug={hug}>{trigger}</NativeActionContextMenu>;
+  return (
+    <>
+      {trigger}
+      <ActionSheet visible={open} onClose={() => setOpen(false)} title={title} actions={actions} />
+    </>
+  );
+}
+
+/** La feuille de repli (site, Android ; croquis 27) : une ligne par action, rouge si elle détruit, la coche pour un
+ * choix, « › » pour un sous-menu, qui s'ouvre dans la même feuille avec « Retour » en tête. L'action part une fois la
+ * feuille redescendue (son mouvement d'abord, comme les autres feuilles). */
+export function ActionSheet({ visible, onClose, title, actions }: { visible: boolean; onClose: () => void; title?: string; actions: readonly MenuAction[] }) {
+  const sheet = useRef<SheetHandle>(null);
+  const [submenu, setSubmenu] = useState<string | null>(null);
+  // Rouverte : toujours sur la liste du haut (jamais sur le sous-menu laissé ouvert la fois d'avant).
+  const [shownFor, setShownFor] = useState(visible);
+  if (visible !== shownFor) {
+    setShownFor(visible);
+    if (visible) setSubmenu(null);
+  }
+  const level = menuLevel(actions, submenu);
+
+  function choose(action: MenuAction) {
+    if (action.submenu) {
+      setSubmenu(action.key);
+      return;
+    }
+    sheet.current?.close(() => {
+      onClose();
+      action.onPress?.();
+    });
+  }
+
+  return (
+    <Sheet
+      ref={sheet}
+      visible={visible}
+      onClose={onClose}
+      title={level.title ?? title}
+      style={styles.sheet}
+    >
+      <SheetRows>
+        {submenu !== null ? (
+          <SheetRow label={t.common.back} onPress={() => setSubmenu(null)} leading={<ChevronIcon direction="left" size={20} tint={color.encre} />} />
+        ) : null}
+        {level.actions.map((action) => (
+          <SheetRow
+            key={action.key}
+            label={action.label}
+            destructive={action.destructive}
+            disabled={action.disabled}
+            checked={action.checked}
+            onPress={() => choose(action)}
+            trailing={action.submenu ? <ChevronIcon direction="right" size={18} tint={color.acier} /> : undefined}
+          />
+        ))}
+      </SheetRows>
+    </Sheet>
+  );
+}
+
+const styles = themedStyles(() => ({
+  zone: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  // Sur un grand écran (site), la feuille garde la largeur du contenu.
+  sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
+}));

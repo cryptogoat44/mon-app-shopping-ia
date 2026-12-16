@@ -81,8 +81,9 @@ export type SpotStatus = "success" | "failed";
  * du mois de la personne (lot quotas, 0053). "running" : recherche relue
  * encore en cours côté serveur, jamais « rien trouvé » (lot recherche coupée).
  * "paused" : recherche en pause, le fournisseur est en panne (disjoncteur,
- * 503 « search_paused », lot garde-fous) ; rien n'a été compté. */
-export type SpotFailReason = "no_match" | "technical" | "needs_photo" | "rate_limited" | "running" | "paused" | CapacityFailReason;
+ * 503 « search_paused », lot garde-fous) ; rien n'a été compté. "offline" (build 11, erreurs) : le téléphone n'avait
+ * pas de réseau avant le lancement — rien n'est parti, la photo est gardée (jamais « le service n'a pas répondu »). */
+export type SpotFailReason = "no_match" | "technical" | "offline" | "needs_photo" | "rate_limited" | "running" | "paused" | CapacityFailReason;
 
 export interface SpotResult {
   /** Identifiant de la recherche côté serveur — null si elle n'a pas pu
@@ -133,6 +134,12 @@ export interface SpotResult {
   /** Même lot : les mots nomment une pièce, et aucune proposition ne la
    * nomme (lib/words-outcome.ts : la ligne honnête). */
   wordsUnmatched?: true;
+  /** Build 11 (décision du fondateur du 15 décembre 2026, « talons ») —
+   * réponse du lancement seulement : les mots n'ont rien changé (aucune pièce
+   * reconnue, aucune proposition remontée, pas de zone resserrée par l'IA) ;
+   * lib/words-outcome.ts : une ligne courte au lieu du silence. Absent d'un
+   * ancien serveur : rien d'affiché, comme avant. */
+  wordsIgnored?: true;
   /** Lot 7B — réponse du lancement seulement : l'IA a repéré la pièce écrite,
    * et la recherche visuelle a porté sur elle (components/words-outcome.tsx :
    * « L'IA a repéré « … » dans votre zone »). Absent : pas d'IA. */

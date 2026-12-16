@@ -92,9 +92,12 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
     // Hors de l'accueil (contexte vide), ou sans le feu vert : aucun appui long.
     expect(tile).toContain("const askOne = useContext(HistoryEraseContext).askOne;");
     expect(tile).toContain("const onErase = askOne ? () => askOne(entry.searchId) : undefined;");
-    expect(tile).toContain("onLongPress={onErase}");
-    expect(tile).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}');
-    expect(tile).toContain('onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}');
+    // Build 11, troisième vague (croquis 18), puis croquis 44 (validé par le fondateur le 16 décembre 2026) : l'appui long
+    // ouvre le menu de la case (le menu d'iOS sur l'iPhone, la feuille commune ailleurs, les mêmes actions pour
+    // VoiceOver) ; « Supprimer » n'y est qu'avec le feu vert, et fait la même demande (tests/menus-ios.test.ts).
+    expect(tile).toMatch(/const actions = recentSearchMenuActions\(\{[\s\S]*?erase: onErase,\s+\}\);/);
+    expect(tile).toContain("<ActionContextMenu actions={actions}>");
+    expect(tile).toContain("{...menu}");
     const setting = source("components/history-erase-setting.tsx");
     expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<View style=\{settingsGroup\.divider\} \/>/);
     expect(source("app/(app)/settings.tsx")).toContain("<HistoryEraseSetting />");
@@ -104,11 +107,14 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
 describe("confirmation obligatoire", () => {
   it("refusé : l'appui long, le lien et la ligne n'ouvrent que la feuille (aucun appel) ; permis : seul « Effacer » efface", () => {
     const sheet = source("components/history-erase-sheet.tsx");
-    // Demander = ouvrir la feuille ; seul onConfirm (bouton « Effacer ») appelle remove / clearAll / deleteSearch.
+    // Demander = poser la question ; seul onConfirm (bouton rouge) appelle remove / clearAll / deleteSearch.
+    // Charte d'homogénéité (R3, 16 décembre 2026) : l'alerte au centre commune (lib/confirm.ts) ; « Annuler », toucher à
+    // côté (Android) et Échap (site) appellent onCancel, ici onClose.
     expect(sheet.match(/history\.remove\(|history\.clearAll\(|deleteSearch\(/g)?.length).toBe(3);
-    expect(sheet).toMatch(/<Pressable style=\{styles\.confirm\} onPress=\{onConfirm\}/);
-    expect(sheet).toMatch(/<Pressable style=\{styles\.backdrop\} onPress=\{onClose\}/);
-    expect(sheet).toContain("onRequestClose={onClose}");
+    expect(sheet).toContain("confirmDestructive({ title: text.title, message: text.message, confirmLabel: text.confirm, onConfirm, onCancel: onClose });");
+    const confirm = source("lib/confirm.ts");
+    expect(confirm).toContain('{ text: request.confirmLabel, style: "destructive", onPress: request.onConfirm },');
+    expect(confirm).toContain('{ text: t.common.cancel, style: "cancel", onPress: request.onCancel },');
     const setting = source("components/history-erase-setting.tsx");
     expect(setting.match(/deleteAllSearches\(/g)?.length).toBe(1);
     expect(setting).toMatch(/async function confirm\(\) \{[\s\S]*?deleteAllSearches\(\)/);
@@ -116,22 +122,25 @@ describe("confirmation obligatoire", () => {
 
   it("la feuille dit ce qui part et ce qui reste, en deux phrases ; « tout » pendant une recherche dans l'historique le précise", () => {
     const one = eraseSheetText("one", false);
-    expect(one.title).toBe("Supprimer cette recherche ?");
+    expect(one.title).toBe("Supprimer cette recherche ?");
     expect(one.body).toContain("c'est définitif");
-    for (const kept of ["Envies", "Vault", "alertes de prix", "publications", "envoyé à un ami"]) expect(one.body).toContain(kept);
+    // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) : « vos achats » dans la phrase.
+    for (const kept of ["Envies", "vos achats", "alertes de prix", "publications", "envoyé à un ami"]) expect(one.body).toContain(kept);
+    expect(one.body).not.toContain("Vault");
     expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.eraseAllWhileSearching);
     expect(eraseSheetText("all", true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
     expect(fr.retrouverPieces.eraseConfirm).toBe("Effacer");
     expect(fr.retrouverPieces.eraseCancel).toBe("Annuler");
   });
 
-  it("refusé : « Effacer » n'est jamais le bouton plein ; permis : « Annuler » est le bouton par défaut (plein, gras), « Effacer » en couleur de danger", () => {
-    const sheet = source("components/history-erase-sheet.tsx");
-    const style = (name: string) => sheet.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
-    expect(style("confirm")).not.toContain("backgroundColor");
-    expect(style("confirmLabel")).toContain("color: color.danger");
-    expect(style("cancel")).toContain("backgroundColor: color.plinthe");
-    expect(style("cancelLabel")).toContain('fontWeight: "600"');
+  it("refusé : « Effacer » n'est jamais le bouton par défaut ; permis : « Annuler » en gras (le bouton par défaut d'iOS), « Effacer » en rouge", () => {
+    // Charte d'homogénéité (R3, 16 décembre 2026) : l'alerte au centre commune : « Annuler » (style cancel, en gras sur
+    // l'iPhone), le verbe en rouge (style destructive) ; la boîte du site, de même.
+    const confirm = source("lib/confirm.ts");
+    expect(confirm).toContain('style: "cancel"');
+    expect(confirm).toContain('style: "destructive"');
+    const dialog = source("components/confirm-dialog.tsx");
+    expect(dialog).toContain('<Button variant="destructive" label={shown?.confirmLabel ?? ""}');
   });
 });
 
@@ -152,7 +161,7 @@ describe("la case disparaît tout de suite, et revient si le serveur échoue", (
     );
     expect(await deleteSearch("a")).toBe("failed");
     expect(erasedLocally("a")).toBe(false);
-    expect(eraseMessage("one", "failed")).toBe("L'effacement n'a pas abouti. Vérifiez votre connexion et réessayez.");
+    expect(eraseMessage("one", "failed")).toBe("L'effacement n'a pas abouti. Vérifiez votre connexion, puis réessayez.");
     answer(204);
     expect(await deleteSearch("a")).toBe("done");
     expect(erasedLocally("a")).toBe(true);
@@ -189,7 +198,8 @@ describe("tout effacer", () => {
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ scope: "all" });
     answer(500, { error: "internal_error", message: "x" });
     expect(await deleteAllSearches()).toBe("failed");
-    expect(eraseMessage("all", "done")).toBe("Historique effacé.");
+    // Un message court, sans point final (glossaire).
+    expect(eraseMessage("all", "done")).toBe("Historique effacé");
   });
 
   it("tout effacé → aucune ligne, aucun champ accroché (lib/history-rows.ts inchangé)", () => {
@@ -209,7 +219,8 @@ describe("textes FR et EN", () => {
     expect(fr.retrouverPieces.eraseOneBody).toContain("vous");
     expect(fr.retrouverPieces.eraseOneBody).not.toMatch(/\btu\b|\bton\b|\btes\b/);
     setActiveLocale("en");
-    expect(eraseSheetText("one", false).title).toBe("Remove this search?");
-    expect(eraseMessage("all", "done")).toBe("History erased.");
+    // Glossaire : « Delete » une recherche, « Clear » tout l'historique (comme Safari).
+    expect(eraseSheetText("one", false).title).toBe("Delete this search?");
+    expect(eraseMessage("all", "done")).toBe("History cleared");
   });
 });

@@ -88,7 +88,8 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     expect(branch).toContain("<Text style={styles.consentLink}>{t.player.firstPlay.lineLink}</Text>");
     // Lot « soulignés nets et continus » : « Réglages » est au milieu de la phrase (texte imbriqué) : trait d'iOS.
     expect(code(SCREEN)).toMatch(/consentLink: \{ \.\.\.lienDansUnePhrase,/);
-    expect(branch).toMatch(/style=\{\[styles\.primary, styles\.primaryDisabled\]\} disabled accessibilityRole="button" accessibilityState=\{\{ disabled: true \}\}/);
+    // Charte d'homogénéité (R9, R23, 16 décembre 2026) : le bouton commun, désactivé (il le dit à VoiceOver).
+    expect(branch).toContain("<Button label={t.player.spot} onPress={() => {}} disabled fullWidth />");
     // Build 9 : plus d'analyse d'un lien ; il reste toujours un chemin sans lecteur (la capture d'écran).
     expect(branch).not.toContain("playerToAuto");
     expect(branch).toContain("{captureLink}");
@@ -111,7 +112,7 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     // Build 7 (lot juridique) : avec le relais du serveur, une vidéo TikTok peut être chargée par NOTRE serveur sans
     // Lecture ; la règle vraie est celle du téléphone (aucun contact du téléphone avec la plateforme avant Lecture).
     expect(read("src/i18n/fr.ts")).toContain(`none: "Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",`);
-    expect(read("src/i18n/en.ts")).toContain(`none: "Your phone loads no video from TikTok or Instagram until you press Play.",`);
+    expect(read("src/i18n/en.ts")).toContain(`none: "Your phone loads no video from TikTok or Instagram until you tap Play.",`);
     expect(read("src/i18n/fr.ts")).not.toContain(`none: "Aucune vidéo n'est chargée chez TikTok ou Instagram`);
     expect(read("src/i18n/en.ts")).not.toContain(`none: "No video is loaded from TikTok or Instagram`);
   });
@@ -169,8 +170,9 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     const fr = read("src/i18n/fr.ts");
     const en = read("src/i18n/en.ts");
     // Permis : l'effacement borné au téléphone (Google Lens garde sa copie ; celle de Spotto part au plus tard en une heure).
-    expect(fr).toContain("et ne la garde pas. À défaut, seule l'image prise sur votre téléphone est envoyée, puis effacée de votre téléphone.`");
-    expect(en).toContain("and does not keep it. Failing that, only the frame taken on your phone is sent, then deleted from your phone.`");
+    // Glossaire (16 décembre 2026) : « iPhone » dans un texte du lecteur de l'app iPhone.
+    expect(fr).toContain("et ne la garde pas. À défaut, seule l'image prise sur votre iPhone est envoyée, puis effacée de votre iPhone.`");
+    expect(en).toContain("and doesn't keep it. Failing that, only the frame taken on your iPhone is sent, then deleted from your iPhone.`");
     // Refusé : « puis effacée » sans portée, qui promettrait l'effacement partout.
     expect(fr).not.toContain("est envoyée, puis effacée.`");
     expect(en).not.toContain("is sent, then deleted.`");
@@ -243,7 +245,8 @@ describe("components/player-controls.tsx", () => {
     // Permis : la barre s'étire sur la colonne (358 pt sur 390).
     expect(controls).toContain('root: { alignSelf: "stretch", height: CONTROLS_HEIGHT, zIndex: 1 },');
     expect(controls).toContain("maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}");
-    expect(controls).toContain("const TIME_MAX_FONT_SCALE = 1.3;");
+    // Charte d'homogénéité (R20, 16 décembre 2026) : un plafond seulement là où la rangée ne grandit pas, jamais sous 1,4.
+    expect(controls).toContain("const TIME_MAX_FONT_SCALE = 1.4;");
     // Refusé : la rangée à la largeur de la vidéo (ni p.width, ni controlsRowWidth).
     expect(controls).not.toContain("{ width: p.width }");
     expect(controls).not.toContain("controlsRowWidth");

@@ -162,14 +162,15 @@ describe("tout est caché sans les alertes sur le serveur (migration 0036 absent
 
   it("les écrans ne montrent rien sans `available` (cloche, feuilles, interrupteur, « Plus disponible »)", () => {
     // Lot « fidélité aux maquettes » : la cloche dans sa moitié de rangée, toujours sous la même condition.
-    expect(envie).toMatch(/\{bellVisible\(alerts, alertState, item\.inVault\) \? \(\s*<View style=\{pairItem\}>\s*<WishAlertButton/);
+    // Charte d'homogénéité (R7, 16 décembre 2026) : une case de la rangée d'actions sous la pièce, même condition.
+    expect(envie).toMatch(/\{bellVisible\(alerts, alertState, item\.inVault\) \? <WishAlertButton /);
     expect(envie).toContain("{canReportWish(alerts, alertState) ? (");
     expect(envie).toContain("{alerts.available ? (");
     expect(envie).toContain("setAlertState(status.available ? await fetchWishAlert(id) : null);");
     expect(panel).toContain("{bellVisible(alerts, alertStates.get(item.id)) ? (");
     expect(panel).toContain("{alerts.available ? (\n        <WishAlertSheet");
     expect(panel).toContain("(status.available ? fetchWishAlertStates() : new Map<string, WishAlertState>())");
-    expect(result).toContain("{canReportResult(alerts, piece) ? <StockReportLink");
+    expect(result).toMatch(/\{canReportResult\(alerts, piece\) \? \(\s*<View style=\{styles\.quietLinks\}>\s*<StockReportLink/);
     expect(result).toContain("if (!piece || !canReportResult(alerts, piece)) return;");
     expect(result).toContain("{alerts.available ? <StockReportSheet");
     expect(setting).toContain("if (!status.available) return null;");
@@ -240,18 +241,21 @@ describe("la cloche et sa feuille", () => {
     expect(sheet).toContain("accessibilityLabel={alertKindLabel(kind)}");
     expect(sheet).toContain("accessibilityHint={t.wishAlerts.kindHints[kind]}");
     expect(sheet.match(/accessibilityLabel=\{bellLabel\(title, state\)\}/g)?.length).toBe(2);
-    expect(sheet).toContain('accessibilityRole="header"');
+    // Charte (croquis 27) : le titre de la feuille commune, un en-tête pour VoiceOver (components/sheet.tsx).
+    expect(sheet).toContain("title={choosing ? t.wishAlerts.sheetTitle : undefined}");
+    expect(read("components/sheet.tsx")).toContain('accessibilityRole="header"');
     expect(bellLabel("Veste en daim", null)).toBe("Créer une alerte pour Veste en daim");
     expect(bellLabel("Veste en daim", state({ priceDrop: true, restock: true }))).toBe(
-      "Alerte activée pour Veste en daim : baisse de prix et retour en stock. Toucher pour la modifier"
+      "Alerte activée pour Veste en daim : baisse de prix et retour en stock. Toucher pour la modifier"
     );
-    expect(bellButtonText(state({ restock: true }))).toBe("Alerte : retour en stock");
+    expect(bellButtonText(state({ restock: true }))).toBe("Alerte\u00a0: retour en stock");
     expect(bellButtonText(null)).toBe("Créer une alerte");
   });
 
   it("une cloche sur la fiche et sur chaque envie des listes (Envies et vos collections), zone à part", () => {
     // Lot « fidélité aux maquettes » : posée à côté de « Je l'ai achetée », la moitié de la rangée.
-    expect(envie).toContain('<WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} style={styles.pairButton} />');
+    // Charte d'homogénéité (R7, croquis 10) : une case de la rangée d'actions sous la pièce.
+    expect(envie).toContain("<WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} />");
     expect(envie).toContain("<WishAlertSheet wish={{ id: item.id, title: item.title }} state={alertState} visible={alertSheet}");
     // Liste : la même grille sert à « Toutes » et aux collections (getCollectionWishlist).
     expect(panel).toContain("selectedKey ? getCollectionWishlist(selectedKey, cursor) : getWishlist(cursor)");
@@ -369,7 +373,7 @@ describe("notifications coupées sur le serveur, et le site", () => {
   it("on explique : « Les alertes sont enregistrées ; les notifications seront bientôt disponibles »", () => {
     expect(pushNote({ available: true, push: false }, "ios")).toBe("push_soon");
     expect(pushNote({ available: true, push: false }, "web")).toBe("push_soon");
-    expect(pushNoteText("push_soon")).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
+    expect(pushNoteText("push_soon")).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
     expect(pushNote({ available: true, push: true }, "ios")).toBeNull();
     expect(pushNote({ available: false, push: false }, "ios")).toBeNull();
     expect(sheet).toContain("const note = pushNoteText(pushNote(status, Platform.OS));");
@@ -391,11 +395,14 @@ describe("notifications coupées sur le serveur, et le site", () => {
 describe("« Plus disponible », avec une confirmation", () => {
   it("le lien n'envoie rien : il ouvre la confirmation ; seul « Oui, plus disponible » signale", () => {
     expect(using(/\breportStockGone\(/)).toEqual(["components/stock-report-sheet.tsx", "lib/api.ts"]);
-    const confirm = body(stockSheet, "async function confirm()", "const dismiss");
-    expect(confirm).toContain("await reportStockGone(stockReportRequest(target));");
-    expect(stockSheet).toContain('onPress={() => void confirm()}');
-    expect(stockSheet).toContain('testID="confirmer-plus-disponible"');
-    expect(stockSheet).toContain("{t.wishAlerts.reportCancel}");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : la confirmation est l'alerte au centre commune (lib/confirm.ts) :
+    // « Annuler » ne signale rien, seul le bouton de l'action (« Oui, plus disponible ») appelle confirm().
+    const confirm = body(stockSheet, "async function confirm(current: StockReportTarget)", "useEffect(");
+    expect(confirm).toContain("await reportStockGone(stockReportRequest(current));");
+    expect(stockSheet).toContain("confirmDestructive({");
+    expect(stockSheet).toContain("confirmLabel: t.wishAlerts.reportConfirm,");
+    expect(stockSheet).toContain("onConfirm: () => void confirm(target),");
+    expect(stockSheet).toContain("onCancel: onClose,");
     expect(stockSheet).toContain("accessibilityLabel={t.wishAlerts.reportLinkLabel(pieceName)}");
     // Les écrans retiennent seulement la pièce visée.
     expect(body(result, "function handleStockReport()", "/** Voie B (lot c)")).toContain('setStockReport({ kind: "match", id: piece.id, title: pieceTitle(piece.name) });');
@@ -569,8 +576,8 @@ describe("textes en français et en anglais", () => {
     expect(fr.wishAlerts.kinds.price_drop).toBe("Baisse de prix");
     expect(fr.wishAlerts.kinds.restock).toBe("Retour en stock");
     expect(fr.wishAlerts.settingTitle).toBe("Alertes prix et stock");
-    expect(fr.wishAlerts.reportLink).toBe("Plus disponible ?");
-    expect(fr.wishAlerts.pushSoon).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
+    expect(fr.wishAlerts.reportLink).toBe("Plus disponible ?");
+    expect(fr.wishAlerts.pushSoon).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
     expect(en.wishAlerts.kinds.price_drop).toBe("Price drop");
     expect(en.wishAlerts.kinds.restock).toBe("Back in stock");
     expect(en.wishAlerts.settingTitle).toBe("Price and stock alerts");
@@ -651,7 +658,9 @@ describe("nouvelle version (0041) : le seuil de la baisse de prix", () => {
     expect(en.wishAlerts.targetLabel).toBe("Notify me if the price drops below");
     expect(sheet).toContain("{choice.price_drop && targetFieldShown ? (");
     expect(sheet).toContain('keyboardType="decimal-pad"');
-    expect(sheet).toContain("accessibilityLabel={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}");
+    // Charte (R8) : le champ commun, dont le libellé est aussi le nom lu par VoiceOver (components/text-field.tsx).
+    expect(sheet).toContain("<TextField\n                  label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}");
+    expect(read("components/text-field.tsx")).toContain("accessibilityLabel={label}");
     expect(sheet).toContain("const changedTarget = targetFieldShown && targetText !== initialTargetText.current && target !== \"invalid\" ? target : undefined;");
   });
 });
@@ -698,7 +707,7 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
   });
 
   it("devise inconnue (aucun pays pris en charge) : pas de champ, mais une indication honnête sous « Baisse de prix »", () => {
-    expect(fr.wishAlerts.targetHintNoCountry).toBe("Le premier prix vu en France, au Royaume-Uni, en Suisse ou aux États-Unis servira de seuil ; vous pourrez ensuite le baisser.");
+    expect(fr.wishAlerts.targetHintNoCountry).toBe("Le premier prix vu en France, au Royaume-Uni, en Suisse ou aux États-Unis servira de seuil ; vous pourrez ensuite le baisser.");
     expect(en.wishAlerts.targetHintNoCountry).toContain("The first price seen in France, the UK, Switzerland or the US");
     expect(sheet).toMatch(/\) : choice\.price_drop \? \(\s*<Text style=\{styles\.optionHint\}>\{t\.wishAlerts\.targetHintNoCountry\}<\/Text>/);
   });
@@ -707,9 +716,15 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
     expect(sheet).toContain('returnKeyType="done"');
     expect(sheet).toContain("inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}");
     expect(sheet).toContain("onSubmitEditing={() => Keyboard.dismiss()}");
-    expect(sheet).toContain('<KeyboardAvoidingView style={styles.avoider} behavior={Platform.OS === "ios" ? "padding" : undefined}>');
-    expect(sheet.indexOf("<KeyboardAvoidingView")).toBeLessThan(sheet.indexOf('testID="enregistrer-alerte"'));
-    expect(sheet.indexOf("</KeyboardAvoidingView>")).toBeGreaterThan(sheet.indexOf('testID="enregistrer-alerte"'));
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) monte au-dessus du
+    // clavier quand on le lui demande (avoidKeyboard) ; « Enregistrer » est dedans.
+    // Charte (croquis 27) : le titre et « Enregistrer » (footer) passés à la feuille commune.
+    expect(sheet).toMatch(/<Sheet\s+visible=\{visible\}\s+onClose=\{dismiss\}\s+dismissible=\{!saving\}\s+closeViaVisible\s+avoidKeyboard\s+style=\{styles\.sheet\}/);
+    expect(sheet.indexOf("<Sheet visible")).toBeLessThan(sheet.indexOf('testID="enregistrer-alerte"'));
+    expect(sheet.indexOf("</Sheet>")).toBeGreaterThan(sheet.indexOf('testID="enregistrer-alerte"'));
+    const shared = read("components/sheet.tsx");
+    expect(shared).toContain('<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');
+    expect(shared.indexOf("{avoidKeyboard ? (")).toBeLessThan(shared.indexOf("<KeyboardAvoidingView"));
     expect(fr.wishAlerts.keyboardDone).toBe("OK");
     expect(en.wishAlerts.keyboardDone).toBe("Done");
   });
@@ -718,7 +733,7 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
 describe("nouvelle version (0041) : « Aider les autres membres »", () => {
   it("un réglage à part, sous « Alertes prix et stock », allumé par défaut, avec ses textes FR et EN", () => {
     expect(fr.wishAlerts.helpOthersTitle).toBe("Aider les autres membres");
-    expect(fr.wishAlerts.helpOthersOn).toBe("Vos recherches et vos signalements « Plus disponible » aident, sans votre nom, les alertes des autres membres.");
+    expect(fr.wishAlerts.helpOthersOn).toBe("Vos recherches et vos signalements « Plus disponible » aident, sans votre nom, les alertes des autres membres.");
     expect(en.wishAlerts.helpOthersTitle).toBe("Help other members");
     expect(en.wishAlerts.helpOthersOn).toBe("Your searches and your “No longer available” reports help other members' alerts, without your name.");
     expect(fr.wishAlerts.helpOthersOff).toContain("ne servent qu'à vos propres envies");
@@ -778,7 +793,7 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
       "Les alertes sont effacées au bout de 30 jours",
       "aucun membre ne peut savoir qui c'était",
       // Étagères des amis (refonte, décision du fondateur) : le Vault est vu par les amis par défaut.
-      "Vos amis voient votre Vault, sauf si vous l'éteignez dans Réglages, et seulement après que vous en avez été informé dans l'app",
+      "Vos amis voient vos achats, sauf si vous l'éteignez dans Réglages, et seulement après que vous en avez été informé dans l'app",
       // La limite écrite honnêtement (section 5 de la liste).
       "Une limite, cependant",
       "retrouver la recherche probablement à l'origine d'une alerte",

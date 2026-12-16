@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MESSAGE_MAX_LENGTH, type ChatMessage, type ConversationSendMode, type ConversationSummary, type ModerationNotice } from "@monapp/shared-types";
@@ -25,6 +25,7 @@ import {
   readMessagesStatus,
   setMessagesStatus,
   unreadBadge,
+  messageSpokenLabel,
   wishCardPrice,
 } from "../src/lib/conversations";
 import { moderationNoticeLines, systemNotificationLines } from "../src/lib/moderation-labels";
@@ -50,26 +51,32 @@ const summary = (overrides: Partial<ConversationSummary>): ConversationSummary =
 
 const message = (id: string, createdAt: string, mine = false): ChatMessage => ({ id, mine, text: id, wish: null, createdAt });
 
-describe("entrée « Messages » de l'Activité", () => {
+// Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15 décembre 2026, comme Instagram), puis croquis
+// 53, variante A (validé le 16 décembre 2026 : « Messages devient l'onglet central ») : l'entrée des messages est
+// l'onglet Messages, au milieu de la barre du bas, avec le nombre de non lus ; plus d'icône en haut du Fil ni du
+// Spotter ; l'onglet Activité ne garde que les notifications.
+describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil et du Spotter, une ligne de l'Activité)", () => {
   it("cachée quand la messagerie n'est pas disponible (serveur sans 0032, ancien serveur, réponse illisible)", () => {
     for (const body of [{ enabled: false, unreadCount: 3 }, null, "Not Found", { error: "messages_unavailable" }, { enabled: "oui", unreadCount: 2 }]) {
       const status = readMessagesStatus(body);
-      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, activityPush: false });
+      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
       expect(messagesEntry(status)).toBeNull();
     }
   });
 
-  it("visible avec le nombre de conversations non lues", () => {
+  it("visible avec le nombre de conversations non lues ; VoiceOver : « Messages, 3 non lus » (le croquis)", () => {
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 0 }))).toEqual({ label: "Messages", badge: null });
-    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3 conversations non lues", badge: "3" });
-    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1 conversation non lue");
+    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3\u00a0non lus", badge: "3" });
+    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1\u00a0non lu");
     expect(unreadBadge(120)).toBe("99+");
-    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
   });
 
-  it("la pastille de l'onglet Activité compte aussi les messages non lus, seulement quand la messagerie est là", () => {
-    expect(activityUnread(2, { enabled: true, unreadCount: 3 })).toBe(5);
+  it("la pastille de l'onglet Activité ne compte plus les messages (ils ont leur compteur sur l'onglet Messages) ; les notifications toujours", () => {
+    expect(activityUnread(2, { enabled: true, unreadCount: 3 })).toBe(2);
     expect(activityUnread(2, { enabled: false, unreadCount: 3 })).toBe(2);
+    expect(activityUnread(0, { enabled: true, unreadCount: 3 })).toBe(0);
+    expect(activityUnread(4)).toBe(4);
   });
 
   it("l'état est partagé entre les écrans : prévenus seulement s'il change", () => {
@@ -84,17 +91,42 @@ describe("entrée « Messages » de l'Activité", () => {
     expect(messagesStatus()).toEqual({ enabled: true, unreadCount: 9 });
   });
 
-  it("l'écran Activité n'affiche l'entrée que d'après messagesEntry (jamais sans la messagerie)", () => {
+  it("l'onglet suit messagesEntry : « Messages, 3 non lus » et le compteur ; plus d'icône des messages en haut du Fil ni du Spotter", () => {
+    const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
+    const layout = read("app/(app)/(tabs)/_layout.tsx");
+    const tab = layout.slice(layout.indexOf('name="messages"'), layout.indexOf('name="activite"'));
+    expect(layout).toContain("const messagesTab = messagesEntry(messages);");
+    // VoiceOver : le nombre est dans le libellé, comme « Activité, 2 non lues » ; la pastille : seulement s'il y a du
+    // non-lu (« 99+ » au-delà de 99).
+    expect(tab).toContain("tabBarAccessibilityLabel: messagesTab?.label ?? t.messages.title,");
+    expect(tab).toContain("tabBarBadge: messagesTab?.badge ?? undefined,");
+    // L'icône déjà utilisée pour les messages (la bulle), pleine quand l'onglet est choisi.
+    expect(tab).toContain("<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE} tint={String(tint)} filled={focused} />");
+    // Le compteur dessiné par la barre commune, sans recevoir le doigt ni être relu par VoiceOver (il est dans le libellé).
+    const bar = read("components/tab-bar.tsx");
+    expect(bar).toContain('count={typeof badge === "number" ? String(badge) : badge || undefined}');
+    expect(bar).toMatch(/\{badge && count \? \(\s*<Pop active atMount from=\{0\.4\} style=\{styles\.count\}>\s*<Text style=\{styles\.countText\} allowFontScaling=\{false\} numberOfLines=\{1\} accessible=\{false\}>/);
+    // Refusé : l'ancienne icône en haut à droite (croquis 21), sur le Fil, le Spotter ou ailleurs.
+    expect(existsSync(join(__dirname, "../src/components/messages-button.tsx"))).toBe(false);
+    for (const file of ["app/(app)/(tabs)/feed/index.tsx", "app/(app)/(tabs)/index.tsx"]) {
+      expect(read(file), file).not.toMatch(/MessagesButton|entree-messages|spotter-messages|"\/messages"/);
+    }
+  });
+
+  it("refusé : la ligne « Messages » dans l'onglet Activité, qui ne montre plus que les notifications", () => {
     const source = readFileSync(join(__dirname, "../src/app/(app)/(tabs)/activite.tsx"), "utf8");
-    expect(source).toContain("messagesEntry(useMessagesStatus())");
-    expect(source).toMatch(/\{entry \? \(\s*<View style=\{styles\.entryWrap\}>\s*<MessagesEntry/);
+    expect(source).not.toMatch(/MessagesEntry|messagesEntry|entree-messages|"\/messages"/);
+    // Les notifications et les demandes d'abonnement restent.
+    // Analyse « fluidité » du 16 décembre 2026 : une liste qui ne monte que les lignes à l'écran.
+    expect(source).toContain("renderItem={({ item }) => renderNotification(item)}");
+    expect(source).toContain("<RequestsEntry count={requestsCount}");
   });
 });
 
 describe("liste des conversations", () => {
   it("aperçu : le texte, « Vous : » pour son propre message, une envie seule, un message indisponible", () => {
     expect(conversationPreview(summary({}))).toBe("Bonjour");
-    expect(conversationPreview(summary({ lastMessage: { text: "Regarde", hasWish: true, mine: true, hidden: false, createdAt: "x" } }))).toBe("Vous : Regarde");
+    expect(conversationPreview(summary({ lastMessage: { text: "Regarde", hasWish: true, mine: true, hidden: false, createdAt: "x" } }))).toBe("Vous : Regarde");
     expect(conversationPreview(summary({ lastMessage: { text: null, hasWish: true, mine: false, hidden: false, createdAt: "x" } }))).toBe("Envie partagée");
     expect(conversationPreview(summary({ lastMessage: { text: null, hasWish: false, mine: false, hidden: true, createdAt: "x" } }))).toBe("Message indisponible");
   });
@@ -120,7 +152,7 @@ describe("invitations : accepter, refuser, bloquer", () => {
   it("chaque situation est expliquée sous la conversation", () => {
     expect(composerNotice("direct", "Alexis")).toBeNull();
     expect(composerNotice("invitation", "Alexis")).toBe(
-      "Ce premier message est une invitation : Alexis pourra l'accepter ou la refuser. Vous ne pourrez plus écrire avant sa réponse."
+      "Ce premier message est une invitation : Alexis pourra l'accepter ou la refuser. Vous ne pourrez plus écrire avant sa réponse."
     );
     expect(composerNotice("waiting", "Alexis")).toBe("Invitation envoyée. Vous pourrez écrire de nouveau quand Alexis l'aura acceptée.");
     expect(composerNotice("answer", "Alexis")).toBe("Alexis vous invite à discuter. Acceptez pour lui répondre.");
@@ -132,7 +164,11 @@ describe("invitations : accepter, refuser, bloquer", () => {
     for (const text of ["t.messages.accept", "t.messages.decline", "t.messages.block", "t.messages.declineConfirm", "acceptInvitation(", "declineInvitation("]) {
       expect(source).toContain(text);
     }
-    expect(t.messages.declineConfirm).toContain("sans que cette personne en soit prévenue");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : l'alerte au centre, la question et une ligne, « Refuser » en rouge.
+    expect(t.messages.declineConfirm).toBe("Refuser cette invitation\u00a0?");
+    expect(t.messages.declineConfirmLine).toBe("Cette personne n'en sera pas prévenue.");
+    expect(t.messages.declineConfirmCta).toBe("Refuser");
+    expect(source).toContain("confirmDestructive({\n      title: t.messages.declineConfirm,\n      message: t.messages.declineConfirmLine,\n      confirmLabel: t.messages.declineConfirmCta,\n      onConfirm: () => void handleDecline(),");
   });
 
   it("signaler un message reçu passe par le menu « Signaler / Bloquer » existant", () => {
@@ -145,39 +181,89 @@ describe("invitations : accepter, refuser, bloquer", () => {
   });
 
   // Règle 1.2 d'Apple : le signalement ne doit pas dépendre d'un geste caché.
-  it("un message reçu a un bouton « ••• » toujours visible, en plus de l'appui long ; sur ses propres messages, seulement s'il y a une action à proposer", () => {
+  // Build 11 (croquis « Conversation » validé par le fondateur le 14 décembre 2026) : plus de bouton « ••• » à côté
+  // des bulles. L'appui long ouvre le menu en verre ; VoiceOver garde chaque action sur la bulle elle-même (rotor) ;
+  // « Signaler ou bloquer » la personne reste toujours visible dans l'en-tête.
+  it("plus de « ••• » à côté des bulles : l'appui long ouvre le menu des actions, VoiceOver les garde toutes sur la bulle, l'en-tête garde « Signaler ou bloquer »", () => {
     const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
     const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
-    // Lot « messages, plus de confort » : ses propres messages ont le même bouton, quand il y a quelque chose à faire (aimer, répondre, supprimer).
-    expect(bubble).toMatch(/\{message\.mine && ownActions \? \(\s*<Pressable[^>]*onPress=\{onOptions\}[^>]*>\s*<MoreIcon size=\{16\} tint=\{color\.acier\} \/>\s*<\/Pressable>\s*\) : null\}/);
-    // Le bouton : rendu sans condition de plateforme, seulement pour un message reçu.
-    const button = /\{message\.mine \? null : \(\s*<Pressable([^>]*)>\s*<MoreIcon size=\{16\} tint=\{color\.acier\} \/>\s*<\/Pressable>\s*\)\}/.exec(bubble);
-    expect(button).not.toBeNull();
-    const props = button![1]!;
-    expect(props).toContain("onPress={onOptions}");
-    expect(props).toContain('accessibilityRole="button"');
-    expect(props).toContain("accessibilityLabel={t.messages.messageOptions}");
-    expect(props).toContain("accessibilityHint={t.messages.messageOptionsHint}");
-    // Zone de toucher : 28 px + 10 px de marge de chaque côté (au moins 44 px).
-    expect(props).toContain("hitSlop={10}");
-    expect(screen).toContain("bubbleMore: { minWidth: 28, minHeight: 28,");
+    // Refusé : le retour d'un bouton « ••• » dans la bulle.
+    expect(bubble).not.toContain("<MoreIcon");
+    expect(screen).not.toContain("bubbleMore");
+    // L'appui long, pour CE message : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
+    expect(bubble).toContain("const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;");
+    expect(bubble).toContain("onLongPress={longPress}");
+    // Une publication seule n'a pas de bulle autour d'elle : la carte, qui capte le doigt, transmet l'appui long.
+    expect(bubble).toContain("<MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} />");
+    // Il mesure le message, pour poser le menu juste dessous.
+    expect(bubble).toContain("node.measureInWindow((x, y, width, height) => onOptions(");
+    // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »). Lot réactions
+    // (build 11) : une action par réaction avant elles, comme la capsule est au-dessus du menu.
+    expect(bubble).toContain(
+      "accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}"
+    );
+    expect(bubble).toContain("onAccessibilityAction={handleAccessibilityAction}");
+    // Analyse VoiceOver du 16 décembre 2026 : la bulle dit qui l'a écrite, son contenu et l'heure, en une phrase.
+    expect(bubble).toContain("accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}");
+    // Rendu sans condition de plateforme.
     expect(bubble).not.toContain("Platform.OS");
-    // Le même menu que l'appui long, pour CE message ; le message signalé quitte l'écran.
-    expect(bubble).toContain("onLongPress={message.mine && !ownActions ? undefined : onOptions}");
+    // Les actions de VoiceOver : « Supprimer » passe par la confirmation ; « Signaler » et « Bloquer » par le menu
+    // existant, à la bonne étape (aucun menu à attendre : rien ne se ferme) ; le reste comme depuis le menu.
+    const voice = screen.slice(screen.indexOf("function handleBubbleAction("), screen.indexOf("function handleAction("));
+    expect(voice).toContain('if (action === "delete") {');
+    // Charte d'homogénéité (R3) : l'alerte au centre, tout de suite.
+    expect(voice).toContain("askDelete(message);");
+    expect(voice).toContain('} else if (action === "report" || action === "block") {');
+    expect(voice).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
+    expect(voice).toContain("handleAction(message, action);");
+    // L'en-tête : « Signaler ou bloquer » la personne, toujours visible, sans condition de plateforme.
+    // Charte d'homogénéité (R2, croquis 24) : le menu d'iOS accroché au « ••• » (la feuille commune sur le site).
+    expect(screen).toMatch(/<ActionMenu label=\{t\.messages\.more\} actions=\{profileActions\} testID="conversation-options">\s*<MoreIcon size=\{20\} tint=\{color\.encre\} \/>/);
     // (Lot « messages vus » : chaque message est dans un bloc qui porte sa clé, avec sa mention « Vu » ou « Envoyé ».)
     expect(screen).toMatch(/<View key=\{message\.id\}>\s*<Bubble\s+message=\{message\}/);
-    expect(screen).toContain("onOptions={() => openOptions(message)}");
-    expect(screen.match(/<Bubble\s/g)).toHaveLength(1);
+    expect(screen).toContain("onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}");
+    expect(screen).toContain("onAction={(action) => handleBubbleAction(message, action)}");
+    // Deux bulles : celle de chaque message, et sa copie soulevée au-dessus du menu, sans actions.
+    expect(screen.match(/<Bubble\s/g)).toHaveLength(2);
+    const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
+    expect(preview).toContain("actions={[]}");
+    expect(preview).toContain("lifted");
     // Un message reçu a toujours « Signaler » et « Bloquer » (lib/conversations.ts, messageActionsFor) :
-    // seuls, le menu existant s'ouvre directement, comme avant ; sinon la feuille des actions lui passe la main.
+    // seuls, le menu existant s'ouvre directement, comme avant ; sinon le menu des actions lui passe la main.
+    // Lot réactions (build 11) : quand on peut réagir, toujours le menu en verre (sa capsule des réactions).
     const open = screen.slice(screen.indexOf("function openOptions("), screen.indexOf("async function toggleLike("));
-    expect(open).toContain('if (list.every((action) => action === "report" || action === "block")) {');
+    expect(open).toContain('if (!reacting && list.every((action) => action === "report" || action === "block")) {');
     expect(open).toContain("setMenuFor(message);");
     expect(screen).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
     expect(screen).toContain("messageId={menuFor?.id}");
     expect(screen).toContain("initialStep={menuStep}");
     // Le message signalé quitte l'écran (et une réponse qui le citait ne le montre plus).
     expect(screen).toContain("setMessages((current) => withoutContent(current, reportedId, true));");
+  });
+
+  // Après la revue du build 11 : react-native-web ignore accessibilityActions, et l'appui long ne se voit pas. Sur le
+  // site seulement, un bouton « ••• » nommé, atteint au clavier, ouvre le même menu ; l'iPhone garde le croquis.
+  it("sur le site seulement : un « ••• » nommé à côté de la bulle ouvre le même menu (clavier, lecteur d'écran)", () => {
+    const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
+    const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
+    const button = screen.slice(screen.indexOf("function WebMessageOptions("), screen.indexOf("// Un message. Lot « messages, plus de confort »"));
+    // Un vrai bouton, nommé, avec ce qu'il permet (comme l'ancien « ••• »).
+    expect(button).toContain('accessibilityRole="button"');
+    expect(button).toContain("accessibilityLabel={t.messages.messageOptions}");
+    expect(button).toContain("accessibilityHint={message.mine ? t.messageActions.optionsHint : t.messages.messageOptionsHint}");
+    expect(button).toContain("<MoreIcon size={16} tint={color.acier} />");
+    expect(button).toContain("testID={`message-options-${message.id}`}");
+    // Seulement sur le site, et seulement s'il y a une action ; il ouvre le menu des actions de CE message.
+    const web = screen.slice(screen.indexOf("function webOptionsFor("), screen.indexOf("/** Le « j'aime » est montré tout de suite ;"));
+    expect(web).toContain('if (Platform.OS !== "web" || actionsFor(message).length === 0) return null;');
+    expect(web).toContain("return <WebMessageOptions message={message} onPress={() => openOptions(message, null, position)} />;");
+    expect(screen.match(/<WebMessageOptions /g)).toHaveLength(1);
+    expect(screen).toContain("aside={webOptionsFor(message, layout[index]?.position)}");
+    // La bulle le pose à côté d'elle, côté milieu de l'écran, sans rien savoir de la plateforme ; la copie soulevée n'en a pas.
+    expect(bubble).toContain("{message.mine ? aside : null}");
+    expect(bubble).toContain("{message.mine ? null : aside}");
+    const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
+    expect(preview).not.toContain("aside");
   });
 
   it("le bouton dit à quoi il sert, en français et en anglais", () => {
@@ -254,7 +340,7 @@ describe("textes FR / EN", () => {
   it("en anglais", () => {
     setActiveLocale("en");
     expect(t.messages.title).toBe("Messages");
-    expect(messagesEntry({ enabled: true, unreadCount: 2 })?.label).toBe("Messages, 2 unread conversations");
+    expect(messagesEntry({ enabled: true, unreadCount: 2 })?.label).toBe("Messages, 2 unread");
     expect(composerNotice("waiting", "Alexis")).toBe("Invitation sent. You'll be able to write again once Alexis accepts it.");
     expect(conversationPreview(summary({ lastMessage: { text: "Hi", hasWish: false, mine: true, hidden: false, createdAt: "x" } }))).toBe("You: Hi");
     expect(t.settings.messagesFromTitle).toBe("Who can write to me");
@@ -274,5 +360,29 @@ describe("textes FR / EN", () => {
     ).toEqual(["Votre signalement d'un message a été traité. Merci."]);
     setActiveLocale("en");
     expect(moderationNoticeLines(notice("hide"))[0]).toBe("A message you sent was hidden by moderation.");
+  });
+});
+
+// Analyse VoiceOver du 16 décembre 2026 (WCAG 1.3.1) : une bulle dit qui l'a écrite et à quelle heure ; à l'écran, seuls
+// le côté, la couleur et la ligne de date le disaient.
+describe("ce que VoiceOver lit pour un message", () => {
+  const base: ChatMessage = { id: "m1", mine: false, text: "Salut", wish: null, createdAt: new Date(2026, 11, 16, 14, 28).toISOString() };
+
+  it("l'auteur (« Vous » ou le prénom), le contenu, puis l'heure", () => {
+    expect(messageSpokenLabel(base, "Marie", "fr")).toBe("Marie\u00a0: Salut. 14 h 28");
+    expect(messageSpokenLabel({ ...base, mine: true }, "Marie", "fr")).toBe("Vous\u00a0: Salut. 14 h 28");
+    setActiveLocale("en");
+    expect(messageSpokenLabel({ ...base, mine: true }, "Marie", "en")).toBe("You: Salut. 2:28 pm");
+  });
+
+  it("le message cité, la publication, l'envie avec sa boutique et son prix, ou « Message supprimé »", () => {
+    const reply = { ...base, replyTo: { id: "q", mine: true, kind: "text" as const, excerpt: "On se voit ?" } };
+    expect(messageSpokenLabel(reply, "Marie", "fr")).toBe("Marie\u00a0: En réponse à votre message\u00a0: On se voit ?. Salut. 14 h 28");
+    const theirs = { ...base, mine: true, replyTo: { id: "q", mine: false, kind: "text" as const, excerpt: "Oui" } };
+    expect(messageSpokenLabel(theirs, "Marie", "fr")).toContain("En réponse à Marie\u00a0: Oui");
+    expect(messageSpokenLabel({ ...base, replyTo: { id: "q", mine: false, kind: "unavailable", excerpt: null } }, "Marie", "fr")).toContain("En réponse à un message indisponible");
+    expect(messageSpokenLabel({ ...base, text: null, deleted: true }, "Marie", "fr")).toBe("Marie\u00a0: Message supprimé. 14 h 28");
+    const label = messageSpokenLabel({ ...base, text: null, post: { available: false } } as ChatMessage, "Marie", "fr");
+    expect(label).toBe("Marie\u00a0: Publication indisponible. 14 h 28");
   });
 });

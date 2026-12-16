@@ -1,29 +1,39 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import type { SharedLookSummary } from "@monapp/shared-types";
-import { color, font, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError } from "@/lib/api-error";
 import { formatLongDate } from "@/lib/format";
 import { listLooks, stopLook } from "@/lib/look-pages";
+import { loadErrorMessage } from "@/lib/load-error";
+import { confirmDestructive } from "@/lib/confirm";
+import type { MenuAction } from "@/lib/native-menus";
 import { useToast } from "@/lib/toast-context";
-import { Skeleton } from "@/components/skeleton";
-import { ErrorMessage } from "@/components/error-message";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
+import { Button } from "@/components/button";
+import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { ActionContextMenu } from "@/components/action-menu";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { LinkIcon } from "@/components/icons";
 import { themedStyles } from "@/theme/themed-styles";
 
 // « Pages look partagées » (lot « page look », Réglages → Vos données) :
 // chaque page active, avec le nom de la pièce, ses dates, « Copier le lien »
 // et « Arrêter le partage » (confirmé : le lien ne marchera plus pour personne).
+// Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés, titre compris (R11) ; « Arrêter le partage »
+// demande d'abord, au centre (R3 : « Arrêter ce partage ? », une ligne, « Arrêter » en rouge) ; les deux actions sont
+// les boutons communs (R9 : le texte seul, 44 pt), et l'appui long sur une page les propose aussi (R4) ; échec de
+// chargement avec « Réessayer », liste vide commune (R16) ; tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 
 function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id: string) => void }) {
   const { showToast } = useToast();
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const locale = getActiveLocale();
 
   async function copy() {
@@ -33,46 +43,42 @@ function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id:
 
   async function stop() {
     setBusy(true);
-    setError(null);
     try {
       await stopLook(look.id);
       onStopped(look.id);
     } catch (e) {
       // Déjà arrêtée ou expirée : elle disparaît de la liste.
       if (e instanceof ApiError && e.status === 404) onStopped(look.id);
-      else setError(e instanceof ApiError ? e.message : t.common.genericError);
+      else showToast(e instanceof ApiError ? e.message : t.common.genericError);
     } finally {
       setBusy(false);
     }
   }
 
+  /** « Arrêter le partage » : la question au centre ; seul « Arrêter » arrête. */
+  function askStop() {
+    confirmDestructive({ title: t.look.stopConfirm, message: t.look.stopConfirmLine, confirmLabel: t.look.stopConfirmCta, onConfirm: () => void stop() });
+  }
+
+  const actions: MenuAction[] = [
+    { key: "copy", label: t.look.copyLink, systemImage: "link", onPress: () => void copy() },
+    { key: "stop", label: t.look.stop, systemImage: "trash", destructive: true, disabled: busy, onPress: askStop },
+  ];
   return (
     <View style={styles.row}>
-      <Text style={styles.name}>{look.title}</Text>
-      <Text style={styles.dates}>{t.look.createdExpires(formatLongDate(look.createdAt, locale), formatLongDate(look.expiresAt, locale))}</Text>
-      {confirming ? (
-        <View accessibilityLiveRegion="polite">
-          <Text style={styles.confirm}>{t.look.stopConfirm}</Text>
-          <View style={styles.actions}>
-            <Pressable accessibilityRole="button" onPress={stop} disabled={busy} accessibilityState={{ busy }} hitSlop={10}>
-              <Text style={styles.danger}>{t.look.stop}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => setConfirming(false)} disabled={busy} hitSlop={10}>
-              <Text style={styles.link}>{t.look.cancel}</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="button" onPress={copy} hitSlop={10}>
-            <Text style={styles.link}>{t.look.copyLink}</Text>
+      <ActionContextMenu actions={actions}>
+        {(menu) => (
+          // Rien à ouvrir : le titre ne porte que l'appui long (et ses actions pour VoiceOver).
+          <Pressable {...menu} style={styles.rowText} accessibilityLabel={`${look.title}. ${t.look.createdExpires(formatLongDate(look.createdAt, locale), formatLongDate(look.expiresAt, locale))}`}>
+            <Text style={styles.name}>{look.title}</Text>
+            <Text style={styles.dates}>{t.look.createdExpires(formatLongDate(look.createdAt, locale), formatLongDate(look.expiresAt, locale))}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setConfirming(true)} hitSlop={10}>
-            <Text style={styles.danger}>{t.look.stop}</Text>
-          </Pressable>
-        </View>
-      )}
-      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+        )}
+      </ActionContextMenu>
+      <View style={styles.actions}>
+        <Button variant="tertiary" label={t.look.copyLink} onPress={copy} style={styles.firstAction} />
+        <Button variant="destructive" label={t.look.stop} onPress={askStop} loading={busy} />
+      </View>
     </View>
   );
 }
@@ -81,35 +87,47 @@ export default function SharedLooksScreen() {
   const router = useRouter();
   const [looks, setLooks] = useState<SharedLookSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const { scrolled, scrollProps } = useScrolledUnder();
 
-  useFocusEffect(
-    useCallback(() => {
+  const load = useCallback(
+    () =>
       listLooks()
         .then((data) => {
           setLooks(data.looks);
           setError(null);
         })
-        .catch((e) => setError(e instanceof ApiError ? e.message : t.common.genericError));
-    }, [])
+        .catch((e) => setError(loadErrorMessage(e, t.common.genericError))),
+    []
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} hitSlop={12} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title} accessibilityRole="header">
-          {t.look.settingsEntry}
-        </Text>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.look.settingsEntry} scrolled={scrolled} />
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps}>
         {looks === null && !error ? (
-          [0, 1].map((i) => <Skeleton key={i} style={styles.skeleton} />)
-        ) : error ? (
-          <ErrorMessage style={styles.error}>{error}</ErrorMessage>
+          // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+          <View {...loadingAccessibility()}>
+            {[0, 1].map((i) => (
+              <Skeleton key={i} style={styles.skeleton} />
+            ))}
+          </View>
+        ) : error && looks === null ? (
+          <LoadFailure message={error} onRetry={() => void load()} />
         ) : looks?.length === 0 ? (
-          <Text style={styles.empty}>{t.look.empty}</Text>
+          <EmptyState icon={<LinkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={0.9} />} title={t.look.empty} />
         ) : (
           looks?.map((look) => <LookRow key={look.id} look={look} onStopped={(id) => setLooks((prev) => (prev ? prev.filter((item) => item.id !== id) : prev))} />)
         )}
@@ -120,18 +138,13 @@ export default function SharedLooksScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: space.lg },
-  back: { fontSize: 26, color: color.encre },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.md },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 560, alignSelf: "center", width: "100%" },
-  skeleton: { height: 64, marginBottom: space.sm },
-  error: { fontSize: font.secondary, color: color.acier, marginTop: space.sm },
-  empty: { fontSize: font.secondary, color: color.acier, marginTop: space.lg },
-  row: { paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.filet, gap: space.xs },
-  name: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  dates: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  confirm: { fontSize: font.secondary, color: color.encre, lineHeight: 21 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: space.lg, marginTop: space.xs },
-  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  danger: { ...lienSouligne, fontSize: font.secondary, color: color.encre, borderBottomColor: color.encre, fontWeight: "600" },
+  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeleton: { height: 64, marginBottom: space.sm, borderRadius: radius.card },
+  row: { paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
+  rowText: { gap: space.xs, paddingTop: space.xs },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  dates: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
+  // Le texte seul du bouton commun déborde de 8 pt dans la marge : son mot rejoint le bord du titre.
+  firstAction: { marginLeft: -space.sm },
 }));

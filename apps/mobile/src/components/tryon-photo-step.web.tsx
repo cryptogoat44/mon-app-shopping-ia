@@ -6,7 +6,7 @@
 import { ActivityIndicator, Text, View } from "react-native";
 import { Image } from "expo-image";
 import type { TryonRemaining } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { tryonText } from "@/i18n/tryon.web";
 import { hasTriesLeft, remainingText, type FailureView } from "@/lib/tryon-flow.web";
@@ -90,12 +90,12 @@ export function RunningStep() {
 }
 
 const styles = themedStyles(() => ({
-  error: { fontSize: font.secondary, marginBottom: space.sm, lineHeight: 21 },
+  error: { fontSize: font.secondary, marginBottom: space.sm, lineHeight: lineHeight.secondary },
   previewFrame: { height: 280, borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.plinthe, marginTop: space.sm },
   preview: { width: "100%", height: "100%" },
   attest: { marginTop: space.md },
   counter: { fontSize: font.caption, color: color.acier, marginTop: space.md },
   running: { alignItems: "center", gap: space.sm, paddingVertical: space.xl },
   runningTitle: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center", marginTop: space.sm },
-  runningText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: 21 },
+  runningText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: lineHeight.secondary },
 }));

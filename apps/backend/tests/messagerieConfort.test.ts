@@ -2,7 +2,17 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, ConversationThread, ConversationsPage, MessagesStatus, SendMessageResponse } from "@monapp/shared-types";
+import {
+  DEFAULT_MESSAGE_REACTION,
+  MESSAGE_REACTION_KINDS,
+  isMessageReactionKind,
+  type ChatMessage,
+  type ConversationThread,
+  type ConversationsPage,
+  type MessageReactionRequest,
+  type MessagesStatus,
+  type SendMessageResponse,
+} from "@monapp/shared-types";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
 import moderationPlugin from "../src/plugins/moderation.js";
 import conversationsRoutes from "../src/routes/conversations.js";
@@ -10,8 +20,8 @@ import reportsRoutes from "../src/routes/reports.js";
 import { speaksV2 } from "../src/lib/clientLevel.js";
 import { collectExport, messagesForExport } from "../src/lib/exportData.js";
 import { EN_MESSAGES } from "../src/lib/messages.js";
-import { FALLBACK_TEXT } from "../src/lib/messageActions.js";
-import { messageActionsReady, resetMessageActionsProbe, resetMessagesProbe } from "../src/lib/messaging.js";
+import { FALLBACK_TEXT, reactionKindOf } from "../src/lib/messageActions.js";
+import { messageActionsReady, messageReactionKindsReady, resetMessageActionsProbe, resetMessageReactionKindsProbe, resetMessagesProbe } from "../src/lib/messaging.js";
 import { buildModerationItems, type QueueRow } from "../src/lib/moderationQueue.js";
 import { pushBody } from "../src/lib/push.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
@@ -149,7 +159,9 @@ async function list(target: FastifyInstance, user: string, v2 = true): Promise<C
   return res.json();
 }
 
-const like = (target: FastifyInstance, user: string, messageId: string, liked = true) => as(target, user).put(`/api/messages/${messageId}/reaction`, { liked });
+/** Aimer, ou réagir (`kind`, lot réactions) ; sans `kind`, la demande d'une app du build 10. */
+const like = (target: FastifyInstance, user: string, messageId: string, liked = true, kind?: string) =>
+  as(target, user).put(`/api/messages/${messageId}/reaction`, kind === undefined ? { liked } : { liked, kind });
 const remove = (target: FastifyInstance, user: string, messageId: string) => as(target, user).del(`/api/messages/${messageId}`);
 const report = (target: FastifyInstance, user: string, targetType: "message" | "post", targetId: string) =>
   as(target, user).post("/api/reports", { targetType, targetId, reason: "harassment" });
@@ -185,6 +197,7 @@ beforeEach(() => {
   later();
   resetMessagesProbe();
   resetMessageActionsProbe();
+  resetMessageReactionKindsProbe();
   resetReadReceiptsProbe();
 });
 
@@ -208,7 +221,7 @@ describe("sans la migration 0044", () => {
     const fake = seeded({ posts: [post(POST, ALICE)] }, WITHOUT_0044);
     const target = await messagesApp(fake.db);
     expect(await messageActionsReady(target)).toBe(false);
-    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, activityPush: false } satisfies MessagesStatus);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false } satisfies MessagesStatus);
     // Un message ordinaire part et se lit, avec ou sans « v=2 » : aucune colonne de 0044 n'est demandée.
     const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
     expect(sent.message).toEqual({ id: sent.message.id, mine: true, text: "Bonjour", wish: null, createdAt: sent.message.createdAt });
@@ -254,7 +267,7 @@ describe("envoyer une publication", () => {
     expect((await as(target, ALICE).get("/api/messages/status")).json().actions).toBe(true);
     const sent = await send(target, ALICE, BOB, { postId: POST });
     const card = { available: true, id: POST, author: { id: ALICE, username: "alice", displayName: "Alice", avatarUrl: "https://stockage.example/avatars/alice.jpg" }, thumbUrl: POST_THUMB, caption: CAPTION };
-    expect(sent.message).toEqual({ id: sent.message.id, mine: true, text: null, wish: null, createdAt: sent.message.createdAt, liked: { mine: false, theirs: false }, replyTo: null, post: card });
+    expect(sent.message).toEqual({ id: sent.message.id, mine: true, text: null, wish: null, createdAt: sent.message.createdAt, liked: { mine: false, theirs: false }, reactions: { mine: null, theirs: null }, replyTo: null, post: card });
     expect(byId((await thread(target, BOB, sent.conversationId)).messages, sent.message.id).post).toEqual(card);
     // La ligne ne porte que l'identifiant : ni légende, ni image, ni auteur.
     const stored = messageRow(fake, sent.message.id);
@@ -487,7 +500,9 @@ describe("aimer un message", () => {
     const sent = await send(target, ALICE, BOB, { text: "Tu as vu ce sac ?" });
     const first = await like(target, BOB, sent.message.id);
     expect(first.statusCode).toBe(200);
-    expect(first.json()).toEqual({ message: { id: sent.message.id, mine: false, text: "Tu as vu ce sac ?", wish: null, createdAt: sent.message.createdAt, liked: { mine: true, theirs: false }, replyTo: null, post: null } });
+    expect(first.json()).toEqual({
+      message: { id: sent.message.id, mine: false, text: "Tu as vu ce sac ?", wish: null, createdAt: sent.message.createdAt, liked: { mine: true, theirs: false }, reactions: { mine: "heart", theirs: null }, replyTo: null, post: null },
+    });
     const touched = messageRow(fake, sent.message.id).updated_at;
     expect(touched).toBe(new Date(clock).toISOString());
     later();
@@ -634,6 +649,207 @@ describe("aimer un message", () => {
     expect((await report(target, BOB, "message", reported.message.id)).statusCode).toBe(204);
     for (const id of [deleted.message.id, hidden.message.id, reported.message.id, UNKNOWN]) expect((await like(target, BOB, id)).statusCode, id).toBe(404);
     expect(fake.table("message_reactions")).toHaveLength(0);
+  });
+});
+
+// Lot réactions (migration 0060, décision du fondateur du 14 décembre 2026,
+// build 11) : six réactions, une par membre et par message ; en choisir une
+// autre la remplace. Les mêmes vérifications que pour « j'aime » (membres
+// seulement, conversation ouverte aux deux, blocages, messages supprimés,
+// masqués ou signalés, compte suspendu, même limite). Le passage de la
+// migration elle-même : reactionsMessagesMigration.test.ts ; sur la vraie
+// base de développement : messagerieConfortBase.test.ts (sauté sans 0060).
+
+/** Une base avec 0044 mais sans 0060 : les « j'aime », sans leur réaction. */
+const WITHOUT_0060: FakeDbOptions = { missingColumns: { message_reactions: ["kind"] } };
+
+describe("réagir à un message (migration 0060)", () => {
+  it("la liste fermée des six réactions, partagée avec l'app ; un cœur par défaut ; une ligne sans réaction lisible est un cœur", () => {
+    expect(MESSAGE_REACTION_KINDS).toEqual(["heart", "laugh", "wow", "sad", "angry", "thumbs"]);
+    expect(DEFAULT_MESSAGE_REACTION).toBe("heart");
+    for (const kind of MESSAGE_REACTION_KINDS) expect(isMessageReactionKind(kind), kind).toBe(true);
+    for (const value of ["", "HEART", "❤️", "fire", " heart", null, undefined, 1, ["heart"], { kind: "heart" }]) {
+      expect(isMessageReactionKind(value), JSON.stringify(value)).toBe(false);
+    }
+    // La ligne existe : le message est aimé, jamais « sans réaction ».
+    for (const value of [null, undefined, "", "fire"]) expect(reactionKindOf(value), String(value)).toBe("heart");
+    expect(reactionKindOf("laugh")).toBe("laugh");
+    // `kind` est facultatif dans la demande : l'app du build 10 n'en envoie pas.
+    const requests: MessageReactionRequest[] = [{ liked: true }, { liked: false }, { liked: true, kind: "thumbs" }];
+    expect(requests.map((request) => request.kind ?? DEFAULT_MESSAGE_REACTION)).toEqual(["heart", "heart", "thumbs"]);
+  });
+
+  it("choisir une réaction, puis une autre : elle remplace la première (une seule ligne) ; chacun voit la sienne et celle de l'autre ; « liked » reste vrai pour les apps plus anciennes", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: true, activityPush: false } satisfies MessagesStatus);
+    const sent = await send(target, ALICE, BOB, { text: "Regarde ce manteau" });
+    const first = await like(target, BOB, sent.message.id, true, "laugh");
+    expect(first.statusCode).toBe(200);
+    expect(first.json().message).toMatchObject({ liked: { mine: true, theirs: false }, reactions: { mine: "laugh", theirs: null } });
+    const touched = messageRow(fake, sent.message.id).updated_at;
+    expect(touched).toBe(new Date(clock).toISOString());
+    // La même réaction : rien n'est réécrit, l'app de l'autre membre n'a rien à relire.
+    later();
+    expect((await like(target, BOB, sent.message.id, true, "laugh")).json().message.reactions).toEqual({ mine: "laugh", theirs: null });
+    expect(messageRow(fake, sent.message.id).updated_at).toBe(touched);
+    // Une autre : elle remplace la première, et l'autre membre l'apprend à sa relecture.
+    later();
+    expect((await like(target, BOB, sent.message.id, true, "wow")).json().message.reactions).toEqual({ mine: "wow", theirs: null });
+    expect(fake.table("message_reactions")).toEqual([expect.objectContaining({ message_id: sent.message.id, user_id: BOB, kind: "wow" })]);
+    expect(messageRow(fake, sent.message.id).updated_at).toBe(new Date(clock).toISOString());
+    expect((await like(target, ALICE, sent.message.id, true, "thumbs")).json().message).toMatchObject({ liked: { mine: true, theirs: true }, reactions: { mine: "thumbs", theirs: "wow" } });
+    expect(byId((await thread(target, BOB, sent.conversationId)).messages, sent.message.id)).toMatchObject({ liked: { mine: true, theirs: true }, reactions: { mine: "wow", theirs: "thumbs" } });
+    // Chacune des six est acceptée, toujours sur la même ligne.
+    for (const kind of MESSAGE_REACTION_KINDS) expect((await like(target, BOB, sent.message.id, true, kind)).json().message.reactions.mine, kind).toBe(kind);
+    expect(fake.table("message_reactions")).toHaveLength(2);
+    // Retirer : quelle que soit la réaction, même avec une autre clé que la sienne.
+    expect((await like(target, ALICE, sent.message.id, false, "heart")).json().message).toMatchObject({ liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "thumbs" } });
+    expect((await like(target, BOB, sent.message.id, false)).json().message).toMatchObject({ liked: { mine: false, theirs: false }, reactions: { mine: null, theirs: null } });
+    expect(fake.table("message_reactions")).toHaveLength(0);
+  });
+
+  it("compatibilité : la demande du build 10 (sans « kind ») aime avec un cœur, et ne change jamais une réaction déjà choisie ; une app sans v=2 ne reçoit rien de nouveau", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
+    // Exactement le corps qu'envoie l'app du build 10.
+    const old = await as(target, BOB).put(`/api/messages/${sent.message.id}/reaction`, { liked: true });
+    expect(old.statusCode).toBe(200);
+    expect(old.json().message).toMatchObject({ liked: { mine: true, theirs: false }, reactions: { mine: "heart", theirs: null } });
+    expect(fake.table("message_reactions")).toEqual([expect.objectContaining({ user_id: BOB, kind: "heart" })]);
+    // Une réaction choisie depuis une app récente : « Aimer » depuis l'ancienne ne la change pas (elle aime déjà).
+    expect((await like(target, BOB, sent.message.id, true, "sad")).statusCode).toBe(200);
+    const touched = messageRow(fake, sent.message.id).updated_at;
+    later();
+    expect((await like(target, BOB, sent.message.id)).json().message).toMatchObject({ liked: { mine: true, theirs: false }, reactions: { mine: "sad", theirs: null } });
+    expect(fake.table("message_reactions")).toEqual([expect.objectContaining({ user_id: BOB, kind: "sad" })]);
+    expect(messageRow(fake, sent.message.id).updated_at).toBe(touched);
+    // Une app sans v=2 : ni « liked » ni « reactions » ; avec v=2 (build 10 compris), « liked » comme avant, et la réaction à côté.
+    const page = await as(target, ALICE).get(`/api/conversations/${sent.conversationId}`);
+    expect(page.statusCode).toBe(200);
+    for (const field of ['"liked"', '"reactions"', '"sad"']) expect(page.body, field).not.toContain(field);
+    expect(byId((await thread(target, ALICE, sent.conversationId)).messages, sent.message.id)).toMatchObject({ liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "sad" } });
+    // Retirer depuis l'ancienne app : la réaction part, quelle qu'elle soit.
+    expect((await like(target, BOB, sent.message.id, false)).json().message.reactions).toEqual({ mine: null, theirs: null });
+    expect(fake.table("message_reactions")).toHaveLength(0);
+  });
+
+  it("une clé hors de la liste, un émoji, une majuscule, une valeur vide ou d'un autre type : 400, rien n'est écrit", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
+    const invalid = { error: "invalid_body", message: "Réaction invalide." };
+    const payloads = [
+      { liked: true, kind: "fire" },
+      { liked: true, kind: "❤️" },
+      { liked: true, kind: "HEART" },
+      { liked: true, kind: " heart" },
+      { liked: true, kind: "" },
+      { liked: true, kind: null },
+      { liked: true, kind: 1 },
+      { liked: true, kind: ["heart"] },
+      { liked: false, kind: "fire" },
+      { kind: "heart" },
+    ];
+    for (const payload of payloads) {
+      const res = await as(target, BOB).put(`/api/messages/${sent.message.id}/reaction`, payload);
+      expect(res.statusCode, JSON.stringify(payload)).toBe(400);
+      expect(res.json()).toEqual(invalid);
+    }
+    expect(fake.table("message_reactions")).toHaveLength(0);
+    expect(messageRow(fake, sent.message.id).updated_at).toBeNull();
+  });
+
+  it("les mêmes règles que « j'aime » : conversation ouverte aux deux, membres seulement, ni message supprimé, masqué ou signalé, ni blocage, ni compte suspendu ; la même limite ; personne n'est prévenu", async () => {
+    const fake = seeded({ follows: [] });
+    const target = await messagesApp(fake.db);
+    const invitation = await send(target, ALICE, BOB, { text: "Bonjour, on se connaît ?" });
+    for (const user of [ALICE, BOB]) expect((await like(target, user, invitation.message.id, true, "laugh")).statusCode, user).toBe(409);
+    expect((await as(target, BOB).post(`/api/conversations/${invitation.conversationId}/accept`)).statusCode).toBe(204);
+    const notFound = { error: "message_not_found", message: "Message introuvable." };
+    for (const liked of [true, false]) {
+      const res = await like(target, CHLOE, invitation.message.id, liked, "angry");
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual(notFound);
+      expect(res.body).not.toContain("on se connaît");
+    }
+    const deleted = await send(target, ALICE, BOB, { text: "Supprimé" });
+    const hidden = await send(target, ALICE, BOB, { text: "Masqué" });
+    const reported = await send(target, ALICE, BOB, { text: "Signalé" });
+    expect((await remove(target, ALICE, deleted.message.id)).statusCode).toBe(204);
+    messageRow(fake, hidden.message.id).hidden_at = later();
+    expect((await report(target, BOB, "message", reported.message.id)).statusCode).toBe(204);
+    for (const id of [deleted.message.id, hidden.message.id, reported.message.id, UNKNOWN]) expect((await like(target, BOB, id, true, "wow")).statusCode, id).toBe(404);
+    fake.table("blocks").push({ blocker_id: BOB, blocked_id: ALICE, created_at: SINCE });
+    for (const user of [ALICE, BOB]) expect((await like(target, user, invitation.message.id, true, "sad")).json(), user).toEqual(notFound);
+    fake.tables.set("blocks", []);
+    fake.table("suspensions").push({ user_id: ALICE, moderation_action_id: UNKNOWN });
+    expect((await like(target, ALICE, invitation.message.id, true, "thumbs")).statusCode).toBe(403);
+    expect((await target.inject({ method: "PUT", url: `/api/messages/${invitation.message.id}/reaction`, payload: { liked: true, kind: "laugh" } })).statusCode).toBe(401);
+    expect(fake.table("message_reactions")).toHaveLength(0);
+    expect(fake.table("notifications")).toHaveLength(0);
+    // Dans le code : une seule route, une seule limite (300 par heure, toutes réactions confondues), aucun envoi de notification.
+    const routes = readFileSync(join(__dirname, "../src/routes/conversations.ts"), "utf8");
+    const route = routes.slice(routes.indexOf('"/api/messages/:id/reaction"'), routes.indexOf('fastify.delete("/api/messages/:id"'));
+    expect(route).toContain('preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("messageReact")]');
+    expect(route.match(/rateLimit\(/g)).toHaveLength(1);
+    expect(route).not.toMatch(/notifyNewMessage|notifications|unread/);
+    expect(RATE_LIMITS.messageReact).toMatchObject({ max: 300, windowMs: 60 * 60_000 });
+  });
+
+  it("sans la migration 0060 : « Aimer » fonctionne comme avant (un cœur) ; une autre réaction répond « indisponible » sans rien écrire ; l'app est prévenue (reactions: false)", async () => {
+    const fake = seeded({}, WITHOUT_0060);
+    const target = await messagesApp(fake.db);
+    expect(await messageReactionKindsReady(target)).toBe(false);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: false, activityPush: false } satisfies MessagesStatus);
+    const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
+    const unavailable = { error: "message_reactions_unavailable", message: "Cette réaction n'est pas encore disponible : vous pouvez aimer ce message." };
+    for (const kind of MESSAGE_REACTION_KINDS.filter((kind) => kind !== DEFAULT_MESSAGE_REACTION)) {
+      const res = await like(target, BOB, sent.message.id, true, kind);
+      expect(res.statusCode, kind).toBe(404);
+      expect(res.json()).toEqual(unavailable);
+    }
+    expect(fake.table("message_reactions")).toHaveLength(0);
+    expect(messageRow(fake, sent.message.id).updated_at).toBeNull();
+    expect(EN_MESSAGES[unavailable.message]).toBe("This reaction isn't available yet: you can like this message.");
+    // Un cœur, avec ou sans « kind » : la colonne n'est jamais nommée (la fausse base refuserait l'écriture, et la lecture ne montrerait aucun « j'aime »).
+    expect((await like(target, BOB, sent.message.id)).json().message).toMatchObject({ liked: { mine: true, theirs: false }, reactions: { mine: "heart", theirs: null } });
+    expect((await like(target, ALICE, sent.message.id, true, "heart")).json().message).toMatchObject({ liked: { mine: true, theirs: true }, reactions: { mine: "heart", theirs: "heart" } });
+    expect(fake.table("message_reactions")).toHaveLength(2);
+    // Retirer, même avec une autre clé : permis.
+    expect((await like(target, BOB, sent.message.id, false, "laugh")).json().message.reactions).toEqual({ mine: null, theirs: "heart" });
+    expect(byId((await thread(target, BOB, sent.conversationId)).messages, sent.message.id)).toMatchObject({ liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "heart" } });
+    // L'export : chaque « j'aime » est un cœur.
+    const exported = await collectExport(target, ALICE, "alice@example.com");
+    expect(exported.failures).toEqual([]);
+    expect(exported.data.messageReactions).toEqual([{ message_id: sent.message.id, conversation_id: sent.conversationId, other_user_id: BOB, kind: "heart", created_at: expect.any(String) }]);
+  });
+
+  it("la sonde de 0060 est refaite au bout de 5 minutes, puis mémorisée une fois la colonne vue", async () => {
+    const options: FakeDbOptions = { missingColumns: { message_reactions: ["kind"] } };
+    const fake = seeded({}, options);
+    const target = await messagesApp(fake.db);
+    expect(await messageReactionKindsReady(target)).toBe(false);
+    options.missingColumns = {};
+    expect(await messageReactionKindsReady(target)).toBe(false);
+    later(5 * 60_000);
+    expect(await messageReactionKindsReady(target)).toBe(true);
+    options.missingColumns = { message_reactions: ["kind"] };
+    expect(await messageReactionKindsReady(target)).toBe(true);
+  });
+
+  it("l'export : votre réaction, telle que la base la garde ; jamais celle de l'autre membre", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, BOB, ALICE, { text: "Bonjour" });
+    expect((await like(target, ALICE, sent.message.id, true, "angry")).statusCode).toBe(200);
+    expect((await like(target, BOB, sent.message.id, true, "laugh")).statusCode).toBe(200);
+    const forAlice = (await collectExport(target, ALICE, "alice@example.com")).data;
+    expect(forAlice.messageReactions).toEqual([{ message_id: sent.message.id, conversation_id: sent.conversationId, other_user_id: BOB, kind: "angry", created_at: expect.any(String) }]);
+    expect(JSON.stringify(forAlice.messageReactions)).not.toContain("laugh");
+    const forBob = (await collectExport(target, BOB, "bob@example.com")).data;
+    expect(forBob.messageReactions).toEqual([{ message_id: sent.message.id, conversation_id: sent.conversationId, other_user_id: ALICE, kind: "laugh", created_at: expect.any(String) }]);
   });
 });
 
@@ -843,7 +1059,9 @@ describe("relecture : ce qui a changé", () => {
     later();
     const polled = await thread(target, BOB, id, `&after=${encodeURIComponent(sent.message.createdAt)}&changedSince=${encodeURIComponent(second.syncedAt!)}`);
     expect(polled.messages).toEqual([]);
-    expect(polled.changed).toEqual([{ id: sent.message.id, mine: false, text: "Bonjour", wish: null, createdAt: sent.message.createdAt, liked: { mine: false, theirs: true }, replyTo: null, post: null }]);
+    expect(polled.changed).toEqual([
+      { id: sent.message.id, mine: false, text: "Bonjour", wish: null, createdAt: sent.message.createdAt, liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "heart" }, replyTo: null, post: null },
+    ]);
     // Relu une fois, il ne revient plus.
     later();
     expect((await thread(target, BOB, id, `&changedSince=${encodeURIComponent(polled.syncedAt!)}`)).changed).toEqual([]);
@@ -909,7 +1127,7 @@ describe("anciennes versions de l'app (sans v=2)", () => {
         expect(read.messages, url).toEqual(expected);
         expect(read, url).not.toHaveProperty("changed");
         expect(read, url).not.toHaveProperty("syncedAt");
-        for (const field of ['"liked"', '"replyTo"', '"post"', '"deleted"', "daim", "À effacer"]) expect(page.body, `${url} ${field}`).not.toContain(field);
+        for (const field of ['"liked"', '"reactions"', '"replyTo"', '"post"', '"deleted"', "daim", "À effacer"]) expect(page.body, `${url} ${field}`).not.toContain(field);
       }
       // GET /api/conversations : l'aperçu.
       const listed = await as(target, BOB, english).get("/api/conversations");
@@ -1024,7 +1242,7 @@ describe("règle 9 : export des données", () => {
     // Bob (qui l'a écrit) : son propre contenu, conservé.
     expect(row(forBob.messages, insult.message.id)).toMatchObject({ sender_id: BOB, body: INSULT, post_id: POST, shared_post: true });
     // « J'aime » : seulement les siens, avec l'autre membre de la conversation.
-    expect(forAlice.messageReactions).toEqual([{ message_id: kept.message.id, conversation_id: kept.conversationId, other_user_id: BOB, created_at: expect.any(String) }]);
+    expect(forAlice.messageReactions).toEqual([{ message_id: kept.message.id, conversation_id: kept.conversationId, other_user_id: BOB, kind: "heart", created_at: expect.any(String) }]);
     expect(forBob.messageReactions).toEqual([]);
   });
 

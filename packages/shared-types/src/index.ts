@@ -99,6 +99,11 @@ export interface UpdateLocaleRequest {
   locale: AppLocale;
 }
 
+/** La phrase générique d'une requête refusée par le serveur (apps/backend/src/lib/messages.ts), dans chaque langue.
+ * Du texte technique : l'app ne la montre jamais telle quelle (apps/mobile/src/lib/api-error.ts, build 11). Un seul
+ * endroit pour les deux côtés, pour qu'ils ne divergent pas. */
+export const GENERIC_CLIENT_ERROR_MESSAGES = { fr: "Requête invalide.", en: "Invalid request." } as const satisfies Record<AppLocale, string>;
+
 /** Mot à taper pour confirmer la suppression de son compte (lot 5), dans la
  * langue de l'app. */
 export const ACCOUNT_DELETION_WORDS = { fr: "SUPPRIMER", en: "DELETE" } as const satisfies Record<AppLocale, string>;
@@ -394,10 +399,13 @@ export interface ProductSearch {
    * (interrupteur coupé, recherche plus ancienne, ancien serveur). Les
    * propositions du complément sont dans `matches`, avec leur `origin`. */
   complement?: SearchComplement;
-  /** Relecture d'une recherche (GET /api/searches/:id) seulement : ses
+  /** Relecture d'une recherche (GET /api/searches/:id) : ses
    * propositions déjà gardées dans les Envies de la personne, ou rangées dans
    * son Vault — le résultat rouvert affiche « Gardée » et « Ajoutée au Vault ».
-   * Absents ailleurs, et d'un ancien serveur. */
+   * Croquis 44 « Un historique qui raconte » (validé par le fondateur le
+   * 16 décembre 2026) : aussi dans l'historique (GET /api/searches), pour la
+   * seule proposition montrée sur la case (« Gardée », « Achetée ») ; ajout
+   * compatible, sans migration. Absents d'un ancien serveur (aucune mention). */
   wishlistMatchIds?: string[];
   vaultMatchIds?: string[];
   /** Le verdict (lot « verdict », migration facultative 0055) : la phrase de
@@ -429,6 +437,13 @@ export interface ProductSearch {
   /** Même lot : les mots nomment une pièce et AUCUNE proposition ne la
    * nomme (l'app le dit honnêtement). Absent sinon. */
   wordsUnmatched?: boolean;
+  /** Build 11 (décision du fondateur du 15 décembre 2026, « talons » : rien
+   * n'avait changé, sans un mot) — réponse du lancement seulement, comme
+   * wordsUnmatched : des mots ont été tapés, aucun ne nomme une pièce connue,
+   * aucune proposition ne contient un des mots, et l'IA n'a pas resserré la
+   * zone : les mots n'ont rien changé (l'app le dit en une ligne). Absent
+   * sinon, et d'un ancien serveur ; une app plus ancienne l'ignore. */
+  wordsIgnored?: boolean;
   /** Précision par écrit avec l'IA (lot 7B) — réponse du lancement
    * seulement, jamais enregistrée : l'IA a repéré la pièce écrite et la
    * recherche visuelle a porté sur cette zone resserrée (proportions de
@@ -1765,6 +1780,8 @@ export interface MessagesStatus {
   push?: boolean;
   /** Lot « messages, plus de confort » (migration 0044) : aimer, répondre, supprimer, envoyer une publication. Absent chez un serveur plus ancien (lu comme faux). */
   actions?: boolean;
+  /** Lot réactions (migration 0060) : les six réactions sont possibles. Absent chez un serveur plus ancien, ou faux sans 0060 : l'app ne propose que le cœur (« Aimer »). */
+  reactions?: boolean;
   /** Lot « découverte » (migration 0051) : les notifications d'activité sur le téléphone sont possibles (PUSH_ENABLED et 0051), même sans la messagerie. Absent chez un serveur plus ancien (lu comme faux) : l'app cache leurs quatre interrupteurs. */
   activityPush?: boolean;
 }
@@ -1847,8 +1864,10 @@ export interface ChatMessage {
   createdAt: string;
   /** Lot « messages, plus de confort » : supprimé par la personne qui l'a écrit (ni texte ni carte). */
   deleted?: boolean;
-  /** « J'aime » de chacun des deux membres. */
+  /** « J'aime » de chacun des deux membres (vrai pour toute réaction : gardé pour les apps plus anciennes). */
   liked?: MessageLikes;
+  /** Lot réactions (migration 0060) : la réaction de chacun des deux membres, envoyée avec `liked`. */
+  reactions?: MessageReactions;
   /** Le message auquel celui-ci répond ; null : aucun. */
   replyTo?: MessageQuote | null;
   /** La publication envoyée dans ce message ; null : aucune. */
@@ -2280,6 +2299,10 @@ export interface WishAlertNews {
   threshold: number | null;
   currency: string | null;
   seenOn: string;
+  /** Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la proposition d'origine
+   * de l'Envie (null : envie sans proposition), pour que la case de « Récemment spottées » montre sa baisse de prix.
+   * Ajout compatible, sans migration ; absent d'un ancien serveur (aucune mention sur la case). */
+  productMatchId?: string | null;
 }
 
 /** GET /api/alerts/news : vos nouveautés (vide sans les alertes sur le serveur). */
@@ -2676,6 +2699,46 @@ export interface VideoPieceAttestRequest {
 }
 
 export type VideoPieceAttestResponse = { attested: true } | { attested: false; reason: "not_needed" };
+
+// ---- Build 11, croquis 46 « Déjà trouvée » (validé par le fondateur le 16 décembre 2026) ----
+/** POST /api/video-links/keep : « Garder » une pièce déjà repérée dans cette vidéo (aucune nouvelle recherche). Le
+ * serveur la relit dans la mémoire de la vidéo (son nom, son image, son prix, le lien de SA boutique, jamais un lien
+ * affilié) : rien de la requête n'est rangé tel quel. Réponse : KeepSharedItemResponse (« Garder » une envie d'un ami). */
+export interface VideoKeepRequest {
+  url: string;
+  productKey: string;
+}
+
+// ---- Build 11, croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) ----
+// GET /api/video-links/most-spotted, derrière l'interrupteur du serveur MOST_SPOTTED_ENABLED (ÉTEINT par défaut : 404
+// « most_spotted_off », et l'app cache la section). Aucun nom, aucun identifiant de membre, de spot ni de recherche :
+// seulement des pièces confirmées par plusieurs membres, et combien de membres.
+
+/** Une pièce parmi les plus spottées de la semaine. */
+export interface MostSpottedPiece {
+  /** Clé « même page » (64 caractères hexadécimaux) : avec `videoUrl`, ouvre la page de la pièce (GET /api/video-links/piece). */
+  productKey: string;
+  productName: string;
+  brand: string | null;
+  imageUrl: string;
+  priceMin: number | null;
+  currency: string | null;
+  merchantName: string | null;
+  /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
+  merchantUrl: string;
+  isAffiliate: boolean;
+  /** Membres distincts qui l'ont trouvée ou confirmée pendant la période (« 128 fois »). */
+  members: number;
+  /** L'adresse publique de la vidéo où elle a été le plus trouvée (sans paramètre de suivi). */
+  videoUrl: string;
+}
+
+/** GET /api/video-links/most-spotted */
+export interface MostSpottedResponse {
+  /** La période comptée, en jours (7). */
+  days: number;
+  pieces: MostSpottedPiece[];
+}
 
 // ---- Essayage virtuel photo (lot « essayage virtuel », novembre 2026) ----
 // Fonction éteinte par défaut (TRYON_ENABLED et feature_flags.tryon). TYPES
@@ -3125,10 +3188,36 @@ export const CLIENT_LEVEL = "2";
 /** Longueur maximale de l'extrait d'un message cité. */
 export const MESSAGE_QUOTE_MAX_LENGTH = 80;
 
-/** « J'aime » d'un message : le vôtre, et celui de l'autre membre. */
+/** « J'aime » d'un message : le vôtre, et celui de l'autre membre. Depuis
+ * les réactions (migration 0060), vrai pour n'importe quelle réaction : une
+ * app plus ancienne montre un cœur à la place de l'émoji choisi. */
 export interface MessageLikes {
   mine: boolean;
   theirs: boolean;
+}
+
+// ---- Réactions aux messages (lot réactions, migration 0060) ----
+// Décision du fondateur du 14 décembre 2026 (build 11, demande d'une
+// personne qui teste l'app : « on ne peut pas react aux msg ») : plusieurs
+// émojis, comme sur Instagram. Une réaction par membre et par message ; en choisir une autre
+// remplace la précédente. Le serveur et la base ne connaissent que ces clés,
+// jamais les émojis eux-mêmes : l'app choisit le dessin.
+
+/** Les réactions possibles, dans l'ordre de la palette. `heart` : le
+ * « j'aime » d'avant (0044) ; tous les « j'aime » déjà donnés en sont. */
+export const MESSAGE_REACTION_KINDS = ["heart", "laugh", "wow", "sad", "angry", "thumbs"] as const;
+export type MessageReactionKind = (typeof MESSAGE_REACTION_KINDS)[number];
+/** La réaction d'une demande qui n'en nomme aucune (app du build 10 et d'avant). */
+export const DEFAULT_MESSAGE_REACTION: MessageReactionKind = "heart";
+
+export function isMessageReactionKind(value: unknown): value is MessageReactionKind {
+  return typeof value === "string" && (MESSAGE_REACTION_KINDS as readonly string[]).includes(value);
+}
+
+/** La réaction de chacun des deux membres sur un message ; null : aucune. */
+export interface MessageReactions {
+  mine: MessageReactionKind | null;
+  theirs: MessageReactionKind | null;
 }
 
 /** Le message auquel un message répond, tel que la personne qui lit peut le
@@ -3152,9 +3241,19 @@ export type MessagePostCard =
   | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null }
   | { available: false };
 
-/** PUT /api/messages/:id/reaction : aimer un message, ou ne plus l'aimer. */
+/** PUT /api/messages/:id/reaction : aimer un message, ou ne plus l'aimer.
+ * Réactions (migration 0060) :
+ * - `liked: true` avec `kind` : votre réaction devient celle-ci (elle
+ *   remplace la précédente) ;
+ * - `liked: true` sans `kind` (app du build 10 et d'avant) : un cœur si vous
+ *   n'aviez pas encore réagi, sinon votre réaction ne change pas ;
+ * - `liked: false` : votre réaction est retirée, quelle qu'elle soit
+ *   (`kind` est vérifié, puis ignoré).
+ * Une clé hors de MESSAGE_REACTION_KINDS : 400. Une autre réaction que le
+ * cœur sur un serveur sans 0060 : 404 `message_reactions_unavailable`. */
 export interface MessageReactionRequest {
   liked: boolean;
+  kind?: MessageReactionKind;
 }
 
 /** Réponse : le message, tel que la personne qui lit le voit maintenant. */
@@ -3170,6 +3269,8 @@ export const MESSAGE_ACTIONS_ERRORS = {
   messageNotFound: "message_not_found",
   /** La conversation n'est pas ouverte aux deux membres (409). */
   notOpen: "conversation_not_open",
+  /** Migration 0060 absente (404) : seul le cœur est possible ; l'app ne propose pas les autres réactions. */
+  reactionsUnavailable: "message_reactions_unavailable",
 } as const;
 
 // ---- Quotas par membre (lot quotas, migration 0053) ----

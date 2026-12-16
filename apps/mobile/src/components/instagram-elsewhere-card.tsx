@@ -11,14 +11,17 @@ import { useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { VideoFoundPiece } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { lienDansUnePhrase } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { formatPrice } from "@/lib/format";
 import type { IgCardReason } from "@/lib/instagram-playability";
 import { ChevronIcon } from "@/components/icons";
+import { LoadFailure } from "@/components/load-failure";
+import { Skeleton } from "@/components/skeleton";
 import { SpotImage } from "@/components/spot-image";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** La liste des pièces déjà trouvées : `off` = le serveur ne la donne pas (interrupteur éteint) — rien de la section. */
@@ -35,10 +38,11 @@ function shopAndPrice(piece: VideoFoundPiece): { shop: string | null; price: str
 function FoundPieceRow({ piece, onPress }: { piece: VideoFoundPiece; onPress: () => void }) {
   const { shop, price } = shopAndPrice(piece);
   const foundBy = t.videoLink.elsewhere.foundBy(piece.finders);
-  // Un seul libellé VoiceOver par ligne : le nom, la boutique et le prix, puis combien de personnes l'ont trouvée.
-  const label = [piece.productName, [shop, price].filter(Boolean).join(" · "), foundBy].filter(Boolean).join(", ");
+  // Un seul libellé VoiceOver par ligne : le nom, la boutique et le prix, puis combien de personnes l'ont trouvée ; des
+  // virgules, jamais « · », que VoiceOver peut lire « point médian » (analyse VoiceOver du 16 décembre 2026).
+  const label = [piece.productName, shop, price, foundBy].filter(Boolean).join(", ");
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]} accessibilityRole="button" accessibilityLabel={label}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={label}>
       <View style={styles.thumb}>
         <SpotImage fallbackUri={piece.imageUrl} style={styles.fill} fit="cover" size="small" />
       </View>
@@ -55,7 +59,10 @@ function FoundPieceRow({ piece, onPress }: { piece: VideoFoundPiece; onPress: ()
         ) : null}
         <Text style={styles.rowFinders}>{foundBy}</Text>
       </View>
-      <Text style={styles.chevron}>›</Text>
+      {/* La flèche des lignes (R31 : une icône de la famille, jamais un caractère). */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <ChevronIcon direction="right" size={18} tint={color.acier} />
+      </View>
     </Pressable>
   );
 }
@@ -66,18 +73,22 @@ function FoundPiecesSection({ state, onRetry, onOpen }: { state: Exclude<FoundPi
       <Text style={styles.sectionTitle} accessibilityRole="header">
         {t.videoLink.elsewhere.piecesTitle}
       </Text>
+      {/* Charte d'homogénéité (R25 et R16, 16 décembre 2026) : l'attente a la forme des lignes à venir (le squelette
+          commun), l'échec est l'état « erreur » commun (la phrase, puis « Réessayer »). */}
       {state.kind === "loading" ? (
-        // Une ligne fine, pas de rond qui tourne.
-        <View style={styles.loadingTrack} accessible accessibilityRole="progressbar" accessibilityLabel={t.videoLink.elsewhere.piecesTitle}>
-          <View style={styles.loadingFill} />
+        <View style={styles.rows} accessible accessibilityRole="progressbar" accessibilityLabel={t.videoLink.elsewhere.piecesTitle}>
+          {[0, 1].map((key) => (
+            <View key={key} style={[styles.row, styles.skeletonRow]}>
+              <Skeleton style={styles.thumb} />
+              <View style={styles.rowText}>
+                <Skeleton style={styles.skeletonName} />
+                <Skeleton style={styles.skeletonDetails} />
+              </View>
+            </View>
+          ))}
         </View>
       ) : state.kind === "failed" ? (
-        <View style={styles.failed}>
-          <Text style={styles.note}>{state.offline ? t.common.offline : t.videoLink.elsewhere.piecesFailed}</Text>
-          <Pressable onPress={onRetry} style={styles.retry} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.retryLabel}>{t.videoLink.retry}</Text>
-          </Pressable>
-        </View>
+        <LoadFailure message={state.offline ? t.common.offline : t.videoLink.elsewhere.piecesFailed} onRetry={onRetry} />
       ) : state.pieces.length === 0 ? (
         <Text style={styles.note}>{t.videoLink.elsewhere.piecesEmpty}</Text>
       ) : (
@@ -148,36 +159,34 @@ export function InstagramElsewhereCard({ url, reason, pieces, onRetry }: { url: 
 }
 
 const styles = themedStyles(() => ({
-  card: { borderRadius: radius.piece, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: 1, borderColor: color.filet, paddingTop: 18, paddingHorizontal: space.md, paddingBottom: 14 },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  card: { borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: 1, borderColor: color.filet, paddingTop: 18, paddingHorizontal: space.md, paddingBottom: 14 },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  reason: { marginTop: 2, fontSize: font.secondary, lineHeight: 21, color: color.acier },
+  reason: { marginTop: 2, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   section: { marginTop: space.md },
-  sectionTitle: { fontSize: font.secondary, lineHeight: 20, fontWeight: "600", color: color.encre },
+  sectionTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "600", color: color.encre },
   rows: { marginTop: 10, gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: size.touchTarget, padding: space.sm, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, backgroundColor: color.porcelaine },
-  rowPressed: { opacity: 0.7 },
-  thumb: { width: 56, height: 68, borderRadius: radius.pieceThumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  thumb: { width: 56, height: 68, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
   rowText: { flex: 1, minWidth: 0 },
-  rowName: { fontSize: font.secondary, lineHeight: 20, fontWeight: "500", color: color.encre },
-  rowDetails: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  rowName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
+  rowDetails: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   rowPrice: { color: color.encre, fontWeight: "600" },
-  rowFinders: { fontSize: font.caption, lineHeight: 17, color: color.acier, marginTop: 1 },
-  chevron: { fontSize: 22, lineHeight: 22, color: color.acier },
-  loadingTrack: { marginTop: space.md, height: 2, borderRadius: 1, backgroundColor: color.filet, overflow: "hidden" },
-  loadingFill: { width: "30%", height: "100%", backgroundColor: color.encre },
-  failed: { marginTop: space.sm, gap: space.xs },
-  note: { marginTop: space.sm, fontSize: font.caption, lineHeight: 18, color: color.acier },
-  retry: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
-  retryLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
+  rowFinders: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 1 },
+  // Les lignes du squelette : la place du nom et de la boutique.
+  skeletonRow: { borderColor: color.filet },
+  skeletonName: { height: 14, width: "70%", borderRadius: radius.sm },
+  skeletonDetails: { height: 12, width: "45%", borderRadius: radius.sm, marginTop: space.sm },
+  note: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   notThere: { marginTop: 10, minHeight: size.touchTarget, justifyContent: "center" },
-  notThereText: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  notThereText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   inlineLink: { ...lienDansUnePhrase, color: color.vert },
   fold: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", gap: 6 },
-  foldText: { flexShrink: 1, fontSize: font.caption, lineHeight: 18, color: color.acier },
+  foldText: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   steps: { marginTop: space.xs, gap: space.sm },
   stepRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  stepNumber: { width: 22, height: 22, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, textAlign: "center", lineHeight: 20, fontSize: font.caption, color: color.encre, fontWeight: "600" },
-  stepText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: 21 },
-  held: { marginTop: 10, fontSize: font.caption, lineHeight: 18, color: color.acier },
+  stepNumber: { width: 22, height: 22, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, textAlign: "center", lineHeight: lineHeight.caption, fontSize: font.caption, color: color.encre, fontWeight: "600" },
+  stepText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  held: { marginTop: 10, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

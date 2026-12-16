@@ -170,11 +170,14 @@ describe("toutes les routes demandent un compte connecté", () => {
 
   it("chaque route a sa propre limite de débit", () => {
     expect(RATE_LIMITS.videoLookup).toMatchObject({ max: 120 });
-    // Revue de sécurité : 10 liens courts par membre (et non 30), 10 demandes vers Meta par membre.
+    // Revue de sécurité : 10 liens courts par membre (et non 30). Build 11 (essai du fondateur du 15 décembre 2026 :
+    // bloqué après 8 ou 9 vidéos Instagram) : 60 demandes vers Meta par membre et par heure (et non plus 10), 240
+    // appels de la route (et non plus 60) ; toujours par membre, jamais un plafond commun.
     expect(RATE_LIMITS.videoShortLink).toMatchObject({ max: 10 });
     expect(RATE_LIMITS.videoShortLinkGlobal).toMatchObject({ scope: "global" });
-    expect(RATE_LIMITS.videoEmbed).toMatchObject({ max: 60 });
-    expect(RATE_LIMITS.videoEmbedFetch).toMatchObject({ max: 10, windowMs: 60 * 60 * 1000 });
+    expect(RATE_LIMITS.videoEmbed).toMatchObject({ max: 240, windowMs: 60 * 60 * 1000 });
+    expect("scope" in RATE_LIMITS.videoEmbed).toBe(false);
+    expect(RATE_LIMITS.videoEmbedFetch).toMatchObject({ max: 60, windowMs: 60 * 60 * 1000 });
     expect("scope" in RATE_LIMITS.videoEmbedFetch).toBe(false);
     expect(RATE_LIMITS.videoSpot).toMatchObject({ max: 60 });
     expect(RATE_LIMITS.videoConfirm).toMatchObject({ max: 120 });
@@ -472,7 +475,7 @@ describe("revue de sécurité : limite par membre des demandes vers Meta (videoE
   const HTML = '<blockquote class="instagram-media">Publication (@mode.paris)</blockquote>';
   const meta = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-  it("seules les demandes qui partent vers Meta comptent : 10 codes inventés, puis 429 sans appel ; une vidéo déjà en mémoire reste servie", async () => {
+  it("seules les demandes qui partent vers Meta comptent : 60 codes inventés, puis 429 sans appel ; une vidéo déjà en mémoire reste servie", async () => {
     // Limites actives pour ce test (coupées par défaut sous Vitest) ; un membre à part.
     vi.stubEnv("NODE_ENV", "production");
     const MALLORY = "d0000000-0000-4000-8000-000000000004";
@@ -480,19 +483,50 @@ describe("revue de sécurité : limite par membre des demandes vers Meta (videoE
     safeFetchMock.mockResolvedValueOnce(meta({ html: HTML }));
     expect((await as(target, BOB).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(REEL)}`)).statusCode).toBe(200);
     safeFetchMock.mockImplementation(async () => meta({ error: { code: 100 } }, 400));
-    for (let index = 0; index < 10; index++) {
+    for (let index = 0; index < 60; index++) {
       const res = await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(`https://www.instagram.com/reel/FAUX${String(index).padStart(7, "0")}/`)}`);
       expect(res.statusCode).toBe(404);
     }
-    expect(safeFetchMock).toHaveBeenCalledTimes(11);
-    const refused = await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent("https://www.instagram.com/reel/FAUX0000010/")}`);
+    expect(safeFetchMock).toHaveBeenCalledTimes(61);
+    const refused = await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent("https://www.instagram.com/reel/FAUX0000060/")}`);
     expect(refused.statusCode).toBe(429);
     expect(refused.json()).toEqual({ error: "rate_limited", message: "Trop de tentatives en peu de temps. Réessayez dans quelques instants." });
-    expect(safeFetchMock).toHaveBeenCalledTimes(11);
+    // Build 11 : le délai avant de réessayer (en secondes, au plus l'heure de la fenêtre), lu par l'app.
+    const wait = Number(refused.headers["retry-after"]);
+    expect(Number.isInteger(wait)).toBe(true);
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThanOrEqual(60 * 60);
+    expect(safeFetchMock).toHaveBeenCalledTimes(61);
     // Réponses gardées en mémoire : servies sans appel, même limite atteinte.
     expect((await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(REEL)}`)).json()).toEqual({ html: HTML, creatorHandle: "mode.paris" });
     expect((await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent("https://www.instagram.com/reel/FAUX0000003/")}`)).statusCode).toBe(404);
-    expect(safeFetchMock).toHaveBeenCalledTimes(11);
+    expect(safeFetchMock).toHaveBeenCalledTimes(61);
+  });
+
+  it("build 11 : un vrai membre qui enchaîne 20 vidéos Instagram dans l'heure n'est jamais arrêté", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const CAROL = "c0000000-0000-4000-8000-000000000003";
+    const target = await buildApp();
+    safeFetchMock.mockImplementation(async () => meta({ html: HTML }));
+    for (let index = 0; index < 20; index++) {
+      const url = `https://www.instagram.com/reel/VRAI${String(index).padStart(7, "0")}/`;
+      // Chaque vidéo ouverte, puis rouverte (« Réessayer », retour au lecteur) : deux appels de la route.
+      expect((await as(target, CAROL).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(url)}`)).statusCode).toBe(200);
+      expect((await as(target, CAROL).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(url)}`)).statusCode).toBe(200);
+    }
+    expect(safeFetchMock).toHaveBeenCalledTimes(20);
+  });
+
+  it("au-delà des 240 appels de la route dans l'heure : 429 de la limite commune, avec Retry-After", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const DAVE = "e0000000-0000-4000-8000-000000000005";
+    const target = await buildApp();
+    safeFetchMock.mockImplementation(async () => meta({ html: HTML }));
+    for (let index = 0; index < 240; index++) expect((await as(target, DAVE).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(REEL)}`)).statusCode).toBe(200);
+    const refused = await as(target, DAVE).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(REEL)}`);
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ error: "rate_limited" });
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
   });
 });
 

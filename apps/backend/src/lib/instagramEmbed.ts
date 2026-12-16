@@ -23,6 +23,11 @@
 // - Contenu privé, supprimé ou non intégrable : « unavailable », gardé 1 h
 //   dans une PETITE mémoire à part (500 codes) : des codes inventés ne
 //   chassent jamais les vrais codes d'intégration de la mémoire principale.
+// - Build 11 (essai du fondateur du 15 décembre 2026) : quand Meta répond en
+//   échec, la route journalise son statut HTTP et son code d'erreur
+//   (`onMetaFailure`), jamais l'adresse demandée, la réponse brute ni le
+//   message de Meta : de quoi distinguer nos limites, celles de Meta et un
+//   vrai refus, sans donnée personnelle.
 import type { VideoLink } from "@monapp/shared-types";
 import { safeFetch } from "./safeFetch.js";
 
@@ -47,8 +52,34 @@ const EMBED_HTML_MAX_LENGTH = 30_000;
 export type InstagramEmbedIssue = "limit" | "unavailable" | "unreachable" | "rate_limited";
 export type InstagramEmbed = { ok: true; html: string; creatorHandle: string | null } | { ok: false; issue: InstagramEmbedIssue };
 
-/** Ce que Meta a répondu, et rien d'autre : le code et le pseudo qui y est écrit. */
-type MetaAnswer = { ok: true; html: string; metaHandle: string | null } | { ok: false; issue: InstagramEmbedIssue };
+/** Ce que l'on sait d'une demande à Meta en échec, pour le journal du serveur : le statut HTTP, le code et le
+ * sous-code d'erreur de Meta (des nombres), son type d'erreur (« OAuthException »…), ou le nom de l'erreur réseau
+ * (« TimeoutError »…). Jamais l'adresse, le message ni la réponse de Meta. */
+export interface InstagramMetaFailure {
+  issue: InstagramEmbedIssue;
+  metaStatus: number | null;
+  metaCode: number | null;
+  metaSubcode: number | null;
+  metaType: string | null;
+  /** network : pas de réponse ; json : réponse illisible ; error : erreur de Meta ; no_html : 200 sans code utilisable. */
+  failure: "network" | "json" | "error" | "no_html";
+  networkError: string | null;
+}
+
+/** Ce que Meta a répondu, et rien d'autre : le code et le pseudo qui y est écrit ; en échec, de quoi le journaliser. */
+type MetaAnswer = { ok: true; html: string; metaHandle: string | null } | { ok: false; issue: InstagramEmbedIssue; meta: InstagramMetaFailure };
+
+const numberOrNull = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+/** Un type d'erreur de Meta : un mot court (lettres et chiffres), sinon rien. */
+const shortWord = (value: unknown): string | null => (typeof value === "string" && /^[A-Za-z0-9_]{1,40}$/.test(value) ? value : null);
+
+function metaFailure(issue: InstagramEmbedIssue, failure: InstagramMetaFailure["failure"], details: Partial<InstagramMetaFailure> = {}): MetaAnswer {
+  return {
+    ok: false,
+    issue,
+    meta: { issue, metaStatus: null, metaCode: null, metaSubcode: null, metaType: null, failure, networkError: null, ...details },
+  };
+}
 
 interface Found {
   html: string;
@@ -96,25 +127,30 @@ async function askMeta(link: VideoLink): Promise<MetaAnswer> {
   let response: Response;
   try {
     response = await safeFetch(endpoint, { allowedHosts: ["graph.facebook.com"], signal: AbortSignal.timeout(OEMBED_TIMEOUT_MS) });
-  } catch {
-    return { ok: false, issue: "unreachable" };
+  } catch (error) {
+    // Le nom de l'erreur seulement (« TimeoutError »…) : son message peut contenir l'adresse demandée.
+    return metaFailure("unreachable", "network", { networkError: error instanceof Error ? (shortWord(error.name) ?? "Error") : "unknown" });
   }
-  if (response.status === 429) return { ok: false, issue: "limit" };
-  if (response.status >= 500) return { ok: false, issue: "unreachable" };
+  const metaStatus = response.status;
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    return { ok: false, issue: response.ok ? "unreachable" : "unavailable" };
+    body = undefined;
   }
+  const error = (body as { error?: { code?: unknown; error_subcode?: unknown; type?: unknown } } | null | undefined)?.error;
+  const details = { metaStatus, metaCode: numberOrNull(error?.code), metaSubcode: numberOrNull(error?.error_subcode), metaType: shortWord(error?.type) };
+  if (response.status === 429) return metaFailure("limit", "error", details);
+  if (response.status >= 500) return metaFailure("unreachable", "error", details);
+  if (body === undefined) return metaFailure(response.ok ? "unreachable" : "unavailable", "json", details);
   if (!response.ok) {
     // Meta signale ses limites par un code d'erreur (4, 17, 32, 613), parfois avec un statut 400.
-    const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
-    return { ok: false, issue: code === 4 || code === 17 || code === 32 || code === 613 ? "limit" : "unavailable" };
+    const code = error?.code;
+    return metaFailure(code === 4 || code === 17 || code === 32 || code === 613 ? "limit" : "unavailable", "error", details);
   }
   const html = (body as { html?: unknown } | null)?.html;
   if (typeof html !== "string" || html.length === 0 || html.length > EMBED_HTML_MAX_LENGTH || !html.includes("instagram-media")) {
-    return { ok: false, issue: "unavailable" };
+    return metaFailure("unavailable", "no_html", details);
   }
   // Seul ce que Meta a écrit est gardé : jamais le pseudo du lien demandé.
   return { ok: true, html, metaHandle: handleInEmbed(html) };
@@ -143,8 +179,14 @@ function servedTo(link: VideoLink, answer: { html: string; metaHandle: string | 
  * mémoire pendant 24 h, sinon demandé à Meta dans la limite horaire.
  * `beforeFetch` est appelée juste avant une demande qui part vraiment vers
  * Meta (jamais pour une réponse gardée en mémoire) : elle peut la refuser
- * (limite par membre) ; la réponse est alors « rate_limited ». */
-export async function instagramEmbed(link: VideoLink, now: () => number = Date.now, options: { beforeFetch?: () => boolean } = {}): Promise<InstagramEmbed> {
+ * (limite par membre) ; la réponse est alors « rate_limited ».
+ * `onMetaFailure` : une fois par demande partie vers Meta et revenue en échec,
+ * chez le membre qui l'a fait partir (pour le journal du serveur). */
+export async function instagramEmbed(
+  link: VideoLink,
+  now: () => number = Date.now,
+  options: { beforeFetch?: () => boolean; onMetaFailure?: (failure: InstagramMetaFailure) => void } = {}
+): Promise<InstagramEmbed> {
   if (link.platform !== "instagram") return { ok: false, issue: "unavailable" };
   const at = now();
   const known = found.get(link.videoKey);
@@ -161,11 +203,12 @@ export async function instagramEmbed(link: VideoLink, now: () => number = Date.n
       .then((answer) => {
         if (!answer.ok && answer.issue === "limit") silentUntil = now() + INSTAGRAM_EMBED_COOLDOWN_MS;
         remember(link.videoKey, answer, now());
+        if (!answer.ok) options.onMetaFailure?.(answer.meta);
         return answer;
       })
       .finally(() => pending.delete(link.videoKey));
     pending.set(link.videoKey, running);
   }
   const answer = await running;
-  return answer.ok ? servedTo(link, answer) : answer;
+  return answer.ok ? servedTo(link, answer) : { ok: false, issue: answer.issue };
 }

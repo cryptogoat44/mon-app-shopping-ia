@@ -1,32 +1,32 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { PRIVACY_LEVELS, type PrivacyLevel, type WishAlertState, type WishlistItemDetail } from "@monapp/shared-types";
-import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fetchWishAlertsStatus, fetchWishlistItem, republishWish } from "@/lib/api";
-import { useToast } from "@/lib/toast-context";
+import type { WishAlertState, WishlistItemDetail } from "@monapp/shared-types";
+import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fetchWishAlertsStatus, fetchWishlistItem } from "@/lib/api";
+import { useToast, useToastKeepClear } from "@/lib/toast-context";
+import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { useAuth } from "@/lib/auth-context";
 import { wishShareHint } from "@/lib/friend-shelves";
-import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { alertDetails, bellButtonText, bellOn, bellVisible, canReportWish, priceDropNow, type StockReportTarget } from "@/lib/wish-alerts";
-import { pairStacked } from "@/lib/text-fit";
+import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, type StockReportTarget } from "@/lib/wish-alerts";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert } from "@/lib/keep-alert";
 import { addToVaultFromQuestion, noStepFor, targetOfWish } from "@/lib/purchase-question";
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
 import { vaultChanged } from "@/lib/vault-changes";
 import { FROM_ALERT } from "@/lib/push-state";
-import { shareWishOutside } from "@/lib/share-wish";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { confirmDestructive } from "@/lib/confirm";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { lienSouligne } from "@/theme/accent";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
-import { PrivateAccountNote } from "@/components/private-account-note";
-import { ShareIcon } from "@/components/icons";
+import { PlusIcon, SendIcon } from "@/components/icons";
 import { ProductFrame } from "@/components/product-frame";
+import { ZoomTarget } from "@/components/zoom-transition";
 import type { ZoomState } from "@/components/image-viewer";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -36,6 +36,13 @@ import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { WishAlertButton, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
+import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { Skeleton } from "@/components/skeleton";
+import { useWishSendSheet } from "@/components/send-sheet";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -61,20 +68,43 @@ function displayPrice(item: WishlistItemDetail): string | null {
 // notification ne dit plus ni la pièce, ni la boutique, ni le prix ; la fiche
 // montre ce qui a changé, chargé depuis le serveur (la cloche : dernier prix
 // vu dans votre pays, et l'état du stock quand il est connu).
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+// que tu rates aucun endroit ») :
+// - R11 : la barre commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour aux Envies »), 16 pt de marge ;
+// - R16, R25 : pendant la lecture, la forme de la fiche en squelette ; en échec, la phrase et « Réessayer » ;
+// - R7 : sous « Voir chez … », UNE rangée d'actions comme sous un résultat (croquis 10) : « Je l'ai achetée » (menu des
+//   catégories), « Alerte », « Collections », « Envoyer » ;
+// - croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience » n° 12) :
+//   « Envoyer » ouvre la feuille commune (components/send-sheet.tsx), sur l'iPhone comme sur le site : une personne →
+//   l'envie part dans vos Messages (l'ancien « Envoyer dans une conversation » ; serveur sans messagerie : dans ses
+//   « Reçues », l'ancien « Envoyer à quelqu'un sur Spotto »), puis « Publier sur mon profil » (la visibilité dans le
+//   menu d'iOS, la vôtre par défaut cochée), « Copier le lien », « Partager vers… ». Elle remplace le menu « Partager »
+//   et les boutons empilés (choix de visibilité, « Publier sur mon profil », trois boutons de partage du site) ; sous
+//   la rangée ne restent que l'état d'une envie déjà publiée (« Sur votre profil · … », « Voir la publication ») et
+//   la phrase sur qui voit vos Envies ; R9 : les boutons communs ;
+// - R3, R17 : « Retirer de mes Envies » pose la question au centre quand sa publication partirait aussi (définitif), et
+//   la vibration de réussite accompagne le retrait, comme les autres suppressions ;
+// - croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience »
+//   n° 11) : sans publication, l'envie se retire tout de suite, sans question ; l'écran revient aux Envies avec
+//   « Retirée de vos Envies · Annuler » pendant 5 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
+//   l'efface qu'à la fin du message — « Annuler » la rend telle quelle, alerte et collections comprises).
 export default function WishlistItemScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
   const { showToast } = useToast();
+  // Build 11 (point 15) : « Alerte enregistrée » couvrait « Voir chez … » ; le message passe au-dessus du bouton principal.
+  const keepToastClear = useToastKeepClear();
   const { profile, session } = useAuth();
   const [item, setItem] = useState<WishlistItemDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
-  const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Croquis 41 : retirer avec « Annuler » (le message court ; l'appel au serveur à sa fin).
+  const removeWithUndo = useUndoableRemoval();
   const [error, setError] = useState<string | null>(null);
-  const [privacy, setPrivacy] = useState<PrivacyLevel>(profile?.defaultPrivacy ?? "followers");
-  const [republishing, setRepublishing] = useState(false);
-  // Lot messages : « Envoyer dans une conversation », si la messagerie est disponible.
-  const messages = useMessagesStatus();
+  // Croquis 39 : la feuille « Envoyer » de cette envie (components/send-sheet.tsx) ; publiée, l'état réel s'affiche.
+  const send = useWishSendSheet({
+    onPublished: (_wishId, post) => setItem((current) => (current ? { ...current, sharedPost: { id: post.id, privacy: post.privacy, createdAt: post.createdAt } } : current)),
+  });
   // Lot collections : « Ajouter à une collection », si les collections sont disponibles.
   const collections = useCollectionsStatus();
   const [collectionSheet, setCollectionSheet] = useState(false);
@@ -85,11 +115,7 @@ export default function WishlistItemScreen() {
   const [stockReport, setStockReport] = useState<StockReportTarget | null>(null);
   // Zoom à deux doigts sur place (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
-  // « Je l'ai achetée » et la cloche l'un sous l'autre dès que l'un des deux ne tient plus sur une ligne dans sa
-  // moitié : selon la largeur ET la taille du texte (lot « finitions de l'œil », lib/text-fit.ts).
-  const { fontScale, width: windowWidth } = useWindowDimensions();
-  const pairStackedNow = pairStacked(windowWidth, fontScale, [t.result.markAsBought, bellButtonText(alertState)]);
-  const pairItem = pairStackedNow ? null : styles.pairItem;
+  const { scrolled, scrollProps } = useScrolledUnder();
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, depuis le
   // bouton principal d'une Envie qui a sa proposition d'origine
   // (lib/use-purchase-question.ts) ; jamais pour une pièce déjà au Vault
@@ -100,7 +126,7 @@ export default function WishlistItemScreen() {
     userId: session?.user.id ?? null,
     screenTarget: item ? targetOfWish(item) : null,
     owned: () => item?.inVault === true || alertState?.bought === true,
-    sheetOpen: alertSheet || collectionSheet || stockReport !== null,
+    sheetOpen: alertSheet || collectionSheet || stockReport !== null || send.isOpen,
   });
 
   const loadAlert = useCallback(async () => {
@@ -121,7 +147,10 @@ export default function WishlistItemScreen() {
       setItem(await fetchWishlistItem(id));
       setState("ready");
     } catch (e) {
-      setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
+      if (e instanceof ApiError && e.status === 404) setState("not_found");
+      // Build 11 (erreurs, point 7) : relue au retour sur l'écran, une envie déjà affichée reste à l'écran si la
+      // relecture échoue (réseau faible) ; jamais la page entière remplacée par une erreur. Hors ligne : la capsule.
+      else setState((current) => (current === "ready" ? current : "error"));
     }
   }, [id, loadAlert]);
 
@@ -138,40 +167,43 @@ export default function WishlistItemScreen() {
     else router.replace("/profile");
   }
 
-  async function handleRepublish() {
-    if (!item) return;
-    setRepublishing(true);
-    setError(null);
-    try {
-      const post = await republishWish(item.id, privacy);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast(t.wishlistItem.republished);
-      setItem((current) => (current ? { ...current, sharedPost: { id: post.id, privacy: post.privacy, createdAt: post.createdAt } } : current));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.wishlistItem.republishError);
-    } finally {
-      setRepublishing(false);
-    }
-  }
-
-  async function handleShareOutside() {
-    if (!item) return;
-    const outcome = await shareWishOutside(item);
-    if (outcome === "copied") showToast(t.wishlistItem.linkCopied);
-  }
-
   async function handleRemove() {
-    if (!item) return;
+    if (!item || removing) return;
     setRemoving(true);
     setError(null);
     try {
       await deleteWishlistItem(item.id);
+      // Charte (R17) : la vibration de réussite, comme les autres suppressions (Vault, pièces reçues).
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.wishlistItem.removed);
       goBack();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t.wishlistItem.removeError);
       setRemoving(false);
     }
+  }
+
+  /** « Retirer de mes Envies ». Sa publication partirait aussi (définitif) : l'alerte au centre d'abord (R3), avec sa
+   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 5 s sur l'écran d'où l'on venait. */
+  function askRemove(wish: WishlistItemDetail) {
+    if (wish.sharedPost) {
+      confirmDestructive({
+        title: t.wishlistItem.removeConfirm,
+        message: t.wishlistItem.removeConfirmWithPost,
+        confirmLabel: t.wishlistItem.confirm,
+        onConfirm: () => void handleRemove(),
+      });
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    removeWithUndo({
+      kind: "wish",
+      id: wish.id,
+      send: () => deleteWishlistItem(wish.id),
+      message: t.wishlistItem.removed,
+      failedMessage: (e) => (e instanceof ApiError ? e.message : t.wishlistItem.removeError),
+    });
+    goBack();
   }
 
   /** Parcours 3 : ce que « Vous l'avez achetée ? » fait pour cette Envie
@@ -206,38 +238,30 @@ export default function WishlistItemScreen() {
 
   const screen = (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={goBack} style={styles.navBack} accessibilityRole="button" accessibilityLabel={t.wishlistItem.backLabel}>
-          <Text style={styles.backLabel}>‹ {t.wishlistItem.back}</Text>
-        </Pressable>
-        {/* Maquette « Écrin » 6 : le partage en haut à droite, même condition et même geste que « Partager hors de Spotto » (qui reste en bas). */}
-        {state === "ready" && item?.merchantUrl ? (
-          <Pressable onPress={handleShareOutside} style={styles.navShare} accessibilityRole="button" accessibilityLabel={t.wishlistItem.shareOutside}>
-            <View accessible={false}>
-              <ShareIcon size={18} tint={color.encre} strokeWidth={1.6} />
-            </View>
-          </Pressable>
-        ) : null}
-      </View>
+      <PushedHeader onBack={goBack} backLabel={t.wishlistItem.backLabel} scrolled={scrolled} />
 
       {state !== "ready" || !item ? (
-        <View style={styles.centered}>
-          {state === "loading" ? (
-            <ActivityIndicator color={color.encre} />
-          ) : (
-            <>
-              <ErrorMessage style={styles.message}>{state === "not_found" ? t.wishlistItem.notFound : t.wishlist.loadError}</ErrorMessage>
-              {state === "error" ? (
-                <Pressable onPress={load} style={styles.retry} accessibilityRole="button">
-                  <Text style={styles.retryLabel}>{t.common.retry}</Text>
-                </Pressable>
-              ) : null}
-            </>
-          )}
-        </View>
+        state === "loading" ? (
+          // La forme de la fiche (R25) : l'image, le titre, la ligne du prix, le bouton principal.
+          <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Skeleton style={styles.skeletonImage} />
+            <Skeleton style={styles.skeletonTitle} />
+            <Skeleton style={styles.skeletonMeta} />
+            <Skeleton style={styles.skeletonButton} />
+          </View>
+        ) : state === "not_found" ? (
+          <EmptyState title={t.wishlistItem.notFound} action={{ label: t.common.back, onPress: goBack, variant: "tertiary" }} style={styles.state} />
+        ) : (
+          <View style={styles.state}>
+            <LoadFailure message={t.wishlist.loadError} onRetry={load} />
+          </View>
+        )
       ) : (
-        <ScrollView contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"}>
-          <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} enlargeable />
+        <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"}>
+          {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
+          <ZoomTarget>
+            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} enlargeable />
+          </ZoomTarget>
           <Text style={styles.title} accessibilityRole="header">{item.title}</Text>
           {(() => {
             const details = alertDetails(alertState, getActiveLocale());
@@ -275,7 +299,7 @@ export default function WishlistItemScreen() {
             );
           })()}
 
-          <View style={styles.merchant}>
+          <View style={styles.merchant} ref={keepToastClear}>
             {item.merchantUrl ? (
               <MerchantLinkButton
                 url={item.affiliateUrl ?? item.merchantUrl}
@@ -297,137 +321,67 @@ export default function WishlistItemScreen() {
             />
           </View>
 
-          {/* Maquette « Écrin » 6 : « Je l'ai achetée » et la cloche côte à côte (l'un sous l'autre en grand texte) ; seul, un bouton prend
-              toute la largeur. Lot 2 : la cloche, jamais pour une pièce achetée (aucune alerte ne partirait). */}
-          {item.productMatchId || bellVisible(alerts, alertState, item.inVault) ? (
-            <View style={[styles.pairRow, { flexDirection: pairStackedNow ? "column" : "row" }]}>
-              {item.productMatchId ? (
-                // Sa feuille de catégorie et son message d'erreur restent sous le bouton.
-                <View style={pairItem}>
-                  <WishBoughtButton item={item} style={styles.pairButton} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} />
-                </View>
-              ) : null}
-              {/* Dans sa propre vue, comme « Je l'ai achetée » : la marge intérieure du bouton ne compte pas dans le partage (site). */}
-              {bellVisible(alerts, alertState, item.inVault) ? (
-                <View style={pairItem}>
-                  <WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} style={styles.pairButton} />
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          {/* « Plus disponible ? » (discret), centré juste sous la rangée, pour une pièce reconnue ; jamais sous « Plus ». */}
+          {/* Charte (R7, croquis 10) : la rangée d'actions sous la pièce, des pictogrammes nus et leur petit libellé, à parts
+              égales (deux par rangée en grand texte). Lot 2 : la cloche, jamais pour une pièce achetée (aucune alerte ne
+              partirait). « Je l'ai achetée » : sa roue pendant l'ajout, son message en cas d'échec. */}
+          <ActionRow
+            labels={[
+              ...(item.productMatchId ? [t.result.markAsBought] : []),
+              ...(bellVisible(alerts, alertState, item.inVault) ? [bellOn(alertState) ? t.wishAlerts.cellOn : t.wishAlerts.cellOff] : []),
+              ...(collections.enabled ? [t.wishlistItem.collectionsCell] : []),
+              t.sendSheet.title,
+            ]}
+            style={styles.actions}
+          >
+            {item.productMatchId ? <WishBoughtButton item={item} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} /> : null}
+            {bellVisible(alerts, alertState, item.inVault) ? <WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} /> : null}
+            {collections.enabled ? (
+              <ActionCell
+                icon={(tint) => <PlusIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
+                label={t.wishlistItem.collectionsCell}
+                accessibilityLabel={t.collections.addToCollection}
+                onPress={() => setCollectionSheet(true)}
+                testID="ajouter-a-une-collection"
+              />
+            ) : null}
+            {/* Croquis 39 : « Envoyer », la feuille commune (components/send-sheet.tsx). */}
+            <ActionCell
+              icon={(tint) => <SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
+              label={t.sendSheet.title}
+              onPress={() => send.open(item)}
+              testID="envoyer-envie"
+            />
+          </ActionRow>
+          {/* « Plus disponible ? » (discret), centré juste sous la rangée, pour une pièce reconnue. */}
           <View style={styles.alerts}>
             {canReportWish(alerts, alertState) ? (
               <StockReportLink pieceName={item.title} onPress={() => setStockReport({ kind: "wish", id: item.id, title: item.title })} style={styles.stockReport} />
             ) : null}
           </View>
 
-          {collections.enabled ? (
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.secondaryButton, styles.collectionButton]}
-              onPress={() => setCollectionSheet(true)}
-              testID="ajouter-a-une-collection"
-            >
-              <Text style={styles.secondaryLabel}>{t.collections.addToCollection}</Text>
-            </Pressable>
-          ) : null}
-
+          {/* Croquis 39 : publier, envoyer et partager passent par « Envoyer » ; ici, qui voit vos Envies et, une fois
+              l'envie publiée, son état réel (jamais un choix reproposé). */}
           <View style={styles.shareSection}>
-            <Text style={styles.sectionTitle} accessibilityRole="header">{t.wishlistItem.shareTitle}</Text>
             <Text style={styles.hint}>{wishShareHint(profile)}</Text>
-
             {item.sharedPost ? (
-              // Déjà sur le profil : l'état réel, jamais un choix reproposé.
               <View style={styles.sharedBox}>
                 <Text style={styles.sharedTitle}>{t.wishlistItem.sharedState(t.vaultLabels.privacy[item.sharedPost.privacy])}</Text>
                 <Pressable
                   onPress={() => router.push({ pathname: "/publication", params: { id: item.sharedPost!.id } })}
                   hitSlop={8}
+                  style={withPressed()}
                   accessibilityRole="link"
                 >
                   <Text style={styles.sharedLink}>{t.wishlistItem.viewPost}</Text>
                 </Pressable>
                 <Text style={styles.hint}>{t.wishlistItem.shareAgainHint}</Text>
               </View>
-            ) : (
-              <>
-                <Text style={styles.label}>{t.wishlistItem.republishVisibility}</Text>
-                <View style={styles.pillRow} accessibilityRole="radiogroup" accessibilityLabel={t.wishlistItem.republishVisibility}>
-                  {PRIVACY_LEVELS.map((level) => (
-                    <Pressable
-                      key={level}
-                      hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-                      style={[styles.privacyPill, privacy === level ? styles.privacyPillActive : null]}
-                      onPress={() => setPrivacy(level)}
-                      disabled={republishing}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: privacy === level }}
-                    >
-                      <Text style={[styles.privacyLabel, privacy === level ? styles.privacyLabelActive : null]}>{t.vaultLabels.privacy[level]}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                {/* Compte privé : « Public » ne veut alors dire que « mes abonnés ». */}
-                <PrivateAccountNote />
-                <Pressable
-                  accessibilityRole="button"
-                  style={[styles.secondaryButton, styles.republishButton]}
-                  onPress={handleRepublish}
-                  disabled={republishing}
-                  accessibilityState={{ disabled: republishing, busy: republishing }}
-                >
-                  <Text style={[styles.secondaryLabel, republishing ? styles.labelBusy : null]}>
-                    {republishing ? t.wishlistItem.republishing : t.wishlistItem.republish}
-                  </Text>
-                </Pressable>
-              </>
-            )}
-
-            <Pressable
-              accessibilityRole="button"
-              style={styles.secondaryButton}
-              onPress={() => router.push({ pathname: "/envoyer-envie", params: { id: item.id } })}
-            >
-              <Text style={styles.secondaryLabel}>{t.wishlistItem.sendToSomeone}</Text>
-            </Pressable>
-            {messages.enabled ? (
-              <Pressable
-                accessibilityRole="button"
-                style={styles.secondaryButton}
-                onPress={() => router.push({ pathname: "/choisir-conversation", params: { wishId: item.id } })}
-                testID="envoyer-dans-conversation"
-              >
-                <Text style={styles.secondaryLabel}>{t.messages.sendToConversation}</Text>
-              </Pressable>
-            ) : null}
-            {item.merchantUrl ? (
-              <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={handleShareOutside}>
-                <Text style={styles.secondaryLabel}>{t.wishlistItem.shareOutside}</Text>
-              </Pressable>
             ) : null}
           </View>
 
           {error ? <ErrorMessage style={styles.message}>{error}</ErrorMessage> : null}
-          {!confirming ? (
-            <Pressable onPress={() => setConfirming(true)} hitSlop={12} style={styles.removeRow} accessibilityRole="button">
-              <Text style={styles.removeLabel}>{t.wishlistItem.remove}</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.confirm}>
-              <Text style={styles.confirmText} accessibilityRole="alert">
-                {item.sharedPost ? t.wishlistItem.removeConfirmWithPost : t.wishlistItem.removeConfirm}
-              </Text>
-              <View style={styles.confirmButtons}>
-                <Pressable onPress={() => setConfirming(false)} disabled={removing} hitSlop={12} accessibilityRole="button">
-                  <Text style={styles.cancelLabel}>{t.wishlistItem.cancel}</Text>
-                </Pressable>
-                <Pressable onPress={handleRemove} disabled={removing} hitSlop={12} accessibilityRole="button">
-                  <Text style={styles.removeLabel}>{removing ? t.wishlistItem.removing : t.wishlistItem.confirm}</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
+          {/* Charte (R3) : la question au centre ; rien n'est retiré avant son bouton rouge. */}
+          <Button variant="destructive" label={t.wishlistItem.remove} onPress={() => askRemove(item)} loading={removing} style={styles.remove} testID="retirer-envie" />
           {collections.enabled ? <AddToCollectionSheet wishId={item.id} visible={collectionSheet} onClose={() => setCollectionSheet(false)} /> : null}
           {alerts.available ? (
             <>
@@ -437,6 +391,9 @@ export default function WishlistItemScreen() {
           ) : null}
         </ScrollView>
       )}
+      {/* Croquis 39 « Un seul Envoyer » : la feuille commune pour cette envie (toujours posée : ce qui la suit attend la
+          fin de sa fermeture). */}
+      {send.sheet}
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet
         question={purchase.question}
@@ -458,53 +415,32 @@ function lastSeenParts(text: string): { label: string | null; value: string } {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 44, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 8 },
-  navBack: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  backLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  navShare: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
-  message: { fontSize: font.secondary, textAlign: "center", marginBottom: space.sm },
-  retry: { marginTop: space.md, minHeight: 44, justifyContent: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  content: { paddingHorizontal: space.md, paddingTop: 4, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
-  priceRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, marginTop: 4 },
-  meta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
-  alertDetails: { fontSize: font.caption, lineHeight: 18 },
-  alertDetail: { fontSize: font.caption, lineHeight: 18, color: color.encre },
+  state: { flex: 1, justifyContent: "center" },
+  content: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeletonImage: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.piece },
+  skeletonTitle: { width: "70%", height: 22, marginTop: space.md },
+  skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
+  skeletonButton: { width: "100%", height: size.button, borderRadius: radius.md, marginTop: space.md },
+  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginBottom: space.sm },
+  title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
+  priceRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, marginTop: space.xs },
+  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  alertDetails: { fontSize: font.caption, lineHeight: lineHeight.caption },
+  alertDetail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   alertDetailLabel: { color: color.acier },
-  alertSoldOut: { fontWeight: "600" },
+  alertSoldOut: { fontWeight: weight.semibold },
   // Parcours 3 : « Baisse de prix », en vert (le seul accent).
-  priceDrop: { fontSize: font.caption, color: color.vert, fontWeight: "600", marginTop: 4 },
+  priceDrop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, marginTop: space.xs },
   merchant: { marginTop: space.md, marginBottom: 0 },
   extraActions: { marginTop: space.sm },
-  pairRow: { gap: space.sm, marginTop: space.sm },
-  // Deux moitiés égales, quelle que soit la longueur des libellés (flexBasis explicite : le site le lit aussi).
-  pairItem: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  pairButton: { flexGrow: 1 },
+  actions: { marginTop: space.sm },
   alerts: { marginBottom: space.md },
   stockReport: { alignSelf: "center", marginTop: 0 },
   shareSection: { borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.lg, marginBottom: space.lg, gap: space.sm },
-  sectionTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  label: { fontSize: font.caption, color: color.acier, marginTop: space.xs },
-  pillRow: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
-  privacyPill: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 6, paddingHorizontal: 12, minHeight: 32, justifyContent: "center" },
-  privacyPillActive: { backgroundColor: color.vert, borderColor: color.vert },
-  privacyLabel: { fontSize: font.caption, color: color.acier },
-  privacyLabelActive: { color: color.blanc, fontWeight: "600" },
-  republishButton: { marginTop: space.xs },
-  labelBusy: { color: color.acier },
-  secondaryButton: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 48, alignItems: "center", justifyContent: "center" },
-  collectionButton: { marginBottom: space.lg },
-  secondaryLabel: { color: color.vert, fontSize: font.secondary, fontWeight: "600" },
-  sharedBox: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: 6 },
-  sharedTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  sharedLink: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  removeRow: { alignItems: "center", minHeight: 44, justifyContent: "center" },
-  removeLabel: { color: color.danger, fontSize: font.secondary, fontWeight: "600" },
-  confirm: { backgroundColor: color.plinthe, borderRadius: radius.md, padding: space.md },
-  confirmText: { fontSize: font.secondary, color: color.encre, marginBottom: space.sm },
-  confirmButtons: { flexDirection: "row", gap: space.lg },
-  cancelLabel: { color: color.acier, fontSize: font.secondary, fontWeight: "600" },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  // Un encadré de contenu (R27 : le rayon des cartes).
+  sharedBox: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: 6 },
+  sharedTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  sharedLink: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
+  remove: { alignSelf: "center" },
 }));

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
@@ -43,18 +43,24 @@ describe("pièces communes", () => {
     expect(icons).not.toContain("SlidersIcon");
   });
 
+  // Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter (components/spot-flow-header.tsx),
+  // faite du retour commun des écrans poussés (« ‹ » de 44 pt, nommé « Retour ») et de « Fermer » ; plus de copie par écran.
   it.each(["app/(app)/spot/lancer.tsx", "app/(app)/spot/lecteur.tsx", "app/(app)/spot/ciblage.tsx", "app/(app)/spot/video.tsx"])(
-    "barre du haut de %s : 44 de haut, texte à 16 pt du bord, 17 pt en graisse 400 ; refusé : hitSlop sur la barre",
+    "barre du haut de %s : la barre commune du Spotter ; refusé : une barre faite à la main",
     (path) => {
       const screen = code(path);
-      expect(styleOf(screen, "nav")).toContain("height: 44,");
-      expect(styleOf(screen, "nav")).toContain("paddingHorizontal: 8");
-      expect(styleOf(screen, "navSide")).toContain("minHeight: 44, minWidth: 44, paddingHorizontal: 8");
-      for (const label of ["back", "close"]) expect(styleOf(screen, label)).toContain('fontSize: font.body, fontWeight: "400", color: color.encre');
-      expect(screen).not.toMatch(/hitSlop=\{\d+\} style=\{\[?styles\.navSide/);
+      expect(screen).toContain("<SpotFlowHeader onBack=");
+      expect(screen).not.toMatch(/\n  nav: \{|\n  navSide: \{/);
       expect(screen).not.toContain("height: 47");
     }
   );
+  it("la barre commune du Spotter : le retour des écrans poussés (44 pt, « Retour » pour VoiceOver), « Fermer » à 16 pt du bord", () => {
+    const header = code("components/spot-flow-header.tsx");
+    expect(header).toContain('<PushedHeader onBack={onBack} align="leading" right={close} backTestID={backTestID} />');
+    expect(styleOf(header, "close")).toContain("minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: space.sm");
+    expect(styleOf(header, "closeLabel")).toContain("fontSize: font.button");
+    expect(code("components/screen-header.tsx")).toContain("accessibilityLabel={backLabel ?? t.common.back}");
+  });
 });
 
 describe("Spotter (maquettes 1-accueil)", () => {
@@ -66,15 +72,20 @@ describe("Spotter (maquettes 1-accueil)", () => {
   it("gouttière de 16 pt ; refusé : 24 ; la largeur maximale du site ne change pas", () => {
     expect(styleOf(home, "content")).toContain("paddingHorizontal: space.md");
     expect(styleOf(home, "content")).not.toContain("paddingHorizontal: space.lg");
-    expect(styleOf(home, "content")).toContain("maxWidth: 480");
+    // Charte d'homogénéité (R19) : la largeur du contenu par son jeton (size.contentMaxWidth, 480).
+    expect(styleOf(home, "content")).toContain("maxWidth: size.contentMaxWidth");
   });
 
   it("champ du lien : un bloc plein ; refusé : le trait du bas, le texte d'attente supprimé, « Coller » souligné ou de moins de 44 pt", () => {
     expect(entry).not.toContain("t.spotter.linkPlaceholder");
     expect(styleOf(entry, "field")).not.toContain("borderBottomWidth");
-    expect(styleOf(entry, "field")).toContain("minHeight: 52");
+    // Charte d'homogénéité (R8, 16 décembre 2026) : l'aspect du champ commun : 52 pt, coins de 12, filet fin dans les
+    // deux thèmes, le bord à l'encre au toucher.
+    expect(styleOf(entry, "field")).toContain("minHeight: size.field");
+    expect(styleOf(entry, "field")).toContain("borderRadius: radius.field");
     expect(styleOf(entry, "field")).toContain("backgroundColor: color.surface");
-    expect(styleOf(entry, "field")).toContain('getActiveScheme() === "light" ? 1 : 0');
+    expect(styleOf(entry, "field")).toContain("borderWidth: StyleSheet.hairlineWidth");
+    expect(styleOf(entry, "fieldFocused")).toContain("borderColor: color.encre");
     expect(styleOf(entry, "field")).not.toMatch(/\bheight: /);
     expect(styleOf(entry, "pasteLabel")).not.toContain("lienSouligne");
     expect(styleOf(entry, "pasteLabel")).toContain("color: color.encre");
@@ -186,12 +197,14 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
   it("gouttière de 16 pt, échec compris ; refusé : 24", () => {
     for (const name of ["content", "failContent"]) {
       expect(styleOf(screen, name)).toContain("paddingHorizontal: space.md");
-      expect(styleOf(screen, name)).toContain("maxWidth: 480");
+      // Charte d'homogénéité (R19) : la largeur du contenu par son jeton (size.contentMaxWidth, 480).
+      expect(styleOf(screen, name)).toContain("maxWidth: size.contentMaxWidth");
     }
   });
 
   it("barre : « Fermer » 17/400 sans hitSlop, titre système 15/500 ; la case vide de droite reste (pas d'icône de réglages)", () => {
-    expect(styleOf(screen, "nav")).toContain("height: 44,");
+    // Analyse VoiceOver du 16 décembre 2026 (R20) : au moins 44 pt, jamais une hauteur fixe (le texte agrandi pousse la barre).
+    expect(styleOf(screen, "nav")).toContain("minHeight: 44,");
     expect(styleOf(screen, "close")).toContain('fontSize: font.body, fontWeight: "400", color: color.encre');
     // Lot « finitions de l'œil » : la taille de « Fermer » (font.body), lignes de base alignées.
     expect(styleOf(screen, "navTitle")).toContain('fontSize: font.body, fontWeight: "500", color: color.encre');
@@ -221,10 +234,17 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(screen).not.toMatch(/<Text style=\{styles\.navTitle\}[^>]*>\s*\{title\}\s*<\/Text>\s*<View style=\{styles\.navSide\} \/>/);
   });
 
-  it("grande image carrée ; refusé : carrée ailleurs (fiche d'une envie, Vault, look restent en 4:5)", () => {
-    expect(screen).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{1\}/);
-    // Build 7 : la place de la grande image pendant le chargement est celle du squelette des résultats (carrée).
-    expect(styleOf(code("components/results-skeleton.tsx"), "hero")).toContain("aspectRatio: 1,");
+  it("grande image carrée, plafonnée en hauteur (croquis 29) ; refusé : carrée ailleurs (fiche d'une envie, Vault, look restent en 4:5)", () => {
+    // Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026) : la forme vient de
+    // lib/result-hero.ts (carrée quand l'écran est assez haut, sinon plus large que haute).
+    expect(screen).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{heroRatio\}/);
+    expect(screen).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);");
+    // Build 7 : la place de la grande image pendant le chargement est celle du squelette des résultats (carrée par
+    // défaut, la même forme plafonnée au rendu).
+    const skeleton = code("components/results-skeleton.tsx");
+    expect(styleOf(skeleton, "hero")).toContain("aspectRatio: 1,");
+    expect(skeleton).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);");
+    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]}");
     expect(screen).toContain("<ResultsSkeleton shapesOnly />");
     for (const path of ["components/product-frame.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx", "app/look.tsx"]) {
       expect(code(path), path).not.toContain("aspectRatio={1}");
@@ -240,10 +260,11 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(verdict, "box")).not.toContain("borderWidth");
     expect(styleOf(verdict, "sentence")).toContain("fontSize: font.caption");
     expect(verdict).not.toContain("affirmed");
-    // Lot « finitions de l'œil » : « ⓘ » lié au dernier mot par une espace insécable (jamais seul sur une ligne).
-    expect(verdict).toContain('{sentence}{"\\u00A0"}<Text style={styles.more}>ⓘ</Text>');
-    expect(verdict).not.toContain("{sentence} <Text style={styles.more}>ⓘ</Text>");
-    expect(verdict).toContain("<VerdictSheet");
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la phrase seule, sans « ⓘ » ni
+    // feuille à elle ; UN « À propos ⓘ », son « ⓘ » lié au mot par une espace insécable (jamais seul sur une ligne).
+    expect(verdict).toContain("<Text style={styles.sentence}>{sentence}</Text>");
+    expect(verdict).not.toMatch(/<Text style=\{styles\.more\}>|VerdictSheet|<Sheet/);
+    expect(code("components/about-results.tsx")).toContain('{t.result.about.link}\n          {"\\u00A0"}ⓘ');
     const list = screen.slice(screen.indexOf("<ScrollView\n        ref={scrollRef}"));
     expect(list.indexOf('testID="verdict-place"')).toBeGreaterThan(-1);
     expect(list.indexOf('testID="verdict-place"')).toBeLessThan(list.indexOf("<ResultSortBar"));
@@ -253,7 +274,8 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(bar).toContain('testID="sort-menu"');
     expect(bar).toContain('accessibilityRole="button"');
     expect(bar).toContain("t.result.sortMenuLabel(");
-    expect(bar).toContain("<Modal visible transparent");
+    // Charte d'homogénéité (R1, 16 décembre 2026) : la feuille commune, plus une Modal faite à la main.
+    expect(bar).toContain("<Sheet ref={sheet} visible={open} onClose={close} title={t.result.sortLabel}");
     expect(styleOf(bar, "chipZone")).toContain("minHeight: size.touchTarget");
     expect(bar).not.toContain("hitSlop");
     expect(bar).toContain("accessibilityLabel={t.result.withPriceOnly}");
@@ -266,7 +288,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
       expect(catalog.result.inStockOnly.toLowerCase()).toContain(catalog.result.inStockShort.toLowerCase());
     }
     expect(fr.result.withPriceShort).not.toBe("Avec un prix");
-    expect(fr.result.sortMenuLabel("Pertinence")).toBe("Trier les résultats : Pertinence");
+    expect(fr.result.sortMenuLabel("Pertinence")).toBe("Trier les résultats : Pertinence");
     expect(en.result.sortMenuLabel("Relevance")).toBe("Sort results: Relevance");
   });
 
@@ -275,12 +297,13 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(screen, "rankLabel")).not.toContain('fontWeight: "600"');
   });
 
-  it("« Ce n'est pas la bonne pièce ? » en haut, à droite de « Votre pièce » (retours du build 5) ; plus sur la ligne du prix ; toutes les mentions gardées", () => {
-    const row = screen.slice(screen.indexOf("<View style={[styles.contextRow"), screen.indexOf("<WordsOutcome"));
-    // Build 7 : « Votre pièce » touchable (« Entourer à nouveau »), à la même place.
-    expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}");
-    // Retours du build 7 : à droite aussi de « Une autre pièce de cette vidéo › » posé seul (résultat rouvert).
-    expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece || anotherTarget)}");
+  it("« Ce n'est pas la bonne pièce ? » en haut, dans la rangée des liens (retours du build 5) ; plus sur la ligne du prix ; toutes les mentions gardées", () => {
+    const row = screen.slice(screen.indexOf("<View style={styles.contextRow}>"), screen.indexOf("<WordsOutcome"));
+    // Croquis 29 (16 décembre 2026) : « Votre pièce » est une pastille posée sur la grande image, plus dans cette rangée.
+    expect(row).not.toContain("YourPiece");
+    expect(screen).toContain("{yourPiece && zoomState === \"idle\" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}");
+    // Retours du build 7 : à droite de « Une autre pièce de cette vidéo › » quand il est là.
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(anotherTarget)}");
     expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
     expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");
     // Refusé : un lien entre le titre et le bouton de la grande carte.
@@ -293,37 +316,56 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(code("components/stock-note.tsx"), "inStock")).not.toContain('fontWeight: "600"');
   });
 
-  it("« Plus » ne contient que le signalement ; « Envoyer à un ami » et « Plus disponible ? » restent deux liens sous la rangée (limite du fondateur)", () => {
-    const actions = screen.slice(screen.indexOf("<View style={[styles.actions"), screen.indexOf("<PieceExtraActions"));
-    expect(actions).toContain("<ResultFeedbackButton");
-    expect(actions).not.toContain("SendToFriendLink");
+  it("« Garder · Envoyer · Plus » (croquis 39) : « Plus » porte « Je l'ai achetée », « Partager » et le signalement ; « Plus disponible ? » reste un lien sous la rangée (limite du fondateur)", () => {
+    // Charte d'homogénéité (R2, 16 décembre 2026) : « Plus » ouvre le menu commun (menu d'iOS, feuille commune ailleurs).
+    // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : « Je l'ai achetée » et « Partager »
+    // passent dans « Plus », avant le signalement (components/result-feedback-sheet.tsx) ; « Envoyer » ouvre la feuille
+    // commune, qui remplace le lien « Envoyer à un ami ».
+    const actions = screen.slice(screen.indexOf("<ActionRow labels={actionLabels}"), screen.indexOf("<PieceExtraActions"));
+    expect(actions).toContain("actions={moreActions(piece, true)}");
+    expect(actions).toContain("onPress={handleSend}");
     expect(actions).not.toContain("StockReportLink");
+    const more = screen.slice(screen.indexOf("function moreActions("), screen.indexOf("function handleSend("));
+    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, submenu: categoryActions(target, hold) }');
+    expect(more).toContain('key: "share",');
+    expect(more).toContain("if (target.real) actions.push(...reportActions(target));");
+    expect(more.indexOf('key: "bought"')).toBeLessThan(more.indexOf('key: "share"'));
+    expect(screen).not.toContain("SendToFriendLink");
     const links = screen.slice(screen.indexOf("<View style={styles.quietLinks}>"));
-    expect(links.indexOf("<SendToFriendLink")).toBeGreaterThan(-1);
     expect(links.indexOf("<StockReportLink")).toBeGreaterThan(-1);
-    expect(screen.indexOf("<View style={styles.quietLinks}>")).toBeGreaterThan(screen.indexOf("<View style={[styles.actions"));
-    expect(feedback).toContain("accessibilityLabel={`${t.result.moreShort}, ${t.result.reportMenuLabel}`}");
+    expect(screen.indexOf("<View style={styles.quietLinks}>")).toBeGreaterThan(screen.indexOf("<ActionRow labels={actionLabels}"));
+    expect(screen).toContain("menuLabel={t.common.moreOptions}");
+    expect(feedback).toContain("label: t.result.reportMenuLabel,");
     expect(feedback).not.toContain("SendToFriendLink");
     expect([fr.result.moreShort, en.result.moreShort]).toEqual(["Plus", "More"]);
   });
 
-  it("rangée soudée : un cadre, des cases qui grandissent ; refusé : une hauteur fixe, un libellé coupé ; permis : deux rangées en grand texte", () => {
-    const actions = styleOf(screen, "actions");
-    expect(actions).toContain("minHeight: 56");
-    expect(actions).toContain("borderWidth: 1");
-    expect(actions).toContain('overflow: "hidden"');
-    expect(styleOf(screen, "action")).toContain("flex: 1, minHeight: 56");
-    expect(screen).not.toMatch(/[{ ,]height: 56/);
-    expect(screen).not.toMatch(/style=\{styles\.actionLabel\} numberOfLines/);
-    expect(feedback).not.toMatch(/style=\{styles\.actionLabel\} numberOfLines/);
-    // Lot « finitions de l'œil » : la bascule dépend de la largeur ET de la taille du texte (lib/text-fit.ts, tests/finitions-oeil.test.ts).
-    expect(screen).toContain("const wideText = actionsInTwoRows(windowWidth, fontScale, actionLabels, actionCount);");
-    expect(styleOf(screen, "actionsWrap")).toContain('flexWrap: "wrap"');
-    expect(styleOf(screen, "actionHalf")).toContain('width: "50%"');
+  it("rangée d'actions (build 11, croquis 10) : la rangée commune (components/action-row.tsx), pictogrammes nus à parts égales, cases de 44 points au moins qui grandissent ; permis : deux rangées en grand texte", () => {
+    // Décision du fondateur du 14 décembre 2026 : ni cadre ni filets (comme la rangée sous une publication Instagram).
+    // Charte d'homogénéité (16 décembre 2026) : la même rangée que la fiche d'une envie.
+    const row = code("components/action-row.tsx");
+    expect(screen).toContain("<ActionRow labels={actionLabels} style={styles.actions}>");
+    expect(styleOf(screen, "actions")).not.toMatch(/border|overflow/);
+    expect(screen).not.toContain("actionDivider");
+    expect(styleOf(row, "cell")).toContain("flex: 1, minHeight: size.touchTarget");
+    expect(styleOf(row, "inner")).toContain("minHeight: size.touchTarget");
+    for (const cell of ["cell", "half", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/border|backgroundColor/);
+    for (const cell of ["cell", "half", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/[{ ,]height: /);
+    expect(row).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
+    // Pictogrammes du croquis (26 points) : ceux de la rangée commune.
+    // Croquis 39 : « Garder · Envoyer · Plus » (le signet, l'avion en papier, les trois points).
+    expect(screen).toContain("<BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={kept.has(piece.id)} />");
+    expect(screen).toContain("<SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
+    expect(screen).toContain("<MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />");
+    // États gardés : signet plein et libellé d'état une fois gardée, case désactivée ; achetée : l'entrée grisée du menu
+    // « Plus » ; « Plus » occupé pendant la création du lien d'un look.
+    expect(screen).toContain("label={kept.has(piece.id) ? t.result.kept : t.result.keep}");
+    expect(screen).toContain('{ key: "bought", label: t.result.bought, disabled: true }');
+    expect(screen).toContain("busy={lookBusy}");
+    expect(row).not.toMatch(/style=\{styles\.label\} numberOfLines/);
   });
 
   it.each([
-    ["components/send-to-friend-link.tsx", "label"],
     ["components/stock-report-sheet.tsx", "linkLabel"],
     ["components/spot-corrections.tsx", "linkLabel"],
     ["components/proposal-card.tsx", "shopLinkLabel"],
@@ -405,9 +447,11 @@ describe("Résultat, « Autres propositions » (maquette 5)", () => {
     expect(card).not.toMatch(/cardColumn: \{[^}]*flexGrow/);
   });
 
-  it("carte : nom 15/20 sur deux lignes réservées (minHeight, jamais height) ; « › » hors du soulignement", () => {
-    expect(styleOf(card, "cardName")).toContain("minHeight: 40");
-    expect(styleOf(card, "cardName")).not.toMatch(/[^n]height: 40/);
+  it("carte : nom 15/21 sur deux lignes réservées (minHeight, jamais height) ; « › » hors du soulignement", () => {
+    // Charte d'homogénéité (R21, 16 décembre 2026) : la hauteur de ligne du jeton (21), deux lignes réservées.
+    expect(styleOf(card, "cardName")).toContain("lineHeight: lineHeight.secondary");
+    expect(styleOf(card, "cardName")).toContain("minHeight: 2 * lineHeight.secondary");
+    expect(styleOf(card, "cardName")).not.toMatch(/[^n]height: /);
     // Lot « finitions de l'œil » : le libellé souligné sur une ligne (raccourci), le « › » dans son propre texte.
     expect(card).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1}>\n            {label}\n          </Text>");
     expect(card).toContain("<Text style={styles.shopLinkChevron}>");
@@ -418,17 +462,21 @@ describe("Résultat, « Autres propositions » (maquette 5)", () => {
 describe("Fiche d'une envie (maquette 6)", () => {
   const envie = code("app/(app)/envie.tsx");
 
-  it("barre : « ‹ Envies » 17/400 sans hitSlop ; partage en haut à droite seulement avec un lien de boutique ; refusé : sans condition", () => {
-    expect(styleOf(envie, "nav")).toContain("height: 44,");
-    expect(styleOf(envie, "backLabel")).toContain('fontSize: font.body, fontWeight: "400", color: color.encre');
-    expect(envie).toContain("<Text style={styles.backLabel}>‹ {t.wishlistItem.back}</Text>");
-    const nav = envie.slice(envie.indexOf("<View style={styles.nav}>"), envie.indexOf("{state !== \"ready\" || !item ? ("));
-    expect(nav).not.toContain("hitSlop");
-    expect(nav).toContain('{state === "ready" && item?.merchantUrl ? (');
-    expect(nav).toContain("onPress={handleShareOutside}");
-    expect(nav).toContain("accessibilityLabel={t.wishlistItem.shareOutside}");
-    // Le bouton du bas « Partager hors de Spotto » reste.
-    expect(envie).toContain("<Text style={styles.secondaryLabel}>{t.wishlistItem.shareOutside}</Text>");
+  // Charte d'homogénéité (R11, R7, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… »)
+  // remplace la barre de la maquette 6 : la barre commune des écrans poussés, et le partage dans la rangée d'actions.
+  it("barre : la barre commune des écrans poussés (« ‹ » de 44 pt nommé « Retour aux Envies ») ; « Envoyer » dans la rangée d'actions, sur l'iPhone comme sur le site (croquis 39)", () => {
+    expect(envie).toContain("<PushedHeader onBack={goBack} backLabel={t.wishlistItem.backLabel} scrolled={scrolled} />");
+    expect(envie).not.toContain("styles.nav");
+    // Croquis 39 « Un seul Envoyer » : la case « Envoyer » ouvre la feuille commune ; « Copier le lien » et « Partager
+    // vers… » seulement avec un lien de boutique (components/send-sheet.tsx, useWishSendSheet).
+    const row = envie.slice(envie.indexOf("<ActionRow"), envie.indexOf("<View style={styles.alerts}>"));
+    expect(row).toContain("onPress={() => send.open(item)}");
+    expect(envie).toContain("{send.sheet}");
+    const sheet = code("components/send-sheet.tsx");
+    expect(sheet).toContain("copyLink: shown.merchantUrl ? () => void copy(shown) : undefined,");
+    expect(sheet).toContain("shareTo: shown.merchantUrl ? () => void share(shown) : undefined,");
+    // Plus de menu « Partager » ni de boutons empilés (visibilité, « Publier sur mon profil », partages du site).
+    for (const gone of ["wishShareActions", "/envoyer-envie", "/choisir-conversation", "<SegmentedChoice", "t.wishlistItem.shareOutside"]) expect(envie, gone).not.toContain(gone);
   });
 
   it("gouttière de 16 pt, photo en 4:5 (jamais carrée) ; refusé : 24", () => {
@@ -447,21 +495,23 @@ describe("Fiche d'une envie (maquette 6)", () => {
     expect(envie.indexOf('testID="baisse-de-prix"')).toBeLessThan(envie.indexOf('testID="dernier-prix-vu"'));
   });
 
-  it("« Je l'ai achetée » et la cloche côte à côte (l'un sous l'autre en grand texte) ; « Plus disponible ? » juste dessous, jamais sous « Plus »", () => {
-    const pair = envie.slice(envie.indexOf("<View style={[styles.pairRow"), envie.indexOf("<View style={styles.alerts}>"));
-    expect(pair).toContain("<WishBoughtButton");
-    expect(pair).toContain("<WishAlertButton");
-    // Lot « finitions de l'œil » : l'un sous l'autre dès que l'un des deux ne tient plus sur une ligne (largeur ET taille du texte).
-    expect(pair).toContain('flexDirection: pairStackedNow ? "column" : "row"');
-    expect(envie).toContain("const pairStackedNow = pairStacked(windowWidth, fontScale, [t.result.markAsBought, bellButtonText(alertState)]);");
+  // Charte d'homogénéité (R7, croquis 10) : la paire de boutons encadrés devient la rangée d'actions sous la pièce.
+  it("« Je l'ai achetée » et la cloche dans la rangée d'actions (deux par rangée en grand texte) ; « Plus disponible ? » juste dessous", () => {
+    const row = envie.slice(envie.indexOf("<ActionRow"), envie.indexOf("<View style={styles.alerts}>"));
+    expect(row).toContain("<WishBoughtButton");
+    expect(row).toContain("<WishAlertButton");
+    // Lot « finitions de l'œil » : deux par rangée dès qu'un libellé ne tient plus sur une ligne (largeur ET taille du texte).
+    expect(code("components/action-row.tsx")).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
     expect(envie.slice(envie.indexOf("<View style={styles.alerts}>"))).toContain('<StockReportLink');
     expect(code("components/stock-report-sheet.tsx")).toContain('testID="plus-disponible"');
     expect(envie).toContain("externalIcon");
     const bought = code("components/wish-bought-button.tsx");
-    expect(bought).toContain("<BagCheckIcon />");
-    expect(styleOf(bought, "button")).toContain("minHeight: 44");
-    expect(styleOf(bought, "button")).not.toMatch(/[{ ]height: /);
-    expect(styleOf(code("components/merchant-link-button.tsx"), "primary")).toContain("minHeight: 52");
+    expect(bought).toContain("<BagCheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
+    // Une case de 44 pt au moins, jamais une hauteur fixe (le libellé passe à la ligne).
+    expect(styleOf(code("components/action-row.tsx"), "inner")).toContain("minHeight: size.touchTarget");
+    expect(styleOf(code("components/action-row.tsx"), "inner")).not.toMatch(/[{ ]height: /);
+    // Charte d'homogénéité (R9, 16 décembre 2026) : « Voir chez … » est le bouton commun (plein sur la fiche d'une envie).
+    expect(code("components/merchant-link-button.tsx")).toContain('variant={primary ? "primary" : "secondary"}');
   });
 });
 
@@ -469,12 +519,13 @@ describe("Réglages (maquette 7)", () => {
   const settings = code("app/(app)/settings.tsx");
   const group = code("components/settings-group.tsx");
 
-  it("barre « ‹ Retour » 17/400 ; refusé : le « ‹ » seul, un hitSlop ; titre « Réglages » en grand Bodoni", () => {
-    expect(settings).toContain("<Text style={styles.back}>‹ {t.common.back}</Text>");
+  // Charte d'homogénéité (croquis 28 « Les lignes des réglages », validé par le fondateur le 16 décembre 2026) : la barre
+  // commune des écrans poussés, « ‹ » (44 pt, « Retour » pour VoiceOver) et « Réglages » juste après lui.
+  it("barre commune : « ‹ » puis « Réglages » (croquis 28) ; refusé : le « ‹ Retour » écrit, un hitSlop", () => {
+    expect(settings).toContain('<PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/profile"))} title={t.settings.title} align="leading" scrolled={scrolled} />');
+    expect(settings).not.toContain("‹ {t.common.back}");
     expect(settings).not.toContain(">‹</Text>");
     expect(settings).not.toContain("hitSlop");
-    expect(styleOf(settings, "back")).toContain('fontSize: font.body, fontWeight: "400"');
-    expect(styleOf(settings, "title")).toContain("fontSize: font.display, lineHeight: serifLineHeight.display");
     expect(styleOf(settings, "content")).toContain("paddingHorizontal: space.md");
   });
 
@@ -490,19 +541,28 @@ describe("Réglages (maquette 7)", () => {
   it("ligne « Nom d'utilisateur » : un texte, pas un bouton ; refusé : un rôle", () => {
     expect(fr.settings.usernameLabel).toBe("Nom d'utilisateur");
     expect(en.settings.usernameLabel).toBe("Username");
-    const row = settings.slice(settings.indexOf("{profile?.username ? ("), settings.indexOf("<View style={group.divider} />"));
-    expect(row).toContain("{t.settings.usernameLabel}");
-    expect(row).toContain("@{profile.username}");
+    // Croquis 28 : une ligne de la carte « Compte », à lire seulement (la valeur sans « › » ni rôle, components/settings-rows.tsx).
+    const row = settings.slice(settings.indexOf("{profile?.username ? "), settings.indexOf(": null}", settings.indexOf("{profile?.username ? ")));
+    expect(row).toContain("<SettingsRow title={t.settings.usernameLabel} value={`@${profile.username}`} />");
+    expect(row).not.toContain("onPress");
     expect(row).not.toContain("accessibilityRole");
+    const rows = code("components/settings-rows.tsx");
+    const valueRow = rows.slice(rows.indexOf("if (props.onPress === undefined) {"), rows.indexOf("return (", rows.indexOf("if (props.onPress === undefined) {") + 40));
+    expect(valueRow).not.toContain("accessibilityRole");
+    expect(valueRow).not.toContain("<Pressable");
   });
 
   it("les phrases nécessaires restent rendues, mot pour mot (consentements, statistiques, compte privé, analyse vidéo)", () => {
     for (const phrase of ["t.settings.analyticsOn", "t.settings.analyticsOff", 'consentLine("terms")', 'consentLine("privacy_policy")']) expect(settings, phrase).toContain(phrase);
     expect(code("components/private-account-setting.tsx")).toContain("<Text style={styles.hint}>{t.privateAccount.settingHelp}</Text>");
-    expect(code("components/video-ai-setting.tsx")).toContain("t.settings.videoAiOn : t.settings.videoAiOff");
+    // Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique des vidéos est retirée, sa ligne aussi ;
+    // celle de la précision de la pièce avec l'IA garde ses phrases.
+    expect(existsSync(join(__dirname, "../src/components/video-ai-setting.tsx"))).toBe(false);
+    expect(settings).not.toContain("VideoAiSetting");
+    expect(code("components/named-piece-setting.tsx")).toContain("{enabled ? t.settings.namedPieceOn : t.settings.namedPieceOff}");
   });
 
-  it.each(["components/video-ai-setting.tsx", "components/latest-video-setting.tsx", "components/player-consent-setting.tsx", "components/extra-data-settings.web.tsx"])(
+  it.each(["components/named-piece-setting.tsx", "components/latest-video-setting.tsx", "components/player-consent-setting.tsx", "components/extra-data-settings.web.tsx"])(
     "%s : dans la carte « Vos données », un filet en tête ; refusé : une carte à lui (carte dans la carte)",
     (path) => {
       const source = code(path);
@@ -560,7 +620,7 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
   const question = code("lib/use-spot-question.ts");
   const questionView = code("components/spot-question.tsx");
   const views = code("components/spot-launch-views.tsx");
-  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function ConsentView("));
+  const ask = views.slice(views.indexOf("export function AskView("), views.indexOf("export function FallbackView("));
 
   it("gouttière de 16 pt ; refusé : 24", () => {
     expect(styleOf(launch, "content")).toContain("paddingHorizontal: space.md");
@@ -568,7 +628,7 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
 
   it("photo : la note des mots AVANT le bouton, le conseil de cadrage après ; refusé : la note des mots après le bouton", () => {
     const note = ask.indexOf("{p.linkWords ? t.launch.linkWordsNote : t.launch.photoWordsNote}");
-    const button = ask.indexOf("<Pressable\n        style={[styles.primary");
+    const button = ask.indexOf("<Button label={p.launchLabel}");
     const hint = ask.indexOf("{t.launch.frameHint}");
     expect(note).toBeGreaterThan(-1);
     expect(note).toBeLessThan(button);
@@ -579,7 +639,7 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
 
   it("la vidéo associée sous la photo, avant le bouton ; refusé : au-dessus du titre", () => {
     expect(ask.indexOf("{p.context ?")).toBeGreaterThan(-1);
-    expect(ask.indexOf("{p.context ?")).toBeLessThan(ask.indexOf("<Pressable\n        style={[styles.primary"));
+    expect(ask.indexOf("{p.context ?")).toBeLessThan(ask.indexOf("<Button label={p.launchLabel}"));
     for (const file of [launch, questionView]) expect(file).not.toContain('flow.phase.kind === "ask" && photoUri ? <VideoContextLabel /> : null');
     expect(questionView).toContain("context: photoShown ? <VideoContextLabel /> : undefined");
     expect(launch).toContain("<SpotQuestion question={question} photoShown={Boolean(photoUri)} />");
@@ -591,14 +651,28 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
     expect(ask).toContain("label={t.launch.photoLabel}");
     expect(styleOf(views, "inputBoxed")).toContain("fontSize: BOXED_FONT_SIZE");
     expect(views).toContain('const BOXED_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;');
-    // La question des vidéos garde son champ souligné.
-    expect(styleOf(views, "input")).toContain("borderBottomWidth: 1");
+    // Charte d'homogénéité (R8, 16 décembre 2026) : un seul aspect de champ, celui du champ commun (plein, filet fin,
+    // coins de 12) ; plus de champ souligné.
+    expect(styleOf(views, "input")).toContain("borderRadius: radius.field");
+    expect(styleOf(views, "input")).not.toContain("borderBottomWidth");
   });
 
-  it("« Chercher cette pièce » pour une photo ; la vidéo garde « Lancer »", () => {
-    expect(fr.launch.searchPiece).toBe("Chercher cette pièce");
-    expect(en.launch.searchPiece).toBe("Search for this piece");
-    expect(question).toContain("launchLabel: photoWords ? t.launch.searchPiece : isVideo && flow.declined ? t.launch.chooseImage : t.launch.launch,");
+  // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : « Spotter cette pièce »
+  // partout (photo, capture, image du moment d'une vidéo, lecteur) ; la vidéo sans l'IA garde « Choisir l'image ».
+  // Refusé : les anciens verbes (« Chercher cette pièce », « Lancer », « Lancer l'identification »).
+  // Décision du fondateur du 16 décembre 2026 (au soir) : plus d'analyse automatique d'une vidéo ; toute vidéo est donc
+  // « sans l'IA » : la dernière vidéo de l'accueil ouvre le choix du moment par « Choisir l'image », et « Spotter cette
+  // pièce » vient sur l'image entourée.
+  it("« Spotter cette pièce » partout ; la vidéo sans l'IA garde « Choisir l'image »", () => {
+    expect(fr.launch.searchPiece).toBe("Spotter cette pièce");
+    expect(en.launch.searchPiece).toBe("Spot this piece");
+    expect(question).toContain("launchLabel: t.launch.searchPiece,");
+    expect(code("components/spot-entry.tsx")).toContain("<Button label={t.launch.chooseImage} onPress={onLaunch}");
+    expect([fr.launch.chooseImage, en.launch.chooseImage]).toEqual(["Choisir l'image", "Choose the frame"]);
+    expect("launch" in fr.launch).toBe(false);
+    expect("launch" in fr.targeting).toBe(false);
+    expect(JSON.stringify([fr.launch, fr.targeting, fr.spotter])).not.toMatch(/Chercher cette pièce|Lancer l'identification|«\u00a0Lancer\u00a0»/);
+    expect(JSON.stringify([en.launch, en.targeting, en.spotter])).not.toMatch(/Search for this piece|“Search”/);
   });
 
   it("la photo grandit avec l'écran (zones sûres comprises), entre 220 et 480 ; ce qui part au serveur ne change pas", () => {
@@ -621,7 +695,7 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
     expect(launch).not.toContain("zoneFromTrace");
     expect(question).not.toContain("zoneFromTrace");
     expect(question).not.toContain("zoneFromCrop");
-    expect(question).toContain("crop: media.source === \"photo\" ? (zone?.crop ?? null) : null");
+    expect(question).toContain("crop: zone?.crop ?? null,");
   });
 
   it("« Utiliser toute l'image » : le lien commun ; refusé : un trait écrit à la main", () => {
@@ -640,7 +714,7 @@ describe("Lecteur, deux lignes (maquettes 2-lecteur)", () => {
 
 describe("partie B1 : l'interrupteur du site", () => {
   const web = code("components/switch.web.tsx");
-  const users = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/video-ai-setting.tsx", "components/wish-alert-sheet.tsx", "components/wish-alerts-setting.tsx"];
+  const users = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/named-piece-setting.tsx", "components/wish-alert-sheet.tsx", "components/wish-alerts-setting.tsx"];
 
   it("iPhone : le Switch de React Native, inchangé ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {
     expect(code("components/switch.tsx")).toContain('export { Switch } from "react-native";');

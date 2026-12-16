@@ -1,76 +1,43 @@
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { useEffect, useRef } from "react";
 import { getActiveLocale, t } from "@/i18n";
+import { confirmDestructive } from "@/lib/confirm";
 import { formatDayMonth } from "@/lib/format";
 import { localDay, type KeptMedia } from "@/lib/media-library-rules";
-import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { themedStyles } from "@/theme/themed-styles";
 
-// « Mes vidéos » (build 7, lot « garder ») : la feuille qui confirme un
-// retrait — une publication (appui long sur son affiche, croquis du circuit
-// 4, écran 4) ou toutes (Réglages → Vos données). Même forme que la feuille
-// « Effacer l'historique » (components/history-erase-sheet.tsx) : « Retirer »
-// en couleur de danger, « Annuler » plein et gras, le bouton par défaut ; le
-// titre en Bodoni, comme le croquis. Tout le reste (« Annuler », toucher hors
-// de la feuille, retour d'Android) annule : rien n'est retiré sans ce bouton.
-// Elle dit jusqu'à quand la publication reste gardée, et que l'historique reste.
+// « Mes vidéos » (build 7, lot « garder ») : la question avant un retrait — une publication (appui long sur son
+// affiche, croquis du circuit 4, écran 4) ou toutes (Réglages → Vos données). Tout le reste (« Annuler », toucher à
+// côté, retour d'Android) annule : rien n'est retiré sans le bouton rouge. L'historique reste.
 // Build 9 (lot « traces », branché) : ce qui reste, c'est le lien et le moment spotté (plus aucun fichier).
+// Charte d'homogénéité (règle R3 ; croquis 18 « Supprimer, alerte au centre », décision du fondateur du 16 décembre
+// 2026 : « une application homogène, élégante… ») : plus de feuille avec un titre en Bodoni et un paragraphe, mais
+// l'alerte au centre commune (lib/confirm.ts) : la question courte, une ligne, « Annuler » et le verbe en rouge.
 
 export type MediaRemoveTarget = { scope: "one"; item: KeptMedia } | { scope: "all" };
 
-/** Le titre, la phrase et le bouton de la feuille (règle pure, testée par la lecture du source). */
+/** La question, sa ligne et le verbe du bouton rouge (règle pure, testée par la lecture du source). */
 export function mediaRemoveText(target: MediaRemoveTarget): { title: string; body: string; confirm: string } {
   const library = t.retrouverPieces.library;
   if (target.scope === "all") return { title: library.traces.removeAllTitle, body: library.traces.removeAllBody, confirm: library.traces.removeAllConfirm };
   const date = formatDayMonth(localDay(target.item.expiresAt), getActiveLocale());
-  return { title: library.removeTitle(target.item.kind), body: library.traces.removeBody(target.item.kind, date), confirm: library.removeAction };
+  return { title: library.removeTitle(target.item.kind), body: library.traces.removeBody(target.item.kind, date), confirm: library.traces.removeConfirm };
 }
 
-export function MediaRemoveSheet({ target, onConfirm, onClose }: { target: MediaRemoveTarget; onConfirm: () => void; onClose: () => void }) {
-  const reduceMotion = useReduceMotion();
+/** Pose la question au centre (R3). `onConfirm` seulement sur le bouton rouge ; `onCancel` sinon. */
+export function confirmMediaRemove(target: MediaRemoveTarget, onConfirm: () => void, onCancel?: () => void): void {
   const text = mediaRemoveText(target);
-  return (
-    <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {text.title}
-        </Text>
-        {/* Grand texte sur un petit écran : le texte défile, les boutons restent visibles. */}
-        <ScrollView style={styles.scroll}>
-          <Text style={styles.body}>{text.body}</Text>
-        </ScrollView>
-        <Pressable style={styles.confirm} onPress={onConfirm} accessibilityRole="button" testID="retirer-video-confirmer">
-          <Text style={styles.confirmLabel}>{text.confirm}</Text>
-        </Pressable>
-        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button" testID="retirer-video-annuler">
-          <Text style={styles.cancelLabel}>{t.retrouverPieces.library.cancel}</Text>
-        </Pressable>
-      </View>
-    </Modal>
-  );
+  confirmDestructive({ title: text.title, message: text.body, confirmLabel: text.confirm, onConfirm, onCancel });
 }
 
-const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xl,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-  },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.sm },
-  scroll: { maxHeight: 320 },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm },
-  // Action destructrice nette, sans être le bouton plein : « Annuler » est le bouton par défaut (history-erase-sheet.tsx).
-  confirm: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  confirmLabel: { fontSize: font.body, fontWeight: "600", color: color.danger, textAlign: "center" },
-  cancel: { marginTop: space.sm, minHeight: 48, borderRadius: radius.md, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  cancelLabel: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
-}));
+/** Pour les écrans qui montent encore la question comme une feuille (Réglages › Vos données) : montée, elle pose
+ * l'alerte au centre, une seule fois ; « Annuler » appelle `onClose`, le bouton rouge `onConfirm`. Ne dessine rien. */
+export function MediaRemoveSheet({ target, onConfirm, onClose }: { target: MediaRemoveTarget; onConfirm: () => void; onClose: () => void }) {
+  const asked = useRef(false);
+  useEffect(() => {
+    // Une seule question, même si React monte l'effet deux fois (mode développement).
+    if (asked.current) return;
+    asked.current = true;
+    confirmMediaRemove(target, onConfirm, onClose);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}

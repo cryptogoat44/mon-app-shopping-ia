@@ -13,8 +13,9 @@ export const VIEWER_MAX_ZOOM = 4;
 export const VIEWER_ZOOM_STEP = 1;
 /** Zoom d'un double toucher depuis l'image entière. */
 export const VIEWER_DOUBLE_TAP_ZOOM = 2.5;
-/** Deux touchers plus rapprochés que ceci (ms) font un double toucher. */
-export const DOUBLE_TAP_MS = 280;
+/** Deux touchers plus rapprochés que ceci (ms) font un double toucher : la fenêtre commune de l'app (theme/motion.ts,
+ * 300 ms comme les publications et les messages ; 280 avant). */
+export { DOUBLE_TAP_MS } from "../theme/motion";
 
 export interface ViewerFrame {
   width: number;
