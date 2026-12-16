@@ -17,7 +17,7 @@ import { canvasFrameScript, createCanvasChannel, joinFrameScripts, type CanvasCh
 import { hostOrigin } from "@/lib/player-host-page";
 import type { PlayerPlatform } from "@/lib/player-link";
 import type { HostMessage } from "@/lib/player-state";
-import { instagramWholeCrop, officialFrame, tiktokWholeCrop, type OfficialKind } from "@/lib/official-layout";
+import { instagramWholeCrop, officialFrame, postAspect, tiktokWholeCrop, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_SEEK_SPACING_MS, type TikTokKind } from "@/lib/tiktok-official";
 import { useTikTokOfficial, type PlayerHolder } from "@/lib/use-tiktok-official";
 import { freezeAvailable } from "@/lib/player-capture";
@@ -30,6 +30,9 @@ export interface OfficialDriverState {
   kind: OfficialKind;
   /** Des photos dont un élément est une vidéo (carrousel d'Instagram) : la rangée « ‹ 3 / 8 › » et notre barre. */
   mixed: boolean;
+  /** Build 11 : le format de la publication mêlée (largeur ÷ hauteur), lu par la pré-lecture AVANT l'ouverture : le
+   * cadre le suit (lib/official-layout.ts, officialFrame) ; null ailleurs (TikTok, cadre 9:16). Fixé à l'ouverture. */
+  postAspect: number | null;
   /** L'élément montré se lit (une vidéo, ou l'élément vidéo d'un carrousel d'Instagram) : toucher = lecture/pause. */
   itemPlays: boolean;
   /** Les arrêts confirmés : l'écran prend l'image posée à chacun (jamais en lecture). */
@@ -158,6 +161,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     state: {
       kind: tk.kind,
       mixed: false,
+      postAspect: null,
       itemPlays: tk.kind === "video",
       still: tk.still,
       playing: tk.playing,
@@ -216,6 +220,8 @@ export interface InstagramDriverInput {
   /** Build 10 : la sorte devinée (lien « /p/ ») ou lue par la pré-lecture, montrée tant que la page d'Instagram n'a rien
    * dit ; jamais retenue contre ce qu'elle dit ensuite. */
   guess?: "video" | "photos" | "mixed" | null;
+  /** Build 11 : le format de la publication lu par la pré-lecture (null : inconnu). Seul celui de l'ouverture compte. */
+  aspect?: number | null;
   startAt?: number;
   /** L'élément du carrousel où reprendre (« Une autre pièce de cette vidéo »). */
   startItem?: number;
@@ -238,10 +244,18 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed });
   const canvas = useCanvas(webRef, input.baseUrl);
 
+  // Build 11 (croquis 20 validé par le fondateur le 15 décembre 2026 ; la première photo d'une publication mêlée restait
+  // vide) : le format d'une publication mêlée lue par la pré-lecture AVANT l'ouverture (la porte attend son verdict) :
+  // le cadre le suit, calculé avant que la vue web soit montée, et seul celui-là compte (il ne change plus).
+  const openingAspect = useRef(input.guess === "mixed" ? postAspect(input.aspect) : null).current;
+  // « Mêlée » ne vient que de la pré-lecture (la publication elle-même, jamais une devinette du lien) : une fois lue, la
+  // mise en page mêlée reste. Avant, si la page ne relisait pas ses oui/non, la photo adoptée faisait retomber la mise
+  // en page sur celle des photos seules : la vue web changeait de taille au moment même où la photo était calée.
+  const readMixed = input.guess === "mixed";
   // Des photos (ou un carrousel) : une fois connues, la mise en page des photos reste (rien ne saute).
   const photosSeen = useRef(input.kind === "photos");
   const flags = ig.flags && ig.flags.playable === true ? ig.flags : null;
-  if (ig.media === "photo" || (ig.item.count ?? 0) > 1 || flags?.kind === "photos" || flags?.kind === "mixed") photosSeen.current = true;
+  if (ig.media === "photo" || (ig.item.count ?? 0) > 1 || flags?.kind === "photos" || flags?.kind === "mixed" || readMixed) photosSeen.current = true;
   // Rien encore de la page : la sorte devinée (lien, pré-lecture) ; une vidéo annoncée par la page l'emporte.
   const pageSaid = flags !== null || ig.media !== null;
   const guessed = !pageSaid && (input.guess === "photos" || input.guess === "mixed");
@@ -250,9 +264,10 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   // oui/non ; sinon au premier élément vidéo, sous le voile de son amorçage. Une fois vu, cela reste.
   const mixedSeen = useRef(false);
   if (photosSeen.current && (ig.media === "video" || (flags !== null && flags.items > 1 && flags.itemKinds.includes("video")))) mixedSeen.current = true;
+  if (readMixed) mixedSeen.current = true;
   const mixed = mixedSeen.current || (!pageSaid && input.guess === "mixed");
   // Le cadre réellement montré (le même calcul que l'écran) : « Toute l'image » est rapportée à lui.
-  const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed);
+  const frame = officialFrame(input.safe.width, input.safe.height, kind, mixed, openingAspect);
 
   // Les arrêts confirmés : chaque fois que l'image montrée devient entourable (pause, saut suivi, photo montrée), et
   // qu'elle le reste un instant (`IG_STILL_AFTER_MS`) : un doigt qui glisse sur les points ne déclenche pas une prise
@@ -332,6 +347,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     state: {
       kind,
       mixed,
+      postAspect: openingAspect,
       itemPlays: ig.media === "video",
       still,
       playing: ig.playing,

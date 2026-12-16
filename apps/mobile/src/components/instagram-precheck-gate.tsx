@@ -11,7 +11,7 @@
 // - `unplayable` (de l'appelant : Meta refuse l'intégration, ou le script lit que la vidéo ne se lit pas ici) → la
 //   carte, avec sa raison.
 // - Cas inconnu (mur de connexion, réseau, page changée) : jamais la carte, on ne dit jamais « réservée ».
-import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -38,6 +38,12 @@ export const IG_PRECHECK_WAIT_MS = 1_500;
  * mise en page d'une vidéo, « Vidéo Instagram », puis celle des photos) : la sorte de la publication lue par la
  * pré-lecture, transmise au lecteur dès qu'elle est connue (null : pas encore, ou illisible). */
 export const IgKnownKindContext = createContext<"video" | "photos" | "mixed" | null>(null);
+/** Build 11 (croquis 20, « Instagram mêlé en plein cadre », validé par le fondateur le 15 décembre 2026) : le format
+ * de la publication lu par la pré-lecture (largeur ÷ hauteur, null : inconnu), et la pré-lecture finie (son verdict,
+ * ou l'attente passée). Le lecteur d'une publication (« /p/ ») n'est monté qu'ensuite : le cadre d'une publication
+ * mêlée est calculé AVANT, à son format, et ne change plus (components/official-gate.tsx). Hors de la porte : rien à
+ * attendre. */
+export const IgPreReadContext = createContext<{ aspect: number | null; settled: boolean }>({ aspect: null, settled: true });
 /** Hauteur de la barre « ‹ Retour / Fermer » (croquis v3). */
 const NAV_HEIGHT = 44;
 const FADE_MS = 200;
@@ -77,6 +83,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
   const openUrl = link?.canonicalUrl ?? url;
   const [state, setState] = useState<GateState>({ kind: "waiting" });
   const [knownKind, setKnownKind] = useState<"video" | "photos" | "mixed" | null>(null);
+  const [knownAspect, setKnownAspect] = useState<number | null>(null);
   const [pieces, setPieces] = useState<FoundPiecesState>({ kind: "loading" });
   const piecesRun = useRef<AbortController | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -120,6 +127,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
       const precheck = await precheckInstagram(url, { signal: run.signal });
       if (run.signal.aborted) return;
       if (precheck.playable === true) setKnownKind(precheck.kind);
+      if (precheck.playable === true) setKnownAspect(precheck.aspect);
       track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: decided ? "yes" : "no" });
       if (decided) return;
       decided = true;
@@ -152,8 +160,16 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
     if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
   }, [cardReason, opacity]);
 
-  // Pendant la pré-lecture et ensuite : le lecteur officiel, monté tout de suite (sous son propre voile).
-  if (cardReason === null) return <IgKnownKindContext.Provider value={knownKind}>{children}</IgKnownKindContext.Provider>;
+  const preRead = useMemo(() => ({ aspect: knownAspect, settled: state.kind !== "waiting" }), [knownAspect, state.kind]);
+
+  // Pendant la pré-lecture et ensuite : le lecteur officiel, monté tout de suite (sous son propre voile) ; build 11 :
+  // celui d'une publication attend la fin de la pré-lecture (1,5 s au plus), dans la page d'attente.
+  if (cardReason === null)
+    return (
+      <IgKnownKindContext.Provider value={knownKind}>
+        <IgPreReadContext.Provider value={preRead}>{children}</IgPreReadContext.Provider>
+      </IgKnownKindContext.Provider>
+    );
 
   const back = () => {
     track("ig_not_playable_action", { action: "back" });

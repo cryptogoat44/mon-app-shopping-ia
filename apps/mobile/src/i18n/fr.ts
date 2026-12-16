@@ -442,6 +442,12 @@ export const fr = {
       back: "Reculer d'un dixième de seconde",
       forward: "Avancer d'un dixième de seconde",
       value: (current: string, total: string) => `${current} sur ${total}`,
+      // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : les capsules d'une seconde sous une vidéo du
+      // lecteur officiel (components/player-controls.tsx, `capsules`).
+      secondBack: "Une seconde avant",
+      secondForward: "Une seconde après",
+      secondBackShort: "−1 s",
+      secondForwardShort: "+1 s",
     },
     moment: {
       title: (time: string) => `Moment ${time}`,
@@ -483,10 +489,22 @@ export const fr = {
       pausedAt: (time: string) => `Vidéo, en pause à ${time}`,
       playHint: "Touchez deux fois pour la lire.",
       resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
+      // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : la zone s'efface SANS relancer la vidéo ; notre
+      // barre revient, on la glisse jusqu'à un autre moment, puis on entoure la pièce.
+      otherMoment: "Autre moment",
+      otherMomentHint: "Touchez deux fois pour effacer la zone sans relancer la vidéo, puis choisir un autre moment avec la barre.",
+      slideThenCircle: "Glissez la barre, puis entourez la pièce",
     },
     // Build 7, lot « photos » : la même page pour une photo, plusieurs photos, et une publication mêlée.
     photos: {
-      changePhoto: "Changer de photo",
+      // Build 11 (croquis 22, décision du fondateur du 15 décembre 2026 : « Changer de photo… je retourne exactement au
+      // même endroit ») : « ‹ Photo 3/8 › » change VRAIMENT de photo ; « Effacer » efface la zone et garde la photo
+      // (l'ancien « Changer de photo », sous un nom honnête).
+      counter: (i: number, n: number) => `Photo ${i}/${n}`,
+      previousPhoto: "Photo précédente",
+      nextPhoto: "Photo suivante",
+      clearZone: "Effacer",
+      clearZoneLabel: "Effacer la zone entourée",
       photosBy: (platform: string, handle: string) => `Photos ${platform} de @${handle}`,
       photosTitle: (platform: string) => `Photos ${platform}`,
       photoBy: (platform: string, handle: string) => `Photo ${platform} de @${handle}`,
@@ -569,6 +587,13 @@ export const fr = {
     leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
     leadRefusedPost: "Instagram ne permet pas d'afficher cette publication ici (compte privé, publication retirée ou partage désactivé). Trois gestes suffisent :",
     leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
+    // Build 11 (essai du fondateur du 15 décembre 2026) : nos limites par membre (429), avec le délai lu sur le serveur.
+    leadLimited: (minutes: number | null) =>
+      minutes ? `Beaucoup de vidéos d'un coup. Réessayez dans ${minutes} min, ou suivez ces trois gestes :` : "Beaucoup de vidéos d'un coup. Réessayez dans quelques minutes, ou suivez ces trois gestes :",
+    leadLimitedPost: (minutes: number | null) =>
+      minutes
+        ? `Beaucoup de publications d'un coup. Réessayez dans ${minutes} min, ou suivez ces trois gestes :`
+        : "Beaucoup de publications d'un coup. Réessayez dans quelques minutes, ou suivez ces trois gestes :",
     retry: "Réessayer",
     // Build 9, lot « Instagram prévisible » : la carte « À voir dans Instagram » (vidéo qu'Instagram ne laisse lire
     // que dans son application), les pièces déjà trouvées depuis la vidéo, la page d'une pièce, et « C'est bien cette
@@ -747,6 +772,10 @@ export const fr = {
     // Build 9 (lot 7a) : iOS a envoyé tout l'écran (l'image a ses proportions exactes : personne n'a entouré) ; toute
     // l'image est déjà choisie, « Chercher cette pièce » actif.
     captureFullScreen: `iOS a envoyé tout l'écran à ${BRAND}. Entourez la pièce pour une recherche exacte, ou touchez Chercher pour toute l'image.`,
+    // Build 11 (croquis 22 et 23, décision du fondateur du 15 décembre 2026) : sous une photo de la galerie, rouvrir la
+    // photothèque ; sous l'image d'une vidéo de la galerie, revenir au choix du moment.
+    anotherPhoto: "Choisir une autre photo",
+    anotherMoment: "Choisir un autre moment",
   },
   analysis: {
     title: `${BRAND} parcourt les boutiques…`,
@@ -1037,6 +1066,8 @@ export const fr = {
     matchesYourWords: "Correspond à vos mots",
     // Retours du build 4, lot 7B : l'IA a resserré la recherche sur la pièce écrite.
     pieceFoundByAi: (words: string) => `L'IA a repéré « ${words} » dans votre zone.`,
+    // Build 11 (décision du fondateur du 15 décembre 2026, « talons ») : les mots n'ont rien changé — une ligne, jamais le silence.
+    wordsIgnored: (words: string) => `« ${words} » n'a rien changé : entourez seulement la pièce, ou essayez un autre mot.`,
     // Retours du build 5 (lot « résultats ») : surtitre de la grande carte en « Prix décroissant », seulement quand c'est vrai.
     mostExpensive: "Le plus cher",
     // Retours du build 5 (lot « résultats-données ») : le prix et le stock lus par notre serveur sur la page de la boutique
@@ -1147,6 +1178,13 @@ export const fr = {
     eraseSettingsEntry: "Effacer l'historique des recherches",
     // Écran du résultat (posé par l'assemblage, dans le fichier d'un autre lot).
     eraseResultEntry: "Supprimer cette recherche",
+    // Build 11, troisième vague (croquis 18 « Supprimer, alerte au centre », validé le 15 décembre 2026) : sur
+    // l'iPhone, l'appui long sur une recherche ouvre le menu d'iOS (« Rouvrir », « Supprimer » en rouge), puis
+    // l'alerte centrée d'iOS, courte. Le site garde la feuille et ses deux phrases.
+    tileMenuOpen: "Rouvrir",
+    eraseOneConfirm: "Supprimer",
+    eraseOneAlertBody: "Elle disparaît de « Récemment spottées » et de votre historique.",
+    eraseAllAlertBody: "Toutes vos recherches disparaissent de votre historique. Vos Envies et votre Vault restent.",
     // « Mes vidéos et photos » (build 7, lot « garder », app iPhone seulement) : les
     // vidéos et photos importées de TikTok ou d'Instagram, gardées sur le
     // téléphone jusqu'à 30 jours (jamais sur nos serveurs, jamais dans la
@@ -1216,11 +1254,12 @@ export const fr = {
     sent: (name: string) => `Envoyée à ${name}`,
     sendError: "L'envoi a échoué. Réessayez.",
   },
-  // Lot messages : messages privés entre membres (entrée « Messages » de
-  // l'Activité, bouton « Message » des profils, envie jointe).
+  // Lot messages : messages privés entre membres (icône des messages en haut
+  // du Fil et du Spotter, croquis 21 du 15 décembre 2026 ; bouton « Message »
+  // des profils, envie jointe).
   messages: {
     entry: "Messages",
-    entryLabel: (n: number) => (n === 0 ? "Messages" : `Messages, ${n} conversation${n > 1 ? "s" : ""} non lue${n > 1 ? "s" : ""}`),
+    entryLabel: (n: number) => (n === 0 ? "Messages" : `Messages, ${n} non lu${n > 1 ? "s" : ""}`),
     title: "Messages",
     back: "Retour",
     invitations: "Invitations",
@@ -1811,14 +1850,17 @@ export const fr = {
       `Activée : quand vous écrivez quelle pièce vous cherchez, la zone entourée (réduite) et vos mots sont envoyés à Anthropic (États-Unis) pour isoler la pièce, sans être conservés par ${BRAND}.`,
     namedPieceOff: "Désactivée : quand vous précisez la pièce, ni l'image ni vos mots ne sont envoyés à l'IA.",
   },
-  // « Nous contacter » (Réglages, écran d'accueil) : adresse de l'éditeur,
-  // lue à la construction (lib/contact.ts). Sans adresse réelle, rien ne
-  // s'affiche.
+  // « Nous contacter » (Réglages, page « Aide et contact ») : adresse de
+  // l'éditeur, lue à la construction (lib/contact.ts). Sans adresse réelle,
+  // rien ne s'affiche. Retour du fondateur du 15 décembre 2026 : l'adresse
+  // n'est plus écrite sous le lien ; si la messagerie ne s'ouvre pas, elle est
+  // copiée.
   contact: {
     settingsSection: "Aide",
     link: "Nous contacter",
     linkHint: "Ouvre votre messagerie pour nous écrire.",
-    openFailed: "Votre messagerie n'a pas pu s'ouvrir : copiez l'adresse ci-dessus pour nous écrire.",
+    openFailed: "Votre messagerie n'a pas pu s'ouvrir. Réessayez plus tard.",
+    openFailedCopied: "Votre messagerie n'a pas pu s'ouvrir. Notre adresse est copiée, collez-la dans l'app de messagerie de votre choix.",
   },
   // Chantier 3 (comptes et modération) : page « Aide et contact » (/aide),
   // publique, connecté ou non. Elle sert aussi d'adresse d'assistance
@@ -1859,7 +1901,7 @@ export const fr = {
       },
     ],
     contactTitle: "Nous écrire",
-    contactBody: "Une question, un problème, un contenu à nous signaler : écrivez-nous à cette adresse.",
+    contactBody: "Une question, un problème, un contenu à nous signaler : écrivez-nous.",
     write: "Écrire un e-mail",
     documentsTitle: "Documents",
   },

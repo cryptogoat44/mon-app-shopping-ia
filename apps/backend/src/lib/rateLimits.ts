@@ -109,10 +109,17 @@ export const RATE_LIMITS = {
   // - code d'intégration Instagram (Meta limite à 1 000 demandes par heure,
   //   le serveur en garde chacun 24 h : lib/instagramEmbed.ts). videoEmbed
   //   compte chaque appel de la route ; videoEmbedFetch, seulement les
-  //   demandes qui partent vraiment vers Meta (vidéo absente de la mémoire) :
-  //   il faut 90 comptes, et non plus 15, pour épuiser le budget du service ;
-  videoEmbed: { max: 60, windowMs: HOUR },
-  videoEmbedFetch: { max: 10, windowMs: HOUR },
+  //   demandes qui partent vraiment vers Meta (vidéo absente de la mémoire).
+  //   Build 11 (essai du fondateur du 15 décembre 2026 : plus aucune vidéo
+  //   Instagram après 8 ou 9 liens, le 429 lu comme « ne peut pas être lue
+  //   ici ») : 10 demandes vers Meta par heure arrêtaient un vrai membre qui
+  //   enchaîne les liens. Relevées à 60 (et 240 appels de la route : un
+  //   « Réessayer » ou une réouverture comptent aussi). Le prix : 15 comptes,
+  //   et non plus 90, suffisent à épuiser le budget du service (900 par
+  //   heure) ; au pire, les autres membres voient « Instagram ne répond pas…
+  //   Réessayer » jusqu'à la fin de l'heure, sans coût ni donnée exposée.
+  videoEmbed: { max: 240, windowMs: HOUR },
+  videoEmbedFetch: { max: 60, windowMs: HOUR },
   // - noter un spot (une fois par recherche) et « C'est bien cette pièce ».
   videoSpot: { max: 60, windowMs: HOUR },
   videoConfirm: { max: 120, windowMs: HOUR },

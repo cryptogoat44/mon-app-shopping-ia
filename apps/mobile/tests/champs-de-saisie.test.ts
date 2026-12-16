@@ -255,9 +255,14 @@ describe("revue des champs (build 11) : un seul mouvement à l'ouverture du clav
     // Sous le reste de la recherche (la liste passe encore sous l'en-tête de verre).
     expect(mode.indexOf("styles.statusBarBackdrop")).toBeLessThan(mode.indexOf("<Animated.FlatList"));
     const sheet = readFileSync(join(SRC, "components/wish-alert-sheet.tsx"), "utf8");
-    expect(sheet).toContain("<View style={[styles.statusBand, { height: insets.top }]} />");
-    expect(sheet.indexOf("styles.statusBand")).toBeLessThan(sheet.indexOf("<Pressable style={styles.backdrop}"));
-    expect(sheet).toContain("statusBand: { backgroundColor: color.voile },");
+    // Build 11 (troisième vague, 15 décembre 2026) : toutes les feuilles passent par la feuille partagée
+    // (components/sheet.tsx), qui s'arrête sous la barre d'état (le voile, en fondu, la couvre).
+    expect(sheet).toContain("avoidKeyboard style={styles.sheet}>");
     expect(sheet).toMatch(/flexShrink: 1,\s+justifyContent: "flex-end",\s+overflow: "hidden",/);
+    const shared = readFileSync(join(SRC, "components/sheet.tsx"), "utf8");
+    expect(shared).toContain('<View style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');
+    expect(shared).toContain('style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');
+    expect(shared).toContain("<Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>");
+    expect(shared).toContain("backdrop: { backgroundColor: color.voile },");
   });
 });

@@ -18,12 +18,19 @@ import { themedStyles } from "@/theme/themed-styles";
 // L'adresse de contact est celle de l'éditeur (lib/contact.ts) ; tant
 // qu'elle n'est pas fournie, l'emplacement « [À compléter : …] » s'affiche,
 // comme dans les documents juridiques, et aucun lien n'est proposé.
+// Retour du fondateur du 15 décembre 2026 : avec une adresse réelle, seul le
+// lien « Nous contacter » est montré (il ouvre la messagerie, comme avant) ;
+// l'adresse n'est plus écrite dessous. Le moyen de nous joindre que demande
+// Apple (ici, l'adresse d'assistance de l'App Store) reste ce lien.
 
-/** L'adresse, ou son « [À compléter : …] » mis en évidence. */
+/** Sans adresse réelle : le « [À compléter : …] » mis en évidence, et rien d'autre. Une valeur saisie mais refusée
+ * (adresse mal formée) n'est pas écrite non plus : jamais d'adresse à l'écran (15 décembre 2026). */
 function ContactAddress({ text }: { text: string }) {
+  const parts = splitPlaceholders(text);
+  if (!parts.some((part) => part.placeholder)) return null;
   return (
     <Text selectable style={styles.body}>
-      {splitPlaceholders(text).map((part, index) =>
+      {parts.map((part, index) =>
         part.placeholder ? (
           <Text key={index} style={styles.placeholder}>
             {part.text}

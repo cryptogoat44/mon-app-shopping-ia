@@ -50,7 +50,9 @@ const summary = (overrides: Partial<ConversationSummary>): ConversationSummary =
 
 const message = (id: string, createdAt: string, mine = false): ChatMessage => ({ id, mine, text: id, wish: null, createdAt });
 
-describe("entrée « Messages » de l'Activité", () => {
+// Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15 décembre 2026, comme Instagram) : l'entrée
+// des messages est une icône en haut à droite du Fil et du Spotter ; l'onglet Activité ne garde que les notifications.
+describe("l'icône des messages en haut du Fil et du Spotter (avant : une ligne de l'Activité)", () => {
   it("cachée quand la messagerie n'est pas disponible (serveur sans 0032, ancien serveur, réponse illisible)", () => {
     for (const body of [{ enabled: false, unreadCount: 3 }, null, "Not Found", { error: "messages_unavailable" }, { enabled: "oui", unreadCount: 2 }]) {
       const status = readMessagesStatus(body);
@@ -59,17 +61,19 @@ describe("entrée « Messages » de l'Activité", () => {
     }
   });
 
-  it("visible avec le nombre de conversations non lues", () => {
+  it("visible avec le nombre de conversations non lues ; VoiceOver : « Messages, 3 non lus » (le croquis)", () => {
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 0 }))).toEqual({ label: "Messages", badge: null });
-    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3 conversations non lues", badge: "3" });
-    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1 conversation non lue");
+    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3 non lus", badge: "3" });
+    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1 non lu");
     expect(unreadBadge(120)).toBe("99+");
     expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
   });
 
-  it("la pastille de l'onglet Activité compte aussi les messages non lus, seulement quand la messagerie est là", () => {
-    expect(activityUnread(2, { enabled: true, unreadCount: 3 })).toBe(5);
+  it("la pastille de l'onglet Activité ne compte plus les messages (ils ont leur compteur sur l'icône) ; les notifications toujours", () => {
+    expect(activityUnread(2, { enabled: true, unreadCount: 3 })).toBe(2);
     expect(activityUnread(2, { enabled: false, unreadCount: 3 })).toBe(2);
+    expect(activityUnread(0, { enabled: true, unreadCount: 3 })).toBe(0);
+    expect(activityUnread(4)).toBe(4);
   });
 
   it("l'état est partagé entre les écrans : prévenus seulement s'il change", () => {
@@ -84,10 +88,34 @@ describe("entrée « Messages » de l'Activité", () => {
     expect(messagesStatus()).toEqual({ enabled: true, unreadCount: 9 });
   });
 
-  it("l'écran Activité n'affiche l'entrée que d'après messagesEntry (jamais sans la messagerie)", () => {
+  it("l'icône ne s'affiche que d'après messagesEntry (jamais sans la messagerie) et ouvre la liste des conversations", () => {
+    const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
+    const button = read("components/messages-button.tsx");
+    expect(button).toContain("const entry = messagesEntry(useMessagesStatus());");
+    expect(button).toContain("if (!entry) return null;");
+    expect(button).toContain('onPress={() => router.push("/messages")}');
+    // VoiceOver : le nombre est dans le libellé ; une cible de 44 points.
+    expect(button).toContain("accessibilityLabel={entry.label}");
+    expect(button).toContain('accessibilityRole="button"');
+    expect(button).toContain("width: size.touchTarget,\n    height: size.touchTarget,");
+    // La pastille : seulement s'il y a du non-lu (« 99+ » au-delà de 99), dessinée sans recevoir le doigt.
+    expect(button).toMatch(/\{entry\.badge \? \(\s*<View style=\{styles\.badge\} pointerEvents="none">/);
+    // En haut à droite du Fil (cachée pendant la recherche de profil, qui prend la ligne) et du Spotter.
+    const feed = read("app/(app)/(tabs)/feed/index.tsx");
+    const feedHeader = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
+    expect(feedHeader).toContain('{profileSearch.active ? null : <MessagesButton testID="entree-messages" />}');
+    expect(feedHeader.indexOf("<MessagesButton")).toBeGreaterThan(feedHeader.indexOf("testID=\"fil-rechercher-profil\""));
+    const spotter = read("app/(app)/(tabs)/index.tsx");
+    const spotterHeader = spotter.slice(spotter.indexOf("const header = ("), spotter.indexOf("<Text style={styles.lead}>"));
+    expect(spotterHeader).toMatch(/<View style=\{styles\.titleRow\}>\s*<Text style=\{styles\.title\} accessibilityRole="header">\s*\{t\.spotter\.title\}\s*<\/Text>\s*<MessagesButton testID="spotter-messages" \/>/);
+  });
+
+  it("refusé : la ligne « Messages » dans l'onglet Activité, qui ne montre plus que les notifications", () => {
     const source = readFileSync(join(__dirname, "../src/app/(app)/(tabs)/activite.tsx"), "utf8");
-    expect(source).toContain("messagesEntry(useMessagesStatus())");
-    expect(source).toMatch(/\{entry \? \(\s*<View style=\{styles\.entryWrap\}>\s*<MessagesEntry/);
+    expect(source).not.toMatch(/MessagesEntry|messagesEntry|entree-messages|"\/messages"/);
+    // Les notifications et les demandes d'abonnement restent.
+    expect(source).toContain("notifications?.map(renderNotification)");
+    expect(source).toContain("<RequestsEntry count={requestsCount}");
   });
 });
 
@@ -300,7 +328,7 @@ describe("textes FR / EN", () => {
   it("en anglais", () => {
     setActiveLocale("en");
     expect(t.messages.title).toBe("Messages");
-    expect(messagesEntry({ enabled: true, unreadCount: 2 })?.label).toBe("Messages, 2 unread conversations");
+    expect(messagesEntry({ enabled: true, unreadCount: 2 })?.label).toBe("Messages, 2 unread");
     expect(composerNotice("waiting", "Alexis")).toBe("Invitation sent. You'll be able to write again once Alexis accepts it.");
     expect(conversationPreview(summary({ lastMessage: { text: "Hi", hasWish: false, mine: true, hidden: false, createdAt: "x" } }))).toBe("You: Hi");
     expect(t.settings.messagesFromTitle).toBe("Who can write to me");

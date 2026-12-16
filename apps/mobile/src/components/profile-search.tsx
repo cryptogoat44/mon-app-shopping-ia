@@ -31,10 +31,11 @@ import type { RecentProfile } from "@/lib/recent-profiles";
 // reste pour les autres chemins et les liens. « Réduire les animations » :
 // la pastille ne s'étire pas, la recherche paraît en fondu.
 
-/** L'étirement de la pastille (et le fondu de ce qui paraît ou s'en va). */
-const EXPAND = LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity);
+/** L'étirement de la pastille (et le fondu de ce qui paraît ou s'en va). Build 11, troisième vague : aussi celui de la
+ * recherche des Envies, qui monte en haut de l'écran (components/wishlist-tools.tsx). */
+export const EXPAND = LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity);
 /** « Réduire les animations » : rien ne bouge, ce qui paraît ou s'en va passe en fondu. */
-const FADE_ONLY = {
+export const FADE_ONLY = {
   duration: 200,
   create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
   delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },

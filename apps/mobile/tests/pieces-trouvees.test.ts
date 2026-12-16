@@ -157,7 +157,8 @@ describe("l'écran vidéo (build 9) : la pré-lecture tourne EN MÊME TEMPS que 
     // Sans accord : aucune pré-lecture.
     expect(gate.indexOf("if (!consent) {")).toBeLessThan(gate.indexOf("await precheckInstagram(url"));
     // Le lecteur officiel est monté TOUT DE SUITE (sous son propre voile) ; la carte le remplace seulement si besoin.
-    expect(gate).toContain("if (cardReason === null) return <IgKnownKindContext.Provider value={knownKind}>{children}</IgKnownKindContext.Provider>;");
+    // Build 11 : avec le format lu et la fin de la pré-lecture (celui d'une publication attend cette fin : official-gate).
+    expect(gate).toMatch(/if \(cardReason === null\)\s*return \(\s*<IgKnownKindContext\.Provider value=\{knownKind\}>\s*<IgPreReadContext\.Provider value=\{preRead\}>\{children\}<\/IgPreReadContext\.Provider>\s*<\/IgKnownKindContext\.Provider>\s*\);/);
     expect(gate).toContain('if (decision.show !== "card") return setState({ kind: "children" });');
     // L'appelant peut aussi demander la carte (Meta refuse l'intégration ; le script lit que la vidéo ne se lit pas ici).
     expect(gate).toContain('const cardReason = state.kind === "card" ? state.reason : unplayable;');

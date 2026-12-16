@@ -22,12 +22,14 @@ describe("la recherche, en haut de la liste", () => {
     expect(tools).toContain('returnKeyType="search"');
   });
 
-  it("retours du build 2 : le champ derrière une loupe nommée ; « Fermer la recherche » efface le texte et ferme le champ", () => {
+  it("retours du build 2 : le champ derrière une loupe nommée ; « Annuler » (build 11) efface le texte et ferme le champ", () => {
     expect(tools).toContain("const searching = searchFieldOpen(searchOpened, query);");
     expect(tools).toContain('onPress={() => setSearchOpened(true)}');
     expect(tools).toMatch(/testID="ouvrir-recherche-envies"/);
     expect(tools).toMatch(/onPress=\{\(\) => \{\s*onQueryChange\(""\);\s*setSearchOpened\(false\);\s*\}\}/);
-    expect(tools).toContain("accessibilityLabel={t.wishlist.searchClose}");
+    // Build 11, troisième vague (règle « Instagram ») : « Annuler » écrit, à droite du champ (son nom est le mot affiché).
+    expect(tools).toContain('testID="fermer-recherche-envies"');
+    expect(tools).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
     // Ouvert d'un geste : le clavier vient tout de suite.
     expect(tools).toContain("autoFocus={searchOpened}");
   });
@@ -61,9 +63,11 @@ describe("le tri, comme sur l'écran Résultat", () => {
     }
     expect(tools).toMatch(/onPress=\{\(\) => \{\s*if \(!selected\) onSortChange\(option\.value\);\s*setSortOpen\(false\);/);
     // Retours du build 2 : la feuille, ouverte par un bouton qui montre le tri choisi en court et le dit en entier à VoiceOver.
-    const sheet = tools.slice(tools.indexOf("<Modal visible={sortOpen}"), tools.indexOf("</Modal>"));
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; le voile, le glissé
+    // vers le bas et le retour d'Android la ferment par `onClose` (son onRequestClose).
+    const sheet = tools.slice(tools.indexOf("<Sheet visible={sortOpen}"), tools.indexOf("</Sheet>"));
     expect(sheet).toContain('accessibilityRole="radiogroup"');
-    expect(sheet).toContain("onRequestClose={() => setSortOpen(false)}");
+    expect(sheet).toContain("onClose={() => setSortOpen(false)}");
     expect(tools).toContain("onPress={() => setSortOpen(true)}");
     expect(tools).toContain("accessibilityLabel={t.wishlist.sortButtonLabel(currentSort.label)}");
     expect(tools).toContain("{t.wishlist.sortShort[sort]}");
@@ -103,7 +107,8 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
   });
 
   it("recherche, tri et total en tête de liste, seulement quand il y a des envies", () => {
-    expect(panel).toContain("{hasItems ? <WishlistTools query={query} onQueryChange={setQuery} sort={sort} onSortChange={changeSort} total={totalLine} note={partialNote} /> : null}");
+    // Build 11, troisième vague : l'état ouvert de la recherche vient du panneau (il efface le reste de la page).
+    expect(panel).toMatch(/\{hasItems \? \(\s*<WishlistTools query=\{query\} onQueryChange=\{setQuery\} sort=\{sort\} onSortChange=\{changeSort\} total=\{totalLine\} note=\{partialNote\} searchOpened=\{search\.searchOpened\} setSearchOpened=\{search\.setSearchOpened\} \/>\s*\) : null\}/);
     expect(panel).toContain("ListHeaderComponent={header}");
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
     expect(header).toContain("<WishlistTools");
@@ -124,7 +129,8 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     // « Mes envies » : la liste seule ; « Reçues » : les sous-onglets en haut de sa propre liste.
     // Lot « navigation » : l'en-tête du profil (header) passe tout en haut de chacune des deux listes.
     // Retours du build 3 (barre flottante) : plus l'espace du bas sous la barre (bottomSpace).
-    expect(panel).toContain("<MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} />");
+    // Build 11, troisième vague : `onSearchChange`, la recherche ouverte en haut de l'écran (le Profil range sa barre).
+    expect(panel).toContain("<MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} />");
     expect(panel).toMatch(/<ScrollView\s[^>]*bottomSpace[^>]*>\s*\{header\}\s*<View style=\{styles\.switcher\}>\{switcher\}<\/View>\s*<ReceivedPieces \/>/);
     // Chargement compris : une seule liste, l'en-tête n'est jamais recréé quand une puce est choisie.
     expect(panel.match(/<FlatList/g)).toHaveLength(1);
@@ -152,11 +158,11 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
   });
 
   it("« Qui voit vos Envies » : la phrase de confidentialité, mot pour mot, dans une feuille qui se ferme", () => {
-    const sheet = panel.slice(panel.indexOf("<Modal visible={privacyOpen}"), panel.indexOf("</Modal>"));
+    const sheet = panel.slice(panel.indexOf("<Sheet visible={privacyOpen}"), panel.indexOf("</Sheet>"));
     expect(sheet).toContain("{t.wishlist.privacyTitle}");
     // Étagères des amis (refonte) : trois états (montrées, éteint, absent), dans lib/friend-shelves.ts ; fonction absente : celle d'avant, mot pour mot.
     expect(sheet).toContain("{wishlistPrivacyNote(profile, collectionsAvailable.enabled)}");
-    expect(sheet).toContain("onRequestClose={() => setPrivacyOpen(false)}");
+    expect(sheet).toContain("onClose={() => setPrivacyOpen(false)}");
     expect(sheet).toContain("{t.wishlist.privacyOk}");
   });
 

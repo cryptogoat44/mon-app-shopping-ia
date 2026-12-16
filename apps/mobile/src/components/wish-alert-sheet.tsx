@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { Keyboard, Platform, Pressable, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { Switch } from "@/components/switch";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { WishAlertState } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
@@ -38,6 +37,7 @@ import { BellIcon } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
 import { PushOfferPanel, usePushOfferAnswer } from "@/components/push-offer-sheet";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 // Lot 2 — alertes prix et stock : la cloche d'une envie (liste des Envies,
 // collections, fiche) et sa feuille. Règles : lib/wish-alerts.ts.
@@ -116,7 +116,6 @@ export function WishAlertSheet({
   onClose: () => void;
   onSaved: (state: WishAlertState) => void;
 }) {
-  const insets = useSafeAreaInsets();
   const status = useWishAlertsStatus();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
@@ -225,99 +224,95 @@ export function WishAlertSheet({
   const canSave = !saving && !targetInvalid && (choiceChanged(initial.current, choice) || turnsOn || targetChanged);
   const note = pushNoteText(pushNote(status, Platform.OS));
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer, au-dessus du clavier (avoidKeyboard). Fermer à la seconde étape
+  // vaut « Plus tard » et enregistre d'abord l'alerte : la feuille reste ouverte pendant l'envoi et ne descend que
+  // quand l'écran la ferme (closeViaVisible) ; pendant l'enregistrement, rien ne la ferme (dismissible).
+  // Revue des champs (build 11, 14 décembre 2026) : seuil en cours de saisie, la feuille et le pavé numérique ne tiennent
+  // pas toujours ensemble (petits iPhone) ; la feuille montait alors sous l'heure. La feuille partagée s'arrête sous la
+  // barre d'état, et c'est son haut qui se range, le champ et « Enregistrer » restant au-dessus du clavier.
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={dismiss}>
-      <KeyboardAvoidingView style={styles.avoider} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        {/* Revue des champs (build 11, 14 décembre 2026) : seuil en cours de saisie, la feuille et le pavé numérique ne
-            tiennent pas toujours ensemble (petits iPhone) ; la feuille montait alors sous l'heure. Ce voile à la hauteur
-            de la barre d'état reste au-dessus d'elle : la feuille s'arrête dessous, et c'est son haut qui se range, le
-            champ et « Enregistrer » restant au-dessus du clavier. */}
-        <View style={[styles.statusBand, { height: insets.top }]} />
-        <Pressable style={styles.backdrop} onPress={dismiss} accessibilityRole="button" accessibilityLabel={t.common.close} />
-        <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]}>
-          <View style={styles.grab} />
-          {step === "push" ? (
-            <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
-          ) : (
-            <>
-              <Text style={styles.title} accessibilityRole="header">
-                {t.wishAlerts.sheetTitle}
-              </Text>
-              {wish ? (
-                <Text style={styles.pieceTitle} numberOfLines={2}>
-                  {wish.title}
-                </Text>
-              ) : null}
-              <Text style={styles.intro}>{t.wishAlerts.sheetIntro}</Text>
-              {visibleAlertKinds().map((kind) => (
-                <View key={kind} style={styles.option}>
-                  <View style={styles.optionText}>
-                    <Text style={styles.optionLabel}>{alertKindLabel(kind)}</Text>
-                    <Text style={styles.optionHint}>{t.wishAlerts.kindHints[kind]}</Text>
-                  </View>
-                  <Switch
-                    value={choice[kind]}
-                    onValueChange={(on) => setChoice((current) => ({ ...current, [kind]: on }))}
-                    disabled={saving}
-                    accessibilityLabel={alertKindLabel(kind)}
-                    accessibilityHint={t.wishAlerts.kindHints[kind]}
-                    {...couleursInterrupteur(choice[kind])}
-                    testID={`alerte-${kind}`}
-                  />
-                </View>
-              ))}
-              {choice.price_drop && targetFieldShown ? (
-                <View style={styles.target}>
-                  <View style={styles.targetRow}>
-                    <Text style={styles.targetLabel}>{t.wishAlerts.targetLabel}</Text>
-                    <TextInput
-                      style={styles.targetInput}
-                      value={targetText}
-                      onChangeText={(text) => {
-                        setTargetText(text);
-                        setError(null);
-                      }}
-                      keyboardType="decimal-pad"
-                      inputMode="decimal"
-                      returnKeyType="done"
-                      inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}
-                      onSubmitEditing={() => Keyboard.dismiss()}
-                      maxLength={12}
-                      editable={!saving}
-                      accessibilityLabel={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}
-                      testID="seuil-baisse-prix"
-                    />
-                    <Text style={styles.targetLabel}>{currencySymbol(targetCurrency)}</Text>
-                  </View>
-                  {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
-                  {targetInvalid ? <ErrorMessage style={styles.error}>{t.wishAlerts.targetInvalid}</ErrorMessage> : null}
-                </View>
-              ) : choice.price_drop ? (
-                <Text style={styles.optionHint}>{t.wishAlerts.targetHintNoCountry}</Text>
-              ) : null}
-              {turnsOn ? <Text style={styles.note}>{t.wishAlerts.switchTurnsOn}</Text> : null}
-              {note ? <Text style={styles.note}>{note}</Text> : null}
-              {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-              <View style={styles.row}>
-                <Pressable style={styles.secondary} onPress={onClose} disabled={saving} accessibilityRole="button">
-                  <Text style={styles.secondaryLabel}>{t.wishAlerts.cancel}</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.primary, canSave ? null : styles.primaryOff]}
-                  onPress={() => void save()}
-                  disabled={!canSave}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !canSave, busy: saving }}
-                  testID="enregistrer-alerte"
-                >
-                  <Text style={[styles.primaryLabel, canSave ? null : styles.primaryLabelOff]}>{saving ? t.wishAlerts.saving : t.wishAlerts.save}</Text>
-                </Pressable>
+    <Sheet visible={visible} onClose={dismiss} dismissible={!saving} closeViaVisible avoidKeyboard style={styles.sheet}>
+      {step === "push" ? (
+        <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
+      ) : (
+        <>
+          <Text style={styles.title} accessibilityRole="header">
+            {t.wishAlerts.sheetTitle}
+          </Text>
+          {wish ? (
+            <Text style={styles.pieceTitle} numberOfLines={2}>
+              {wish.title}
+            </Text>
+          ) : null}
+          <Text style={styles.intro}>{t.wishAlerts.sheetIntro}</Text>
+          {visibleAlertKinds().map((kind) => (
+            <View key={kind} style={styles.option}>
+              <View style={styles.optionText}>
+                <Text style={styles.optionLabel}>{alertKindLabel(kind)}</Text>
+                <Text style={styles.optionHint}>{t.wishAlerts.kindHints[kind]}</Text>
               </View>
-            </>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+              <Switch
+                value={choice[kind]}
+                onValueChange={(on) => setChoice((current) => ({ ...current, [kind]: on }))}
+                disabled={saving}
+                accessibilityLabel={alertKindLabel(kind)}
+                accessibilityHint={t.wishAlerts.kindHints[kind]}
+                {...couleursInterrupteur(choice[kind])}
+                testID={`alerte-${kind}`}
+              />
+            </View>
+          ))}
+          {choice.price_drop && targetFieldShown ? (
+            <View style={styles.target}>
+              <View style={styles.targetRow}>
+                <Text style={styles.targetLabel}>{t.wishAlerts.targetLabel}</Text>
+                <TextInput
+                  style={styles.targetInput}
+                  value={targetText}
+                  onChangeText={(text) => {
+                    setTargetText(text);
+                    setError(null);
+                  }}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  returnKeyType="done"
+                  inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}
+                  onSubmitEditing={() => Keyboard.dismiss()}
+                  maxLength={12}
+                  editable={!saving}
+                  accessibilityLabel={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}
+                  testID="seuil-baisse-prix"
+                />
+                <Text style={styles.targetLabel}>{currencySymbol(targetCurrency)}</Text>
+              </View>
+              {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
+              {targetInvalid ? <ErrorMessage style={styles.error}>{t.wishAlerts.targetInvalid}</ErrorMessage> : null}
+            </View>
+          ) : choice.price_drop ? (
+            <Text style={styles.optionHint}>{t.wishAlerts.targetHintNoCountry}</Text>
+          ) : null}
+          {turnsOn ? <Text style={styles.note}>{t.wishAlerts.switchTurnsOn}</Text> : null}
+          {note ? <Text style={styles.note}>{note}</Text> : null}
+          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+          <View style={styles.row}>
+            <Pressable style={styles.secondary} onPress={onClose} disabled={saving} accessibilityRole="button">
+              <Text style={styles.secondaryLabel}>{t.wishAlerts.cancel}</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.primary, canSave ? null : styles.primaryOff]}
+              onPress={() => void save()}
+              disabled={!canSave}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canSave, busy: saving }}
+              testID="enregistrer-alerte"
+            >
+              <Text style={[styles.primaryLabel, canSave ? null : styles.primaryLabelOff]}>{saving ? t.wishAlerts.saving : t.wishAlerts.save}</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -346,16 +341,9 @@ const styles = themedStyles(() => ({
     paddingHorizontal: 12,
   },
   buttonLabel: { flexShrink: 1, color: color.vert, fontSize: font.secondary, fontWeight: "500", textAlign: "center" },
-  avoider: { flex: 1, justifyContent: "flex-end" },
-  // Le même voile que le fond : rien ne se voit à la jonction.
-  statusBand: { backgroundColor: color.voile },
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     paddingHorizontal: space.lg,
-    paddingTop: space.sm,
+    paddingBottom: space.xl,
     gap: space.sm,
     width: "100%",
     maxWidth: size.contentMaxWidth,
@@ -365,7 +353,6 @@ const styles = themedStyles(() => ({
     justifyContent: "flex-end",
     overflow: "hidden",
   },
-  grab: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: radius.full, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.xs },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   pieceTitle: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
   intro: { fontSize: font.secondary, color: color.acier, lineHeight: 20 },

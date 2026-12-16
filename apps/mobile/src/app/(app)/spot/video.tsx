@@ -9,6 +9,7 @@ import { closeSpotter } from "@/lib/spot-navigation";
 import { prepareErrorMessage } from "@/lib/spot-flow";
 import { getSpotVideo, holdSpotVideo, importSpotVideo, letGoSpotVideo, startSearchFromFrame, videoImportMessage } from "@/lib/spot-video";
 import { clampTime, filmstripTimes, formatClock, formatClockTenths, type FramePreview, type OpenedVideo } from "@/lib/video-timeline";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { VideoScrubber } from "@/components/video-scrubber";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
@@ -64,6 +65,10 @@ export default function VideoFrameScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const frame = useFramePreview(video, () => setMessage(t.video.frameError));
+  // Build 11, troisième vague (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « Retour »
+  // (la frise, plus à l'intérieur, garde son curseur) ; coupé pendant que l'image choisie part (« Entourez la pièce »
+  // s'ouvrirait sur un écran déjà quitté) ou qu'une autre vidéo s'ouvre.
+  useBackGesture(busy === null);
 
   // La vidéo reste ouverte tant qu'un écran du parcours en a besoin (voir
   // spot-video.ts) ; le dernier à partir la libère (copie effacée sur iPhone).
@@ -124,7 +129,8 @@ export default function VideoFrameScreen() {
     setMessage(null);
     try {
       const draft = await startSearchFromFrame(timeMs);
-      router.push({ pathname: "/spot/ciblage", params: { searchId: draft.searchId ?? "" } });
+      // Build 11 : `moment` : « Entourez la pièce » proposera « Choisir un autre moment » (retour ici).
+      router.push({ pathname: "/spot/ciblage", params: { searchId: draft.searchId ?? "", moment: "1" } });
     } catch (error) {
       setMessage(error instanceof Error && error.message.startsWith("video_") ? t.video.frameError : prepareErrorMessage(error));
     } finally {
@@ -243,7 +249,7 @@ const styles = themedStyles(() => ({
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   navRight: { alignItems: "flex-end" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  // « ‹ Retour » écrit en toutes lettres : sur cet écran, le geste « glisser pour revenir » est coupé.
+  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
   back: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },

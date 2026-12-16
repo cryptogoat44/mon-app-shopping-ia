@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Text, useWindowDimensions, type KeyboardEvent, type View } from "react-native";
-import { useIsFocused } from "expo-router";
+import { useIsFocused, usePathname } from "expo-router";
 import { FullWindowOverlay } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { FLOATING_BAR } from "./tab-bar-metrics";
-import { createKeepClearRegistry, toastBottom, TOAST_HEIGHT, type KeepClearFrame, type KeepClearRegistry } from "./toast-placement";
+import { createKeepClearRegistry, toastBottom, TOAST_HEIGHT, toastOnNavigation, type KeepClearFrame, type KeepClearRegistry } from "./toast-placement";
 
 // Petite confirmation flottante pour les actions qui n'ont pas déjà leur
 // propre retour visuel (ex. un bouton qui change de libellé). Un seul
@@ -14,6 +14,8 @@ import { createKeepClearRegistry, toastBottom, TOAST_HEIGHT, type KeepClearFrame
 const VISIBLE_DURATION_MS = 2200;
 const FADE_IN_MS = 180;
 const FADE_OUT_MS = 220;
+/** Écran quitté (build 11) : le message s'efface plus vite, pendant que l'écran suivant arrive. */
+const LEAVE_FADE_MS = 120;
 
 export interface ToastOptions {
   /** Durée d'affichage d'un message plus long à lire (2,2 s sinon). */
@@ -36,12 +38,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastId = useRef(0);
   const [keepClear] = useState(() => createKeepClearRegistry<View>());
+  // Build 11, troisième vague (lib/toast-placement.ts, toastOnNavigation) : le message affiché, depuis quand, et s'il a
+  // déjà passé un changement d'écran.
+  const shown = useRef<{ id: number; at: number; carried: boolean } | null>(null);
 
   const showToast = useCallback(
     (text: string, options?: ToastOptions) => {
       if (hideTimer.current) clearTimeout(hideTimer.current);
       lastId.current += 1;
       const id = lastId.current;
+      shown.current = { id, at: Date.now(), carried: false };
       setToast({ id, message: text });
       // Les lecteurs d'écran ne voyaient pas passer ces confirmations
       // (audit Lot Q, A11Y-03). Sur le web, la zone annoncée ci-dessous (aria-live)
@@ -51,13 +57,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       Animated.timing(opacity, { toValue: 1, duration: FADE_IN_MS, useNativeDriver: true }).start();
       hideTimer.current = setTimeout(() => {
         // Un message arrivé pendant que celui-ci disparaît reste affiché.
-        Animated.timing(opacity, { toValue: 0, duration: FADE_OUT_MS, useNativeDriver: true }).start(() =>
-          setToast((current) => (current?.id === id ? null : current))
-        );
+        Animated.timing(opacity, { toValue: 0, duration: FADE_OUT_MS, useNativeDriver: true }).start(() => {
+          if (shown.current?.id === id) shown.current = null;
+          setToast((current) => (current?.id === id ? null : current));
+        });
       }, options?.durationMs ?? VISIBLE_DURATION_MS);
     },
     [opacity]
   );
+
+  // Build 11, troisième vague (croquis 18) : « Recherche supprimée. » restait sur l'écran ouvert juste après. À chaque
+  // changement d'écran (onglet, pièce ouverte, retour), le message affiché s'efface, sauf celui que le même geste vient
+  // de montrer (« Pièce envoyée » puis le retour au résultat) : il passe une fois sur l'écran d'arrivée.
+  const pathname = usePathname();
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    const current = shown.current;
+    if (!current) return;
+    if (toastOnNavigation(Date.now() - current.at, current.carried) === "keep") {
+      shown.current = { ...current, carried: true };
+      return;
+    }
+    shown.current = null;
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    Animated.timing(opacity, { toValue: 0, duration: LEAVE_FADE_MS, useNativeDriver: true }).start(() =>
+      setToast((previous) => (previous?.id === current.id ? null : previous))
+    );
+  }, [pathname, opacity]);
+
   // Valeur stable : les écrans qui s'en servent ne sont pas redessinés à chaque message.
   const value = useMemo(() => ({ showToast }), [showToast]);
 

@@ -1,10 +1,10 @@
-import { createContext, useContext, useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { createContext, useContext, useRef, useState } from "react";
+import { Pressable, Text } from "react-native";
 import type { Piece } from "@/api/types";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { VerifiedIcon } from "@/components/icons";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { Sheet, type SheetHandle } from "@/components/sheet";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Boutiques douteuses (lot « recherche confiance ») : la mention d'une offre,
@@ -48,23 +48,21 @@ export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
   );
 }
 
+// Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; montée seulement
+// ouverte, elle se ferme par sa référence pour garder son mouvement.
 /** La feuille d'une phrase : la mention touchée, ce que fait Spotto, « J'ai compris ». */
 function OfferMarkSheet({ title, body, onClose }: { title: string; body: string; onClose: () => void }) {
-  const reduceMotion = useReduceMotion();
+  const sheet = useRef<SheetHandle>(null);
   return (
-    <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {title}
-        </Text>
-        <Text style={styles.body}>{body}</Text>
-        <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" testID="mention-offre-fermer">
-          <Text style={styles.closeLabel}>{t.result.offerMark.close}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+    <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={styles.body}>{body}</Text>
+      <Pressable style={styles.close} onPress={() => sheet.current?.close()} accessibilityRole="button" testID="mention-offre-fermer">
+        <Text style={styles.closeLabel}>{t.result.offerMark.close}</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
@@ -73,18 +71,13 @@ const styles = themedStyles(() => ({
   label: { fontSize: 12, color: color.acier, flexShrink: 1 },
   known: { color: color.vert, fontWeight: "600" },
   more: { fontSize: 12 },
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     paddingHorizontal: space.lg,
     paddingBottom: space.xl,
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
   },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm, textAlign: "center" },
   close: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },

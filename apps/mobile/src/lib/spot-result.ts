@@ -148,6 +148,8 @@ export function toSpotResult(search: ProductSearch): SpotResult {
     // Précision par écrit (lot 7A) : réponse du lancement seulement, sous une forme connue.
     ...(wordsMatchedIdsOf(search) ? { wordsMatchedIds: wordsMatchedIdsOf(search)! } : {}),
     ...(search.wordsUnmatched === true ? { wordsUnmatched: true as const } : {}),
+    // Build 11 (15 décembre 2026, « talons ») : les mots n'ont rien changé — seulement un vrai true du serveur.
+    ...(search.wordsIgnored === true ? { wordsIgnored: true as const } : {}),
     // Lot 7B : un vrai cadre du serveur (seule sa présence compte ; il n'est jamais gardé).
     ...(isCropRect(search.cropByAi) ? { pieceFoundByAi: true as const } : {}),
     // Retours du build 5 : le serveur lit le prix sur la page des boutiques ; seulement un vrai true.
@@ -169,6 +171,7 @@ export function withTextSearch(previous: SpotResult, search: ProductSearch): Spo
   // Par identifiant : une proposition absente de la relecture n'est simplement plus marquée.
   if (next.status === "success" && previous.wordsMatchedIds) next.wordsMatchedIds = previous.wordsMatchedIds;
   if (next.status === "success" && previous.wordsUnmatched) next.wordsUnmatched = true;
+  if (next.status === "success" && previous.wordsIgnored) next.wordsIgnored = true;
   if (next.status === "success" && previous.pieceFoundByAi) next.pieceFoundByAi = true;
   if (next.complement) {
     next.complement = {

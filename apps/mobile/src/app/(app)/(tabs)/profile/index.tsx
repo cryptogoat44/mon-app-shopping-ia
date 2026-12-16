@@ -57,6 +57,9 @@ export default function ProfileScreen() {
   const [photoOpen, setPhotoOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026) : la recherche des
+  // Envies ouverte monte en haut de l'écran ; la barre du haut (@pseudo, réglages) s'efface avec le reste de la page.
+  const [wishlistSearching, setWishlistSearching] = useState(false);
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
@@ -258,12 +261,14 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      <View style={styles.nav}>
-        <Text style={styles.navHandle}>@{profile?.username}</Text>
-        <Pressable onPress={() => router.push("/settings")} hitSlop={12} style={styles.navButton} accessibilityRole="button" accessibilityLabel={t.settings.title}>
-          <SettingsIcon tint={color.encre} />
-        </Pressable>
-      </View>
+      {wishlistSearching && segment === "wishlist" ? null : (
+        <View style={styles.nav}>
+          <Text style={styles.navHandle}>@{profile?.username}</Text>
+          <Pressable onPress={() => router.push("/settings")} hitSlop={12} style={styles.navButton} accessibilityRole="button" accessibilityLabel={t.settings.title}>
+            <SettingsIcon tint={color.encre} />
+          </Pressable>
+        </View>
+      )}
 
       {loading ? (
         <ScrollView ref={loadingList} contentContainerStyle={bottomSpace} scrollIndicatorInsets={{ bottom: tabBarSpace }}>
@@ -278,7 +283,7 @@ export default function ProfileScreen() {
           </View>
         </ScrollView>
       ) : segment === "wishlist" ? (
-        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />
+        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />
       ) : segment === "vault" ? (
         <FlatList
           ref={vaultList}

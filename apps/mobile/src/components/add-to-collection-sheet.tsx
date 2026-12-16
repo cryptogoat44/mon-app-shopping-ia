@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary } from "@monapp/shared-types";
 import { color, font, radius, space } from "@/theme/tokens";
@@ -15,6 +15,7 @@ import { CollectionNameSheet } from "@/components/collection-name-sheet";
 import { ErrorMessage } from "@/components/error-message";
 import { PlusIcon } from "@/components/icons";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 // « Ajouter à une collection » (lot collections), depuis une envie : ses
 // collections, à cocher (une envie peut être dans plusieurs), et « Nouvelle
@@ -72,90 +73,93 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
     }
   }
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.collections.close} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.collections.sheetTitle}
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      closeLabel={t.collections.close}
+      style={styles.sheet}
+      nested={
+        <CollectionNameSheet
+          visible={creating}
+          onClose={() => setCreating(false)}
+          onCreated={(collection) => {
+            // La nouvelle collection est cochée d'office.
+            setCollections((current) => [...(current ?? []), collection]);
+            setSelected((current) => [...current, collection.id]);
+            setCreating(false);
+            showToast(t.collections.created);
+          }}
+        />
+      }
+    >
+      <Text style={styles.title} accessibilityRole="header">
+        {t.collections.sheetTitle}
+      </Text>
+      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
+      {showsWishes(profile) ? (
+        <Text style={styles.hint} testID="collection-privee-hors-etagere">
+          {t.collections.privateNotOnShelf}
         </Text>
-        <Text style={styles.hint}>{t.collections.sheetHint}</Text>
-        {showsWishes(profile) ? (
-          <Text style={styles.hint} testID="collection-privee-hors-etagere">
-            {t.collections.privateNotOnShelf}
-          </Text>
-        ) : null}
-        <ScrollView contentContainerStyle={styles.list}>
-          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-          {collections === null && !error ? <ActivityIndicator color={color.encre} /> : null}
-          {collections?.length === 0 ? <Text style={styles.empty}>{t.collections.sheetEmpty}</Text> : null}
-          {collections?.map((collection) => {
-            const checked = selected.includes(collection.id);
-            const shared = collection.visibility === "friends";
-            return (
-              <Pressable
-                key={collection.id}
-                style={styles.row}
-                onPress={() => setSelected((current) => toggleSelection(current, collection.id))}
-                disabled={saving}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                aria-checked={checked}
-                accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
-              >
-                <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <Text style={styles.mark}>✓</Text> : null}</View>
-                <Text style={styles.rowTitle} numberOfLines={1}>
-                  {collection.name}
-                </Text>
-                {shared ? <Text style={styles.badge}>{t.collections.sharedBadge}</Text> : null}
-              </Pressable>
-            );
-          })}
-          {collections !== null ? (
-            <Pressable style={styles.row} onPress={() => setCreating(true)} disabled={saving} accessibilityRole="button" testID="nouvelle-collection">
-              <View style={styles.plus}>
-                <PlusIcon size={14} tint={color.vert} />
-              </View>
-              <Text style={styles.newLabel}>{t.collections.newCollection}</Text>
+      ) : null}
+      <ScrollView contentContainerStyle={styles.list}>
+        {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+        {collections === null && !error ? <ActivityIndicator color={color.encre} /> : null}
+        {collections?.length === 0 ? <Text style={styles.empty}>{t.collections.sheetEmpty}</Text> : null}
+        {collections?.map((collection) => {
+          const checked = selected.includes(collection.id);
+          const shared = collection.visibility === "friends";
+          return (
+            <Pressable
+              key={collection.id}
+              style={styles.row}
+              onPress={() => setSelected((current) => toggleSelection(current, collection.id))}
+              disabled={saving}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked }}
+              aria-checked={checked}
+              accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
+            >
+              <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <Text style={styles.mark}>✓</Text> : null}</View>
+              <Text style={styles.rowTitle} numberOfLines={1}>
+                {collection.name}
+              </Text>
+              {shared ? <Text style={styles.badge}>{t.collections.sharedBadge}</Text> : null}
             </Pressable>
-          ) : null}
-        </ScrollView>
-        <View style={styles.buttons}>
-          <Pressable style={styles.button} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.buttonLabel}>{t.collections.cancel}</Text>
+          );
+        })}
+        {collections !== null ? (
+          <Pressable style={styles.row} onPress={() => setCreating(true)} disabled={saving} accessibilityRole="button" testID="nouvelle-collection">
+            <View style={styles.plus}>
+              <PlusIcon size={14} tint={color.vert} />
+            </View>
+            <Text style={styles.newLabel}>{t.collections.newCollection}</Text>
           </Pressable>
-          <Pressable
-            style={[styles.button, styles.primary]}
-            onPress={() => void handleDone()}
-            disabled={saving || collections === null}
-            accessibilityRole="button"
-            accessibilityState={{ busy: saving }}
-            testID="valider-collections"
-          >
-            <Text style={[styles.buttonLabel, styles.primaryLabel]}>{saving ? t.collections.saving : t.collections.sheetDone}</Text>
-          </Pressable>
-        </View>
+        ) : null}
+      </ScrollView>
+      <View style={styles.buttons}>
+        <Pressable style={styles.button} onPress={onClose} accessibilityRole="button">
+          <Text style={styles.buttonLabel}>{t.collections.cancel}</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.button, styles.primary]}
+          onPress={() => void handleDone()}
+          disabled={saving || collections === null}
+          accessibilityRole="button"
+          accessibilityState={{ busy: saving }}
+          testID="valider-collections"
+        >
+          <Text style={[styles.buttonLabel, styles.primaryLabel]}>{saving ? t.collections.saving : t.collections.sheetDone}</Text>
+        </Pressable>
       </View>
-      <CollectionNameSheet
-        visible={creating}
-        onClose={() => setCreating(false)}
-        onCreated={(collection) => {
-          // La nouvelle collection est cochée d'office.
-          setCollections((current) => [...(current ?? []), collection]);
-          setSelected((current) => [...current, collection.id]);
-          setCreating(false);
-          showToast(t.collections.created);
-        }}
-      />
-    </Modal>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { maxHeight: "80%", backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
+  sheet: { maxHeight: "80%", paddingBottom: space.xl },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, paddingHorizontal: space.lg },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: 18, paddingHorizontal: space.lg, marginTop: 4, marginBottom: space.sm },
   list: { paddingHorizontal: space.lg, paddingBottom: space.md },

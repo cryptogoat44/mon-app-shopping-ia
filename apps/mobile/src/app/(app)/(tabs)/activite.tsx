@@ -7,7 +7,6 @@ import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHei
 import { getActiveLocale, t } from "@/i18n";
 import { unreadChanged } from "@/lib/unread-notifications";
 import { NOTIFICATIONS_PAGE_SIZE, fetchMessagesStatus, fetchNotifications, markNotificationsRead } from "@/lib/api";
-import { messagesEntry } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useAuth } from "@/lib/auth-context";
 import { knownNotifications, notificationActionText, notificationTarget, pendingRequestsCount } from "@/lib/follow-state";
@@ -15,7 +14,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { systemNotificationLines } from "@/lib/moderation-labels";
 import { showsActivity } from "@/lib/push-state";
 import { timeAgo } from "@/lib/format";
-import { BellIcon, CommentIcon, LockIcon } from "@/components/icons";
+import { BellIcon, LockIcon } from "@/components/icons";
 import { Skeleton } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
@@ -46,35 +45,18 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
   );
 }
 
-/** Lot messages : l'entrée « Messages », avec le nombre de conversations non
- * lues. Cachée tant que la messagerie n'est pas disponible sur le serveur. */
-function MessagesEntry({ label, badge, onPress }: { label: string; badge: string | null; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={styles.messagesEntry} accessibilityRole="button" accessibilityLabel={label} testID="entree-messages">
-      <View style={styles.avatar}>
-        <CommentIcon size={18} tint={color.encre} />
-      </View>
-      <Text style={styles.messagesLabel}>{t.messages.entry}</Text>
-      {badge ? (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge}</Text>
-        </View>
-      ) : null}
-      <Text style={styles.chevron}>›</Text>
-    </Pressable>
-  );
-}
-
 /** Compte privé (lot « vie sociale ») : l'entrée « Demandes d'abonnement (n) »,
- * seulement quand il y en a. */
+ * seulement quand il y en a. (L'entrée « Messages » qui la précédait est
+ * devenue l'icône en haut du Fil et du Spotter : croquis 21, 15 décembre
+ * 2026, components/messages-button.tsx.) */
 function RequestsEntry({ count, onPress }: { count: number; onPress: () => void }) {
   const label = t.privateAccount.requestsEntry(count);
   return (
-    <Pressable onPress={onPress} style={styles.messagesEntry} accessibilityRole="button" accessibilityLabel={label} testID="entree-demandes">
+    <Pressable onPress={onPress} style={styles.entryRow} accessibilityRole="button" accessibilityLabel={label} testID="entree-demandes">
       <View style={styles.avatar}>
         <LockIcon size={18} tint={color.encre} />
       </View>
-      <Text style={styles.messagesLabel}>{label}</Text>
+      <Text style={styles.entryLabel}>{label}</Text>
       <Text style={styles.chevron}>›</Text>
     </Pressable>
   );
@@ -161,7 +143,6 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { notifications, error, hasMore, loadingMore, moreError, load, loadMore } = useNotifications();
   const [refreshing, setRefreshing] = useState(false);
-  const entry = messagesEntry(useMessagesStatus());
   // Compte privé : nombre de demandes d'abonnement en attente, relu à chaque retour sur l'onglet.
   const { profile, refreshProfile } = useAuth();
   const requestsCount = pendingRequestsCount(profile);
@@ -176,6 +157,8 @@ export default function NotificationsScreen() {
     if (activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();
   }, [activityPushOn, notifications, offerActivityPush]);
 
+  // L'état de la messagerie reste relu ici : il dit si les notifications d'activité sont proposées, et tient à jour le
+  // compteur de l'icône des messages du Fil et du Spotter.
   useFocusEffect(
     useCallback(() => {
       fetchMessagesStatus().catch(() => {});
@@ -223,15 +206,12 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {/* Onglet « Activité » de la barre (Lot F, barre A) : j'aime,
-          commentaires et abonnements ; décisions de la modération (lot 5). */}
+          commentaires et abonnements ; décisions de la modération (lot 5).
+          Croquis 21 (validé le 15 décembre 2026) : les notifications seulement ;
+          les messages s'ouvrent depuis l'icône en haut du Fil et du Spotter. */}
       <View style={styles.header}>
         <Text style={styles.headerTitle} accessibilityRole="header">{t.notifications.title}</Text>
       </View>
-      {entry ? (
-        <View style={styles.entryWrap}>
-          <MessagesEntry label={entry.label} badge={entry.badge} onPress={() => router.push("/messages")} />
-        </View>
-      ) : null}
       {requestsCount > 0 ? (
         <View style={styles.entryWrap}>
           <RequestsEntry count={requestsCount} onPress={() => router.push({ pathname: "/membres", params: { kind: "requests" } })} />
@@ -324,7 +304,7 @@ const styles = themedStyles(() => ({
   rowName: { fontWeight: "600" },
   rowTime: { fontSize: font.caption, color: color.acier, marginTop: 2 },
   entryWrap: { paddingHorizontal: space.lg, maxWidth: 480, alignSelf: "center", width: "100%" },
-  messagesEntry: {
+  entryRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
@@ -334,8 +314,6 @@ const styles = themedStyles(() => ({
     borderBottomColor: color.filet,
     marginBottom: space.sm,
   },
-  messagesLabel: { flex: 1, fontSize: font.body, fontWeight: "600", color: color.encre },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
-  badgeText: { fontSize: font.caption, fontWeight: "700", color: color.blanc },
+  entryLabel: { flex: 1, fontSize: font.body, fontWeight: "600", color: color.encre },
   chevron: { fontSize: 22, color: color.acier },
 }));

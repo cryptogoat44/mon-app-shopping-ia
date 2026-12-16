@@ -11,6 +11,7 @@ import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
+import { MessagesButton } from "@/components/messages-button";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
@@ -560,9 +561,14 @@ export default function SpotterScreen() {
         setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
       }}
     >
-      <Text style={styles.title} accessibilityRole="header">
-        {t.spotter.title}
-      </Text>
+      {/* Croquis 21 (validé par le fondateur le 15 décembre 2026) : les messages en haut à droite, sur la ligne du
+          titre (comme sur le Fil), avec le nombre de conversations non lues ; la ligne garde la hauteur du titre. */}
+      <View style={styles.titleRow}>
+        <Text style={styles.title} accessibilityRole="header">
+          {t.spotter.title}
+        </Text>
+        <MessagesButton testID="spotter-messages" />
+      </View>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
       {helps.includes("guide") ? <FirstRunGuide onClose={guide.close} /> : null}
       <SearchLimitsNotice notice={limits.notice} />
@@ -678,7 +684,9 @@ export default function SpotterScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: 480, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
+  // Le titre et l'icône des messages (croquis 21) : en très grand texte, le titre passe à la ligne, l'icône reste.
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   lead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: 18 },
   sharedHelp: { marginTop: space.lg },

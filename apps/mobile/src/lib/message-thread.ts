@@ -11,6 +11,11 @@
 // - Le menu en verre d'un message se pose sous le message touché, qu'il
 //   remonte s'il le faut pour que tout tienne à l'écran, au-dessus du
 //   clavier quand il est ouvert.
+// - Retour du fondateur du 15 décembre 2026 (capture : appui long sur le
+//   dernier message, le menu posé dessous, sur la zone d'écriture, « ça rend
+//   mal ») : sans la place sous le message (au-dessus de la zone d'écriture,
+//   du clavier ou du bord sûr), le menu s'ouvre AU-DESSUS de lui et le
+//   message reste à sa place (croquis 19 « le menu s'ouvre vers le haut »).
 // Imports relatifs : fichier testé par vitest.
 import type { Locale } from "./preferences";
 import { recentDayLabel } from "./recent-searches";
@@ -115,32 +120,84 @@ export function joinedAbove(position: BubblePosition): boolean {
 }
 
 export interface MenuPlacement {
+  /** Le menu sous le message (la mise en page d'avant) ou, faute de place dessous, au-dessus de lui. */
+  side: "below" | "above";
   /** Haut du message soulevé, dans la fenêtre. */
   previewTop: number;
   /** Hauteur montrée du message soulevé (un très long message est coupé). */
   previewHeight: number;
-  /** Haut du menu, juste sous le message. */
+  /** Haut du menu : juste sous le message ; au-dessus de lui, son bas posé sur la capsule des réactions (ou à `gap`
+   * du message sans elle). */
   menuTop: number;
 }
 
 /** Le bas de la zone où le menu peut se poser, dans la fenêtre : au-dessus du
  * bord sûr du bas ou, s'il est ouvert, du clavier, avec une marge. Sur
  * l'iPhone, le clavier reste au-dessus d'une fenêtre (Modal) : un menu posé
- * dessous était caché (appui long en écrivant). */
-export function menuBottom(input: { windowHeight: number; insetBottom: number; keyboardHeight: number; margin: number }): number {
-  const { windowHeight, insetBottom, keyboardHeight, margin } = input;
-  return windowHeight - Math.max(insetBottom, keyboardHeight) - margin;
+ * dessous était caché (appui long en écrivant). Retour du fondateur du 15
+ * décembre 2026 : au-dessus aussi de la zone d'écriture de la conversation
+ * (`composerHeight`, posée sur le clavier ou, fermé, sur le bas de l'écran,
+ * bord sûr compris) ; le menu ne se pose plus sur elle. */
+export function menuBottom(input: { windowHeight: number; insetBottom: number; keyboardHeight: number; composerHeight?: number; margin: number }): number {
+  const { windowHeight, insetBottom, keyboardHeight, composerHeight = 0, margin } = input;
+  return windowHeight - Math.max(insetBottom, keyboardHeight + composerHeight) - margin;
 }
 
-/** Où poser le message touché et son menu : le message reste à sa place si
- * le menu tient dessous ; sinon il remonte juste assez, sans passer sous le
- * haut de l'écran ; un message plus haut que la place restante est coupé.
- * `top` et `bottom` : la zone utilisable (marges et bords sûrs déjà ôtés). */
-export function menuPlacement(input: { anchorTop: number; anchorHeight: number; menuHeight: number; top: number; bottom: number; gap: number }): MenuPlacement {
-  const { anchorTop, anchorHeight, menuHeight, top, bottom, gap } = input;
-  const room = Math.max(0, bottom - top - menuHeight - gap);
-  const previewHeight = Math.max(0, Math.min(anchorHeight, room));
-  const lowest = bottom - menuHeight - gap - previewHeight;
-  const previewTop = Math.max(top, Math.min(anchorTop, lowest));
-  return { previewTop, previewHeight, menuTop: previewTop + previewHeight + gap };
+/** Où le message peut se poser entre `low` (son haut au plus haut) et `high` (son bas au plus bas) : à sa place s'il
+ * y tient, sinon déplacé juste assez ; plus haut que la place, il est coupé. `fits` : faux quand même coupé à rien,
+ * il n'y a pas la place (le menu sortirait de l'écran de ce côté). */
+function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: number): { previewTop: number; previewHeight: number; fits: boolean } {
+  const previewHeight = Math.max(0, Math.min(anchorHeight, high - low));
+  return { previewTop: Math.max(low, Math.min(anchorTop, high - previewHeight)), previewHeight, fits: high >= low };
+}
+
+/** Où poser le message touché, la capsule des réactions et le menu.
+ * - Sous le message (la mise en page d'avant, gardée quand elle tient) : la
+ *   capsule au-dessus du message, le menu dessous.
+ * - Retour du fondateur du 15 décembre 2026 : sans la place dessous (le
+ *   dernier message, juste au-dessus de la zone d'écriture), le menu s'ouvre
+ *   au-dessus : de haut en bas, le menu, la capsule, le message, qui reste à
+ *   sa place (croquis 19). La capsule reste toujours collée au haut du message.
+ * - Sans place ni dessous ni dessus sans bouger le message, le côté qui le
+ *   déplace le moins ; à égalité, dessous, comme avant. Jamais un côté où le
+ *   menu sortirait de l'écran quand l'autre tient ; si aucun ne tient (texte
+ *   très agrandi, clavier ouvert), au-dessus : le menu reste sous la zone de
+ *   l'heure, le message est coupé.
+ * Le message ne passe jamais au-dessus de `messageTop` (le bas de l'en-tête
+ * de l'écran) ni le reste au-dessus de `top` ; un message plus haut que la
+ * place restante est coupé, comme avant. `top` et `bottom` : la zone
+ * utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ;
+ * `capsuleHeight` : 0 sans capsule ; `side` : un côté imposé (la confirmation
+ * de « Supprimer » garde celui du menu : rien ne saute). */
+export function menuPlacement(input: {
+  anchorTop: number;
+  anchorHeight: number;
+  menuHeight: number;
+  top: number;
+  bottom: number;
+  gap: number;
+  capsuleHeight?: number;
+  messageTop?: number;
+  side?: MenuPlacement["side"];
+}): MenuPlacement {
+  const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0 } = input;
+  const messageTop = Math.max(top, input.messageTop ?? top);
+  // La place de la capsule au-dessus du message (elle et son écart) ; rien sans elle.
+  const capsule = capsuleHeight > 0 ? capsuleHeight + gap : 0;
+  const below = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + capsule), bottom - gap - menuHeight);
+  const above = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + menuHeight + gap + capsule), bottom);
+  const chosen: MenuPlacement["side"] =
+    below.fits && above.fits
+      ? Math.abs(below.previewTop - anchorTop) <= Math.abs(above.previewTop - anchorTop)
+        ? "below"
+        : "above"
+      : below.fits
+        ? "below"
+        : "above";
+  // Le côté imposé (« Supprimer ? ») seulement s'il tient encore : la confirmation, plus haute, ne sort pas de l'écran.
+  const side = input.side && (input.side === "below" ? below.fits : above.fits) ? input.side : chosen;
+  if (side === "below") {
+    return { side: "below", previewTop: below.previewTop, previewHeight: below.previewHeight, menuTop: below.previewTop + below.previewHeight + gap };
+  }
+  return { side: "above", previewTop: above.previewTop, previewHeight: above.previewHeight, menuTop: above.previewTop - capsule - gap - menuHeight };
 }

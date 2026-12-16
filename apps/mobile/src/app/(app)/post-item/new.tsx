@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -35,6 +35,7 @@ import { CameraIcon } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 
 // iPhone : pendant l'envoi (la publication, puis les photos 2 à 5), la
@@ -491,83 +492,72 @@ export default function NewPostScreen() {
         <PrivateAccountNote style={styles.privateAccountNote} />
       </ScrollView>
 
-      <Modal visible={pickerOpen} animationType="slide" transparent onRequestClose={() => setPickerOpen(false)}>
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setPickerOpen(false)}
-          accessibilityRole="button"
-          accessibilityLabel={t.common.close}
-        />
-        <View style={styles.modalSheet}>
-          <View style={styles.modalNav}>
-            <Text style={styles.navTitle} accessibilityRole="header">{t.publish.addPiece}</Text>
-            <Pressable accessibilityRole="button" onPress={() => setPickerOpen(false)} hitSlop={12}>
-              <Text style={styles.cancel}>{t.publish.closePicker}</Text>
-            </Pressable>
-          </View>
-          {recentPieces?.length === 0 ? (
-            <Text style={styles.emptyPicker}>{t.publish.noRecentPieces}</Text>
-          ) : (
-            recentPieces?.map((piece) => (
-              <Pressable accessibilityRole="button" key={piece.id} style={styles.pickerRow} onPress={() => addPieceTag(piece)}>
-                <View style={styles.tagDot} />
-                <View>
-                  <Text style={styles.pickerRowName}>{piece.name}</Text>
-                  {piece.material ? <Text style={styles.pickerRowMaterial}>{piece.material}</Text> : null}
-                </View>
-              </Pressable>
-            ))
-          )}
+      {/* Build 11 (troisième vague, 15 décembre 2026) : les deux feuilles passent par la feuille partagée
+          (components/sheet.tsx) : le voile en fondu, la feuille qui monte, glisser vers le bas pour fermer. */}
+      <Sheet visible={pickerOpen} onClose={() => setPickerOpen(false)} style={styles.modalSheet}>
+        <View style={styles.modalNav}>
+          <Text style={styles.navTitle} accessibilityRole="header">{t.publish.addPiece}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setPickerOpen(false)} hitSlop={12}>
+            <Text style={styles.cancel}>{t.publish.closePicker}</Text>
+          </Pressable>
         </View>
-      </Modal>
+        {recentPieces?.length === 0 ? (
+          <Text style={styles.emptyPicker}>{t.publish.noRecentPieces}</Text>
+        ) : (
+          recentPieces?.map((piece) => (
+            <Pressable accessibilityRole="button" key={piece.id} style={styles.pickerRow} onPress={() => addPieceTag(piece)}>
+              <View style={styles.tagDot} />
+              <View>
+                <Text style={styles.pickerRowName}>{piece.name}</Text>
+                {piece.material ? <Text style={styles.pickerRowMaterial}>{piece.material}</Text> : null}
+              </View>
+            </Pressable>
+          ))
+        )}
+      </Sheet>
 
-      <Modal visible={peopleOpen} animationType="slide" transparent onRequestClose={() => setPeopleOpen(false)}>
-        {/* Retours du build 2 : la feuille remonte au-dessus du clavier de l'iPhone (comme wish-alert-sheet.tsx) ;
-            sans cela, le champ et ce qu'on y tape restaient cachés dessous. Sur le site, une simple vue. */}
-        <KeyboardAvoidingView style={styles.modalAvoider} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <Pressable style={styles.modalBackdrop} onPress={() => setPeopleOpen(false)} accessibilityRole="button" accessibilityLabel={t.common.close} />
-          <View style={styles.modalSheet}>
-            <View style={styles.modalNav}>
-              <Text style={styles.navTitle} accessibilityRole="header">{t.carousel.tagPeople}</Text>
-              <Pressable accessibilityRole="button" onPress={() => setPeopleOpen(false)} hitSlop={12}>
-                <Text style={styles.cancel}>{t.publish.closePicker}</Text>
-              </Pressable>
-            </View>
-            <TextInput
-              style={styles.peopleSearch}
-              placeholder={t.carousel.searchPeople}
-              placeholderTextColor={color.acier}
-              value={peopleQuery}
-              onChangeText={setPeopleQuery}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              // Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS.
-              textContentType="none"
-              autoComplete="off"
-              importantForAutofill="no"
-              autoFocus
-              accessibilityLabel={t.carousel.searchPeople}
-              returnKeyType="search"
-            />
-            <ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled">
-              {peopleCandidates?.length === 0 ? (
-                <Text style={styles.emptyPicker}>{t.carousel.noPeopleFound}</Text>
-              ) : (
-                peopleCandidates?.map((person) => (
-                    <Pressable accessibilityRole="button" key={person.id} style={styles.pickerRow} onPress={() => addPerson(person)} accessibilityLabel={t.carousel.addPerson(person.displayName)}>
-                      <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={32} />
-                      <View>
-                        <Text style={styles.pickerRowName}>{person.displayName}</Text>
-                        <Text style={styles.pickerRowMaterial}>@{person.username}</Text>
-                      </View>
-                    </Pressable>
-                  ))
-              )}
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      {/* Retours du build 2 : la feuille remonte au-dessus du clavier de l'iPhone (comme wish-alert-sheet.tsx) ;
+          sans cela, le champ et ce qu'on y tape restaient cachés dessous (avoidKeyboard). Sur le site, une simple vue. */}
+      <Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={styles.modalSheet}>
+        <View style={styles.modalNav}>
+          <Text style={styles.navTitle} accessibilityRole="header">{t.carousel.tagPeople}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setPeopleOpen(false)} hitSlop={12}>
+            <Text style={styles.cancel}>{t.publish.closePicker}</Text>
+          </Pressable>
+        </View>
+        <TextInput
+          style={styles.peopleSearch}
+          placeholder={t.carousel.searchPeople}
+          placeholderTextColor={color.acier}
+          value={peopleQuery}
+          onChangeText={setPeopleQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          // Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS.
+          textContentType="none"
+          autoComplete="off"
+          importantForAutofill="no"
+          autoFocus
+          accessibilityLabel={t.carousel.searchPeople}
+          returnKeyType="search"
+        />
+        <ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled">
+          {peopleCandidates?.length === 0 ? (
+            <Text style={styles.emptyPicker}>{t.carousel.noPeopleFound}</Text>
+          ) : (
+            peopleCandidates?.map((person) => (
+                <Pressable accessibilityRole="button" key={person.id} style={styles.pickerRow} onPress={() => addPerson(person)} accessibilityLabel={t.carousel.addPerson(person.displayName)}>
+                  <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={32} />
+                  <View>
+                    <Text style={styles.pickerRowName}>{person.displayName}</Text>
+                    <Text style={styles.pickerRowMaterial}>@{person.username}</Text>
+                  </View>
+                </Pressable>
+              ))
+          )}
+        </ScrollView>
+      </Sheet>
     </View>
   );
 }
@@ -616,10 +606,8 @@ const styles = themedStyles(() => ({
   privacyPillActive: { backgroundColor: color.vert, borderColor: color.vert },
   privacyLabel: { fontSize: font.caption, color: color.acier },
   privacyLabelActive: { color: color.blanc, fontWeight: "600" },
-  modalBackdrop: { flex: 1, backgroundColor: color.voile },
-  modalSheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl, maxHeight: "70%", flexShrink: 1 },
   // Feuille « Identifier des personnes » : posée au-dessus du clavier ; sur un petit iPhone, la liste rétrécit et défile.
-  modalAvoider: { flex: 1, justifyContent: "flex-end" },
+  modalSheet: { paddingBottom: space.xl, maxHeight: "70%", flexShrink: 1 },
   peopleList: { flexShrink: 1 },
   modalNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: space.md, borderBottomWidth: 1, borderBottomColor: color.filet },
   emptyPicker: { fontSize: font.secondary, color: color.acier, textAlign: "center", padding: space.xl, lineHeight: 20 },

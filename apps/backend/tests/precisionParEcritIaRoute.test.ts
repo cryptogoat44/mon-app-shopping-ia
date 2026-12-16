@@ -386,3 +386,64 @@ describe("deux accords séparés sous « analyse_video_ia » : l'un ne change ja
     expect(await video()).toBe(true);
   });
 });
+
+// Build 11 (décision du fondateur du 15 décembre 2026, « talons ») : sur la vraie route /run, l'IA aussi pour un mot
+// inconnu du vocabulaire, jamais pour une couleur seule ; et des mots qui n'ont rien changé le disent (wordsIgnored).
+describe("build 11 : « talons », mots inconnus et mots ignorés, sur la vraie route /run", () => {
+  const withWords = (query: string, pieceAi = true) => ({ crop: FOUNDER_FIELDS.crop, query, ...(pieceAi ? { pieceAi: "1" } : {}) });
+  const empty = { moments: [], candidates: [], usage: { inputTokens: 800, outputTokens: 20 } } as unknown as VideoMomentsResult;
+
+  it("permis : « talons » (désormais une pièce) → l'IA, avec « talons » ; Lens sans talons → wordsUnmatched, pas wordsIgnored", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    aiMock.mockImplementation(async (_frames, words) => {
+      expect(words).toBe("talons");
+      return empty;
+    });
+    const target = await buildApp();
+    const body = (await launch(target, preparedSearch(), await founderScreenshot(), withWords("talons"))).json();
+    expect(aiMock).toHaveBeenCalledTimes(1);
+    expect(body).toMatchObject({ sortedByWords: false, wordsUnmatched: true });
+    expect(body.wordsIgnored).toBeUndefined();
+  });
+
+  it("permis : un mot inconnu (« Birkin ») → l'IA une fois, avec l'accord et une place du plafond ; sans cadre sûr → la zone du membre et wordsIgnored", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    aiMock.mockImplementation(async () => empty);
+    const target = await buildApp();
+    const body = (await launch(target, preparedSearch(), await founderScreenshot(), withWords("Birkin"))).json();
+    expect(aiMock).toHaveBeenCalledTimes(1);
+    expect(aiQuotaMock.mock.calls[0]![2]).toMatchObject({ kind: "named_piece", userId: USER, reserve: true });
+    expect(await share(sentToLens[0]!, BLACK)).toBeGreaterThan(0.25);
+    expect(body.cropByAi).toBeUndefined();
+    expect(body).toMatchObject({ sortedByWords: false, wordsIgnored: true });
+  });
+
+  it("permis : le mot inconnu a servi à l'IA (zone resserrée) → cropByAi, jamais wordsIgnored", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    aiMock.mockImplementation(async () => aiAnswer(TROUSERS_IN_ZONE));
+    const target = await buildApp();
+    const body = (await launch(target, preparedSearch(), await founderScreenshot(), withWords("Birkin"))).json();
+    expect(body.cropByAi).toBeDefined();
+    expect(body.wordsIgnored).toBeUndefined();
+  });
+
+  it("refusé : une couleur seule → jamais l'IA (accord donné) ; « noir », absent des noms → wordsIgnored ; « rose », trouvé → le tri d'avant", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    const target = await buildApp();
+    const noir = (await launch(target, preparedSearch(), await founderScreenshot(), withWords("noir"))).json();
+    expect(noir).toMatchObject({ sortedByWords: false, wordsIgnored: true });
+    const rose = (await launch(target, preparedSearch(), await founderScreenshot(), withWords("rose"))).json();
+    expect(rose.sortedByWords).toBe(true);
+    expect(rose.wordsIgnored).toBeUndefined();
+    expect(aiMock).not.toHaveBeenCalled();
+  });
+
+  it("refusé : sans le champ pieceAi (app installée, « Entourer une autre pièce ») ou sans l'accord → jamais l'IA pour un mot inconnu ; la ligne reste due", async () => {
+    const target = await buildApp();
+    const oldApp = (await launch(target, preparedSearch(), await founderScreenshot(), withWords("Birkin", false))).json();
+    expect(oldApp).toMatchObject({ sortedByWords: false, wordsIgnored: true });
+    const noConsent = (await launch(target, preparedSearch(), await founderScreenshot(), withWords("Birkin"))).json();
+    expect(noConsent.wordsIgnored).toBe(true);
+    expect(aiMock).not.toHaveBeenCalled();
+  });
+});

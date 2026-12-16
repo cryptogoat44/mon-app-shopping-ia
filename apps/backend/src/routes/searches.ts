@@ -80,7 +80,7 @@ import {
   type SearchReservation,
 } from "../lib/searchCapacity.js";
 import { breakerPause, observeBreakerAfter, SEARCH_PAUSED } from "../lib/searchBreaker.js";
-import { nameIsFullMatch, requestedPiece, sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
+import { nameIsFullMatch, requestedPiece, significantWords, sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
 import { assertNoUserImage, brandShopFirstEnabled, earlyComplementEnabled, namedPieceAiEnabled, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
 import { askNamedPiece, zoneForNamedPiece, type NamedPieceDeps } from "../lib/namedPieceAi.js";
 import { hasCurrentConsent } from "../lib/consents.js";
@@ -190,14 +190,23 @@ const complementBodySchema = z
  *   envoyée ne la nomme ;
  * - sortedByWords : sans mot de pièce, le tri d'avant (au moins une
  *   proposition remontée) ; avec un mot de pièce, au moins une pleine envoyée.
- * Rien d'autre sans mot de pièce. */
+ * - wordsIgnored (build 11, décision du fondateur du 15 décembre 2026 :
+ *   « talons » n'avait rien changé, sans un mot) : sans mot de pièce, des
+ *   mots qui comptent, aucune proposition remontée et pas de zone resserrée
+ *   par l'IA (`zoneByAi`) — les mots n'ont rien changé ; l'app le dit en
+ *   une ligne au lieu de les ignorer en silence. Une app plus ancienne
+ *   l'ignore. */
 function wordsReply(
   byWords: Pick<PieceSortResult<unknown>, "sorted">,
   words: string | null | undefined,
-  shown: readonly { id: string; productName: string; origin?: string | undefined }[]
-): { sortedByWords: boolean; wordsMatchedIds?: string[]; wordsUnmatched?: true } {
+  shown: readonly { id: string; productName: string; origin?: string | undefined }[],
+  zoneByAi = false
+): { sortedByWords: boolean; wordsMatchedIds?: string[]; wordsUnmatched?: true; wordsIgnored?: true } {
   const request = requestedPiece(words);
-  if (!request) return { sortedByWords: byWords.sorted };
+  if (!request) {
+    const ignored = !byWords.sorted && !zoneByAi && significantWords(words ?? "").length > 0;
+    return ignored ? { sortedByWords: false, wordsIgnored: true } : { sortedByWords: byWords.sorted };
+  }
   const ids = shown.filter((match) => (match.origin ?? "lens") === "lens" && nameIsFullMatch(match.productName, request)).map((match) => match.id);
   return ids.length > 0 ? { sortedByWords: true, wordsMatchedIds: ids } : { sortedByWords: false, wordsUnmatched: true };
 }
@@ -1098,7 +1107,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
       launch.track.chrono.shopsAwaited = true;
       launch.track.early = () => startEarlyJob(launch.id, launch.userId, () => runEarlyComplement(fastify, request, { id: launch.id, userId: launch.userId, words: launch.input.query }));
     }
-    const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
+    const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches, Boolean(launch.cropByAi)), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
     observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
     return sent;
   }
@@ -1128,7 +1137,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   }
   // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
   if (!saved.search) return reply.code(500).send(SAVE_FAILED);
-  const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
+  const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches, Boolean(launch.cropByAi)), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
   observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
   // Les boutiques : seulement celles enregistrées, et jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", saved.complement.matches, saved.lensSaved && !saved.complement.measure.shoppingFromCache);
@@ -1996,7 +2005,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id));
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);
-      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches), ...aiCropReply(prepared.cropByAi), ...chronoField(chrono) });
+      const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches, Boolean(prepared.cropByAi)), ...aiCropReply(prepared.cropByAi), ...chronoField(chrono) });
       // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
       observeFresh(fastify, request, "lens", call.outcome.matches, saved);
       return sent;

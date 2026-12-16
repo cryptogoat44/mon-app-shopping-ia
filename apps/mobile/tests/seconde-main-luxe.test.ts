@@ -209,7 +209,10 @@ describe("la feuille", () => {
     const order = ["{texts.sheetTitle}", "{texts.intro(resale.house)}", "{texts.words(resale.words)}", "resale.sites.map(", "{texts.limits}", "{texts.leave}", "{texts.close}</Text>"].map((part) => component.indexOf(part));
     for (const position of order) expect(position).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const part of ['accessibilityRole="header"', "accessibilityViewIsModal", "selectable", '"80%"', "<ScrollView", 'animationType={reduceMotion ? "none" : "slide"}']) expect(component, part).toContain(part);
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
+    // confiné dans la feuille et « Réduire les animations » (un fondu).
+    for (const part of ['accessibilityRole="header"', "<Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet}>", "selectable", '"80%"', "<ScrollView"]) expect(component, part).toContain(part);
+    for (const part of ["accessibilityViewIsModal", "if (reduceMotion) {"]) expect(read("src/components/sheet.tsx"), part).toContain(part);
     // Ni hauteur fixe ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
   });

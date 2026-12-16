@@ -158,8 +158,10 @@ describe("« Vous allez quitter Spotto » : rien ne s'ouvre sans confirmation, n
     expect(sheet).not.toMatch(/openURL\((?!parts\.href)/);
     expect(sheet).not.toMatch(/window\.open\((?!parts\.href)/);
     expect(sheet).not.toMatch(/\btrack\(|analytics|affiliate/i);
-    // Fermée tant que l'adresse n'est pas une adresse https.
-    expect(sheet).toContain("<Modal visible={parts !== null}");
+    // Fermée tant que l'adresse n'est pas une adresse https (build 11, troisième vague : la feuille partagée, qui
+    // garde l'adresse affichée pendant qu'elle redescend).
+    expect(sheet).toContain("const parts = shownUrl === null ? null : httpsParts(shownUrl);");
+    expect(sheet).toContain("<Sheet visible={url !== null && parts !== null}");
   });
 
   it("l'adresse complète : le nom du site seul sur sa ligne, en gras, puis le reste ; le titre, la phrase et les deux boutons", () => {
@@ -167,7 +169,8 @@ describe("« Vous allez quitter Spotto » : rien ne s'ouvre sans confirmation, n
     expect(sheet).toMatch(/<Text style=\{styles\.rest\}[^>]*>\s*\{parts\.rest\}/);
     expect(sheet).toMatch(/host: \{[^}]*fontWeight: "700"/);
     for (const key of ["leaveTitle", "leaveBody", "leaveAddress", "open", "cancel"]) expect(sheet, key).toContain(`t.profilePins.${key}`);
-    expect(sheet).toContain("accessibilityViewIsModal");
+    // VoiceOver reste dans la feuille : porté par la feuille partagée (components/sheet.tsx).
+    expect(read("components/sheet.tsx")).toContain("accessibilityViewIsModal");
   });
 
   it("une adresse longue ou un grand texte : tout défile dans la feuille, « Ouvrir le lien » reste atteignable, après l'adresse", () => {
@@ -175,7 +178,8 @@ describe("« Vous allez quitter Spotto » : rien ne s'ouvre sans confirmation, n
     expect(sheet).toMatch(/sheet: \{[^}]*maxHeight: "80%"/);
     const scrollStart = sheet.indexOf("<ScrollView style={styles.scroll}");
     const scrollEnd = sheet.indexOf("</ScrollView>");
-    expect(scrollStart).toBeGreaterThan(sheet.indexOf("<View style={styles.handle} />"));
+    // La poignée est celle de la feuille partagée (components/sheet.tsx), avant tout le contenu.
+    expect(scrollStart).toBeGreaterThan(sheet.indexOf("<Sheet visible="));
     // Le titre, la phrase, l'adresse et les deux boutons sont DANS la zone qui défile, dans cet ordre.
     const order = ["t.profilePins.leaveTitle", "t.profilePins.leaveBody", "{parts.host}", 'testID="ouvrir-le-lien"', 'testID="annuler-le-lien"'].map((marker) => sheet.indexOf(marker));
     for (const position of order) {

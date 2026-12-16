@@ -10,6 +10,8 @@ import { ChevronIcon, ClockIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { HistorySearchField } from "@/components/recent-searches";
 import { HistoryEraseContext } from "@/components/history-erase-sheet";
+import { NativeContextMenu } from "@/components/native-menu";
+import { holdForNativeMenu, recentSearchMenuActions } from "@/lib/native-menus";
 // Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
@@ -93,15 +95,17 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
         askOne(entry.searchId);
       }
     : undefined;
+  // Build 11, troisième vague (croquis 18) : sur l'iPhone, le menu d'iOS de l'appui long, comme les cases de l'accueil.
+  const nativeMenu = Platform.OS === "ios" && onErase !== undefined;
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
-  return (
+  const row = (
     <Pressable
       style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`${piece.name}, ${spoken}`}
-      onLongPress={onErase}
+      onLongPress={nativeMenu ? holdForNativeMenu : onErase}
       accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}
       onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}
     >
@@ -123,6 +127,12 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
       <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
       <View style={styles.separator} />
     </Pressable>
+  );
+  if (!nativeMenu || !onErase) return row;
+  return (
+    <NativeContextMenu actions={recentSearchMenuActions()} onAction={(action) => (action === "erase" ? onErase() : onOpen())}>
+      {row}
+    </NativeContextMenu>
   );
 }
 

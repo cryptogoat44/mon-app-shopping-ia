@@ -1,13 +1,13 @@
-import { createContext, useCallback, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { color, font, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
 import { useToast } from "@/lib/toast-context";
-import { deleteSearch, eraseMessage, eraseSheetText, useHistoryEraseAvailable, type EraseResult, type HistoryEraseScope } from "@/lib/history-erase";
+import { deleteSearch, eraseAlertText, eraseMessage, eraseSheetText, useHistoryEraseAvailable, type EraseResult, type HistoryEraseScope } from "@/lib/history-erase";
 import { useAuth } from "@/lib/auth-context";
-import { forgetSearch, removeAll } from "@/lib/media-library";
+import { forgetSearch, listKept, removeAll } from "@/lib/media-library";
 import { useKeptMedia } from "@/lib/use-media-library";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -21,8 +21,47 @@ import { themedStyles } from "@/theme/themed-styles";
 // Elle dit ce qui part et ce qui reste ; « Effacer » efface, et tout le reste
 // (« Annuler », toucher hors de la feuille, retour d'Android, Échap sur le
 // site) annule : rien n'est jamais effacé sans ce bouton.
+// Build 11, troisième vague (croquis 18 « Supprimer, alerte au centre »,
+// validé par le fondateur le 15 décembre 2026 : « des alertes au centre ») :
+// sur l'iPhone, plus de feuille qui monte avec son voile sombre ; l'alerte
+// centrée d'iOS, courte (lib/history-erase.ts, eraseAlertText), « Annuler »
+// en gras et le bouton rouge (« Supprimer », ou « Effacer » pour tout). Même
+// règle : seul le bouton rouge efface. Pour les trois demandes (appui long ou
+// lien « Effacer » de l'accueil, ligne de l'écran du résultat, Réglages).
+// Le site (Alert.alert n'y fait rien) et Android gardent la feuille.
 
-export function HistoryEraseSheet({ scope, searching = false, onConfirm, onClose }: { scope: HistoryEraseScope; searching?: boolean; onConfirm: () => void; onClose: () => void }) {
+type EraseConfirmProps = { scope: HistoryEraseScope; searching?: boolean; onConfirm: () => void; onClose: () => void };
+
+export function HistoryEraseSheet(props: EraseConfirmProps) {
+  return Platform.OS === "ios" ? <HistoryEraseAlert {...props} /> : <HistoryEraseBottomSheet {...props} />;
+}
+
+/** L'alerte de l'iPhone, montrée une fois, à l'arrivée (comme la feuille, elle n'est posée que le temps de la
+ * question). La phrase des vidéos gardées est lue sur le téléphone d'abord : son texte ne change plus une fois
+ * l'alerte ouverte. Aucun moyen de la fermer sans choisir : « Annuler » (onClose) ou le bouton rouge (onConfirm). */
+function HistoryEraseAlert({ scope, searching = false, onConfirm, onClose }: EraseConfirmProps) {
+  const userId = useAuth().session?.user.id ?? null;
+  // Une seule fois, à l'arrivée : les fonctions reçues changent à chaque rendu de l'écran, l'alerte ne doit pas revenir.
+  useEffect(() => {
+    let active = true;
+    void listKept(userId)
+      .then((items) => items.length > 0, () => false)
+      .then((kept) => {
+        if (!active) return;
+        const text = eraseAlertText(scope, searching, kept);
+        Alert.alert(text.title, text.message, [
+          { text: t.retrouverPieces.eraseCancel, style: "cancel", onPress: onClose },
+          { text: text.confirm, style: "destructive", onPress: onConfirm },
+        ]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return null;
+}
+
+function HistoryEraseBottomSheet({ scope, searching = false, onConfirm, onClose }: EraseConfirmProps) {
   const reduceMotion = useReduceMotion();
   // Build 7, lot « garder » : la feuille dit aussi que les vidéos gardées partent — seulement s'il y en a.
   const kept = useKeptMedia().items.length > 0;
@@ -83,8 +122,15 @@ export function useHistoryErase(history: { query: string | null; remove: (search
   const askAll = useCallback(() => setTarget({ scope: "all" }), []);
   const context = useMemo<HistoryEraseActions>(() => (available ? { askOne, askAll } : {}), [available, askOne, askAll]);
 
+  // Une demande, une question (build 11) : la clé pose une nouvelle alerte d'iOS pour chaque recherche demandée.
   const sheet = target ? (
-    <HistoryEraseSheet scope={target.scope} searching={target.scope === "all" && history.query !== null} onConfirm={() => void confirm(target)} onClose={() => setTarget(null)} />
+    <HistoryEraseSheet
+      key={target.scope === "one" ? target.searchId : "all"}
+      scope={target.scope}
+      searching={target.scope === "all" && history.query !== null}
+      onConfirm={() => void confirm(target)}
+      onClose={() => setTarget(null)}
+    />
   ) : null;
   return { context, sheet };
 }

@@ -42,7 +42,10 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(info).toMatch(/^verdict \? \(\s*verdict\s*\) : \(\s*<Text style=\{styles\.summary\}/);
     expect(bar).toMatch(/\{content === "awaited" \? \(\s*<Text style=\{styles\.summary\} testID="shops-awaited">\s*\{t\.result\.shopsPending\}\s*<\/Text>\s*\) : verdict \? \(/);
     expect(bar).toContain("<SortMenuButton view={view} onChange={onChange} hiddenSummary={verdict ? summary : null} />");
-    expect(bar).toContain("accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}");
+    // Build 11, troisième vague (croquis 17) : le même nom pour la pastille du site et le menu d'iOS de l'iPhone.
+    expect(bar).toContain("const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);");
+    expect(bar).toContain("accessibilityLabel={label}");
+    expect(bar).toContain("label={label}");
   });
 
   it("refusé : la phrase du verdict ET le résumé rendus ensemble ; une seule phrase du verdict dans l'écran", () => {

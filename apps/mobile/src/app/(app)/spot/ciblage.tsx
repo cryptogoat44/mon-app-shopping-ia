@@ -18,7 +18,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // au doigt, ou l'image entière. « Recadrer » repart d'une image sans tracé.
 export default function TargetingScreen() {
   const router = useRouter();
-  const { searchId } = useLocalSearchParams<{ searchId?: string }>();
+  // `moment` : l'image vient du choix du moment d'une vidéo de la galerie (spot/video.tsx, juste dessous).
+  const { searchId, moment } = useLocalSearchParams<{ searchId?: string; moment?: string }>();
   const { height: windowHeight } = useWindowDimensions();
   const draft = getDraft();
   const imageUri = draft ? draftImageUri(draft) : null;
@@ -73,6 +74,10 @@ export default function TargetingScreen() {
             onImageSize={(size) => updateDraft({ imageSize: size })}
             wideHint
             height={cropHeight}
+            // Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : l'image d'une vidéo de la
+            // galerie : « Choisir un autre moment » revient au choix du moment (la vidéo et le curseur y sont restés).
+            // Pas après « Recadrer » (l'écran du moment n'est alors pas dessous).
+            another={moment === "1" ? { label: t.targeting.anotherMoment, onPress: () => router.back() } : undefined}
           />
 
           <Pressable
@@ -98,7 +103,7 @@ const styles = themedStyles(() => ({
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   navRight: { alignItems: "flex-end" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  // « ‹ Retour » écrit en toutes lettres : sur cet écran, le geste « glisser pour revenir » est coupé.
+  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
   back: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   lead: { fontSize: font.secondary, color: color.acier, lineHeight: 21 },

@@ -74,7 +74,9 @@ describe("aucun téléchargement, aucun appel réseau, rien d'autre que la vue w
 describe("l'écran : la géométrie, les gestes et les textes des croquis v3", () => {
   it("le cadre vient de officialFrame (316 × 563 à 390 × 844) ; seule l'image posée rétrécit, la vue web jamais", () => {
     // Relecture finale : un carrousel dont un élément est une vidéo (Instagram) réserve aussi notre barre (`tk.mixed`).
-    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed);");
+    // Build 11 : le format d'une publication mêlée d'Instagram (`tk.postAspect`) ; TikTok n'en a jamais (cadre 9:16).
+    expect(SCREEN).toContain("const open = officialFrame(windowWidth - insets.left - insets.right, available, tk.kind, tk.mixed, tk.postAspect);");
+    expect(read("src/lib/use-official-driver.ts")).toMatch(/kind: tk\.kind,\s*mixed: false,\s*postAspect: null,/);
     expect(SCREEN).toContain("const shrink = circled && posed !== null && panelPlaced;");
     expect(SCREEN).toContain("circledHeight({ questionPhotoHeight: question.photoTarget, openHeight: open.height, available })");
     expect(STAGE).toContain("width={p.frame.width}");

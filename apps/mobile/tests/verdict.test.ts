@@ -252,9 +252,12 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
 
   it("la feuille : même forme que celles des mentions, ses deux paragraphes, « J'ai compris » ; tient en grand texte", () => {
     const component = read("src/components/verdict-line.tsx");
-    for (const words of ["accessibilityViewIsModal", 'animationType={reduceMotion ? "none" : "slide"}', "{t.result.verdict.how}", "{t.result.verdict.limits}", "{t.result.verdict.closeButton}", "<ScrollView"]) {
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
+    // confiné dans la feuille et « Réduire les animations » (un fondu).
+    for (const words of ["<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>", "{t.result.verdict.how}", "{t.result.verdict.limits}", "{t.result.verdict.closeButton}", "<ScrollView"]) {
       expect(component, words).toContain(words);
     }
+    for (const words of ["accessibilityViewIsModal", "if (reduceMotion) {"]) expect(read("src/components/sheet.tsx"), words).toContain(words);
     // Ni hauteur fixe ni nombre de lignes : la phrase passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
     for (const style of ["box", "sentence"]) expect(component.match(new RegExp(`^  ${style}: .+$`, "m"))![0], style).not.toMatch(/[^a-zA-Z]height: \d/);

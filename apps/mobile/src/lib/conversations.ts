@@ -302,19 +302,27 @@ export function readMessagesStatus(body: unknown): MessagesStatus {
     : { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: activity };
 }
 
-/** Pastille de l'onglet Activité : notifications ou messages non lus. */
-export function activityUnread(notifications: number, status: MessagesStatus): number {
-  return notifications + (status.enabled ? status.unreadCount : 0);
+/** Pastille de l'onglet Activité : les notifications non lues seulement.
+ * Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15
+ * décembre 2026, comme Instagram) : les messages non lus ont leur propre
+ * compteur, sur l'icône des messages en haut du Fil et du Spotter ; l'onglet
+ * Activité ne montre plus que les notifications et ne les compte plus (une
+ * pastille sans rien de nouveau à l'intérieur tromperait). Le second
+ * paramètre, ignoré, reste pour les barres qui le passent encore. */
+export function activityUnread(notifications: number, _messages?: MessagesStatus): number {
+  return notifications;
 }
 
-/** Libellé du compteur de l'entrée Messages (« 3 », « 99+ »), ou null. */
+/** Libellé du compteur de l'icône des messages (« 3 », « 99+ »), ou null. */
 export function unreadBadge(count: number): string | null {
   if (count <= 0) return null;
   return count > 99 ? "99+" : String(count);
 }
 
-/** L'entrée « Messages » de l'Activité : son libellé (lu par VoiceOver) et
- * son compteur ; null quand la messagerie n'est pas disponible (entrée cachée). */
+/** L'entrée des messages (croquis 21 : l'icône en haut à droite du Fil et du
+ * Spotter ; avant, une ligne de l'Activité) : son libellé lu par VoiceOver
+ * (« Messages, 3 non lus ») et son compteur ; null quand la messagerie n'est
+ * pas disponible (icône cachée). */
 export function messagesEntry(status: MessagesStatus): { label: string; badge: string | null } | null {
   if (!status.enabled) return null;
   return { label: t.messages.entryLabel(status.unreadCount), badge: unreadBadge(status.unreadCount) };

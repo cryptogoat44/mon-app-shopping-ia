@@ -54,3 +54,19 @@ export function BlockIcon({ size = 20, tint = color.danger, strokeWidth = 1.4 }:
     </Svg>
   );
 }
+
+/** Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15 décembre 2026) : la bulle ronde de l'icône
+ * des messages, en haut du Fil et du Spotter (le trait du croquis, 1,6). Différente de la bulle carrée des
+ * commentaires (CommentIcon) : on ne confond pas les deux. */
+export function MessagesIcon({ size = 25, tint = color.encre, strokeWidth = 1.6 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 4C7.3 4 3.5 7.3 3.5 11.4c0 2 .9 3.8 2.4 5.1L5.3 20l3.6-1.7c1 .3 2 .4 3.1.4 4.7 0 8.5-3.3 8.5-7.3S16.7 4 12 4z"
+        stroke={tint}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}

@@ -149,3 +149,21 @@ export function eraseSheetText(scope: HistoryEraseScope, searching: boolean, kep
   const body = searching ? `${t.retrouverPieces.eraseAllBody} ${t.retrouverPieces.eraseAllWhileSearching}` : t.retrouverPieces.eraseAllBody;
   return { title: t.retrouverPieces.eraseAllTitle, body: keptMedia ? `${body} ${kept.eraseAllKept}` : body };
 }
+
+/** L'alerte centrée de l'iPhone (build 11, troisième vague : croquis 18 « Supprimer, alerte au centre », validé par
+ * le fondateur le 15 décembre 2026) : le titre de la feuille et UNE phrase courte, au lieu des deux de la feuille.
+ * S'ajoutent seulement, quand c'est vrai, ce qu'on ne doit pas découvrir après coup : « tout » pendant une recherche
+ * dans l'historique efface tout, et ce qui part aussi de « Mes vidéos et photos » sur ce téléphone. Le bouton rouge
+ * reprend le verbe du titre : « Supprimer » (une recherche), « Effacer » (tout). */
+export function eraseAlertText(scope: HistoryEraseScope, searching: boolean, keptMedia = false): { title: string; message: string; confirm: string } {
+  const kept = t.retrouverPieces.library.traces;
+  if (scope === "one") {
+    return {
+      title: t.retrouverPieces.eraseOneTitle,
+      message: keptMedia ? `${t.retrouverPieces.eraseOneAlertBody} ${kept.eraseOneKept}` : t.retrouverPieces.eraseOneAlertBody,
+      confirm: t.retrouverPieces.eraseOneConfirm,
+    };
+  }
+  const message = [t.retrouverPieces.eraseAllAlertBody, searching ? t.retrouverPieces.eraseAllWhileSearching : null, keptMedia ? kept.eraseAllKept : null].filter(Boolean).join(" ");
+  return { title: t.retrouverPieces.eraseAllTitle, message, confirm: t.retrouverPieces.eraseConfirm };
+}

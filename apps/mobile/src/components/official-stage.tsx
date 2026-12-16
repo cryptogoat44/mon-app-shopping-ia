@@ -25,6 +25,8 @@
 // L'app dessine elle-même, en haut à gauche du cadre, le logo d'Instagram (son glyphe, en blanc) suivi du compte, comme
 // TikTok montre son en-tête (demande du fondateur du 13 décembre 2026 : « on ne voit clairement que c'est Instagram, il
 // n'y a pas le logo ») : jamais sur l'image agrandie, ni une fois la pièce entourée, et jamais dans l'image cherchée.
+// Build 11 (croquis 20, « Instagram mêlé en plein cadre », validé par le fondateur le 15 décembre 2026) : le logo et le
+// compte sont posés SUR l'image, dans une pastille sombre translucide (lisible sur une image claire comme sombre).
 // Build 10, pause tenue d'une vidéo TikTok (`heldVisual`) : la vue figée posée sur le lecteur par le téléphone EST
 // l'image de la pause (le lecteur tel qu'il jouait : rien ne bouge). L'image posée, elle, est la page de TikTok en
 // pause (image de la vidéo grossie de 5 %, en-tête du créateur, bande du bas) : la montrer à ×1 faisait « changer le
@@ -112,9 +114,9 @@ export interface OfficialStageProps {
 
 /** Le glyphe d'Instagram (le carré arrondi, l'objectif et le point), en blanc, comme le permettent les ressources de la
  * marque pour désigner un contenu d'Instagram. Décoratif : le compte et « Instagram » sont dits sous le cadre. */
-const GLYPH = 22;
+const GLYPH = 18;
 function InstagramGlyph() {
-  // La même ombre que le texte du compte : lisible aussi sur une image claire.
+  // Sur la pastille sombre (build 11) : lisible sur toute image, sans ombre.
   return (
     <View style={styles.glyph}>
       <Svg width={GLYPH} height={GLYPH} viewBox="0 0 24 24" accessible={false}>
@@ -243,9 +245,24 @@ const styles = themedStyles(() => ({
   stage: { width: "100%" },
   center: { alignItems: "center" },
   clip: { overflow: "hidden", borderRadius: radius.piece, borderCurve: "continuous" },
-  // Sur l'image (photo, vidéo ou bande sombre) : clair, avec une ombre douce pour rester lisible sur une image claire.
-  // À droite, la place du bouton des réglages (44 pt) reste libre.
-  badge: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 58, paddingTop: 12 },
-  glyph: { shadowColor: color.voileImage, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 3 },
-  badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit, textShadowColor: color.voileImage, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
+  // Build 11 (croquis 20) : une pastille sombre translucide posée sur l'image, en haut à gauche (14 pt des bords), le
+  // logo puis le compte ; jamais plus large que les trois quarts du cadre (le compte se coupe).
+  badge: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    maxWidth: "75%",
+    minHeight: 32,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 8,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    borderCurve: "continuous",
+    backgroundColor: color.voileImage,
+  },
+  glyph: { width: GLYPH, height: GLYPH },
+  badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit },
 }));

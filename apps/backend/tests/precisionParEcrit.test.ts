@@ -15,7 +15,8 @@ vi.mock("../src/env.js", async (importOriginal) => {
 
 import { env } from "../src/env.js";
 import { wordsShopSearchEnabled } from "../src/lib/aiSwitches.js";
-import { nameIsFullMatch, requestedPiece, sortByPiece, sortByWords } from "../src/lib/wordSort.js";
+import { nameIsFullMatch, requestedPiece, sortByPiece, sortByWords, unknownWords } from "../src/lib/wordSort.js";
+import { PIECE_FAMILIES } from "../src/lib/fashionWords.js";
 import { wordsForShops } from "../src/routes/searches.js";
 
 const piece = (productName: string) => ({ productName });
@@ -247,5 +248,181 @@ describe("familles de pièces : table phrases × noms de boutiques (correction d
     expect(nameIsFullMatch("Pantalon large rose", requestedPiece("the pink wide leg trousers")!)).toBe(true);
     expect(nameIsFullMatch("Pink shirt", requestedPiece("pink shirt dress")!)).toBe(false);
     expect(nameIsFullMatch("Robe rose", requestedPiece("pink shirt dress")!)).toBe(true);
+  });
+});
+
+// Build 11 (décision du fondateur du 15 décembre 2026, « il faut régler ce
+// souci ») : il a entouré des escarpins, écrit « talons », et rien n'a changé
+// (des jupes) — « talons » n'était dans aucune famille. Les mots que les
+// membres tapent vraiment, français et anglais, singulier et pluriel, avec ou
+// sans accents, en plusieurs mots ; et les pièges (couleurs, marques, « haut »).
+describe("build 11 : le vocabulaire des pièces (« talons »)", () => {
+  /** La famille attendue, par un mot témoin de cette famille. */
+  const familyOf = (word: string) => [...requestedPiece(word)!.families].sort();
+  const SHOES_ALL = familyOf("chaussures");
+
+  const TABLE: [string, string][] = [
+    // Le cas du fondateur, et ses variantes.
+    ["talons", "escarpin"],
+    ["Talons", "escarpin"],
+    ["les talons", "escarpin"],
+    ["talons noirs", "escarpin"],
+    ["talon", "escarpin"],
+    ["talons hauts", "escarpin"],
+    ["hauts talons", "escarpin"],
+    ["talons aiguilles", "escarpin"],
+    ["high heels", "escarpin"],
+    ["heels", "escarpin"],
+    ["kitten heels", "escarpin"],
+    ["escarpins vernis", "escarpin"],
+    ["escarpin", "escarpin"],
+    ["stilettos", "escarpin"],
+    ["slingbacks", "escarpin"],
+    ["pumps", "escarpin"],
+    // Les autres chaussures.
+    ["mules", "mule"],
+    ["sabots", "mule"],
+    ["sandales", "sandale"],
+    ["sandals", "sandale"],
+    ["nu-pieds", "sandale"],
+    ["bottines", "botte"],
+    ["bottes", "botte"],
+    ["boots", "botte"],
+    ["cuissardes", "botte"],
+    ["baskets blanches", "basket"],
+    ["sneakers", "basket"],
+    ["trainers", "basket"],
+    ["mocassins", "mocassin"],
+    ["loafers", "mocassin"],
+    ["derbies", "derby"],
+    ["richelieus", "derby"],
+    ["ballerines", "ballerine"],
+    ["ballet flats", "ballerine"],
+    ["mary janes", "ballerine"],
+    ["compensées", "compensee"],
+    ["compensees", "compensee"],
+    ["wedges", "compensee"],
+    ["tongs", "tong"],
+    ["flip-flops", "tong"],
+    ["flip flops", "tong"],
+    ["espadrilles", "espadrille"],
+    // Sacs.
+    ["sac", "sac"],
+    ["sac à dos", "sac"],
+    ["sac a dos", "sac"],
+    ["backpack", "sac"],
+    ["pochette", "sac"],
+    ["cabas", "sac"],
+    ["tote bag", "sac"],
+    ["clutch", "sac"],
+    ["banane", "sac"],
+    ["sac banane", "sac"],
+    ["fanny pack", "sac"],
+    ["portefeuille", "portefeuille"],
+    ["porte-monnaie", "portefeuille"],
+    // Hauts, bas, robes, manteaux.
+    ["un haut noir", "tshirt"],
+    ["top", "tshirt"],
+    ["polo", "tshirt"],
+    ["body", "tshirt"],
+    ["débardeur", "tshirt"],
+    ["chemisier", "chemise"],
+    ["turtleneck", "pull"],
+    ["hoodie", "sweat"],
+    ["minijupe", "jupe"],
+    ["robe", "robe"],
+    ["salopette", "combinaison"],
+    ["combishort", "combinaison"],
+    ["pantacourt", "pantalon"],
+    ["caban", "manteau"],
+    ["coupe-vent", "veste"],
+    // Accessoires et bijoux.
+    ["ceinture", "ceinture"],
+    ["lunettes", "lunette"],
+    ["lunettes de soleil", "lunette"],
+    ["collier", "collier"],
+    ["boucles d'oreilles", "boucle"],
+    ["créoles", "boucle"],
+    ["bracelet", "bracelet"],
+    ["montre", "montre"],
+    ["casquette", "casquette"],
+    ["bonnet", "bonnet"],
+    ["écharpe", "echarpe"],
+    ["bob", "chapeau"],
+  ];
+
+  it(`${TABLE.length} phrases → la famille attendue`, () => {
+    expect(TABLE.length).toBeGreaterThanOrEqual(80);
+    const wrong: string[] = [];
+    for (const [phrase, witness] of TABLE) {
+      const request = requestedPiece(phrase);
+      const got = request ? [...request.families].sort() : null;
+      if (JSON.stringify(got) !== JSON.stringify(familyOf(witness))) wrong.push(`« ${phrase} » : ${JSON.stringify(got)} au lieu de « ${witness} »`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("mots génériques : « chaussures » trouve toutes les chaussures, « bijoux » tous les bijoux", () => {
+    expect(SHOES_ALL.length).toBeGreaterThanOrEqual(11);
+    for (const witness of ["talon", "mule", "tong", "espadrille", "derby"]) expect(SHOES_ALL).toEqual(expect.arrayContaining(familyOf(witness)));
+    const jewels = familyOf("bijoux");
+    for (const witness of ["collier", "bague", "boucle", "bracelet"]) expect(jewels).toEqual(expect.arrayContaining(familyOf(witness)));
+  });
+
+  it("refusé (pièges) : une couleur, une marque faite de mots de pièce, une taille ne nomment aucune pièce", () => {
+    for (const words of ["rose", "noir", "jaune banane", "Jean Paul Gaultier", "Polo Ralph Lauren", "U.S. Polo Assn.", "Tommy Jeans", "taille 38", "en cuir verni"]) {
+      expect(requestedPiece(words), words).toBeNull();
+    }
+    // « jaune banane » est la couleur d'un pull, pas un sac ; « talons hauts » des talons, jamais un « haut ».
+    expect(familyOf("pull jaune banane")).toEqual(familyOf("pull"));
+    expect(familyOf("talons hauts noirs")).toEqual(familyOf("talon"));
+    expect(nameIsFullMatch("Navy polo shirt", requestedPiece("polo")!)).toBe(true);
+    expect(nameIsFullMatch("Polo Ralph Lauren oxford shirt", requestedPiece("chemise")!)).toBe(true);
+  });
+
+  it("noms de boutiques : « talons » trouve des escarpins et ce qui est « à talons », jamais une jupe ; « escarpins vernis » demande du verni", () => {
+    const talons = requestedPiece("talons")!;
+    for (const name of ["Black stiletto pumps", "Escarpins à talons aiguilles", "Talons hauts en cuir noir", "Slingback heels", "Heeled sandals", "Sandales à talons", "Mules à talon", "High heel ankle boots", "Chaussures à talons"]) {
+      expect(nameIsFullMatch(name, talons), name).toBe(true);
+    }
+    for (const name of ["Pleated midi skirt", "Jupe plissée noire", "Flat sandals", "White leather sneakers", "Skirt to wear with heels"]) expect(nameIsFullMatch(name, talons), name).toBe(false);
+    // Côté mots seulement : « sandales » reste des sandales (pas des escarpins), même quand une sandale a des talons.
+    expect(nameIsFullMatch("Black stiletto pumps", requestedPiece("sandales à talons")!)).toBe(false);
+    expect(nameIsFullMatch("Heeled sandals", requestedPiece("sandales")!)).toBe(true);
+    const vernis = requestedPiece("escarpins vernis")!;
+    expect(nameIsFullMatch("Patent leather pumps", vernis)).toBe(true);
+    expect(nameIsFullMatch("Escarpins en cuir verni", vernis)).toBe(true);
+    expect(nameIsFullMatch("Black suede pumps", vernis)).toBe(false);
+    expect(nameIsFullMatch("Black stiletto pumps", requestedPiece("talons noirs")!)).toBe(true);
+    expect(nameIsFullMatch("Red stiletto pumps", requestedPiece("talons noirs")!)).toBe(false);
+  });
+
+  it("le cas du fondateur : des jupes pour « talons » → aucune ne remonte et l'app le dit (unmatched) ; des escarpins parmi elles → ils passent en tête", () => {
+    const skirts = [piece("Pleated midi skirt"), piece("Black mini skirt"), piece("Jupe portefeuille noire")];
+    expect(sortByPiece(skirts, "talons")).toMatchObject({ sorted: false, fullCount: 0, unmatched: true });
+    const mixed = [...skirts, piece("Black patent stiletto pumps")];
+    const sorted = sortByPiece(mixed, "talons");
+    expect(sorted).toMatchObject({ sorted: true, fullCount: 1, unmatched: false });
+    expect(noms(sorted.matches)[0]).toBe("Black patent stiletto pumps");
+  });
+
+  it("les familles déjà là ne bougent pas (table du tour 1 rejouée ci-dessus) ; toutes les formes en minuscules, sans accents ni espaces", () => {
+    for (const word of PIECE_FAMILIES.flat()) expect(word).toMatch(/^[a-z]+$/);
+  });
+});
+
+// Build 11 : les mots que le vocabulaire ne connaît pas (lib/wordSort.ts,
+// unknownWords) — ils font demander l'IA qui resserre la zone (namedPieceAi.ts).
+describe("build 11 : mots inconnus et mots qui ne font que préciser", () => {
+  it("connus (rien d'inconnu) : couleurs, nuances, matières, motifs, tailles, pour qui, coupe, petits mots, marques faites de mots de pièce", () => {
+    for (const words of ["rose", "noir et blanc", "rose poudré", "bleu marine", "en cuir", "cuir verni", "rayé", "à pois", "taille 38", "XL", "pointure 39", "femme", "oversize", "la", "Jean Paul Gaultier", "Polo Ralph Lauren"]) {
+      expect(unknownWords(words), words).toEqual([]);
+    }
+  });
+
+  it("inconnus : un nom de modèle, une marque inconnue, une tournure libre", () => {
+    expect(unknownWords("Birkin")).toEqual(["birkin"]);
+    expect(unknownWords("Exemplor")).toEqual(["exemplor"]);
+    expect(unknownWords("celles de gauche")).toEqual(["celles", "gauche"]);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import type { CollectionSummary } from "@monapp/shared-types";
 import { fetchCollections } from "@/lib/api";
 import { saveSheetOptions, type SaveSheetOption, type SaveState } from "@/lib/saved-posts";
@@ -7,6 +7,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 // « Ranger dans une collection » (publications enregistrées, migration 0048) :
 // ses collections, « Sans collection », et « Retirer des enregistrées » quand
@@ -61,63 +62,59 @@ export function SavePostSheet({ visible, state, busy, onClose, onChoose, onRemov
     onChoose(option.collectionId, collections);
   }
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.savedPosts.sheetTitle}
-        </Text>
-        <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
-        {loading ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
-        {failed ? <ErrorMessage style={styles.error}>{t.savedPosts.collectionsLoadError}</ErrorMessage> : null}
-        <ScrollView style={styles.list} accessibilityRole="radiogroup" accessibilityLabel={t.savedPosts.sheetTitle}>
-          {filing.map((option) => (
-            <Pressable
-              key={option.key}
-              style={[styles.row, busy ? styles.busy : null]}
-              onPress={() => choose(option)}
-              disabled={busy}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: option.selected, selected: option.selected, disabled: busy }}
-              aria-checked={option.selected}
-              accessibilityLabel={option.label}
-              testID={option.kind === "none" ? "ranger-sans-collection" : `ranger-${option.key}`}
-            >
-              <View style={[styles.radio, option.selected ? styles.radioOn : null]}>{option.selected ? <View style={styles.radioDot} /> : null}</View>
-              <Text style={[styles.label, option.kind === "none" ? styles.labelNone : null]} numberOfLines={2}>
-                {option.label}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        {remove ? (
+    <Sheet visible={visible} onClose={onClose} style={styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {t.savedPosts.sheetTitle}
+      </Text>
+      <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
+      {loading ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
+      {failed ? <ErrorMessage style={styles.error}>{t.savedPosts.collectionsLoadError}</ErrorMessage> : null}
+      <ScrollView style={styles.list} accessibilityRole="radiogroup" accessibilityLabel={t.savedPosts.sheetTitle}>
+        {filing.map((option) => (
           <Pressable
-            style={[styles.remove, busy ? styles.busy : null]}
-            onPress={() => {
-              if (!busy) onRemove();
-            }}
+            key={option.key}
+            style={[styles.row, busy ? styles.busy : null]}
+            onPress={() => choose(option)}
             disabled={busy}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy }}
-            testID="retirer-des-enregistrees"
+            accessibilityRole="radio"
+            accessibilityState={{ checked: option.selected, selected: option.selected, disabled: busy }}
+            aria-checked={option.selected}
+            accessibilityLabel={option.label}
+            testID={option.kind === "none" ? "ranger-sans-collection" : `ranger-${option.key}`}
           >
-            <Text style={styles.removeLabel}>{remove.label}</Text>
+            <View style={[styles.radio, option.selected ? styles.radioOn : null]}>{option.selected ? <View style={styles.radioDot} /> : null}</View>
+            <Text style={[styles.label, option.kind === "none" ? styles.labelNone : null]} numberOfLines={2}>
+              {option.label}
+            </Text>
           </Pressable>
-        ) : null}
-        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.cancelLabel}>{t.common.close}</Text>
+        ))}
+      </ScrollView>
+      {remove ? (
+        <Pressable
+          style={[styles.remove, busy ? styles.busy : null]}
+          onPress={() => {
+            if (!busy) onRemove();
+          }}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy }}
+          testID="retirer-des-enregistrees"
+        >
+          <Text style={styles.removeLabel}>{remove.label}</Text>
         </Pressable>
-      </View>
-    </Modal>
+      ) : null}
+      <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
+        <Text style={styles.cancelLabel}>{t.common.close}</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl, maxHeight: "75%" },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
+  sheet: { paddingBottom: space.xl, maxHeight: "75%" },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
   note: { fontSize: font.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.sm, lineHeight: 18 },
   loader: { paddingVertical: space.sm },

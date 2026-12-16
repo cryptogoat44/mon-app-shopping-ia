@@ -105,39 +105,135 @@ describe("les bulles d'un même membre se groupent ; une ligne de date quand le 
   });
 });
 
-describe("le menu en verre se pose sous le message touché", () => {
+describe("le menu en verre se pose sous le message touché, ou au-dessus faute de place", () => {
   const screen = { top: 59, bottom: 844 - 34 - 16, gap: 10 };
 
   it("le message reste à sa place quand le menu tient dessous", () => {
-    expect(menuPlacement({ ...screen, anchorTop: 200, anchorHeight: 40, menuHeight: 200 })).toEqual({ previewTop: 200, previewHeight: 40, menuTop: 250 });
+    expect(menuPlacement({ ...screen, anchorTop: 200, anchorHeight: 40, menuHeight: 200 })).toEqual({ side: "below", previewTop: 200, previewHeight: 40, menuTop: 250 });
   });
 
-  it("près du bas : le message remonte juste assez pour que le menu tienne", () => {
+  // Retour du fondateur du 15 décembre 2026 (capture) : appui long sur le dernier message, tout en bas, le menu se
+  // posait sous le message soulevé, sur la zone d'écriture (« ça rend mal »). Croquis 19 : le message reste à sa place,
+  // le menu s'ouvre au-dessus de lui.
+  it("près du bas : le menu s'ouvre au-dessus du message, qui reste à sa place (plus de message remonté pour le menu)", () => {
     const place = menuPlacement({ ...screen, anchorTop: 700, anchorHeight: 40, menuHeight: 200 });
-    expect(place.menuTop + 200).toBe(screen.bottom);
-    expect(place.previewTop).toBe(screen.bottom - 200 - 10 - 40);
+    expect(place).toEqual({ side: "above", previewTop: 700, previewHeight: 40, menuTop: 700 - 10 - 200 });
+    // Le bas du menu, juste au-dessus du message.
+    expect(place.menuTop + 200 + 10).toBe(place.previewTop);
   });
 
-  // Après la revue : appui long en écrivant. Sur l'iPhone, le clavier reste au-dessus du menu (une fenêtre) : posé
-  // dessous, le menu était caché. Le bas utilisable est donc celui du clavier quand il est ouvert.
-  it("clavier ouvert : le menu se pose au-dessus du clavier, le message remonte juste assez", () => {
-    expect(menuBottom({ windowHeight: 844, insetBottom: 34, keyboardHeight: 0, margin: 16 })).toBe(screen.bottom);
-    const bottom = menuBottom({ windowHeight: 844, insetBottom: 34, keyboardHeight: 336, margin: 16 });
-    expect(bottom).toBe(844 - 336 - 16);
-    // Le dernier message reçu, juste au-dessus de la zone d'écriture (elle-même au-dessus du clavier).
-    const place = menuPlacement({ top: screen.top, bottom, gap: 10, anchorTop: 430, anchorHeight: 40, menuHeight: 250 });
-    expect(place.menuTop + 250).toBe(bottom);
-    expect(place.menuTop + 250).toBeLessThanOrEqual(844 - 336);
-    expect(place.previewTop).toBe(bottom - 250 - 10 - 40);
-    // Sans le clavier, le même appui long laisse le message à sa place.
-    expect(menuPlacement({ ...screen, anchorTop: 430, anchorHeight: 40, menuHeight: 250 }).previewTop).toBe(430);
+  describe("une conversation de 844 points (bord sûr 34 en bas, en-tête de 47 + 52), zone d'écriture de 70 points", () => {
+    const composerHeight = 70;
+    const headerHeight = 47 + 52;
+    const top = 47 + 8;
+    const capsuleHeight = 52;
+    const bottom = menuBottom({ windowHeight: 844, insetBottom: 34, keyboardHeight: 0, composerHeight, margin: 16 });
+    const base = { top, bottom, gap: 10, capsuleHeight, messageTop: headerHeight + 8 };
+
+    it("le bas utilisable : au-dessus de la zone d'écriture (qui englobe le bord sûr), jamais sur elle", () => {
+      expect(bottom).toBe(844 - 70 - 16);
+      // Sans zone d'écriture (VoiceOver, autres écrans) : comme avant, au-dessus du bord sûr.
+      expect(menuBottom({ windowHeight: 844, insetBottom: 34, keyboardHeight: 0, margin: 16 })).toBe(844 - 34 - 16);
+    });
+
+    it("message tout en bas (le dernier, juste au-dessus de la zone d'écriture) : le menu au-dessus, la capsule collée au message, rien ne bouge ni ne couvre la zone d'écriture", () => {
+      const anchorTop = 844 - 70 - 16 - 40;
+      const place = menuPlacement({ ...base, anchorTop, anchorHeight: 40, menuHeight: 198 });
+      expect(place.side).toBe("above");
+      expect(place.previewTop).toBe(anchorTop);
+      expect(place.previewHeight).toBe(40);
+      // De haut en bas : le menu, la capsule (52), le message ; 10 points entre chacun.
+      expect(place.menuTop).toBe(anchorTop - 10 - 52 - 10 - 198);
+      expect(place.menuTop).toBeGreaterThanOrEqual(top);
+      // Rien sous le message : le menu et la capsule restent loin de la zone d'écriture.
+      expect(place.previewTop + place.previewHeight).toBeLessThanOrEqual(844 - 70);
+      expect(place.menuTop + 198).toBeLessThan(place.previewTop);
+    });
+
+    it("message près du bas sans réactions (serveur sans 0060) : le menu au-dessus, à 10 points du message", () => {
+      const place = menuPlacement({ ...base, capsuleHeight: 0, anchorTop: 600, anchorHeight: 60, menuHeight: 150 });
+      expect(place).toEqual({ side: "above", previewTop: 600, previewHeight: 60, menuTop: 600 - 10 - 150 });
+    });
+
+    it("message près du haut : le menu dessous, comme avant ; le message descend juste assez pour sa capsule, jamais sous l'en-tête", () => {
+      const place = menuPlacement({ ...base, anchorTop: 80, anchorHeight: 40, menuHeight: 198 });
+      expect(place.side).toBe("below");
+      // La capsule (52 + 10) au-dessus du message, sous la zone de l'heure ; le message sous l'en-tête.
+      expect(place.previewTop).toBe(top + 52 + 10);
+      expect(place.previewTop).toBeGreaterThanOrEqual(headerHeight);
+      expect(place.menuTop).toBe(place.previewTop + 40 + 10);
+      // Sans capsule non plus, le message soulevé ne passe pas sous l'en-tête.
+      const bare = menuPlacement({ ...base, capsuleHeight: 0, anchorTop: 60, anchorHeight: 40, menuHeight: 198 });
+      expect(bare).toEqual({ side: "below", previewTop: headerHeight + 8, previewHeight: 40, menuTop: headerHeight + 8 + 40 + 10 });
+    });
+
+    it("message au milieu : rien ne change (menu dessous, message à sa place)", () => {
+      expect(menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198 })).toEqual({ side: "below", previewTop: 380, previewHeight: 60, menuTop: 450 });
+    });
+
+    // Après la revue du build 11 : appui long en écrivant. Sur l'iPhone, le clavier reste au-dessus du menu (une
+    // fenêtre) : posé dessous, le menu était caché. Le bas utilisable est celui de la zone d'écriture, posée sur le clavier.
+    it("clavier ouvert : le menu s'ouvre au-dessus du dernier message, au-dessus du clavier et de la zone d'écriture", () => {
+      const keyboardHeight = 336;
+      const writing = menuBottom({ windowHeight: 844, insetBottom: 34, keyboardHeight, composerHeight: 56, margin: 16 });
+      expect(writing).toBe(844 - 336 - 56 - 16);
+      const anchorTop = writing - 40;
+      const place = menuPlacement({ ...base, bottom: writing, anchorTop, anchorHeight: 40, menuHeight: 150 });
+      expect(place).toEqual({ side: "above", previewTop: anchorTop, previewHeight: 40, menuTop: anchorTop - 10 - 52 - 10 - 150 });
+      expect(place.menuTop).toBeGreaterThanOrEqual(top);
+      expect(place.previewTop + place.previewHeight).toBeLessThanOrEqual(844 - keyboardHeight - 56);
+      // Clavier fermé, le même message (plus haut sur l'écran, au milieu) garde son menu dessous.
+      expect(menuPlacement({ ...base, anchorTop, anchorHeight: 40, menuHeight: 150 }).side).toBe("below");
+    });
+
+    it("clavier ouvert, peu de place des deux côtés : le côté qui déplace le moins le message, tout tient entre l'heure et la zone d'écriture", () => {
+      const writing = menuBottom({ windowHeight: 844, insetBottom: 34, keyboardHeight: 336, composerHeight: 56, margin: 16 });
+      const place = menuPlacement({ ...base, bottom: writing, anchorTop: 200, anchorHeight: 40, menuHeight: 198 });
+      // Dessous : le message remonte de 200 à 188 (12 points) ; dessus, il descendrait de plus de 100 points.
+      expect(place).toEqual({ side: "below", previewTop: writing - 198 - 10 - 40, previewHeight: 40, menuTop: writing - 198 });
+      expect(place.previewTop).toBeGreaterThanOrEqual(top + 52 + 10);
+    });
+
+    it("« Supprimer ? » garde le côté du menu : la confirmation ne saute pas de l'autre côté du message", () => {
+      const anchorTop = 844 - 70 - 16 - 40;
+      // La confirmation, plus petite, tiendrait dessous : elle reste au-dessus, comme le menu qu'elle remplace.
+      expect(menuPlacement({ ...base, anchorTop: 520, anchorHeight: 40, menuHeight: 150 }).side).toBe("below");
+      expect(menuPlacement({ ...base, anchorTop: 520, anchorHeight: 40, menuHeight: 150, side: "above" }).side).toBe("above");
+      expect(menuPlacement({ ...base, anchorTop, anchorHeight: 40, menuHeight: 150, side: "above" }).previewTop).toBe(anchorTop);
+    });
+
+    it("jamais hors de l'écran : un côté où le menu sortirait n'est pas pris quand l'autre tient, même imposé", () => {
+      // Texte très agrandi (en-tête plus haut, menu de 280 points), clavier ouvert : dessous, le menu ne tient pas sans
+      // que le message passe sous l'en-tête (il serait allé sous la zone d'écriture, le message bougeant le moins) ;
+      // au-dessus, il tient : le message, coupé, reste au-dessus de la zone d'écriture.
+      const writing = menuBottom({ windowHeight: 844, insetBottom: 34, keyboardHeight: 336, composerHeight: 56, margin: 16 });
+      const tall = { ...base, messageTop: 160, bottom: writing, anchorTop: 170, anchorHeight: 40, menuHeight: 280 };
+      const place = menuPlacement(tall);
+      expect(place).toEqual({ side: "above", previewTop: writing - 29, previewHeight: 29, menuTop: top });
+      expect(place.previewTop + place.previewHeight).toBe(writing);
+      // « Supprimer ? » imposé dessous alors qu'il n'y tient plus : il reste à l'écran, au-dessus.
+      expect(menuPlacement({ ...tall, side: "below" }).side).toBe("above");
+      // Aucun côté ne tient (menu plus haut que la place) : au-dessus, le menu sous la zone de l'heure, rien du
+      // message (coupé à zéro) plutôt qu'un menu sous le clavier.
+      const none = menuPlacement({ ...base, bottom: writing, anchorTop: 300, anchorHeight: 40, menuHeight: 420 });
+      expect(none.side).toBe("above");
+      expect(none.menuTop).toBeGreaterThanOrEqual(top);
+      expect(none.previewHeight).toBe(0);
+    });
   });
 
   it("un très long message est coupé, jamais poussé sous le haut de l'écran", () => {
     const place = menuPlacement({ ...screen, anchorTop: 40, anchorHeight: 2000, menuHeight: 200 });
+    expect(place.side).toBe("below");
     expect(place.previewTop).toBe(screen.top);
     expect(place.previewHeight).toBe(screen.bottom - screen.top - 200 - 10);
     expect(place.menuTop + 200).toBe(screen.bottom);
+    // Très long et en bas : coupé de même, menu au-dessus, le message jamais sous l'en-tête.
+    const low = menuPlacement({ ...screen, anchorTop: 300, anchorHeight: 2000, menuHeight: 200, capsuleHeight: 52, messageTop: 107 });
+    expect(low.side).toBe("above");
+    expect(low.previewHeight).toBe(screen.bottom - screen.top - 200 - 10 - 52 - 10);
+    expect(low.previewTop + low.previewHeight).toBe(screen.bottom);
+    expect(low.menuTop).toBe(screen.top);
   });
 });
 
@@ -219,19 +315,38 @@ describe("les écrans, lus comme du texte", () => {
     expect(sheet).toContain("<GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]}");
     expect(sheet).not.toMatch(/<GlassSurface[^>]*absoluteFill/);
     expect(sheet).toContain("cardSolid: {\n    backgroundColor: color.surface,");
-    // Le bas utilisable tient compte du clavier (menuBottom), message soulevé ou non.
+    // Le bas utilisable tient compte du clavier (menuBottom), message soulevé ou non ; retour du fondateur du 15 décembre
+    // 2026 : et de la zone d'écriture, sur laquelle le menu ne se pose plus.
     expect(sheet).toContain("const keyboardHeight = useKeyboardHeight();");
-    expect(sheet).toContain("const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, margin: space.md });");
-    // Le haut utilisable : sous la zone de l'heure et, avec les réactions (build 11, croquis 12), sous leur capsule.
-    expect(sheet).toContain("const usableTop = insets.top + space.sm + (reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0);");
-    expect(sheet).toMatch(/top: usableTop,\s*bottom,\s*gap: ANCHOR_GAP,/);
-    expect(sheet).toContain("Math.min((screenHeight - height) / 2, bottom - height)");
+    expect(sheet).toContain("const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, composerHeight, margin: space.md });");
+    // Le haut utilisable : sous la zone de l'heure ; la capsule des réactions (build 11, croquis 12) a sa place au-dessus
+    // du message, que le menu soit dessous ou au-dessus ; le message soulevé jamais sous l'en-tête.
+    expect(sheet).toContain("const usableTop = insets.top + space.sm;");
+    expect(sheet).toMatch(/top: usableTop,\s*bottom,\s*gap: ANCHOR_GAP,\s*capsuleHeight: reactions \? CAPSULE_HEIGHT : 0,\s*messageTop: headerHeight \+ space\.sm,/);
+    expect(sheet).toContain("Math.max(usableTop + capsuleRoom, Math.min((screenHeight - height) / 2, bottom - height))");
+    // L'écran donne la hauteur de son en-tête et celle de sa zone d'écriture.
+    expect(conversation).toMatch(/headerHeight=\{headerHeight\}\s*composerHeight=\{footerHeight\}/);
+    // Le menu grandit depuis le message (vers le haut quand il est au-dessus) ; « Réduire les animations » : le fondu seul.
+    expect(sheet).toContain('const growOrigin = place ? `${place.side === "above" ? "bottom" : "top"} ${mine ? "right" : "left"}` : "center";');
+    expect(sheet).toContain("transformOrigin: growOrigin, transform: [{ scale: growScale }]");
+    expect(sheet).toMatch(/if \(reduceMotion\) \{\s*grow\.setValue\(1\);\s*return;\s*\}/);
+    expect(sheet).toContain("Animated.spring(grow, { toValue: 1, useNativeDriver: true, ...GROW_SPRING }).start();");
+    // Au-dessus du message, le menu est tenu par son bas : « Supprimer ? » (plus haut) ou la première mesure ne le
+    // font pas sauter sur la capsule ou le message.
+    expect(sheet).toContain('const menuEdge = place?.side === "above" ? { bottom: screenHeight - (top + height) } : { top };');
+    expect(sheet).toContain("style={[styles.menu, side, menuEdge, { width: cardWidth, transformOrigin: growOrigin, transform: [{ scale: growScale }] }]}");
+    // La hauteur mesurée d'un autre menu (message précédent, avant « Supprimer ? ») ne sert pas.
+    expect(sheet).toContain("const height = measured?.content === content ? measured.height : expected;");
+    expect(sheet).toContain("onLayout={(event) => setMeasured({ content, height: event.nativeEvent.layout.height })}");
+    // « Supprimer ? » garde le côté du menu.
+    expect(sheet).toContain("side: confirmDelete ? (confirmSide ?? undefined) : undefined,");
     // Toucher à côté ferme ; VoiceOver : « Annuler », ou le geste d'échappement.
     expect(sheet).toContain('<Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />');
     expect(sheet).toContain("onAccessibilityEscape={onClose}");
     // Le message soulevé : sa copie, que VoiceOver et le doigt ignorent.
     expect(sheet).toMatch(/pointerEvents="none"\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"/);
-    // Les réactions (croquis 12, build 11) : leur capsule avant le menu (au-dessus de lui à l'écran, lue avant par VoiceOver).
+    // Les réactions (croquis 12, build 11) : leur capsule avant le menu, lue avant lui par VoiceOver (à l'écran, au-dessus
+    // du menu posé sous le message ; sous le menu ouvert au-dessus de lui, collée au message).
     expect(sheet.indexOf("solid={styles.capsuleSolid}")).toBeLessThan(sheet.indexOf("<GlassSurface glass={glass} solid={styles.cardSolid}"));
     // Les autres feuilles ne changent pas : le verre est sur les messages seulement.
     expect(read("components/report-block-menu.tsx")).not.toContain("GlassSurface");

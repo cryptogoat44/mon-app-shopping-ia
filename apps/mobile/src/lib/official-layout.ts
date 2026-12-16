@@ -29,21 +29,41 @@ export const OFFICIAL_SIDE_GUTTER = 16;
 /** Plancher de lisibilité (comme le lecteur du build 6) : en dessous seulement, l'écran défile. */
 export const OFFICIAL_MIN_HEIGHT = 240;
 const PORTRAIT = 9 / 16;
+/** Build 11 : les formats qu'une publication d'Instagram peut avoir (du 9:16 au paysage 1,91:1) ; hors de ces bornes,
+ * le format le plus proche. */
+export const OFFICIAL_POST_ASPECT = { min: PORTRAIT, max: 1.91 } as const;
 
 export type OfficialKind = "video" | "photos";
+
+/** Build 11 : le format d'une publication (largeur ÷ hauteur), borné ; null s'il n'est pas lisible. */
+export function postAspect(aspect: number | null | undefined): number | null {
+  if (typeof aspect !== "number" || !Number.isFinite(aspect) || aspect <= 0) return null;
+  return Math.min(OFFICIAL_POST_ASPECT.max, Math.max(OFFICIAL_POST_ASPECT.min, aspect));
+}
 
 /** Le cadre du lecteur officiel : hauteur = hauteur sûre − 44 − 156 (+ 56 pour des photos) ; largeur = 9/16 de la
  * hauteur, arrondie vers le bas ; bornée par la largeur sûre moins les marges (alors la hauteur suit). Jamais sous le
  * plancher quand la largeur le permet. `safeWidth`, `safeHeight` : l'écran sans les encarts du système. `mixed` (des
- * photos seulement) : une publication dont un élément est une vidéo, la rangée et notre barre sous le cadre. */
-export function officialFrame(safeWidth: number, safeHeight: number, kind: OfficialKind, mixed = false): { width: number; height: number } {
+ * photos seulement) : une publication dont un élément est une vidéo, la rangée et notre barre sous le cadre.
+ * `aspect` (build 11, une publication mêlée seulement) : son format, lu par la pré-lecture AVANT l'ouverture ; le
+ * cadre le prend (toute la largeur, la hauteur qui en découle, bornée par la place) au lieu du 9:16. */
+export function officialFrame(safeWidth: number, safeHeight: number, kind: OfficialKind, mixed = false, aspect: number | null = null): { width: number; height: number } {
   const maxWidth = Math.max(0, safeWidth - 2 * OFFICIAL_SIDE_GUTTER);
-  const maxByWidth = Math.floor(maxWidth / PORTRAIT);
   // Des photos seules gardent leur grand cadre (la place de la barre en plus). Essai du 14 décembre 2026 : les ramener
   // au cadre d'une vidéo ne réglait pas les photos « coupées » de TikTok et les rétrécissait (« ça rétrécit beaucoup
   // trop les photos », le fondateur) : retiré.
   const below = kind !== "photos" ? OFFICIAL_BELOW_VIDEO : mixed ? OFFICIAL_BELOW_MIXED : OFFICIAL_BELOW_VIDEO - OFFICIAL_PHOTO_EXTRA;
   const wanted = safeHeight - OFFICIAL_NAV_HEIGHT - below;
+  // Build 11 (croquis 20 validé par le fondateur le 15 décembre 2026, « Instagram mêlé en plein cadre ») : une
+  // publication mêlée au format connu a un cadre à SON format, le même pour chaque élément (Instagram les met tous au
+  // format de la publication) ; l'image le remplit, plus de bandes grises autour d'une photo 4:5 dans un cadre 9:16.
+  const fitted = kind === "photos" && mixed ? postAspect(aspect) : null;
+  if (fitted !== null) {
+    const height = Math.max(0, Math.min(Math.floor(maxWidth / fitted), wanted));
+    // Arrondie au point le plus proche (jamais plus large que la place) : l'image remplit le cadre, au point près.
+    return { width: Math.min(maxWidth, Math.round(height * fitted)), height };
+  }
+  const maxByWidth = Math.floor(maxWidth / PORTRAIT);
   // Bornée par maxByWidth, la largeur (9/16 de la hauteur, vers le bas) ne dépasse jamais la largeur sûre.
   const height = Math.max(0, Math.min(maxByWidth, Math.max(wanted, Math.min(OFFICIAL_MIN_HEIGHT, maxByWidth))));
   return { width: Math.floor(height * PORTRAIT), height };

@@ -24,6 +24,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // rendues invisibles, « Voir plus ») ; à l'arrivée, si l'issue est plus courte
 // (rien trouvé, moins de cartes, recherche de l'IA à la place), l'écart se
 // referme d'UN seul mouvement doux (Animated), jamais d'un saut.
+// Build 11 (décision du fondateur du 15 décembre 2026 : « talons » écrit, les
+// mêmes jupes, et rien ne le disait) : quand les mots n'ont rien changé
+// (issue « ignored »), UNE ligne courte le dit et dit quoi faire — rien
+// d'autre (quand l'image est encore là, « Entourer à nouveau » est déjà juste
+// au-dessus, avec « Votre pièce »).
 
 /** Durée du mouvement qui referme la place réservée. */
 const CLOSE_GAP_MS = 260;
@@ -104,7 +109,15 @@ export function WordsOutcome({
     const first = announced.current === null;
     announced.current = outcome;
     const sentence =
-      outcome === "unmatched-found" ? t.result.wordsFoundTitle(quoted) : outcome === "unmatched-empty" ? t.result.wordsShopsEmpty(quoted) : first ? t.result.wordsUnmatched(quoted) : null;
+      outcome === "ignored"
+        ? t.result.wordsIgnored(quoted)
+        : outcome === "unmatched-found"
+          ? t.result.wordsFoundTitle(quoted)
+          : outcome === "unmatched-empty"
+            ? t.result.wordsShopsEmpty(quoted)
+            : first
+              ? t.result.wordsUnmatched(quoted)
+              : null;
     if (sentence) AccessibilityInfo.announceForAccessibilityWithOptions(sentence, { queue: true });
   }, [shown, outcome, quoted]);
   // Lot 7B : une ligne simple, lue dans l'ordre, au-dessus de tout le reste.
@@ -115,6 +128,13 @@ export function WordsOutcome({
       </Text>
     ) : null;
   if (!shown) return aiLine ? <View style={styles.block}>{aiLine}</View> : null;
+  if (outcome === "ignored") {
+    return (
+      <View style={styles.block} accessibilityLiveRegion="polite" testID="words-ignored">
+        <Text style={styles.unmatched}>{t.result.wordsIgnored(quoted)}</Text>
+      </View>
+    );
+  }
   const { visible, hiddenCount } = firstShown(pieces, showAll, WORDS_SHOP_SHOWN_FIRST);
   const pending = outcome === "unmatched-pending";
 

@@ -1,6 +1,6 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -32,13 +32,14 @@ import { searchCountryFrom } from "@/lib/foreign-shop";
 import { usePreferences } from "@/lib/preferences-context";
 import { appendPage, loadAllPages, WISHLIST_LOAD_MAX, wishlistScope, wishlistTotalText, wishlistView, type WishlistPageOf, type WishlistSort } from "@/lib/wishlist-view";
 import { cachedWishlist, forgetWishlist, keepWishlist } from "@/lib/wishlist-cache";
-import { WishlistSearchEmpty, WishlistTools } from "@/components/wishlist-tools";
+import { WishlistSearchEmpty, WishlistTools, useWishlistSearch } from "@/components/wishlist-tools";
 import { WishAlertBell, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { WishAlertNewsBanner } from "@/components/wish-alert-news-banner";
 import { bannerItems, trackNewsOpened, trackNewsShown, unseenItems } from "@/lib/wish-alert-news";
 import type { WishAlertNewsState } from "@/lib/use-wish-alert-news";
 import { useScrollTargetRef, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
@@ -79,16 +80,20 @@ function chunk<T>(items: T[], size: number): T[][] {
 // flottante (donnée par le Profil, lib/use-tab-bar-space.ts) ; sans elle, l'écart d'avant.
 // Retours du build 4 (point 2) : `scrollRef` reçoit la liste affichée (« Mes envies » ou
 // « Reçues ») pour que toucher l'onglet Profil déjà ouvert la remonte.
+// Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026) : `onSearchChange` dit
+// au Profil quand la recherche des Envies est ouverte en haut de l'écran (il range alors sa barre du haut).
 export function WishlistPanel({
   news,
   header,
   bottomSpace,
   scrollRef,
+  onSearchChange,
 }: {
   news: WishAlertNewsState;
   header?: ReactNode;
   bottomSpace?: number;
   scrollRef?: { current: ScrollTopTarget | null };
+  onSearchChange?: (open: boolean) => void;
 }) {
   const [view, setView] = useState<"mine" | "received">("mine");
   const attachScroll = useScrollTargetRef(scrollRef);
@@ -104,7 +109,7 @@ export function WishlistPanel({
     />
   );
   return view === "mine" ? (
-    <MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} />
+    <MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} />
   ) : (
     <ScrollView
       ref={attachScroll}
@@ -123,13 +128,15 @@ function MyWishlist({
   switcher,
   profileHeader,
   bottomSpace,
-  attachScroll,
+  attachScroll: attachTabScroll,
+  onSearchChange,
 }: {
   news: WishAlertNewsState;
   switcher: ReactNode;
   profileHeader?: ReactNode;
   bottomSpace?: number;
   attachScroll?: (node: ScrollTopTarget | null) => void;
+  onSearchChange?: (open: boolean) => void;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -148,6 +155,12 @@ function MyWishlist({
   // l'écran, écran quitté) l'abandonne.
   const loadRun = useRef(0);
   const [query, setQuery] = useState("");
+  // La grille, gardée pour l'onglet Profil (remonter en touchant son icône) et pour la recherche (remontée à l'ouverture).
+  const grid = useRef<ScrollTopTarget | null>(null);
+  const attachScroll = (node: ScrollTopTarget | null) => {
+    grid.current = node;
+    attachTabScroll?.(node);
+  };
   const { wishlistSort: sort, chooseWishlistSort } = usePreferences();
   const collectionsAvailable = useCollectionsStatus();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
@@ -326,124 +339,136 @@ function MyWishlist({
     chooseWishlistSort(next, { inCollection });
   }
 
+  // Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026 : taper dans une
+  // recherche la monte en haut de l'écran, le reste de la page s'efface, les résultats dessous, « Annuler » pour en
+  // sortir). La loupe ouvre la recherche (wishlist-tools.tsx, `useWishlistSearch`) : l'en-tête du profil, « Mes
+  // envies | Reçues », les puces et le bandeau s'effacent, le Profil range sa barre du haut ; la ligne du champ monte
+  // en haut de l'écran, la grille filtrée dessous. « Annuler » efface les mots et rend la page.
+  const search = useWishlistSearch({ available: hasItems, query, setQuery, list: grid, onSearchChange });
+
   // Tout le haut des Envies, en tête de la liste (il défile avec la grille). JSX
   // en ligne, jamais un composant créé ici : le champ de recherche garderait mal le clavier.
   const header = (
     <>
-      {/* L'en-tête du profil : la liste a ses marges, il les annule pour garder toute la largeur. */}
-      {profileHeader ? <View style={styles.profileHeader}>{profileHeader}</View> : null}
-      <View style={styles.topRow}>
-        <View style={styles.topSwitcher}>{switcher}</View>
-        <View style={styles.topIcons}>
-          {/* Publications enregistrées (migration 0048) : un signet, caché sans elles sur le serveur. */}
-          {collectionsAvailable.savedPosts ? (
-            <Pressable
-              style={styles.iconButton}
-              onPress={() => router.push(savedListRoute())}
-              accessibilityRole="link"
-              accessibilityLabel={t.savedPosts.listTitle}
-              testID="entree-enregistrees"
-            >
-              <BookmarkIcon size={21} tint={color.encre} />
-            </Pressable>
-          ) : null}
-          <Pressable
-            style={styles.iconButton}
-            onPress={() => setPrivacyOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t.wishlist.privacyTitle}
-            testID="qui-voit-vos-envies"
-          >
-            <LockIcon size={20} tint={color.encre} />
-          </Pressable>
-        </View>
-      </View>
-      {chips ? (
-        <View style={styles.chipsWrap}>
-          <ScrollView
-            horizontal
-            // Retours du build 4 : le toucher de l'heure remonte les Envies, jamais les puces.
-            scrollsToTop={false}
-            showsHorizontalScrollIndicator={false}
-            style={styles.chipsScroll}
-            contentContainerStyle={styles.chips}
-            accessibilityRole="tablist"
-            accessibilityLabel={t.collections.chipsLabel}
-          >
-            {chips.map((chip) => {
-              const active = selectedKey === chip.collectionId;
-              return (
+      {/* Build 11, troisième vague : la recherche ouverte efface tout ce qui est au-dessus de son champ (toujours à la
+          même place dans l'en-tête : le champ garde le clavier). */}
+      {search.searching ? null : (
+        <>
+          {/* L'en-tête du profil : la liste a ses marges, il les annule pour garder toute la largeur. */}
+          {profileHeader ? <View style={styles.profileHeader}>{profileHeader}</View> : null}
+          <View style={styles.topRow}>
+            <View style={styles.topSwitcher}>{switcher}</View>
+            <View style={styles.topIcons}>
+              {/* Publications enregistrées (migration 0048) : un signet, caché sans elles sur le serveur. */}
+              {collectionsAvailable.savedPosts ? (
                 <Pressable
-                  key={chip.key}
-                  style={[styles.chip, active ? styles.chipActive : null]}
-                  onPress={() => choose(chip.collectionId)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  aria-selected={active}
-                  accessibilityLabel={chip.accessibilityLabel}
+                  style={styles.iconButton}
+                  onPress={() => router.push(savedListRoute())}
+                  accessibilityRole="link"
+                  accessibilityLabel={t.savedPosts.listTitle}
+                  testID="entree-enregistrees"
                 >
-                  <Text style={[styles.chipLabel, active ? styles.chipLabelActive : null]} numberOfLines={1}>
-                    {chip.label}
-                    {chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : ""}
-                  </Text>
+                  <BookmarkIcon size={21} tint={color.encre} />
                 </Pressable>
-              );
-            })}
-            <Pressable style={[styles.chip, styles.chipNew]} onPress={() => setCreating(true)} accessibilityRole="button" testID="puce-nouvelle-collection">
-              <PlusIcon size={12} tint={color.vert} />
-              <Text style={styles.chipNewLabel}>{t.collections.newCollection}</Text>
-            </Pressable>
-          </ScrollView>
-          {/* La collection choisie : « … », hors de la liste d'onglets (VoiceOver ne le compte pas comme un onglet). */}
-          {selected ? (
-            <Pressable
-              style={styles.iconButton}
-              onPress={() => setOptionsOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t.collections.ownOptionsLabel(selected.name)}
-              testID="options-collection"
-            >
-              <MoreIcon size={20} tint={color.encre} />
-            </Pressable>
+              ) : null}
+              <Pressable
+                style={styles.iconButton}
+                onPress={() => setPrivacyOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t.wishlist.privacyTitle}
+                testID="qui-voit-vos-envies"
+              >
+                <LockIcon size={20} tint={color.encre} />
+              </Pressable>
+            </View>
+          </View>
+          {chips ? (
+            <View style={styles.chipsWrap}>
+              <ScrollView
+                horizontal
+                // Retours du build 4 : le toucher de l'heure remonte les Envies, jamais les puces.
+                scrollsToTop={false}
+                showsHorizontalScrollIndicator={false}
+                style={styles.chipsScroll}
+                contentContainerStyle={styles.chips}
+                accessibilityRole="tablist"
+                accessibilityLabel={t.collections.chipsLabel}
+              >
+                {chips.map((chip) => {
+                  const active = selectedKey === chip.collectionId;
+                  return (
+                    <Pressable
+                      key={chip.key}
+                      style={[styles.chip, active ? styles.chipActive : null]}
+                      onPress={() => choose(chip.collectionId)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      aria-selected={active}
+                      accessibilityLabel={chip.accessibilityLabel}
+                    >
+                      <Text style={[styles.chipLabel, active ? styles.chipLabelActive : null]} numberOfLines={1}>
+                        {chip.label}
+                        {chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : ""}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+                <Pressable style={[styles.chip, styles.chipNew]} onPress={() => setCreating(true)} accessibilityRole="button" testID="puce-nouvelle-collection">
+                  <PlusIcon size={12} tint={color.vert} />
+                  <Text style={styles.chipNewLabel}>{t.collections.newCollection}</Text>
+                </Pressable>
+              </ScrollView>
+              {/* La collection choisie : « … », hors de la liste d'onglets (VoiceOver ne le compte pas comme un onglet). */}
+              {selected ? (
+                <Pressable
+                  style={styles.iconButton}
+                  onPress={() => setOptionsOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.collections.ownOptionsLabel(selected.name)}
+                  testID="options-collection"
+                >
+                  <MoreIcon size={20} tint={color.encre} />
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
-        </View>
-      ) : null}
-      <WishAlertNewsBanner
-        items={newsBanner}
-        onOpen={(item) => {
-          trackNewsOpened(item);
-          // Ouverte sans « from » : le clic vers la boutique reste compté « wishlist »,
-          // jamais « price_alert » (la confidentialité promet que les statistiques ne
-          // comptent, pour les nouveautés, que leur nombre et la sorte ouverte).
-          router.push({ pathname: "/envie", params: { id: item.wishlistItemId } });
-        }}
-        onHide={() => setNewsShown(new Set())}
-      />
-      {error ? <ErrorMessage style={styles.emptyText}>{error}</ErrorMessage> : null}
+          <WishAlertNewsBanner
+            items={newsBanner}
+            onOpen={(item) => {
+              trackNewsOpened(item);
+              // Ouverte sans « from » : le clic vers la boutique reste compté « wishlist »,
+              // jamais « price_alert » (la confidentialité promet que les statistiques ne
+              // comptent, pour les nouveautés, que leur nombre et la sorte ouverte).
+              router.push({ pathname: "/envie", params: { id: item.wishlistItemId } });
+            }}
+            onHide={() => setNewsShown(new Set())}
+          />
+          {error ? <ErrorMessage style={styles.emptyText}>{error}</ErrorMessage> : null}
+        </>
+      )}
       {/* Recherche, tri et total : seulement quand il y a des envies à chercher. */}
-      {hasItems ? <WishlistTools query={query} onQueryChange={setQuery} sort={sort} onSortChange={changeSort} total={totalLine} note={partialNote} /> : null}
+      {hasItems ? (
+        <WishlistTools query={query} onQueryChange={setQuery} sort={sort} onSortChange={changeSort} total={totalLine} note={partialNote} searchOpened={search.searchOpened} setSearchOpened={search.setSearchOpened} />
+      ) : null}
     </>
   );
 
   return (
     <>
       {/* « Qui voit vos Envies » : la phrase de confidentialité, mot pour mot, derrière le cadenas ;
-          celle des amis quand « Montrer mes Envies à mes amis » est allumé (migration 0058). */}
-      <Modal visible={privacyOpen} animationType="slide" transparent onRequestClose={() => setPrivacyOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setPrivacyOpen(false)} accessibilityRole="button" accessibilityLabel={t.common.close} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <Text style={styles.sheetTitle} accessibilityRole="header">
-            {t.wishlist.privacyTitle}
-          </Text>
-          <Text style={styles.sheetBody}>
-            {wishlistPrivacyNote(profile, collectionsAvailable.enabled)}
-          </Text>
-          <Pressable style={[styles.sheetButton, styles.sheetPrimary]} onPress={() => setPrivacyOpen(false)} accessibilityRole="button" testID="compris-confidentialite">
-            <Text style={[styles.sheetButtonLabel, styles.sheetPrimaryLabel]}>{t.wishlist.privacyOk}</Text>
-          </Pressable>
-        </View>
-      </Modal>
+          celle des amis quand « Montrer mes Envies à mes amis » est allumé (migration 0058). Build 11 (troisième vague,
+          15 décembre 2026) : la feuille partagée (components/sheet.tsx), le voile en fondu, glisser vers le bas pour fermer. */}
+      <Sheet visible={privacyOpen} onClose={() => setPrivacyOpen(false)} style={styles.sheet}>
+        <Text style={styles.sheetTitle} accessibilityRole="header">
+          {t.wishlist.privacyTitle}
+        </Text>
+        <Text style={styles.sheetBody}>
+          {wishlistPrivacyNote(profile, collectionsAvailable.enabled)}
+        </Text>
+        <Pressable style={[styles.sheetButton, styles.sheetPrimary]} onPress={() => setPrivacyOpen(false)} accessibilityRole="button" testID="compris-confidentialite">
+          <Text style={[styles.sheetButtonLabel, styles.sheetPrimaryLabel]}>{t.wishlist.privacyOk}</Text>
+        </Pressable>
+      </Sheet>
       {/* « … » de la collection choisie : qui la voit, ses publications rangées (vous seul les voyez), « Gérer ». */}
       <CollectionOptionsSheet
         collection={selected}
@@ -595,9 +620,7 @@ const styles = themedStyles(() => ({
   chipLabelActive: { color: color.blanc, fontWeight: "600" },
   chipNew: { borderStyle: "dashed", borderColor: color.vert },
   chipNewLabel: { fontSize: font.caption, color: color.vert, fontWeight: "600" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.xs },
+  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
   sheetTitle: { fontSize: font.body, fontWeight: "600", color: color.encre },
   sheetBody: { fontSize: font.secondary, color: color.acier, lineHeight: 20 },
   sheetButton: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },

@@ -453,3 +453,54 @@ describe("le bloc des mots tient la place de l'issue « trouvé » (components/w
     expect(component).toContain("style={[styles.block, { minHeight: pending ? undefined : held }]}");
   });
 });
+
+// Build 11 (décision du fondateur du 15 décembre 2026, « il faut régler ce souci ») : il a entouré des escarpins,
+// écrit « talons », et a eu les mêmes jupes sans un mot. Désormais « talons » est une pièce (la ligne honnête si rien
+// ne la nomme), et des mots qui n'ont rien changé le disent en UNE ligne (wordsIgnored du serveur), jamais le silence.
+describe("build 11 : jamais des mots ignorés en silence (« talons »)", () => {
+  const skirts = [match("l1", 1, 49, "Pleated midi skirt"), match("l2", 2, 59, "Jupe plissée noire")];
+  const ignored = toSpotResult(launched(skirts, { sortedByWords: false, wordsIgnored: true }));
+
+  it("le cas du fondateur rejoué avec le vrai tri du serveur : « talons » sur des jupes → la ligne honnête (« unmatched »)", () => {
+    const sorted = sortByPiece(skirts, "talons");
+    expect(sorted).toMatchObject({ sorted: false, unmatched: true, fullCount: 0 });
+    const result = toSpotResult(launched(sorted.matches, { sortedByWords: false, wordsUnmatched: true }));
+    expect(wordsOutcome(result, "talons", true, false)).toBe("unmatched");
+    // Des escarpins parmi les jupes : ils passent en tête (« Triées selon vos mots »).
+    expect(sortByPiece([...skirts, match("l3", 3, 120, "Black stiletto pumps")], "talons")).toMatchObject({ sorted: true, fullCount: 1 });
+  });
+
+  it("« ignored » : le serveur dit que les mots n'ont rien changé ; seulement au lancement, avec des mots, en succès", () => {
+    expect(ignored.wordsIgnored).toBe(true);
+    expect(wordsOutcome(ignored, "Exemplor", true)).toBe("ignored");
+    expect(wordsOutcome(ignored, "Exemplor", true, true)).toBe("ignored");
+    expect(wordsOutcome(ignored, "Exemplor", false)).toBeNull();
+    expect(wordsOutcome(ignored, "  ", true)).toBeNull();
+    expect(wordsOutcome(toSpotResult(launched([], { status: "failed", errorMessage: "Aucun produit identifié sur cette image.", wordsIgnored: true })), "Exemplor", true)).toBeNull();
+  });
+
+  it("refusé : un ancien serveur (aucun champ), un faux « true », ou des mots qui ont servi (tri, IA) → rien de plus", () => {
+    expect(wordsOutcome(toSpotResult(launched(skirts, { sortedByWords: false })), "Exemplor", true)).toBeNull();
+    expect(toSpotResult(launched(skirts, { wordsIgnored: "true" as unknown as boolean })).wordsIgnored).toBeUndefined();
+    expect(wordsOutcome({ ...ignored, sortedByWords: true }, "Exemplor", true)).toBeNull();
+    expect(wordsOutcome({ ...ignored, pieceFoundByAi: true }, "Exemplor", true)).toBeNull();
+  });
+
+  it("après « Que cherchez-vous ? », ce que les mots disaient de la recherche visuelle reste", () => {
+    expect(withTextSearch(ignored, launched(skirts, { complement: { status: "shown", suggestText: false, textStatus: "shown" } })).wordsIgnored).toBe(true);
+  });
+
+  it("textes FR et EN, en « vous », une ligne courte (espaces insécables du français)", () => {
+    expect(fr.result.wordsIgnored("talons")).toBe("« talons » n'a rien changé : entourez seulement la pièce, ou essayez un autre mot.");
+    expect(en.result.wordsIgnored("heels")).toBe("“heels” changed nothing: circle only the piece, or try another word.");
+  });
+
+  it("à l'écran (components/words-outcome.tsx) : UNE ligne, lue par VoiceOver une fois, sans place réservée ni bouton", () => {
+    const component = code("src/components/words-outcome.tsx");
+    const branch = component.slice(component.indexOf('if (outcome === "ignored") {'), component.indexOf("const { visible, hiddenCount }"));
+    expect(branch).toContain('<View style={styles.block} accessibilityLiveRegion="polite" testID="words-ignored">');
+    expect(branch).toContain("<Text style={styles.unmatched}>{t.result.wordsIgnored(quoted)}</Text>");
+    expect(branch).not.toContain("Pressable");
+    expect(component).toContain('outcome === "ignored"\n        ? t.result.wordsIgnored(quoted)');
+  });
+});

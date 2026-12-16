@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { color, font, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -9,6 +9,7 @@ import { infoLineContent, infoLineFadeKey, INFO_FADE_MS, reservedInfoHeight } fr
 import { fadeMs } from "@/lib/waiting-timeline";
 import { CheckIcon, ChevronIcon } from "@/components/icons";
 import { FadeSwap } from "@/components/fade-swap";
+import { NativeMenuButton } from "@/components/native-menu";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Tri des résultats (2026-11-08, lib/result-sort.ts) : « Pertinence »,
@@ -141,30 +142,54 @@ export function ResultInfoLine({ summary, verdict = null, shopsAwaited = false }
  * garde le groupe radio d'avant ; toucher une ligne la ferme toujours (celui
  * qui vérifie le tri, ou confirme la ligne cochée avec VoiceOver, n'a pas à
  * chercher le fond) ; le tri ne change que si le choix est nouveau. Site :
- * le Modal de react-native-web (Échap ferme) ; jamais la feuille d'actions d'iOS (absente du site). */
+ * le Modal de react-native-web (Échap ferme) ; jamais la feuille d'actions d'iOS (absente du site).
+ * Build 11, troisième vague (croquis 17 « Trier, menu d'iOS », validé par le fondateur le 15 décembre 2026) :
+ * sur l'iPhone, plus de feuille qui monte avec son voile sombre ; le menu déroulant d'iOS s'ouvre accroché à la
+ * pastille, « Trier les résultats » en tête, la coche sur le tri en cours (components/native-menu.ios.tsx). Mêmes
+ * libellés, même règle (le tri ne change que si le choix est nouveau), même nom lu par VoiceOver. Le site garde la feuille. */
 function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; onChange: (view: ResultView) => void; hiddenSummary: string | null }) {
   const [open, setOpen] = useState(false);
   const reduceMotion = useReduceMotion();
   const close = () => setOpen(false);
   const current = sortOptions().find((option) => option.value === view.sort) ?? sortOptions()[0];
+  const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);
+  const chip = (
+    <View style={[styles.chip, styles.chipActive]}>
+      <Text style={[styles.chipLabel, styles.chipLabelActive]}>
+        {current.label}
+      </Text>
+      <View accessible={false}>
+        <ChevronIcon direction="down" size={14} tint={color.blanc} strokeWidth={1.7} />
+      </View>
+    </View>
+  );
+  if (Platform.OS === "ios") {
+    return (
+      <NativeMenuButton
+        title={t.result.sortLabel}
+        label={label}
+        choices={sortOptions().map((option) => ({ value: option.value, label: option.label, checked: option.value === view.sort }))}
+        onSelect={(value) => { if (value !== view.sort) onChange({ ...view, sort: value }); }}
+        testID="sort-menu"
+      >
+        {/* La zone de 44 points ouvre le menu ; VoiceOver lit le menu d'iOS (son nom : `label`), pas la pastille. */}
+        <View style={styles.menuZone} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {chip}
+        </View>
+      </NativeMenuButton>
+    );
+  }
   return (
     <>
       <Pressable
         style={styles.chipZone}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}
+        accessibilityLabel={label}
         accessibilityState={{ expanded: open }}
         testID="sort-menu"
       >
-        <View style={[styles.chip, styles.chipActive]}>
-          <Text style={[styles.chipLabel, styles.chipLabelActive]}>
-            {current.label}
-          </Text>
-          <View accessible={false}>
-            <ChevronIcon direction="down" size={14} tint={color.blanc} strokeWidth={1.7} />
-          </View>
-        </View>
+        {chip}
       </Pressable>
       {open ? (
         <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={close}>
@@ -273,6 +298,9 @@ const styles = themedStyles(() => ({
   // Zone tactile de 44 points autour d'une pastille de 32 (maquette « Écrin » 4). Grand texte : la pastille
   // grandit (minHeight, jamais height), ne dépasse jamais la ligne et son libellé passe à la ligne (aucun numberOfLines).
   chipZone: { minHeight: size.touchTarget, justifyContent: "center", flexShrink: 1, maxWidth: "100%" },
+  // iPhone (croquis 17) : la même zone dans le menu d'iOS, qui prend la taille de la pastille (aucun pourcentage :
+  // la largeur vient du contenu, la rangée défile sur le côté quand elle ne tient pas).
+  menuZone: { minHeight: size.touchTarget, justifyContent: "center" },
   chip: {
     minHeight: 32,
     paddingVertical: 4,

@@ -444,7 +444,9 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* Aide : « Aide et contact » toujours (chantier 3) ; « Nous contacter » seulement avec une adresse réelle. */}
+        {/* Aide : « Aide et contact » toujours (chantier 3) ; « Nous contacter » seulement avec une adresse réelle.
+            Retour du fondateur du 15 décembre 2026 : une seule ligne « Nous contacter », comme ses voisines, sans
+            l'adresse écrite dessous ; elle ouvre la messagerie comme avant. */}
         <View style={group.section}>
           <Text style={group.label}>{t.contact.settingsSection}</Text>
           <View style={group.card}>
@@ -454,7 +456,7 @@ export default function SettingsScreen() {
             {CONTACT_EMAIL ? (
               <>
                 <View style={group.divider} />
-                <ContactEntry email={CONTACT_EMAIL} style={styles.contact} linkStyle={styles.link} textStyle={styles.sectionBody} />
+                <ContactEntry email={CONTACT_EMAIL} rowStyle={group.linkRow} linkStyle={styles.link} textStyle={styles.sectionBody} />
               </>
             ) : null}
           </View>
@@ -496,7 +498,6 @@ const styles = themedStyles(() => {
     // Explications et lignes d'acceptation : 13 pt acier, sous leur ligne, dans la carte, mot pour mot.
     sectionBody: g.hint,
     link: g.link,
-    contact: { paddingTop: 0 },
     exportChoice: { paddingTop: 12 },
     cancelLabel: { color: color.acier, fontSize: font.secondary, fontWeight: "600" },
     adminSection: { marginTop: space.xl, borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.sm },

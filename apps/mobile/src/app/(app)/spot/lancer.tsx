@@ -11,10 +11,16 @@ import { WHOLE_IMAGE_ZONE, zoneFromCrop, type PieceZone } from "@/lib/piece-trac
 import { draftImageUri, getDraft, leaveLaunchScreen, updateDraft } from "@/lib/spot-draft";
 import { getSpotVideo, holdSpotVideo, letGoSpotVideo } from "@/lib/spot-video";
 import { useSpotQuestion, type SpotQuestionMedia } from "@/lib/use-spot-question";
+import { searchUnderway } from "@/lib/back-gesture";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { clampTime, formatClock, type FramePreview } from "@/lib/video-timeline";
 import { LaunchPreview, PhotoFrame } from "@/components/spot-launch-views";
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { visualCaptureCaption } from "@/lib/visual-capture-texts";
+import { importPhotoForSpotter } from "@/lib/image-import";
+import { beginPhotoSearch } from "@/lib/video-context";
+import { photoPickerEntry } from "@/lib/journey-entries";
+import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
 
 const PREVIEW_EDGE = 900;
@@ -113,6 +119,34 @@ export default function LaunchScreen() {
   // la photo en vient aussi : s'il manque de la place, c'est la photo qui rétrécit, jamais le bouton qui sort.
   const question = useSpotQuestion({ media, setMedia, params, preview, zone, zoneFromAi, imageSize });
   const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
+  // Build 11, troisième vague (lib/back-gesture.ts) : la question posée, glisser depuis le bord gauche revient en arrière,
+  // comme « Retour » (le cadre à entourer, plus à l'intérieur, garde son tracé) ; coupé pendant la recherche et son
+  // attente : « Annuler » ou « Fermer ».
+  useBackGesture(!searchUnderway(question.flow));
+
+  // Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés » ; sa plainte : « Changer de photo… je
+  // retourne exactement au même endroit ») : une photo de la photothèque (`fromLibrary`) : « Choisir une autre photo »
+  // rouvre le sélecteur et remplace la photo ICI MÊME (nouveau brouillon, zone effacée, mots gardés) ; annulé, rien ne
+  // change ; la photo n'a pas pu être lue, on le dit sous la photo.
+  const [picking, setPicking] = useState(false);
+  const [pickMessage, setPickMessage] = useState<string | null>(null);
+  async function chooseAnotherPhoto() {
+    setPickMessage(null);
+    setPicking(true);
+    try {
+      const picked = await importPhotoForSpotter();
+      if (picked.kind === "unavailable") return setPickMessage(t.common.photoUnavailable);
+      if (picked.kind !== "picked") return;
+      const draft = await beginPhotoSearch(picked, Platform.OS === "web" ? "web" : "app", { entry: photoPickerEntry(Platform.OS) });
+      setMedia({ source: "photo", video: null, draft });
+      setZone(null);
+      setZoneFromAi(false);
+      setZoneFromCapture(false);
+      setImageSize(draft.imageSize ?? null);
+    } finally {
+      setPicking(false);
+    }
+  }
 
   // La vidéo reste ouverte tant que cet écran est dans le parcours (résultats,
   // corrections) ; le dernier écran à partir la libère (copie effacée sur iPhone).
@@ -165,6 +199,8 @@ export default function LaunchScreen() {
         {question.flow.phase.kind === "ask" && photoUri ? (
           <View>
             <PhotoFrame
+              // Une autre photo choisie : un cadre neuf (tracé et taille de l'image d'avant oubliés).
+              key={photoUri}
               uri={photoUri}
               zone={zone}
               onChange={changeZone}
@@ -178,7 +214,9 @@ export default function LaunchScreen() {
               wideHint={!zoneFromAi && !wordsWhenWide}
               // Build 9 (lot 7a) : capture d'iOS de tout l'écran — la phrase franche « iOS a envoyé tout l'écran… ».
               caption={zoneFromAi ? t.targeting.aiCaption : zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}
+              another={media.draft?.fromLibrary === true ? { label: t.targeting.anotherPhoto, onPress: () => void chooseAnotherPhoto(), busy: picking } : undefined}
             />
+            {pickMessage ? <ErrorMessage style={styles.pickMessage}>{pickMessage}</ErrorMessage> : null}
             {/* Retours du build 5 : champ touché, un toucher sur le titre, la photo ou « Utiliser toute l'image » ferme
                 seulement le clavier — sans tracer ni changer la zone ; les mots restent. */}
             {wordsFocused ? (
@@ -215,10 +253,11 @@ const styles = themedStyles(() => ({
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   navRight: { alignItems: "flex-end" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  // « ‹ Retour » écrit en toutes lettres : sur cet écran, le geste « glisser pour revenir » est coupé.
+  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
   back: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   limits: { marginTop: 0, marginBottom: space.md },
+  pickMessage: { marginTop: space.xs },
   lead: { fontSize: font.secondary, color: color.acier, lineHeight: 21 },
   primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, alignItems: "center", justifyContent: "center" },
   primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },

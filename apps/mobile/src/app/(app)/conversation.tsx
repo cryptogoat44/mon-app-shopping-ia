@@ -200,7 +200,7 @@ function Bubble({
   separator: string | null;
   /** Ce que la personne peut faire de ce message ; vide : ni appui long, ni actions pour VoiceOver. */
   actions: readonly MessageAction[];
-  /** Appui long : le menu des actions, sous le message mesuré dans la fenêtre (null : mesure impossible). */
+  /** Appui long : le menu des actions, sous le message mesuré dans la fenêtre, ou au-dessus faute de place (null : mesure impossible). */
   onOptions: (anchor: MessageMenuAnchor | null) => void;
   /** Une action choisie par VoiceOver sur la bulle. */
   onAction: (action: MessageAction) => void;
@@ -592,7 +592,7 @@ export default function ConversationScreen() {
     return canReact(message, { actions: actionsEnabled, reactions: reactionsEnabled, open: thread?.state === "open" });
   }
 
-  /** Appui long : le menu en verre, sous le message (`anchor`) ; s'il n'y a que
+  /** Appui long : le menu en verre, sous le message (`anchor`) ou au-dessus faute de place ; s'il n'y a que
    * « Signaler » et « Bloquer » (serveur plus ancien, message supprimé,
    * invitation reçue), le menu existant directement, comme avant. Lot
    * réactions : le menu en verre dès qu'on peut réagir (sa capsule). */
@@ -1050,6 +1050,10 @@ export default function ConversationScreen() {
         actions={menuView?.actions ?? []}
         anchor={menuView?.anchor ?? null}
         mine={menuView?.message.mine === true}
+        // Retour du fondateur du 15 décembre 2026 : le menu ne se pose plus sur la zone d'écriture (il s'ouvre au-dessus
+        // du message quand la place manque dessous) ; le message soulevé ne passe jamais sous l'en-tête.
+        headerHeight={headerHeight}
+        composerHeight={footerHeight}
         confirmDeleteFirst={menuView?.confirmDelete === true}
         preview={
           menuView?.anchor ? (

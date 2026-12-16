@@ -1,8 +1,9 @@
-import { Linking, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { httpsParts } from "@/lib/bio-link";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet, useSheetContent } from "@/components/sheet";
 
 // « Vous allez quitter Spotto » (lot « vie sociale », migration 0049) : avant
 // d'ouvrir un lien ajouté par un membre (le lien en bio, et plus tard
@@ -17,6 +18,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // (réglage de l'iPhone) ou une fenêtre basse dépassent les 80 % de hauteur de
 // la feuille, et « Ouvrir le lien » doit rester atteignable, toujours APRÈS
 // l'adresse complète (jamais un bouton qu'on touche sans l'avoir vue).
+// Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; elle garde l'adresse
+// affichée pendant qu'elle redescend.
 
 /** Ouvre l'adresse hors de l'app, seulement si c'est une adresse « https: ».
  * Sur le site : un nouvel onglet, sans lien vers la page d'origine
@@ -40,60 +43,52 @@ interface ExternalLinkSheetProps {
 }
 
 export function ExternalLinkSheet({ url, onClose }: ExternalLinkSheetProps) {
-  const parts = url === null ? null : httpsParts(url);
+  const shownUrl = useSheetContent(url);
+  const parts = shownUrl === null ? null : httpsParts(shownUrl);
 
   function open() {
-    if (parts && openExternalLink(parts.href)) onClose();
+    if (url !== null && parts && openExternalLink(parts.href)) onClose();
   }
 
   return (
-    <Modal visible={parts !== null} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.profilePins.cancel} />
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.handle} />
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="feuille-lien-defilement">
-          <Text style={styles.title} accessibilityRole="header">
-            {t.profilePins.leaveTitle}
-          </Text>
-          <Text style={styles.body}>{t.profilePins.leaveBody}</Text>
-          {parts ? (
-            <View style={styles.address}>
-              <Text style={styles.addressLabel}>{t.profilePins.leaveAddress}</Text>
-              <Text style={styles.host} selectable testID="adresse-site">
-                {parts.host}
+    <Sheet visible={url !== null && parts !== null} onClose={onClose} closeLabel={t.profilePins.cancel} style={styles.sheet}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="feuille-lien-defilement">
+        <Text style={styles.title} accessibilityRole="header">
+          {t.profilePins.leaveTitle}
+        </Text>
+        <Text style={styles.body}>{t.profilePins.leaveBody}</Text>
+        {parts ? (
+          <View style={styles.address}>
+            <Text style={styles.addressLabel}>{t.profilePins.leaveAddress}</Text>
+            <Text style={styles.host} selectable testID="adresse-site">
+              {parts.host}
+            </Text>
+            {parts.rest !== "" ? (
+              <Text style={styles.rest} selectable testID="adresse-suite">
+                {parts.rest}
               </Text>
-              {parts.rest !== "" ? (
-                <Text style={styles.rest} selectable testID="adresse-suite">
-                  {parts.rest}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-          <Pressable style={styles.open} onPress={open} accessibilityRole="link" testID="ouvrir-le-lien">
-            <Text style={styles.openLabel}>{t.profilePins.open}</Text>
-          </Pressable>
-          <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button" testID="annuler-le-lien">
-            <Text style={styles.cancelLabel}>{t.profilePins.cancel}</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-    </Modal>
+            ) : null}
+          </View>
+        ) : null}
+        <Pressable style={styles.open} onPress={open} accessibilityRole="link" testID="ouvrir-le-lien">
+          <Text style={styles.openLabel}>{t.profilePins.open}</Text>
+        </Pressable>
+        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button" testID="annuler-le-lien">
+          <Text style={styles.cancelLabel}>{t.profilePins.cancel}</Text>
+        </Pressable>
+      </ScrollView>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     paddingHorizontal: space.lg,
     maxHeight: "80%",
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
   },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
   // Rétrécit dans les 80 % de la feuille (la feuille garde sa hauteur naturelle quand tout tient).
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingBottom: space.xl },

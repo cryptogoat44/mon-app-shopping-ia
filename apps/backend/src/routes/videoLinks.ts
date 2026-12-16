@@ -42,7 +42,7 @@ import { resolveVideoLink, type ResolvedVideoLink } from "../lib/videoLinks.js";
 import { confirmVideoProduct, readVideoProducts, recordVideoSpot, removeVideoProduct, videoMemoryReady } from "../lib/videoMemory.js";
 import { videoPlayers } from "../lib/videoPlayers.js";
 import { attestVideoPiece, readFoundPiece, readFoundPieces, videoFoundPiecesEnabled } from "../lib/videoFoundPieces.js";
-import { consumeRateLimit } from "../plugins/rateLimit.js";
+import { consumeRateLimit, retryAfterSeconds, takeRateLimit } from "../plugins/rateLimit.js";
 
 const INVALID_LINK = { error: "invalid_link", message: "Lien invalide." } as const;
 const INVALID_BODY = { error: "invalid_body", message: "Requête invalide." } as const;
@@ -133,6 +133,10 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
   // lecteur de l'app. Lecteur coupé : 404 « player_off », aucun appel à Meta.
   // Une demande qui part vraiment vers Meta (vidéo absente de la mémoire)
   // compte en plus pour videoEmbedFetch ; au-delà : 429, aucun appel.
+  // Build 11 (décision du fondateur du 15 décembre 2026) : ce 429 dit aussi
+  // quand réessayer (Retry-After, comme les autres limites) : l'app affiche
+  // « Réessayez dans N min » et « Réessayer ». Une réponse de Meta en échec
+  // est journalisée : statut HTTP et code d'erreur, jamais l'adresse.
   fastify.get(
     "/api/video-links/instagram-embed",
     { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("videoEmbed")], config: { rateLimitName: "videoEmbed" as const } },
@@ -143,10 +147,18 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
       const link = await videoOf(request, reply, query.url);
       if (!link) return;
       if (link.platform !== "instagram") return reply.code(422).send(NOT_A_VIDEO);
-      const embed = await instagramEmbed(link, Date.now, { beforeFetch: () => consumeRateLimit(request, "videoEmbedFetch") });
+      let waitMs = 0;
+      const embed = await instagramEmbed(link, Date.now, {
+        beforeFetch: () => {
+          const hit = takeRateLimit(request, "videoEmbedFetch");
+          waitMs = hit.retryAfterMs;
+          return hit.allowed;
+        },
+        onMetaFailure: (failure) => request.log.warn(failure, "Liens vidéo : Meta (oEmbed) a répondu en échec"),
+      });
       if (!embed.ok) {
         request.log.info({ issue: embed.issue }, "Liens vidéo : code d'intégration Instagram indisponible");
-        if (embed.issue === "rate_limited") return reply.code(429).send({ error: "rate_limited", message: RATE_LIMITED_MESSAGE });
+        if (embed.issue === "rate_limited") return reply.code(429).header("Retry-After", retryAfterSeconds(waitMs)).send({ error: "rate_limited", message: RATE_LIMITED_MESSAGE });
         return embed.issue === "unavailable" ? reply.code(404).send(EMBED_UNAVAILABLE) : reply.code(503).send(EMBED_BUSY);
       }
       const response: InstagramEmbedResponse = { html: embed.html, creatorHandle: embed.creatorHandle };

@@ -9,6 +9,7 @@ import { draftImageUri, getDraft } from "@/lib/spot-draft";
 import { checkSearch, identifyDraft, type IdentifyOutcome } from "@/lib/spot-identify";
 import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "@/lib/spot-recovery";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { track } from "@/lib/analytics";
 import { waitBeforeResults } from "@/lib/use-spot-launch";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
@@ -31,6 +32,9 @@ export default function AnalysisScreen() {
   const imageUri = draft ? draftImageUri(draft) : null;
   const controller = useRef<AbortController | null>(null);
   const [unsettled, setUnsettled] = useState<{ searchId: string; state: UnsettledState } | null>(null);
+  // Build 11, troisième vague (lib/back-gesture.ts) : pendant l'identification, aucun geste de retour (il abandonnerait
+  // la requête) ; une recherche restée sans issue, où rien ne tourne : glisser depuis le bord gauche, comme « Retour ».
+  useBackGesture(unsettled !== null);
 
   /** Une tâche à la fois (la précédente est abandonnée) : son issue ouvre le
    * résultat, ou dit où en est la recherche. Build 7 : le résultat s'ouvre après

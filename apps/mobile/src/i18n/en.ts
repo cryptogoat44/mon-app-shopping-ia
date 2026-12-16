@@ -421,6 +421,11 @@ export const en: Catalog = {
       back: "Back a tenth of a second",
       forward: "Forward a tenth of a second",
       value: (current: string, total: string) => `${current} of ${total}`,
+      // Build 11 (sketch 23, founder's decision of 15 December 2026): the one-second capsules under an official player's video.
+      secondBack: "One second back",
+      secondForward: "One second forward",
+      secondBackShort: "−1 s",
+      secondForwardShort: "+1 s",
     },
     moment: {
       title: (time: string) => `Moment ${time}`,
@@ -462,10 +467,20 @@ export const en: Catalog = {
       pausedAt: (time: string) => `Video, paused at ${time}`,
       playHint: "Double-tap to play it.",
       resumeClearsHint: "Double-tap to resume the video. The chosen area will be cleared.",
+      // Build 11 (sketch 23): the area is cleared WITHOUT resuming the video; our bar comes back to pick another moment.
+      otherMoment: "Another moment",
+      otherMomentHint: "Double-tap to clear the area without resuming the video, then choose another moment with the bar.",
+      slideThenCircle: "Drag the bar, then circle the piece",
     },
     // Build 7, "photos" lot: the same page for one photo, several photos, and a mixed post.
     photos: {
-      changePhoto: "Change photo",
+      // Build 11 (sketch 22, founder's decision of 15 December 2026): "‹ Photo 3/8 ›" really changes photo; "Clear" clears
+      // the area and keeps the photo (the former "Change photo", under an honest name).
+      counter: (i: number, n: number) => `Photo ${i}/${n}`,
+      previousPhoto: "Previous photo",
+      nextPhoto: "Next photo",
+      clearZone: "Clear",
+      clearZoneLabel: "Clear the circled area",
       photosBy: (platform: string, handle: string) => `${platform} photos by @${handle}`,
       photosTitle: (platform: string) => `${platform} photos`,
       photoBy: (platform: string, handle: string) => `${platform} photo by @${handle}`,
@@ -542,6 +557,10 @@ export const en: Catalog = {
     leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
     leadRefusedPost: "Instagram doesn't allow this post to be shown here (private account, removed post or sharing turned off). Three steps are enough:",
     leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
+    leadLimited: (minutes: number | null) =>
+      minutes ? `Lots of videos at once. Try again in ${minutes} min, or follow these three steps:` : "Lots of videos at once. Try again in a few minutes, or follow these three steps:",
+    leadLimitedPost: (minutes: number | null) =>
+      minutes ? `Lots of posts at once. Try again in ${minutes} min, or follow these three steps:` : "Lots of posts at once. Try again in a few minutes, or follow these three steps:",
     retry: "Try again",
     // Build 9, "Predictable Instagram" batch: the "Watch it on Instagram" card (a video Instagram only lets play in its
     // own app), the pieces already found from the video, a piece's page, and "That's the piece" on one's own results.
@@ -701,6 +720,10 @@ export const en: Catalog = {
     captureCaption: `${BRAND} will search this whole image. For a single piece, circle it.`,
     // Build 9 (batch 7a): iOS sent the whole screen (nobody circled); the whole image is already chosen.
     captureFullScreen: `iOS sent the whole screen to ${BRAND}. Circle the piece for an exact search, or tap Search for the whole image.`,
+    // Build 11 (sketches 22 and 23): under a gallery photo, reopen the photo library; under a gallery video's image, back
+    // to choosing the moment.
+    anotherPhoto: "Choose another photo",
+    anotherMoment: "Choose another moment",
   },
   analysis: {
     title: `${BRAND} is browsing the boutiques…`,
@@ -935,6 +958,8 @@ export const en: Catalog = {
     matchesYourWords: "Matches your words",
     // Build 4 feedback, lot 7B: the AI narrowed the search to the written piece.
     pieceFoundByAi: (words: string) => `The AI found “${words}” in your area.`,
+    // Build 11 (founder's decision of 15 December 2026, "talons"): the words changed nothing — one line, never silence.
+    wordsIgnored: (words: string) => `“${words}” changed nothing: circle only the piece, or try another word.`,
     // Build 5 feedback ("results" batch): big card overline in "Price: high to low", only when true.
     mostExpensive: "Highest price",
     // Build 5 feedback ("results data" batch): the price and stock our server read on the shop's page
@@ -1033,6 +1058,11 @@ export const en: Catalog = {
     eraseRunning: "This search is in progress: try again in a moment.",
     eraseSettingsEntry: "Erase search history",
     eraseResultEntry: "Remove this search",
+    // Build 11 (sketch 18, approved on 15 December 2026): on iPhone, long-press → iOS menu → short centered alert.
+    tileMenuOpen: "Reopen",
+    eraseOneConfirm: "Remove",
+    eraseOneAlertBody: "It disappears from “Recently spotted” and from your history.",
+    eraseAllAlertBody: "All your searches disappear from your history. Your Wishlist and Vault stay.",
     library: {
       title: "My videos and photos",
       pieces: (count: number) => (count === 1 ? "1 piece" : `${count} pieces`),
@@ -1086,7 +1116,7 @@ export const en: Catalog = {
   },
   messages: {
     entry: "Messages",
-    entryLabel: (n: number) => (n === 0 ? "Messages" : `Messages, ${n} unread conversation${n > 1 ? "s" : ""}`),
+    entryLabel: (n: number) => (n === 0 ? "Messages" : `Messages, ${n} unread`),
     title: "Messages",
     back: "Back",
     invitations: "Invitations",
@@ -1650,7 +1680,8 @@ export const en: Catalog = {
     settingsSection: "Help",
     link: "Contact us",
     linkHint: "Opens your email app to write to us.",
-    openFailed: "Your email app couldn't be opened: copy the address above to write to us.",
+    openFailed: "Your email app couldn't be opened. Please try again later.",
+    openFailedCopied: "Your email app couldn't be opened. Our address has been copied: paste it into the email app of your choice.",
   },
   // Chantier 3 (accounts and moderation): "Help and contact" page (/aide).
   help: {
@@ -1689,7 +1720,7 @@ export const en: Catalog = {
       },
     ],
     contactTitle: "Write to us",
-    contactBody: "A question, a problem, content to report to us: write to us at this address.",
+    contactBody: "A question, a problem, content to report to us: write to us.",
     write: "Send an email",
     documentsTitle: "Documents",
   },

@@ -181,7 +181,7 @@ describe("la barre se cache clavier ouvert, passe sous les feuilles, et n'est pa
     const success = screen.slice(screen.indexOf("const screen = ("));
     const barAt = success.indexOf("{tabBar}");
     expect(barAt).toBeGreaterThan(success.indexOf("</ScrollView>"));
-    for (const sheet of ["<ResultFeedbackSheet", "<StockReportSheet", "<CorrectionsSheet", "<Modal visible={categoryOpen}", "<PurchaseQuestionSheet", "<LookConfirmSheet"]) {
+    for (const sheet of ["<ResultFeedbackSheet", "<StockReportSheet", "<CorrectionsSheet", "<Sheet visible={categoryOpen}", "<PurchaseQuestionSheet", "<LookConfirmSheet"]) {
       expect(success.indexOf(sheet), sheet).toBeGreaterThan(barAt);
     }
   });

@@ -105,3 +105,20 @@ export function createKeepClearRegistry<T>(): KeepClearRegistry<T> {
     },
   };
 }
+
+// ---- Le message et les changements d'écran ----
+// Build 11, troisième vague (croquis 18, retour du fondateur du 15 décembre 2026) : « Recherche supprimée. » restait
+// affiché sur l'écran ouvert juste après. Un message appartient à l'écran où il a été montré : quand le membre va
+// ailleurs, il disparaît. Seule exception, le message montré par le geste même qui change d'écran (« Pièce envoyée »
+// puis le retour au résultat, « Mot de passe changé » puis l'accueil, « Recherche supprimée » depuis l'écran du
+// résultat, qui ramène à l'accueil) : il passe sur l'écran d'arrivée, une fois, et le changement suivant l'emporte.
+
+/** Un message montré moins longtemps que cela avant un changement d'écran fait partie du geste qui l'a changé. */
+export const TOAST_NAVIGATION_GRACE_MS = 500;
+
+/** Ce que devient le message affiché quand l'écran change. `shownMsAgo` : depuis son affichage ; `carried` : il a
+ * déjà passé un changement d'écran. */
+export function toastOnNavigation(shownMsAgo: number, carried: boolean): "keep" | "dismiss" {
+  if (carried) return "dismiss";
+  return shownMsAgo >= 0 && shownMsAgo <= TOAST_NAVIGATION_GRACE_MS ? "keep" : "dismiss";
+}

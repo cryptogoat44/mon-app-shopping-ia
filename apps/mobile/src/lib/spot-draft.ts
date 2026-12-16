@@ -83,6 +83,10 @@ export interface SpotDraft {
    * est abandonné — et, si KEEP_SEARCHED_IMAGE_UNTIL_CLOSE est faux, dès que
    * la recherche est partie (build 4). */
   discardImageAfterSearch?: boolean;
+  /** Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : photo choisie dans la photothèque
+   * du membre (un fichier sur le site) : « Entourez la pièce » propose « Choisir une autre photo », qui rouvre le
+   * sélecteur au lieu de revenir à la même photo. Jamais pour une image du lecteur, une capture d'iOS ou une photo prise. */
+  fromLibrary?: boolean;
 }
 
 let current: SpotDraft | null = null;

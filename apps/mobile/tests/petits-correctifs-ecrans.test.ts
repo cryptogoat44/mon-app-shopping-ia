@@ -15,11 +15,12 @@ import { profileSearchQuery } from "../src/lib/people-search-query";
 const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 const IOS_PADDING = 'behavior={Platform.OS === "ios" ? "padding" : undefined}';
 
-/** Le bloc d'une Modal, de son ouverture à sa fermeture. */
-function modalBlock(source: string, opening: string): string {
+/** Le bloc d'une feuille (build 11, troisième vague : la feuille partagée, components/sheet.tsx), de son ouverture à
+ * sa fermeture. */
+function sheetBlock(source: string, opening: string): string {
   const start = source.indexOf(opening);
   expect(start, opening).toBeGreaterThan(-1);
-  return source.slice(start, source.indexOf("</Modal>", start) + "</Modal>".length);
+  return source.slice(start, source.indexOf("</Sheet>", start) + "</Sheet>".length);
 }
 
 describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", () => {
@@ -28,44 +29,47 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
   const settingsSheet = read("components/collection-settings-sheet.tsx");
 
   it("« Identifier des personnes » : la feuille, son champ et la liste sont dans un KeyboardAvoidingView", () => {
-    const people = modalBlock(post, "<Modal visible={peopleOpen}");
-    const avoider = people.indexOf("<KeyboardAvoidingView");
-    expect(avoider).toBeGreaterThan(-1);
-    expect(people).toContain(`<KeyboardAvoidingView style={styles.modalAvoider} ${IOS_PADDING}>`);
-    expect(avoider).toBeLessThan(people.indexOf("<Pressable style={styles.modalBackdrop}"));
-    expect(avoider).toBeLessThan(people.indexOf("placeholder={t.carousel.searchPeople}"));
-    const close = people.indexOf("</KeyboardAvoidingView>");
-    expect(close).toBeGreaterThan(people.lastIndexOf("</ScrollView>"));
-    expect(close).toBeLessThan(people.indexOf("</Modal>"));
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte le
+    // KeyboardAvoidingView (avoidKeyboard) ; le champ et la liste sont dans la feuille.
+    const people = sheetBlock(post, "<Sheet visible={peopleOpen}");
+    expect(people).toContain("<Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={styles.modalSheet}>");
+    expect(people.indexOf("placeholder={t.carousel.searchPeople}")).toBeGreaterThan(-1);
+    expect(people.lastIndexOf("</ScrollView>")).toBeLessThan(people.indexOf("</Sheet>"));
+    const shared = read("components/sheet.tsx");
+    expect(shared).toContain(`<KeyboardAvoidingView ${IOS_PADDING} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">`);
+    expect(shared.indexOf("<KeyboardAvoidingView")).toBeLessThan(shared.indexOf("{panel}"));
     // Sur un petit iPhone, la liste rétrécit et défile : le titre et le champ restent visibles.
-    expect(post).toContain('modalAvoider: { flex: 1, justifyContent: "flex-end" },');
+    expect(shared).toContain('dock: { flex: 1, justifyContent: "flex-end" },');
     expect(post).toMatch(/modalSheet: \{[^}]*maxHeight: "70%", flexShrink: 1 \}/);
     expect(people).toContain('<ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled">');
     expect(people).toContain("autoFocus");
   });
 
   it("refusé : l'ancienne mise en page (le fond posé directement dans la Modal, sans rien qui remonte)", () => {
-    const people = modalBlock(post, "<Modal visible={peopleOpen}");
-    const backdrop = people.indexOf("<Pressable style={styles.modalBackdrop}");
-    expect(people.slice(0, backdrop)).toContain("<KeyboardAvoidingView");
-    // La feuille « Ajouter une pièce » n'a pas de champ : elle reste telle quelle.
-    expect(modalBlock(post, "<Modal visible={pickerOpen}")).not.toContain("KeyboardAvoidingView");
+    // Plus aucune Modal posée à la main : le voile (en fondu, derrière) et le clavier sont ceux de la feuille partagée.
+    expect(post).not.toContain("<Modal");
+    expect(post).not.toContain("modalBackdrop");
+    // La feuille « Ajouter une pièce » n'a pas de champ : elle ne demande pas à éviter le clavier.
+    expect(sheetBlock(post, "<Sheet visible={pickerOpen}")).not.toContain("avoidKeyboard");
   });
 
   it("« Nouvelle collection » et « Gérer » une collection : même protection", () => {
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) monte au-dessus du
+    // clavier (avoidKeyboard) : son KeyboardAvoidingView porte la feuille, le voile reste derrière, en plein écran.
     for (const [name, source, inside] of [
       ["nouvelle collection", nameSheet, 'testID="creer-collection"'],
       ["gérer", settingsSheet, "<CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />"],
     ] as const) {
-      const sheet = modalBlock(source, "<Modal visible");
-      const avoider = sheet.indexOf(`<KeyboardAvoidingView style={styles.avoider} ${IOS_PADDING}>`);
-      expect(avoider, name).toBeGreaterThan(-1);
-      expect(avoider, name).toBeLessThan(sheet.indexOf("<Pressable style={styles.backdrop}"));
-      expect(avoider, name).toBeLessThan(sheet.indexOf(inside));
-      expect(sheet.indexOf("</KeyboardAvoidingView>"), name).toBeGreaterThan(sheet.indexOf(inside));
-      expect(source, name).toContain('avoider: { flex: 1, justifyContent: "flex-end" },');
+      const start = source.indexOf("<Sheet visible");
+      expect(start, name).toBeGreaterThan(-1);
+      const sheet = source.slice(start, source.indexOf("</Sheet>", start) + "</Sheet>".length);
+      expect(sheet.slice(0, sheet.indexOf(">")), name).toContain(" avoidKeyboard ");
+      expect(sheet.indexOf(inside), name).toBeGreaterThan(-1);
     }
-    expect(nameSheet.indexOf("<KeyboardAvoidingView")).toBeLessThan(nameSheet.indexOf("<CollectionNameField value={name}"));
+    const shared = read("components/sheet.tsx");
+    expect(shared).toContain(`<KeyboardAvoidingView ${IOS_PADDING} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">`);
+    expect(shared).toContain('dock: { flex: 1, justifyContent: "flex-end" },');
+    expect(shared.indexOf("<KeyboardAvoidingView")).toBeGreaterThan(shared.indexOf("styles.backdrop, { opacity: backdrop }"));
     // « Gérer » : la feuille rétrécit, son contenu défile au-dessus du clavier.
     expect(settingsSheet).toContain('sheet: { maxHeight: "85%", flexShrink: 1,');
   });

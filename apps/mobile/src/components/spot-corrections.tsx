@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { SpotResult } from "@/api/types";
@@ -14,6 +13,7 @@ import { getSpotVideo } from "@/lib/spot-video";
 import { useVideoImport } from "@/lib/use-video-import";
 import { lastTriedMoment, prepareMoment, remainingMoments } from "@/lib/video-auto";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 /** Ce qui peut être corrigé sur l'écran Résultat, et comment (lot 4 ter). */
 export function useCorrections(result: SpotResult | null, onMessage: (message: string | null) => void) {
@@ -110,25 +110,22 @@ export function CorrectionsSheet({
   withoutPrice?: Action | null;
   children: ReactNode;
 }) {
-  const insets = useSafeAreaInsets();
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer ; `onDismiss` arrive toujours quand elle a fini de partir.
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]}>
-        <View style={styles.grab} />
-        <Text style={styles.sheetTitle} accessibilityRole="header">
-          {t.result.notRight}
-        </Text>
-        {withoutPrice ? (
-          <>
-            <Text style={styles.sheetLead}>{t.result.notRightWithoutPriceLead}</Text>
-            <ActionButtons secondary={[withoutPrice]} />
-          </>
-        ) : null}
-        <Text style={[styles.sheetLead, withoutPrice ? styles.leadAfter : null]}>{t.result.correctionsLead}</Text>
-        {children}
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet}>
+      <Text style={styles.sheetTitle} accessibilityRole="header">
+        {t.result.notRight}
+      </Text>
+      {withoutPrice ? (
+        <>
+          <Text style={styles.sheetLead}>{t.result.notRightWithoutPriceLead}</Text>
+          <ActionButtons secondary={[withoutPrice]} />
+        </>
+      ) : null}
+      <Text style={[styles.sheetLead, withoutPrice ? styles.leadAfter : null]}>{t.result.correctionsLead}</Text>
+      {children}
+    </Sheet>
   );
 }
 
@@ -141,9 +138,7 @@ const styles = themedStyles(() => ({
   linkTrailing: { alignItems: "flex-end" },
   linkLabelTrailing: { textAlign: "right" },
   linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingTop: 10 },
-  grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.md },
+  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl },
   sheetTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   sheetLead: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: 21 },
   leadAfter: { marginTop: space.lg },

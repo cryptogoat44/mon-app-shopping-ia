@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { color, font, getActiveScheme, radius, size, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
@@ -9,6 +9,8 @@ import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { placeholderFor } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 import { HistoryEraseContext } from "@/components/history-erase-sheet";
+import { NativeContextMenu } from "@/components/native-menu";
+import { holdForNativeMenu, recentSearchMenuActions } from "@/lib/native-menus";
 
 /** Une recherche récente : sa meilleure proposition et son jour. */
 export interface RecentSearch {
@@ -29,20 +31,28 @@ export interface RecentSearch {
 // propose l'effacement (HistoryEraseContext), l'appui long ouvre la feuille de
 // confirmation, et la même action est offerte à VoiceOver (« Supprimer de
 // l'historique », menu Actions). L'appui long seul n'efface rien.
+// Build 11, troisième vague (croquis 18, validé par le fondateur le 15 décembre
+// 2026) : sur l'iPhone, l'appui long soulève la case et ouvre le menu d'iOS
+// (« Rouvrir », « Supprimer » en rouge, components/native-menu.ios.tsx) ;
+// « Supprimer » pose l'alerte centrée. VoiceOver garde son action. Le site
+// (aucun appui long à la souris) garde la feuille et la ligne du résultat.
 export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void }) {
   const { piece } = entry;
   const askOne = useContext(HistoryEraseContext).askOne;
   const onErase = askOne ? () => askOne(entry.searchId) : undefined;
+  const nativeMenu = Platform.OS === "ios" && onErase !== undefined;
   // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
-  return (
+  const cellStyle = [styles.cell, column === "left" ? styles.cellLeft : styles.cellRight];
+  const tile = (
     <Pressable
-      style={({ pressed }) => [styles.cell, column === "left" ? styles.cellLeft : styles.cellRight, pressed ? styles.pressed : null]}
+      // Avec le menu d'iOS, la colonne (largeur, écart, marge) passe à la vue qui l'entoure : la case soulevée n'emporte qu'elle-même.
+      style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? styles.pressed : null]}
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`${piece.name}, ${spoken}`}
-      onLongPress={onErase}
+      onLongPress={nativeMenu ? holdForNativeMenu : onErase}
       accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}
       onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}
     >
@@ -68,6 +78,14 @@ export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearc
         ) : null}
       </View>
     </Pressable>
+  );
+  if (!nativeMenu || !onErase) return tile;
+  return (
+    <View style={cellStyle}>
+      <NativeContextMenu actions={recentSearchMenuActions()} onAction={(action) => (action === "erase" ? onErase() : onOpen())}>
+        {tile}
+      </NativeContextMenu>
+    </View>
   );
 }
 

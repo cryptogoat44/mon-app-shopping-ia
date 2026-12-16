@@ -429,6 +429,13 @@ export interface ProductSearch {
   /** Même lot : les mots nomment une pièce et AUCUNE proposition ne la
    * nomme (l'app le dit honnêtement). Absent sinon. */
   wordsUnmatched?: boolean;
+  /** Build 11 (décision du fondateur du 15 décembre 2026, « talons » : rien
+   * n'avait changé, sans un mot) — réponse du lancement seulement, comme
+   * wordsUnmatched : des mots ont été tapés, aucun ne nomme une pièce connue,
+   * aucune proposition ne contient un des mots, et l'IA n'a pas resserré la
+   * zone : les mots n'ont rien changé (l'app le dit en une ligne). Absent
+   * sinon, et d'un ancien serveur ; une app plus ancienne l'ignore. */
+  wordsIgnored?: boolean;
   /** Précision par écrit avec l'IA (lot 7B) — réponse du lancement
    * seulement, jamais enregistrée : l'IA a repéré la pièce écrite et la
    * recherche visuelle a porté sur cette zone resserrée (proportions de

@@ -514,7 +514,7 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
     }
     // Spotter (la grille), Fil (abonnements et « Pour vous »), Profil (chargement, Vault, Lifestyle), Activité.
     expect(counts).toEqual({ spotter: 1, fil: 2, profil: 3, activite: 1 });
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
     // Envies : la grille et « Reçues ».
     expect(panel).toContain("bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}");
     expect(panel).toContain("contentContainerStyle={bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null}");
@@ -549,7 +549,7 @@ describe("le profil défile en entier (son propre profil)", () => {
     expect(profile).toContain("const profileHeader = (inset: boolean) => (");
     // Chargement, Envies, Vault, Lifestyle.
     expect(profile.match(/profileHeader\(/g)).toHaveLength(4);
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
     expect(profile).toMatch(/ListHeaderComponent=\{\s*<>\s*\{profileHeader\(!\(vaultError \|\| isEmptyVault\)\)\}/);
     expect(profile).toMatch(/refreshControl=\{<RefreshControl[^\n]*\/>\}\s*>\s*\{profileHeader\(false\)\}/);
     // Envies : tout en haut de la liste, avant « Mes envies | Reçues ».

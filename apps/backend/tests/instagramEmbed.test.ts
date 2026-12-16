@@ -233,3 +233,58 @@ describe("limite de Meta : 1 000 demandes par heure sans jeton", () => {
     }
   });
 });
+
+describe("build 11 : le journal dit ce que Meta a répondu, sans l'adresse ni le message", () => {
+  // Essai du fondateur du 15 décembre 2026 : sans le statut ni le code de Meta, impossible de distinguer nos limites,
+  // celles de Meta et un vrai refus.
+  it("statut HTTP, code, sous-code et type d'erreur de Meta ; une fois par demande partie, jamais pour la mémoire", async () => {
+    const onMetaFailure = vi.fn();
+    safeFetchMock.mockResolvedValueOnce(
+      json({ error: { message: "Invalid URL https://www.instagram.com/reel/C8abcDEF123/ for user", type: "OAuthException", code: 100, error_subcode: 2207026, fbtrace_id: "Abc" } }, 400)
+    );
+    expect(await instagramEmbed(reel(), Date.now, { onMetaFailure })).toEqual({ ok: false, issue: "unavailable" });
+    expect(onMetaFailure).toHaveBeenCalledOnce();
+    expect(onMetaFailure).toHaveBeenCalledWith({ issue: "unavailable", metaStatus: 400, metaCode: 100, metaSubcode: 2207026, metaType: "OAuthException", failure: "error", networkError: null });
+    // Ni l'adresse de la vidéo, ni le message de Meta (qui peut la contenir) : rien qui désigne une publication ou un membre.
+    expect(JSON.stringify(onMetaFailure.mock.calls)).not.toMatch(/instagram\.com|C8abcDEF123|Invalid URL|graph\.facebook/);
+    // La réponse gardée une heure : servie sans demande, donc sans nouvelle ligne au journal.
+    await instagramEmbed(reel(), Date.now, { onMetaFailure });
+    expect(onMetaFailure).toHaveBeenCalledOnce();
+  });
+
+  it("limite de Meta, panne, réseau coupé, réponse illisible ou sans code : chaque cas a sa ligne", async () => {
+    const cases: Array<[Response | Error, Record<string, unknown>]> = [
+      [json({ error: { code: 4, type: "OAuthException" } }, 400), { issue: "limit", metaStatus: 400, metaCode: 4, failure: "error" }],
+      [json({}, 429), { issue: "limit", metaStatus: 429, metaCode: null, failure: "error" }],
+      [json({}, 503), { issue: "unreachable", metaStatus: 503, failure: "error" }],
+      [new Response("<html>panne</html>", { status: 200 }), { issue: "unreachable", metaStatus: 200, failure: "json" }],
+      [json({ html: "" }), { issue: "unavailable", metaStatus: 200, failure: "no_html" }],
+      [Object.assign(new Error("délai dépassé pour https://graph.facebook.com/…?url=…"), { name: "TimeoutError" }), { issue: "unreachable", metaStatus: null, failure: "network", networkError: "TimeoutError" }],
+    ];
+    for (const [answer, expected] of cases) {
+      resetInstagramEmbed();
+      safeFetchMock.mockReset();
+      if (answer instanceof Error) safeFetchMock.mockRejectedValueOnce(answer);
+      else safeFetchMock.mockResolvedValueOnce(answer);
+      const onMetaFailure = vi.fn();
+      await instagramEmbed(reel(), Date.now, { onMetaFailure });
+      expect(onMetaFailure, JSON.stringify(expected)).toHaveBeenCalledOnce();
+      expect(onMetaFailure.mock.calls[0]![0]).toMatchObject(expected);
+      expect(JSON.stringify(onMetaFailure.mock.calls)).not.toMatch(/https?:|graph\.facebook|délai/);
+    }
+  });
+
+  it("un type d'erreur inattendu (long, avec des espaces ou une adresse) n'est jamais journalisé tel quel", async () => {
+    const onMetaFailure = vi.fn();
+    safeFetchMock.mockResolvedValueOnce(json({ error: { code: "100", type: "https://exemple.fr/?membre=alice", error_subcode: "x" } }, 400));
+    await instagramEmbed(reel(), Date.now, { onMetaFailure });
+    expect(onMetaFailure.mock.calls[0]![0]).toMatchObject({ metaStatus: 400, metaCode: null, metaSubcode: null, metaType: null });
+  });
+
+  it("une demande réussie n'écrit rien au journal", async () => {
+    const onMetaFailure = vi.fn();
+    safeFetchMock.mockResolvedValueOnce(json({ html: HTML }));
+    expect((await instagramEmbed(reel(), Date.now, { onMetaFailure })).ok).toBe(true);
+    expect(onMetaFailure).not.toHaveBeenCalled();
+  });
+});

@@ -116,7 +116,7 @@ import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
 import { acceptLanguage, t } from "../i18n";
 import { imageFileFromUri } from "./image-file";
-import { ApiError } from "./api-error";
+import { ApiError, parseRetryAfter } from "./api-error";
 import { isAdjustedCrop } from "./crop-geometry";
 import { textSearchFailure } from "./spot-result";
 import { requestShops } from "./spot-shops";
@@ -201,7 +201,9 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
     const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
     // Build sous le minimum réglé sur le serveur : l'écran « Mettez à jour Spotto » prend la place de l'app.
     if (isUpdateRequiredResponse(response.status, body)) markUpdateRequired(parseStoreUrl((body as { storeUrl?: unknown }).storeUrl));
-    throw new ApiError(response.status, body ?? { error: "unknown", message: t.common.unknownServerError });
+    // Build 11 : le délai d'un 429 (« Réessayez dans N min »), quand le serveur le donne.
+    const retryAfter = response.status === 429 ? parseRetryAfter(response.headers?.get?.("Retry-After")) : null;
+    throw new ApiError(response.status, body ?? { error: "unknown", message: t.common.unknownServerError }, retryAfter);
   }
 
   return response;

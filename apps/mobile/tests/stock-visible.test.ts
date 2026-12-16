@@ -313,8 +313,12 @@ describe("les textes et l'accessibilité", () => {
     expect(note).toContain("accessibilityLabel={`${label}, ${source}`}");
     expect(note).toContain("accessibilityHint={t.result.stock.hint}");
     expect(note).toContain(": t.result.stock.explanation;");
-    expect(note).toContain("accessibilityViewIsModal");
-    expect(note).toContain('animationType={reduceMotion ? "none" : "slide"}');
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
+    // confiné dans la feuille et « Réduire les animations » (un fondu).
+    expect(note).toContain("<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>");
+    const sheet = read("src/components/sheet.tsx");
+    expect(sheet).toContain("accessibilityViewIsModal");
+    expect(sheet).toContain("if (reduceMotion) {");
   });
 
   it("sur la grande carte, les cartes des sections et la liste triée, juste après la mention de la boutique", () => {

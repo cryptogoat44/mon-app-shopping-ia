@@ -129,8 +129,11 @@ export function searchButtonVisible(input: PhotoFrameInput & { photo: number; ke
  * - « unmatched » : aucune ne la nomme ; la ligne honnête seule ;
  * - « unmatched-pending » : la recherche des boutiques avec les mots est en cours (place réservée) ;
  * - « unmatched-found » : des boutiques trouvées avec les mots, en tête ;
- * - « unmatched-empty » : rien trouvé non plus dans les boutiques. */
-export type WordsOutcome = "matched" | "unmatched" | "unmatched-pending" | "unmatched-found" | "unmatched-empty";
+ * - « unmatched-empty » : rien trouvé non plus dans les boutiques ;
+ * - « ignored » (build 11, décision du fondateur du 15 décembre 2026 : « talons » n'avait rien changé, sans un
+ *   mot) : aucune pièce reconnue, rien de remonté, pas de zone resserrée par l'IA (serveur, wordsIgnored) — une
+ *   ligne courte dit que les mots n'ont rien changé et quoi faire, au lieu du silence. */
+export type WordsOutcome = "matched" | "unmatched" | "unmatched-pending" | "unmatched-found" | "unmatched-empty" | "ignored";
 
 /** Ce que l'écran Résultat dit des mots. null : rien à dire — résultat rouvert
  * (`fromLaunch` faux), sans mots, en échec ou « rien trouvé » (« Que
@@ -141,11 +144,14 @@ export type WordsOutcome = "matched" | "unmatched" | "unmatched-pending" | "unma
  * pendant l'attente des boutiques (elles viendront de la requête de l'IA).
  * Même avec lui, le serveur peut ne pas s'en servir (interrupteur éteint
  * depuis, IA sans requête…) : les boutiques arrivent alors sans `fromWords`,
- * et la place réservée laisse la ligne honnête seule. */
+ * et la place réservée laisse la ligne honnête seule. Build 11 : « ignored »
+ * quand le serveur dit que les mots n'ont rien changé (wordsIgnored). */
 export function wordsOutcome(result: SpotResult | null, words: string | null | undefined, fromLaunch: boolean, wordsShop = false): WordsOutcome | null {
   if (!fromLaunch || !result || result.status !== "success") return null;
   if (!words?.trim()) return null;
   if (wordsMatchedCount(result) > 0) return "matched";
+  // Build 11 : jamais avec « Triées selon vos mots » ni « L'IA a repéré … » (les mots ont alors servi), même d'un serveur qui se tromperait.
+  if (result.wordsIgnored === true && result.wordsUnmatched !== true) return result.sortedByWords || result.pieceFoundByAi ? null : "ignored";
   if (result.wordsUnmatched !== true) return null;
   const complement = result.complement;
   if (complement?.fromWords) return complement.words.length > 0 ? "unmatched-found" : "unmatched-empty";

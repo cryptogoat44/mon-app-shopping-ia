@@ -707,9 +707,14 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
     expect(sheet).toContain('returnKeyType="done"');
     expect(sheet).toContain("inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}");
     expect(sheet).toContain("onSubmitEditing={() => Keyboard.dismiss()}");
-    expect(sheet).toContain('<KeyboardAvoidingView style={styles.avoider} behavior={Platform.OS === "ios" ? "padding" : undefined}>');
-    expect(sheet.indexOf("<KeyboardAvoidingView")).toBeLessThan(sheet.indexOf('testID="enregistrer-alerte"'));
-    expect(sheet.indexOf("</KeyboardAvoidingView>")).toBeGreaterThan(sheet.indexOf('testID="enregistrer-alerte"'));
+    // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) monte au-dessus du
+    // clavier quand on le lui demande (avoidKeyboard) ; « Enregistrer » est dedans.
+    expect(sheet).toContain("<Sheet visible={visible} onClose={dismiss} dismissible={!saving} closeViaVisible avoidKeyboard style={styles.sheet}>");
+    expect(sheet.indexOf("<Sheet visible")).toBeLessThan(sheet.indexOf('testID="enregistrer-alerte"'));
+    expect(sheet.indexOf("</Sheet>")).toBeGreaterThan(sheet.indexOf('testID="enregistrer-alerte"'));
+    const shared = read("components/sheet.tsx");
+    expect(shared).toContain('<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');
+    expect(shared.indexOf("{avoidKeyboard ? (")).toBeLessThan(shared.indexOf("<KeyboardAvoidingView"));
     expect(fr.wishAlerts.keyboardDone).toBe("OK");
     expect(en.wishAlerts.keyboardDone).toBe("Done");
   });

@@ -133,6 +133,12 @@ export interface SpotResult {
   /** Même lot : les mots nomment une pièce, et aucune proposition ne la
    * nomme (lib/words-outcome.ts : la ligne honnête). */
   wordsUnmatched?: true;
+  /** Build 11 (décision du fondateur du 15 décembre 2026, « talons ») —
+   * réponse du lancement seulement : les mots n'ont rien changé (aucune pièce
+   * reconnue, aucune proposition remontée, pas de zone resserrée par l'IA) ;
+   * lib/words-outcome.ts : une ligne courte au lieu du silence. Absent d'un
+   * ancien serveur : rien d'affiché, comme avant. */
+  wordsIgnored?: true;
   /** Lot 7B — réponse du lancement seulement : l'IA a repéré la pièce écrite,
    * et la recherche visuelle a porté sur elle (components/words-outcome.tsx :
    * « L'IA a repéré « … » dans votre zone »). Absent : pas d'IA. */

@@ -26,6 +26,8 @@ describe("textes : « cette publication » pour des photos", () => {
         texts.videoLink.fallbackLead.uncheckedPost,
         texts.videoLink.fallbackLead.snapshot,
         texts.videoLink.leadBusy("TikTok"),
+        texts.videoLink.leadLimitedPost(12),
+        texts.videoLink.leadLimitedPost(null),
         texts.player.openPost,
       ];
       for (const text of post) expect(text).not.toMatch(/vidéo|video/i);
@@ -38,7 +40,7 @@ describe("textes : « cette publication » pour des photos", () => {
     const gate = read("src", "components", "official-gate.tsx");
     expect(gate).toContain('const post = playerKind === "photos" ||');
     expect(gate).toContain("showEmpty={Boolean(lookup.memoryAvailable && link)} post={post} />");
-    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)}");
+    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)}");
     expect(read("src", "components", "video-products.tsx")).toContain("{post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle}");
     const fallback = read("src", "components", "video-fallback.tsx");
     expect(fallback).toContain("title = post ? t.videoLink.fallbackTitlePost : t.videoLink.fallbackTitle,");
@@ -58,11 +60,12 @@ describe("textes : « cette publication » pour des photos", () => {
     const gate = read("src", "components", "official-gate.tsx");
     const body = gate.slice(gate.indexOf("function fallbackLead("), gate.indexOf("\n}\n", gate.indexOf("function fallbackLead(")));
     const returns = body.split("\n").filter((line) => line.includes("return "));
-    expect(returns.length).toBe(7);
+    // Build 11 : une phrase de plus, nos limites par membre (« Beaucoup de vidéos / publications d'un coup »), avec le délai.
+    expect(returns.length).toBe(8);
     for (const line of returns) {
       // Seules les phrases sans le mot « vidéo » (le serveur occupé, l'image du moment) sont communes.
       if (line.includes("leadBusy(") || line.includes("fallbackLead.snapshot")) continue;
-      expect(line, line).toMatch(/return post \? t\.videoLink\.[\w.]+Post : t\.videoLink\.[\w.]+;$/);
+      expect(line, line).toMatch(/return post \? t\.videoLink\.[\w.]+Post(\(waitMinutes\))? : t\.videoLink\.[\w.]+(\(waitMinutes\))?;$/);
     }
   });
 });

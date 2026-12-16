@@ -1,12 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MESSAGE_REACTION_KINDS, type MessageReactionKind } from "@monapp/shared-types";
 import { color, font, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuPlacement } from "@/lib/message-thread";
+import { menuBottom, menuPlacement, type MenuPlacement } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { FeedIcon, HeartIcon } from "@/components/icons";
 import { BlockIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
@@ -37,6 +38,15 @@ import { themedStyles } from "@/theme/themed-styles";
 // nouveau la retire. Le cœur remplace « Aimer » dans le menu. Sans les six
 // réactions sur le serveur (migration 0060), pas de capsule : « Aimer » reste.
 // La capsule et le menu sont deux verres côte à côte, jamais l'un sur l'autre.
+// Retour du fondateur du 15 décembre 2026 (capture : appui long sur le dernier
+// message, le menu posé sous lui, sur la zone d'écriture, « ça rend mal ») :
+// sans la place sous le message (au-dessus de la zone d'écriture, du clavier
+// ou du bord sûr), le menu s'ouvre AU-DESSUS de lui, la capsule restant collée
+// au message, qui ne bouge pas (croquis 19, lib/message-thread.ts,
+// menuPlacement). Le menu grandit depuis le message : vers le haut quand il
+// est au-dessus, vers le bas sinon (« Réduire les animations » : le fondu
+// seul). Avec la place dessous, rien ne change. Le message soulevé ne passe
+// jamais sous l'en-tête de la conversation (`headerHeight`).
 
 /** Libellés lus à l'affichage (la langue peut changer pendant que l'app est ouverte). */
 export function actionLabel(action: MessageAction): string {
@@ -68,8 +78,13 @@ const MENU_WIDTH = 250;
 /** Hauteur d'une ligne du menu, et l'espace entre ses deux groupes : la hauteur attendue avant la première mesure. */
 const ITEM_HEIGHT = 48;
 const GROUP_GAP = 6;
-/** Entre le message soulevé et le menu (et entre la capsule des réactions et le message). */
+/** Entre le message soulevé et le menu (et entre la capsule des réactions et le message, ou le menu au-dessus d'elle). */
 const ANCHOR_GAP = 10;
+/** Le menu grandit depuis le message (retour du fondateur du 15 décembre 2026) : sa taille de départ, et le ressort. */
+const GROW_FROM = 0.86;
+const GROW_SPRING = { stiffness: 340, damping: 28, mass: 1 } as const;
+/** « Supprimer ? » avant sa première mesure : la phrase (environ une ligne de menu) et ses deux lignes. */
+const CONFIRM_ROWS = 3;
 /** La capsule des réactions (le croquis) : 52 de haut, six ronds de 44 points à toucher, 2 points entre eux. */
 const CAPSULE_HEIGHT = 52;
 const REACTION_SIZE = 44;
@@ -98,6 +113,8 @@ export function MessageActionsSheet({
   confirmDeleteFirst = false,
   reactions = null,
   onReact,
+  headerHeight = 0,
+  composerHeight = 0,
 }: {
   visible: boolean;
   actions: readonly MessageAction[];
@@ -119,19 +136,44 @@ export function MessageActionsSheet({
   reactions?: { mine: MessageReactionKind | null } | null;
   /** La réaction touchée (la vôtre une seconde fois : la retirer, décidé par l'écran). */
   onReact?: (kind: MessageReactionKind) => void;
+  /** L'en-tête de l'écran, zone de l'heure comprise : le message soulevé ne passe jamais dessous. */
+  headerHeight?: number;
+  /** La zone d'écriture, posée sur le clavier ou le bas de l'écran : le menu ne se pose jamais sur elle. */
+  composerHeight?: number;
 }) {
   const glass = useMessageGlass();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight();
+  const reduceMotion = useReduceMotion();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [menuHeight, setMenuHeight] = useState(0);
+  // Le côté du menu quand « Supprimer ? » le remplace : gardé, la confirmation ne saute pas de l'autre côté du message.
+  const [confirmSide, setConfirmSide] = useState<MenuPlacement["side"] | null>(null);
+  // La hauteur mesurée du menu, avec ce qu'il montrait : celle d'un autre menu (message précédent, ou avant
+  // « Supprimer ? ») ne sert pas, le premier dessin prend la hauteur attendue.
+  const [measured, setMeasured] = useState<{ content: string; height: number } | null>(null);
+  // 0 : le menu à sa taille de départ, contre le message ; 1 : à sa taille.
+  const grow = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (visible) setConfirmDelete(confirmDeleteFirst);
+    if (!visible) return;
+    setConfirmDelete(confirmDeleteFirst);
+    setConfirmSide(null);
   }, [visible, confirmDeleteFirst]);
+  useEffect(() => {
+    if (!visible) return;
+    if (reduceMotion) {
+      grow.setValue(1);
+      return;
+    }
+    grow.setValue(0);
+    // Sur le site, sans animation native, react-native-web le fait tourner en JavaScript (rien de propre au site
+    // dans ce menu : mêmes actions partout).
+    Animated.spring(grow, { toValue: 1, useNativeDriver: true, ...GROW_SPRING }).start();
+  }, [visible, reduceMotion, grow]);
 
   function choose(action: MessageAction) {
     if (action === "delete" && !confirmDelete) {
+      setConfirmSide(place?.side ?? null);
       setConfirmDelete(true);
       return;
     }
@@ -148,14 +190,19 @@ export function MessageActionsSheet({
     (group) => group.length > 0
   );
   // Avant la première mesure : la hauteur attendue ; ensuite, la vraie (texte agrandi compris).
-  const height = menuHeight > 0 ? menuHeight : actions.length * ITEM_HEIGHT + Math.max(0, groups.length - 1) * GROUP_GAP;
+  const content = confirmDelete ? "confirm" : actions.join(" ");
+  const expected = confirmDelete ? CONFIRM_ROWS * ITEM_HEIGHT : actions.length * ITEM_HEIGHT + Math.max(0, groups.length - 1) * GROUP_GAP;
+  const height = measured?.content === content ? measured.height : expected;
   const cardWidth = Math.min(MENU_WIDTH, screenWidth - 2 * space.md);
   const capsuleWidth = Math.min(CAPSULE_WIDTH, screenWidth - 2 * space.md);
-  // Le bas utilisable : au-dessus du bord sûr, ou du clavier s'il est ouvert.
-  const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, margin: space.md });
-  // Le haut utilisable : sous la zone de l'heure et, avec les réactions, sous la place de leur capsule (le message
-  // soulevé descend s'il le faut). Gardée pendant la confirmation de « Supprimer » : rien ne saute.
-  const usableTop = insets.top + space.sm + (reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0);
+  // Le bas utilisable : au-dessus de la zone d'écriture, posée sur le bord sûr ou sur le clavier s'il est ouvert.
+  const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, composerHeight, margin: space.md });
+  // Le haut utilisable : sous la zone de l'heure. La place de la capsule des réactions, collée au haut du message, est
+  // gardée pendant la confirmation de « Supprimer » : rien ne saute.
+  const usableTop = insets.top + space.sm;
+  const capsuleRoom = reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0;
+  // Sous le message quand le menu y tient ; sinon au-dessus de lui (le message reste à sa place), jamais sur la zone
+  // d'écriture ; le message soulevé jamais sous l'en-tête.
   const place = anchor
     ? menuPlacement({
         anchorTop: anchor.y,
@@ -164,6 +211,9 @@ export function MessageActionsSheet({
         top: usableTop,
         bottom,
         gap: ANCHOR_GAP,
+        capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
+        messageTop: headerHeight + space.sm,
+        side: confirmDelete ? (confirmSide ?? undefined) : undefined,
       })
     : null;
   const side = anchor
@@ -172,9 +222,17 @@ export function MessageActionsSheet({
       : { left: Math.max(space.md, anchor.x) }
     : { left: (screenWidth - cardWidth) / 2 };
   // Sans message soulevé (VoiceOver, « ••• » du site) : au milieu de l'écran, sans descendre sous le clavier.
-  const top = place ? place.menuTop : Math.max(usableTop, Math.min((screenHeight - height) / 2, bottom - height));
-  // La capsule : juste au-dessus du message soulevé (sans lui, au-dessus du menu), du côté de son auteur, dans l'écran.
+  const top = place ? place.menuTop : Math.max(usableTop + capsuleRoom, Math.min((screenHeight - height) / 2, bottom - height));
+  // Au-dessus du message, le menu est tenu par son bas (contre la capsule, ou le message) : quand sa hauteur change
+  // (« Supprimer ? », première mesure, texte agrandi), il grandit vers le haut, son bas ne bouge pas.
+  const menuEdge = place?.side === "above" ? { bottom: screenHeight - (top + height) } : { top };
+  // La capsule : juste au-dessus du message soulevé, que le menu soit dessous ou au-dessus d'elle (sans message, au-dessus
+  // du menu), du côté de son auteur, dans l'écran.
   const capsuleTop = (place ? place.previewTop : top) - ANCHOR_GAP - CAPSULE_HEIGHT;
+  // Le menu grandit depuis son bord contre le message (ou la capsule), du côté de l'auteur ; sans message, depuis son
+  // centre.
+  const growOrigin = place ? `${place.side === "above" ? "bottom" : "top"} ${mine ? "right" : "left"}` : "center";
+  const growScale = grow.interpolate({ inputRange: [0, 1], outputRange: [GROW_FROM, 1] });
   const capsuleInset = Math.max(space.md, screenWidth - capsuleWidth - space.md);
   const capsuleSide = anchor
     ? mine
@@ -204,7 +262,8 @@ export function MessageActionsSheet({
           </View>
         ) : null}
         {/* Les réactions (croquis 12) : leur capsule de verre, au-dessus du message soulevé ; pas pendant « Supprimer ? ».
-            Lues avant le menu par VoiceOver ; la vôtre est « sélectionnée » et son bouton dit qu'il la retire. */}
+            Lues avant le menu par VoiceOver (même quand le menu s'ouvre au-dessus d'elle) ; la vôtre est « sélectionnée »
+            et son bouton dit qu'il la retire. */}
         {reactions && !confirmDelete ? (
           <GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-message">
             {MESSAGE_REACTION_KINDS.map((kind) => {
@@ -228,7 +287,11 @@ export function MessageActionsSheet({
             })}
           </GlassSurface>
         ) : null}
-        <View style={[styles.menu, side, { top, width: cardWidth }]} onLayout={(event) => setMenuHeight(event.nativeEvent.layout.height)} testID="actions-message">
+        <Animated.View
+          style={[styles.menu, side, menuEdge, { width: cardWidth, transformOrigin: growOrigin, transform: [{ scale: growScale }] }]}
+          onLayout={(event) => setMeasured({ content, height: event.nativeEvent.layout.height })}
+          testID="actions-message"
+        >
           <GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>
             {confirmDelete ? (
               <>
@@ -279,7 +342,7 @@ export function MessageActionsSheet({
               ))
             )}
           </GlassSurface>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

@@ -347,6 +347,10 @@ describe("textes FR et EN (contrat § 5 : clés existantes d'abord)", () => {
       zoneChosen: "Zone choisie.",
       playHint: "Touchez deux fois pour la lire.",
       resumeClearsHint: "Touchez deux fois pour relancer la vidéo. La zone choisie sera effacée.",
+      // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : un autre moment sans relancer la vidéo.
+      otherMoment: "Autre moment",
+      otherMomentHint: "Touchez deux fois pour effacer la zone sans relancer la vidéo, puis choisir un autre moment avec la barre.",
+      slideThenCircle: "Glissez la barre, puis entourez la pièce",
     });
     expect(pausedAt("0:03")).toBe("Vidéo, en pause à 0:03");
     expect(en.player.native.pausedAt("0:03")).toBe("Video, paused at 0:03");

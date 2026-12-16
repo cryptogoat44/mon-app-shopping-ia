@@ -46,6 +46,9 @@ export async function beginPhotoSearch(
     discardImageAfterSearch: options.discardImageAfterSearch ?? false,
   });
   if (options.entry) track("journey_started", { entry: options.entry, link_platform: "none" });
+  // Build 11 (décision du fondateur du 15 décembre 2026) : une photo de la photothèque (un fichier sur le site) : « Entourez
+  // la pièce » pourra rouvrir le sélecteur (« Choisir une autre photo »).
+  if (options.entry === "photo_library" || options.entry === "photo_file") return updateDraft({ fromLibrary: true }) ?? draft;
   return draft;
 }
 

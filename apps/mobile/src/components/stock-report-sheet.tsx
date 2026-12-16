@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -9,6 +8,7 @@ import { useToast } from "@/lib/toast-context";
 import { isAlertsUnavailable, stockReportErrorMessage, stockReportRequest, type StockReportTarget } from "@/lib/wish-alerts";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet, useSheetContent } from "@/components/sheet";
 
 // Lot 2 — « Plus disponible » : un lien discret, en gris, sous une
 // proposition (grande carte, sections, liste triée par prix) ou sur la fiche
@@ -31,7 +31,8 @@ export function StockReportLink({ pieceName, onPress, style }: { pieceName: stri
 /** La confirmation. Ouverte tant que `target` n'est pas null ; `onReported`
  * après un signalement accepté. */
 export function StockReportSheet({ target, onClose, onReported }: { target: StockReportTarget | null; onClose: () => void; onReported?: (target: StockReportTarget) => void }) {
-  const insets = useSafeAreaInsets();
+  // La pièce reste affichée pendant que la feuille redescend (components/sheet.tsx).
+  const shown = useSheetContent(target);
   const { showToast } = useToast();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,58 +64,50 @@ export function StockReportSheet({ target, onClose, onReported }: { target: Stoc
     }
   }
 
-  const dismiss = () => (sending ? undefined : onClose());
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer ; pendant l'envoi, rien d'autre que ses boutons ne la ferme.
   return (
-    <Modal visible={target !== null} transparent animationType="slide" onRequestClose={dismiss}>
-      <Pressable style={styles.backdrop} onPress={dismiss} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]}>
-        <View style={styles.grab} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.wishAlerts.reportTitle}
+    <Sheet visible={target !== null} onClose={onClose} dismissible={!sending} style={styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {t.wishAlerts.reportTitle}
+      </Text>
+      {shown ? (
+        <Text style={styles.pieceTitle} numberOfLines={2}>
+          {shown.title}
         </Text>
-        {target ? (
-          <Text style={styles.pieceTitle} numberOfLines={2}>
-            {target.title}
-          </Text>
-        ) : null}
-        <Text style={styles.body}>{t.wishAlerts.reportBody}</Text>
-        {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        <View style={styles.row}>
-          <Pressable style={styles.secondary} onPress={onClose} disabled={sending} accessibilityRole="button">
-            <Text style={styles.secondaryLabel}>{t.wishAlerts.reportCancel}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.primary}
-            onPress={() => void confirm()}
-            disabled={sending}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: sending, busy: sending }}
-            testID="confirmer-plus-disponible"
-          >
-            <Text style={styles.primaryLabel}>{sending ? t.wishAlerts.reportSending : t.wishAlerts.reportConfirm}</Text>
-          </Pressable>
-        </View>
+      ) : null}
+      <Text style={styles.body}>{t.wishAlerts.reportBody}</Text>
+      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+      <View style={styles.row}>
+        <Pressable style={styles.secondary} onPress={onClose} disabled={sending} accessibilityRole="button">
+          <Text style={styles.secondaryLabel}>{t.wishAlerts.reportCancel}</Text>
+        </Pressable>
+        <Pressable
+          style={styles.primary}
+          onPress={() => void confirm()}
+          disabled={sending}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: sending, busy: sending }}
+          testID="confirmer-plus-disponible"
+        >
+          <Text style={styles.primaryLabel}>{sending ? t.wishAlerts.reportSending : t.wishAlerts.reportConfirm}</Text>
+        </Pressable>
       </View>
-    </Modal>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
   link: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
   linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: 17, color: color.vert, fontWeight: "400" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     paddingHorizontal: space.lg,
-    paddingTop: space.sm,
+    paddingBottom: space.xl,
     gap: space.sm,
     width: "100%",
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
   },
-  grab: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: radius.full, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.xs },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   pieceTitle: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: 20 },

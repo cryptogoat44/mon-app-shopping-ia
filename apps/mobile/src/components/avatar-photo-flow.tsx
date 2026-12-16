@@ -14,6 +14,7 @@ import { renderAvatarCrop } from "@/lib/avatar-image";
 import type { PixelCrop } from "@/lib/avatar-crop";
 import { ErrorMessage } from "@/components/error-message";
 import { AvatarCrop } from "@/components/avatar-crop";
+import { Sheet } from "@/components/sheet";
 
 // Photo de profil (lot « profil et icône des réglages ») : menu (galerie,
 // appareil photo sur iPhone, fichier sur le site, « Supprimer ma photo »),
@@ -120,40 +121,39 @@ export function AvatarPhotoFlow({ open, onClose }: { open: boolean; onClose: () 
 
   return (
     <>
-      <Modal visible={sheetVisible} animationType="slide" transparent onRequestClose={close} onDismiss={launchPending}>
-        <Pressable style={styles.backdrop} onPress={close} accessibilityRole="button" accessibilityLabel={t.avatarPhoto.cancel} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <Text style={styles.title} accessibilityRole="header">
-            {t.avatarPhoto.menuTitle}
-          </Text>
-          {flow.step === "menu" ? (
-            <>
-              {flow.error ? <ErrorMessage style={styles.error}>{flow.error}</ErrorMessage> : null}
-              <SheetItem
-                label={Platform.OS === "web" ? t.avatarPhoto.chooseFile : t.avatarPhoto.chooseFromLibrary}
-                onPress={() => choose(pickAvatarFromLibrary)}
-                border
-              />
-              {CAN_TAKE_PHOTO ? <SheetItem label={t.avatarPhoto.takePhoto} onPress={() => choose(takeAvatarPhoto)} border={Boolean(profile?.avatarUrl)} /> : null}
-              {profile?.avatarUrl ? <SheetItem label={t.avatarPhoto.remove} onPress={() => dispatch({ type: "askDelete" })} danger /> : null}
-            </>
-          ) : flow.step === "confirmDelete" ? (
-            <>
-              <Text style={styles.confirm}>{t.avatarPhoto.removeConfirm}</Text>
-              <SheetItem label={t.avatarPhoto.remove} onPress={remove} danger />
-            </>
-          ) : (
-            <View style={styles.busy}>
-              <ActivityIndicator color={color.encre} size="small" />
-              <Text style={styles.busyLabel}>{t.avatarPhoto.deleting}</Text>
-            </View>
-          )}
-          <Pressable style={styles.cancel} onPress={close} disabled={flow.step === "deleting"} accessibilityRole="button" accessibilityLabel={t.avatarPhoto.cancel}>
-            <Text style={styles.cancelLabel}>{t.avatarPhoto.cancel}</Text>
-          </Pressable>
-        </View>
-      </Modal>
+      {/* Build 11 (troisième vague, 15 décembre 2026) : le menu passe par la feuille partagée (components/sheet.tsx) : le
+          voile en fondu, la feuille qui monte, glisser vers le bas pour fermer (jamais pendant la suppression). La galerie
+          s'ouvre toujours une fois la feuille partie (onDismiss). Le cadrage reste un écran entier. */}
+      <Sheet visible={sheetVisible} onClose={close} onDismiss={launchPending} closeLabel={t.avatarPhoto.cancel} dismissible={flow.step !== "deleting"} style={styles.sheet}>
+        <Text style={styles.title} accessibilityRole="header">
+          {t.avatarPhoto.menuTitle}
+        </Text>
+        {flow.step === "menu" ? (
+          <>
+            {flow.error ? <ErrorMessage style={styles.error}>{flow.error}</ErrorMessage> : null}
+            <SheetItem
+              label={Platform.OS === "web" ? t.avatarPhoto.chooseFile : t.avatarPhoto.chooseFromLibrary}
+              onPress={() => choose(pickAvatarFromLibrary)}
+              border
+            />
+            {CAN_TAKE_PHOTO ? <SheetItem label={t.avatarPhoto.takePhoto} onPress={() => choose(takeAvatarPhoto)} border={Boolean(profile?.avatarUrl)} /> : null}
+            {profile?.avatarUrl ? <SheetItem label={t.avatarPhoto.remove} onPress={() => dispatch({ type: "askDelete" })} danger /> : null}
+          </>
+        ) : flow.step === "confirmDelete" ? (
+          <>
+            <Text style={styles.confirm}>{t.avatarPhoto.removeConfirm}</Text>
+            <SheetItem label={t.avatarPhoto.remove} onPress={remove} danger />
+          </>
+        ) : (
+          <View style={styles.busy}>
+            <ActivityIndicator color={color.encre} size="small" />
+            <Text style={styles.busyLabel}>{t.avatarPhoto.deleting}</Text>
+          </View>
+        )}
+        <Pressable style={styles.cancel} onPress={close} disabled={flow.step === "deleting"} accessibilityRole="button" accessibilityLabel={t.avatarPhoto.cancel}>
+          <Text style={styles.cancelLabel}>{t.avatarPhoto.cancel}</Text>
+        </Pressable>
+      </Sheet>
 
       <Modal visible={flow.step === "crop" || flow.step === "sending"} animationType="slide" onRequestClose={close}>
         {flow.step === "crop" || flow.step === "sending" ? (
@@ -179,9 +179,7 @@ function SheetItem({ label, onPress, border = false, danger = false }: { label: 
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
+  sheet: { paddingBottom: space.xl },
   title: { fontSize: font.secondary, color: color.acier, textAlign: "center", fontWeight: "600", paddingBottom: space.sm },
   error: { fontSize: font.caption, textAlign: "center", paddingHorizontal: space.lg, paddingBottom: space.sm },
   item: { paddingVertical: space.md, paddingHorizontal: space.lg, alignItems: "center" },

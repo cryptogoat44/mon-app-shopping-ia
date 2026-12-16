@@ -11,6 +11,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
+import { MessagesButton } from "@/components/messages-button";
 import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { Skeleton } from "@/components/skeleton";
 import { ReportBlockMenu } from "@/components/report-block-menu";
@@ -222,6 +223,9 @@ export default function FeedScreen() {
           )}
         </Pressable>
         {profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}
+        {/* Croquis 21 (validé par le fondateur le 15 décembre 2026) : les messages en haut à droite, comme Instagram,
+            avec le nombre de conversations non lues ; la recherche ouverte prend toute la ligne. */}
+        {profileSearch.active ? null : <MessagesButton testID="entree-messages" />}
       </View>
       {/* Le bas de la ligne du titre : la recherche ouverte se pose juste dessous. */}
       <View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />
@@ -392,7 +396,9 @@ const styles = themedStyles(() => ({
     // Build 11 : la hauteur de la ligne du titre, même quand la recherche ouverte l'efface (rien ne saute dessous).
     minHeight: space.md + serifLineHeight.display + space.sm,
   },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
+  // `marginRight: "auto"` (croquis 21) : la place qui reste va après le titre ; la pastille et l'icône des messages
+  // restent ensemble à droite (site large compris).
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
   // Pastille « Rechercher un profil » : même forme que le champ de people-search.tsx ; texte acierSurPlinthe (seul gris lisible sur plinthe).
   searchPill: {
     flex: 1,

@@ -97,15 +97,17 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
     expect(gate).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>");
     expect(gate).toContain("controlsAllowed={lookup?.players.instagramControls !== false}");
     // Meta refuse l'intégration : la carte « À voir dans Instagram » (raison « refusée »), jamais une carte morte.
-    expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }');
+    // Build 11 : le repli garde aussi le délai de nos limites par membre (« Réessayez dans N min »).
+    expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason, waitMinutes }');
     // Le script lit que la vidéo ne se lit pas ici : la carte aussi.
     expect(gate).toContain('onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}');
   });
 
   it("le repli final : le guide de capture « Spottez cette vidéo », le lien en attente 10 minutes, « Réessayer » si la panne passe", () => {
-    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post)}");
+    // Build 11 : le délai de nos limites par membre (« Réessayez dans N min ») passe à la phrase ; elles ont « Réessayer ».
+    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)}");
     expect(gate).toContain("void pendingVideoLinks.hold({ url: canonicalUrl, platform, creatorHandle: handle });");
-    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer"];');
+    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited"];');
     expect(gate).toContain("{TRANSIENT.includes(stage.reason) ? (");
     // Refusé : un repli vers le lecteur du build 6 ou vers un téléchargement.
     expect(gate).not.toMatch(/SharedVideo|renderBuild6|acquireMedia|importMedia/);

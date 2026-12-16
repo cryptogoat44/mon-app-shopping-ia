@@ -43,7 +43,10 @@ describe("le contrôle de tri, en haut de la liste", () => {
     // La pastille : un bouton qui dit le tri choisi ; refusé : la feuille d'iOS (absente du site), un hitSlop.
     expect(bar).toContain('testID="sort-menu"');
     // Lot « finitions de l'œil » : avec le verdict à l'œil, le résumé des prix est lu dans le nom de la pastille du tri.
-    expect(bar).toContain("accessibilityLabel={hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label)}");
+    // Build 11, troisième vague (croquis 17) : le même nom pour la pastille du site et le menu d'iOS de l'iPhone.
+    expect(bar).toContain("const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);");
+    expect(bar).toContain("accessibilityLabel={label}");
+    expect(bar).toContain("label={label}");
     expect(bar).not.toContain("ActionSheetIOS");
     expect(bar).not.toContain("hitSlop");
   });

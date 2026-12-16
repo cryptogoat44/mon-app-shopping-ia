@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { color, font, radius, size, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { fetchUserVault, fetchUserWishlist } from "@/lib/api";
@@ -12,6 +12,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet, useSheetContent } from "@/components/sheet";
 
 // Étagères des amis (lot « étagères des amis », migration 0058) : les Envies
 // et le Vault d'un ami, en lecture seule, sur son profil. Ni « Garder », ni
@@ -144,45 +145,43 @@ export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (
  * membre voit lui-même (refonte) : son alerte de prix et ses collections
  * « Mes amis » (envie), la date d'ajout et « Achat vérifié » (Vault). Lecture
  * seule : rien ne se modifie, ne se garde ni ne s'allume ici. */
-export function FriendShelfSheet({ entry, onClose }: { entry: ShelfItem | null; onClose: () => void }) {
+export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem | null; onClose: () => void }) {
+  // Build 11 (troisième vague) : la case reste affichée pendant que la feuille redescend (components/sheet.tsx).
+  const entry = useSheetContent(opened);
   if (!entry) return null;
   const large = entry.kind === "wishes" ? (entry.item.imageUrl ?? entry.item.imageThumbUrl) : (entry.item.imageHdUrl ?? entry.item.imageUrl);
   const small = entry.kind === "wishes" ? sharedItemImage(entry.item) : entry.item.imageUrl;
   const price = entry.kind === "wishes" ? sharedItemPrice(entry.item, getActiveLocale()) : null;
   const meta = entry.kind === "wishes" ? [entry.item.merchantName, price].filter(Boolean).join(" · ") : (t.vaultLabels.categories[entry.item.category] ?? t.vaultLabels.categories.other);
   const details = friendShelfDetails(entry, getActiveLocale());
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.avoider}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.friendShelves.close} />
-        <View style={styles.sheet} testID="feuille-etagere">
-          <View style={styles.handle} />
-          <ScrollView contentContainerStyle={styles.sheetContent}>
-            {small === null || large === null ? (
-              <ImageUnavailable variant="frame" />
-            ) : (
-              <PieceTile variant="hero" size="large" hdUri={large} fallbackUri={small} accessibilityLabel={entry.item.title} style={styles.image} />
-            )}
-            <Text style={styles.title} accessibilityRole="header">
-              {entry.item.title}
-            </Text>
-            {meta ? <Text style={styles.meta}>{meta}</Text> : null}
-            {details.map((line) => (
-              <Text key={line} style={styles.meta}>
-                {line}
-              </Text>
-            ))}
-            {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
-            {entry.kind === "wishes" && entry.item.merchantUrl ? (
-              <MerchantLinkButton url={entry.item.merchantUrl} merchantName={entry.item.merchantName} matchId={null} context="received" isAffiliate={entry.item.isAffiliate} />
-            ) : null}
-            <Pressable style={styles.closeButton} onPress={onClose} accessibilityRole="button">
-              <Text style={styles.closeLabel}>{t.friendShelves.close}</Text>
-            </Pressable>
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+    <Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet}>
+      <ScrollView contentContainerStyle={styles.sheetContent}>
+        {small === null || large === null ? (
+          <ImageUnavailable variant="frame" />
+        ) : (
+          <PieceTile variant="hero" size="large" hdUri={large} fallbackUri={small} accessibilityLabel={entry.item.title} style={styles.image} />
+        )}
+        <Text style={styles.title} accessibilityRole="header">
+          {entry.item.title}
+        </Text>
+        {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+        {details.map((line) => (
+          <Text key={line} style={styles.meta}>
+            {line}
+          </Text>
+        ))}
+        {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
+        {entry.kind === "wishes" && entry.item.merchantUrl ? (
+          <MerchantLinkButton url={entry.item.merchantUrl} merchantName={entry.item.merchantName} matchId={null} context="received" isAffiliate={entry.item.isAffiliate} />
+        ) : null}
+        <Pressable style={styles.closeButton} onPress={onClose} accessibilityRole="button">
+          <Text style={styles.closeLabel}>{t.friendShelves.close}</Text>
+        </Pressable>
+      </ScrollView>
+    </Sheet>
   );
 }
 
@@ -190,19 +189,13 @@ const styles = themedStyles(() => ({
   cell: { width: "32%" },
   // Case sans image : la place de la tuile, « Image indisponible » sur le fond des pièces.
   cellEmpty: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden" },
-  avoider: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
     maxHeight: "85%",
     flexShrink: 1,
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     width: "100%",
     maxWidth: 640,
     alignSelf: "center",
   },
-  handle: { alignSelf: "center", width: 36, height: 4, borderRadius: radius.full, backgroundColor: color.filet, marginTop: space.sm },
   sheetContent: { padding: space.lg, gap: space.sm, paddingBottom: space.xxl },
   image: { maxWidth: size.contentMaxWidth, alignSelf: "center" },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, marginTop: space.sm },

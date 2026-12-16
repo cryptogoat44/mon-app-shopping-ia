@@ -123,7 +123,7 @@ describe("changer de photo : sous la photo, jamais en glissant dessus", () => {
     expect(viewerReducer({ phase: "failed", zone: null }, { type: "item", kind: "photo" })).toEqual({ phase: "failed", zone: null });
   });
 
-  it("« Changer de photo » efface la zone (la bande revient) ; sans zone, rien ne change", () => {
+  it("« Effacer » (build 11 : l'ancien « Changer de photo ») efface la zone, la photo reste ; sans zone, rien ne change", () => {
     expect(viewerReducer({ phase: "circled", zone }, { type: "clear" })).toEqual({ phase: "paused", zone: null });
     const paused: ViewerState = { phase: "paused", zone: null };
     expect(viewerReducer(paused, { type: "clear" })).toBe(paused);
@@ -206,10 +206,21 @@ describe("l'image cherchée = l'image de la photo affichée, prise sur le télé
 });
 
 describe("état « entourée » et textes", () => {
-  it("source : « ‹ Changer de photo » à gauche (une seule photo : rien), « Utiliser toute l'image » à droite, la pastille « Associée aux photos … · 3 / 8 », puis le bloc « question »", () => {
+  it("source : build 11 (croquis 22) « ‹ Photo 3/8 › » à gauche, qui change VRAIMENT de photo (une seule photo : rien), « Effacer » à droite, « Utiliser toute l'image » pour VoiceOver, la pastille « Associée aux photos … · 3 / 8 », puis le bloc « question »", () => {
     const circledBranch = spot.slice(spot.indexOf("{circled ? ("), spot.indexOf("{notice ? ("));
-    expect(circledBranch).toMatch(/\) : !canPlay \? \(\s*<Pressable onPress=\{clearZone\}[\s\S]*?t\.player\.photos\.changePhoto/);
-    expect(circledBranch.indexOf("t.targeting.wholeImage")).toBeGreaterThan(circledBranch.indexOf("t.player.photos.changePhoto"));
+    // Les flèches : la même navigation que les points (goTo), éteintes au bout, lues « Photo précédente / suivante ».
+    expect(circledBranch).toMatch(/\) : !canPlay \? \(\s*<>\s*\{arrowsShown \? \(/);
+    expect(circledBranch).toContain("onPress={() => goToNeighbour(-1)}");
+    expect(circledBranch).toContain("onPress={() => goToNeighbour(1)}");
+    expect(circledBranch).toContain("accessibilityState={{ disabled: !arrows.back }}");
+    expect(circledBranch).toContain("accessibilityState={{ disabled: !arrows.forward }}");
+    expect(circledBranch).toContain("accessibilityLabel={stepLabel}");
+    expect(spot).toContain("const arrowsShown = isPhotos && arrows.shown;");
+    expect(spot).toMatch(/const goToNeighbour = useCallback\([\s\S]*?if \(target !== null\) goTo\(target\);/);
+    // « Effacer » : l'ancien geste (la zone seule), sous un nom honnête ; jamais plus « Changer de photo » sur la même photo.
+    expect(circledBranch).toMatch(/<Pressable onPress=\{clearZone\} style=\{styles\.clear\} accessibilityRole="button" accessibilityLabel=\{t\.player\.photos\.clearZoneLabel\}>/);
+    expect(spot).not.toContain("changePhoto");
+    expect(circledBranch.indexOf("t.targeting.wholeImage")).toBeGreaterThan(circledBranch.indexOf("t.player.photos.clearZone"));
     expect(circledBranch).toContain("<VideoContextLabel key={frameReady.key} label={contextLabel} />");
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown={false} />");
     expect(circledBranch).not.toContain("<PhotoStepper");
@@ -243,8 +254,12 @@ describe("état « entourée » et textes", () => {
     const f = fr.player.photos;
     const e = en.player.photos;
     expect(Object.keys(e)).toEqual(Object.keys(f));
-    expect(f.changePhoto).toBe("Changer de photo");
-    expect(e.changePhoto).toBe("Change photo");
+    // Build 11 (croquis 22) : « Changer de photo » (qui ne changeait pas de photo) est remplacé.
+    expect("changePhoto" in f).toBe(false);
+    expect(f.counter(3, 8)).toBe("Photo 3/8");
+    expect(e.counter(3, 8)).toBe("Photo 3/8");
+    expect([f.previousPhoto, f.nextPhoto, f.clearZone, f.clearZoneLabel]).toEqual(["Photo précédente", "Photo suivante", "Effacer", "Effacer la zone entourée"]);
+    expect([e.previousPhoto, e.nextPhoto, e.clearZone, e.clearZoneLabel]).toEqual(["Previous photo", "Next photo", "Clear", "Clear the circled area"]);
     expect(f.photosBy("Instagram", "exemple")).toBe("Photos Instagram de @exemple");
     expect(f.photoBy("TikTok", "exemple")).toBe("Photo TikTok de @exemple");
     expect(f.photosTitle("Instagram")).toBe("Photos Instagram");
@@ -269,7 +284,7 @@ describe("état « entourée » et textes", () => {
     expect(f.sharedAnonymously).toBe("Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.");
     expect(e.sharedAnonymously).toBe("The pieces found will be added, without your name, to the pieces spotted in this post.");
     // Jamais « vidéo » pour des photos.
-    for (const key of ["changePhoto", "photosTitle", "photoTitle", "attachedPhoto", "sharedAnonymously"] as const) {
+    for (const key of ["previousPhoto", "nextPhoto", "clearZone", "clearZoneLabel", "photosTitle", "photoTitle", "attachedPhoto", "sharedAnonymously"] as const) {
       const value = f[key];
       expect(typeof value === "function" ? value("Instagram") : value).not.toMatch(/vidéo/i);
     }

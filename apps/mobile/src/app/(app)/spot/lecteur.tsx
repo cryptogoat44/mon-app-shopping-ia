@@ -181,6 +181,8 @@ function fallbackLead(reason: FallbackReason, platformName: string): string {
   // Retours du build 5 : la vraie raison (refus d'Instagram, définitif ; ou panne passagère, « Réessayer »).
   if (reason === "embed_not_playable") return t.videoLink.leadNotPlayable;
   if (reason === "embed_refused") return t.videoLink.leadRefused;
+  // Build 11 : nos limites par membre (429), jamais « Instagram ne répond pas » (ici sans le délai : « quelques minutes »).
+  if (reason === "embed_limited") return t.videoLink.leadLimited(null);
   if (retryOffered(reason) && platformName) return t.videoLink.leadBusy(platformName);
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
   if (reason === "server_unknown") return t.videoLink.fallbackLead.unchecked;
@@ -1501,7 +1503,7 @@ const styles = themedStyles(() => ({
   nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   navRight: { alignItems: "flex-end" },
-  // « ‹ Retour » écrit en toutes lettres : sur cet écran, le geste « glisser pour revenir » est coupé.
+  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
   back: { fontSize: font.body, fontWeight: "400", color: color.encre },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: 21 },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import type { WishlistItem } from "@monapp/shared-types";
 import { color, font, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -10,6 +10,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { ErrorMessage } from "@/components/error-message";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 /** Une envie choisie pour être jointe à un message : une de vos Envies, ou
  * (lot collections, « En parler ») une envie d'une collection de la personne
@@ -63,52 +64,48 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
     }
   }
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.messages.pickerClose} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.messages.pickerTitle}
-        </Text>
-        <ScrollView contentContainerStyle={styles.list}>
-          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-          {items === null && !error ? <ActivityIndicator color={color.encre} /> : null}
-          {items?.length === 0 ? <Text style={styles.empty}>{t.messages.pickerEmpty}</Text> : null}
-          {items?.map((item) => (
-            <Pressable
-              key={item.id}
-              style={styles.row}
-              onPress={() => onPick({ id: item.id, title: item.title, imageUrl: item.imageUrl })}
-              accessibilityRole="button"
-              accessibilityLabel={t.messages.pickWish(item.title)}
-            >
-              <View style={styles.thumb}>
-                <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.fill} fit="cover" size="small" />
-              </View>
-              <Text style={styles.rowTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
-            </Pressable>
-          ))}
-          {nextCursor ? (
-            <Pressable style={styles.more} onPress={() => void loadMore()} disabled={loadingMore} accessibilityRole="button" accessibilityState={{ busy: loadingMore }}>
-              {loadingMore ? <ActivityIndicator color={color.encre} /> : <Text style={styles.moreLabel}>{t.messages.loadMore}</Text>}
-            </Pressable>
-          ) : null}
-        </ScrollView>
-        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.cancelLabel}>{t.messages.pickerClose}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={onClose} closeLabel={t.messages.pickerClose} style={styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {t.messages.pickerTitle}
+      </Text>
+      <ScrollView contentContainerStyle={styles.list}>
+        {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+        {items === null && !error ? <ActivityIndicator color={color.encre} /> : null}
+        {items?.length === 0 ? <Text style={styles.empty}>{t.messages.pickerEmpty}</Text> : null}
+        {items?.map((item) => (
+          <Pressable
+            key={item.id}
+            style={styles.row}
+            onPress={() => onPick({ id: item.id, title: item.title, imageUrl: item.imageUrl })}
+            accessibilityRole="button"
+            accessibilityLabel={t.messages.pickWish(item.title)}
+          >
+            <View style={styles.thumb}>
+              <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.fill} fit="cover" size="small" />
+            </View>
+            <Text style={styles.rowTitle} numberOfLines={2}>
+              {item.title}
+            </Text>
+          </Pressable>
+        ))}
+        {nextCursor ? (
+          <Pressable style={styles.more} onPress={() => void loadMore()} disabled={loadingMore} accessibilityRole="button" accessibilityState={{ busy: loadingMore }}>
+            {loadingMore ? <ActivityIndicator color={color.encre} /> : <Text style={styles.moreLabel}>{t.messages.loadMore}</Text>}
+          </Pressable>
+        ) : null}
+      </ScrollView>
+      <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
+        <Text style={styles.cancelLabel}>{t.messages.pickerClose}</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { maxHeight: "75%", backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
+  sheet: { maxHeight: "75%", paddingBottom: space.xl },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, paddingHorizontal: space.lg, marginBottom: space.sm },
   list: { paddingHorizontal: space.lg, paddingBottom: space.md },
   error: { fontSize: font.secondary, marginBottom: space.sm },

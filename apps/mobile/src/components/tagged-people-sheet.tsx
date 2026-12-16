@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { PostAuthor } from "@monapp/shared-types";
@@ -9,6 +9,7 @@ import { useToast } from "@/lib/toast-context";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 // Personnes identifiées sur une publication (lot « vie sociale », migration
 // 0047). Le serveur ne donne que celles que ce lecteur peut voir (ni compte
@@ -52,55 +53,51 @@ export function TaggedPeopleSheet({ postId, people, visible, viewerId, onClose, 
     router.push({ pathname: "/profil", params: { id: person.id } });
   }
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.carousel.peopleTitle}
-        </Text>
-        <ScrollView style={styles.list}>
-          {people.map((person) => (
-            <View key={person.id} style={styles.row}>
-              <Pressable style={styles.person} onPress={() => openProfile(person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
-                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={36} />
-                <View style={styles.names}>
-                  <Text style={styles.displayName} numberOfLines={1}>
-                    {person.displayName}
-                  </Text>
-                  <Text style={styles.username} numberOfLines={1}>
-                    @{person.username}
-                  </Text>
-                </View>
+    <Sheet visible={visible} onClose={onClose} style={styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {t.carousel.peopleTitle}
+      </Text>
+      <ScrollView style={styles.list}>
+        {people.map((person) => (
+          <View key={person.id} style={styles.row}>
+            <Pressable style={styles.person} onPress={() => openProfile(person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
+              <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={36} />
+              <View style={styles.names}>
+                <Text style={styles.displayName} numberOfLines={1}>
+                  {person.displayName}
+                </Text>
+                <Text style={styles.username} numberOfLines={1}>
+                  @{person.username}
+                </Text>
+              </View>
+            </Pressable>
+            {person.id === viewerId ? (
+              <Pressable
+                style={[styles.remove, busy ? styles.busy : null]}
+                onPress={() => void removeMine()}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                testID="retirer-mon-identification"
+              >
+                <Text style={styles.removeLabel}>{t.carousel.removeMyTag}</Text>
               </Pressable>
-              {person.id === viewerId ? (
-                <Pressable
-                  style={[styles.remove, busy ? styles.busy : null]}
-                  onPress={() => void removeMine()}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: busy }}
-                  testID="retirer-mon-identification"
-                >
-                  <Text style={styles.removeLabel}>{t.carousel.removeMyTag}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ))}
-        </ScrollView>
-        <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.cancelLabel}>{t.common.close}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+      <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
+        <Text style={styles.cancelLabel}>{t.common.close}</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl, maxHeight: "70%" },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
+  sheet: { paddingBottom: space.xl, maxHeight: "70%" },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center", paddingBottom: space.sm },
   list: { paddingHorizontal: space.lg },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56, borderBottomWidth: 1, borderBottomColor: color.filet },

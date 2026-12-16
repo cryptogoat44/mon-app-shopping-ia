@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from "react";
-import { Modal, Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text } from "react-native";
 import type { CollectionSummary } from "@monapp/shared-types";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { collectionState } from "@/lib/collections";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet, useSheetContent } from "@/components/sheet";
 
 // Retours du build 2 (Envies compactes) : « … » au bout des puces, pour la
 // collection choisie. Ce qui était sous les puces y passe : qui la voit
@@ -13,8 +14,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // serveur les connaît) et « Gérer ». Jamais deux fenêtres à la fois : la
 // suite (« Gérer » ouvre une autre feuille) attend que celle-ci soit fermée
 // (lib/after-sheet-close.ts).
+// Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+// feuille qui monte, glisser vers le bas pour fermer ; la suite part quand elle a fini de descendre (onDismiss), et elle
+// garde la collection affichée pendant qu'elle redescend.
 export function CollectionOptionsSheet({
-  collection,
+  collection: opened,
   visible,
   savedPosts,
   onClose,
@@ -30,6 +34,8 @@ export function CollectionOptionsSheet({
   onManage: (collection: CollectionSummary) => void;
 }) {
   const afterClose = useMemo(() => afterSheetClose(Platform.OS === "web"), []);
+  // La collection reste affichée pendant que la feuille redescend.
+  const collection = useSheetContent(opened);
   useEffect(() => () => afterClose.cancel(), [afterClose]);
 
   function then(run: () => void) {
@@ -38,11 +44,9 @@ export function CollectionOptionsSheet({
   }
 
   return (
-    <Modal visible={visible && collection !== null} animationType="slide" transparent onRequestClose={onClose} onDismiss={() => afterClose.flush()}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
+    <Sheet visible={visible && opened !== null} onClose={onClose} onDismiss={() => afterClose.flush()} style={styles.sheet}>
       {collection ? (
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <>
           <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
             {collection.name}
           </Text>
@@ -71,16 +75,14 @@ export function CollectionOptionsSheet({
           <Pressable style={styles.button} onPress={onClose} accessibilityRole="button">
             <Text style={styles.buttonLabel}>{t.common.close}</Text>
           </Pressable>
-        </View>
+        </>
       ) : null}
-    </Modal>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.xs },
+  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: 20 },
   button: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },

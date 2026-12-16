@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Keyboard, Linking, Modal, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Linking, Platform, Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { color, font, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -11,6 +11,7 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 // Lot notifications : la feuille qui explique, AVANT la fenêtre d'iOS, à quoi
 // servent les notifications et ce qu'elles montrent (qui écrit, jamais le
@@ -26,16 +27,14 @@ import { themedStyles } from "@/theme/themed-styles";
 /** Ce qu'une feuille propose : les messages, les alertes, ou l'activité (ses quatre sortes ensemble). */
 export type PushOfferKind = "messages" | "alerts" | "activity";
 
+// Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; la fermer sans répondre
+// (voile, glissé vers le bas, retour) vaut toujours « Plus tard ».
 export function PushOfferSheet({ visible, onClose, kind = "messages" }: { visible: boolean; onClose: (enabled: boolean) => void; kind?: PushOfferKind }) {
   const offer = usePushOfferAnswer(kind, onClose, visible);
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={offer.dismiss}>
-      <Pressable style={styles.backdrop} onPress={offer.dismiss} accessibilityRole="button" accessibilityLabel={t.push.offerClose} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <PushOfferPanel kind={kind} offer={offer} />
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>
+      <PushOfferPanel kind={kind} offer={offer} />
+    </Sheet>
   );
 }
 
@@ -220,9 +219,7 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.xs },
+  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: 20 },
   hint: { fontSize: font.secondary, color: color.acier, lineHeight: 19 },

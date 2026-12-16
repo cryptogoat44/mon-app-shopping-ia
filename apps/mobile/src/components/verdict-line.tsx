@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { SearchVerdict } from "@monapp/shared-types";
 import { color, font, radius, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { verdictSentence } from "@/lib/verdict";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { Sheet, type SheetHandle } from "@/components/sheet";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Le verdict (lot « verdict ») : une phrase en tête de l'écran Résultat,
@@ -55,27 +55,25 @@ export function VerdictLine({ verdict }: { verdict: SearchVerdict | undefined })
   );
 }
 
+// Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; montée seulement
+// ouverte, elle se ferme par sa référence pour garder son mouvement.
 /** La feuille : comment Spotto décide, ce qu'il ne fait pas, « J'ai compris ». */
 function VerdictSheet({ onClose }: { onClose: () => void }) {
-  const reduceMotion = useReduceMotion();
+  const sheet = useRef<SheetHandle>(null);
   return (
-    <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.result.verdict.sheetTitle}
-        </Text>
-        {/* Grand texte sur un petit écran : les deux paragraphes défilent, « J'ai compris » reste visible. */}
-        <ScrollView style={styles.scroll}>
-          <Text style={styles.body}>{t.result.verdict.how}</Text>
-          <Text style={styles.body}>{t.result.verdict.limits}</Text>
-        </ScrollView>
-        <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" testID="verdict-fermer">
-          <Text style={styles.closeLabel}>{t.result.verdict.closeButton}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+    <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {t.result.verdict.sheetTitle}
+      </Text>
+      {/* Grand texte sur un petit écran : les deux paragraphes défilent, « J'ai compris » reste visible. */}
+      <ScrollView style={styles.scroll}>
+        <Text style={styles.body}>{t.result.verdict.how}</Text>
+        <Text style={styles.body}>{t.result.verdict.limits}</Text>
+      </ScrollView>
+      <Pressable style={styles.close} onPress={() => sheet.current?.close()} accessibilityRole="button" testID="verdict-fermer">
+        <Text style={styles.closeLabel}>{t.result.verdict.closeButton}</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
@@ -87,11 +85,7 @@ const styles = themedStyles(() => ({
   box: { minHeight: 36, justifyContent: "center" },
   sentence: { fontSize: font.caption, lineHeight: 18, color: color.acier, flexShrink: 1 },
   more: { fontSize: font.caption, color: color.acier },
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     paddingHorizontal: space.lg,
     paddingBottom: space.xl,
     width: "100%",
@@ -100,7 +94,6 @@ const styles = themedStyles(() => ({
     alignSelf: "center",
   },
   scroll: { flexGrow: 0 },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm, textAlign: "center" },
   close: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },

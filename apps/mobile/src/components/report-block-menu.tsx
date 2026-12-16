@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Pressable, Text } from "react-native";
 import * as Haptics from "expo-haptics";
 import { REPORT_REASONS, type ReportReason } from "@monapp/shared-types";
 import { ApiError, blockUser, reportContent } from "@/lib/api";
@@ -11,6 +11,7 @@ import { forgetBlockedProfile } from "@/lib/recent-profiles-store";
 import { reportReasonLabel } from "@/lib/moderation-labels";
 import { isContentReport, reportMenuLabel, reportRequest } from "@/lib/report-target";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 type Step = "root" | "report" | "confirmBlock";
 
@@ -97,83 +98,79 @@ export function ReportBlockMenu({
     }
   }
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        {step === "root" ? (
-          <>
-            {extraAction ? (
-              <Pressable
-                style={[styles.item, styles.itemBorder]}
-                onPress={() => {
-                  close();
-                  extraAction.onPress();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={extraAction.label}
-                testID="menu-action-en-plus"
-              >
-                <Text style={styles.itemLabel}>{extraAction.label}</Text>
-              </Pressable>
-            ) : null}
+    <Sheet visible={visible} onClose={close} closeLabel={t.moderation.cancel} style={styles.sheet}>
+      {step === "root" ? (
+        <>
+          {extraAction ? (
             <Pressable
               style={[styles.item, styles.itemBorder]}
-              onPress={() => setStep("report")}
+              onPress={() => {
+                close();
+                extraAction.onPress();
+              }}
               accessibilityRole="button"
-              accessibilityLabel={reportLabel}
+              accessibilityLabel={extraAction.label}
+              testID="menu-action-en-plus"
             >
-              <Text style={styles.itemLabel}>{reportLabel}</Text>
+              <Text style={styles.itemLabel}>{extraAction.label}</Text>
             </Pressable>
-            <Pressable
-              style={styles.item}
-              onPress={() => setStep("confirmBlock")}
-              accessibilityRole="button"
-              accessibilityLabel={t.moderation.block}
-            >
-              <Text style={[styles.itemLabel, styles.itemLabelDestructive]}>{t.moderation.block}</Text>
-            </Pressable>
-          </>
-        ) : step === "report" ? (
-          // Libellés lus à l'affichage : avant, calculés au chargement du
-          // module, ils restaient en français après le passage à l'anglais.
-          REPORT_REASONS.map((reason, index) => (
-            <Pressable
-              key={reason}
-              style={[styles.item, index < REPORT_REASONS.length - 1 ? styles.itemBorder : null]}
-              onPress={() => handleReport(reason)}
-              accessibilityRole="button"
-              accessibilityLabel={reportReasonLabel(reason)}
-            >
-              <Text style={styles.itemLabel}>{reportReasonLabel(reason)}</Text>
-            </Pressable>
-          ))
-        ) : (
-          <>
-            <Text style={styles.confirmText}>{t.moderation.blockConfirm}</Text>
-            <Pressable
-              style={[styles.item, styles.itemBorder]}
-              onPress={handleBlock}
-              accessibilityRole="button"
-              accessibilityLabel={t.moderation.blockConfirmCta}
-            >
-              <Text style={[styles.itemLabel, styles.itemLabelDestructive]}>{t.moderation.blockConfirmCta}</Text>
-            </Pressable>
-          </>
-        )}
-        <Pressable style={styles.cancel} onPress={close} accessibilityRole="button" accessibilityLabel={t.moderation.cancel}>
-          <Text style={styles.cancelLabel}>{t.moderation.cancel}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+          ) : null}
+          <Pressable
+            style={[styles.item, styles.itemBorder]}
+            onPress={() => setStep("report")}
+            accessibilityRole="button"
+            accessibilityLabel={reportLabel}
+          >
+            <Text style={styles.itemLabel}>{reportLabel}</Text>
+          </Pressable>
+          <Pressable
+            style={styles.item}
+            onPress={() => setStep("confirmBlock")}
+            accessibilityRole="button"
+            accessibilityLabel={t.moderation.block}
+          >
+            <Text style={[styles.itemLabel, styles.itemLabelDestructive]}>{t.moderation.block}</Text>
+          </Pressable>
+        </>
+      ) : step === "report" ? (
+        // Libellés lus à l'affichage : avant, calculés au chargement du
+        // module, ils restaient en français après le passage à l'anglais.
+        REPORT_REASONS.map((reason, index) => (
+          <Pressable
+            key={reason}
+            style={[styles.item, index < REPORT_REASONS.length - 1 ? styles.itemBorder : null]}
+            onPress={() => handleReport(reason)}
+            accessibilityRole="button"
+            accessibilityLabel={reportReasonLabel(reason)}
+          >
+            <Text style={styles.itemLabel}>{reportReasonLabel(reason)}</Text>
+          </Pressable>
+        ))
+      ) : (
+        <>
+          <Text style={styles.confirmText}>{t.moderation.blockConfirm}</Text>
+          <Pressable
+            style={[styles.item, styles.itemBorder]}
+            onPress={handleBlock}
+            accessibilityRole="button"
+            accessibilityLabel={t.moderation.blockConfirmCta}
+          >
+            <Text style={[styles.itemLabel, styles.itemLabelDestructive]}>{t.moderation.blockConfirmCta}</Text>
+          </Pressable>
+        </>
+      )}
+      <Pressable style={styles.cancel} onPress={close} accessibilityRole="button" accessibilityLabel={t.moderation.cancel}>
+        <Text style={styles.cancelLabel}>{t.moderation.cancel}</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingBottom: space.xl },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
+  sheet: { paddingBottom: space.xl },
   item: { paddingVertical: space.md, paddingHorizontal: space.lg, alignItems: "center" },
   itemBorder: { borderBottomWidth: 1, borderBottomColor: color.filet },
   itemLabel: { fontSize: font.body, color: color.encre, fontWeight: "500" },

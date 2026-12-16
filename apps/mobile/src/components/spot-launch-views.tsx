@@ -87,6 +87,7 @@ export function PhotoFrame({
   wideHint = false,
   height,
   caption = t.targeting.caption,
+  another,
 }: {
   uri: string;
   zone: PieceZone | null;
@@ -102,6 +103,10 @@ export function PhotoFrame({
   height: number;
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
+  /** Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : à gauche de « Utiliser toute
+   * l'image », sur la même ligne (aucune hauteur de plus) : « Choisir une autre photo » (photo de la galerie) ou
+   * « Choisir un autre moment » (image d'une vidéo de la galerie). */
+  another?: { label: string; onPress: () => void; busy?: boolean };
 }) {
   // Lot 7A : la taille de l'image, pour la règle « silhouette » du conseil (zoneLooksWide).
   const [imageSize, setImageSize] = useState<Size | null>(null);
@@ -121,10 +126,23 @@ export function PhotoFrame({
         <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />
       </View>
       <WideZoneHint wide={wideHint && zoneLooksWide(zone, imageSize)} onMeasure={onHintMeasure} />
-      {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
-      <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
-        <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>
-      </Pressable>
+      <View style={another ? styles.frameActions : null}>
+        {another ? (
+          <Pressable
+            onPress={another.onPress}
+            disabled={another.busy === true}
+            style={styles.anotherAction}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: another.busy === true, busy: another.busy === true }}
+          >
+            <Text style={styles.wholeImageLabel}>{another.label}</Text>
+          </Pressable>
+        ) : null}
+        {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
+        <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
+          <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>
+        </Pressable>
+      </View>
     </>
   );
 }
@@ -546,6 +564,9 @@ const styles = themedStyles(() => ({
   // Centré sous l'image, elle-même centrée (le cadre a la forme de l'image).
   wholeImage: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center", marginTop: 4 },
   wholeImageLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
+  // Build 11 : « Choisir une autre photo » (ou « … un autre moment ») à gauche, « Utiliser toute l'image » à droite.
+  frameActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
+  anotherAction: { minHeight: size.touchTarget, justifyContent: "center", marginTop: 4, flexShrink: 1 },
   body: { fontSize: font.secondary, color: color.encre, marginTop: space.md, lineHeight: 21 },
   // Contour « plein » de largeur nulle : remplace le cadre du navigateur (« auto », qui ignore la largeur).
   input: { minHeight: 48, marginTop: space.xs, borderBottomWidth: 1, borderBottomColor: color.filet, fontSize: font.body, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },

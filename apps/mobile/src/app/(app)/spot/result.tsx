@@ -1,6 +1,6 @@
 import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type PressableStateCallbackType } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type PressableStateCallbackType } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -117,6 +117,7 @@ import { createLook, rememberedLookReused, rememberedLookUrl, rememberLookUrl, s
 import { dayOf, lookShareAllowed } from "@/lib/look-page";
 import { ApiError } from "@/lib/api-error";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 
 function displayPrice(piece: Piece): string {
@@ -1544,20 +1545,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         )}
       </CorrectionsSheet>
 
-      <Modal visible={categoryOpen} transparent animationType="slide" onRequestClose={() => setCategoryOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setCategoryOpen(false)} accessibilityRole="button" accessibilityLabel={t.common.close} />
-        <View style={styles.sheet}>
-          <View style={styles.grab} />
-          <Text style={styles.sheetTitle} accessibilityRole="header">
-            {t.result.categoryTitle}
-          </Text>
-          {VAULT_CATEGORIES.map((category) => (
-            <Pressable key={category} style={styles.sheetRow} onPress={() => handleBought(category)} accessibilityRole="button">
-              <Text style={styles.sheetRowLabel}>{t.vaultLabels.categories[category]}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </Modal>
+      {/* Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu,
+          la feuille qui monte, glisser vers le bas pour fermer. */}
+      <Sheet visible={categoryOpen} onClose={() => setCategoryOpen(false)} style={styles.sheet}>
+        <Text style={styles.sheetTitle} accessibilityRole="header">
+          {t.result.categoryTitle}
+        </Text>
+        {VAULT_CATEGORIES.map((category) => (
+          <Pressable key={category} style={styles.sheetRow} onPress={() => handleBought(category)} accessibilityRole="button">
+            <Text style={styles.sheetRowLabel}>{t.vaultLabels.categories[category]}</Text>
+          </Pressable>
+        ))}
+      </Sheet>
 
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet question={purchase.question} actions={purchase.question ? questionActionsFor(purchase.question.target) : null} onClose={purchase.close} />
@@ -1760,9 +1759,7 @@ const styles = themedStyles(() => ({
   failContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
   failTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   failTip: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm },
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: { backgroundColor: color.porcelaine, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: space.lg, paddingTop: 10, paddingBottom: space.xl },
-  grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: color.filet, alignSelf: "center", marginBottom: space.md },
+  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl },
   sheetTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.sm },
   sheetRow: { minHeight: 48, justifyContent: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
   sheetRowLabel: { fontSize: font.body, color: color.encre },

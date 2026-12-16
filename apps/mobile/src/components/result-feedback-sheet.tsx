@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, Text, View, type PressableProps } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, Text, View, type PressableProps } from "react-native";
 import type { MatchFeedbackReason } from "@monapp/shared-types";
 import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -12,6 +11,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { MoreIcon } from "@/components/icons";
 import { ACTION_ICON_SIZE, ACTION_LABEL_SIZE } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
+import { Sheet } from "@/components/sheet";
 
 type Busy = "idle" | "sending" | "withdrawing";
 
@@ -56,7 +56,6 @@ export function ResultFeedbackSheet({
   onClose: () => void;
   onChanged: (reason: MatchFeedbackReason | null) => void;
 }) {
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const [selected, setSelected] = useState<MatchFeedbackReason | null>(current);
   const [busy, setBusy] = useState<Busy>("idle");
@@ -95,57 +94,55 @@ export function ResultFeedbackSheet({
   };
   const sendLabel = busy === "sending" ? t.result.reportSending : t.result.reportSend;
 
+  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
+  // feuille qui monte, glisser vers le bas pour fermer ; elle garde la place de la barre d'accueil de l'iPhone.
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-      <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]}>
-        <View style={styles.grab} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t.result.reportTitle}
-        </Text>
-        <Text style={styles.question}>{t.result.reportQuestion}</Text>
-        <View accessibilityRole="radiogroup">
-          {feedbackReasonChoices().map(({ reason, label }) => {
-            const checked = selected === reason;
-            return (
-              <Pressable
-                key={reason}
-                style={styles.option}
-                onPress={() => setSelected(reason)}
-                disabled={!idle}
-                accessibilityRole="radio"
-                accessibilityLabel={label}
-                accessibilityState={{ checked, disabled: !idle }}
-              >
-                <View style={[styles.radio, checked ? styles.radioChecked : null]}>{checked ? <View style={styles.radioDot} /> : null}</View>
-                <Text style={styles.optionLabel}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        <View style={styles.row}>
-          <Pressable style={styles.secondary} onPress={onClose} disabled={!idle} accessibilityRole="button" accessibilityLabel={t.result.reportCancel}>
-            <Text style={styles.secondaryLabel}>{t.result.reportCancel}</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.primary, canSend ? null : styles.primaryOff]}
-            onPress={send}
-            disabled={!canSend}
-            accessibilityRole="button"
-            accessibilityLabel={sendLabel}
-            accessibilityState={{ disabled: !canSend, busy: busy === "sending" }}
-          >
-            <Text style={[styles.primaryLabel, canSend ? null : styles.primaryLabelOff]}>{sendLabel}</Text>
-          </Pressable>
-        </View>
-        {current ? (
-          <Pressable style={styles.withdraw} onPress={withdraw} disabled={!idle} accessibilityRole="button" accessibilityState={{ disabled: !idle, busy: busy === "withdrawing" }}>
-            <Text style={styles.withdrawLabel}>{t.result.reportWithdraw}</Text>
-          </Pressable>
-        ) : null}
+    <Sheet visible={visible} onClose={onClose} style={styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {t.result.reportTitle}
+      </Text>
+      <Text style={styles.question}>{t.result.reportQuestion}</Text>
+      <View accessibilityRole="radiogroup">
+        {feedbackReasonChoices().map(({ reason, label }) => {
+          const checked = selected === reason;
+          return (
+            <Pressable
+              key={reason}
+              style={styles.option}
+              onPress={() => setSelected(reason)}
+              disabled={!idle}
+              accessibilityRole="radio"
+              accessibilityLabel={label}
+              accessibilityState={{ checked, disabled: !idle }}
+            >
+              <View style={[styles.radio, checked ? styles.radioChecked : null]}>{checked ? <View style={styles.radioDot} /> : null}</View>
+              <Text style={styles.optionLabel}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
-    </Modal>
+      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+      <View style={styles.row}>
+        <Pressable style={styles.secondary} onPress={onClose} disabled={!idle} accessibilityRole="button" accessibilityLabel={t.result.reportCancel}>
+          <Text style={styles.secondaryLabel}>{t.result.reportCancel}</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.primary, canSend ? null : styles.primaryOff]}
+          onPress={send}
+          disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel={sendLabel}
+          accessibilityState={{ disabled: !canSend, busy: busy === "sending" }}
+        >
+          <Text style={[styles.primaryLabel, canSend ? null : styles.primaryLabelOff]}>{sendLabel}</Text>
+        </Pressable>
+      </View>
+      {current ? (
+        <Pressable style={styles.withdraw} onPress={withdraw} disabled={!idle} accessibilityRole="button" accessibilityState={{ disabled: !idle, busy: busy === "withdrawing" }}>
+          <Text style={styles.withdrawLabel}>{t.result.reportWithdraw}</Text>
+        </Pressable>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -154,24 +151,12 @@ const styles = themedStyles(() => ({
   actionLabel: { fontSize: ACTION_LABEL_SIZE, lineHeight: 14, fontWeight: "400", color: color.encre, textAlign: "center" },
   reported: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
   reportedLabel: { ...lienSouligne, fontSize: font.caption, color: color.acier, borderBottomColor: color.acier },
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     paddingHorizontal: space.lg,
-    paddingTop: space.sm,
+    paddingBottom: space.xl,
     width: "100%",
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
-  },
-  grab: {
-    width: size.sheetHandle.width,
-    height: size.sheetHandle.height,
-    borderRadius: radius.full,
-    backgroundColor: color.filet,
-    alignSelf: "center",
-    marginBottom: space.md,
   },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   question: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, marginBottom: space.sm },

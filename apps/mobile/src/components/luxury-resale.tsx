@@ -1,12 +1,12 @@
-import { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { useRef, useState } from "react";
+import { Pressable, ScrollView, Text, type StyleProp, type ViewStyle } from "react-native";
 import type { LuxuryResale } from "@monapp/shared-types";
 import { color, font, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { openResaleSite, resaleHost } from "@/lib/luxury-resale";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
 import { openExternalLink } from "@/components/external-link-sheet";
+import { Sheet, type SheetHandle } from "@/components/sheet";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Seconde main de luxe (lot « seconde main de luxe », lib/luxury-resale.ts) :
@@ -49,55 +49,53 @@ export function LuxuryResaleEntry({ resale, style }: { resale: LuxuryResale | un
   );
 }
 
+// Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; montée seulement
+// ouverte, elle se ferme par sa référence pour garder son mouvement.
 function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose: () => void }) {
-  const reduceMotion = useReduceMotion();
+  const sheet = useRef<SheetHandle>(null);
   const texts = t.result.luxuryResale;
   const sitesCount = resale.sites.length;
 
   function openSite(url: string, position: number) {
     // L'adresse est relue par openExternalLink (https seulement) ; refusée : rien ne s'ouvre, rien n'est compté.
-    if (openResaleSite(url, position, sitesCount, { open: openExternalLink, track })) onClose();
+    if (openResaleSite(url, position, sitesCount, { open: openExternalLink, track })) sheet.current?.close();
   }
 
   return (
-    <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={texts.close} />
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.handle} />
-        {/* Tout défile : grand texte, petit écran ou fenêtre basse, les boutons et « Fermer » restent atteignables. */}
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="seconde-main-luxe-feuille">
-          <Text style={styles.title} accessibilityRole="header">
-            {texts.sheetTitle}
-          </Text>
-          <Text style={styles.body}>{texts.intro(resale.house)}</Text>
-          <Text style={styles.words} selectable testID="seconde-main-luxe-mots">
-            {texts.words(resale.words)}
-          </Text>
-          {resale.sites.map((site, index) => {
-            const host = resaleHost(site.url);
-            if (host === null) return null;
-            return (
-              <Pressable
-                key={site.url}
-                style={styles.site}
-                onPress={() => openSite(site.url, index + 1)}
-                accessibilityRole="link"
-                accessibilityLabel={texts.siteLabel(site.name, host)}
-                testID="seconde-main-luxe-site"
-              >
-                <Text style={styles.siteLabel}>{texts.site(site.name)}</Text>
-                <Text style={styles.siteHost}>{host}</Text>
-              </Pressable>
-            );
-          })}
-          <Text style={styles.body}>{texts.limits}</Text>
-          <Text style={styles.body}>{texts.leave}</Text>
-          <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" testID="seconde-main-luxe-fermer">
-            <Text style={styles.closeLabel}>{texts.close}</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-    </Modal>
+    <Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet}>
+      {/* Tout défile : grand texte, petit écran ou fenêtre basse, les boutons et « Fermer » restent atteignables. */}
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="seconde-main-luxe-feuille">
+        <Text style={styles.title} accessibilityRole="header">
+          {texts.sheetTitle}
+        </Text>
+        <Text style={styles.body}>{texts.intro(resale.house)}</Text>
+        <Text style={styles.words} selectable testID="seconde-main-luxe-mots">
+          {texts.words(resale.words)}
+        </Text>
+        {resale.sites.map((site, index) => {
+          const host = resaleHost(site.url);
+          if (host === null) return null;
+          return (
+            <Pressable
+              key={site.url}
+              style={styles.site}
+              onPress={() => openSite(site.url, index + 1)}
+              accessibilityRole="link"
+              accessibilityLabel={texts.siteLabel(site.name, host)}
+              testID="seconde-main-luxe-site"
+            >
+              <Text style={styles.siteLabel}>{texts.site(site.name)}</Text>
+              <Text style={styles.siteHost}>{host}</Text>
+            </Pressable>
+          );
+        })}
+        <Text style={styles.body}>{texts.limits}</Text>
+        <Text style={styles.body}>{texts.leave}</Text>
+        <Pressable style={styles.close} onPress={() => sheet.current?.close()} accessibilityRole="button" testID="seconde-main-luxe-fermer">
+          <Text style={styles.closeLabel}>{texts.close}</Text>
+        </Pressable>
+      </ScrollView>
+    </Sheet>
   );
 }
 
@@ -106,18 +104,13 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
 const styles = themedStyles(() => ({
   link: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "center", marginTop: 4 },
   linkLabel: { fontSize: font.caption, color: color.acier, fontWeight: "600", lineHeight: 17, textAlign: "center" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
   sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
     paddingHorizontal: space.lg,
     maxHeight: "80%",
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
   },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingBottom: space.xl },
   title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },

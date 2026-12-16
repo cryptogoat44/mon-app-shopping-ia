@@ -68,6 +68,12 @@ export const FASHION_GROUPS: readonly (readonly [readonly string[], readonly str
   [["velours"], ["velvet", "corduroy"]],
   [["fourrure"], ["fur"]],
   [["maille", "tricot"], ["knit", "knitted", "knitwear"]],
+  // Build 11 (décision du fondateur du 15 décembre 2026, « talons ») : le
+  // cuir verni, comme les autres matières (MATERIAL_WORDS). Les nouveaux mots
+  // de PIÈCE (talons, mules, tongs, banane…) ne sont pas ajoutés ici : un mot
+  // de pièce passe par PIECE_FAMILIES (tri par pièce), jamais par ces
+  // traductions, qui ne servent qu'aux mots sans pièce (couleurs, matières…).
+  [["verni", "vernie"], ["patent"]],
   // Couleurs
   [["noir", "noire"], ["black"]],
   [["blanc", "blanche"], ["white"]],
@@ -109,12 +115,14 @@ const TRANSLATIONS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
   return map;
 })();
 
-/** Le mot, puis ses singuliers possibles (« bottes » → « botte », « bijoux » → « bijou », « dresses » → « dress »). */
+/** Le mot, puis ses singuliers possibles (« bottes » → « botte », « bijoux » → « bijou », « dresses » → « dress »,
+ * « derbies » → « derby »). */
 function lookupForms(word: string): string[] {
   const forms = [word];
   if (word.length > 3 && word.endsWith("s")) forms.push(word.slice(0, -1));
   if (word.length > 3 && word.endsWith("x")) forms.push(word.slice(0, -1));
   if (word.length > 4 && word.endsWith("es")) forms.push(word.slice(0, -2));
+  if (word.length > 4 && word.endsWith("ies")) forms.push(`${word.slice(0, -3)}y`);
   return forms;
 }
 
@@ -144,40 +152,71 @@ export function isTranslationForm(nameWord: string, translation: string): boolea
 // - Un mot générique (« chaussure », « shoe ») est dans chaque famille de
 //   chaussures : « chaussures roses » trouve des baskets roses.
 // - Doudoune, parka : vestes ET manteaux.
+// Build 11 (décision du fondateur du 15 décembre 2026, « il faut régler ce
+// souci ») : il a entouré des escarpins, écrit « talons », et rien n'a changé
+// — « talons » n'était dans aucune famille, donc ni tri, ni message, ni IA.
+// Les mots que les membres tapent vraiment sont ajoutés, français et anglais,
+// pour chaque sorte de pièce (chaussures surtout, puis sacs, hauts, bas,
+// robes, manteaux, accessoires). Règles des voisins : singulier sans accent
+// (pluriels lus par sortByPiece : -s, -x, -es, -ies), les mots composés
+// collés par lib/wordSort.ts (« flip-flops », « nu-pieds », « talons
+// hauts »…), un mot générique dans chaque famille de sa sorte (« chaussure »,
+// « bijou »). Pièges écartés : « oxford » (aussi une chemise), « slide »
+// (aussi une barrette), la couleur « jaune banane » et les marques « Polo
+// Ralph Lauren », « U.S. Polo Assn. » (BRAND_PHRASES, wordSort.ts).
+
+/** Mots génériques des chaussures : dans chaque famille de chaussures. */
+const SHOE = ["chaussure", "shoe"] as const;
+/** Mots génériques des bijoux : dans chaque famille de bijoux (« bijoux » trouve colliers, bagues, bracelets…). */
+const JEWEL = ["bijou", "jewelry", "jewellery"] as const;
 
 /** Familles de mots qui désignent une pièce (français et anglais mêlés). */
 export const PIECE_FAMILIES: readonly (readonly string[])[] = [
-  ["pantalon", "jean", "jeans", "trousers", "pants", "chino", "jogging", "jogger", "legging", "slacks", "sweatpants", "trackpants", "cargo"],
-  ["veste", "blouson", "jacket", "blazer", "bomber", "perfecto", "doudoune", "puffer", "parka"],
-  ["manteau", "coat", "trench", "impermeable", "raincoat", "doudoune", "puffer", "parka"],
-  ["robe", "dress", "gown"],
-  ["jupe", "skirt"],
+  ["pantalon", "jean", "jeans", "trousers", "pants", "chino", "jogging", "jogger", "legging", "jegging", "slacks", "sweatpants", "trackpants", "cargo", "pantacourt"],
+  ["veste", "blouson", "jacket", "blazer", "bomber", "perfecto", "doudoune", "puffer", "parka", "veston", "anorak", "windbreaker", "coupevent"],
+  ["manteau", "coat", "trench", "impermeable", "raincoat", "doudoune", "puffer", "parka", "caban", "peacoat", "pardessus", "overcoat"],
+  ["robe", "dress", "gown", "sundress"],
+  ["jupe", "skirt", "minijupe", "miniskirt"],
   ["short", "shorts", "bermuda"],
-  ["chemise", "chemisier", "shirt", "blouse", "overshirt"],
-  ["tshirt", "tee", "top", "debardeur", "tank"],
-  ["pull", "pullover", "sweater", "jumper", "cardigan", "gilet"],
-  ["sweat", "sweatshirt", "hoodie"],
-  ["combinaison", "jumpsuit", "salopette", "overalls"],
-  ["costume", "tailleur", "suit"],
+  ["chemise", "chemisier", "shirt", "blouse", "overshirt", "surchemise", "chemisette"],
+  ["tshirt", "tee", "top", "debardeur", "tank", "haut", "body", "bodysuit", "polo", "tunique", "tunic", "caraco", "camisole", "cami", "mariniere"],
+  ["pull", "pullover", "sweater", "jumper", "cardigan", "gilet", "turtleneck"],
+  ["sweat", "sweatshirt", "hoodie", "hoody"],
+  ["combinaison", "jumpsuit", "salopette", "overalls", "dungarees", "combishort", "playsuit", "romper"],
+  ["costume", "tailleur", "suit", "smoking", "tuxedo"],
   ["maillot", "swimsuit", "bikini"],
   ["survetement", "tracksuit"],
-  ["chaussure", "shoe", "basket", "sneaker", "trainer"],
-  ["chaussure", "shoe", "botte", "bottine", "boot"],
-  ["chaussure", "shoe", "sandale", "sandal"],
-  ["chaussure", "shoe", "escarpin", "pump", "heel"],
-  ["chaussure", "shoe", "mocassin", "loafer"],
-  ["sac", "bag", "handbag", "tote", "pochette", "clutch", "backpack"],
+  ["pyjama", "pajama"],
+  // Chaussures : une famille par forme ; « talons », « heels », « stilettos » : des escarpins.
+  [...SHOE, "basket", "sneaker", "trainer", "tennis"],
+  [...SHOE, "botte", "bottine", "boot", "bootie", "cuissarde", "santiag"],
+  [...SHOE, "sandale", "sandal", "nupieds"],
+  [...SHOE, "escarpin", "pump", "heel", "talon", "stiletto", "slingback"],
+  [...SHOE, "mocassin", "loafer", "moccasin"],
+  [...SHOE, "derby", "richelieu", "brogue"],
+  [...SHOE, "ballerine", "flat", "maryjane"],
+  [...SHOE, "compensee", "wedge"],
+  [...SHOE, "mule", "sabot", "clog"],
+  [...SHOE, "tong", "flipflop", "claquette"],
+  [...SHOE, "espadrille"],
+  // Sacs et petite maroquinerie (« sac à dos », « sac banane » : un sac, le premier mot à la française).
+  ["sac", "bag", "handbag", "tote", "pochette", "clutch", "backpack", "cabas", "besace", "sacoche", "banane", "fannypack", "crossbody", "satchel", "purse"],
+  ["portefeuille", "wallet", "portemonnaie"],
+  ["valise", "suitcase"],
+  // Accessoires
   ["ceinture", "belt"],
-  ["echarpe", "foulard", "scarf"],
-  ["chapeau", "hat"],
+  ["echarpe", "foulard", "scarf", "etole"],
+  ["chapeau", "hat", "bob", "beret", "fedora", "capeline"],
   ["casquette", "cap"],
   ["bonnet", "beanie"],
   ["lunette", "glasses", "sunglasses"],
   ["montre", "watch"],
-  ["collier", "necklace"],
-  ["bague", "ring"],
-  ["boucle", "earring"],
-  ["gant", "glove"],
+  [...JEWEL, "collier", "necklace", "pendentif", "pendant", "sautoir", "choker", "chaine", "chain"],
+  [...JEWEL, "bague", "ring"],
+  [...JEWEL, "boucle", "earring", "creole", "hoop"],
+  [...JEWEL, "bracelet", "jonc", "bangle", "gourmette"],
+  [...JEWEL, "broche", "brooch"],
+  ["gant", "glove", "moufle", "mitten"],
   ["chaussette", "sock"],
   ["collant", "tights"],
 ];
@@ -189,6 +228,11 @@ export const FRENCH_PIECE_WORDS: ReadonlySet<string> = new Set([
   "combinaison", "salopette", "costume", "tailleur", "maillot", "survetement", "chaussure", "basket", "botte", "bottine", "sandale", "escarpin", "mocassin",
   "sac", "pochette", "ceinture", "echarpe", "foulard", "chapeau", "casquette", "bonnet", "lunette", "montre", "collier", "bague", "boucle", "gant",
   "chaussette", "collant",
+  // Build 11 (15 décembre 2026).
+  "pantacourt", "veston", "coupevent", "caban", "pardessus", "minijupe", "surchemise", "chemisette", "haut", "tunique", "caraco", "mariniere", "combishort",
+  "smoking", "cuissarde", "santiag", "nupieds", "talon", "richelieu", "ballerine", "compensee", "sabot", "tong", "claquette", "cabas", "besace", "sacoche",
+  "banane", "portefeuille", "portemonnaie", "valise", "etole", "capeline", "bijou", "pendentif", "sautoir", "chaine", "creole", "jonc", "gourmette", "broche",
+  "moufle",
 ]);
 
 /** Mots de pièce seulement anglais : un nom qui commence par l'un d'eux se lit
@@ -198,6 +242,10 @@ export const ENGLISH_PIECE_WORDS: ReadonlySet<string> = new Set([
   "sweater", "jumper", "jumpsuit", "overalls", "suit", "swimsuit", "tracksuit", "shoe", "sneaker", "trainer", "boot", "sandal", "pump", "heel", "loafer",
   "bag", "handbag", "tote", "clutch", "backpack", "belt", "scarf", "hat", "cap", "beanie", "glasses", "sunglasses", "watch", "necklace", "ring", "earring",
   "glove", "sock", "tights",
+  // Build 11 (15 décembre 2026).
+  "windbreaker", "peacoat", "overcoat", "sundress", "miniskirt", "bodysuit", "tunic", "camisole", "cami", "turtleneck", "dungarees", "playsuit", "romper",
+  "tuxedo", "pajama", "bootie", "stiletto", "slingback", "moccasin", "brogue", "flat", "maryjane", "wedge", "clog", "flipflop", "fannypack", "crossbody",
+  "satchel", "purse", "wallet", "suitcase", "fedora", "jewelry", "jewellery", "pendant", "choker", "chain", "bangle", "brooch", "mitten", "hoop",
 ]);
 
 /** Petits mots qui disent qu'un nom est en français (la pièce y vient d'abord). */
@@ -250,16 +298,52 @@ export const MATERIAL_WORDS: readonly (readonly string[])[] = [
   ["fourrure", "fur"],
   ["maille", "tricot", "knit", "knitted", "knitwear"],
   ["denim", "jean", "jeans"],
+  // Build 11 (15 décembre 2026) : « escarpins vernis » demande du verni (« patent » en anglais).
+  ["verni", "vernie", "patent"],
 ];
 
 /** Noms de marques faits de mots de pièce ou de couleur, lus comme rien
  * (jamais un ordre ni une préférence : seulement ne pas les prendre pour une
  * pièce ou une couleur). Écrits sur le texte en minuscules sans accents. */
 export const BRAND_PHRASES: readonly RegExp[] = [
-  /\bjean[\s-]+paul\b/g,
+  // Build 11 : la marque entière (« Jean Paul Gaultier » seul ne nomme ni pièce, ni mot inconnu).
+  /\bjean[\s-]+paul(?:[\s-]+gaultier)?\b/g,
   /\bpull\s*(?:&|and|n|\+)?\s*bear\b/g,
   /\brobe\s+di\s+kappa\b/g,
   /\bmarine\s+serre\b/g,
   /\boff[\s-]?white\b/g,
   /\btommy\s+jeans?\b/g,
+  // Build 11 (15 décembre 2026) : « polo » est devenu une pièce (un haut).
+  /\bpolo\s+ralph\s+lauren\b/g,
+  /\bu\.?\s?s\.?\s+polo\s+assn\b/g,
 ];
+
+// ---- Build 11 (décision du fondateur du 15 décembre 2026) : les mots qui précisent sans nommer de pièce ----
+// L'IA qui resserre la zone (lib/namedPieceAi.ts) est demandée aussi pour un
+// mot que ce dictionnaire ne connaît pas (un nom de modèle comme « Birkin »,
+// un mot rare, une tournure libre : l'IA comprend la langue courante, ce
+// dictionnaire ne sera jamais complet). Elle reste sautée pour des mots qui ne font
+// que préciser — couleurs (COLOUR_WORDS et les nuances ci-dessous), matières
+// (MATERIAL_WORDS), motifs, tailles et pointures, pour qui, coupe — : ils ne
+// désignent aucune pièce à isoler (« rose » seul : plusieurs pièces peuvent
+// l'être), comme avant (décision du lot 7B), et la politique le dit.
+
+/** Mots qui précisent sans nommer de pièce (minuscules, sans accents, au singulier ou tels quels). */
+export const DESCRIPTOR_WORDS: ReadonlySet<string> = new Set([
+  // Nuances et couleurs rarement écrites seules dans un nom (jamais exigées dans un nom, voir COLOUR_WORDS).
+  "clair", "claire", "fonce", "foncee", "pale", "vif", "vive", "pastel", "fluo", "neon", "poudre", "poudree", "chine", "chinee", "mat", "mate", "brillant",
+  "brillante", "metallise", "metallisee", "metallic", "light", "dark", "bright", "camel", "ecru", "nude", "taupe", "fuchsia", "turquoise", "corail", "coral",
+  "anthracite", "multicolore", "multicolor", "multicolour", "cognac", "moutarde", "mustard", "lilas", "lilac", "lavande", "lavender", "menthe", "mint",
+  "olive", "sable", "sand", "chocolat", "chocolate", "ivoire", "ivory", "saumon", "salmon", "prune", "plum", "rouille", "rust", "emeraude", "emerald",
+  "ciel", "sky", "or", "argent", "bronze", "cuivre", "copper", "champagne", "transparent", "transparente",
+  // Motifs et finitions (ceux de FASHION_GROUPS, et quelques autres).
+  "raye", "rayee", "striped", "fleuri", "fleurie", "floral", "carreaux", "plaid", "checked", "imprime", "imprimee", "print", "printed", "matelasse",
+  "matelassee", "quilted", "pois", "dot", "dots", "leopard", "zebre", "zebra", "camouflage", "camo", "uni", "unie", "plain", "brode", "brodee", "embroidered",
+  // Tailles et pointures.
+  "taille", "size", "pointure", "xxs", "xs", "xl", "xxl", "xxxl", "eu", "uk", "us", "tu",
+  // Pour qui.
+  "femme", "homme", "fille", "garcon", "enfant", "bebe", "woman", "women", "man", "men", "girl", "boy", "kid", "kids", "unisexe", "unisex", "mixte",
+  // Coupe et longueur.
+  "long", "longue", "court", "courte", "large", "slim", "ample", "moulant", "moulante", "oversize", "oversized", "mini", "midi", "maxi", "petit", "petite",
+  "grand", "grande",
+]);

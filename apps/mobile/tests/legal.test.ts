@@ -908,10 +908,14 @@ describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
     const fr = section(privacyPolicy, "Les données que nous utilisons");
     const en = section(privacyPolicyEn, "The data we use");
     expect(fr).toContain("notre serveur peut aussi envoyer à Anthropic, avant la recherche visuelle, la zone que vous avez entourée, recadrée et réduite (512 pixels de côté au plus, jamais l'image entière)");
-    expect(fr).toContain("Jamais sans cet accord, jamais quand vos mots ne nomment aucune pièce, jamais pour un résultat rouvert depuis votre historique, et seulement un nombre limité de fois par jour ; si l'IA échoue ou tarde, la recherche part sur votre zone, sans elle.");
+    // Build 11 (décision du fondateur du 15 décembre 2026, « talons ») : l'IA aussi pour un mot inconnu du vocabulaire ;
+    // jamais pour une couleur, une matière ou une taille seules. L'ancienne promesse (« ne nomment aucune pièce ») est fausse.
+    expect(fr).toContain("Jamais sans cet accord, jamais quand vos mots ne donnent qu'une couleur, une matière ou une taille connues de notre serveur (par exemple « rose » ou « en cuir »), jamais pour un résultat rouvert depuis votre historique, et seulement un nombre limité de fois par jour ; si l'IA échoue ou tarde, la recherche part sur votre zone, sans elle.");
+    expect(fr).not.toContain("jamais quand vos mots ne nomment aucune pièce");
     expect(fr).toContain("Si vous avez entouré une personne entière, cette zone peut contenir son visage.");
     expect(en).toContain("our server may also send Anthropic, before the visual search, the area you circled, cropped and reduced (512 pixels on a side at most, never the whole image)");
-    expect(en).toContain("Never without this agreement, never when your words name no piece, never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).toContain("Never without this agreement, never when your words only give a colour, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).not.toContain("never when your words name no piece");
     expect(en).toContain("If you circled a whole person, this area may contain their face.");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé dans l'app avant le premier envoi, distinct de celui de l'analyse des vidéos, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked in the app before the first sending, separate from the one for video analysis, which you can withdraw at any time (Settings → Your data)");

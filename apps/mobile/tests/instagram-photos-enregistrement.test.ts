@@ -63,7 +63,14 @@ describe("photos et vidéos Instagram : le logo d'Instagram en haut à gauche, d
     expect(STAGE).toContain('<Circle cx={12} cy={12} r={4.4} fill="none" stroke={color.surNuit} strokeWidth={2} />');
     expect(STAGE).toContain("<Circle cx={17.45} cy={6.55} r={1.25} fill={color.surNuit} />");
     expect(STAGE).not.toContain("p.badge.platform");
-    expect(STAGE).toContain('badge: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 58, paddingTop: 12 },');
+    // Build 11 (croquis 20, validé le 15 décembre 2026) : posés SUR l'image, dans une pastille sombre translucide en haut
+    // à gauche (14 pt des bords), aux couleurs des jetons (le voile des images, le texte sur nuit).
+    const badge = STAGE.slice(STAGE.indexOf("  badge: {"), STAGE.indexOf("},", STAGE.indexOf("  badge: {")));
+    for (const rule of ['position: "absolute"', "top: 14", "left: 14", 'maxWidth: "75%"', "minHeight: 32", 'flexDirection: "row"', "gap: 8", "borderRadius: radius.full", "backgroundColor: color.voileImage"]) {
+      expect(badge, rule).toContain(rule);
+    }
+    expect(STAGE).toContain("const GLYPH = 18;");
+    expect(STAGE).toContain('badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit },');
     expect(SCREEN).toContain('badge={platform === "instagram" && !hook.card ? { account: shownHandle } : null}');
     // Décoratif : VoiceOver lit le compte et « Instagram » sous le cadre.
     expect(STAGE).toMatch(/style=\{styles\.badge\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<InstagramGlyph \/>/);
@@ -128,7 +135,9 @@ describe("entrée par un partage depuis une autre app : le lecteur sans à-coup"
   it("le lecteur ouvert par un partage arrive en fondu (0,2 s), sans glisser depuis la droite ; ouvert autrement : inchangé", () => {
     expect(ENTRY).toContain('export const SHARED_LINK_ENTRY = "partage";');
     expect(ENTRY).toContain('params: source === "share" ? { url: step.url, entree: SHARED_LINK_ENTRY } : { url: step.url }');
-    expect(LAYOUT).toContain('options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: 200 } : { gestureEnabled: false })}');
+    // Build 11, troisième vague : ouvert autrement, le geste de retour depuis le bord gauche (lib/back-gesture.ts) ;
+    // l'entrée en fondu d'un partage est inchangée, geste coupé (il repartirait en fondu, sans suivre le doigt).
+    expect(LAYOUT).toContain('options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: 200 } : EDGE_BACK_GESTURE)}');
   });
 
   it("le Spotter ne se montre pas entre le démarrage et le lecteur ; de retour sur lui, il se montre de nouveau", () => {
