@@ -240,6 +240,9 @@ const LEAVABLE_SCREENS: ReadonlySet<string> = new Set([
   // Croquis 40 (16 décembre 2026) : Enregistrements, les écrans d'avant réunis (Envies, publications enregistrées,
   // collections, pièces reçues) ; sa recherche et ses feuilles ne gardent rien qu'un partage ferait perdre.
   "enregistrements",
+  // Croquis 49 (16 décembre 2026) : l'exemple guidé du premier lancement ; un dessin et un résultat préparé, rien à
+  // perdre (aucune saisie, aucune recherche) : un vrai partage qui arrive passe avant.
+  "exemple",
 ]);
 
 /** Retours du build 5 (demande 9) : le parcours du Spotter (lecteur, entourer,

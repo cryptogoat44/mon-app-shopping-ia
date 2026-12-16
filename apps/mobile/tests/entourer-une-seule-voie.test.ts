@@ -69,9 +69,10 @@ describe("conseil « Zone large » : à l'écran", () => {
     // « Entourez la pièce » : pas sur le cadre de l'IA (zoneFromAi), oui dès que le membre retouche la zone.
     // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » au-dessus du champ remplace ce conseil sur cet écran.
     expect(launch).toContain("wideHint={!zoneFromAi && !wordsWhenWide}");
-    // Ciblage : la zone est toujours celle du membre.
+    // Ciblage : la zone est toujours celle du membre ; croquis 48 (16 décembre 2026) : le même bloc que la photo, donc la
+    // même règle (la question « Plusieurs pièces… » remplace ce conseil avec la précision par écrit).
     const ciblage = code("src/app/(app)/spot/ciblage.tsx");
-    expect(ciblage.slice(ciblage.indexOf("<PhotoFrame"), ciblage.indexOf("height={cropHeight}"))).toMatch(/\n\s*wideHint\n/);
+    expect(ciblage.slice(ciblage.indexOf("<PhotoFrame"), ciblage.indexOf("height={photoHeight}"))).toContain("wideHint={!wordsWhenWide}");
     // « N moments trouvés » (cadre de l'IA) : retiré au build 9 avec l'analyse d'un lien (plus aucun cadre posé par l'IA ici).
     expect(existsSync(join(__dirname, "../src/components/video-link-analysis.tsx"))).toBe(false);
   });

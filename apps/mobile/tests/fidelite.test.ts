@@ -260,10 +260,11 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(verdict, "box")).not.toContain("borderWidth");
     expect(styleOf(verdict, "sentence")).toContain("fontSize: font.caption");
     expect(verdict).not.toContain("affirmed");
-    // Lot « finitions de l'œil » : « ⓘ » lié au dernier mot par une espace insécable (jamais seul sur une ligne).
-    expect(verdict).toContain('{sentence}{"\\u00A0"}<Text style={styles.more}>ⓘ</Text>');
-    expect(verdict).not.toContain("{sentence} <Text style={styles.more}>ⓘ</Text>");
-    expect(verdict).toContain("<VerdictSheet");
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la phrase seule, sans « ⓘ » ni
+    // feuille à elle ; UN « À propos ⓘ », son « ⓘ » lié au mot par une espace insécable (jamais seul sur une ligne).
+    expect(verdict).toContain("<Text style={styles.sentence}>{sentence}</Text>");
+    expect(verdict).not.toMatch(/<Text style=\{styles\.more\}>|VerdictSheet|<Sheet/);
+    expect(code("components/about-results.tsx")).toContain('{t.result.about.link}\n          {"\\u00A0"}ⓘ');
     const list = screen.slice(screen.indexOf("<ScrollView\n        ref={scrollRef}"));
     expect(list.indexOf('testID="verdict-place"')).toBeGreaterThan(-1);
     expect(list.indexOf('testID="verdict-place"')).toBeLessThan(list.indexOf("<ResultSortBar"));
@@ -652,10 +653,18 @@ describe("« Entourez la pièce » (maquette 3-entourer-poudre)", () => {
     expect(styleOf(views, "input")).not.toContain("borderBottomWidth");
   });
 
-  it("« Chercher cette pièce » pour une photo ; la vidéo garde « Lancer »", () => {
-    expect(fr.launch.searchPiece).toBe("Chercher cette pièce");
-    expect(en.launch.searchPiece).toBe("Search for this piece");
-    expect(question).toContain("launchLabel: photoWords ? t.launch.searchPiece : isVideo && flow.declined ? t.launch.chooseImage : t.launch.launch,");
+  // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : « Spotter cette pièce »
+  // partout (photo, capture, vidéo analysée, lecteur, dernière vidéo de l'accueil) ; seule la vidéo sans l'IA garde
+  // « Choisir l'image ». Refusé : les anciens verbes (« Chercher cette pièce », « Lancer », « Lancer l'identification »).
+  it("« Spotter cette pièce » partout ; la vidéo sans l'IA garde « Choisir l'image »", () => {
+    expect(fr.launch.searchPiece).toBe("Spotter cette pièce");
+    expect(en.launch.searchPiece).toBe("Spot this piece");
+    expect(question).toContain("launchLabel: isVideo && flow.declined ? t.launch.chooseImage : t.launch.searchPiece,");
+    expect(code("components/spot-entry.tsx")).toContain("<Button label={t.launch.searchPiece} onPress={onLaunch}");
+    expect("launch" in fr.launch).toBe(false);
+    expect("launch" in fr.targeting).toBe(false);
+    expect(JSON.stringify([fr.launch, fr.targeting, fr.spotter])).not.toMatch(/Chercher cette pièce|Lancer l'identification|«\u00a0Lancer\u00a0»/);
+    expect(JSON.stringify([en.launch, en.targeting, en.spotter])).not.toMatch(/Search for this piece|“Search”/);
   });
 
   it("la photo grandit avec l'écran (zones sûres comprises), entre 220 et 480 ; ce qui part au serveur ne change pas", () => {

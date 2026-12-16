@@ -86,6 +86,9 @@ import type {
   WishAlertsStatus,
   InstagramEmbedResponse,
   VideoConfirmRequest,
+  VideoKeepRequest,
+  VideoProduct,
+  MostSpottedPiece,
   VideoFoundPiece,
   VideoFoundPieceDetail,
   VideoPieceAttestRequest,
@@ -121,7 +124,7 @@ import { connectivity, type ProbeResult } from "./connectivity";
 import { isNetworkError } from "./network-error";
 import { reportUnauthorized } from "./session-expiry";
 import { isAdjustedCrop } from "./crop-geometry";
-import { textSearchFailure } from "./spot-result";
+import { pieceTitle, textSearchFailure } from "./spot-result";
 import { requestShops } from "./spot-shops";
 import { deviceTimeZone, type ExportFormat, type ExportResponse } from "./export-file";
 import { searchLaunched } from "./search-limits";
@@ -139,6 +142,7 @@ import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
+import { mostSpottedOff, readMostSpotted } from "./most-spotted";
 import { readShopOffer } from "./shop-offer";
 import { fetchWithUploadSteps, uploadStepsAvailable } from "./upload-request";
 import { uploadPorts } from "./upload-body";
@@ -1498,6 +1502,44 @@ export async function recordVideoSpot(request: VideoSpotRequest): Promise<void> 
 /** « C'est bien cette pièce ». */
 export async function confirmVideoProduct(request: VideoConfirmRequest): Promise<void> {
   await authorizedFetch("/api/video-links/confirm", { method: "POST", body: JSON.stringify(request) });
+}
+
+/** Build 11, croquis 46 « Déjà trouvée » : « Garder » une pièce déjà repérée sous cette vidéo. Le serveur la relit dans
+ * la mémoire de la vidéo (nom, image, prix, nom et lien de SA boutique) : seule sa clé part d'ici. Un serveur d'avant
+ * le build 11 (sans cette route : « Not Found ») : le chemin des envies sans résultat (POST /api/wishlist, sans la
+ * proposition d'un autre membre), seulement avec le lien de la boutique elle-même (jamais un lien affilié rangé dans
+ * une envie). « wishlist_full » et les autres refus remontent (ApiError, son message). */
+export async function keepVideoProduct(url: string, product: VideoProduct): Promise<KeepSharedItemResponse> {
+  const request: VideoKeepRequest = { url, productKey: product.productKey };
+  try {
+    const response = await authorizedFetch("/api/video-links/keep", { method: "POST", body: JSON.stringify(request) });
+    return (await response.json()) as KeepSharedItemResponse;
+  } catch (error) {
+    const olderServer = error instanceof ApiError && error.status === 404 && error.body?.error === "Not Found";
+    if (!olderServer || product.isAffiliate) throw error;
+    const item = await addWishlistItem({
+      title: pieceTitle(product.productName),
+      imageUrl: product.imageUrl,
+      priceMin: product.priceMin,
+      currency: product.currency,
+      merchantName: product.merchantName,
+      merchantUrl: product.merchantUrl,
+    });
+    return { item, alreadyKept: false };
+  }
+}
+
+/** Build 11, croquis 52 « Les plus spottées cette semaine » : le classement de la semaine (le même pour tous, sans aucun
+ * nom), ou null quand le serveur ne le donne pas (interrupteur coupé, mémoire absente, serveur plus ancien) : l'app
+ * cache alors la section, sans message. Une autre erreur remonte. */
+export async function fetchMostSpotted(signal?: AbortSignal): Promise<MostSpottedPiece[] | null> {
+  try {
+    const response = await authorizedFetch("/api/video-links/most-spotted", signal ? { signal } : undefined);
+    return readMostSpotted(await response.json());
+  } catch (error) {
+    if (mostSpottedOff(error)) return null;
+    throw error;
+  }
 }
 
 // Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis une vidéo (routes additives, derrière

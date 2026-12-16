@@ -101,7 +101,9 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
     expect(styleOf(bar, "bar")).toContain("backgroundColor: color.porcelaine");
     expect(styleOf(bar, "bar")).toContain("marginHorizontal: -space.md");
     expect(styleOf(bar, "filters")).toContain("paddingHorizontal: space.md");
-    expect(bar).toContain('<View style={styles.bar} onLayout={onLayout} testID="result-sort-bar">');
+    // Croquis 47 (16 décembre 2026) : « À propos ⓘ » au bout de la rangée, hors de la partie qui défile.
+    expect(bar).toContain('<View style={[styles.bar, trailing ? styles.barWithTrailing : null]} onLayout={onLayout} testID="result-sort-bar">');
+    expect(styleOf(bar, "barWithTrailing")).not.toMatch(/margin(Top|Bottom|Vertical)|padding(Top|Bottom|Vertical)|border|shadow|elevation|height/i);
     expect(screen).toContain("onLayout={heroReveal.onStickyLayout}");
   });
 

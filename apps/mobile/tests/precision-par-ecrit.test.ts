@@ -355,7 +355,10 @@ describe("les mots vers les boutiques : seulement quand la note l'a annoncé", (
     expect(launch).toContain("wordsShopAnnounced: typed !== null && shopsNoteShown");
     const screen = code("src/lib/use-spot-question.ts");
     expect(screen).toContain('const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;');
-    expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("wordsShopAnnounced: false");
+    // Croquis 48 (16 décembre 2026) : « Entourer à nouveau » et l'image d'une vidéo de la galerie passent par le même bloc
+    // que la photo : le drapeau y est recalculé au lancement (faux sans la note affichée), jamais gardé d'avant.
+    expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("<SpotQuestion question={question} photoShown />");
+    expect(code("src/app/(app)/spot/ciblage.tsx")).not.toContain("wordsShopAnnounced: true");
     expect(code("src/lib/spot-identify.ts")).toContain("shopWords: shopWordsAllowed(draft)");
     expect(code("src/lib/api.ts")).toContain("const shopWords = params.shopWords === true ? params.words : null;");
   });

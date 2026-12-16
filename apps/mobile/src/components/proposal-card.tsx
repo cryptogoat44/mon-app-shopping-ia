@@ -122,16 +122,17 @@ export function ProposalCard({
           maquette 5, ne tirent rien sur le prix). La voisine en a une : rangée vide de même hauteur (cartes alignées). */}
       {marksRow ? (
         <View style={styles.marks}>
-          {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas », touchable à part. */}
+          {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas ». Croquis 47 (validé par le fondateur
+              le 16 décembre 2026) : les mentions restent écrites, sans « ⓘ » ; leur explication est dans « À propos ». */}
           <OfferMarkNote piece={piece} />
           {piece.offerMark && typeof piece.inStock === "boolean" ? (
             <Text style={styles.markDot} accessible={false}>
               ·
             </Text>
           ) : null}
-          {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, touchable à part (components/stock-note.tsx). */}
+          {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). */}
           <StockNote piece={piece} withReadStock={false} />
-          {/* Retours du build 5 : « Prix lu sur le site ⓘ », touchable à part (components/shop-price-note.tsx). */}
+          {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
           <ShopPriceNote piece={piece} />
         </View>
       ) : null}

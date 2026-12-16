@@ -50,8 +50,9 @@ export function trackFirstRunGuide(action: "shown" | "skipped" | "finished", ste
   track("first_search_guide", step === undefined ? { action } : { action, step: step + 1 });
 }
 
-/** Les aides de l'accueil au premier lancement (lot « simplicité ») : une seule à la fois. */
-export type FirstRunHelp = "guide" | "howItWorks" | "tip" | "latestVideoQuestion";
+/** Les aides de l'accueil au premier lancement (lot « simplicité ») : une seule à la fois. Croquis 50 (validé par le
+ * fondateur le 16 décembre 2026) : « shareGesture », la carte qui apprend à mettre l'app en favori du partage. */
+export type FirstRunHelp = "guide" | "howItWorks" | "tip" | "latestVideoQuestion" | "shareGesture";
 
 /** Quelles aides afficher sur Spotter.
  * - `historyEmpty` : historique vide (true), non vide (false), pas encore lu (null : rien) ;
@@ -64,11 +65,21 @@ export type FirstRunHelp = "guide" | "howItWorks" | "tip" | "latestVideoQuestion
  * dernière vidéo attendent la première recherche (historique non vide).
  * Analyse « premier lancement » (16 décembre 2026) : là aussi, UNE aide par visite, dans un ordre fixe — l'astuce
  * d'abord ; la question sur la dernière vidéo à une visite suivante (avant, les deux cartes arrivaient d'un coup).
- * La question garde ensuite sa propre condition (réponse déjà donnée). */
-export function firstRunHelps(historyEmpty: boolean | null, guide: "unknown" | "shown" | "hidden", guideClosedThisVisit: boolean, tipDue: boolean | null = false): FirstRunHelp[] {
+ * La question garde ensuite sa propre condition (réponse déjà donnée).
+ * - `shareDue` : la carte du croquis 50 (lib/share-gesture.ts) va se montrer à cette visite (true), non (false : déjà
+ *   vue, ou pas l'app iPhone), pas encore su (null). Après la première pièce trouvée, elle passe la première (le geste
+ *   du partage sert à tous) ; l'astuce d'iOS 26, dessinée de la même façon, à une visite suivante ; puis la question. */
+export function firstRunHelps(
+  historyEmpty: boolean | null,
+  guide: "unknown" | "shown" | "hidden",
+  guideClosedThisVisit: boolean,
+  tipDue: boolean | null = false,
+  shareDue: boolean | null = false
+): FirstRunHelp[] {
   if (historyEmpty === null) return [];
   if (!historyEmpty) {
-    if (tipDue === null) return [];
+    if (tipDue === null || shareDue === null) return [];
+    if (shareDue) return ["shareGesture"];
     return tipDue ? ["tip"] : ["latestVideoQuestion"];
   }
   if (guide === "shown") return ["guide"];

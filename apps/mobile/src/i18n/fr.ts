@@ -159,7 +159,7 @@ export const fr = {
     latestVideoLabel: (duration: string) => `Aperçu de votre dernière vidéo, ${duration}`,
     latestVideoAsk: "Proposer automatiquement ma dernière vidéo ?",
     latestVideoAskBody:
-      `${BRAND} peut afficher ici la dernière vidéo de votre galerie, prête à être analysée. iOS vous demandera alors l'accès à vos photos. La vidéo reste sur votre iPhone : seules quelques images en partent, quand vous touchez « Lancer ».`,
+      `${BRAND} peut afficher ici la dernière vidéo de votre galerie, prête à être analysée. iOS vous demandera alors l'accès à vos photos. La vidéo reste sur votre iPhone : seules quelques images en partent, quand vous touchez « Spotter cette pièce ».`,
     latestVideoYes: "Oui, me la proposer",
     latestVideoNo: "Non merci",
     latestVideoAskNote: "Votre réponse ne change rien d'autre : « Vidéo » reste disponible. Modifiable à tout moment dans Réglages.",
@@ -181,6 +181,13 @@ export const fr = {
       `Sans l'accès complet à vos photos, ${BRAND} ne peut pas afficher vos captures : choisissez-les avec « Photo ». L'accès se modifie dans les Réglages de l'iPhone.`,
     screenshotsEmpty: "Aucune capture d'écran récente sur cet iPhone : la prochaine apparaîtra ici.",
     screenshotUnavailable: "Cette capture n'a pas pu être ouverte. Réessayez, ou choisissez-la avec « Photo ».",
+    // Croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) : les pièces
+    // confirmées par la communauté, sans aucun nom de membre ; « 128 fois » = 128 membres.
+    mostSpottedTitle: "Les plus spottées cette semaine",
+    mostSpottedTimes: (count: number) => `${count.toLocaleString("fr-FR")} fois`,
+    // Lu par VoiceOver sur chaque pièce : « Mini sac noir, 375 €, spottée 128 fois cette semaine ».
+    mostSpottedLabel: (name: string, price: string | null, count: number) => [name, price, `spottée ${count.toLocaleString("fr-FR")} fois cette semaine`].filter(Boolean).join(", "),
+    mostSpottedHint: "Ouvre la pièce et ses boutiques, sans nouvelle recherche.",
     recentlySpotted: "Récemment spottées",
     detected: {
       tiktok: "Vidéo TikTok reconnue",
@@ -277,7 +284,6 @@ export const fr = {
   launch: {
     title: "Que cherchez-vous ?",
     placeholder: "ex. veste en daim marron, sac noir",
-    launch: "Lancer",
     chooseImage: "Choisir l'image",
     declinedNote: "Analyse automatique désactivée : vous choisirez l'image vous-même.",
     enableAi: "Activer l'analyse automatique",
@@ -302,8 +308,10 @@ export const fr = {
     yourVideo: "Votre vidéo",
     waitingVideo: `${BRAND} repère la pièce…`,
     usualVideo: "Cela prend en général 15 à 30 secondes.",
-    // Lot « fidélité aux maquettes » : le bouton de l'écran « Entourez la pièce », pour une photo (la vidéo garde « Lancer »).
-    searchPiece: "Chercher cette pièce",
+    // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : LE bouton principal
+    // de toute recherche de pièce — photo, capture, vidéo de la galerie (analysée ou non), lecteur, « Entourer à nouveau ».
+    // Remplace « Chercher cette pièce », « Lancer » et « Lancer l'identification » (glossaire R30 : le verbe de marque).
+    searchPiece: "Spotter cette pièce",
     // Retours du build 4 (29 novembre 2026) : zone manifestement large (deux pièces peut-être) — un conseil sous l'image, jamais un blocage.
     wideZoneHint: "Zone large : entourez seulement la pièce, le résultat sera plus juste.",
     // Retours du build 4, lot 7A (préciser la pièce par écrit) : zone large, la question au-dessus du champ ;
@@ -624,6 +632,13 @@ export const fr = {
     heldPost: "Pendant 10 minutes, votre prochaine recherche sera associée à cette publication.",
     productsTitle: "Pièces déjà repérées dans cette vidéo",
     productsTitlePost: "Pièces déjà repérées dans cette publication",
+    // Build 11, croquis 46 « Déjà trouvée » (validé par le fondateur le 16 décembre 2026) : l'aperçu juste sous le
+    // lecteur, qui ouvre la feuille des pièces déjà repérées (« Garder » sur chacune), sans nouvelle recherche.
+    peekTitle: (count: number) => (count === 1 ? "Déjà trouvée · 1 pièce" : `Déjà trouvée · ${count} pièces`),
+    peekLead: "par la communauté, sans nouvelle recherche",
+    // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
+    peekLabel: (count: number) => `Déjà trouvée, ${count === 1 ? "1 pièce" : `${count} pièces`}, par la communauté, sans nouvelle recherche`,
+    peekHint: "Affiche les pièces et leurs boutiques.",
     confirm: "C'est bien cette pièce",
     thanks: "Merci",
     confirmFailed: "Votre confirmation n'a pas pu être envoyée. Réessayez dans un instant.",
@@ -771,12 +786,26 @@ export const fr = {
     placeholderShort: "ex. la veste en cuir beige",
   },
   // Recherche d'image d'iOS (iOS 26 et suivants) : carte montrée une fois.
+  // Croquis 50 (validé par le fondateur le 16 décembre 2026, « même chose pour capture → entourer → Spotto ») : la carte
+  // est dessinée et animée comme celle du partage (components/gesture-lesson.tsx), sous un vrai titre.
   visualSearchTip: {
-    title: "Astuce",
+    title: `${BRAND} en un geste, depuis une capture`,
     // Build 9 (lot 7a) : le geste qui limite la recherche à la pièce (entourer), plus aucun bouton à toucher.
     body: `Dans n'importe quelle app, faites une capture, entourez la pièce du doigt, puis choisissez ${BRAND}.`,
-    // Glossaire (R30, charte du 16 décembre 2026) : « OK » accuse réception.
-    dismiss: "OK",
+    // Croquis 50 : les cartes qui apprennent un geste finissent toutes sur « Compris », comme le guide (croquis 36).
+    dismiss: "Compris",
+  },
+  // Croquis 50 « Apprendre à mettre Spotto en favori du partage » (validé par le fondateur le 16 décembre 2026) : une
+  // carte dessinée et animée, montrée une fois après la première pièce trouvée (app iPhone, lib/share-gesture.ts).
+  shareGesture: {
+    title: `${BRAND} en un geste depuis TikTok`,
+    body: `Dans TikTok ou Instagram, touchez Partager, puis « Plus » et ajoutez ${BRAND} à vos favoris : il sera toujours en premier.`,
+    // Les mots du dessin de la feuille de partage d'iOS (décoratif : VoiceOver lit le texte au-dessus).
+    shareTo: "Partager vers",
+    more: "Plus",
+    favorites: "Favoris",
+    done: "Compris",
+    doneHint: "Ferme la carte. Elle ne reviendra pas.",
   },
   // Guide de la première recherche (lot « recherche confiance ») : trois étapes, une seule fois par appareil.
   // Croquis 36 « Spotter le premier jour » (validé par le fondateur le 16 décembre 2026) : sous les outils, comme l'écran
@@ -787,6 +816,32 @@ export const fr = {
     steps: ["Partagez la vidéo depuis TikTok ou Instagram, ou collez son lien", "Entourez la pièce", "Comparez les boutiques et les prix, créez une alerte"],
     done: "Compris",
     doneHint: "Ferme le guide. Le champ du lien et les boutons Vidéo, Photo et Appareil photo sont juste au-dessus.",
+  },
+  // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026) : le guide finit
+  // sur « Essayez sur cet exemple » : un dessin de l'app, le sac à entourer, puis un résultat préparé, rangé dans l'app
+  // (lib/example-guide.ts) : aucune recherche comptée, aucun lien ; boutiques et prix fictifs, et l'écran le dit.
+  // « À vous » ramène aux trois façons d'entrer de Spotter (décision du fondateur du 16 décembre 2026).
+  exampleGuide: {
+    surtitle: "Exemple",
+    title: "Essayez sur cet exemple",
+    openHint: "Ouvre un exemple : entourez un sac et voyez un résultat, sans utiliser de recherche.",
+    body: "Entourez le sac avec votre doigt. Cet essai ne compte pas dans vos recherches.",
+    bodyMouse: "Entourez le sac avec la souris. Cet essai ne compte pas dans vos recherches.",
+    imageLabel: "Exemple : une silhouette en manteau, un sac à la main",
+    imageHint: "Entourez le sac du doigt, ou touchez « Voir le résultat ».",
+    miss: "Pour cet essai, entourez le sac, au plus près.",
+    seeResult: "Voir le résultat",
+    seeResultHint: "Montre le résultat préparé pour ce sac.",
+    skip: "Passer",
+    skipHint: "Revient à Spotter, sans l'exemple.",
+    resultTop: "Exemple · résultat préparé",
+    best: "Meilleure proposition",
+    pieceName: "Sac seau en cuir",
+    otherShops: "Autres boutiques",
+    shops: ["Boutique exemple A", "Boutique exemple B", "Boutique exemple C"],
+    resultNote: `Exemple préparé par ${BRAND} : boutiques et prix fictifs, sans lien. Il ne compte pas dans vos recherches.`,
+    yourTurn: "À vous",
+    yourTurnHint: "Revient à Spotter : collez un lien, ou ajoutez une vidéo ou une photo.",
   },
   // Étapes de la capture d'écran (aide d'un lien collé ou partagé, lecteur) et
   // messages d'un parcours qui n'existe plus (page rechargée).
@@ -813,7 +868,7 @@ export const fr = {
     title: "Entourez la pièce",
     caption: "La recherche porte sur la zone que vous entourez.",
     // Moment d'une vidéo choisi après l'analyse d'un lien : le cadre de l'IA est déjà tracé.
-    aiCaption: "L'IA a entouré la pièce. Lancez la recherche, ou entourez-la vous-même pour corriger.",
+    aiCaption: "L'IA a entouré la pièce. Touchez « Spotter cette pièce », ou entourez-la vous-même pour corriger.",
     // Consigne avant le premier tracé.
     instruction: {
       finger: "Entourez la pièce avec votre doigt",
@@ -823,13 +878,11 @@ export const fr = {
     // boucle trop petite ou pas refermée. À valider.
     tooSmall: "Faites un tour complet, un peu plus large que la pièce.",
     wholeImage: "Utiliser toute l'image",
-    // Glossaire (R30, 16 décembre 2026) : « identifier » est réservé aux personnes ; le bouton des maquettes.
-    launch: "Chercher cette pièce",
     // Retours du build 5 : capture large reçue de la recherche d'image d'iOS, montrée avant de chercher.
     captureCaption: `${BRAND} cherchera toute cette image. Pour une seule pièce, entourez-la.`,
     // Build 9 (lot 7a) : iOS a envoyé tout l'écran (l'image a ses proportions exactes : personne n'a entouré) ; toute
     // l'image est déjà choisie, « Chercher cette pièce » actif.
-    captureFullScreen: `iOS a envoyé tout l'écran à ${BRAND}. Entourez la pièce pour une recherche exacte, ou touchez « Chercher cette pièce » pour toute l'image.`,
+    captureFullScreen: `iOS a envoyé tout l'écran à ${BRAND}. Entourez la pièce pour une recherche exacte, ou touchez « Spotter cette pièce » pour toute l'image.`,
     // Build 11 (croquis 22 et 23, décision du fondateur du 15 décembre 2026) : sous une photo de la galerie, rouvrir la
     // photothèque ; sous l'image d'une vidéo de la galerie, revenir au choix du moment.
     anotherPhoto: "Choisir une autre photo",
@@ -1094,9 +1147,6 @@ export const fr = {
       soldOut: "Épuisée",
       // Lu par VoiceOver après « En stock » ou « Épuisée ».
       source: "d'après Google, au moment de la recherche",
-      hint: "Explique d'où vient cette information.",
-      explanation: "D'après Google, au moment de la recherche. Le stock a pu changer depuis : vérifiez-le sur le site de la boutique avant d'acheter.",
-      close: "OK",
     },
     inStockOnly: "En stock seulement",
     inStockOnlyHint: "Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.",
@@ -1109,7 +1159,7 @@ export const fr = {
     // à la suite de son surtitre, ce qui lui manque (« Meilleure proposition · Sans prix affiché »).
     bigCardOutside: { price: "Sans prix affiché", stock: "Épuisée" },
     // Le verdict (lot « verdict », serveur lib/verdict.ts) : une phrase en tête
-    // de l'écran Résultat, touchable (components/verdict-line.tsx). Toujours
+    // de l'écran Résultat (components/verdict-line.tsx ; croquis 47 : son explication est dans « À propos »). Toujours
     // « d'après les titres des boutiques » quand elle affirme quelque chose ;
     // une fourchette de prix dit d'où (les boutiques) et de quand (au moment
     // de la recherche) elle vient. Rien quand le serveur ne sait pas.
@@ -1121,11 +1171,6 @@ export const fr = {
       identifiedOnePrice: (shops: number, price: string) => `Pièce identifiée, d'après les titres des boutiques : ${shops} boutiques, toutes à ${price} au moment de la recherche.`,
       close: "Pièce probablement trouvée, d'après les titres des boutiques : vérifiez le modèle avant d'acheter.",
       lookalikes: "Pas de pièce exacte trouvée : voici les plus proches.",
-      hint: `Explique comment ${BRAND} décide.`,
-      sheetTitle: "D'après les titres des boutiques",
-      how: `${BRAND} lit les titres des offres de « Cette pièce dans d'autres boutiques ». Seuls comptent les boutiques connues et les sites officiels des marques, sans les places de marché ni les sites de revente, où chaque vendeur écrit son titre. « Pièce identifiée » : au moins deux de ces boutiques, différentes, y nomment la même marque et le même modèle. « Pièce probablement trouvée » : une seule le fait. Sinon, les propositions sont seulement des pièces qui se ressemblent.`,
-      limits: `${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état, et cette phrase ne change pas l'ordre des propositions. Les prix sont ceux affichés par les boutiques au moment de la recherche. Vérifiez toujours avant d'acheter.`,
-      closeButton: "OK",
     },
     // Seconde main de luxe (lot « seconde main de luxe », components/luxury-resale.tsx).
     // Si un jour un lien de cette liste devient affilié, la phrase `leave` devient fausse : la changer,
@@ -1143,6 +1188,39 @@ export const fr = {
       limits: `${BRAND} ne voit pas les pièces de ces sites, ni leur prix, ni leur état : c'est le site de revente qui les présente et en répond, selon ses propres conditions. Vérifiez avant d'acheter.`,
       leave: `Vous allez quitter ${BRAND} : le site s'ouvre dans votre navigateur. Aucun de ces liens n'est affilié : ${BRAND} ne touche rien sur ces achats.`,
       close: "Fermer",
+    },
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026, analyse « expérience » n° 15) :
+    // UN « À propos ⓘ » sur la rangée des pastilles ouvre une feuille aux sections courtes, seulement celles qui
+    // s'appliquent (components/about-results.tsx, lib/about-results.ts). Elles reprennent, raccourcies, les explications
+    // des anciennes feuilles ⓘ (verdict, mentions des boutiques, stock, prix lu sur le site, lien affilié, seconde main de
+    // luxe) ; les mentions courtes restent écrites à côté de chaque lien (« Lien affilié », « Prix à vérifier… »).
+    // Le détail complet reste dans les conditions d'utilisation (lien en bas de la feuille). TEXTES À RELIRE PAR L'AVOCAT.
+    about: {
+      link: "À propos",
+      linkLabel: "À propos de ces résultats",
+      hint: "Explique comment les propositions sont rangées, d'où viennent les prix et ce que disent les mentions.",
+      title: "À propos de ces résultats",
+      likenessTitle: "Ressemblance",
+      likeness: `Dans « Pertinence », les propositions vont de la plus proche à la moins proche de votre image, celles avec un prix d'abord ; les autres tris rangent par prix.`,
+      verdict: `« Pièce identifiée » : au moins deux boutiques connues ou sites officiels de marques, différents (ni places de marché, ni sites de revente), nomment dans leurs titres la même marque et le même modèle ; « probablement trouvée » : un seul. Cette phrase ne change pas l'ordre, et ${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état.`,
+      marksTitle: "Mentions des boutiques",
+      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,
+      // Sans boutique de la marque de la pièce dans le résultat : la règle d'avant, toujours exacte.
+      marksOfficial: `La boutique officielle de la marque de la pièce n'y passe en premier que si ${BRAND} a pu vérifier qu'elle est bien la sienne : ce n'est pas toujours le cas, même quand elle porte la mention.`,
+      // Une pièce chez sa marque dans le résultat (lib/price-first.ts) : la règle nouvelle.
+      marksBrandFirst: `Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle passe en premier dans « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention.`,
+      marksCheck: "Vérifiez toujours la boutique avant de payer.",
+      pricesTitle: "Prix et stock",
+      prices: `Relevés au moment de la recherche ; ils ont pu changer depuis. Vérifiez-les chez la boutique avant d'acheter.`,
+      stock: `« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par ${BRAND}. Toutes les tailles ne sont pas forcément disponibles.`,
+      // `when` : la plus ancienne lecture d'un prix sur le site parmi les propositions (« aujourd'hui à 14 h 32 »).
+      readPrice: (when: string) =>
+        `« Prix lu sur le site » : le prix que ${BRAND} a lu sur la page de la boutique, au plus tôt ${when}. Il peut dépendre de la taille, de la couleur ou du pays de livraison.`,
+      affiliateTitle: "Liens affiliés",
+      // Aligné sur affiliateExplanation et les conditions d'utilisation (à revoir le jour où un programme sera actif).
+      affiliate: `Si vous achetez par un lien marqué « Lien affilié », ${BRAND} pourra à l'avenir percevoir une commission de la boutique, sans surcoût pour vous. Aucun programme d'affiliation n'est actif à ce jour.`,
+      resaleTitle: "Seconde main",
+      resale: `« Seconde main de luxe » ouvre des sites de revente choisis par ${BRAND}, rangés par ordre alphabétique ; aucun ne rémunère ${BRAND}. ${BRAND} ne voit ni leurs pièces, ni leur prix, ni leur état : c'est le site de revente qui en répond.`,
     },
     // Lot « fidélité aux maquettes » : la pastille du tri, les libellés courts des filtres (contenus dans leur nom lu), la case « Plus ».
     sortMenuLabel: (choice: string) => `Trier les résultats : ${choice}`,
@@ -1167,16 +1245,10 @@ export const fr = {
     // (components/shop-price-note.tsx, lib/shop-offer.ts), et la boutique de la marque de la pièce en premier (lib/price-first.ts).
     shopPrice: {
       label: "Prix lu sur le site",
-      hint: "Explique d'où vient ce prix.",
       from: (price: string) => `à partir de ${price}`,
-      explanation: (when: string) =>
-        `Prix lu par ${BRAND} sur la page de la boutique, ${when}. Il a pu changer et peut dépendre de la taille, de la couleur ou du pays de livraison : vérifiez-le sur le site avant d'acheter.`,
       stockSource: "d'après la page de la boutique",
-      stockExplanation: (when: string) => `D'après la page de la boutique, lue ${when}. Toutes les tailles ne sont pas forcément disponibles.`,
-      close: "OK",
     },
     brandStore: "Chez la marque",
-    brandFirstExplanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle est proposée en premier dans l'ordre « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention. Dans « Cette pièce dans d'autres boutiques », les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
     // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
     morePiecesTitle: "Plus de propositions",
     // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.
@@ -1366,8 +1438,10 @@ export const fr = {
     invitationsHint: "Ces personnes vous écrivent sans que vous vous suiviez l'un l'autre. Elles ne savent rien de votre choix tant que vous n'acceptez pas.",
     conversations: "Conversations",
     // Charte d'homogénéité (R16, croquis 26) : l'écran vide commun, un titre court, une phrase, une action.
+    // Analyse « expérience », n° 21 (16 décembre 2026) : la phrase dit ce qui arrivera ici ; l'action est « Nouveau
+    // message » (croquis 43), plus besoin de passer par un profil.
     emptyTitle: "Aucune conversation pour l'instant",
-    emptyBody: "Pour écrire à quelqu'un, ouvrez son profil et touchez « Message ».",
+    emptyBody: "Écrivez à un membre ou envoyez-lui une pièce : vos conversations apparaîtront ici.",
     loadError: "Impossible de charger vos messages.",
     loadMore: "Afficher les conversations plus anciennes",
     unread: "Non lu",
@@ -1699,9 +1773,10 @@ export const fr = {
     collections: "Collections",
     received: "Reçues",
     entryHint: "Vos pièces, publications enregistrées, collections et pièces reçues.",
-    // La puce Collections sans aucune collection (croquis 26 : un titre court, une phrase, UNE action).
+    // La puce Collections sans aucune collection (croquis 26 : un titre court, une phrase, UNE action). Analyse
+    // « expérience », n° 21 : la phrase montre à quoi sert une collection (des exemples, puis le partage aux amis).
     collectionsEmptyTitle: "Aucune collection pour l'instant",
-    collectionsEmpty: "Créez une collection, puis ajoutez-y des envies et des publications enregistrées.",
+    collectionsEmpty: "Un voyage, un mariage, une saison : réunissez vos envies par projet, et montrez-les à vos amis si vous le souhaitez.",
   },
   feed: {
     emptyTitle: "Votre fil est encore calme",
@@ -1776,8 +1851,10 @@ export const fr = {
   },
   wishlist: {
     title: "Envies",
-    emptyTitle: "Aucune envie pour l'instant",
-    empty: "Spottez une première pièce pour commencer.",
+    // Croquis 51 « Envies vides : donner envie de garder » (validé par le fondateur le 16 décembre 2026) : le titre dit
+    // ce qu'on y gagne, la phrase comment ; une seule action, « Spotter une pièce ».
+    emptyTitle: "Gardez une pièce, on surveille son prix",
+    empty: `Touchez « Garder » sous un résultat : si son prix baisse, ${BRAND} vous prévient.`,
     emptyCta: "Spotter une pièce",
     loadError: "Impossible de charger vos Envies.",
     privateNote: "Vos Envies sont privées : rien n'est partagé sans votre accord.",
@@ -1840,7 +1917,8 @@ export const fr = {
     followingCount: "Abonnements",
     // Charte (R16, croquis 26) : l'écran vide commun, un titre court, une phrase et UNE action (« Ajouter une pièce »).
     emptyVaultTitle: "Aucun achat pour l'instant",
-    emptyVault: "Ajoutez une pièce avec sa photo, ou confirmez un achat depuis Spotter.",
+    // Analyse « expérience », n° 21 : la phrase dit ce qu'on y gagne ; l'action (« Ajouter une pièce ») dit comment.
+    emptyVault: "Vos pièces achetées, réunies ici avec leur photo, prêtes à montrer à vos amis ou à publier.",
     addPiece: "Ajouter une pièce",
     avatarUpdated: "Photo de profil mise à jour",
     emptyLifestyle: "Aucune publication pour l'instant",
@@ -2197,7 +2275,8 @@ export const fr = {
     // Glossaire (R30, charte du 16 décembre 2026) : dans l'écran Activité, « Aucune activité ».
     empty: "Aucune activité pour l'instant.",
     emptyTitle: "Rien de nouveau",
-    emptyBody: "Les j'aime, abonnements et commentaires apparaîtront ici.",
+    // Analyse « expérience », n° 21 : tout ce qui arrivera ici, les baisses de prix des Envies comprises (croquis 30).
+    emptyBody: "Les j'aime, les abonnements, les commentaires et les baisses de prix de vos Envies apparaîtront ici.",
     follow: "a commencé à vous suivre.",
     like: "a aimé votre publication.",
     comment: "a commenté votre publication.",

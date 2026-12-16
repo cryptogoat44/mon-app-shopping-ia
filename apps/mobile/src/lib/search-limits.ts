@@ -57,6 +57,22 @@ export function blocksLaunch(notice: LimitsNotice | null): boolean {
   return notice?.kind === "paused" || notice?.kind === "used_up" || notice?.kind === "month_used_up";
 }
 
+/** Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : sur l'écran où l'on
+ * entoure la pièce, le nombre de recherches restantes est TOUJOURS dit avant « Spotter cette pièce » (l'accueil garde la
+ * règle des 3 ou moins, LOW_REMAINING : il n'y rappelle pas la rareté à chaque visite). La part du jour, ou celle du mois
+ * quand elle est plus petite ; une ligne discrète. null : compteur inconnu ou périmé, Spotter en pause, part épuisée
+ * (l'encadré de limitsNotice le dit alors, au-dessus de l'image). */
+export function remainingNotice(status: SearchCapacityStatus | null, now: number): LimitsNotice | null {
+  const notice = limitsNotice(status, now);
+  if (!status || blocksLaunch(notice)) return null;
+  if (isQuietNotice(notice)) return notice;
+  if (status.service.status !== "open" || Date.parse(status.user.resetsAt) <= now) return null;
+  const today = status.remainingToday;
+  const month = status.monthlyQuota && Date.parse(status.monthlyQuota.resetsAt) > now ? status.monthlyQuota : null;
+  if (month && month.remaining >= 1 && month.remaining < today) return { kind: "month_low", remaining: month.remaining };
+  return today >= 1 ? { kind: "low", remaining: today } : null;
+}
+
 /** Une ligne discrète (le reste), plutôt qu'un encadré. */
 export function isQuietNotice(notice: LimitsNotice | null): boolean {
   return notice?.kind === "low" || notice?.kind === "month_low";

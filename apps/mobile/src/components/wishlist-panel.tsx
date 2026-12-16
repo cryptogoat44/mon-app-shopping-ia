@@ -31,6 +31,7 @@ import { Button } from "@/components/button";
 import { CollectionNameSheet } from "@/components/collection-name-sheet";
 import { CollectionSettingsSheet } from "@/components/collection-settings-sheet";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
+import { WishGhostCard } from "@/components/wish-ghost-card";
 import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
@@ -822,12 +823,16 @@ function MyWishlist({
                 />
               </View>
             ) : (
+              // Croquis 51 « Envies vides : donner envie de garder » (validé par le fondateur le 16 décembre 2026) :
+              // l'écran vide commun (croquis 26), son illustration est l'envie fantôme et sa pastille « −20 % » ; le
+              // titre dit ce qu'on y gagne, la phrase comment ; UNE action, « Spotter une pièce » (l'onglet Spotter).
               <View style={styles.empty}>
                 <EmptyState
-                  icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+                  icon={<WishGhostCard />}
                   title={t.wishlist.emptyTitle}
                   message={t.wishlist.empty}
                   action={{ label: t.wishlist.emptyCta, onPress: () => router.push("/") }}
+                  testID="envies-vides"
                 />
               </View>
             )

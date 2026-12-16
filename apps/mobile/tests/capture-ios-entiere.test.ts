@@ -280,8 +280,10 @@ describe("statistique visual_capture_opened : des listes et des nombres, jamais 
 
 describe("textes FR et EN, mot pour mot", () => {
   it("la phrase de « Entourez la pièce » quand iOS a envoyé tout l'écran ; plus de phrase « une grande partie de l'écran »", () => {
-    expect(fr.targeting.captureFullScreen).toBe("iOS a envoyé tout l'écran à Spotto. Entourez la pièce pour une recherche exacte, ou touchez «\u00a0Chercher cette pièce\u00a0» pour toute l'image.");
-    expect(en.targeting.captureFullScreen).toBe("iOS sent the whole screen to Spotto. Circle the piece for an exact search, or tap “Search for this piece” for the whole image.");
+    // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : le bouton s'appelle
+    // « Spotter cette pièce » partout.
+    expect(fr.targeting.captureFullScreen).toBe("iOS a envoyé tout l'écran à Spotto. Entourez la pièce pour une recherche exacte, ou touchez «\u00a0Spotter cette pièce\u00a0» pour toute l'image.");
+    expect(en.targeting.captureFullScreen).toBe("iOS sent the whole screen to Spotto. Circle the piece for an exact search, or tap “Spot this piece” for the whole image.");
     expect(visualCaptureCaption("full_screen")).toBe(fr.targeting.captureFullScreen);
     // Sans cas connu (variante éteinte du build 6) : la phrase d'alors.
     expect(visualCaptureCaption(null)).toBe(fr.targeting.captureCaption);
@@ -292,9 +294,12 @@ describe("textes FR et EN, mot pour mot", () => {
     expect(visualCaptureCaption("full_screen")).toBe(en.targeting.captureFullScreen);
   });
 
-  it("le bouton dont parle la phrase existe : « Chercher cette pièce » / « Search for this piece »", () => {
-    expect(fr.launch.searchPiece).toBe("Chercher cette pièce");
-    expect(en.launch.searchPiece).toBe("Search for this piece");
+  it("le bouton dont parle la phrase existe : « Spotter cette pièce » / « Spot this piece » (croquis 48)", () => {
+    expect(fr.launch.searchPiece).toBe("Spotter cette pièce");
+    expect(en.launch.searchPiece).toBe("Spot this piece");
+    // La légende du cadre de l'IA nomme le même bouton.
+    expect(fr.targeting.aiCaption).toBe("L'IA a entouré la pièce. Touchez «\u00a0Spotter cette pièce\u00a0», ou entourez-la vous-même pour corriger.");
+    expect(en.targeting.aiCaption).toBe("The AI has circled the piece. Tap “Spot this piece”, or circle it yourself to correct it.");
   });
 
   it("capture introuvable : une phrase, au lieu du silence", () => {

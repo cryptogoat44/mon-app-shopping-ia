@@ -109,12 +109,16 @@ describe("guide de la première recherche", () => {
   it("l'écran suit la règle : chaque aide n'est rendue que si elle est dans la liste", () => {
     const screen = code("app/(app)/(tabs)/index.tsx");
     expect(screen).toContain("const tipDue = useVisualSearchTipDue();");
-    expect(screen).toContain("const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit, tipDue);");
+    // Croquis 50 (16 décembre 2026) : la carte du partage en un geste entre dans la même règle (rien pendant qu'un partage
+    // s'ouvre : Spotter est caché, elle y serait comptée « vue » sans avoir été lue).
+    expect(screen).toContain("const shareDue = useShareGestureDue();");
+    expect(screen).toContain("const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit, tipDue, hiddenForShare ? null : shareDue);");
     // L'astuce est lue sans être marquée « vue » (elle ne l'est qu'en s'affichant).
     const tip = code("components/visual-search-tip.tsx");
     expect(tip).toContain(".then((seen) => alive && setDue(seen === null))");
     expect(screen).toContain('{helps.includes("tip") ? <VisualSearchTip /> : null}');
     expect(screen).toContain('{helps.includes("howItWorks") ? <HowItWorksCard /> : null}');
+    expect(screen).toContain('{helps.includes("shareGesture") ? <ShareGestureCard /> : null}');
     // Croquis 32 (16 décembre 2026) : la même place sert d'abord à la question sur les captures, puis à celle sur la
     // dernière vidéo (une visite suivante) ; toutes deux seulement si l'aide est dans la liste.
     expect(screen).toContain('{helps.includes("latestVideoQuestion") && screenshots.state.kind === "ask" ? (');

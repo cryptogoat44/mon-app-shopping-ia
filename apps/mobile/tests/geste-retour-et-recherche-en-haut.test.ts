@@ -86,6 +86,9 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
       // Le moment d'une vidéo : coupé pendant que l'image choisie part (« Entourez la pièce » s'ouvrirait ailleurs).
       ["app/(app)/spot/video.tsx", "useBackGesture(busy === null);", "if (!video) {"],
       ["app/(app)/spot/lancer.tsx", "useBackGesture(!searchUnderway(question.flow));", "if (!media.video && !media.draft) return"],
+      // Croquis 48 « Un seul écran, un seul verbe » (16 décembre 2026) : le cadre à entourer d'une vidéo de la galerie (ou
+      // « Entourer à nouveau ») lance lui-même la recherche, par le bloc partagé : coupé pendant elle, comme spot/lancer.tsx.
+      ["app/(app)/spot/ciblage.tsx", "useBackGesture(!searchUnderway(question.flow));", "if (!draft || !imageUri) return"],
       ["components/official-spot.tsx", "useBackGesture(!searchUnderway(question.flow));", "const openUrl = videoOpenUrl("],
     ];
     for (const [file, call, laterLine] of cases) {
@@ -93,8 +96,8 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
       expect(text, file).toContain(call);
       expect(text.indexOf(call), file).toBeLessThan(text.indexOf(laterLine));
     }
-    // Le cadre à entourer ne lance rien lui-même : le geste depuis le bord, toujours.
-    expect(code("app/(app)/spot/ciblage.tsx")).not.toContain("useBackGesture(");
+    // Le cadre à entourer s'ouvre sans recherche en cours : le geste depuis le bord au départ (la navigation).
+    expect(layout).toContain('<Stack.Screen name="spot/ciblage" options={EDGE_BACK_GESTURE} />');
   });
 
   it("« ‹ » simple (router.back()) sur ces écrans : le geste fait la même chose ; « Annuler » de l'attente inchangé", () => {

@@ -90,7 +90,8 @@ const PAS_DES_LIENS: Record<string, string> = {
   "components/link-entry.tsx:detectedLabel": "texte d'état",
   "components/wishlist-panel.tsx:priceDrop": "texte d'état, dans une vignette",
   "components/offer-mark.tsx:known": "mention ⓘ",
-  "components/stock-note.tsx:inStock": "mention ⓘ",
+  // Croquis 47 (16 décembre 2026) : sur le Résultat, les mentions sont écrites, leur explication est dans « À propos ».
+  "components/stock-note.tsx:inStock": "texte d'état (mention écrite)",
 };
 
 // Actions d'une barre de titre ou de l'en-tête d'une feuille (décision du

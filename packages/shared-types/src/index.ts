@@ -2700,6 +2700,46 @@ export interface VideoPieceAttestRequest {
 
 export type VideoPieceAttestResponse = { attested: true } | { attested: false; reason: "not_needed" };
 
+// ---- Build 11, croquis 46 « Déjà trouvée » (validé par le fondateur le 16 décembre 2026) ----
+/** POST /api/video-links/keep : « Garder » une pièce déjà repérée dans cette vidéo (aucune nouvelle recherche). Le
+ * serveur la relit dans la mémoire de la vidéo (son nom, son image, son prix, le lien de SA boutique, jamais un lien
+ * affilié) : rien de la requête n'est rangé tel quel. Réponse : KeepSharedItemResponse (« Garder » une envie d'un ami). */
+export interface VideoKeepRequest {
+  url: string;
+  productKey: string;
+}
+
+// ---- Build 11, croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) ----
+// GET /api/video-links/most-spotted, derrière l'interrupteur du serveur MOST_SPOTTED_ENABLED (ÉTEINT par défaut : 404
+// « most_spotted_off », et l'app cache la section). Aucun nom, aucun identifiant de membre, de spot ni de recherche :
+// seulement des pièces confirmées par plusieurs membres, et combien de membres.
+
+/** Une pièce parmi les plus spottées de la semaine. */
+export interface MostSpottedPiece {
+  /** Clé « même page » (64 caractères hexadécimaux) : avec `videoUrl`, ouvre la page de la pièce (GET /api/video-links/piece). */
+  productKey: string;
+  productName: string;
+  brand: string | null;
+  imageUrl: string;
+  priceMin: number | null;
+  currency: string | null;
+  merchantName: string | null;
+  /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
+  merchantUrl: string;
+  isAffiliate: boolean;
+  /** Membres distincts qui l'ont trouvée ou confirmée pendant la période (« 128 fois »). */
+  members: number;
+  /** L'adresse publique de la vidéo où elle a été le plus trouvée (sans paramètre de suivi). */
+  videoUrl: string;
+}
+
+/** GET /api/video-links/most-spotted */
+export interface MostSpottedResponse {
+  /** La période comptée, en jours (7). */
+  days: number;
+  pieces: MostSpottedPiece[];
+}
+
 // ---- Essayage virtuel photo (lot « essayage virtuel », novembre 2026) ----
 // Fonction éteinte par défaut (TRYON_ENABLED et feature_flags.tryon). TYPES
 // SEULEMENT dans ce fichier : il est importé par l'app iPhone, et l'app

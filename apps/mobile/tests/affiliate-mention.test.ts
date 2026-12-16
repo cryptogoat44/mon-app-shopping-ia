@@ -97,10 +97,12 @@ const surfaces: Surface[] = [
   {
     name: "Résultat — la grande carte",
     file: "app/(app)/spot/result.tsx",
-    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} explain centered />"],
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la mention reste écrite sous le
+    // lien ; ce qu'elle veut dire est dans « À propos » (section « Liens affiliés », quand un lien affilié est là).
+    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />", "<AboutResultsLink facts={about} />"],
     flag: appRule,
-    options: { explain: true },
-    form: "explain",
+    options: {},
+    form: "plain",
   },
   {
     name: "Résultat — la carte ou la ligne d'une proposition",

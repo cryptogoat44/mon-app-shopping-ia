@@ -272,7 +272,7 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     expect(sorted.map(({ piece }) => piece.offerMark ?? null)).toEqual(["unusual_price", "known_shop", null]);
   });
 
-  it("sur chaque carte (grille, liste triée — mêmes cartes depuis les retours du build 5 —, grande carte) : une zone à part, touchable, avec son libellé et la feuille d'une phrase", () => {
+  it("sur chaque carte (grille, liste triée — mêmes cartes depuis les retours du build 5 —, grande carte) : une zone à part, avec son libellé ; sa feuille d'une phrase hors du Résultat", () => {
     const card = code("components/proposal-card.tsx");
     const grid = card.slice(card.indexOf("return (\n    <View style={column === undefined ? styles.card"), card.indexOf("export function CheapestBadge"));
     expect(grid.indexOf("<OfferMarkNote piece={piece} />")).toBeGreaterThan(grid.indexOf("</Pressable>"));
@@ -280,11 +280,17 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     const screen = code("app/(app)/spot/result.tsx");
     expect(screen.indexOf("<OfferMarkNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<ForeignShopNote piece={piece} />"));
     const mark = code("components/offer-mark.tsx");
+    // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : sur le Résultat
+    // (AboutResultsContext), la mention est écrite, lue avec son libellé, sans « ⓘ » ni feuille ; son explication (et la
+    // règle de la boutique de la marque en premier, quand une pièce chez sa marque est là) est dans « À propos ».
+    expect(mark).toContain("const plain = useContext(AboutResultsContext);");
+    expect(mark).toContain('<View style={styles.note} accessible accessibilityLabel={label} testID="mention-offre">');
+    expect(code("app/(app)/spot/result.tsx")).toContain("<AboutResultsContext.Provider value>");
+    // Ailleurs (page look, pièce d'une vidéo) : touchable, la feuille d'une phrase.
     expect(mark).toContain('accessibilityRole="button"');
     expect(mark).toContain("accessibilityLabel={label}");
     expect(mark).toContain("accessibilityHint={t.result.offerMark.hint}");
-    // Retours du build 5 : la phrase nouvelle seulement quand le résultat contient une pièce chez sa marque (contexte).
-    expect(mark).toContain("body={brandFirst ? t.result.brandFirstExplanation : t.result.offerMark.explanation}");
+    expect(mark).toContain("body={t.result.offerMark.explanation}");
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu) ; ses boutons la ferment avec son mouvement.
     expect(mark).toContain("<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} footer={<Button ");

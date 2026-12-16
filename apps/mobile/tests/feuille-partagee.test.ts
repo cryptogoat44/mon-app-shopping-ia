@@ -213,7 +213,9 @@ describe("toutes les feuilles de l'app passent par elle", () => {
   });
 
   it("une feuille montée seulement ouverte se ferme par sa référence : son mouvement d'abord, puis la suite", () => {
-    for (const file of ["components/offer-mark.tsx", "components/shop-price-note.tsx", "components/stock-note.tsx", "components/verdict-line.tsx", "components/luxury-resale.tsx", "components/look-confirm-sheet.tsx"]) {
+    // Croquis 47 « Une seule explication » (16 décembre 2026) : le prix lu, le stock et le verdict n'ont plus de feuille à
+    // eux ; « À propos » (components/about-results.tsx) en est une, montée seulement ouverte.
+    for (const file of ["components/offer-mark.tsx", "components/about-results.tsx", "components/luxury-resale.tsx", "components/look-confirm-sheet.tsx"]) {
       const text = read(file);
       expect(text, file).toContain("const sheet = useRef<SheetHandle>(null);");
       expect(text, file).toMatch(/<Sheet ref=\{sheet\} visible onClose=\{onClose\}/);

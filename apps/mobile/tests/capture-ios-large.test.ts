@@ -125,7 +125,8 @@ describe("à l'écran (source)", () => {
   it("la légende sur deux lignes est comptée : la photo rétrécit, le bouton reste visible", () => {
     expect(launch).toContain("onCaptionMeasure={measureCaption}");
     // Lot « socle » du build 7 : la hauteur de la photo est calculée par le bloc partagé.
-    expect(code("src/lib/use-spot-question.ts")).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),");
+    // Croquis 48 (16 décembre 2026) : la ligne des recherches restantes, au-dessus du bouton, est comptée aussi.
+    expect(code("src/lib/use-spot-question.ts")).toContain("context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom) + contextHeights.limits,");
   });
 
   // Build 7 (lot « textes juridiques du build 7 ») : la règle « capture large montrée d'abord » est éteinte

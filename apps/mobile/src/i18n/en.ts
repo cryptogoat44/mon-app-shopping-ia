@@ -143,7 +143,7 @@ export const en: Catalog = {
     latestVideoLabel: (duration: string) => `Preview of your latest video, ${duration}`,
     latestVideoAsk: "Suggest my latest video automatically?",
     latestVideoAskBody:
-      `${BRAND} can show your gallery's latest video here, ready to be analyzed. iOS will then ask for access to your photos. The video stays on your iPhone: only a few frames leave it, when you tap “Search”.`,
+      `${BRAND} can show your gallery's latest video here, ready to be analyzed. iOS will then ask for access to your photos. The video stays on your iPhone: only a few frames leave it, when you tap “Spot this piece”.`,
     latestVideoYes: "Yes, suggest it",
     latestVideoNo: "No thanks",
     latestVideoAskNote: "Your answer changes nothing else: “Video” is still available. You can change this anytime in Settings.",
@@ -165,6 +165,13 @@ export const en: Catalog = {
       `Without full access to your photos, ${BRAND} can't show your screenshots: choose them with “Photo”. Access can be changed in the iPhone Settings.`,
     screenshotsEmpty: "No recent screenshot on this iPhone: the next one will appear here.",
     screenshotUnavailable: "This screenshot couldn't be opened. Try again, or choose it with “Photo”.",
+    // Croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) : les pièces
+    // confirmées par la communauté, sans aucun nom de membre ; « 128 fois » = 128 membres.
+    mostSpottedTitle: "Most spotted this week",
+    mostSpottedTimes: (count: number) => (count === 1 ? "Once" : `${count.toLocaleString("en-US")} times`),
+    // Lu par VoiceOver sur chaque pièce : « Mini black bag, €375, spotted 128 times this week ».
+    mostSpottedLabel: (name: string, price: string | null, count: number) => [name, price, count === 1 ? "spotted once this week" : `spotted ${count.toLocaleString("en-US")} times this week`].filter(Boolean).join(", "),
+    mostSpottedHint: "Opens the piece and its shops, no new search.",
     recentlySpotted: "Recently spotted",
     detected: {
       tiktok: "TikTok video recognized",
@@ -261,7 +268,6 @@ export const en: Catalog = {
   launch: {
     title: "What are you looking for?",
     placeholder: "e.g. brown suede jacket, black bag",
-    launch: "Search",
     chooseImage: "Choose the frame",
     declinedNote: "Automatic analysis is off: you'll choose the frame yourself.",
     enableAi: "Turn on automatic analysis",
@@ -281,8 +287,10 @@ export const en: Catalog = {
     yourVideo: "Your video",
     waitingVideo: `${BRAND} is finding the piece…`,
     usualVideo: "This usually takes 15 to 30 seconds.",
-    // "Matching the mockups" batch: the "Circle the piece" button, for a photo (a video keeps "Search").
-    searchPiece: "Search for this piece",
+    // Sketch 48 "One screen, one verb" (validated by the founder on 16 December 2026): THE main button of every piece
+    // search — photo, screenshot, gallery video (analyzed or not), player, "Circle again". Replaces "Search for this
+    // piece" and "Search" (glossary R30: the brand verb).
+    searchPiece: "Spot this piece",
     // Build 4 feedback (29 November 2026): a clearly wide area (maybe two pieces) — a tip under the image, never a block.
     wideZoneHint: "Wide area: circle only the piece for a more accurate result.",
     // Build 4 feedback, lot 7A (naming the piece in words): a wide area shows the question above the field;
@@ -580,6 +588,13 @@ export const en: Catalog = {
     heldPost: "For 10 minutes, your next search will be linked to this post.",
     productsTitle: "Pieces already spotted in this video",
     productsTitlePost: "Pieces already spotted in this post",
+    // Build 11, croquis 46 « Déjà trouvée » (validé par le fondateur le 16 décembre 2026) : l'aperçu juste sous le
+    // lecteur, qui ouvre la feuille des pièces déjà repérées (« Garder » sur chacune), sans nouvelle recherche.
+    peekTitle: (count: number) => (count === 1 ? "Already found · 1 piece" : `Already found · ${count} pieces`),
+    peekLead: "by the community, no new search",
+    // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
+    peekLabel: (count: number) => `Already found, ${count === 1 ? "1 piece" : `${count} pieces`}, by the community, no new search`,
+    peekHint: "Shows the pieces and their shops.",
     confirm: "That's the piece",
     thanks: "Thank you",
     confirmFailed: "Your confirmation couldn't be sent. Try again in a moment.",
@@ -716,15 +731,46 @@ export const en: Catalog = {
     placeholderShort: "e.g. the beige leather jacket",
   },
   visualSearchTip: {
-    title: "Tip",
+    title: `${BRAND} in one gesture, from a screenshot`,
     body: `In any app, take a screenshot, circle the piece with your finger, then choose ${BRAND}.`,
-    dismiss: "OK",
+    dismiss: "Got it",
+  },
+  shareGesture: {
+    title: `${BRAND} in one gesture from TikTok`,
+    body: `In TikTok or Instagram, tap Share, then “More”, and add ${BRAND} to your favorites: it will always come first.`,
+    shareTo: "Share to",
+    more: "More",
+    favorites: "Favorites",
+    done: "Got it",
+    doneHint: "Closes the card. It won't come back.",
   },
   firstRunGuide: {
     title: "Your first piece, in 3 steps",
     steps: ["Share the video from TikTok or Instagram, or paste its link", "Circle the piece", "Compare shops and prices, create an alert"],
     done: "Got it",
     doneHint: "Closes the guide. The link field and the Video, Photo and Camera buttons are just above.",
+  },
+  exampleGuide: {
+    surtitle: "Example",
+    title: "Try it on this example",
+    openHint: "Opens an example: circle a bag and see a result, without using a search.",
+    body: "Circle the bag with your finger. This try doesn't count toward your searches.",
+    bodyMouse: "Circle the bag with your mouse. This try doesn't count toward your searches.",
+    imageLabel: "Example: a figure in a coat, holding a bag",
+    imageHint: "Circle the bag with your finger, or tap “See the result”.",
+    miss: "For this try, circle just the bag.",
+    seeResult: "See the result",
+    seeResultHint: "Shows the prepared result for this bag.",
+    skip: "Skip",
+    skipHint: "Returns to Spotter without the example.",
+    resultTop: "Example · prepared result",
+    best: "Best suggestion",
+    pieceName: "Leather bucket bag",
+    otherShops: "Other shops",
+    shops: ["Example shop A", "Example shop B", "Example shop C"],
+    resultNote: `An example prepared by ${BRAND}: made-up shops and prices, no links. It doesn't count toward your searches.`,
+    yourTurn: "Your turn",
+    yourTurnHint: "Back to Spotter: paste a link, or add a video or a photo.",
   },
   preview: {
     captureSteps: (platform: string, shortcut: string) => [
@@ -745,7 +791,7 @@ export const en: Catalog = {
   targeting: {
     title: "Circle the piece",
     caption: "The search covers the area you circle.",
-    aiCaption: "The AI has circled the piece. Start the search, or circle it yourself to correct it.",
+    aiCaption: "The AI has circled the piece. Tap “Spot this piece”, or circle it yourself to correct it.",
     instruction: {
       finger: "Circle the piece with your finger",
       mouse: "Circle the piece with your mouse or finger",
@@ -753,11 +799,10 @@ export const en: Catalog = {
     // Trace not kept: a tap, a line, a swipe, or a loop too small or left open. To be validated (à valider).
     tooSmall: "Draw a full loop, a little wider than the piece.",
     wholeImage: "Use the whole image",
-    launch: "Search for this piece",
     // Build 5 feedback: a wide capture received from iOS visual search, shown before searching.
     captureCaption: `${BRAND} will search this whole image. For a single piece, circle it.`,
     // Build 9 (batch 7a): iOS sent the whole screen (nobody circled); the whole image is already chosen.
-    captureFullScreen: `iOS sent the whole screen to ${BRAND}. Circle the piece for an exact search, or tap “Search for this piece” for the whole image.`,
+    captureFullScreen: `iOS sent the whole screen to ${BRAND}. Circle the piece for an exact search, or tap “Spot this piece” for the whole image.`,
     // Build 11 (sketches 22 and 23): under a gallery photo, reopen the photo library; under a gallery video's image, back
     // to choosing the moment.
     anotherPhoto: "Choose another photo",
@@ -968,9 +1013,6 @@ export const en: Catalog = {
       inStock: "In stock",
       soldOut: "Sold out",
       source: "according to Google, at the time of the search",
-      hint: "Explains where this information comes from.",
-      explanation: "According to Google, at the time of the search. Stock may have changed since then: check it on the shop's website before you buy.",
-      close: "OK",
     },
     inStockOnly: "In stock only",
     inStockOnlyHint: "Hides offers listed as sold out, by Google or on the shop's page. Offers with unknown stock stay.",
@@ -985,11 +1027,6 @@ export const en: Catalog = {
       identifiedOnePrice: (shops: number, price: string) => `Piece identified, based on the shops' listing titles: ${shops} shops, all at ${price} at the time of the search.`,
       close: "Piece probably found, based on the shops' listing titles: check the model before you buy.",
       lookalikes: "No exact piece found: here are the closest ones.",
-      hint: `Explains how ${BRAND} decides.`,
-      sheetTitle: "Based on the shops' listing titles",
-      how: `${BRAND} reads the titles of the offers in “This piece at other shops”. Only well-known shops and official brand stores count, not marketplaces or resale sites, where each seller writes their own title. “Piece identified”: at least two different shops among them name the same brand and the same model there. “Piece probably found”: only one of them does. Otherwise, the suggestions are only pieces that look alike.`,
-      limits: `${BRAND} checks neither whether a piece is an original nor its condition, and this sentence doesn't change the order of the suggestions. Prices are those shown by the shops at the time of the search. Always check before you buy.`,
-      closeButton: "OK",
     },
     // Pre-owned luxury (components/luxury-resale.tsx). If a link in this list ever becomes an affiliate link,
     // `leave` becomes false: change it, add the "Affiliate link" mention and the terms sentence.
@@ -1006,6 +1043,33 @@ export const en: Catalog = {
       limits: `${BRAND} doesn't see the pieces on these sites, their prices or their condition: the resale site presents them and answers for them, under its own terms. Check before you buy.`,
       leave: `You're about to leave ${BRAND}: the site opens in your browser. None of these links is an affiliate link: ${BRAND} earns nothing on these purchases.`,
       close: "Close",
+    },
+    // Sketch 47 "One explanation" (validated by the founder on 16 December 2026, "experience" analysis no. 15): ONE
+    // "About ⓘ" on the chip row opens a sheet with short sections, only those that apply (components/about-results.tsx,
+    // lib/about-results.ts). They carry, shortened, the explanations of the former ⓘ sheets; the short labels stay next
+    // to each link. The full detail stays in the terms of use (link at the bottom of the sheet). FOR THE LAWYER TO REVIEW.
+    about: {
+      link: "About",
+      linkLabel: "About these results",
+      hint: "Explains how the suggestions are ordered, where prices come from and what the labels mean.",
+      title: "About these results",
+      likenessTitle: "Likeness",
+      likeness: "In “Relevance”, suggestions go from the closest to the least close to your image, those with a price first; the other sorts order by price.",
+      verdict: `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`,
+      marksTitle: "Shop labels",
+      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, official and well-known shops move up a little; unusually low prices come last.`,
+      marksOfficial: `The official store of the piece's brand only comes first there if ${BRAND} could confirm that it really is that brand's store: this isn't always the case, even when it carries the label.`,
+      marksBrandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first in “Relevance”: the same rule for every brand, and none pays for it. This isn't always possible, even when a shop carries the label.`,
+      marksCheck: "Always check the shop before you pay.",
+      pricesTitle: "Prices and stock",
+      prices: "Recorded at the time of the search; they may have changed since. Check them at the shop before you buy.",
+      stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available.`,
+      readPrice: (when: string) =>
+        `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
+      affiliateTitle: "Affiliate links",
+      affiliate: `If you buy through a link marked “Affiliate link”, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
+      resaleTitle: "Pre-owned",
+      resale: `“Pre-owned luxury” opens resale sites chosen by ${BRAND}, listed in alphabetical order; none of them pays ${BRAND}. ${BRAND} doesn't see their pieces, prices or condition: the resale site answers for them.`,
     },
     // "Matching the mockups" batch: the sort pill, the short filter labels (contained in their spoken names), the "More" cell.
     sortMenuLabel: (choice: string) => `Sort results: ${choice}`,
@@ -1030,16 +1094,10 @@ export const en: Catalog = {
     // (components/shop-price-note.tsx, lib/shop-offer.ts), and the store of the piece's brand first (lib/price-first.ts).
     shopPrice: {
       label: "Price read on the site",
-      hint: "Explains where this price comes from.",
       from: (price: string) => `from ${price}`,
-      explanation: (when: string) =>
-        `Price read by ${BRAND} on the shop's page, ${when}. It may have changed and may depend on the size, color or delivery country: check it on the site before you buy.`,
       stockSource: "according to the shop's page",
-      stockExplanation: (when: string) => `According to the shop's page, read ${when}. Not every size is necessarily available.`,
-      close: "OK",
     },
     brandStore: "At the brand's store",
-    brandFirstExplanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it is shown first in the “Relevance” order: the same rule for every brand, and none pays for it. This isn't always possible, even when a shop carries the label. In “This piece at other shops”, other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
     // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
     morePiecesTitle: "More suggestions",
     // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.
@@ -1192,7 +1250,7 @@ export const en: Catalog = {
     invitationsHint: "These people are writing to you although you don't follow each other. They learn nothing about your choice unless you accept.",
     conversations: "Conversations",
     emptyTitle: "No conversations yet",
-    emptyBody: "To write to someone, open their profile and tap “Message”.",
+    emptyBody: "Write to a member or send them a piece: your conversations will show up here.",
     loadError: "Couldn't load your messages.",
     loadMore: "Show older conversations",
     unread: "Unread",
@@ -1494,7 +1552,7 @@ export const en: Catalog = {
     received: "Received",
     entryHint: "Your pieces, saved posts, collections and received pieces.",
     collectionsEmptyTitle: "No collections yet",
-    collectionsEmpty: "Create a collection, then add wishes and saved posts to it.",
+    collectionsEmpty: "A trip, a wedding, a season: group your wishes by project, and show them to your friends if you like.",
   },
   feed: {
     emptyTitle: "Your feed is still quiet",
@@ -1564,8 +1622,8 @@ export const en: Catalog = {
   },
   wishlist: {
     title: "Wishlist",
-    emptyTitle: "Your Wishlist is empty",
-    empty: "Spot a first piece to begin.",
+    emptyTitle: "Save a piece, we'll watch its price",
+    empty: `Tap “Save” under a result: if its price drops, ${BRAND} lets you know.`,
     emptyCta: "Spot a piece",
     loadError: "Couldn\'t load your Wishlist.",
     privateNote: "Your Wishlist is private: nothing is shared without your consent.",
@@ -1616,7 +1674,7 @@ export const en: Catalog = {
     followers: "Followers",
     followingCount: "Following",
     emptyVaultTitle: "No purchases yet",
-    emptyVault: "Add a piece with its photo, or confirm a purchase from Spotter.",
+    emptyVault: "Your purchased pieces, all here with their photos, ready to show your friends or post.",
     addPiece: "Add a piece",
     avatarUpdated: "Profile photo updated",
     emptyLifestyle: "No posts yet",
@@ -1938,7 +1996,7 @@ export const en: Catalog = {
     title: "Activity",
     empty: "No activity yet.",
     emptyTitle: "Nothing new",
-    emptyBody: "Likes, follows and comments will show up here.",
+    emptyBody: "Likes, follows, comments and price drops on your Wishlist will show up here.",
     follow: "started following you.",
     like: "liked your post.",
     comment: "commented on your post.",

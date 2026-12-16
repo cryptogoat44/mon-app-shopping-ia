@@ -279,7 +279,12 @@ describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de
   it("l'écran où l'on entoure : le cercle d'avant seulement depuis les résultats (`again`), et il garde le nouveau", () => {
     const ciblage = read("src/app/(app)/spot/ciblage.tsx");
     expect(ciblage).toContain('useState<PieceZone | null>(() => (again === "1" && draft ? previousZone(draft.crop, draft.circle) : null));');
-    expect(ciblage).toContain("updateDraft({ crop: zone.crop, circle: zone, zoneByAi: false, wordsShopAnnounced: false, pieceAiAsked: false });");
+    // Croquis 48 « Un seul écran, un seul verbe » (16 décembre 2026) : le nouveau tracé est gardé avec sa zone, et la zone
+    // est celle du membre ; la recherche part par le bloc partagé (launchPhoto : la zone, puis les drapeaux des mots
+    // recalculés d'après ce qui est affiché au lancement).
+    expect(ciblage).toMatch(/const changeZone = \(next: PieceZone\) => \{\s*setZone\(next\);\s*updateDraft\(\{ circle: next, zoneByAi: false \}\);/);
+    expect(ciblage).toContain("useSpotQuestion({ media, setMedia, params: NO_PARAMS, preview: NO_PREVIEW, zone, zoneFromAi: false, imageSize })");
+    expect(ciblage).not.toContain("/spot/analysis");
     expect(read("src/app/(app)/spot/lancer.tsx")).toMatch(/const changeZone = \(next: PieceZone\) => \{\s*setZone\(next\);\s*\/\/[^\n]*\n\s*updateDraft\(\{ circle: next \}\);/);
     expect(read("src/components/spot-corrections.tsx")).toContain('router.replace({ pathname: "/spot/ciblage", params: { again: "1" } })');
   });

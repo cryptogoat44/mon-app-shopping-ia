@@ -269,6 +269,20 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Build 11, croquis 52 « Les plus spottées cette semaine » (validé par le
+  // fondateur le 16 décembre 2026) : GET /api/video-links/most-spotted, le
+  // classement des pièces confirmées par plusieurs membres pendant 7 jours,
+  // sans aucun nom (lib/mostSpotted.ts : lecture des tables de 0038 et 0039,
+  // aucune migration). ÉTEINT par défaut : seule la valeur exacte "true"
+  // l'allume, et seulement avec VIDEO_FOUND_PIECES_ENABLED (toucher une pièce
+  // ouvre sa page, GET /api/video-links/piece) ; éteint, la route répond 404
+  // « most_spotted_off » et l'app cache la section. Allumé par le fondateur, à
+  // la main, dans Render, après relecture de la politique de confidentialité.
+  // Hors de la liste des variables modifiables par les outils (render-guard).
+  MOST_SPOTTED_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // La page look (lot « page look », migration 0057, décisions du fondateur
   // du 23 novembre 2026) : « Partager le look » crée un lien vers une page
   // visible sans compte. COUPÉE par défaut : seule la valeur exacte "true"

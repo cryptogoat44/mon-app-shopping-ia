@@ -30,7 +30,8 @@ export interface EmptyStateAction {
 type EmptyStateProps =
   | {
       variant?: "empty";
-      /** L'icône fine, dessinée par l'écran (EMPTY_ICON_SIZE, color.acier, EMPTY_ICON_STROKE). */
+      /** L'icône fine, dessinée par l'écran (EMPTY_ICON_SIZE, color.acier, EMPTY_ICON_STROKE) ; ou, aux Envies vides,
+       * l'envie fantôme du croquis 51 (components/wish-ghost-card.tsx). Muette pour VoiceOver dans les deux cas. */
       icon?: ReactNode;
       title: string;
       /** UNE phrase. */

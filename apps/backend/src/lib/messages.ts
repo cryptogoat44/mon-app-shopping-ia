@@ -233,6 +233,8 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   // Build 9, lot « Instagram prévisible » : les pièces trouvées depuis une vidéo (routes/videoLinks.ts).
   "Les pièces trouvées depuis une vidéo ne sont pas disponibles.": "Pieces found from a video aren't available.",
   "Cette recherche n'est pas associée à cette vidéo.": "This search isn't linked to this video.",
+  // Build 11, croquis 52 « Les plus spottées cette semaine » (routes/videoLinks.ts, lib/mostSpotted.ts).
+  "Les pièces les plus spottées ne sont pas disponibles.": "The most spotted pieces aren't available.",
   // Alertes prix et stock (lot 2, routes/wishAlerts.ts, lib/rateLimits.ts).
   "Vous avez signalé beaucoup de pièces aujourd'hui. Réessayez demain.": "You've reported a lot of pieces today. Please try again tomorrow.",
   "Vous avez changé beaucoup d'alertes en peu de temps. Réessayez dans un moment.": "You've changed a lot of alerts in a short time. Please try again in a moment.",

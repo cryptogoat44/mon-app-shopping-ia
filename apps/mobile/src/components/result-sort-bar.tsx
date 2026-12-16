@@ -52,6 +52,7 @@ export function ResultSortBar({
   stockShown = false,
   verdict = null,
   onLayout,
+  trailing = null,
 }: {
   view: ResultView;
   onChange: (view: ResultView) => void;
@@ -62,9 +63,13 @@ export function ResultSortBar({
   verdict?: ReactNode;
   /** Hauteur de la rangée collée, pour poser une section juste dessous (lib/use-hero-reveal.ts). */
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** Croquis 47 « Une seule explication » : « À propos ⓘ », au bout de la rangée, à droite (components/about-results.tsx). */
+  trailing?: ReactNode;
 }) {
   return (
-    <View style={styles.bar} onLayout={onLayout} testID="result-sort-bar">
+    // Croquis 47 (validé par le fondateur le 16 décembre 2026) : « À propos ⓘ » à droite, hors de la partie qui défile :
+    // toujours visible, même quand les pastilles défilent sur le côté (320 points, grand texte), et collé en haut avec elles.
+    <View style={[styles.bar, trailing ? styles.barWithTrailing : null]} onLayout={onLayout} testID="result-sort-bar">
       {/* Une seule rangée de pastilles, qui défile sur le côté quand elle ne tient pas (320 points, grand texte)
           plutôt qu'une pastille seule sur une deuxième rangée (lot « finitions de l'œil »). scrollsToTop={false} :
           toucher l'heure remonte la page, la seule liste de l'écran qui l'accepte (iOS ne remonte rien quand deux
@@ -90,6 +95,7 @@ export function ResultSortBar({
         </Pressable>
         {stockShown ? <InStockOnlyToggle view={view} onChange={onChange} /> : null}
       </ScrollView>
+      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
   );
 }
@@ -283,6 +289,9 @@ const styles = themedStyles(() => ({
   // aucune marge ni hauteur en plus (le haut de la page reste celui mesuré au lot « finitions de l'œil »). La gouttière
   // passe dans la rangée qui défile : les pastilles glissent jusqu'au bord de l'écran au lieu d'être coupées à 16 points.
   bar: { backgroundColor: color.porcelaine, marginHorizontal: -space.md },
+  // Croquis 47 : la rangée qui défile prend la place libre, « À propos ⓘ » garde la sienne, à 16 points du bord droit.
+  barWithTrailing: { flexDirection: "row", alignItems: "center" },
+  trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.xs },
   infoLine: { marginBottom: space.xs },
   filters: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.md },
   // Zone tactile de 44 points autour d'une pastille de 32 (maquette « Écrin » 4). Grand texte : la pastille

@@ -20,11 +20,13 @@ import { HistorySearchMode, useHistorySearchMode } from "@/components/history-se
 import { homeFieldTop } from "@/lib/history-search-travel";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { RecentSearchActionsContext, useRecentSearchActions } from "@/components/recent-search-actions";
+import { MostSpottedSection, useMostSpotted } from "@/components/most-spotted";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
 import { LatestScreenshotsNote, LatestScreenshotsQuestion, LatestScreenshotsStrip, useLatestScreenshots } from "@/components/latest-screenshots";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { VisualSearchTip, useVisualSearchTipDue } from "@/components/visual-search-tip";
+import { ShareGestureCard, useShareGestureDue } from "@/components/share-gesture-card";
 import { useAuth } from "@/lib/auth-context";
 import { importPhotoForSpotter, prepareSharedPhoto, takePhotoForSpotter, type ImportResult } from "@/lib/image-import";
 import { latestVideoUri, loadLatestVideo, loadLatestVideoReduced, saveLatestVideoChoice, saveLatestVideoReduced } from "@/lib/latest-video";
@@ -499,6 +501,8 @@ export default function SpotterScreen() {
   const latestVideo = useLatestVideo();
   // Croquis 32 : « Vos dernières captures » (app iPhone, sur accord).
   const screenshots = useLatestScreenshots();
+  // Croquis 52 : « Les plus spottées cette semaine » (rien tant que le serveur ne la donne pas).
+  const mostSpotted = useMostSpotted();
   const latest = latestVideo.state.kind === "ready" ? latestVideo.state.video : null;
   // Lot limites annoncées : pause du service ou dernières recherches, dites avant de choisir une photo.
   const limits = useSearchLimits();
@@ -518,7 +522,11 @@ export default function SpotterScreen() {
   // Analyse « premier lancement » (16 décembre 2026) : après la première recherche aussi, une aide par visite (l'astuce
   // d'abord, la question sur la dernière vidéo ensuite).
   const tipDue = useVisualSearchTipDue();
-  const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit, tipDue);
+  // Croquis 50 (validé par le fondateur le 16 décembre 2026) : après la première pièce trouvée, la carte qui apprend à
+  // mettre l'app en favori du partage passe la première ; pas pendant qu'un partage s'ouvre (Spotter est caché, elle y
+  // serait comptée « vue » sans avoir été lue).
+  const shareDue = useShareGestureDue();
+  const helps = firstRunHelps(recentLoaded ? history.empty : null, guide.state, guide.closedThisVisit, tipDue, hiddenForShare ? null : shareDue);
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière rangée remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
   // Taper dans le champ accroché (ou toucher sa croix) : il reste en haut pendant
@@ -598,7 +606,7 @@ export default function SpotterScreen() {
 
   async function handleRefresh() {
     setRefreshing(true);
-    await Promise.all([history.reload(), latestVideo.refresh(), screenshots.refresh(), limits.refresh()]);
+    await Promise.all([history.reload(), latestVideo.refresh(), screenshots.refresh(), limits.refresh(), mostSpotted.refresh()]);
     setRefreshing(false);
   }
 
@@ -633,8 +641,6 @@ export default function SpotterScreen() {
       </View>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
       <SearchLimitsNotice notice={limits.notice} />
-      {/* L'astuce (iPhone, iOS 26) : seulement après une première recherche (lot « simplicité »). */}
-      {helps.includes("tip") ? <VisualSearchTip /> : null}
       {entries.linkHelp ? (
         <View style={styles.sharedHelp}>
           <ScreenshotHelp onAddScreenshot={entries.addPhoto} onAddVideo={entries.addVideo} busy={entries.importing} />
@@ -684,7 +690,15 @@ export default function SpotterScreen() {
       {/* Croquis 36 « Spotter le premier jour » (validé par le fondateur le 16 décembre 2026) : les outils d'abord,
           toujours visibles ; le guide dessous, à la place de « Comment ça marche » (l'écran vide de Spotter). */}
       {helps.includes("guide") ? <FirstRunGuide onClose={guide.close} /> : null}
+      {/* Après une première recherche (lot « simplicité ») : les cartes dessinées qui apprennent un geste (croquis 50),
+          à la même place que le guide, sous les outils : le partage depuis TikTok ou Instagram (app iPhone), puis
+          l'astuce d'iOS 26 (capture, entourer, choisir l'app) à une visite suivante. */}
+      {helps.includes("shareGesture") ? <ShareGestureCard /> : null}
+      {helps.includes("tip") ? <VisualSearchTip /> : null}
       {helps.includes("howItWorks") ? <HowItWorksCard /> : null}
+      {/* Croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) : sous les outils et
+          le guide, avant « Mes vidéos » et l'historique ; remplit aussi l'accueil d'un nouveau membre. */}
+      <MostSpottedSection pieces={mostSpotted.pieces} />
       {/* Build 7, lot « garder » : « Mes vidéos », seulement quand une publication est gardée sur ce téléphone (et le ménage, une fois par visite). */}
       <MyVideosRow />
       <HistoryHeader history={history} />

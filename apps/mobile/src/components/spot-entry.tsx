@@ -192,8 +192,9 @@ export function LatestVideoCard({
         <>
           <QueryInput value={query} onChangeText={onQuery} onSubmit={() => valid && !busy && onLaunch()} testID="latest-query" style={styles.input} />
           {linkInQuery ? <LinkNotice style={styles.notice} onAddVideo={onAddVideo} link={query} /> : null}
-          {/* Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun. */}
-          <Button label={t.launch.launch} onPress={onLaunch} disabled={!valid} loading={busy} fullWidth style={styles.primary} />
+          {/* Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun. Croquis 48 « Un seul verbe » (validé
+              par le fondateur le 16 décembre 2026) : « Spotter cette pièce », comme partout. */}
+          <Button label={t.launch.searchPiece} onPress={onLaunch} disabled={!valid} loading={busy} fullWidth style={styles.primary} />
         </>
       ) : null}
     </View>

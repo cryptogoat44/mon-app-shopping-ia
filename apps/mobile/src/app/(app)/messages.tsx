@@ -167,11 +167,14 @@ export default function MessagesScreen() {
               ))}
             </View>
           ) : isEmpty ? (
+            // Analyse « expérience », n° 21 (un écran vide qui montre ce qu'on y gagne, dans le modèle du croquis 26) : la
+            // phrase dit ce qui arrivera ici ; sa seule action est « Nouveau message » (croquis 43 : le choix de la
+            // personne, le même que le crayon de la barre), plus besoin de passer par un profil.
             <EmptyState
               icon={<MessagesIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
               title={t.messages.emptyTitle}
               message={t.messages.emptyBody}
-              action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
+              action={{ label: t.messages.newMessage, onPress: () => router.push("/choisir-conversation"), testID: "messages-vide-nouveau" }}
             />
           ) : (
             <>

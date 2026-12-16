@@ -94,7 +94,9 @@ import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
 import { ResultTabBar } from "@/components/result-tab-bar";
 import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
-import { BrandShopFirstContext, OfferMarkNote } from "@/components/offer-mark";
+import { OfferMarkNote } from "@/components/offer-mark";
+import { AboutResultsContext, AboutResultsLink } from "@/components/about-results";
+import { aboutFacts } from "@/lib/about-results";
 import { StockNote } from "@/components/stock-note";
 import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
@@ -1264,6 +1266,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(marksResult ?? NO_LISTS).some(hasPrice) : noticeShown);
   // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
   const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;
+  // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : ce que montre ce résultat, pour
+  // les sections de « À propos » (seulement celles qui s'appliquent ; lib/about-results.ts).
+  const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale) });
 
   function toggleWithoutPrice() {
     const open = !noPriceOpen;
@@ -1366,7 +1371,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <OfferWatchContext.Provider value={offerWatch}>
       <ProposalMenuContext.Provider value={cardMenu}>
-      <BrandShopFirstContext.Provider value={allPieces(result).some((p) => p.brandShop === true)}>
+      {/* Croquis 47 : sur cet écran, les mentions courtes (boutique, stock, prix lu) restent écrites, sans « ⓘ » ni feuille à
+          elles ; leur explication est dans « À propos » (components/about-results.tsx). */}
+      <AboutResultsContext.Provider value>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
@@ -1421,6 +1428,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           stockShown={stockFilterShown(result, view)}
           verdict={verdictNode}
           onLayout={heroReveal.onStickyLayout}
+          // Croquis 47 : UN « À propos ⓘ » au bout de la rangée collée, à la place des ⓘ éparpillés.
+          trailing={<AboutResultsLink facts={about} />}
         />
         {/* Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026) : la ligne grise
             (verdict, sinon le résumé des prix, sinon « Recherche dans d'autres boutiques… ») passe sous le prix de la
@@ -1533,7 +1542,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 <OfferMarkNote piece={piece} />
                 {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, au moment de la recherche (components/stock-note.tsx). */}
                 <StockNote piece={piece} />
-                {/* Retours du build 5 : « Prix lu sur le site ⓘ » (components/shop-price-note.tsx). */}
+                {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx ; croquis 47 : sans « ⓘ »). */}
                 <ShopPriceNote piece={piece} />
               </View>
             ) : null}
@@ -1569,8 +1578,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 <Text style={styles.blockedLink}>{t.result.merchantLinkBlocked}</Text>
               </Pressable>
             ) : null}
-            {/* « Lien affilié » seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts). */}
-            <AffiliateMention isAffiliate={isAffiliateLink(piece)} explain centered />
+            {/* « Lien affilié » seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts). Croquis 47 : la
+                mention reste écrite sous le lien ; ce qu'elle veut dire est dans « À propos » (section « Liens affiliés »). */}
+            <AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />
 
             {/* Rangée d'actions à pictogrammes (maquette « Écrin » 4, décision 15).
                 Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : des pictogrammes nus et leur petit
@@ -1744,7 +1754,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
         {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
-      </BrandShopFirstContext.Provider>
+      </AboutResultsContext.Provider>
       </ProposalMenuContext.Provider>
       </OfferWatchContext.Provider>
 

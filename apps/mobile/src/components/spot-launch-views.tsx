@@ -9,11 +9,13 @@ import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { VideoIcon } from "@/components/icons";
 import { LinkNotice } from "@/components/link-notice";
+import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { PieceTracer } from "@/components/piece-tracer";
 import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
 import { placeholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
+import type { LimitsNotice } from "@/lib/search-limits";
 import type { PhotoWordsMode } from "@/lib/words-outcome";
 import type { FramePreview } from "@/lib/video-timeline";
 import { pressedStyle } from "@/theme/pressed";
@@ -375,11 +377,13 @@ export interface AskProps {
   context?: ReactNode;
   /** Photo : hauteurs mesurées de la pastille, de la note des mots, des deux lignes « Plusieurs pièces… » et de la
    * demande d'accord (l'écran règle la taille de la photo). */
-  onMeasure?: (part: "context" | "note" | "question" | "consent", height: number) => void;
+  onMeasure?: (part: "context" | "note" | "question" | "consent" | "limits", height: number) => void;
   /** Retours du build 5 : le bouton, pour mesurer sa place à l'écran (l'écran descend jusqu'à lui s'il en sort). */
   buttonRef?: Ref<View>;
   /** Lot 7A (SPOT_WORDS_WHEN_WIDE) : le bloc « préciser la pièce » ; absent : rien. */
   wordsPrompt?: PhotoWordsPrompt;
+  /** Croquis 48 : les recherches restantes, dites juste au-dessus du bouton (lib/search-limits.ts, remainingNotice). */
+  remaining?: LimitsNotice | null;
 }
 
 /** Lot 7A, préciser la pièce par écrit (lib/words-outcome.ts, photoWordsMode). */
@@ -449,6 +453,14 @@ export function AskView(p: AskProps) {
         </Text>
       ) : null}
       {p.message ? <ErrorMessage style={styles.message}>{p.message}</ErrorMessage> : null}
+      {/* Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : « Il vous reste N
+          recherches aujourd'hui. », toujours dit avant le bouton, dans la ligne discrète commune ; sa hauteur est mesurée
+          (la photo rétrécit d'autant, le bouton reste visible). */}
+      {p.remaining ? (
+        <View onLayout={(event) => p.onMeasure?.("limits", event.nativeEvent.layout.height)} testID="recherches-restantes">
+          <SearchLimitsNotice notice={p.remaining} />
+        </View>
+      ) : null}
       {/* Le bouton principal commun (R9) ; la vue autour garde la référence que l'écran mesure. */}
       <View ref={p.buttonRef} style={[styles.primary, p.photoWords ? styles.primaryPhoto : null]}>
         <Button label={p.launchLabel} onPress={p.onLaunch} disabled={!p.canLaunch} fullWidth />

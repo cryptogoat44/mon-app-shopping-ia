@@ -1,9 +1,10 @@
-import { createContext, useContext, useRef, useState } from "react";
-import { Pressable, Text } from "react-native";
+import { useContext, useRef, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import type { Piece } from "@/api/types";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
+import { AboutResultsContext } from "@/components/about-results";
 import { VerifiedIcon } from "@/components/icons";
 import { Sheet, type SheetHandle } from "@/components/sheet";
 import { withPressed } from "@/theme/pressed";
@@ -17,17 +18,25 @@ import { themedStyles } from "@/theme/themed-styles";
 // carte en grand (VoiceOver la lit juste après la carte). Sans mention
 // (ancien serveur, offre ordinaire) : rien.
 
-/** Retours du build 5 (boutique de la marque en premier, lib/price-first.ts) : le résultat affiché contient une pièce
- * chez sa marque (`brandShop`) — la feuille ⓘ dit alors la règle nouvelle ; sinon l'ancienne phrase, qui reste exacte. */
-export const BrandShopFirstContext = createContext(false);
-
+// Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : sur l'écran Résultat
+// (AboutResultsContext), la mention reste écrite, courte, sans « ⓘ » ni feuille à elle : son explication (et la règle
+// de la boutique de la marque en premier, quand une pièce chez sa marque est là) est dans « À propos »
+// (components/about-results.tsx). Ailleurs (page look, pièce d'une vidéo), la feuille d'une phrase reste.
 export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
   const [open, setOpen] = useState(false);
-  const brandFirst = useContext(BrandShopFirstContext);
+  const plain = useContext(AboutResultsContext);
   const mark = piece.offerMark;
   if (!mark) return null;
   const label = t.result.offerMark[mark];
   const known = mark === "known_shop" || mark === "official_shop";
+  if (plain) {
+    return (
+      <View style={styles.note} accessible accessibilityLabel={label} testID="mention-offre">
+        {known ? <VerifiedIcon size={12} tint={color.vert} /> : null}
+        <Text style={known ? [styles.label, styles.known] : styles.label}>{label}</Text>
+      </View>
+    );
+  }
   return (
     <>
       <Pressable
@@ -45,7 +54,7 @@ export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
           {label} <Text style={styles.more}>ⓘ</Text>
         </Text>
       </Pressable>
-      {open ? <OfferMarkSheet title={label} body={brandFirst ? t.result.brandFirstExplanation : t.result.offerMark.explanation} onClose={() => setOpen(false)} /> : null}
+      {open ? <OfferMarkSheet title={label} body={t.result.offerMark.explanation} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

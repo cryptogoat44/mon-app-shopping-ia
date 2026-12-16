@@ -1,10 +1,10 @@
 // Le bloc « question » de « Entourez la pièce » (lot « socle » du build 7) : tout ce qui est SOUS l'image — la
 // pastille du lien, « Plusieurs pièces dans la zone ? Précisez laquelle. », le champ facultatif et ses notes, l'accord
-// de l'IA, les limites, « Chercher cette pièce » et le lancement (useSpotLaunch) — sorti de app/(app)/spot/lancer.tsx
+// de l'IA, les limites, « Spotter cette pièce » et le lancement (useSpotLaunch) — sorti de app/(app)/spot/lancer.tsx
 // pour qu'un autre écran puisse l'afficher sous un autre média. Rien n'a changé de ce qu'il fait.
 //
 // La règle dure du build 6 reste ici, entière : s'il manque de la place, c'est l'image qui rétrécit (photoHeight),
-// jamais « Chercher cette pièce » qui sort de l'écran (keepButtonInView, la page descendue au clavier).
+// jamais « Spotter cette pièce » qui sort de l'écran (keepButtonInView, la page descendue au clavier).
 // L'écran qui s'en sert : appelle useSpotQuestion, donne `photoHeight` à son image, `measureHint`/`measureCaption` au
 // cadre de l'image, `scrollRef`/`onScroll`/`onContentSizeChange` à sa ScrollView, et rend <SpotQuestion> dessous ;
 // pendant la recherche, il rend <SpotQuestionWaiting> à la place de tout l'écran (components/spot-question.tsx).
@@ -159,8 +159,9 @@ function useAsk(
       setMessage(null);
     },
     onLaunch: flow.launch,
-    // Photo : « Chercher cette pièce » (maquette « Écrin » 3) ; vidéo : « Lancer », ou « Choisir l'image » sans l'IA.
-    launchLabel: photoWords ? t.launch.searchPiece : isVideo && flow.declined ? t.launch.chooseImage : t.launch.launch,
+    // Croquis 48 « Un seul verbe » (validé par le fondateur le 16 décembre 2026) : « Spotter cette pièce » partout (photo,
+    // capture, lecteur, vidéo analysée par l'IA) ; seule la vidéo sans l'IA garde « Choisir l'image » (rien ne part encore).
+    launchLabel: isVideo && flow.declined ? t.launch.chooseImage : t.launch.searchPiece,
     // Photo : « Lancer » attend la zone, dont le résultat dépend (lot entourer la pièce).
     canLaunch: enoughWords && !linkInQuery && (!photoWords || zoneReady(zone)),
     declined: isVideo && flow.declined,
@@ -181,8 +182,9 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
   const insets = useSafeAreaInsets();
   // Photo : hauteurs mesurées de la pastille de la vidéo associée, de la note des mots, du conseil « Zone large »,
   // des deux lignes « Plusieurs pièces… » (lot 7A) et de la demande d'accord de l'IA (retours du build 5).
-  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0, question: 0, consent: 0, caption: 0 });
-  const measureAsk = useCallback((part: "context" | "note" | "hint" | "question" | "consent" | "caption", height: number) => {
+  // Croquis 48 : et la ligne des recherches restantes, juste au-dessus du bouton (`limits`).
+  const [contextHeights, setContextHeights] = useState({ context: 0, note: 0, hint: 0, question: 0, consent: 0, caption: 0, limits: 0 });
+  const measureAsk = useCallback((part: "context" | "note" | "hint" | "question" | "consent" | "caption" | "limits", height: number) => {
     setContextHeights((previous) => (Math.abs(previous[part] - height) < 1 ? previous : { ...previous, [part]: height }));
   }, []);
   const measureHint = useCallback((height: number) => measureAsk("hint", height), [measureAsk]);
@@ -199,6 +201,15 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
   // (jamais de lancement automatique non plus). Compteur inconnu : rien ne change.
   const limits = useSearchLimits();
   const blocked = blocksLaunch(limits.notice);
+  // Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : le nombre de recherches
+  // restantes, toujours dit juste avant « Spotter cette pièce » (lib/search-limits.ts, remainingNotice) ; quand les
+  // limites bloquent, l'encadré au-dessus de l'image le dit à sa place (SpotQuestionLimits). Sa hauteur est comptée
+  // (la photo rétrécit d'autant) ; partie, sa place revient à la photo.
+  const remaining = blocked ? null : limits.remaining;
+  const remainingShown = remaining !== null;
+  useEffect(() => {
+    if (!remainingShown) measureAsk("limits", 0);
+  }, [remainingShown, measureAsk]);
   // Préciser la pièce (lot 7A, refait aux retours du build 5, option A) : sur une photo, les deux lignes et le champ
   // toujours là sous l'image, quelle que soit la zone (plus de lien « Préciser la pièce »). La zone large du membre ne
   // sert plus qu'à annoncer la question à VoiceOver.
@@ -240,7 +251,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
   // build 5 : la note est affichée dès que le champ contient des mots — des mots au lancement, la note est là.
   const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;
   const flow = useSpotLaunch({ ...media, preview: preview.source, query, crop: media.source === "photo" ? (zone?.crop ?? null) : null, auto: params.auto === "1" && !blocked, shopsNoteShown, pieceAi: namedPieceAiAsked(namedPieceState) });
-  // Lot 7B : les boutons de l'accord ne lancent que ce que « Chercher cette pièce » lancerait (zone prête, rien de bloqué).
+  // Lot 7B : les boutons de l'accord ne lancent que ce que « Spotter cette pièce » lancerait (zone prête, rien de bloqué).
   const canLaunchPhoto = media.source === "photo" && !blocked && zoneReady(zone) && flow.phase.kind === "ask";
   // Lot 7B : lu au retour de l'enregistrement de l'accord (pas au toucher) — écran monté, au premier plan, lançable.
   const focused = useRef(true);
@@ -267,7 +278,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
   // change jamais la taille de la photo, au lever du doigt ou ailleurs ; quand la note apparaît (champ touché), UN
   // mouvement doux, d'après la note et la demande d'accord mesurées d'avance ; champ quitté vide, la photo reprend sa
   // taille d'un mouvement doux (correction après relecture).
-  // Règle du fondateur : s'il manque de la place, c'est la photo qui rétrécit, jamais « Chercher cette pièce » qui sort.
+  // Règle du fondateur : s'il manque de la place, c'est la photo qui rétrécit, jamais « Spotter cette pièce » qui sort.
   // Le champ quitte l'écran (attente, accord, résultat) sans prévenir de son départ : il n'est plus touché, sinon le
   // voile resterait sur la photo au retour à la question (correction après relecture).
   useEffect(() => {
@@ -281,7 +292,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
     level,
     // Retours du build 5 : la consigne sous le titre au-delà de sa ligne comptée (18 ; 38 sur petit écran) — celle de
     // l'IA ou de la capture large passe souvent sur deux lignes.
-    context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom),
+    context: contextHeights.context + captionExtra(contextHeights.caption, windowHeight - insets.top - insets.bottom) + contextHeights.limits,
     hint: contextHeights.hint,
     // Description d'un lien analysé, ou champ du build 4 : pas les deux lignes.
     lines: wordsWhenWide && media.draft?.textSearchIfNoPrice !== true ? contextHeights.question : 0,
@@ -313,7 +324,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
     };
   }, [media.source]);
   // Lot 7B : la demande d'accord apparaît sous le champ (souvent clavier ouvert) — l'écran descend une fois jusqu'à elle
-  // et « Chercher cette pièce », comme à l'ouverture du clavier ; la photo garde sa taille.
+  // et « Spotter cette pièce », comme à l'ouverture du clavier ; la photo garde sa taille.
   const consentShown = namedPieceConsentShown(namedPieceState);
   useEffect(() => {
     if (!consentShown) return;
@@ -321,7 +332,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
     return () => cancelAnimationFrame(frame);
   }, [consentShown]);
   // Lot 7A, refait aux retours du build 5 (règle du fondateur) : malgré la photo réduite jusqu'à son plancher (très
-  // grand texte, accord de l'IA sur un petit écran), le bas de « Chercher cette pièce » sortirait de l'écran (à
+  // grand texte, accord de l'IA sur un petit écran), le bas de « Spotter cette pièce » sortirait de l'écran (à
   // l'ouverture, quand la note ou l'accord apparaissent) : une fois la page posée (après le changement de taille de la
   // photo), l'écran descend juste assez pour le montrer en entier. Jamais si le bouton est déjà visible (le titre reste
   // en haut) ; clavier ouvert, la descente jusqu'au bout s'en charge.
@@ -364,9 +375,11 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
     /** La question, avant le blocage des limites (SpotQuestion l'applique). */
     ask,
     limits,
-    /** Spotter en pause ou part du jour épuisée : « Chercher cette pièce » désactivé, l'avis affiché. */
+    /** Spotter en pause ou part du jour épuisée : « Spotter cette pièce » désactivé, l'avis affiché. */
     blocked,
-    /** La hauteur de l'image : elle rétrécit pour que « Chercher cette pièce » reste entièrement visible. */
+    /** Croquis 48 : la ligne « Il vous reste N recherches aujourd'hui. », juste au-dessus du bouton (null : rien). */
+    remaining,
+    /** La hauteur de l'image : elle rétrécit pour que « Spotter cette pièce » reste entièrement visible. */
     photoHeight,
     /** La même, sans le mouvement doux : l'écran du lecteur fait glisser son cadre lui-même (useStageGlide). */
     photoTarget,

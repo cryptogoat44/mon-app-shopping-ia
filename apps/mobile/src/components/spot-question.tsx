@@ -1,7 +1,7 @@
 // Le bloc « question » de « Entourez la pièce » (lot « socle » du build 7), sorti de app/(app)/spot/lancer.tsx pour
 // qu'un autre écran puisse l'afficher sous un autre média ; son état vient de lib/use-spot-question.ts. Rien n'a
 // changé de ce qu'il montre : mêmes textes, mêmes hauteurs, même attente, mêmes retours.
-//   <SpotQuestion>        : sous l'image — la pastille du lien, la question, le champ, l'accord, « Chercher cette pièce »,
+//   <SpotQuestion>        : sous l'image — la pastille du lien, la question, le champ, l'accord, « Spotter cette pièce »,
 //                           ou l'état du lancement (accord de l'IA, pièce non trouvée, panne, recherche à vérifier).
 //   <SpotQuestionLimits>  : l'avis des limites (Spotter en pause, part du jour épuisée), au-dessus de l'image.
 //   <SpotQuestionWaiting> : l'attente de la recherche, en plein écran — LE SEUL endroit où elle est rendue.
@@ -57,9 +57,9 @@ export interface SpotQuestionProps {
   photoShown: boolean;
 }
 
-/** Sous l'image : la question et « Chercher cette pièce », ou l'état du lancement. */
+/** Sous l'image : la question et « Spotter cette pièce », ou l'état du lancement. */
 export function SpotQuestion({ question, photoShown }: SpotQuestionProps) {
-  const { flow, ask, blocked, measureAsk, launchButton } = question;
+  const { flow, ask, blocked, measureAsk, launchButton, remaining } = question;
   return (
     // Mission « liens vidéo » : recherche associée à une vidéo (lecteur, ou lien en attente), avec sa croix — sous la photo, avant le bouton.
     <PhaseContent
@@ -70,6 +70,8 @@ export function SpotQuestion({ question, photoShown }: SpotQuestionProps) {
         context: photoShown ? <VideoContextLabel /> : undefined,
         onMeasure: measureAsk,
         buttonRef: launchButton,
+        // Croquis 48 : les recherches restantes, juste au-dessus de « Spotter cette pièce ».
+        remaining,
       }}
     />
   );
@@ -81,7 +83,7 @@ export function SpotQuestionLimits({ question, style }: { question: SpotQuestion
 }
 
 /** La recherche est partie : l'écran entier cède la place à l'attente (null sinon). Le seul endroit où l'attente de
- * « Chercher cette pièce » est rendue ; le lot « attente » la remplacera ici. */
+ * « Spotter cette pièce » est rendue ; le lot « attente » la remplacera ici. */
 export function SpotQuestionWaiting({ question }: { question: SpotQuestionState }) {
   const { flow, media, query } = question;
   if (flow.phase.kind !== "working") return null;

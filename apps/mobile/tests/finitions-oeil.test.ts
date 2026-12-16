@@ -57,15 +57,19 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     expect(screen).toContain("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
   });
 
-  it("le « ⓘ » est lié au dernier mot par une espace insécable ; les mots du verdict ne changent pas", () => {
-    expect(verdict).toContain('{sentence}{"\\u00A0"}<Text style={styles.more}>ⓘ</Text>');
-    expect(verdict).toContain("accessibilityLabel={sentence}");
+  // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la phrase n'a plus de « ⓘ » ;
+  // celui de « À propos » est lié à son mot par une espace insécable (jamais seul sur une ligne).
+  it("le « ⓘ » de « À propos » est lié à son mot par une espace insécable ; les mots du verdict ne changent pas", () => {
+    expect(read("src/components/about-results.tsx")).toContain('{t.result.about.link}\n          {"\\u00A0"}ⓘ');
+    expect(verdict).toContain("<Text style={styles.sentence}>{sentence}</Text>");
     expect(verdict).toContain("return Boolean(verdict && verdictSentence(verdict, t.result.verdict, getActiveLocale()));");
   });
 
-  it("deux lignes de 36 points, zone touchable de 44 sur l'iPhone ; les mentions ne réservent plus leur marge vide", () => {
+  it("deux lignes de 36 points (la même place qu'avant, rien ne bouge dessous) ; les mentions ne réservent plus leur marge vide", () => {
     expect(verdict).toContain('box: { minHeight: 36, justifyContent: "center" }');
-    expect(verdict).toContain("hitSlop={{ top: 4, bottom: 4 }}");
+    // Croquis 47 : la phrase n'est plus touchable ; « À propos ⓘ » garde 44 points sous le doigt.
+    expect(verdict).not.toContain("hitSlop");
+    expect(read("src/components/about-results.tsx")).toContain("link: { minHeight: size.touchTarget, minWidth: size.touchTarget,");
     expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
     // Retours du build 5 : le stock lu sur la page et « Prix lu sur le site » sont aussi des mentions de la rangée.
@@ -133,7 +137,9 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(marksPullUp(1, false)).toBe(8);
     expect(marksPullUp(1, true)).toBe(6);
     expect(screen).not.toContain("marksWithBadge");
-    expect(read("src/components/stock-note.tsx")).toContain("hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}");
+    // Croquis 47 : sur le Résultat, les mentions sont écrites (plus touchables) ; la mention de boutique garde sa zone de
+    // 44 points là où elle ouvre encore sa feuille (page look, pièce d'une vidéo).
+    expect(read("src/components/stock-note.tsx")).not.toContain("hitSlop");
     expect(read("src/components/offer-mark.tsx")).toContain("hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}");
   });
 });

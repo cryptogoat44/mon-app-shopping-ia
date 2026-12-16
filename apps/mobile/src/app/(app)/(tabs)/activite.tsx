@@ -20,6 +20,7 @@ import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
+import { AccountSuggestions } from "@/components/account-suggestions";
 import { Button } from "@/components/button";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { TabRootHeader, useScrolledUnder } from "@/components/screen-header";
@@ -377,14 +378,20 @@ export default function NotificationsScreen() {
           ListEmptyComponent={
             // Croquis 26 « Un écran vide » (Activité) : le cœur fin, « Rien de nouveau », une phrase, UNE action. Croquis 30 :
             // jamais sous des baisses de prix (l'écran n'est pas vide).
+            // Analyse « expérience », n° 21 (un écran vide qui montre ce qu'on y gagne, dans le modèle du croquis 26 ;
+            // croquis 51 validé le 16 décembre 2026) : la phrase dit tout ce qui arrivera ici, baisses de prix des Envies
+            // comprises ; dessous, les comptes à découvrir (la rangée commune du Fil vide, components/account-suggestions.tsx,
+            // absente quand le serveur n'en propose pas) : suivre quelqu'un est ce qui remplit cet écran.
             drops.length > 0 ? null : (
-              <EmptyState
-                icon={<HeartIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={0.9} />}
-                title={t.notifications.emptyTitle}
-                message={t.notifications.emptyBody}
-                action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
-                style={styles.empty}
-              />
+              <View style={styles.empty} testID="activite-vide">
+                <EmptyState
+                  icon={<HeartIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={0.9} />}
+                  title={t.notifications.emptyTitle}
+                  message={t.notifications.emptyBody}
+                  action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
+                />
+                <AccountSuggestions />
+              </View>
             )
           }
           ListFooterComponent={

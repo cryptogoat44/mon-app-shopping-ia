@@ -102,28 +102,24 @@ describe("les phrases, mot pour mot, en français et en anglais", () => {
     expect(verdictSentence({ level: "lookalikes" }, en.result.verdict, "en")).toBe("No exact piece found: here are the closest ones.");
   });
 
-  it("la feuille : comment Spotto décide, ce qu'il ne fait pas, « vérifiez toujours avant d'acheter »", () => {
-    expect(fr.result.verdict.sheetTitle).toBe("D'après les titres des boutiques");
-    expect(en.result.verdict.sheetTitle).toBe("Based on the shops' listing titles");
-    expect(fr.result.verdict.how).toBe(
-      `${BRAND} lit les titres des offres de « Cette pièce dans d'autres boutiques ». Seuls comptent les boutiques connues et les sites officiels des marques, sans les places de marché ni les sites de revente, où chaque vendeur écrit son titre. « Pièce identifiée » : au moins deux de ces boutiques, différentes, y nomment la même marque et le même modèle. « Pièce probablement trouvée » : une seule le fait. Sinon, les propositions sont seulement des pièces qui se ressemblent.`
+  // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la phrase n'ouvre plus sa propre
+  // feuille ; comment Spotto décide et ce qu'il ne vérifie pas sont dans « À propos » (section « Ressemblance »), et
+  // « vérifiez avant d'acheter » dans la section « Prix et stock » (components/about-results.tsx). Textes à relire par l'avocat.
+  it("« À propos » : comment Spotto décide, ce qu'il ne vérifie pas, « vérifiez avant d'acheter »", () => {
+    expect(fr.result.about.verdict).toBe(
+      `« Pièce identifiée » : au moins deux boutiques connues ou sites officiels de marques, différents (ni places de marché, ni sites de revente), nomment dans leurs titres la même marque et le même modèle ; « probablement trouvée » : un seul. Cette phrase ne change pas l'ordre, et ${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état.`
     );
-    expect(fr.result.verdict.limits).toBe(
-      `${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état, et cette phrase ne change pas l'ordre des propositions. Les prix sont ceux affichés par les boutiques au moment de la recherche. Vérifiez toujours avant d'acheter.`
+    expect(en.result.about.verdict).toBe(
+      `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`
     );
-    expect(en.result.verdict.how).toBe(
-      `${BRAND} reads the titles of the offers in “This piece at other shops”. Only well-known shops and official brand stores count, not marketplaces or resale sites, where each seller writes their own title. “Piece identified”: at least two different shops among them name the same brand and the same model there. “Piece probably found”: only one of them does. Otherwise, the suggestions are only pieces that look alike.`
-    );
-    expect(en.result.verdict.limits).toBe(
-      `${BRAND} checks neither whether a piece is an original nor its condition, and this sentence doesn't change the order of the suggestions. Prices are those shown by the shops at the time of the search. Always check before you buy.`
-    );
-    expect([fr.result.verdict.hint, en.result.verdict.hint]).toEqual([`Explique comment ${BRAND} décide.`, `Explains how ${BRAND} decides.`]);
-    // Glossaire (R30, 16 décembre 2026) : « OK » accuse réception (au lieu de « J'ai compris »).
-    expect([fr.result.verdict.closeButton, en.result.verdict.closeButton]).toEqual(["OK", "OK"]);
+    expect(fr.result.about.prices).toContain("Vérifiez-les chez la boutique avant d'acheter.");
+    expect(en.result.about.prices).toContain("Check them at the shop before you buy.");
+    // La phrase n'est dite que si le verdict est affiché (lib/about-results.ts, `verdict`).
+    expect(read("src/components/about-results.tsx")).toContain("return facts.verdict ? [texts.likeness, texts.verdict] : [texts.likeness];");
   });
 
   it("refusé : jamais « authentique » ni « promotion », jamais de garantie, de prix barré ni de prix de référence ; toujours « d'après les titres des boutiques » quand la phrase affirme", () => {
-    const all = JSON.stringify([fr.result.verdict, en.result.verdict, verdictSentence(IDENTIFIED, fr.result.verdict, "fr"), verdictSentence(IDENTIFIED, en.result.verdict, "en")]);
+    const all = JSON.stringify([fr.result.verdict, en.result.verdict, fr.result.about, en.result.about, verdictSentence(IDENTIFIED, fr.result.verdict, "fr"), verdictSentence(IDENTIFIED, en.result.verdict, "en")]);
     expect(all).not.toMatch(/authenti|promotion|promo\b|garanti|guarantee|référence|reference price|barré|vite|hurry|last one/i);
     for (const level of ["identified", "close"] as const) {
       const verdict: SearchVerdict = level === "identified" ? { level, shopCount: 2 } : { level };
@@ -210,9 +206,10 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     expect(bar.indexOf(") : verdict ? (")).toBeGreaterThan(bar.indexOf("export function ResultInfoLine("));
     const component = read("src/components/verdict-line.tsx");
     expect(component).toContain("if (!verdict || !sentence) return null;");
-    expect(component).toContain('accessibilityRole="button"');
-    expect(component).toContain("accessibilityLabel={sentence}");
-    expect(component).toContain("accessibilityHint={t.result.verdict.hint}");
+    // Croquis 47 (16 décembre 2026) : la phrase est écrite, plus touchable ; « À propos ⓘ » explique (une seule fois dans l'écran).
+    expect(component).toContain('<View style={styles.box} testID="verdict">\n      <Text style={styles.sentence}>{sentence}</Text>');
+    expect(component).not.toContain('accessibilityRole="button"');
+    expect(screen.match(/<AboutResultsLink /g)).toHaveLength(1);
     // La zone annoncée (site, Android) est celle, toujours là, de la ligne d'information (components/result-sort-bar.tsx).
     expect(bar).toContain('<View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">');
     expect(component).not.toContain("accessibilityLiveRegion");
@@ -251,13 +248,14 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     expect(screen.match(/<VerdictLine /g)).toHaveLength(1);
   });
 
-  it("la feuille : même forme que celles des mentions, ses deux paragraphes, « J'ai compris » ; tient en grand texte", () => {
+  it("l'explication : dans la feuille commune de « À propos », qui défile ; la phrase n'a plus de feuille à elle ; tient en grand texte", () => {
     const component = read("src/components/verdict-line.tsx");
+    expect(component).not.toMatch(/<Sheet|VerdictSheet|<Pressable/);
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
-    // confiné dans la feuille et « Réduire les animations » (un fondu).
-    // Charte d'homogénéité (croquis 27, 16 décembre 2026) : le titre de la feuille commune et UN bouton principal en bas.
-    for (const words of ["<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={t.result.verdict.sheetTitle} footer={<Button label={t.result.verdict.closeButton}", "{t.result.verdict.how}", "{t.result.verdict.limits}", "<ScrollView"]) {
-      expect(component, words).toContain(words);
+    // confiné dans la feuille et « Réduire les animations » (un fondu). Croquis 47 : son titre « À propos de ces résultats ».
+    const about = read("src/components/about-results.tsx");
+    for (const words of ['<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={texts.title} testID="a-propos-feuille">', "<ScrollView"]) {
+      expect(about, words).toContain(words);
     }
     for (const words of ["accessibilityViewIsModal", "if (reduceMotionNow()) {"]) expect(read("src/components/sheet.tsx"), words).toContain(words);
     // Ni hauteur fixe ni nombre de lignes : la phrase passe à la ligne (320 points, grand texte).
