@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Switch } from "@/components/switch";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
@@ -108,6 +108,7 @@ async function saveExportFile(file: ExportFile) {
 // (components/settings-group.tsx) tant qu'ils ne sont pas passés aux lignes communes.
 export default function SettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { locale, themePreference, chooseLocale, chooseTheme } = usePreferences();
   const { signOut, signOutAfterDeletion, profile } = useAuth();
   const { showToast } = useToast();
@@ -293,13 +294,14 @@ export default function SettingsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {/* Sans écran d'avant (ouvert par son adresse) : le Profil. « Retour » (jamais « Profil ») : l'écran s'ouvre aussi
           depuis le lecteur. */}
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/profile"))} title={t.settings.title} align="leading" scrolled={scrolled} />
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        // La page descend jusqu'au bord de l'écran ; la zone du bas est rendue à la marge du contenu.
+        contentContainerStyle={[styles.content, { paddingBottom: space.xxl + insets.bottom }]}
         // Build 11 (revue des champs, 14 décembre 2026) : le champ « Supprimer mon compte » est tout en bas ; au clavier,
         // la page le remonte au-dessus de lui en un seul mouvement (avant, on tapait le mot sans le voir), et le premier
         // toucher sur « Supprimer » agit sans d'abord fermer le clavier. Glisser la page range le clavier (R24).

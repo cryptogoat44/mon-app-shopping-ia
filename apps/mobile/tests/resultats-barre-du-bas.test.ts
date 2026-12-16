@@ -257,8 +257,10 @@ describe("la place à 390 × 844 : « Voir chez … » entièrement au-dessus de
     expect(resultBottomSpace(0, FLOATING_BAR.webHeight)).toBe(90);
     // Refusé : moins que l'espace d'avant la barre.
     expect(resultBottomSpace(34, 0)).toBe(48);
-    expect(screen).toContain("contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}");
-    expect(screen).toContain("scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}");
+    // La page descend sous la zone du bas (jamais coupée net au-dessus) ; la même hauteur est rendue au contenu.
+    expect(screen).toContain("style={{ marginBottom: -insets.bottom }}");
+    expect(screen).toContain("contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) + insets.bottom }]}");
+    expect(screen).toContain("scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) + insets.bottom }}");
     expect(screen).toContain('const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;');
   });
 });

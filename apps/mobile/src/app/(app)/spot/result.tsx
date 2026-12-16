@@ -1260,8 +1260,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // « Le moins cher » sur la rangée des mentions en « Pertinence » ; en tri par prix, c'est le surtitre qui le dit (jamais deux fois).
   const cheapestBadge = !priceSort && bigIndex === cheapest;
   const lowest = priceMarks.summary ? priceMarks.summary.cheapest.piece : null;
+  // Une seule offre dans la devise dominante, et ce n'est pas la grande carte : « 1 offre · 1 250 € » se lisait comme le
+  // prix de la pièce montrée (89,50 $US) ; rien, alors (recette du 17 décembre 2026).
+  const summaryElsewhere = showBigCard && priceMarks.summary?.count === 1 && priceMarks.summary.cheapest.index !== bigIndex;
   const summaryText =
-    priceMarks.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(priceMarks.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
+    !summaryElsewhere && priceMarks.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(priceMarks.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
   // « Aucun prix » : en « Pertinence », comme avant ; trié par prix, quand rien n'a de prix ; jamais avec « Avec prix seulement ».
   const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(marksResult ?? NO_LISTS).some(hasPrice) : noticeShown);
   // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
@@ -1376,8 +1379,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       <AboutResultsContext.Provider value>
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
-        scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}
+        // La page descend jusqu'au bord de l'écran, sous la barre de verre (avant, coupée net au-dessus de la zone du bas) ;
+        // la même hauteur est rendue à la marge du contenu : la dernière ligne s'arrête au même endroit.
+        style={{ marginBottom: -insets.bottom }}
+        contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) + insets.bottom }]}
+        scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) + insets.bottom }}
         keyboardShouldPersistTaps="handled"
         // Charte d'homogénéité (R24, 16 décembre 2026) : glisser la page range le clavier (« Que cherchez-vous ? » est en
         // bas) ; pas sur le site, où react-native-web le fermerait à tout défilement.
@@ -1931,7 +1937,8 @@ function FailureView({
 }
 
 /** Écart minimal du titre de la barre à chaque bord ; plus grand quand « Fermer » mesuré est plus large (grand texte). */
-const NAV_TITLE_INSET = 76;
+// « Fermer » mesure 78 à la taille de texte normale : à 76, le titre se croyait à l'étroit et se décentrait.
+const NAV_TITLE_INSET = 92;
 
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },

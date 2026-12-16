@@ -99,7 +99,16 @@ export function noticeAnswerProfilePatch(choice: "ok" | "off"): Pick<Profile, "f
   return choice === "ok" ? { friendShelvesInformed: true } : { friendShelvesInformed: true, showWishesToFriends: false, showVaultToFriends: false };
 }
 
-/** Les lignes de l'information, selon les réglages allumés (langue active à l'appel). */
+/** La version courte, montrée d'abord : l'introduction, une ligne par réglage allumé, la fin (langue active à l'appel). */
+export function friendShelvesNoticeShort(profile: ShelvesProfile | null | undefined): { intro: string; items: string[]; outro: string } {
+  return {
+    intro: t.friendShelves.noticeShortIntro,
+    items: [...(showsWishes(profile) ? [t.friendShelves.noticeShortWishes] : []), ...(showsVault(profile) ? [t.friendShelves.noticeShortVault] : [])],
+    outro: t.friendShelves.noticeShortOutro,
+  };
+}
+
+/** Le texte complet de l'information (« En savoir plus »), selon les réglages allumés (langue active à l'appel). */
 export function friendShelvesNoticeLines(profile: ShelvesProfile | null | undefined): string[] {
   return [
     t.friendShelves.noticeIntro,

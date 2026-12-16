@@ -32,7 +32,8 @@ interface SettingsGroupValues {
 export function settingsGroupValues(): SettingsGroupValues {
   return {
     section: { marginTop: space.md },
-    label: { ...surtitre, color: color.acier, paddingHorizontal: 4, paddingBottom: space.sm },
+    // Le même surtitre que les lignes du croquis 28 (components/settings-rows.tsx, groupLabel) : un seul style dans Réglages.
+    label: { ...surtitre, fontSize: font.caption, lineHeight: lineHeight.caption, letterSpacing: 0.5, fontWeight: "400", color: color.acier, paddingHorizontal: 14, paddingBottom: space.sm },
     card: {
       backgroundColor: color.surface,
       borderRadius: radius.md,

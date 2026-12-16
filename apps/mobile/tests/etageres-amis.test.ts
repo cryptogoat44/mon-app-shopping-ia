@@ -11,6 +11,7 @@ import {
   currentTab,
   friendShelfDetails,
   friendShelvesNoticeLines,
+  friendShelvesNoticeShort,
   friendShelvesSettingShown,
   needsFriendShelvesNotice,
   noticeAnnouncement,
@@ -129,6 +130,21 @@ describe("l'information « Ce que vos amis peuvent voir » : prévenu avant d'ê
     expect(friendShelvesNoticeLines(base)).toEqual([fr.friendShelves.noticeIntro, fr.friendShelves.noticeWishes, fr.friendShelves.noticeVault, fr.friendShelves.noticeOutro]);
     expect(friendShelvesNoticeLines({ ...base, showVaultToFriends: false })).toEqual([fr.friendShelves.noticeIntro, fr.friendShelves.noticeWishes, fr.friendShelves.noticeOutro]);
     expect(friendShelvesNoticeLines({ ...base, showWishesToFriends: false })).toEqual([fr.friendShelves.noticeIntro, fr.friendShelves.noticeVault, fr.friendShelves.noticeOutro]);
+  });
+
+  it("version courte, montrée d'abord : une ligne par réglage allumé ; « En savoir plus » ouvre le texte complet, les boutons restent", () => {
+    const { noticeShortIntro: intro, noticeShortWishes: wishes, noticeShortVault: vault, noticeShortOutro: outro } = fr.friendShelves;
+    expect(friendShelvesNoticeShort(base)).toEqual({ intro, items: [wishes, vault], outro });
+    expect(friendShelvesNoticeShort({ ...base, showVaultToFriends: false }).items).toEqual([wishes]);
+    expect(friendShelvesNoticeShort({ ...base, showWishesToFriends: false }).items).toEqual([vault]);
+    const card = source("components/friend-shelves-notice.tsx");
+    expect(card).toContain("const [expanded, setExpanded] = useState(false);");
+    expect(card).toContain("friendShelvesNoticeLines(profile).map(");
+    expect(card).toContain("accessibilityState={{ expanded }}");
+    expect(card.indexOf('testID="information-etageres-plus"')).toBeLessThan(card.indexOf("<View style={styles.buttons}>"));
+    // L'exception « Privée » est dite dès la version courte, avec la formule des autres phrases de l'app.
+    expect(wishes).toContain("sauf celles rangées seulement dans des collections « Privée »");
+    expect(en.friendShelves.noticeShortWishes).toContain("except wishes only in “Private” collections");
   });
 
   it("réponse enregistrée : appliquée aussitôt au profil affiché (carte cachée, phrases « privé » vraies), même si le rechargement échoue ; jamais à un autre membre", () => {
@@ -473,12 +489,14 @@ describe("textes FR / EN", () => {
 describe("une Envie « Privée » aussi rangée dans une collection « Mes amis » : les phrases de l'app disent l'exception", () => {
   const sentences = () => [
     fr.collections.privateNotOnShelf,
+    fr.friendShelves.noticeShortWishes,
     fr.friendShelves.noticeWishes,
     fr.friendShelves.noticeOutro,
     fr.friendShelves.wishShareHint,
     fr.wishlist.privateNoteFriends,
     fr.friendShelves.settingWishesHelp,
     en.collections.privateNotOnShelf,
+    en.friendShelves.noticeShortWishes,
     en.friendShelves.noticeWishes,
     en.friendShelves.noticeOutro,
     en.friendShelves.wishShareHint,
@@ -521,6 +539,9 @@ describe("qui voit vos Envies et votre Vault : des phrases courtes qui prévienn
   const inApp = () => [
     fr.friendShelves.settingWishesHelp,
     fr.friendShelves.settingVaultHelp,
+    fr.friendShelves.noticeShortIntro,
+    fr.friendShelves.noticeShortWishes,
+    fr.friendShelves.noticeShortVault,
     fr.friendShelves.noticeIntro,
     fr.friendShelves.noticeWishes,
     fr.friendShelves.noticeVault,
@@ -533,6 +554,9 @@ describe("qui voit vos Envies et votre Vault : des phrases courtes qui prévienn
   const inAppEn = () => [
     en.friendShelves.settingWishesHelp,
     en.friendShelves.settingVaultHelp,
+    en.friendShelves.noticeShortIntro,
+    en.friendShelves.noticeShortWishes,
+    en.friendShelves.noticeShortVault,
     en.friendShelves.noticeIntro,
     en.friendShelves.noticeWishes,
     en.friendShelves.noticeVault,

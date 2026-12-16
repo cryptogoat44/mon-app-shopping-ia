@@ -180,7 +180,11 @@ describe("croquis 50 : la carte du partage en un geste, une fois, après la prem
 
   it("un dessin, jamais une capture ni le logo d'une autre app ; caché à VoiceOver ; « Réduire les animations » : rien ne bouge", () => {
     for (const file of ["components/gesture-lesson.tsx", "components/share-gesture-card.tsx", "components/visual-search-tip.tsx", "components/example-art.tsx"]) {
-      expect(code(file), file).not.toMatch(/expo-image|<Image\b|require\(|https?:\/\//);
+      // Seule image permise : la vraie icône de l'app, dans sa tuile (recette du 17 décembre 2026).
+      const drawn = code(file)
+        .replace('require("../../assets/images/icon.png")', "")
+        .replace("<Image source={APP_ICON}", "");
+      expect(drawn, file).not.toMatch(/expo-image|<Image\b|require\(|https?:\/\//);
     }
     const lesson = code("components/gesture-lesson.tsx");
     expect(lesson).toContain('<View style={styles.art} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>');

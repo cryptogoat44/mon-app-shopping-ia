@@ -220,13 +220,13 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
   });
 
   // Relecture du lot : au grand texte, le titre posé par-dessus prenait les touchers de « Fermer ».
-  it("barre : le titre ne prend aucun toucher et s'écarte de « Fermer » mesuré (permis : 76 au moins)", () => {
+  it("barre : le titre ne prend aucun toucher et s'écarte de « Fermer » mesuré (permis : 92 au moins, « Fermer » mesurant 78)", () => {
     const nav = screen.slice(screen.indexOf("const renderNav = "), screen.indexOf("const nav = renderNav("));
     expect(nav).toContain('<View style={[styles.navTitleZone, { left: titleInset, right: titleRight }]} pointerEvents="none">');
     // Grand texte : le titre décentré vers la place libre de droite, jamais sous « Fermer ».
     expect(screen).toContain("const titleRight = titleInset > NAV_TITLE_INSET ? space.md : titleInset;");
     expect(screen).toContain("const titleInset = Math.max(NAV_TITLE_INSET, closeWidth + 8);");
-    expect(screen).toContain("const NAV_TITLE_INSET = 76;");
+    expect(screen).toContain("const NAV_TITLE_INSET = 92;");
   });
 
   it("refusé : un titre de barre en position absolue qui peut recevoir les touchers", () => {
@@ -716,8 +716,9 @@ describe("partie B1 : l'interrupteur du site", () => {
   const web = code("components/switch.web.tsx");
   const users = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/named-piece-setting.tsx", "components/wish-alert-sheet.tsx", "components/wish-alerts-setting.tsx"];
 
-  it("iPhone : le Switch de React Native, inchangé ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {
-    expect(code("components/switch.tsx")).toContain('export { Switch } from "react-native";');
+  it("iPhone : le Switch de React Native, centré sur sa ligne ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {
+    // React Native le cale en haut d'office (alignSelf: flex-start) : il se collait au bord de sa carte.
+    expect(code("components/switch.tsx")).toContain('<NativeSwitch {...props} style={[{ alignSelf: "center" }, style]} />');
     expect(web).toContain("export function Switch(");
     expect(web).toContain('accessibilityRole="switch"');
     expect(web).toContain("aria-checked={value}");

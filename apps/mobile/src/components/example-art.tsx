@@ -1,8 +1,10 @@
-import { StyleSheet, View } from "react-native";
+import { Image, StyleSheet } from "react-native";
 import Svg, { Circle, Ellipse, Path, Rect } from "react-native-svg";
 import { EXAMPLE_IMAGE } from "@/lib/example-guide";
-import { color, radius } from "@/theme/tokens";
-import { themedStyles } from "@/theme/themed-styles";
+import { color } from "@/theme/tokens";
+
+/** L'icône de l'app, celle que montre l'iPhone. */
+const APP_ICON = require("../../assets/images/icon.png") as number;
 
 // Les dessins de l'exemple guidé (croquis 49) et des cartes qui apprennent un geste (croquis 50), validés par le
 // fondateur le 16 décembre 2026. Aucune photo : le dépôt n'en a aucune qui appartienne à l'app et convienne (seulement
@@ -68,20 +70,12 @@ export function ExampleBagArt() {
   );
 }
 
-/** La tuile de l'app dans une feuille de partage dessinée (croquis 50) : une tuile pleine à l'encre, le rond tracé à
- * main levée du geste de l'app (« entourez la pièce », comme components/how-it-works.tsx). Ni le logo de l'app (son
- * vert et son or restent au « + » de la barre), ni celui d'une autre app. */
-export function AppTileMark({ size }: { size: number }) {
-  return (
-    <View style={[styles.tile, { width: size, height: size }]}>
-      <Svg width={size * 0.6} height={size * 0.6} viewBox="0 0 18 18" fill="none">
-        <Path d="M6.6 4.2A6.5 5 0 1 1 3.6 6.5C4.6 4 7.8 2.4 11.8 2.9" stroke={color.blanc} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
-    </View>
-  );
-}
+/** L'arrondi d'une icône d'iOS, en part de sa largeur. */
+const ICON_CORNER = 0.225;
 
-const styles = themedStyles(() => ({
-  // Le rayon des vignettes (R27) ; plein à l'encre, comme un bouton principal (le signe en `blanc` du thème).
-  tile: { borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.encre, alignItems: "center", justifyContent: "center" },
-}));
+/** La tuile de l'app dans une feuille de partage dessinée (croquis 50) : sa vraie icône, celle que la personne doit
+ * reconnaître dans la feuille d'iOS (recette du 17 décembre 2026 : le rond tracé sur une tuile noire n'y ressemblait
+ * pas). Jamais celle d'une autre app. */
+export function AppTileMark({ size }: { size: number }) {
+  return <Image source={APP_ICON} style={{ width: size, height: size, borderRadius: size * ICON_CORNER }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+}

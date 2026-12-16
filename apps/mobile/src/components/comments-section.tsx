@@ -531,7 +531,8 @@ const styles = themedStyles(() => ({
   avatarSkeleton: { width: 32, height: 32, borderRadius: radius.full },
   commentText: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   commentAuthor: { fontWeight: weight.semibold },
-  commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "wrap" },
+  // 8 d'écart (le cœur a déjà sa zone de 44) : avec 16, « Supprimer » passait seul à la ligne sur un iPhone de 390 points.
+  commentMeta: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: 2, flexWrap: "wrap" },
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   metaAction: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: weight.semibold },
   // Cibles d'au moins 44 points par le remplissage (le site ignore « hitSlop »).

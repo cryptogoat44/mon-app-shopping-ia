@@ -2939,6 +2939,14 @@ export const fr = {
     wishShareHint: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
     // Refonte (réglages allumés par défaut) : l'information montrée avant que rien ne soit vu, sur votre profil et dans Réglages.
     noticeTitle: "Ce que vos amis peuvent voir",
+    // Version courte, montrée d'abord (demandée par le fondateur le 17 décembre 2026, à relire par l'avocat) : la carte
+    // remplissait tout l'écran. « En savoir plus » ouvre le texte complet ci-dessous, mot pour mot.
+    noticeShortIntro: "Vos amis sont les membres que vous suivez et qui vous suivent. Après votre réponse, ils pourront voir :",
+    noticeShortWishes: "Vos Envies, avec leur prix et votre alerte de prix, sauf celles rangées seulement dans des collections « Privée ».",
+    noticeShortVault: "Vos achats, avec leur photo (même prise par vous) et leur date d'ajout.",
+    noticeShortOutro: "Modifiable à tout moment dans Réglages.",
+    noticeMore: "En savoir plus",
+    noticeLess: "Réduire",
     noticeIntro: "Vos amis (les membres que vous suivez et qui vous suivent) pourront voir sur votre profil, sans rien pouvoir modifier :",
     noticeWishes: "Vos Envies, avec leur prix, votre alerte de prix et le nom de vos collections « Mes amis ». Une envie rangée dans une collection « Privée » n'y apparaît pas, sauf si elle est aussi dans une collection « Mes amis ».",
     noticeVault: "Vos achats, avec leur photo (y compris celles que vous avez prises vous-même), leur date d'ajout et la mention « Achat vérifié ».",
