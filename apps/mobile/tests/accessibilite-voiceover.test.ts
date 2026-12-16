@@ -1,0 +1,142 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+
+// Analyse VoiceOver du 16 décembre 2026 (VoiceOver, Contrôle de sélection, Commande vocale ; règle R13 de la charte) :
+// ce que l'iPhone dit, et où va son curseur. Deux faits de React Native 0.86 l'expliquent : `accessibilityLiveRegion` ne
+// parle que sur Android (l'iPhone a besoin d'une annonce), et le rôle « tab » ne donne aucun trait sur l'iPhone. Les
+// écrans sont lus comme du texte, sans rendu.
+
+const SRC = join(__dirname, "../src");
+const read = (path: string) => readFileSync(join(SRC, path), "utf8");
+
+describe("le lien commun (lib/accessibility.ts)", () => {
+  const lib = read("lib/accessibility.ts");
+
+  it("annonce sur l'iPhone seulement, en file ; déplace le curseur une fois l'élément posé ; rien sur le site", () => {
+    expect(lib).toContain('if (!text || Platform.OS !== "ios") return;');
+    expect(lib).toContain("AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });");
+    expect(lib).toContain('if (Platform.OS === "web") return () => {};');
+    expect(lib).toContain("if (tag) AccessibilityInfo.setAccessibilityFocus(tag);");
+    expect(lib).toContain('export const TAB_ROLE: AccessibilityRole = Platform.OS === "ios" ? "button" : "tab";');
+  });
+});
+
+describe("les chargements disent « Chargement… » (silhouettes, R25)", () => {
+  it("un seul élément occupé, lu comme une barre de progression", () => {
+    const skeleton = read("components/skeleton.tsx");
+    expect(skeleton).toContain('return { accessible: true, accessibilityRole: "progressbar", accessibilityLabel: label, accessibilityState: { busy: true } };');
+    expect(fr.common.loading).toBe("Chargement…");
+    expect(en.common.loading).toBe("Loading…");
+  });
+
+  it("sur chaque liste chargée du serveur, jamais une silhouette muette", () => {
+    for (const file of [
+      "app/(app)/(tabs)/activite.tsx",
+      "app/(app)/(tabs)/feed/index.tsx",
+      "app/(app)/(tabs)/profile/index.tsx",
+      "app/(app)/messages.tsx",
+      "app/(app)/enregistrees.tsx",
+      "app/(app)/looks-partages.tsx",
+      "app/(app)/blocked-users.tsx",
+      "app/(app)/moderation.tsx",
+      "app/(app)/vault-item/[id].tsx",
+      "components/member-list.tsx",
+      "components/received-pieces.tsx",
+      "components/wish-picker.tsx",
+      "components/wishlist-panel.tsx",
+    ]) {
+      expect(read(file), file).toContain("{...loadingAccessibility()}");
+    }
+    // L'étiquette du résultat en chargement était posée sur une vue non accessible : jamais lue.
+    expect(read("app/(app)/spot/result.tsx")).toContain("<View style={styles.content} {...loadingAccessibility(t.result.loading)}>");
+  });
+});
+
+describe("ce qui change sur place est dit aussi sur l'iPhone", () => {
+  it("les zones annoncées (Android, site) ont leur annonce iPhone", () => {
+    expect(read("components/connecting.tsx")).toContain("useAnnounce(body ? `${title}. ${body}` : null);");
+    expect(read("components/robot-check.tsx")).toContain('useAnnounce(status === "loading" ? t.robotCheck.checking : null);');
+    expect(read("app/(app)/post-item/new.tsx")).toContain("useAnnounce(progress);");
+    expect(read("components/result-complement.tsx")).toContain("useAnnounce(t.result.shopsPending);");
+    expect(read("components/link-entry.tsx")).toContain('useAnnounce(detection.kind === "supported" ? t.spotter.detected[detection.platform] : null);');
+    expect(read("components/trace-layer.tsx")).toContain("useAnnounce(message === t.targeting.tooSmall ? message : null);");
+    expect(read("components/profile-search.tsx")).toContain("useAnnounce(results?.length === 0 && !loading ? t.peopleSearch.empty : null);");
+  });
+
+  it("un contenu remplacé sur place reçoit le curseur (inscription, mot de passe oublié, question de partage)", () => {
+    expect(read("app/sign-up.tsx")).toContain("useAccessibilityFocus(confirmTitleRef, confirmationSentAt !== null);");
+    expect(read("app/mot-de-passe-oublie.tsx")).toContain("useAccessibilityFocus(sentTitleRef, sentTo !== null);");
+    expect(read("components/collection-settings-sheet.tsx")).toContain("useAccessibilityFocus(confirmTitleRef, confirmShare);");
+  });
+
+  it("ce qui est caché derrière sort du parcours : le Fil sous la recherche de profils, Spotter pendant un partage", () => {
+    const feed = read("app/(app)/(tabs)/feed/index.tsx");
+    expect(feed).toContain('const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};');
+    expect(feed.match(/\{\.\.\.hiddenBehindSearch\}/g)).toHaveLength(3);
+    const home = read("app/(app)/(tabs)/index.tsx");
+    expect(home).toContain("accessibilityElementsHidden={searchMode.isOpen || hiddenForShare}");
+    expect(home).toContain("useAnnounce(hiddenForShare ? t.share.opening : null);");
+  });
+
+  it("le menu en verre d'un message commence par la première réaction ou action, pas par « Annuler »", () => {
+    const menu = read("components/message-actions-sheet.tsx");
+    expect(menu).toContain("return moveAccessibilityFocus(firstChoice, MENU_FOCUS_DELAY_MS);");
+    expect(menu).toContain("ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}");
+  });
+});
+
+describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => {
+  it("activité : le temps en mots entiers et « non lu » ; une conversation : l'heure du dernier message", () => {
+    const activity = read("app/(app)/(tabs)/activite.tsx");
+    expect(activity).toContain("timeAgoSpoken(notification.createdAt, getActiveLocale()), unread ? t.notifications.unread : null].filter(Boolean)");
+    expect(activity).toContain("{unread ? <UnreadDot /> : null}");
+    expect(read("components/conversation-row.tsx")).toContain("conversationTimeSpoken(summary.lastMessageAt, getActiveLocale())");
+  });
+
+  it("les compteurs du profil, d'un seul arrêt ; « Achat vérifié » nommé dans le Fil", () => {
+    const profile = read("app/(app)/(tabs)/profile/index.tsx");
+    expect(profile).toContain("accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}");
+    expect(profile).toContain("accessible accessibilityLabel={t.profile.postsCount(profile?.postsCount ?? 0)}");
+    expect(fr.profile.purchasesCount(1)).toBe("1 achat");
+    expect(en.profile.postsCount(3)).toBe("3 posts");
+    expect(read("components/post-card.tsx")).toContain('<View accessible accessibilityRole="image" accessibilityLabel={t.profile.verified}>');
+  });
+
+  it("les actions d'un commentaire disent lequel ; la grande photo d'un résultat ne répète pas le nom", () => {
+    const comments = read("components/comments-section.tsx");
+    expect(comments).toContain("accessibilityLabel={t.commentThreads.replyLabel(comment.author.displayName)}");
+    expect(comments).toContain("t.comments.deleteOwnLabel : t.comments.deleteLabel(comment.author.displayName)");
+    expect(fr.commentThreads.replyLabel("Marie")).toBe("Répondre à Marie");
+    expect(read("app/(app)/spot/result.tsx")).toContain("label={t.result.heroPhotoLabel}");
+  });
+});
+
+describe("contrôles faits maison : rôle et état", () => {
+  it("les puces des collections : « bouton, sélectionné » sur l'iPhone ; l'onglet choisi a son icône pleine", () => {
+    expect(read("components/wishlist-panel.tsx")).toContain("accessibilityRole={TAB_ROLE}");
+    const layout = read("app/(app)/(tabs)/_layout.tsx");
+    for (const icon of ["SearchIcon", "FeedIcon", "BellIcon", "PersonIcon"]) {
+      expect(layout, icon).toContain(`tabBarIcon: ({ color: tint, focused }) => <${icon} tint={String(tint)} filled={focused} />`);
+    }
+  });
+
+  it("les réglages déjà passés à la règle de settings-rows : le titre et l'aide ne sont plus lus deux fois", () => {
+    for (const file of ["components/discoverable-setting.tsx", "components/private-account-setting.tsx", "components/friend-shelves-setting.tsx"]) {
+      const source = read(file);
+      expect(source, file).toContain('accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
+      expect(source, file).not.toContain("accessibilityHint={");
+    }
+  });
+
+  it("le lecteur : la page de TikTok ou d'Instagram sort du parcours sous nos commandes, sauf lecture refusée", () => {
+    expect(read("app/(app)/spot/lecteur.tsx")).toContain("hiddenFromAccessibility={hasOurControls && !autoplayRefused}");
+  });
+
+  it("les fenêtres plein écran se ferment par le geste d'échappement de VoiceOver", () => {
+    expect(read("components/image-viewer.tsx")).toContain("onAccessibilityEscape={onClose}");
+    expect(read("components/avatar-crop.tsx")).toContain("onAccessibilityEscape={busy ? undefined : onCancel}");
+  });
+});

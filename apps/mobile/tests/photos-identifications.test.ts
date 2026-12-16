@@ -56,7 +56,7 @@ describe("envoyer plusieurs photos : la publication d'abord, puis chaque photo, 
   it("cinq photos : création avec la photo 1, puis les photos 2 à 5, puis fini ; le texte suit « Envoi de la photo i sur n… »", () => {
     let state: UploadState = startUpload(5);
     expect(state).toEqual({ step: "creating", total: 5 });
-    expect(uploadMessage(state)).toBe("Envoi de la photo 1 sur 5…");
+    expect(uploadMessage(state)).toBe("Envoi de la photo 1 sur 5…");
     expect(uploadBusy(state)).toBe(true);
     state = postCreated(state, POST);
     const seen: string[] = [];
@@ -64,7 +64,7 @@ describe("envoyer plusieurs photos : la publication d'abord, puis chaque photo, 
       seen.push(uploadMessage(state)!);
       state = photoAdded(state);
     }
-    expect(seen).toEqual(["Envoi de la photo 2 sur 5…", "Envoi de la photo 3 sur 5…", "Envoi de la photo 4 sur 5…", "Envoi de la photo 5 sur 5…"]);
+    expect(seen).toEqual(["Envoi de la photo 2 sur 5…", "Envoi de la photo 3 sur 5…", "Envoi de la photo 4 sur 5…", "Envoi de la photo 5 sur 5…"]);
     expect(state).toEqual({ step: "done", postId: POST, skipped: 0 });
     expect(uploadBusy(state)).toBe(false);
     expect(uploadMessage(state)).toBeNull();
@@ -160,7 +160,7 @@ describe("le carrousel : une photo à la fois, sans jamais sortir de la liste", 
   });
 
   it("chaque photo a son libellé « Photo i sur n », en français et en anglais", () => {
-    expect(fr.carousel.position(2, 5)).toBe("Photo 2 sur 5");
+    expect(fr.carousel.position(2, 5)).toBe("Photo 2 sur 5");
     expect(en.carousel.position(2, 5)).toBe("Photo 2 of 5");
     const carousel = read("components/post-carousel.tsx");
     expect(carousel).toContain("accessibilityLabel={t.carousel.position(position + 1, count)}");
@@ -173,7 +173,11 @@ describe("le carrousel : une photo à la fois, sans jamais sortir de la liste", 
     expect(carousel).toContain("accessibilityLabel={t.carousel.next}");
     // Le double toucher passe toujours au « j'aime » de la carte.
     expect(carousel).toContain("<Pressable onPress={onPress}");
-    expect(read("components/post-card.tsx")).toContain("<PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} />");
+    // Analyse VoiceOver du 16 décembre 2026 (R4) : les actions de « ••• » aussi sur le carrousel, après photo suivante /
+    // précédente, comme sur une publication d'une seule photo.
+    expect(read("components/post-card.tsx")).toContain("<PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} />");
+    expect(carousel).toContain('accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }, ...menuAccessibilityActions(menuActions)]}');
+    expect(carousel).toContain("else menuActionByName(menuActions, name)?.onPress?.();");
   });
 
   it("site : le cadre est un simple groupe, les boutons « Photo précédente » et « Photo suivante » restent aux lecteurs d'écran ; iPhone : réglable", () => {
@@ -260,7 +264,7 @@ describe("ce que l'app fait de `media` et `people`", () => {
     expect(sheet).toContain("await removePeopleTag(postId, viewerId);");
     expect(sheet).toContain("showToast(t.carousel.tagRemoved);");
     expect(fr.carousel.showPeople(1)).toBe("Une personne identifiée, voir la liste");
-    expect(fr.carousel.showPeople(3)).toBe("3 personnes identifiées, voir la liste");
+    expect(fr.carousel.showPeople(3)).toBe("3 personnes identifiées, voir la liste");
     expect(en.carousel.showPeople(3)).toBe("3 people tagged, see the list");
   });
 
@@ -395,7 +399,7 @@ describe("appels au serveur", () => {
 describe("onglet Activité : « vous a identifié(e) dans une publication »", () => {
   it("le texte, en français et en anglais ; la ligne mène à la publication", () => {
     expect(NOTIFICATION_TYPES).toContain("tag");
-    expect(notificationActionText("tag")).toBe("vous a identifié(e) dans une publication.");
+    expect(notificationActionText("tag")).toBe("vous a identifié dans une publication.");
     setActiveLocale("en");
     expect(notificationActionText("tag")).toBe("tagged you in a post.");
     const notice = { type: "tag", postId: POST } as Pick<AppNotification, "type" | "postId">;
@@ -410,15 +414,15 @@ describe("textes", () => {
       const sections = Object.keys(catalog);
       expect(sections.indexOf("carousel")).toBe(sections.indexOf("commentThreads") + 1);
     }
-    expect(fr.carousel.addPhotos).toBe("Ajouter jusqu'à 5 photos");
+    expect(fr.carousel.addPhotos).toBe("Ajouter jusqu'à 5 photos");
     expect(en.carousel.addPhotos).toBe("Add up to 5 photos");
-    expect(fr.carousel.uploading(2, 5)).toBe("Envoi de la photo 2 sur 5…");
+    expect(fr.carousel.uploading(2, 5)).toBe("Envoi de la photo 2 sur 5…");
     expect(en.carousel.uploading(2, 5)).toBe("Uploading photo 2 of 5…");
     expect(fr.carousel.publishWithout).toBe("Continuer sans cette photo");
     expect(fr.carousel.tagPeople).toBe("Identifier des personnes");
     expect(en.carousel.peopleTitle).toBe("People in this post");
     expect(fr.carousel.removeMyTag).toBe("Retirer mon identification");
-    expect(fr.carousel.peopleNote).toBe("Une personne n'apparaît que si elle accepte d'être identifiée. 5 personnes au plus.");
+    expect(fr.carousel.peopleNote).toBe("Une personne n'apparaît que si elle accepte d'être identifiée. 5 personnes au plus.");
     expect(en.carousel.peopleNote).toBe("A person only appears if they allow being tagged. 5 people at most.");
     // Jamais de tutoiement.
     for (const text of Object.values(fr.carousel)) expect(typeof text === "string" ? text : (text as (a: number, b: number) => string)(2, 5), "tutoiement").not.toMatch(/\b(tu|toi|ton|ta|tes)\b/i);

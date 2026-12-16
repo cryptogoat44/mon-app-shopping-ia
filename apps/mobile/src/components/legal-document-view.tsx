@@ -9,10 +9,11 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
 import { formatLongDate } from "@/lib/format";
 import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "@/lib/legal";
+import { headingLevel } from "@/lib/site-layout";
 import type { LegalDocument } from "@/legal/types";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { getActiveLocale, t } from "@/i18n";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
 import { CheckboxRow } from "@/components/checkbox-row";
 import { Button } from "@/components/button";
@@ -140,7 +141,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
   return (
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${document.title} — ${APP_NAME_DISPLAY}`} />
-      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} />
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
       <ScrollView contentContainerStyle={styles.content} {...scrollProps}>
         <ScreenTitle>{document.title}</ScreenTitle>
         <Text style={styles.meta}>{t.legal.version(versionLabel)}</Text>
@@ -152,7 +153,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
 
         {document.sections.map((section) => (
           <View key={section.title} style={styles.section}>
-            <Text style={styles.sectionTitle} accessibilityRole="header">
+            <Text style={styles.sectionTitle} accessibilityRole="header" {...headingLevel(2)}>
               {section.title}
             </Text>
             {section.blocks.map((block, index) =>
@@ -162,7 +163,11 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
                 <View key={index} style={styles.list}>
                   {block.map((item) => (
                     <View key={item} style={styles.listItem}>
-                      <Text style={styles.body}>•</Text>
+                      {/* La puce est un dessin : VoiceOver lit chaque point de la liste d'un seul arrêt (analyse VoiceOver
+                          du 16 décembre 2026 : chaque « • » était un arrêt). */}
+                      <Text style={styles.body} aria-hidden>
+                        •
+                      </Text>
                       <Paragraph text={item} style={[styles.body, styles.listText]} />
                     </View>
                   ))}
@@ -180,8 +185,10 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // R19 : 16 pt de marge ; une largeur de lecture gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  // R19 : 16 pt de marge. Site (revue « site web » du 16 décembre 2026) : la colonne de toutes les pages publiques
+  // (connexion, inscription, documents, aide), sous sa barre alignée sur elle : le cadre ne saute plus d'une page à
+  // l'autre (avant, 640 px ici, 480 ailleurs). Environ 60 signes par ligne : une bonne largeur de lecture.
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   banner: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.encre, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.md },
   bannerText: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },

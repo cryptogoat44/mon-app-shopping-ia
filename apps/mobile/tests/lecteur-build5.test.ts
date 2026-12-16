@@ -476,7 +476,7 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     expect(en.player.preparingVideo).toBe("Preparing the video…");
     expect(fr.player.scrub.hint).toBe("Glissez jusqu'au bon moment");
     expect(en.player.scrub.hint).toBe("Slide to the right moment");
-    expect(fr.player.scrub.value("0:07,4", "0:30")).toBe("0:07,4 sur 0:30");
+    expect(fr.player.scrub.value("0:07,4", "0:30")).toBe("0:07,4 sur 0:30");
     expect(en.player.scrub.value("0:07.4", "0:30")).toBe("0:07.4 of 0:30");
     expect(fr.player.moment.title("0:07,4")).toBe("Moment 0:07,4");
     expect(fr.player.moment.announce("0:07")).toBe("Moment 0:07 choisi.");
@@ -488,7 +488,7 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     for (const text of [en.player.moment.preparing, en.player.moment.button, en.player.moment.slow]) expect(text).not.toMatch(/sharp/i);
     expect(fr.player.moment.blurry).toBe("Image floue à ce moment. Essayez un peu avant ou après.");
     expect(en.player.moment.useScreen).toBe("Continue with the on-screen image");
-    expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");
+    expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");
     expect(Object.keys(fr.player.moment).sort()).toEqual(Object.keys(en.player.moment).sort());
     expect(Object.keys(fr.player.scrub).sort()).toEqual(Object.keys(en.player.scrub).sort());
   });

@@ -12,11 +12,12 @@
 //   carte, avec sa raison.
 // - Cas inconnu (mur de connexion, réseau, page changée) : jamais la carte, on ne dit jamais « réservée ».
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Animated, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { normalizeVideoLink } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
 import { lienDansUnePhrase } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
@@ -47,7 +48,8 @@ export const IgKnownKindContext = createContext<"video" | "photos" | "mixed" | n
 export const IgPreReadContext = createContext<{ aspect: number | null; settled: boolean }>({ aspect: null, settled: true });
 /** Hauteur de la barre « ‹ Retour / Fermer » (croquis v3). */
 const NAV_HEIGHT = 44;
-const FADE_MS = 200;
+/** Le fondu court commun (theme/motion.ts ; 200 ms avant). */
+const FADE_MS = duration.quick;
 
 type GateState = { kind: "waiting" } | { kind: "card"; reason: IgCardReason } | { kind: "children" };
 
@@ -150,7 +152,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unplayable]);
   useEffect(() => {
-    if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
+    if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
   }, [cardReason, opacity]);
 
   const preRead = useMemo(() => ({ aspect: knownAspect, settled: state.kind !== "waiting" }), [knownAspect, state.kind]);

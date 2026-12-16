@@ -60,7 +60,7 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
     expect(layout).toContain('<Stack.Screen name="spot/lancer" options={NO_BACK_GESTURE} />');
     expect(layout).toContain('<Stack.Screen name="spot/video" options={EDGE_BACK_GESTURE} />');
     expect(layout).toContain('<Stack.Screen name="spot/ciblage" options={EDGE_BACK_GESTURE} />');
-    expect(layout).toContain('? { gestureEnabled: false, animation: "fade", animationDuration: 200 } : EDGE_BACK_GESTURE)}');
+    expect(layout).toContain('? { gestureEnabled: false, animation: "fade", animationDuration: duration.quick } : EDGE_BACK_GESTURE)}');
     // Refusé : un écran du parcours laissé au plein écran d'iOS 26, ou le plein écran ouvert quelque part.
     expect(layout).not.toMatch(/name="spot\/(analysis|video|ciblage|lancer|lecteur)" options=\{\{ gestureEnabled: false \}\}/);
     const everywhere = (dir: string): string[] =>
@@ -127,7 +127,8 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
 
   it("un seul mouvement, celui du Fil (LayoutAnimation, la grille remontée en même temps) ; « Réduire les animations » : fondu seul ; rien sur le site", () => {
     expect(tools).toContain('import { EXPAND, FADE_ONLY } from "@/components/profile-search";');
-    expect(code("components/profile-search.tsx")).toContain("export const EXPAND = LayoutAnimation.create(240");
+    // Analyse « mouvement » du 16 décembre 2026 : le mouvement commun des recherches qui montent en haut (theme/motion.ts).
+    expect(code("components/profile-search.tsx")).toContain("export const EXPAND = SEARCH_LAYOUT;");
     const set = tools.slice(tools.indexOf("function setSearchOpened(open: boolean)"), tools.indexOf("useEffect(", tools.indexOf("function setSearchOpened(open: boolean)")));
     expect(set).toContain('if (Platform.OS !== "web") LayoutAnimation.configureNext(reduceMotion ? FADE_ONLY : EXPAND);');
     expect(set).toContain("if (open) scrollTargetToTop(list.current, !reduceMotion);");

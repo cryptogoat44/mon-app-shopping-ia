@@ -141,11 +141,11 @@ describe("retirer un abonné : la confirmation", () => {
 
 describe("compteurs des profils", () => {
   it("libellés lus par les lecteurs d'écran, au singulier et au pluriel, dans les deux langues", () => {
-    expect(fr.memberLists.openFollowers(0)).toBe("0 abonné, ouvrir la liste");
-    expect(fr.memberLists.openFollowers(1)).toBe("1 abonné, ouvrir la liste");
-    expect(fr.memberLists.openFollowers(12)).toBe("12 abonnés, ouvrir la liste");
-    expect(fr.memberLists.openFollowing(1)).toBe("1 abonnement, ouvrir la liste");
-    expect(fr.memberLists.openFollowing(12)).toBe("12 abonnements, ouvrir la liste");
+    expect(fr.memberLists.openFollowers(0)).toBe("0 abonné, ouvrir la liste");
+    expect(fr.memberLists.openFollowers(1)).toBe("1 abonné, ouvrir la liste");
+    expect(fr.memberLists.openFollowers(12)).toBe("12 abonnés, ouvrir la liste");
+    expect(fr.memberLists.openFollowing(1)).toBe("1 abonnement, ouvrir la liste");
+    expect(fr.memberLists.openFollowing(12)).toBe("12 abonnements, ouvrir la liste");
     expect(en.memberLists.openFollowers(1)).toBe("1 follower, open the list");
     expect(en.memberLists.openFollowers(12)).toBe("12 followers, open the list");
     expect(en.memberLists.openFollowing(12)).toBe("12 following, open the list");
@@ -164,8 +164,9 @@ describe("compteurs des profils", () => {
     expect(screen).toContain("accessibilityLabel={t.memberLists.openFollowers(profile?.followersCount ?? 0)}");
     expect(screen).toContain("accessibilityLabel={t.memberLists.openFollowing(profile?.followingCount ?? 0)}");
     expect(screen.match(/accessibilityRole="link"/g)!.length).toBeGreaterThanOrEqual(2);
-    // Le nombre de pièces du Vault et de publications restent du texte.
-    expect(screen).toContain('<View style={styles.statItem}>\n          <Text style={styles.statNumber}>{vaultTotal}</Text>');
+    // Le nombre de pièces du Vault et de publications restent du texte ; chacun lu d'un seul arrêt par VoiceOver
+    // (« 12 achats » ; analyse VoiceOver du 16 décembre 2026).
+    expect(screen).toContain('<View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>\n          <Text style={styles.statNumber}>{vaultTotal}</Text>');
   });
 
   it("profil d'un autre : abonnés et abonnements ouvrent sa liste — sauf pour un compte privé dont on n'est pas un abonné accepté", () => {
@@ -227,7 +228,7 @@ describe("chargement de la suite", () => {
     const screen = read("app/(app)/membres.tsx");
     expect(screen).toContain("member.isMe ? null : (");
     expect(screen).toContain('onState(member.id, await followUser(member.id, "list"));');
-    expect(screen).toContain("const button = followButton(state, t.peopleSearch.following);");
+    expect(screen).toContain("const button = followButton(state, t.peopleSearch.following, member.displayName);");
     expect(screen).toContain("accessibilityHint={button.hint}");
     // Charte (R9) : le bouton compact commun (36 pt dessinés, 44 pt sous le doigt).
     expect(screen).toContain('size="compact"');
@@ -254,9 +255,9 @@ describe("textes", () => {
       followingEmpty: "Vous ne suivez encore personne.",
       followingEmptyOther: "Ce compte ne suit encore personne.",
       remove: "Retirer",
-      removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
-      removed: "Abonné retiré.",
-      loadMore: "Voir la suite",
+      removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
+      removed: "Abonné retiré",
+      loadMore: "Afficher la suite",
       findPeople: "Rechercher des profils",
     });
     expect(en.memberLists).toMatchObject({
@@ -264,11 +265,11 @@ describe("textes", () => {
       followingTitle: "Following",
       followersEmpty: "No one follows you yet.",
       followersEmptyOther: "This account has no followers yet.",
-      followingEmpty: "You are not following anyone yet.",
-      followingEmptyOther: "This account is not following anyone yet.",
+      followingEmpty: "You aren't following anyone yet.",
+      followingEmptyOther: "This account isn't following anyone yet.",
       remove: "Remove",
       removeNotePublic: "Your account is public: this person can follow you again. To prevent it, block them.",
-      removed: "Follower removed.",
+      removed: "Follower removed",
       loadMore: "Show more",
       findPeople: "Search for profiles",
     });

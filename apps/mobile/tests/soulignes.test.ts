@@ -100,7 +100,6 @@ const LIENS_DANS_UNE_PHRASE: Record<string, string> = {
   "components/mention-text.tsx:link": "« @pseudo » imbriqué dans le texte d'un commentaire ou d'un message",
   "components/spot-corrections.tsx:linkLabelWrapped": "« Ce n'est pas la bonne pièce ? » de la ligne du prix, seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
   "components/another-piece-link.tsx:labelWrapped": "« Une autre pièce de cette vidéo › », seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
-  "components/your-piece.tsx:actionWrapped": "« Entourer à nouveau » sous « Votre pièce », seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
   "app/(app)/spot/lecteur.tsx:consentLink": "« Réglages » imbriqué dans la phrase sous le lecteur (« … dans Réglages. »)",
   "components/instagram-elsewhere-card.tsx:inlineLink": "« Ouvrir dans Instagram › » imbriqué dans « Votre pièce n'y est pas ? » (toute la ligne est le lien, 44 points)",
   "components/instagram-precheck-gate.tsx:hintLink": "« Ouvrir dans Instagram › » imbriqué dans « La vidéo ne démarre pas ? » (toute la ligne est le lien, 44 points)",
@@ -155,10 +154,10 @@ describe("règle : un lien = ...lienSouligne (seul sur sa ligne) ou ...lienDansU
     const corrections = readFileSync(join(SRC, "components/spot-corrections.tsx"), "utf8");
     expect(corrections).toContain("twoLines ? styles.linkLabelWrapped : styles.linkLabel");
     expect(corrections).toContain("setTwoLines(event.nativeEvent.lines.length > 1)");
-    // « Entourer à nouveau » (build 7) : la même règle, à côté de lui.
+    // Croquis 29 (16 décembre 2026) : « Votre pièce » est une pastille posée sur la grande image, toute entière le bouton
+    // de son action ; plus aucun lien souligné écrit sous elle.
     const yourPiece = readFileSync(join(SRC, "components/your-piece.tsx"), "utf8");
-    expect(yourPiece).toContain("twoLines ? styles.actionWrapped : styles.action");
-    expect(yourPiece).toContain("setTwoLines(event.nativeEvent.lines.length > 1)");
+    expect(yourPiece).not.toMatch(/lienSouligne|lienDansUnePhrase/);
   });
 
   it("couleur du trait : celle du lien, lue dans le thème ; refusé : une couleur en dur ou un trait d'une autre couleur que le texte", () => {

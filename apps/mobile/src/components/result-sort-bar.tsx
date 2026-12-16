@@ -4,7 +4,7 @@ import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { ResultSort, ResultView } from "@/lib/result-sort";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { infoLineContent, infoLineFadeKey, INFO_FADE_MS, reservedInfoHeight } from "@/lib/shops-wave";
 import { fadeMs } from "@/lib/waiting-timeline";
 import { ChevronIcon } from "@/components/icons";

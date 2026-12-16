@@ -77,6 +77,20 @@ export function conversationTime(iso: string, locale: Locale, now: Date = new Da
   return date.toLocaleDateString(INTL[locale], { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** La même heure, en mots entiers pour VoiceOver (analyse VoiceOver du 16 décembre 2026 : « lun. », « 2 nov. » se
+ * lisaient tels quels) : « 14 h 32 », « hier », « lundi », « 2 novembre » ; « 2:32 pm », « yesterday », « Monday »,
+ * « November 2 ». Date illisible : rien. */
+export function conversationTimeSpoken(iso: string, locale: Locale, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  const days = daysBetween(date, now);
+  if (days <= 0) return clockTime(date, locale);
+  if (days === 1) return recentDayLabel(iso, locale, now);
+  if (days < 7) return date.toLocaleDateString(INTL[locale], { weekday: "long" });
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
 /** Pour chaque message (du plus ancien au plus récent) : sa place dans son
  * groupe, et la ligne de date à poser au-dessus de lui. Le premier message
  * affiché a toujours la sienne ; ensuite, quand le jour change ou après plus

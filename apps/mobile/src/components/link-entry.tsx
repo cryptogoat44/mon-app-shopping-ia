@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { PasteEventPayload } from "expo-clipboard";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { useAnnounce } from "@/lib/accessibility";
 import { ClipboardIcon, CloseIcon, LinkIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -29,6 +30,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // (sur iPhone, le bouton d'Apple : lib/paste-entry.ts).
 
 function DetectionCard({ detection }: { detection: LinkDetection }) {
+  // « Vidéo TikTok détectée », dite aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026) ; un refus passe par
+  // ErrorMessage, déjà annoncé.
+  useAnnounce(detection.kind === "supported" ? t.spotter.detected[detection.platform] : null);
   if (detection.kind === "supported") {
     return (
       <View style={styles.detected} accessibilityLiveRegion="polite">
@@ -43,8 +47,9 @@ function DetectionCard({ detection }: { detection: LinkDetection }) {
   return refusal ? <ErrorMessage style={styles.feedback}>{refusal}</ErrorMessage> : null;
 }
 
-/** `onHelp` : le lien ne peut pas être lu — le Spotter montre l'aide « capture d'écran d'abord ». */
-export function LinkEntry({ onHelp }: { onHelp: () => void }) {
+/** `onHelp` : le lien ne peut pas être lu — le Spotter montre l'aide « capture d'écran d'abord ». `inputRef` : le champ,
+ * pour que Spotter lui donne la main (« Spotter une pièce », menu du « + » de la barre, 16 décembre 2026). */
+export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?: RefObject<TextInput | null> }) {
   const label = t.player.linkLabel;
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
@@ -145,6 +150,7 @@ export function LinkEntry({ onHelp }: { onHelp: () => void }) {
           <LinkIcon size={18} tint={color.acier} />
         </View>
         <TextInput
+          ref={inputRef}
           style={styles.input}
           value={link}
           onChangeText={(text) => {

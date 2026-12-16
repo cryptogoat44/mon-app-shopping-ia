@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Platform, Text } from "react-native";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
@@ -13,6 +13,7 @@ import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { withCaptcha } from "@/lib/robot-check";
+import { useAccessibilityFocus } from "@/lib/accessibility";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Adresse où ramène le lien de l'e-mail : le site (web) ou l'app (iPhone).
@@ -38,6 +39,10 @@ export default function ForgotPasswordScreen() {
   // Anti-robots (point 17).
   const robot = useRobotCheck();
   const ctaDisabled = submitting || !email.trim() || !robot.ready;
+  // « E-mail envoyé » remplace le formulaire sur place : le curseur de VoiceOver va sur ce titre (le bouton touché a
+  // disparu ; analyse VoiceOver du 16 décembre 2026).
+  const sentTitleRef = useRef<Text>(null);
+  useAccessibilityFocus(sentTitleRef, sentTo !== null);
 
   async function handleSend() {
     const address = email.trim();
@@ -64,9 +69,13 @@ export default function ForgotPasswordScreen() {
     <AuthScreen onBack={goBack}>
       {sentTo ? (
         <>
-          <Text style={styles.title} accessibilityRole="header">{t.auth.forgot.sentTitle}</Text>
+          <Text ref={sentTitleRef} style={styles.title} accessibilityRole="header">
+            {t.auth.forgot.sentTitle}
+          </Text>
           <Text style={styles.subtitle} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
-          <Button fullWidth label={t.auth.forgot.back} onPress={() => router.replace("/sign-in")} style={styles.cta} />
+          {/* Analyse « parcours » (16 décembre 2026) : retour à la connexion déjà ouverte dessous (plus un second
+              exemplaire empilé) ; ouvert seul (lien, autre chemin), la connexion le remplace. */}
+          <Button fullWidth label={t.auth.forgot.back} onPress={() => router.dismissTo("/sign-in")} style={styles.cta} />
         </>
       ) : (
         <>

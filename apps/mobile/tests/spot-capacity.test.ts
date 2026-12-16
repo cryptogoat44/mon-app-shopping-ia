@@ -36,14 +36,14 @@ describe("textes de l'écran Résultat (décisions du fondateur)", () => {
     expect(capacityMonthTip("2026-11-03", "fr")).toBe("Réessayez à partir du 3 novembre.");
     expect(capacityMonthTip("2026-12-01", "fr")).toBe("Réessayez à partir du 1er décembre.");
     setActiveLocale("en");
-    expect(capacityMonthTip("2026-11-03", "en")).toBe("Please try again from November 3.");
-    expect(capacityMonthTip("2026-12-01", "en")).toBe("Please try again from December 1.");
+    expect(capacityMonthTip("2026-11-03", "en")).toBe("Try again from November 3.");
+    expect(capacityMonthTip("2026-12-01", "en")).toBe("Try again from December 1.");
   });
 
   it("mois sans date connue : « Réessayez dans quelques jours. »", () => {
     expect(capacityMonthTip(null, "fr")).toBe("Réessayez dans quelques jours.");
     setActiveLocale("en");
-    expect(capacityMonthTip(undefined, "en")).toBe("Please try again in a few days.");
+    expect(capacityMonthTip(undefined, "en")).toBe("Try again in a few days.");
   });
 
   it("jour et part de la personne : les textes du fondateur, sans date", () => {

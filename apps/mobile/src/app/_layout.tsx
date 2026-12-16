@@ -1,7 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, type Theme } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState, type ReactNode } from "react";
-import { Animated, Easing, Platform, View } from "react-native";
+import { Animated, Platform, View } from "react-native";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { ToastProvider } from "@/lib/toast-context";
 import { PreferencesProvider } from "@/lib/preferences-context";
@@ -20,6 +20,7 @@ import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
 import { EDGE_BACK_GESTURE } from "@/lib/back-gesture";
 import { themedStyles } from "@/theme/themed-styles";
+import { duration, easing } from "@/theme/motion";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 // Capture l'adresse d'arrivée (jetons du lien « mot de passe oublié ») avant
 // que la navigation ne la réécrive.
@@ -27,11 +28,19 @@ import "@/lib/initial-url";
 import { initErrorTracking } from "@/lib/error-tracking";
 import { EmailConfirmationLanding } from "@/components/email-confirmation-landing";
 import { ConfirmDialogHost } from "@/components/confirm-dialog";
+import { ConnectionCapsule, ConnectivityWatch } from "@/components/connection-capsule";
 
 // Suivi des erreurs (site : lot 2 ; iPhone : lot 3bis) : actif seulement avec une adresse Sentry UE.
 initErrorTracking();
 
 SplashScreen.preventAutoHideAsync();
+// Analyse « fluidité » du 16 décembre 2026 : l'écran de démarrage du système fond dans le premier écran (fondu court
+// commun, theme/motion.ts), comme la navigation après la connexion, au lieu de disparaître d'un coup (iPhone ; un
+// fondu reste sous « Réduire les animations », R13 ; rien sur le site).
+SplashScreen.setOptions({ fade: true, duration: duration.quick });
+
+/** Un changement de contexte à la racine (entrer dans l'app, en sortir) : le fondu court commun (theme/motion.ts). */
+const CONTEXT_CHANGE = { animation: "fade", animationDuration: duration.quick } as const;
 
 // Couleurs de la navigation (fond des transitions entre écrans) selon le
 // thème actif — lot 3.
@@ -83,7 +92,7 @@ function RootNavigator() {
   useEffect(() => {
     if (content === "app-background") navigatorOpacity.setValue(0);
     else if (content === "navigator") {
-      Animated.timing(navigatorOpacity, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+      Animated.timing(navigatorOpacity, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
     }
   }, [content]);
 
@@ -98,20 +107,24 @@ function RootNavigator() {
         {/* Charte d'homogénéité (R6) : le geste de retour depuis le bord gauche seulement, comme dans l'app
             (app/(app)/_layout.tsx) : connexion, inscription, mot de passe, aide, documents. */}
         <Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>
+          {/* Analyse « mouvement » du 16 décembre 2026 : entrer dans l'app ou en sortir (déconnexion, profil complété,
+              serveur revenu) change de contexte sans qu'on ait touché un lien : un fondu court, comme après la
+              connexion, jamais un glissement de côté. Les écrans poussés depuis l'accueil (connexion, inscription)
+              glissent comme partout. */}
           <Stack.Protected guard={route === "app"}>
-            <Stack.Screen name="(app)" />
+            <Stack.Screen name="(app)" options={CONTEXT_CHANGE} />
           </Stack.Protected>
 
           <Stack.Protected guard={route === "complete-profile"}>
-            <Stack.Screen name="complete-profile" />
+            <Stack.Screen name="complete-profile" options={CONTEXT_CHANGE} />
           </Stack.Protected>
 
           <Stack.Protected guard={route === "unavailable"}>
-            <Stack.Screen name="connexion" />
+            <Stack.Screen name="connexion" options={CONTEXT_CHANGE} />
           </Stack.Protected>
 
           <Stack.Protected guard={route === "welcome"}>
-            <Stack.Screen name="bienvenue" />
+            <Stack.Screen name="bienvenue" options={CONTEXT_CHANGE} />
             <Stack.Screen name="sign-in" />
             <Stack.Screen name="sign-up" />
             <Stack.Screen name="mot-de-passe-oublie" />
@@ -131,6 +144,9 @@ function RootNavigator() {
         {/* Site : « Nouvelle version disponible » (lot 4 ter), le bandeau commun des annonces, posé par-dessus la
             navigation (charte d'homogénéité, R10). */}
         <NewVersionBanner />
+        {/* Build 11 (croquis 35, validé le 16 décembre 2026) : LA capsule « Pas de connexion · Réessayer » /
+            « Spotto se réveille… », une seule pour toute l'app, au même endroit sur chaque écran. */}
+        <ConnectionCapsule />
       </OnAppBackground>
     </ThemeProvider>
   );
@@ -160,6 +176,8 @@ function ShareIntake() {
 export default function RootLayout() {
   return (
     <AuthProvider>
+      {/* Build 11 (croquis 35) : la connexion suivie dès le lancement (lib/connectivity.ts). */}
+      <ConnectivityWatch />
       <ShareIntake />
       <WebTitle title={APP_NAME_DISPLAY} />
       <AnalyticsSession />

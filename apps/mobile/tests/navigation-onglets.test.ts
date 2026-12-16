@@ -66,8 +66,11 @@ describe("le glissé sur la barre (logique pure)", () => {
 });
 
 describe("la barre maison (components/tab-bar.tsx)", () => {
-  it("passée à Tabs ; le « + » ne s'ouvre qu'au toucher et ouvre toujours la publication", () => {
-    expect(layout).toContain('tabBar={(props) => <TabBar {...props} tapOnlyRoutes={["publish"]} />}');
+  it("passée à Tabs ; le « + » ne s'ouvre qu'au toucher : son menu natif (décision du fondateur du 16 décembre 2026)", () => {
+    expect(layout).toContain('<TabBar {...props} tapOnlyRoutes={["publish"]} menuButtons={{ publish: <PlusMenuButton onSpot={() => router.navigate("/")} testID="menu-plus" /> }} />');
+    // La place à menu prend la part de son bouton d'onglet (hors glissé, sans tabPress) ; la publication reste le filet.
+    expect(bar).toContain("const menu = menuButtons?.[route.name];");
+    expect(bar).toContain("if (menu) return <Fragment key={route.key}>{menu}</Fragment>;");
     expect(layout).toMatch(/tabPress: \(e\) => \{\s*e\.preventDefault\(\);\s*router\.push\("\/post-item\/new"\);/);
     // Le toucher passe par l'événement tabPress, que le « + » intercepte.
     expect(bar).toContain('nav.emit({ type: "tabPress", target: route.key, canPreventDefault: true })');
@@ -99,7 +102,10 @@ describe("la barre maison (components/tab-bar.tsx)", () => {
     expect(bar).toContain("accessibilityLabel={options.tabBarAccessibilityLabel}");
     expect(bar).toContain('accessibilityRole="tablist"');
     expect(layout.match(/tabBarAccessibilityLabel:/g)).toHaveLength(5);
-    expect(layout).toContain("tabBarAccessibilityLabel: unread > 0 ? t.tabs.unread(t.notifications.title, unread) : t.notifications.title");
+    // Croquis 30 (16 décembre 2026) : une baisse de prix pas encore vue se dit aussi (« Activité, avec des nouveautés »),
+    // comme une nouveauté sur Profil.
+    expect(layout).toContain("unread > 0 ? t.tabs.unread(t.notifications.title, unread) : news.hasUnseenDrops ? t.wishAlerts.newsTabLabel(t.notifications.title) : t.notifications.title,");
+    expect(layout).toContain("tabBarAccessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.tabs.profile) : t.tabs.profile,");
   });
 
   it("refusé : ni gesture-handler, ni reanimated, ni pager (rien n'est initialisé pour eux) ; permis : PanResponder et Animated", () => {
@@ -137,7 +143,8 @@ describe("la barre maison (components/tab-bar.tsx)", () => {
   });
 
   it("« Réduire les animations » : ni glissement d'écran, ni pastille qui glisse ou s'étire (un fondu), ni barre qui se creuse", () => {
-    expect(layout).toContain('animation: reduceMotion ? "none" : "shift",');
+    // Un fondu (comme la pastille et les feuilles), jamais un glissement (analyse « mouvement » du 16 décembre 2026).
+    expect(layout).toContain('animation: reduceMotion ? "fade" : "shift",');
     expect(bar).toContain("const reduceMotion = useReduceMotion();");
     // La pastille : elle s'efface, se pose sous le nouvel onglet, réapparaît ; aucun ressort dans cette branche.
     const still = bar.slice(bar.indexOf("    if (still) {"), bar.indexOf("    // La goutte (croquis"));
@@ -566,7 +573,8 @@ describe("le profil défile en entier (son propre profil)", () => {
   it("aucune fonction ne disparaît : tirer pour rafraîchir et le chargement par pages restent dans chaque onglet", () => {
     // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.
     expect(profile.match(/<AppRefreshControl refreshing=\{refreshing\} onRefresh=\{handleRefresh\} \/>/g)).toHaveLength(2);
-    expect(profile).toContain("onEndReached={handleLoadMoreVault}");
+    // Build 11 (erreurs) : la suite d'un échec ne se relance qu'avec « Réessayer » (handleLoadMoreVault(true)).
+    expect(profile).toContain("onEndReached={() => void handleLoadMoreVault()}");
     // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.
     expect(panel).toContain("refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}");
     expect(panel).toContain("onEndReached={handleLoadMore}");

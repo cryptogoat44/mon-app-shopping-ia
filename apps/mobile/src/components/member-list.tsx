@@ -13,8 +13,8 @@ import { ActionContextMenu } from "@/components/action-menu";
 import { LockIcon } from "@/components/icons";
 import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
 import type { MenuAction } from "@/lib/native-menus";
-import { Skeleton } from "@/components/skeleton";
-import { withPressed } from "@/theme/pressed";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
+import { listRowPress, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Une liste de membres (lot « vie sociale ») : demandes d'abonnement reçues,
@@ -88,7 +88,8 @@ export function MemberList({
       );
     }
     return (
-      <View style={styles.content}>
+      // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+      <View style={styles.content} {...loadingAccessibility()}>
         {[0, 1, 2].map((index) => (
           <View key={index} style={styles.row}>
             <Skeleton style={styles.avatarPlaceholder} />
@@ -114,6 +115,7 @@ export function MemberList({
             <ActionContextMenu actions={rowActions?.(member) ?? []}>
               {(menu) => (
                 <Pressable
+                  {...listRowPress}
                   onPress={() => onOpenProfile(member)}
                   {...menu}
                   style={withPressed(styles.personLink)}

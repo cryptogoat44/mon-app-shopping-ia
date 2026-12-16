@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ConversationSummary } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { pressedStyle } from "@/theme/pressed";
+import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
-import { conversationTime } from "@/lib/message-thread";
+import { conversationTime, conversationTimeSpoken } from "@/lib/message-thread";
 import { conversationPreview } from "@/lib/conversations";
 import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
@@ -64,11 +64,13 @@ function RowContent({
   const preview = conversationPreview(summary);
   return (
     <Pressable
+      {...listRowPress}
       onPress={onPress}
       {...menu}
       style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
       accessibilityRole="button"
-      accessibilityLabel={label ?? t.messages.rowLabel(summary.other.displayName, preview, summary.unread)}
+      // L'heure du dernier message aussi, en mots entiers (analyse VoiceOver du 16 décembre 2026).
+      accessibilityLabel={label ?? [t.messages.rowLabel(summary.other.displayName, preview, summary.unread), conversationTimeSpoken(summary.lastMessageAt, getActiveLocale())].filter(Boolean).join(". ")}
       testID={`conversation-${summary.id}`}
     >
       <Avatar uri={summary.other.avatarUrl} userId={summary.other.id} displayName={summary.other.displayName} username={summary.other.username} size={AVATAR_SIZE} />

@@ -1,18 +1,20 @@
 import { useRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { Link, useRouter } from "expo-router";
+import { LinkPressable } from "@/components/link-pressable";
 import { authErrorKey, translateAuthError } from "@/lib/auth-errors";
 import { forgetEmail, rememberEmail, rememberedEmail } from "@/lib/remembered-email";
+import { takeSessionEndedNotice } from "@/lib/session-expiry";
 import { supabase } from "@/lib/supabase";
 import { t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
-import { withPressed } from "@/theme/pressed";
 import { ErrorMessage } from "@/components/error-message";
 import { ResendEmailButton } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
+import { AppleSignInButton } from "@/components/apple-sign-in-button";
 import { withCaptchaOption } from "@/lib/robot-check";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -26,6 +28,9 @@ export default function SignInScreen() {
   const router = useRouter();
   // E-mail tapé à l'inscription, repris ici (lot « premier essai »).
   const [email, setEmail] = useState(rememberedEmail);
+  // Build 11 (erreurs, lib/session-expiry.ts) : session finie sans que le membre l'ait choisi (refusée, fermée
+  // ailleurs) : une ligne le dit, l'e-mail est déjà rempli. Lue une fois, à l'ouverture.
+  const [sessionEnded] = useState(takeSessionEndedNotice);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Adresse pas encore confirmée : on propose de renvoyer l'e-mail.
@@ -68,13 +73,20 @@ export default function SignInScreen() {
       footer={
         <>
           <Text style={styles.footerQuestion}>{t.auth.signIn.noAccount}</Text>
-          <Button variant="secondary" fullWidth label={t.auth.signIn.createAccount} onPress={() => router.push("/sign-up")} />
+          {/* Analyse « parcours » (16 décembre 2026) : l'un REMPLACE l'autre ; la pile reste « Bienvenue → un écran »
+              (avant, chaque passage s'empilait : bienvenue → inscription → connexion → inscription…). */}
+          <Button variant="secondary" fullWidth label={t.auth.signIn.createAccount} onPress={() => router.replace("/sign-up")} />
         </>
       }
     >
       <Text style={styles.title} accessibilityRole="header">{t.auth.signIn.title}</Text>
       <Text style={styles.subtitle}>{t.auth.signIn.subtitle}</Text>
 
+      {sessionEnded && !error ? (
+        <Text style={styles.notice} accessibilityLiveRegion="polite">
+          {t.common.sessionEnded}
+        </Text>
+      ) : null}
       {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
       {unconfirmed ? <ResendEmailButton email={email} robot={robot} style={styles.resend} /> : null}
 
@@ -109,9 +121,9 @@ export default function SignInScreen() {
       />
 
       <Link href="/mot-de-passe-oublie" asChild>
-        <Pressable accessibilityRole="link" style={withPressed(styles.forgot)}>
+        <LinkPressable accessibilityRole="link" style={styles.forgot}>
           <Text style={styles.forgotLabel}>{t.auth.signIn.forgot}</Text>
-        </Pressable>
+        </LinkPressable>
       </Link>
 
       {robot.widget}
@@ -127,6 +139,8 @@ export default function SignInScreen() {
         onPress={handleSignIn}
         style={styles.cta}
       />
+      {/* « Continuer avec Apple » (décision du fondateur du 16 décembre 2026) : rien tant que l'option est éteinte. */}
+      <AppleSignInButton style={styles.apple} />
     </AuthScreen>
   );
 }
@@ -135,11 +149,14 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
+  // La fin de session : une information, pas une erreur (même place, même taille, texte de la marque).
+  notice: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginBottom: space.md },
   resend: { marginBottom: space.lg },
   gap: { height: space.sm + space.xs },
   // Le trait (iPhone) se pose sous le texte, de la couleur du lien ; 44 pt sous le doigt (R13), sans zone agrandie.
   forgot: { alignSelf: "flex-end", minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },
   forgotLabel: { ...lienSouligne, fontSize: font.caption, color: color.acier, borderBottomColor: color.acier },
   cta: { marginTop: space.md },
+  apple: { marginTop: space.sm },
   footerQuestion: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginBottom: space.sm },
 }));

@@ -140,7 +140,7 @@ export const EXPORT_COLUMNS = {
     discoverable: shown("Compte proposé aux autres membres", "Account suggested to other members"),
     // Étagères des amis (migration 0058) : oui / non.
     wishes_shown_to_friends: shown("Envies montrées à vos amis", "Wishlist shown to your friends"),
-    vault_shown_to_friends: shown("Vault montré à vos amis", "Vault shown to your friends"),
+    vault_shown_to_friends: shown("Achats montrés à vos amis", "Purchases shown to your friends"),
     // Information sur les étagères des amis vue dans l'app (migration 0058) : la date, ou vide.
     friend_shelves_informed_at: shown("Information « Ce que vos amis peuvent voir » vue le", "Notice “What your friends can see” seen on"),
     created_at: shown("Compte créé le", "Account created on"),
@@ -280,7 +280,7 @@ export const EXPORT_COLUMNS = {
     id: ID,
     user_id: USER_ID,
     type: shown("Type", "Type"),
-    vault_item_id: technical("Pièce du Vault montrée", "Vault piece shown"),
+    vault_item_id: technical("Pièce de vos achats montrée", "Piece from your purchases shown"),
     wishlist_item_id: technical("Envie montrée", "Wish shown"),
     caption: shown("Légende", "Caption"),
     media_kind: shown("Format", "Format"),
@@ -297,7 +297,7 @@ export const EXPORT_COLUMNS = {
   postTaggedPieces: {
     id: ID,
     post_id: technical("Publication", "Post"),
-    vault_item_id: shown("Pièce de votre Vault", "Piece from your Vault"),
+    vault_item_id: shown("Pièce de vos achats", "Piece from your purchases"),
     product_match_id: shown("Pièce d'une de vos recherches", "Piece from one of your searches"),
     position: shown("Position", "Position"),
     created_at: shown("Ajoutée le", "Added on"),
@@ -733,11 +733,13 @@ export const EXPORT_SECTIONS = {
     },
     keys: ["wishWatches", "wishTracking", "wishAlertEvents", "stockReports"],
   },
+  // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026). « Il est privé » n'est plus écrit :
+  // depuis les étagères des amis (0058), vos amis voient vos achats si vous le laissez activé.
   vault: {
-    title: { fr: "Votre Vault", en: "Your Vault" },
+    title: { fr: "Vos achats", en: "Your purchases" },
     intro: {
-      fr: "Les pièces que vous possédez, rangées dans votre Vault. Il est privé.",
-      en: "The pieces you own, kept in your Vault. It is private.",
+      fr: "Les pièces que vous possédez, rangées dans « Mes achats ».",
+      en: "The pieces you own, kept in “My purchases”.",
     },
     keys: ["vaultItems"],
   },
@@ -1125,7 +1127,7 @@ export const MATCH_ORIGIN_LABELS: Record<MatchOrigin, Bilingual> = {
 export const MERCHANT_LINK_CONTEXT_LABELS: Record<MerchantLinkContext, Bilingual> = {
   result: { fr: "Résultat d'une recherche", en: "Search result" },
   similar: { fr: "Pièces similaires", en: "Similar pieces" },
-  vault: { fr: "Votre Vault", en: "Your Vault" },
+  vault: { fr: "Vos achats", en: "Your purchases" },
   wishlist: { fr: "Vos Envies", en: "Your Wishlist" },
   post: { fr: "Une publication", en: "A post" },
   price_alert: { fr: "Alerte de prix", en: "Price alert" },

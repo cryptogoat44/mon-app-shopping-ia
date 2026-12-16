@@ -227,7 +227,7 @@ describe("textes : ce qui est dit à la personne avant que sa description parte"
     const { fr } = await import("../src/i18n/fr");
     const { en } = await import("../src/i18n/en");
     expect(fr.launch.linkWordsNote).toBe(
-      "Votre description trie les propositions : elle ne part pas avec l'image vers la recherche. Si aucune proposition n'affiche de prix, elle est envoyée à Google Shopping par notre prestataire SerpApi pour trouver des boutiques, sans votre nom ni votre e-mail."
+      "Votre description trie les propositions : elle ne part pas avec l'image vers la recherche. Si aucune proposition n'affiche de prix, elle est envoyée à Google Shopping par notre prestataire SerpApi pour trouver des boutiques, sans votre nom ni votre e-mail."
     );
     expect(en.launch.linkWordsNote).toBe(
       "Your description sorts the suggestions: it isn't sent with the image to the search. If no suggestion shows a price, it is sent to Google Shopping through our provider SerpApi to find shops, without your name or email address."

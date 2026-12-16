@@ -9,6 +9,7 @@ import {
   bubbleCorners,
   clockTime,
   conversationTime,
+  conversationTimeSpoken,
   joinedAbove,
   menuBottom,
   menuPlacement,
@@ -64,6 +65,13 @@ describe("l'heure, dite comme ailleurs dans l'app", () => {
     expect(conversationTime(at(2026, 12, 13), "en", NOW)).toBe("Yesterday");
     expect(conversationTime(at(2026, 12, 9), "en", NOW)).toBe("Wed");
     expect(conversationTime(at(2026, 11, 2), "en", NOW)).toBe("Nov 2");
+    // Analyse VoiceOver du 16 décembre 2026 : lue par VoiceOver, la même heure en mots entiers, jamais « mer. ».
+    expect(conversationTimeSpoken(at(2026, 12, 9), "en", NOW)).toBe("Wednesday");
+    setActiveLocale("fr");
+    expect(conversationTimeSpoken(at(2026, 12, 14, 14, 32), "fr", NOW)).toBe("14 h 32");
+    expect(conversationTimeSpoken(at(2026, 12, 9), "fr", NOW)).toBe("mercredi");
+    expect(conversationTimeSpoken(at(2026, 11, 2), "fr", NOW)).toBe("2 novembre");
+    expect(conversationTimeSpoken("pas une date", "fr", NOW)).toBe("");
   });
 });
 
@@ -266,7 +274,13 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toContain('footer: { position: "absolute", left: 0, right: 0, bottom: 0,');
     // Le clavier qui s'ouvre garde la fin de la conversation en vue ; le défilement suit toujours `stickToEnd`.
     expect(conversation).toContain("onLayout={scrollToEndIfStuck}");
-    expect(conversation).toContain("if (stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });");
+    expect(conversation).toContain("onContentSizeChange={scrollToEndIfStuck}");
+    expect(conversation).toContain("if (!stickToEnd.current) return;");
+    // Analyse « mouvement » du 16 décembre 2026 : la conversation GLISSE jusqu'à la fin (clavier, nouveau message) au
+    // lieu de sauter ; d'un coup juste après le chargement et sous « Réduire les animations ».
+    expect(conversation).toContain("const animated = Date.now() - loadedAt.current > OPENING_SETTLE_MS && !reduceMotionNow();");
+    expect(conversation).toContain("scrollRef.current?.scrollToEnd({ animated });");
+    expect(conversation).toMatch(/stickToEnd\.current = true;\s+loadedAt\.current = Date\.now\(\);/);
     // Retour : un chevron, « Retour » pour VoiceOver.
     expect(conversation).toMatch(/accessibilityLabel=\{t\.messages\.back\}>\s*<ChevronIcon direction="left"/);
   });

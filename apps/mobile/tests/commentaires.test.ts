@@ -327,8 +327,8 @@ describe("aimer un commentaire", () => {
   });
 
   it("accessibilité : le cœur annonce son action, son état et son nombre ; cible d'au moins 44 points par le remplissage", () => {
-    expect(likeButtonLabel(false, 0)).toBe("Aimer ce commentaire, 0 j'aime");
-    expect(likeButtonLabel(true, 3)).toBe("Ne plus aimer, 3 j'aime");
+    expect(likeButtonLabel(false, 0)).toBe("Aimer ce commentaire, 0 j'aime");
+    expect(likeButtonLabel(true, 3)).toBe("Ne plus aimer, 3 j'aime");
     setActiveLocale("en");
     expect(likeButtonLabel(false, 1)).toBe("Like this comment, 1 like");
     expect(likeButtonLabel(true, 2)).toBe("Unlike, 2 likes");
@@ -411,7 +411,7 @@ describe("onglet Activité : « reply » et « mention »", () => {
     expect(NOTIFICATION_TYPES).toContain("reply");
     expect(NOTIFICATION_TYPES).toContain("mention");
     expect(notificationActionText("reply")).toBe("a répondu à votre commentaire.");
-    expect(notificationActionText("mention")).toBe("vous a mentionné(e) dans un commentaire.");
+    expect(notificationActionText("mention")).toBe("vous a mentionné dans un commentaire.");
     setActiveLocale("en");
     expect(notificationActionText("reply")).toBe("replied to your comment.");
     expect(notificationActionText("mention")).toBe("mentioned you in a comment.");
@@ -427,11 +427,11 @@ describe("textes", () => {
     expect(fr.commentThreads.reply).toBe("Répondre");
     expect(fr.commentThreads.replyingTo("Carl")).toBe("Réponse à Carl");
     expect(fr.commentThreads.showReplies(1)).toBe("Voir la réponse");
-    expect(fr.commentThreads.showReplies(4)).toBe("Voir les 4 réponses");
+    expect(fr.commentThreads.showReplies(4)).toBe("Voir les 4 réponses");
     expect(fr.commentThreads.hideReplies).toBe("Masquer les réponses");
     expect(fr.commentThreads.like).toBe("Aimer ce commentaire");
     expect(fr.commentThreads.unlike).toBe("Ne plus aimer");
-    expect(fr.commentThreads.likes(3)).toBe("3 j'aime");
+    expect(fr.commentThreads.likes(3)).toBe("3 j'aime");
     expect(fr.commentThreads.mentionHint).toBe("Tapez @ pour mentionner un membre");
     expect(fr.commentThreads.settingTitle).toBe("Qui peut me mentionner");
     expect(fr.commentThreads.settingHelp).toBe("Dans un commentaire ou sur une photo.");

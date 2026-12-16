@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View, findNodeHandle, type Text } from "react-native";
+import { AccessibilityInfo, Animated, Platform, StyleSheet, View, findNodeHandle, type Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useIsFocused } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
@@ -7,11 +7,15 @@ import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
 import type { ImageSize } from "@/lib/spot-draft";
 import type { FramePreview } from "@/lib/video-timeline";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
+import { easing } from "@/theme/motion";
 import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
 import { currentUploadRun, onUploadStepChange, uploadStepSince } from "@/lib/upload-steps";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { themedStyles } from "@/theme/themed-styles";
+
+/** Fondus sur le fil de l'affichage (le site n'en a pas). */
+const useNativeDriver = Platform.OS !== "web";
 
 /** Image connue pendant l'attente : la vidéo (son aperçu), puis la zone
  * analysée dès qu'elle est connue (taille et cadre). Elle ne sert plus qu'à la
@@ -95,7 +99,7 @@ export function SpotWaitingScreen({
   useFocusOnSentence(sentence);
 
   useEffect(() => {
-    const fade = Animated.timing(opacity, { toValue: 1, duration: fadeMs(FADE_IN_MS, reduceMotion), easing: Easing.out(Easing.quad), useNativeDriver: true });
+    const fade = Animated.timing(opacity, { toValue: 1, duration: fadeMs(FADE_IN_MS, reduceMotion), easing: easing.standard, useNativeDriver });
     fade.start();
     return () => fade.stop();
   }, []);
@@ -134,16 +138,13 @@ export function SpotWaitingScreen({
  * l'écran Résultat (qui reprend l'animation normale pour en sortir). */
 export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; onRetired?: () => void }) {
   const opacity = useRef(new Animated.Value(1)).current;
-  const reduceMotion = useRef(false);
   const [fadeEnded, setFadeEnded] = useState(false);
   const [guardPassed, setGuardPassed] = useState(false);
   useEffect(() => {
     let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => (reduceMotion.current = value))
-      .catch(() => {});
     const start = setTimeout(() => {
-      Animated.timing(opacity, { toValue: 0, duration: fadeMs(OVERLAY_FADE_MS, reduceMotion.current), easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+      // « Réduire les animations » : le réglage commun, lu au moment du fondu (suivi en direct, lib/use-reduce-motion.ts).
+      Animated.timing(opacity, { toValue: 0, duration: fadeMs(OVERLAY_FADE_MS, reduceMotionNow()), easing: easing.standard, useNativeDriver }).start(() => {
         if (alive) setFadeEnded(true);
       });
     }, OVERLAY_START_MS);

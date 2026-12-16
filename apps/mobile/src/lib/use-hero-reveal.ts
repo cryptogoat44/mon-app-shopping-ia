@@ -2,24 +2,18 @@
 // la place de la grande image sont suivies sans nouveau rendu ; choisir une
 // proposition ne fait remonter la page que si la grande image n'est plus
 // assez visible (lib/result-scroll.ts). La logique sans écran est testée.
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from "react-native";
 import { t } from "../i18n";
 import { returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
 import { pageScrolled, resetPagePosition } from "./result-tab-bar";
+// « Réduire les animations » : la page saute d'un coup au lieu de défiler (le réglage commun, suivi en direct).
+import { useReduceMotion } from "./use-reduce-motion";
 
-/** « Réduire les animations » (iPhone, ou réglage du navigateur) : la page
- * saute d'un coup au lieu de défiler. Lu une fois, comme l'écran d'attente.
- * Aussi pour l'apparition des boutiques dans la liste triée par prix. */
-export function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
-  }, []);
-  return reduceMotion;
-}
-
-export function useHeroReveal(scrollRef: RefObject<ScrollView | null>) {
+/** `onPosition` (croquis 29, validé par le fondateur le 16 décembre 2026) : la position de la page et la hauteur de la
+ * rangée collée, à chaque position lue (défilement, fin d'un geste, page remise en haut) ; la pastille « prix · Voir
+ * chez … » de la barre du haut s'en sert (lib/result-hero.ts, buyPillShown). */
+export function useHeroReveal(scrollRef: RefObject<ScrollView | null>, onPosition?: (scrollY: number, covered: number) => void) {
   const viewport = useRef<Viewport>({ scrollY: 0, height: 0 });
   const hero = useRef<Area>({ top: 0, height: 0 });
   // Retours du build 4 (lot « résultats ») : hauteur de la rangée de pastilles collée en haut (0 tant qu'elle n'est
@@ -29,7 +23,11 @@ export function useHeroReveal(scrollRef: RefObject<ScrollView | null>) {
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
   const reduceMotion = useReduceMotion();
+  // Lu au moment de l'appel (le dernier rendu de l'écran), sans relancer le hook.
+  const positionListener = useRef(onPosition);
+  positionListener.current = onPosition;
   const updateScrolled = () => {
+    positionListener.current?.(viewport.current.scrollY, covered.current);
     const next = pageScrolled(viewport.current);
     if (next === scrolledRef.current) return;
     scrolledRef.current = next;

@@ -4,7 +4,7 @@ import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type Public
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
-import { timeAgo } from "@/lib/format";
+import { timeAgo, timeAgoSpoken } from "@/lib/format";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
 import {
@@ -61,6 +61,11 @@ import { Avatar } from "@/components/avatar";
 // supprimer demande d'abord, au centre (R3) ; le champ est le champ commun, sur plusieurs lignes (R8), avec
 // « Publier » (le bouton commun, sa roue pendant l'envoi : R9, R25) ; le message flottant ne le couvre jamais (R10) ;
 // chargement en silhouettes, échec avec « Réessayer » (R16, R25) ; 16 pt de marge (R19).
+/** Charte d'homogénéité (R6, 16 décembre 2026) : un commentaire commencé n'est jamais perdu par le geste de retour (le
+ * bord gauche ramène en arrière sur la publication) ; son texte est gardé pour ce membre et cette publication, le temps
+ * que l'app reste ouverte (comme le brouillon d'une conversation), et retrouvé au retour. Jamais écrit sur le téléphone. */
+const commentDrafts = new Map<string, string>();
+
 export function CommentsSection({
   postId,
   viewerId,
@@ -81,7 +86,14 @@ export function CommentsSection({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [replies, setReplies] = useState<Record<string, RepliesState>>({});
   const [loadError, setLoadError] = useState(false);
-  const [draft, setDraft] = useState("");
+  const draftKey = viewerId ? `${viewerId}:${postId}` : null;
+  const [draft, setDraftText] = useState(() => (draftKey ? (commentDrafts.get(draftKey) ?? "") : ""));
+  function setDraft(text: string) {
+    setDraftText(text);
+    if (!draftKey) return;
+    if (text) commentDrafts.set(draftKey, text);
+    else commentDrafts.delete(draftKey);
+  }
   const [cursor, setCursor] = useState(0);
   const [replyTo, setReplyTo] = useState<{ targetId: string; rootId: string; name: string } | null>(null);
   const [suggestions, setSuggestions] = useState<PublicProfile[]>([]);
@@ -318,7 +330,9 @@ export function CommentsSection({
                   <MentionText body={comment.body} mentions={comment.mentions} onOpenProfile={onOpenProfile} />
                 </Text>
                 <View style={styles.commentMeta}>
-                  <Text style={styles.time}>{timeAgo(comment.createdAt, getActiveLocale())}</Text>
+                  <Text style={styles.time} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale())}>
+                    {timeAgo(comment.createdAt, getActiveLocale())}
+                  </Text>
                   {threaded ? (
                     <>
                       <Pressable
@@ -337,6 +351,9 @@ export function CommentsSection({
                         onPress={() => setReplyTo({ targetId: comment.id, rootId: rootIdOf(comment), name: comment.author.displayName })}
                         style={withPressed(styles.metaButton)}
                         accessibilityRole="button"
+                        // « Répondre à Marie » : le rotor et la Commande vocale disent à quel commentaire (analyse
+                        // VoiceOver du 16 décembre 2026 ; le mot visible reste au début du nom).
+                        accessibilityLabel={t.commentThreads.replyLabel(comment.author.displayName)}
                         testID="repondre-commentaire"
                       >
                         <Text style={styles.metaAction}>{t.commentThreads.reply}</Text>
@@ -344,7 +361,12 @@ export function CommentsSection({
                     </>
                   ) : null}
                   {comment.canDelete ? (
-                    <Pressable onPress={() => askDelete(comment)} style={withPressed(styles.metaButton)} accessibilityRole="button">
+                    <Pressable
+                      onPress={() => askDelete(comment)}
+                      style={withPressed(styles.metaButton)}
+                      accessibilityRole="button"
+                      accessibilityLabel={comment.author.id === viewerId ? t.comments.deleteOwnLabel : t.comments.deleteLabel(comment.author.displayName)}
+                    >
                       <Text style={styles.metaAction}>{t.comments.delete}</Text>
                     </Pressable>
                   ) : null}

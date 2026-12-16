@@ -124,7 +124,7 @@ describe("écran de la collection d'un ami et section du profil", () => {
     ];
     expect(withoutCollection(list, "c1")).toEqual([list[1]]);
     expect(withoutCollection(null, "c1")).toBeNull();
-    expect(t.collections.optionsLabel("Cadeaux")).toBe("Options de la collection Cadeaux : la signaler, bloquer ce compte");
+    expect(t.collections.optionsLabel("Cadeaux")).toBe("Options de la collection Cadeaux : la signaler, bloquer ce compte");
   });
 
   it("le toast dit que la collection ne sera plus montrée", () => {
@@ -145,10 +145,10 @@ describe("collection masquée, vue par son auteur", () => {
   });
 
   it("« Masquée par la modération » sous les puces et sur la puce ; jamais « Amis »", () => {
-    expect(collectionState(own({ hidden: true }))).toBe("Masquée par la modération : vos amis ne la voient plus.");
+    expect(collectionState(own({ hidden: true }))).toBe("Masquée par la modération : vos amis ne la voient plus.");
     expect(collectionState(own({}))).toBe("Visible par vos amis (les membres que vous suivez et qui vous suivent).");
     // Ancien serveur : `hidden` absent.
-    expect(collectionState({ visibility: "private" })).toBe("Privée : vous seul la voyez.");
+    expect(collectionState({ visibility: "private" })).toBe("Privée : vous seul la voyez.");
     const chips = collectionChips({ enabled: true }, [own({ hidden: true })])!;
     expect(chips[1]).toMatchObject({ hidden: true, shared: false, accessibilityLabel: "Cadeaux, masquée par la modération" });
     const panel = source("components/wishlist-panel.tsx");
@@ -173,7 +173,7 @@ describe("file de modération : une collection signalée", () => {
     const view = collectionPreviewView(collectionPreview());
     expect(view.name).toBe("Cadeaux");
     expect(view.visibility).toBe("Montrée à ses amis");
-    expect(view.itemsTitle).toBe("Dernières envies ajoutées (3 sur 9)");
+    expect(view.itemsTitle).toBe("Dernières envies ajoutées (3 sur 9)");
     expect(view.items).toEqual([
       { id: "i1", title: "Sac cabas", imageUrl: "https://stockage/copie-1.jpg", removedLabel: null, removeLabel: "Retirer l'image de Sac cabas" },
       { id: "i2", title: "Foulard", imageUrl: null, removedLabel: "Image retirée", removeLabel: null },
@@ -181,7 +181,7 @@ describe("file de modération : une collection signalée", () => {
     ]);
     expect(collectionPreviewView(collectionPreview({ items: [], itemCount: 0, visibility: "private" }))).toMatchObject({
       itemsTitle: "Aucune envie dans cette collection.",
-      visibility: "Privée : son auteur seul la voit",
+      visibility: "Privée : son auteur seul la voit",
     });
     expect(hideRestoreLabels("collection")).toEqual({ hide: "Masquer la collection", restore: "Rétablir la collection" });
     expect(t.moderationQueue.target.collection).toBe("Collection d'envies");
@@ -196,21 +196,21 @@ describe("file de modération : une collection signalée", () => {
     expect(card).toContain("subject={itemToClear.title}");
     expect(card).toContain('hideRestoreLabels(content?.kind ?? "comment")');
     expect(t.moderationQueue.removeItemImageWarning).toContain("cette décision ne s'annule pas");
-    expect(t.moderationQueue.removeItemImageWarning).toContain("« droits sur l'image »");
+    expect(t.moderationQueue.removeItemImageWarning).toContain("« droits sur l'image »");
   });
 });
 
 describe("notifications", () => {
   it("l'auteur : masquée, rétablie, image retirée (motif neutre) ; celui qui a signalé : « traité », jamais la décision", () => {
     expect(moderationNoticeLines({ action: "hide", targetType: "collection", reason: "inappropriate", note: "Nom blessant" })).toEqual([
-      "Une de vos collections a été masquée par la modération : vos amis ne la voient plus.",
-      "Motif : Contenu inapproprié",
-      "Précision : « Nom blessant »",
+      "Une de vos collections a été masquée par la modération : vos amis ne la voient plus.",
+      "Motif : Contenu inapproprié",
+      "Précision : « Nom blessant »",
     ]);
     expect(moderationNoticeLines({ action: "restore", targetType: "collection", reason: null, note: null })).toEqual(["Une de vos collections n'est plus masquée par la modération."]);
     expect(moderationNoticeLines({ action: "remove_image", targetType: "collection", reason: "image_rights", note: null })).toEqual([
       "L'image d'une envie de votre collection a été retirée par la modération. Vos amis voient l'envie sans son image.",
-      "Motif : Droits sur l'image",
+      "Motif : Droits sur l'image",
     ]);
     expect(moderationNoticeLines({ action: "suspend", targetType: "collection", reason: "spam", note: null })[0]).toMatch(/^Votre compte a été suspendu/);
     expect(

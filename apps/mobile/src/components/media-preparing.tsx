@@ -9,15 +9,20 @@
 // début de l'attente) fait continuer la ligne et ses textes d'un écran à l'autre.
 // Aucun délai de repli ici : c'est l'appelant qui replie (ses délais : lib/media-acquire.ts, NativeSpot).
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Text, View } from "react-native";
+import { Animated, Easing, Platform, Text, View } from "react-native";
 import { color, font, lineHeight, radius, space } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
 import { t } from "@/i18n";
 import { LOADING_DRIFT_MS, LOADING_SLOW_MS, driftFraction, loadingLine } from "@/lib/viewer-state";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
-/** Les fondus de la ligne (apparition, avancement exact). */
-const FADE_MS = 180;
+/** Les fondus de la ligne (apparition, avancement exact) : le fondu court commun (theme/motion.ts). */
+const FADE_MS = duration.quick;
+/** Analyse « mouvement » du 16 décembre 2026 : la ligne et son fondu sur le fil de l'affichage (le site n'en a pas).
+ * Avant, sa largeur en % et son opacité changeaient sur le fil JavaScript, occupé à préparer le média à ce moment-là :
+ * la ligne que l'on regarde saccadait. La partie remplie est désormais toute la ligne, réduite depuis son bord gauche. */
+const useNativeDriver = Platform.OS !== "web";
 const TICK_MS = 250;
 
 export interface MediaPreparingProps {
@@ -51,7 +56,7 @@ export function MediaPreparing({ kind, progress, since, width, height }: MediaPr
   useEffect(() => {
     if (!line.visible) return;
     if (reduceMotion) opacity.setValue(1);
-    else Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: false }).start();
+    else Animated.timing(opacity, { toValue: 1, duration: FADE_MS, easing: easing.standard, useNativeDriver }).start();
   }, [line.visible, reduceMotion, opacity]);
 
   // Exacte : elle suit l'avancement ; inconnue : elle dérive lentement (fixe sous « Réduire les animations »).
@@ -60,20 +65,20 @@ export function MediaPreparing({ kind, progress, since, width, height }: MediaPr
     fill.stopAnimation();
     if (exact !== null) {
       if (reduceMotion) fill.setValue(exact);
-      else Animated.timing(fill, { toValue: exact, duration: FADE_MS, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+      else Animated.timing(fill, { toValue: exact, duration: FADE_MS, easing: easing.standard, useNativeDriver }).start();
       return;
     }
     if (reduceMotion) return fill.setValue(0.3);
-    // Le reste de la courbe depuis l'instant atteint (une courbe « out quad » reprise en son milieu reste la même).
+    // Le reste de la courbe depuis l'instant atteint (une courbe « out quad » reprise en son milieu reste la même ; elle
+    // est celle de driftFraction, lib/viewer-state.ts : c'est elle qui fait continuer la ligne d'un écran à l'autre).
     const left = Math.max(0, LOADING_DRIFT_MS - (Date.now() - start));
-    const drift = Animated.timing(fill, { toValue: driftFraction(LOADING_DRIFT_MS), duration: left, easing: Easing.out(Easing.quad), useNativeDriver: false });
+    const drift = Animated.timing(fill, { toValue: driftFraction(LOADING_DRIFT_MS), duration: left, easing: Easing.out(Easing.quad), useNativeDriver });
     drift.start();
     return () => drift.stop();
   }, [exact, reduceMotion, fill, start]);
 
   const preparingText = kind === "photos" ? t.player.native.preparingPhotos : kind === "post" ? t.player.postOpening : t.player.preparingVideo;
   const label = line.text === "still" ? t.player.moment.slow : preparingText;
-  const fillWidth = fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   return (
     <View
       style={[styles.frame, { width, height }]}
@@ -89,7 +94,7 @@ export function MediaPreparing({ kind, progress, since, width, height }: MediaPr
           </Text>
         ) : null}
         <View style={styles.track}>
-          <Animated.View style={[styles.fill, { width: fillWidth }]} />
+          <Animated.View style={[styles.fill, { transform: [{ scaleX: fill }] }]} />
         </View>
       </Animated.View>
     </View>
@@ -102,5 +107,5 @@ const styles = themedStyles(() => ({
   // Texte sur la plinthe : le gris prévu pour elle (acier seul : 4,48:1 en clair, sous le seuil AA).
   label: { fontSize: font.caption, color: color.acierSurPlinthe, textAlign: "center", lineHeight: lineHeight.caption },
   track: { height: 2, borderRadius: 1, backgroundColor: color.filet, overflow: "hidden" },
-  fill: { height: "100%", backgroundColor: color.encre },
+  fill: { height: "100%", backgroundColor: color.encre, transformOrigin: "left" },
 }));

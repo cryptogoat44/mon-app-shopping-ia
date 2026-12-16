@@ -368,7 +368,8 @@ describe("branchement dans l'app", () => {
     expect(hook).toContain("const userId = session?.user.id ?? null;");
     expect(hook).toMatch(/useEffect\(\(\) => \{\s*void ensureStatuses\(userId\);\s*\}, \[userId\]\);/);
     // Cette mise en page n'existe que connecté (profil complet).
-    expect(source("app/_layout.tsx")).toMatch(/<Stack\.Protected guard=\{route === "app"\}>\s*<Stack\.Screen name="\(app\)" \/>\s*<\/Stack\.Protected>/);
+    // Entrer dans l'app : un fondu court (analyse « mouvement » du 16 décembre 2026, CONTEXT_CHANGE).
+    expect(source("app/_layout.tsx")).toMatch(/<Stack\.Protected guard=\{route === "app"\}>\s*<Stack\.Screen name="\(app\)" options=\{CONTEXT_CHANGE\} \/>\s*<\/Stack\.Protected>/);
   });
 
   it("chaque demande de disponibilité passe par le même suivi", () => {

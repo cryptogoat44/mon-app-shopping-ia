@@ -68,6 +68,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { WebView } from "react-native-webview";
 import { parseVideoLink, type VideoLink, type VideoLookupResponse } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
@@ -200,9 +201,10 @@ function LeaveNotice({ text, onDone }: { text: string; onDone: () => void }) {
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
-    Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+    // Le fondu court commun (theme/motion.ts ; 200 ms avant), sur le fil de l'affichage (le site n'en a pas).
+    Animated.timing(opacity, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
     const timer = setTimeout(() => {
-      Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => done.current());
+      Animated.timing(opacity, { toValue: 0, duration: duration.quick, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start(() => done.current());
     }, LEAVE_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [opacity]);
@@ -1351,6 +1353,11 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
             width={frameWidth}
             height={frameHeight}
             scrollable={false}
+            // Nos commandes en place (lecture, position, son, juste dessous) : la page de TikTok ou d'Instagram sort du
+            // parcours de VoiceOver, qui s'y perdait (compte, « Watch on TikTok », liens) ; jamais quand la lecture
+            // automatique a été refusée, où la personne doit toucher le lecteur lui-même (analyse VoiceOver du
+            // 16 décembre 2026, comme official-stage.tsx).
+            hiddenFromAccessibility={hasOurControls && !autoplayRefused}
             webRef={webRef}
             frameRef={frameRef}
             onMessage={onHostMessage}

@@ -82,23 +82,23 @@ describe("la réponse du serveur : seulement un verdict d'une forme connue", () 
 describe("les phrases, mot pour mot, en français et en anglais", () => {
   it("permis : « identified » avec la fourchette, d'où et de quand viennent les prix", () => {
     expect(verdictSentence(IDENTIFIED, fr.result.verdict, "fr")).toBe(
-      `Pièce identifiée, d'après les titres des boutiques : 7 boutiques, de ${formatPrice(59, "EUR", "fr")} à ${formatPrice(89, "EUR", "fr")} au moment de la recherche.`
+      `Pièce identifiée, d'après les titres des boutiques : 7 boutiques, de ${formatPrice(59, "EUR", "fr")} à ${formatPrice(89, "EUR", "fr")} au moment de la recherche.`
     );
     expect(verdictSentence(IDENTIFIED, en.result.verdict, "en")).toBe("Piece identified, based on the shops' listing titles: 7 shops, from €59 to €89 at the time of the search.");
   });
 
   it("permis : « identified » sans fourchette (prix manquants), ou un même prix partout", () => {
-    expect(verdictSentence({ level: "identified", shopCount: 2 }, fr.result.verdict, "fr")).toBe("Pièce identifiée, d'après les titres des boutiques : 2 boutiques.");
+    expect(verdictSentence({ level: "identified", shopCount: 2 }, fr.result.verdict, "fr")).toBe("Pièce identifiée, d'après les titres des boutiques : 2 boutiques.");
     expect(verdictSentence({ level: "identified", shopCount: 2 }, en.result.verdict, "en")).toBe("Piece identified, based on the shops' listing titles: 2 shops.");
     const same: SearchVerdict = { level: "identified", shopCount: 3, priceRange: { min: 70, max: 70, currency: "EUR" } };
-    expect(verdictSentence(same, fr.result.verdict, "fr")).toBe(`Pièce identifiée, d'après les titres des boutiques : 3 boutiques, toutes à ${formatPrice(70, "EUR", "fr")} au moment de la recherche.`);
+    expect(verdictSentence(same, fr.result.verdict, "fr")).toBe(`Pièce identifiée, d'après les titres des boutiques : 3 boutiques, toutes à ${formatPrice(70, "EUR", "fr")} au moment de la recherche.`);
     expect(verdictSentence(same, en.result.verdict, "en")).toBe("Piece identified, based on the shops' listing titles: 3 shops, all at €70 at the time of the search.");
   });
 
   it("permis : « close » et « lookalikes »", () => {
-    expect(verdictSentence({ level: "close" }, fr.result.verdict, "fr")).toBe("Pièce probablement trouvée, d'après les titres des boutiques : vérifiez le modèle avant d'acheter.");
+    expect(verdictSentence({ level: "close" }, fr.result.verdict, "fr")).toBe("Pièce probablement trouvée, d'après les titres des boutiques : vérifiez le modèle avant d'acheter.");
     expect(verdictSentence({ level: "close" }, en.result.verdict, "en")).toBe("Piece probably found, based on the shops' listing titles: check the model before you buy.");
-    expect(verdictSentence({ level: "lookalikes" }, fr.result.verdict, "fr")).toBe("Pas de pièce exacte trouvée : voici les plus proches.");
+    expect(verdictSentence({ level: "lookalikes" }, fr.result.verdict, "fr")).toBe("Pas de pièce exacte trouvée : voici les plus proches.");
     expect(verdictSentence({ level: "lookalikes" }, en.result.verdict, "en")).toBe("No exact piece found: here are the closest ones.");
   });
 
@@ -106,7 +106,7 @@ describe("les phrases, mot pour mot, en français et en anglais", () => {
     expect(fr.result.verdict.sheetTitle).toBe("D'après les titres des boutiques");
     expect(en.result.verdict.sheetTitle).toBe("Based on the shops' listing titles");
     expect(fr.result.verdict.how).toBe(
-      `${BRAND} lit les titres des offres de « Cette pièce dans d'autres boutiques ». Seuls comptent les boutiques connues et les sites officiels des marques, sans les places de marché ni les sites de revente, où chaque vendeur écrit son titre. « Pièce identifiée » : au moins deux de ces boutiques, différentes, y nomment la même marque et le même modèle. « Pièce probablement trouvée » : une seule le fait. Sinon, les propositions sont seulement des pièces qui se ressemblent.`
+      `${BRAND} lit les titres des offres de « Cette pièce dans d'autres boutiques ». Seuls comptent les boutiques connues et les sites officiels des marques, sans les places de marché ni les sites de revente, où chaque vendeur écrit son titre. « Pièce identifiée » : au moins deux de ces boutiques, différentes, y nomment la même marque et le même modèle. « Pièce probablement trouvée » : une seule le fait. Sinon, les propositions sont seulement des pièces qui se ressemblent.`
     );
     expect(fr.result.verdict.limits).toBe(
       `${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état, et cette phrase ne change pas l'ordre des propositions. Les prix sont ceux affichés par les boutiques au moment de la recherche. Vérifiez toujours avant d'acheter.`
@@ -115,7 +115,7 @@ describe("les phrases, mot pour mot, en français et en anglais", () => {
       `${BRAND} reads the titles of the offers in “This piece at other shops”. Only well-known shops and official brand stores count, not marketplaces or resale sites, where each seller writes their own title. “Piece identified”: at least two different shops among them name the same brand and the same model there. “Piece probably found”: only one of them does. Otherwise, the suggestions are only pieces that look alike.`
     );
     expect(en.result.verdict.limits).toBe(
-      `${BRAND} checks neither whether a piece is an original nor its condition, and this sentence does not change the order of the suggestions. Prices are those shown by the shops at the time of the search. Always check before you buy.`
+      `${BRAND} checks neither whether a piece is an original nor its condition, and this sentence doesn't change the order of the suggestions. Prices are those shown by the shops at the time of the search. Always check before you buy.`
     );
     expect([fr.result.verdict.hint, en.result.verdict.hint]).toEqual([`Explique comment ${BRAND} décide.`, `Explains how ${BRAND} decides.`]);
     // Glossaire (R30, 16 décembre 2026) : « OK » accuse réception (au lieu de « J'ai compris »).
@@ -259,7 +259,7 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     for (const words of ["<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={t.result.verdict.sheetTitle} footer={<Button label={t.result.verdict.closeButton}", "{t.result.verdict.how}", "{t.result.verdict.limits}", "<ScrollView"]) {
       expect(component, words).toContain(words);
     }
-    for (const words of ["accessibilityViewIsModal", "if (reduceMotion) {"]) expect(read("src/components/sheet.tsx"), words).toContain(words);
+    for (const words of ["accessibilityViewIsModal", "if (reduceMotionNow()) {"]) expect(read("src/components/sheet.tsx"), words).toContain(words);
     // Ni hauteur fixe ni nombre de lignes : la phrase passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
     for (const style of ["box", "sentence"]) expect(component.match(new RegExp(`^  ${style}: .+$`, "m"))![0], style).not.toMatch(/[^a-zA-Z]height: \d/);

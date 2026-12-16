@@ -5,6 +5,7 @@ import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { gridFraming, heroFirstSight, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, getActiveScheme, radius } from "@/theme/tokens";
+import { duration } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type { PieceTileVariant } from "@/lib/piece-image";
@@ -197,8 +198,9 @@ export function PieceTile({
  * lente qui arrive avant reçoit son cadrage normal ; une image chargée sans taille paraît dès son chargement. */
 const HERO_REVEAL_FALLBACK_MS = 15000;
 
-/** Durée du passage en douceur de la photo à sa vraie place (HERO_SHARPER_REFRAME). */
-const REFRAME_MS = 260;
+/** Durée du passage en douceur de la photo à sa vraie place (HERO_SHARPER_REFRAME) : ce qui change de taille sur
+ * place, la durée commune (theme/motion.ts, 240 ms ; 260 avant). */
+const REFRAME_MS = duration.standard;
 
 const tile = (rounded: number): ViewStyle => ({
   width: "100%",

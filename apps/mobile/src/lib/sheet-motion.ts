@@ -5,22 +5,25 @@
 //   comme une barre. Désormais le voile apparaît en fondu, sur place, et seule la feuille monte, avec un ressort.
 // - Glisser la feuille vers le bas la ferme (assez loin, ou d'un geste vif) ; sinon elle revient en place.
 // - « Réduire les animations » : ni montée ni glissé de fermeture, un fondu (la feuille et le voile).
+// - Grammaire commune du mouvement (theme/motion.ts, analyse « mouvement » du 16 décembre 2026) : le voile et les
+//   fondus sont le fondu court de toute l'app (180 ms au lieu de 200, 150 pour le retour en place), la descente le
+//   mouvement standard (240 ms), le ressort celui des panneaux (`spring.sheet`, mêmes valeurs qu'avant).
+import { duration, spring } from "../theme/motion";
 
 /** Durées, en millisecondes. Le voile : un fondu court, à l'aller comme au retour. La feuille qui se ferme : une
  * descente un peu plus longue que le fondu (elle part de plus loin). `fade` : tout, avec « Réduire les animations ». */
-export const SHEET_TIMING = { backdropIn: 200, backdropOut: 200, panelOut: 240, fade: 200, snapBack: 150 } as const;
+export const SHEET_TIMING = {
+  backdropIn: duration.quick,
+  backdropOut: duration.quick,
+  panelOut: duration.standard,
+  fade: duration.quick,
+  snapBack: duration.quick,
+} as const;
 
 /** Le ressort de la montée et du retour en place : vif, presque sans rebond (environ 0,3 s), et jamais au-dessus de
  * sa place (`overshootClamping`) : la feuille ne décolle jamais du bas de l'écran. Les seuils d'arrêt en points
  * (ceux par défaut, au millième, faisaient durer la fin du ressort pour rien). */
-export const SHEET_SPRING = {
-  stiffness: 320,
-  damping: 32,
-  mass: 1,
-  overshootClamping: true,
-  restDisplacementThreshold: 0.5,
-  restSpeedThreshold: 0.5,
-} as const;
+export const SHEET_SPRING = spring.sheet;
 
 /** Le glissé vers le bas : il ne commence qu'après `start` points, vers le bas et franchement plus vertical
  * qu'horizontal (un défilement de côté ou un toucher restent à la feuille). Il ferme la feuille au-delà de

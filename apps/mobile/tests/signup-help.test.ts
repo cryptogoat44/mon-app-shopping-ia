@@ -49,11 +49,11 @@ describe("« Créer mon compte » grisé : dire ce qui manque", () => {
     );
     expect(missingFieldsText([])).toBeNull();
     setActiveLocale("en");
-    expect(missingFieldsText(["age", "consent"])).toBe("To continue, please confirm your age and accept the terms.");
+    expect(missingFieldsText(["age", "consent"])).toBe("To continue, confirm your age and accept the terms.");
   });
 
   it("la règle des 8 caractères est écrite dès le départ, dans les deux langues", () => {
-    expect(t.firstTry.signUp.passwordHint).toBe("Au moins 8 caractères");
+    expect(t.firstTry.signUp.passwordHint).toBe("Au moins 8 caractères");
     setActiveLocale("en");
     expect(t.firstTry.signUp.passwordHint).toBe("At least 8 characters");
   });

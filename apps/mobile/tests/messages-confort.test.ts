@@ -340,7 +340,7 @@ describe("aperçu de la liste et état de la messagerie", () => {
     // Même si un serveur renvoyait un texte avec un message supprimé, l'app ne le montre pas.
     expect(conversationPreview(summary({ ...last, deleted: true, text: "contenu" }))).toBe("Message supprimé");
     expect(conversationPreview(summary({ ...last, hasPost: true }))).toBe("Publication partagée");
-    expect(conversationPreview(summary({ ...last, hasPost: true, mine: true }))).toBe("Vous : Publication partagée");
+    expect(conversationPreview(summary({ ...last, hasPost: true, mine: true }))).toBe("Vous : Publication partagée");
     expect(conversationPreview(summary({ ...last, hasPost: true, text: "Regarde" }))).toBe("Regarde");
     // Masqué ou signalé par vous : comme avant, avant tout le reste.
     expect(conversationPreview(summary({ ...last, hidden: true, deleted: true }))).toBe("Message indisponible");
@@ -388,7 +388,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(screen).toContain('else if (action === "delete") afterSheet.schedule(() => askDelete(message));');
     expect(sheet).not.toContain("Platform.OS");
     expect(sheet).not.toContain("onLongPress");
-    expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
+    expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
     // L'écran ne propose ces actions que si le serveur les a.
     expect(screen).toContain("const actionsEnabled = useMessagesStatus().actions === true;");
     expect(screen).toContain(
@@ -472,7 +472,7 @@ describe("textes FR / EN (fiche)", () => {
       ["unlike", "Ne plus aimer", "Unlike"],
       ["reply", "Répondre", "Reply"],
       ["delete", "Supprimer", "Delete"],
-      ["deleteConfirm", "Supprimer ce message pour vous deux ?", "Delete this message for both of you?"],
+      ["deleteConfirm", "Supprimer ce message pour vous deux ?", "Delete this message for both of you?"],
       ["deleted", "Message supprimé", "Message deleted"],
       ["cancelReply", "Annuler la réponse", "Cancel reply"],
       ["quoteUnavailable", "Message indisponible", "Message unavailable"],

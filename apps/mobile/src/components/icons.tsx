@@ -7,16 +7,33 @@ interface IconProps {
   strokeWidth?: number;
 }
 
-export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = 1.5 }: IconProps) {
+// L'onglet choisi de la barre du bas (analyse VoiceOver du 16 décembre 2026, R22 : jamais la couleur seule ; comme
+// Instagram et les apps d'Apple) : `filled` dessine l'icône pleine (Fil, Activité, Profil) ou, pour la loupe, qui n'a
+// pas de forme pleine dans iOS, d'un trait plus appuyé.
+/** La loupe en trait appuyé : l'onglet Spotter choisi. */
+const SEARCH_FILLED_STROKE = 2.2;
+
+export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = 1.5, filled = false }: IconProps & { filled?: boolean }) {
+  const stroke = filled ? SEARCH_FILLED_STROKE : strokeWidth;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={11} cy={11} r={6.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M20 20l-4.3-4.3" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+      <Circle cx={11} cy={11} r={6.5} stroke={tint} strokeWidth={stroke} />
+      <Path d="M20 20l-4.3-4.3" stroke={tint} strokeWidth={stroke} strokeLinecap="round" />
     </Svg>
   );
 }
 
-export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = 1.4 }: IconProps) {
+/** `filled` : le cadre plein, sa ligne du haut gardée en creux (l'onglet Fil choisi). */
+export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
+  if (filled) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        {/* Les bords pleins vont jusqu'où allait le trait (± la moitié de son épaisseur) ; 1 pt de creux au milieu. */}
+        <Path d="M2.8 7a2.7 2.7 0 012.7-2.7h13a2.7 2.7 0 012.7 2.7V9H2.8V7z" fill={tint} />
+        <Path d="M2.8 10h18.4v7a2.7 2.7 0 01-2.7 2.7h-13A2.7 2.7 0 012.8 17v-7z" fill={tint} />
+      </Svg>
+    );
+  }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x={3.5} y={5} width={17} height={14} rx={2} stroke={tint} strokeWidth={strokeWidth} />
@@ -40,11 +57,19 @@ export function BookmarkIcon({ size = 24, tint = color.encre, strokeWidth = 1.4,
   );
 }
 
-export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = 1.4 }: IconProps) {
+/** `filled` : la tête et le buste pleins (l'onglet Profil choisi). */
+export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={8.5} r={3.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+      <Circle cx={12} cy={8.5} r={3.5} stroke={tint} strokeWidth={strokeWidth} fill={filled ? tint : "none"} />
+      <Path
+        d={filled ? "M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5z" : "M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5"}
+        stroke={tint}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill={filled ? tint : "none"}
+      />
     </Svg>
   );
 }

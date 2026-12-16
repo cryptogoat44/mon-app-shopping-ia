@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Keyboard, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { PushedHeader } from "@/components/screen-header";
+import { useSiteLayout } from "@/components/site-header";
 import { color, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -18,6 +19,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // pour VoiceOver, l'appui commun) ; sans retour, la même hauteur reste, pour que les titres tombent au même endroit.
 // Charte (R19, R24) : 16 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
 // page range le clavier.
+// Site, sur un ordinateur (revue « site web » du 16 décembre 2026 ; un seul cadre pour les pages publiques, avec les
+// documents et l'aide) : la barre s'aligne sur la colonne du contenu (« ‹ » au-dessus des champs, plus au bord de la
+// fenêtre), et le pied suit le formulaire, 32 px sous le bouton, au lieu d'être posé au bas de la fenêtre, 350 px plus
+// bas. Le dessin du téléphone (croquis 9 et 13) ne change pas.
 
 /** Le clavier est-il ouvert ? (iPhone : dès qu'il commence à monter.) */
 function useKeyboardShown(): boolean {
@@ -38,11 +43,13 @@ function useKeyboardShown(): boolean {
  * contenu accroché en haut, et le pied en bas de l'écran. */
 export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; footer?: ReactNode; children: ReactNode }) {
   const keyboardShown = useKeyboardShown();
+  // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne.
+  const footerUnderForm = useSiteLayout() !== "phone";
   // Croquis 13 : le pied à 8 pt au-dessus de la barre d'accueil ; sans barre d'accueil (iPhone SE), à 16 pt du bord.
   const footerBottom = useSafeAreaInsets().bottom > 0 ? space.sm : space.md;
   return (
     <SafeAreaView style={styles.screen}>
-      {onBack ? <PushedHeader onBack={onBack} /> : <View style={styles.nav} />}
+      {onBack ? <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} /> : <View style={styles.nav} />}
       <ScrollView
         style={styles.flex}
         contentContainerStyle={styles.scroll}
@@ -50,9 +57,12 @@ export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; 
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
       >
-        <View style={styles.content}>{children}</View>
+        <View style={styles.content}>
+          {children}
+          {footer && footerUnderForm ? <View style={styles.footerUnderForm}>{footer}</View> : null}
+        </View>
       </ScrollView>
-      {footer ? (
+      {footer && !footerUnderForm ? (
         // Sous le clavier quand il est ouvert : VoiceOver ne s'y arrête plus. Android redimensionne l'écran au lieu
         // de passer dessus : le pied y est retiré tant que le clavier est ouvert.
         <View
@@ -84,4 +94,6 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   footer: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   footerHidden: { display: "none" },
+  // Site, sur un ordinateur : le pied sous le bouton principal.
+  footerUnderForm: { marginTop: space.xl },
 }));

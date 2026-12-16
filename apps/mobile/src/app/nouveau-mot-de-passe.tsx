@@ -120,8 +120,9 @@ export default function NewPasswordScreen() {
   }
 
   const ctaDisabled = submitting || !password || !confirmation;
-  // Le lien n'a rien ouvert (expiré, invalide, autre appareil) : le retour mène à l'accueil.
-  const leave = phase === "expired" || phase === "invalid" || phase === "other_device" ? () => router.replace("/") : undefined;
+  // Le lien n'a rien ouvert (expiré, invalide, autre appareil) : le retour mène à l'accueil. Analyse « parcours » (16
+  // décembre 2026) : pendant la vérification aussi — une vérification qui ne répond pas n'est plus une impasse.
+  const leave = phase === "ready" ? undefined : () => router.replace("/");
 
   return (
     <AuthScreen onBack={leave}>

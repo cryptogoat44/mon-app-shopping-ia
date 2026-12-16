@@ -35,8 +35,8 @@ describe("messages de la modération", () => {
   it("publication masquée : la décision, le motif et la précision entre guillemets", () => {
     expect(moderationNoticeLines({ action: "hide", targetType: "post", reason: "harassment", note: "Propos insultants." })).toEqual([
       "Votre publication a été masquée par la modération.",
-      "Motif : Harcèlement",
-      "Précision : « Propos insultants. »",
+      "Motif : Harcèlement",
+      "Précision : « Propos insultants. »",
     ]);
   });
 
@@ -72,7 +72,7 @@ describe("pièces envoyées (lot 5, 5.C)", () => {
   it("l'expéditeur apprend le masquage et le rétablissement de SA pièce, avec le motif", () => {
     expect(moderationNoticeLines({ action: "hide", targetType: "piece", reason: "inappropriate", note: null })).toEqual([
       "Une pièce que vous avez envoyée a été masquée par la modération.",
-      "Motif : Contenu inapproprié",
+      "Motif : Contenu inapproprié",
     ]);
     expect(moderationNoticeLines({ action: "restore", targetType: "piece", reason: null, note: null })).toEqual([
       "Une pièce que vous avez envoyée a été rétablie.",
@@ -96,13 +96,13 @@ describe("pièces envoyées (lot 5, 5.C)", () => {
 describe("image copiée retirée (lot 5, partie B)", () => {
   it("la personne qui avait partagé l'envie apprend le retrait, avec le motif neutre, sans savoir qui l'a décidé", () => {
     expect(moderationNoticeLines({ action: "remove_image", targetType: "post", reason: "image_rights", note: "Demande du titulaire." })).toEqual([
-      "L'image de votre publication « envie » a été retirée par la modération. La publication reste visible, sans son image.",
-      "Motif : Droits sur l'image",
-      "Précision : « Demande du titulaire. »",
+      "L'image de votre publication « envie » a été retirée par la modération. La publication reste visible, sans son image.",
+      "Motif : Droits sur l'image",
+      "Précision : « Demande du titulaire. »",
     ]);
     expect(moderationNoticeLines({ action: "remove_image", targetType: "piece", reason: "image_rights", note: null })).toEqual([
       "L'image d'une pièce que vous avez envoyée a été retirée par la modération. La pièce reste visible, sans son image.",
-      "Motif : Droits sur l'image",
+      "Motif : Droits sur l'image",
     ]);
   });
 

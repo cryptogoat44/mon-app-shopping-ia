@@ -92,7 +92,10 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(style(link, "link")).not.toMatch(/margin\w*: -/);
     expect(style(link, "linkTrailing")).not.toMatch(/margin\w*: -/);
     expect(screen).not.toContain('pointerEvents="box-none"');
-    expect(screen).not.toContain("zIndex: 1");
+    // Le seul zIndex de l'écran : l'enveloppe de la grande image pendant un zoom (croquis 29 : « Votre pièce » posée sur
+    // elle), jamais pour le lien.
+    expect(screen.match(/zIndex: /g)).toEqual(["zIndex: "]);
+    expect(style(screen, "heroLifted")).toContain("zIndex: 10");
   });
 
   it("le prix en grand, à l'encre, la boutique à sa suite dans le même texte ; refusé : le prix en petit gris ; sans prix, toute la ligne en gris", () => {

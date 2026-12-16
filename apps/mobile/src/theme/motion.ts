@@ -1,0 +1,90 @@
+import type { LayoutAnimationConfig } from "react-native";
+
+// La grammaire du mouvement de Spotto (charte d'homogénéité, règles R13 et R23 ; analyse « mouvement » du 16 décembre
+// 2026 ; décision du fondateur du 16 décembre 2026 : « une application homogène, élégante… Je ne veux que tu rates
+// aucun endroit »). Avant, l'app avait 13 durées, 4 courbes, 8 ressorts (un défini deux fois), 2 rythmes de squelette
+// et 3 fenêtres de double toucher : rien ne se voyait isolément, mais l'ensemble paraissait moins « fini ».
+// Tout ce qui bouge prend ses valeurs ici, à côté des jetons (tokens.ts) et de l'appui (pressed.ts).
+// - Les valeurs validées sur l'iPhone par le fondateur et tenues par tests/reglages-valides.test.ts (zoom de 240 ms et
+//   son ressort de retour, glissé du cadre du lecteur, points des photos 260 ms) gardent leur ligne telle quelle : ce
+//   vocabulaire en reprend les valeurs, il ne les remplace pas.
+// - Les ressorts propres à la barre du bas (lib/tab-bar-motion.ts : la goutte, le creux sous le pouce, croquis 3 et 8)
+//   restent où ils sont.
+// - Le pilote natif : `Platform.OS !== "web"` (la constante `useNativeDriver` de chaque fichier ; le site n'en a pas).
+// Fichier sans import de React Native (types seulement) : lu par vitest.
+
+/** Les durées (ms), à la façon d'iOS : `quick` pour ce qui paraît ou s'efface sur place (fondus, messages courts,
+ * voiles) ; `standard` pour ce qui bouge ou change de taille sur place (la valeur validée du zoom et du cadre) ;
+ * `large` pour une partie de l'écran qui voyage loin (la recherche qui monte en haut). */
+export const duration = { quick: 180, standard: 240, large: 320 } as const;
+
+/** Une courbe d'animation (la forme attendue par `Animated.timing({ easing })`). */
+export type EasingCurve = (value: number) => number;
+
+/** Une décélération franche (« out cubic », celle déjà validée pour le zoom et le cadre du lecteur) : le même calcul
+ * que `Easing.out(Easing.cubic)` de React Native. */
+function outCubic(value: number): number {
+  return 1 - (1 - value) ** 3;
+}
+
+/** Un va-et-vient doux (« in-out sinus ») pour ce qui respire en boucle : le même calcul que
+ * `Easing.inOut(Easing.sin)`. */
+function inOutSine(value: number): number {
+  return (1 - Math.cos(Math.PI * value)) / 2;
+}
+
+/** Les courbes : `standard` pour toute entrée, sortie, fondu et déplacement ; `loop` pour les squelettes qui respirent. */
+export const easing: { readonly standard: EasingCurve; readonly loop: EasingCurve } = { standard: outCubic, loop: inOutSine };
+
+/** Un ressort de React Native Animated (raideur, amortissement, masse ; et, pour les panneaux, l'arrêt net à leur place). */
+export type MotionSpring = {
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly mass: number;
+  readonly overshootClamping?: boolean;
+  readonly restDisplacementThreshold?: number;
+  readonly restSpeedThreshold?: number;
+};
+
+/** Les ressorts. `sheet` : les panneaux qui montent du bas (vif, presque sans rebond, jamais au-dessus de leur place ;
+ * seuils d'arrêt en points, sinon la fin du ressort dure pour rien). `settle` : le retour au repos après un geste (le
+ * ressort validé du zoom, components/zoom-trace.tsx). `pop` : les petites choses qui paraissent avec un peu de vie (un
+ * menu qui grandit depuis son message, le cœur du double toucher). */
+export const spring = {
+  sheet: { stiffness: 320, damping: 32, mass: 1, overshootClamping: true, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5 },
+  settle: { stiffness: 260, damping: 26, mass: 1 },
+  pop: { stiffness: 340, damping: 28, mass: 1 },
+} as const satisfies Record<"sheet" | "settle" | "pop", MotionSpring>;
+
+/** La respiration des squelettes : un seul rythme (1,2 s par demi-souffle, de 1 à 0,6), qui ne commence qu'après
+ * 0,6 s (un chargement rapide ne montre aucun mouvement). */
+export const breath = { delay: 600, half: 1200, low: 0.6 } as const;
+
+/** Deux touchers comptent pour un double toucher dans cette fenêtre (publications, messages, image en grand). */
+export const DOUBLE_TAP_MS = 300;
+
+/** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
+ * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */
+export const REDUCED_FADE_MS = duration.quick;
+
+// La recherche qui monte en haut de l'écran (règle R5 ; croquis 14 et 15) : le même mouvement sur Spotter, le Fil et
+// les Envies (et les écrans « Envoyer à… »). Spotter fait voyager le champ d'un bout à l'autre de l'écran (une valeur
+// Animated, components/history-search-mode.tsx) ; ailleurs la ligne s'étire sur place et ce qui est au-dessus
+// s'efface (LayoutAnimation, qui suit la mise en page). Même durée (`large`), même décélération (la courbe « easeOut »
+// d'iOS, la plus proche de `easing.standard` que LayoutAnimation connaisse), même fondu `quick` sous « Réduire les
+// animations ». Objets simples (la forme de `LayoutAnimation.create`) : aucun import de React Native ici.
+
+/** L'ouverture et la fermeture d'une recherche sur place : la mise en page glisse, ce qui paraît ou s'en va fond. */
+export const SEARCH_LAYOUT: LayoutAnimationConfig = {
+  duration: duration.large,
+  create: { type: "easeOut", property: "opacity" },
+  update: { type: "easeOut" },
+  delete: { type: "easeOut", property: "opacity" },
+};
+
+/** « Réduire les animations » : rien ne bouge, ce qui paraît ou s'en va passe en fondu. */
+export const FADE_LAYOUT: LayoutAnimationConfig = {
+  duration: REDUCED_FADE_MS,
+  create: { type: "easeInEaseOut", property: "opacity" },
+  delete: { type: "easeInEaseOut", property: "opacity" },
+};

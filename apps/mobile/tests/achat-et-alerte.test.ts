@@ -239,8 +239,9 @@ describe("4. « Couper l'alerte »", () => {
     expect(updateWishAlert.mock.calls).toEqual([[WISH, { priceDrop: false, restock: false }]]);
     expect(keepAlertOffRequest()).toEqual({ priceDrop: false, restock: false });
     expect(track.mock.calls).toEqual([["price_watch_changed", { origin: "undo" }]]);
-    expect(fr.firstTry.alertTurnedOff).toBe("Alerte coupée.");
-    expect(en.firstTry.alertTurnedOff).toBe("Alert turned off.");
+    // Glossaire (R30, 16 décembre 2026) : « Désactiver » pour une alerte, et un message court sans point final.
+    expect(fr.firstTry.alertTurnedOff).toBe("Alerte désactivée");
+    expect(en.firstTry.alertTurnedOff).toBe("Alert turned off");
     expect(code("app/(app)/spot/result.tsx")).toContain('if (off) setKeptWishes((prev) => new Map(prev).set(target.id, { wishId, alert: "off" }));');
   });
 
@@ -292,7 +293,9 @@ describe("5. « Baisse de prix » dans l'app", () => {
   it("affichée sous le prix de la vignette (lue par VoiceOver) et au-dessus du dernier prix vu sur la fiche, sans requête de plus", () => {
     const panel = code("components/wishlist-panel.tsx");
     expect(panel).toContain("{displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}\n                    {dropLabel(item.id) ? <Text style={styles.priceDrop}>{dropLabel(item.id)}</Text> : null}");
-    expect(panel).toContain('accessibilityLabel={[item.name, dropLabel(item.id)].filter(Boolean).join(", ")}');
+    // Analyse VoiceOver du 16 décembre 2026 : le nom, le prix affiché (avec sa devise), puis la baisse en mots.
+    expect(panel).toContain("accessibilityLabel={cellLabel(item)}");
+    expect(panel).toContain('return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");');
     expect(panel).toContain("const drops = priceDropPrices(view.visible, alertStates, alerts, searchCountryFrom(acceptLanguage()), getActiveLocale());");
     const wishScreen = code("app/(app)/envie.tsx");
     expect(wishScreen.indexOf('testID="baisse-de-prix"')).toBeLessThan(wishScreen.indexOf('testID="dernier-prix-vu"'));
@@ -566,7 +569,8 @@ describe("13. « Oui, je l'ai achetée »", () => {
     const changed = vi.fn();
     expect(await addToVaultFromQuestion(target, "clothing", { add: async () => Promise.reject(new TypeError("réseau")), changed })).toEqual({ kind: "failed" });
     expect(changed).not.toHaveBeenCalled();
-    expect(fr.result.boughtError).toBe("L'ajout au Vault a échoué.");
+    // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) ; l'erreur dit quoi faire.
+    expect(fr.result.boughtError).toBe("La pièce n'a pas pu être ajoutée à Mes achats. Réessayez.");
     const failed = body(code("components/purchase-question-sheet.tsx"), '{step.kind === "addFailed" ? (', '{step.kind === "added" ? (');
     expect(failed).toContain("{t.result.boughtError}");
     expect(failed).not.toContain("shareTitle");
@@ -591,8 +595,8 @@ describe("14. « Non, pas encore »", () => {
     expect(actions).toContain('const saved = await keepPiece(touched, "question");');
     for (const forbidden of ["handleKeep", "holdPiece", "updateChoice", "selectPiece"]) expect(actions, forbidden).not.toContain(forbidden);
     expect(code("app/(app)/envie.tsx")).toContain('const saved = await turnOnKeepAlert(wish.id, piece, context, "question");');
-    expect(fr.result.purchaseQuestion.keepAndFollow).toBe("Garder la pièce et suivre son prix ?");
-    expect(fr.result.purchaseQuestion.follow).toBe("Suivre son prix ? Une baisse s'affichera dans vos Envies.");
+    expect(fr.result.purchaseQuestion.keepAndFollow).toBe("Garder la pièce et suivre son prix ?");
+    expect(fr.result.purchaseQuestion.follow).toBe("Suivre son prix ? Une baisse s'affichera dans vos Envies.");
   });
 
   it("refusé : cloche déjà allumée ou Envie inconnue → la feuille se ferme ; sans alerte possible → « Garder la pièce ? », sans parler de prix", () => {
@@ -600,7 +604,7 @@ describe("14. « Non, pas encore »", () => {
     expect(noStepFor({ kept: true, wishKnown: false, alertPossible: true, alertOn: false })).toBe("close");
     expect(noStepFor({ kept: true, wishKnown: true, alertPossible: false, alertOn: false })).toBe("close");
     expect(noStepFor({ kept: false, wishKnown: false, alertPossible: false, alertOn: false })).toBe("keep");
-    expect(fr.result.purchaseQuestion.keepOnly).toBe("Garder la pièce ?");
+    expect(fr.result.purchaseQuestion.keepOnly).toBe("Garder la pièce ?");
     expect(fr.result.purchaseQuestion.keepOnly).not.toMatch(/prix/);
     expect(en.result.purchaseQuestion.keepOnly).not.toMatch(/price/i);
     expect(code("components/purchase-question-sheet.tsx")).toContain('if (next === "close") onClose();');
@@ -687,11 +691,11 @@ describe("17. Textes (FR avec « vous », EN), juridiques compris", () => {
 
   it("permis : les textes de la fiche, en français et en anglais, mêmes clés", () => {
     expect(fr.result.purchaseQuestion).toMatchObject({
-      title: "Vous l'avez achetée ?",
+      title: "Vous l'avez achetée ?",
       yes: "Oui, je l'ai achetée",
       no: "Non, pas encore",
       later: "Plus tard",
-      shareTitle: "La partager dans votre fil ?",
+      shareTitle: "La partager dans votre fil ?",
       share: "Partager…",
       noThanks: "Non merci",
       turnOnAlert: "Activer l'alerte",
@@ -711,7 +715,7 @@ describe("17. Textes (FR avec « vous », EN), juridiques compris", () => {
     });
     expect(Object.keys(en.result.purchaseQuestion)).toEqual(Object.keys(fr.result.purchaseQuestion));
     expect(en.firstTry.keptWithAlert).toBe("Added to your Wishlist. If its price drops, you'll see it in your Wishlist.");
-    expect([fr.firstTry.turnOffAlert, en.firstTry.turnOffAlert]).toEqual(["Couper l'alerte", "Turn off alert"]);
+    expect([fr.firstTry.turnOffAlert, en.firstTry.turnOffAlert]).toEqual(["Désactiver l'alerte", "Turn off alert"]);
     expect([fr.wishAlerts.priceDrop, en.wishAlerts.priceDrop]).toEqual(["Baisse de prix", "Price drop"]);
     // Vouvoiement.
     for (const text of [fr.firstTry.keptWithAlert, fr.result.purchaseQuestion.title, fr.result.purchaseQuestion.shareTitle, fr.result.purchaseQuestion.follow]) expect(text).toMatch(/\b(vous|votre|vos)\b|Vous/);

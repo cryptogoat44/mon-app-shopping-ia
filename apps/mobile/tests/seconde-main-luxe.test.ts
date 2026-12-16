@@ -174,7 +174,7 @@ describe("la feuille", () => {
     const frTexts = fr.result.luxuryResale;
     const enTexts = en.result.luxuryResale;
     expect([frTexts.entry, enTexts.entry]).toEqual(["Seconde main de luxe", "Pre-owned luxury"]);
-    expect(frTexts.entryLabel("Dior")).toBe("Seconde main de luxe : chercher cette pièce Dior sur des sites de revente");
+    expect(frTexts.entryLabel("Dior")).toBe("Seconde main de luxe : chercher cette pièce Dior sur des sites de revente");
     expect(enTexts.entryLabel("Dior")).toBe("Pre-owned luxury: search for this Dior piece on resale sites");
     expect([frTexts.entryHint, enTexts.entryHint]).toEqual(["Ouvre la liste des sites de revente.", "Opens the list of resale sites."]);
     expect([frTexts.sheetTitle, enTexts.sheetTitle]).toEqual(["Seconde main de luxe", "Pre-owned luxury"]);
@@ -182,18 +182,18 @@ describe("la feuille", () => {
       `D'après les boutiques trouvées, cette pièce semble venir de la maison Dior. Vous pouvez la chercher d'occasion sur ces sites de revente, choisis par ${BRAND} et rangés par ordre alphabétique.`
     );
     expect(enTexts.intro("Dior")).toBe(`Based on the shops found, this piece seems to come from Dior. You can look for it pre-owned on these resale sites, chosen by ${BRAND} and listed in alphabetical order.`);
-    expect(frTexts.words("Dior Saddle")).toBe("Recherche déjà remplie : “Dior Saddle”");
+    expect(frTexts.words("Dior Saddle")).toBe("Recherche déjà remplie\u00a0: «\u00a0Dior Saddle\u00a0»");
     expect(enTexts.words("Dior Saddle")).toBe("Search already filled in: “Dior Saddle”");
     expect([frTexts.site("Vestiaire Collective"), enTexts.site("Vestiaire Collective")]).toEqual(["Chercher sur Vestiaire Collective", "Search on Vestiaire Collective"]);
     expect(frTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Chercher sur Vestiaire Collective, fr.vestiairecollective.com, s'ouvre hors de ${BRAND}`);
     expect(enTexts.siteLabel("Vestiaire Collective", "fr.vestiairecollective.com")).toBe(`Search on Vestiaire Collective, fr.vestiairecollective.com, opens outside ${BRAND}`);
     expect(frTexts.limits).toBe(
-      `${BRAND} ne voit pas les pièces de ces sites, ni leur prix, ni leur état : c'est le site de revente qui les présente et en répond, selon ses propres conditions. Vérifiez avant d'acheter.`
+      `${BRAND} ne voit pas les pièces de ces sites, ni leur prix, ni leur état : c'est le site de revente qui les présente et en répond, selon ses propres conditions. Vérifiez avant d'acheter.`
     );
     expect(enTexts.limits).toBe(
       `${BRAND} doesn't see the pieces on these sites, their prices or their condition: the resale site presents them and answers for them, under its own terms. Check before you buy.`
     );
-    expect(frTexts.leave).toBe(`Vous allez quitter ${BRAND} : le site s'ouvre dans votre navigateur. Aucun de ces liens n'est affilié : ${BRAND} ne touche rien sur ces achats.`);
+    expect(frTexts.leave).toBe(`Vous allez quitter ${BRAND} : le site s'ouvre dans votre navigateur. Aucun de ces liens n'est affilié : ${BRAND} ne touche rien sur ces achats.`);
     expect(enTexts.leave).toBe(`You're about to leave ${BRAND}: the site opens in your browser. None of these links is an affiliate link: ${BRAND} earns nothing on these purchases.`);
     expect([frTexts.close, enTexts.close]).toEqual(["Fermer", "Close"]);
   });
@@ -214,8 +214,8 @@ describe("la feuille", () => {
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu).
     for (const part of ["<Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet} title={texts.sheetTitle}>", "selectable", '"80%"', "<ScrollView"]) expect(component, part).toContain(part);
-    expect(read("src/components/sheet.tsx")).toContain('<Text style={styles.title} accessibilityRole="header">');
-    for (const part of ["accessibilityViewIsModal", "if (reduceMotion) {"]) expect(read("src/components/sheet.tsx"), part).toContain(part);
+    expect(read("src/components/sheet.tsx")).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header">');
+    for (const part of ["accessibilityViewIsModal", "if (reduceMotionNow()) {"]) expect(read("src/components/sheet.tsx"), part).toContain(part);
     // Ni hauteur fixe ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
   });

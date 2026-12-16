@@ -186,7 +186,7 @@ const SIGNED_IN: Screen[] = [
   { name: "publication-commentaires", path: (s) => `/publication?id=${s.postId}`, ready: { fr: "Qui peut voir cette publication", en: "Who can see this post" } },
   { name: "activite", path: () => "/activite", ready: { fr: "a commenté votre publication.", en: "commented on your post." } },
   { name: "profil-vault", path: () => "/profile", ready: { fr: "Kelly 28", en: "Kelly 28" } },
-  { name: "piece-du-vault", path: (s) => `/vault-item/${s.kellyId}`, ready: { fr: "Votre Vault est privé", en: "Your Vault is private" } },
+  { name: "piece-du-vault", path: (s) => `/vault-item/${s.kellyId}`, ready: { fr: "Vos achats sont privés", en: "Your purchases are private" } },
   { name: "envie", path: (s) => `/envie?id=${s.wishId}`, ready: { fr: "Retirer de mes Envies", en: "Remove from my Wishlist" } },
   { name: "nouvelle-publication", path: () => "/post-item/new", ready: { fr: "Nouvelle publication", en: "New post" } },
   { name: "recherche-profils", path: () => "/people-search", ready: { fr: "", en: "" } },

@@ -38,7 +38,7 @@ La **première** capture compte le plus : c'est elle qu'on voit dans les résult
 | 4 | **Partager vers Spotto** | la feuille de partage d'iOS ouverte sur une photo, avec l'icône de Spotto (le « S » en or poli sur fond vert anglais) | Partagez vers Spotto depuis Photos. | Share to Spotto from Photos. |
 | 5 | **Vidéo** | « Votre dernière vidéo » ou le choix du moment dans une vidéo | Vos vidéos, au bon moment. | Your videos, at the right moment. |
 | 6 | **Envies** | quelques pièces gardées | Gardez vos coups de cœur. | Save the pieces you love. |
-| 7 | **Vault** (Profil) | des pièces possédées, avec leur photo | Votre dressing, dans le Vault. | Your wardrobe, in the Vault. |
+| 7 | **Mes achats** (Profil ; « Vault » renommé le 16 décembre 2026) | des pièces possédées, avec leur photo | Votre dressing, dans Mes achats. | Your wardrobe, in My purchases. |
 | 8 | **Fil** | l'onglet « Abonnements » ou « Pour vous », avec une publication à plusieurs photos, des j'aime et des commentaires | Partagez votre style. | Share your style. |
 | 9 (facultatif) | **Messages** | la conversation avec le compte ami : une envie jointe, un cœur sur un message, « Vu » sous le dernier | Parlez mode entre amis. | Talk fashion with friends. |
 | 10 (facultatif) | **Réglages → Vos données** | les interrupteurs « statistiques d'usage » et « analyse automatique des vidéos » | Vos données, vos choix. | Your data, your choices. |

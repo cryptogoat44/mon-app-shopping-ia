@@ -238,7 +238,7 @@ describe("revue des champs (build 11) : un seul mouvement à l'ouverture du clav
     }
     const result = readFileSync(join(SRC, "app/(app)/spot/result.tsx"), "utf8");
     expect(result).toContain('const event = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";');
-    expect(result).toContain("Keyboard.addListener(event, () => scrollRef.current?.scrollToEnd({ animated: true }));");
+    expect(result).toContain("Keyboard.addListener(event, () => scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() }));");
     const question = readFileSync(join(SRC, "lib/use-spot-question.ts"), "utf8");
     expect(question).toContain('Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => {');
   });

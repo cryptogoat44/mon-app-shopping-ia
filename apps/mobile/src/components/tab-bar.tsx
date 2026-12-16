@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type GestureResponderHandlers, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
@@ -7,10 +7,11 @@ import { color, getActiveScheme, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { isSlide, liftedAbove, slideTarget, tabIndexAt } from "@/lib/tab-bar-gesture";
 import { FLOATING_BAR, barBottom, barFrame } from "@/lib/tab-bar-metrics";
-import { BEND, PILL, PILL_FADE, barSurface, bendShift, pillEdges, pillSprings, type PillEdges } from "@/lib/tab-bar-motion";
+import { BEND, PILL, PILL_FADE, PILL_GLIDE_FADE_MS, barSurface, bendShift, pillEdges, pillSprings, type PillEdges } from "@/lib/tab-bar-motion";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useReduceTransparency } from "@/lib/use-reduce-transparency";
 import { PlusIcon } from "@/components/icons";
+import { Pop } from "@/components/pop";
 
 // Barre d'onglets maison (retours du build 2, point 8 : « comme sur
 // Instagram… on peut laisser son doigt et ça glisse d'un onglet à un
@@ -76,7 +77,17 @@ const GLASS_RADIUS = (FLOATING_BAR.height - 2 * StyleSheet.hairlineWidth) / 2;
 
 type Measure = { x: number; y: number; width: number };
 
-export function TabBar({ state, descriptors, navigation, insets, tapOnlyRoutes }: BottomTabBarProps & { tapOnlyRoutes: readonly string[] }) {
+// Décision du fondateur du 16 décembre 2026 : le « + » ouvre un menu natif (components/plus-menu.tsx). `menuButtons` :
+// les places dessinées par l'écran (un bouton à menu), à la place de leur bouton d'onglet, dans la même part de la
+// barre ; elles restent hors du glissé (tapOnlyRoutes) et n'envoient pas tabPress (le menu s'ouvre au toucher).
+export function TabBar({
+  state,
+  descriptors,
+  navigation,
+  insets,
+  tapOnlyRoutes,
+  menuButtons,
+}: BottomTabBarProps & { tapOnlyRoutes: readonly string[]; menuButtons?: Readonly<Partial<Record<string, ReactNode>>> }) {
   const reduceMotion = useReduceMotion();
   const routes = state.routes;
   const count = routes.length;
@@ -166,7 +177,7 @@ export function TabBar({ state, descriptors, navigation, insets, tapOnlyRoutes }
     Animated.parallel([
       Animated.spring(pillLead, { toValue: to.lead, ...springs.lead, useNativeDriver }),
       Animated.spring(pillTrail, { toValue: to.trail, ...springs.trail, useNativeDriver }),
-      Animated.timing(pillOpacity, { toValue: opacity, duration: 120, useNativeDriver }),
+      Animated.timing(pillOpacity, { toValue: opacity, duration: PILL_GLIDE_FADE_MS, useNativeDriver }),
     ]).start();
   }
 
@@ -234,6 +245,8 @@ export function TabBar({ state, descriptors, navigation, insets, tapOnlyRoutes }
     <FloatingBarShell insets={insets} rowRef={rowRef} onRowLayout={onRowLayout} rowHandlers={responder.panHandlers}>
       {rowWidth > 0 ? <TabBarPill lead={pillLead} trail={pillTrail} opacity={pillOpacity} /> : null}
       {routes.map((route, index) => {
+        const menu = menuButtons?.[route.name];
+        if (menu) return <Fragment key={route.key}>{menu}</Fragment>;
         const options = descriptors[route.key]?.options ?? {};
         const focused = index === state.index;
         const tint = String(focused ? (options.tabBarActiveTintColor ?? color.encre) : (options.tabBarInactiveTintColor ?? color.acier));
@@ -451,8 +464,9 @@ export function TabBarButton({
     >
       <View style={styles.icon}>
         {icon}
-        {/* Pastille ronde, sans chiffre (Spotter qui attend un partage, Activité). */}
-        {badge ? <View style={[styles.badge, badgeStyle]} /> : null}
+        {/* Pastille ronde, sans chiffre (Spotter qui attend un partage, Activité, Profil). Analyse « expérience » (n° 23) :
+            elle paraît avec un petit ressort (components/pop.tsx ; rien sous « Réduire les animations »). */}
+        {badge ? <Pop active atMount from={0.4} style={[styles.badge, badgeStyle]} /> : null}
       </View>
     </Pressable>
   );

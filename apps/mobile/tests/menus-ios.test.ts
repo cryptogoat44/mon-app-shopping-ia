@@ -91,7 +91,7 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
       { id: "erase", label: "Supprimer", systemImage: "trash", destructive: true },
     ]);
     setActiveLocale("en");
-    expect(recentSearchMenuActions().map((action) => action.label)).toEqual(["Reopen", "Remove"]);
+    expect(recentSearchMenuActions().map((action) => action.label)).toEqual(["Reopen", "Delete"]);
     expect(holdForNativeMenu()).toBeUndefined();
   });
 
@@ -118,21 +118,22 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
 
   it("l'alerte : le titre, une phrase courte ; « Supprimer » pour une recherche, « Effacer » pour tout", () => {
     expect(eraseAlertText("one", false)).toEqual({
-      title: "Supprimer cette recherche ?",
-      message: "Elle disparaît de « Récemment spottées » et de votre historique.",
+      title: "Supprimer cette recherche ?",
+      message: "Elle disparaît de « Récemment spottées » et de votre historique.",
       confirm: "Supprimer",
     });
     // Charte d'homogénéité (R3, 16 décembre 2026 ; glossaire) : le titre dit ce qui part, la ligne ce qui reste.
     expect(eraseAlertText("all", false)).toEqual({
-      title: "Effacer tout l'historique ?",
-      message: "Vos Envies et votre Vault restent.",
+      title: "Effacer tout l'historique ?",
+      message: "Vos Envies et vos achats restent.",
       confirm: "Effacer",
     });
     // Plus courte que la feuille du site, qui garde ses deux phrases.
     expect(eraseAlertText("one", false).message.length).toBeLessThan(eraseSheetText("one", false).body.length / 2);
     setActiveLocale("en");
-    expect(eraseAlertText("one", false)).toEqual({ title: "Remove this search?", message: "It disappears from “Recently spotted” and from your history.", confirm: "Remove" });
-    expect(eraseAlertText("all", false).confirm).toBe("Erase");
+    // Glossaire : « Delete » une recherche, « Clear » tout l'historique (comme Safari).
+    expect(eraseAlertText("one", false)).toEqual({ title: "Delete this search?", message: "It disappears from “Recently spotted” and from your history.", confirm: "Delete" });
+    expect(eraseAlertText("all", false).confirm).toBe("Clear");
   });
 
   it("refusé : taire ce qui part aussi ; permis : la phrase seulement quand c'est vrai (recherche tapée, vidéos gardées)", () => {
@@ -189,7 +190,7 @@ describe("le message « Recherche supprimée. » ne suit pas sur l'écran suivan
     expect(toast).toContain("shown.current = { id, at: Date.now(), carried: false };");
     expect(toast).toContain("if (toastOnNavigation(Date.now() - current.at, current.carried) === \"keep\") {");
     expect(toast).toContain("}, [pathname, opacity]);");
-    expect(toast).toContain("if (hideTimer.current) clearTimeout(hideTimer.current);\n    Animated.timing(opacity, { toValue: 0, duration: LEAVE_FADE_MS, useNativeDriver: true })");
+    expect(toast).toContain("if (hideTimer.current) clearTimeout(hideTimer.current);\n    Animated.timing(opacity, { toValue: 0, duration: LEAVE_FADE_MS, easing: easing.standard, useNativeDriver })");
     // Les gestes qui montrent un message puis changent d'écran gardent leur confirmation (montrée juste avant).
     expect(source("components/history-erase-sheet.tsx")).toMatch(/showToast\(eraseMessage\("one", result\)[^\n]*\n\s+if \(result === "done"\) onErased\(\);/);
   });

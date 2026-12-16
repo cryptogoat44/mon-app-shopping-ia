@@ -99,6 +99,11 @@ export interface UpdateLocaleRequest {
   locale: AppLocale;
 }
 
+/** La phrase générique d'une requête refusée par le serveur (apps/backend/src/lib/messages.ts), dans chaque langue.
+ * Du texte technique : l'app ne la montre jamais telle quelle (apps/mobile/src/lib/api-error.ts, build 11). Un seul
+ * endroit pour les deux côtés, pour qu'ils ne divergent pas. */
+export const GENERIC_CLIENT_ERROR_MESSAGES = { fr: "Requête invalide.", en: "Invalid request." } as const satisfies Record<AppLocale, string>;
+
 /** Mot à taper pour confirmer la suppression de son compte (lot 5), dans la
  * langue de l'app. */
 export const ACCOUNT_DELETION_WORDS = { fr: "SUPPRIMER", en: "DELETE" } as const satisfies Record<AppLocale, string>;

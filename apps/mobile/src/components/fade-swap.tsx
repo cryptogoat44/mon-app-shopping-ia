@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Platform, type StyleProp, type ViewStyle } from "react-native";
+import { easing } from "@/theme/motion";
+
+/** Les fondus sur le fil de l'affichage ; le site (qui montre aussi l'attente des résultats) n'en a pas. La courbe
+ * commune de l'app (theme/motion.ts). */
+const FADE = { easing: easing.standard, useNativeDriver: Platform.OS !== "web" } as const;
 
 /** Un contenu qui en remplace un autre (build 8, l'attente qui se remplit) : quand `swapKey` change, l'ancien contenu
  * s'efface puis le nouveau paraît, en `durationMs` au total (la moitié chacun) — un fondu, jamais un saut ni un
@@ -17,15 +22,15 @@ export function FadeSwap({ swapKey, durationMs, children, style }: { swapKey: st
     const half = Math.max(0, durationMs / 2);
     if (swapKey === shownKey) {
       // Revenu à la clé montrée avant la fin de l'effacement : le contenu reparaît (sans effet au premier affichage).
-      const back = Animated.timing(opacity, { toValue: 1, duration: half, useNativeDriver: true });
+      const back = Animated.timing(opacity, { toValue: 1, duration: half, ...FADE });
       back.start();
       return () => back.stop();
     }
-    const out = Animated.timing(opacity, { toValue: 0, duration: half, useNativeDriver: true });
+    const out = Animated.timing(opacity, { toValue: 0, duration: half, ...FADE });
     out.start(({ finished }) => {
       if (!finished) return;
       setShownKey(swapKey);
-      Animated.timing(opacity, { toValue: 1, duration: half, useNativeDriver: true }).start();
+      Animated.timing(opacity, { toValue: 1, duration: half, ...FADE }).start();
     });
     return () => out.stop();
   }, [swapKey]);

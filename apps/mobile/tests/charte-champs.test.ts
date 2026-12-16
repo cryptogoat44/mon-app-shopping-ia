@@ -21,6 +21,8 @@ const INPUT_ALLOWED: Record<string, string> = {
   "app/(app)/post-item/new.tsx": "le champ de recherche des personnes à identifier sur une photo",
   "components/spot-launch-views.tsx": "le champ des mots d'une recherche de pièce (« Préciser », croquis 22) : un champ de recherche",
   "components/link-entry.tsx": "le champ du lien collé, avec l'icône du lien, la croix et le bouton « Coller » d'Apple dans la même ligne",
+  "components/signup-code.tsx":
+    "le code à 6 chiffres de l'inscription (croquis 31, validé le 16 décembre 2026) : six cases dessinées, un seul champ caché dessus qui reçoit la frappe, le collage et le code proposé par l'iPhone",
 };
 
 /** Les <TextInput> d'un source, hors du champ commun. */

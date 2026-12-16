@@ -46,7 +46,8 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
     expect(code(tabs.accueil)).toContain("useTabScrollToTop(() => list.current);");
     expect(code(tabs.accueil)).toContain("ref={list}");
     expect(code(tabs.activite)).toContain("useTabScrollToTop(() => list.current);");
-    expect(code(tabs.activite)).toMatch(/<ScrollView\s+ref=\{list\}/);
+    // Analyse « fluidité » du 16 décembre 2026 : l'Activité est une liste qui ne monte que les lignes à l'écran.
+    expect(code(tabs.activite)).toMatch(/<FlatList\s+ref=\{list\}/);
     // Le Fil : deux listes montées, l'aiguillage choisit celle qui est affichée.
     const feed = code(tabs.fil);
     expect(feed).toContain('useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));');

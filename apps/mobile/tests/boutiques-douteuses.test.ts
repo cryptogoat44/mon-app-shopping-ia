@@ -61,14 +61,14 @@ describe("mentions des boutiques : textes", () => {
     // 0054 : la condition porte sur le lien avec la pièce, jamais sur la marque ni sur la seule mention, et la phrase
     // dit que ce n'est pas toujours le cas, même quand la boutique porte la mention.
     expect(fr.result.offerMark.explanation).toBe(
-      `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`
+      `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`
     );
-    expect(fr.result.offerMark.explanation).toContain(`« ${fr.result.complementTitleAi} »`);
+    expect(fr.result.offerMark.explanation).toContain(`« ${fr.result.complementTitleAi} »`);
     expect(en.result.offerMark.official_shop).toBe("Official brand store");
     expect(en.result.offerMark.known_shop).toBe("Well-known shop");
     expect(en.result.offerMark.unusual_price).toBe("Unusually low price");
     expect(en.result.offerMark.explanation).toBe(
-      `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which is not always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`
+      `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which isn't always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`
     );
     expect(en.result.offerMark.explanation).toContain(`“${en.result.complementTitleAi}”`);
     for (const text of [fr.result.offerMark.explanation, en.result.offerMark.explanation]) expect(text).not.toMatch(/met en avant|highlight/i);
@@ -291,7 +291,8 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     expect(mark).toContain("onPress={() => sheet.current?.close()}");
     const sheet = code("components/sheet.tsx");
     expect(sheet).toContain("accessibilityViewIsModal");
-    expect(sheet).toContain("if (reduceMotion) {");
+    // Le réglage commun, lu au moment du mouvement (lib/use-reduce-motion.ts).
+    expect(sheet).toContain("if (reduceMotionNow()) {");
     expect(mark).toContain("if (!mark) return null;");
   });
 });

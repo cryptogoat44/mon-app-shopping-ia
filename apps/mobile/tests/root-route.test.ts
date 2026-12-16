@@ -164,7 +164,8 @@ describe("après la connexion : le fond de l'app, puis les onglets en fondu (bui
     expect(layout).toContain("appBackground: { flex: 1, backgroundColor: color.porcelaine },");
     // Le fondu : à zéro pendant le fond de l'app, puis vers 1 quand la navigation paraît.
     expect(layout).toContain('if (content === "app-background") navigatorOpacity.setValue(0);');
-    expect(layout).toMatch(/else if \(content === "navigator"\) \{\s+Animated\.timing\(navigatorOpacity, \{ toValue: 1, duration: 200,/);
+    // Le fondu court commun (theme/motion.ts).
+    expect(layout).toMatch(/else if \(content === "navigator"\) \{\s+Animated\.timing\(navigatorOpacity, \{ toValue: 1, duration: duration\.quick,/);
     // Pendant le fondu, c'est le fond de l'app qui transparaît (jamais celui de la fenêtre).
     expect(layout).toMatch(/<View style=\{styles\.appBackground\}>\s+<Animated\.View style=\{\[styles\.fill, \{ opacity \}\]\}>\{children\}<\/Animated\.View>\s+<\/View>/);
     expect(layout).toContain("<OnAppBackground opacity={navigatorOpacity}>");

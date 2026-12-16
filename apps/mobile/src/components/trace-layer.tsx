@@ -44,6 +44,7 @@ import {
   type PowderPath,
 } from "@/lib/powder-trace";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useAnnounce } from "@/lib/accessibility";
 import { currentDevice } from "@/components/link-notice";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -351,6 +352,9 @@ export function TraceLayer({
 
   const instruction = currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger;
   const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;
+  // Un tracé trop petit, dit aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026) ; la consigne, elle, est déjà
+  // dite par l'écran qui ouvre le cadre.
+  useAnnounce(message === t.targeting.tooSmall ? message : null);
   const value = !zone ? t.crop.none : zone.trace ? t.crop.value(percent(zone.crop.width), percent(zone.crop.height)) : t.crop.whole;
   const messageView = message ? (
     <View pointerEvents="none" style={styles.messageRow}>

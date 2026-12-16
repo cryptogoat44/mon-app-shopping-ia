@@ -155,7 +155,7 @@ describe("version « projet-2026-11-05 » (voie C) : simple information, avec me
 
   it("texte du message, en français et en anglais : autres boutiques, vos mots, une IA lit les titres, jamais la photo", () => {
     expect(frCatalog.legal.updateNotice).toBe(
-      "Notre politique de confidentialité a été mise à jour : elle décrit les nouvelles recherches dans d'autres boutiques et avec vos mots. Une IA lit les titres des résultats, jamais votre photo."
+      "Notre politique de confidentialité a été mise à jour : elle décrit les nouvelles recherches dans d'autres boutiques et avec vos mots. Une IA lit les titres des résultats, jamais votre photo."
     );
     expect(enCatalog.legal.updateNotice).toBe(
       "Our privacy policy has been updated: it describes the new searches at other shops and with your words. An AI reads the titles of the results, never your photo."

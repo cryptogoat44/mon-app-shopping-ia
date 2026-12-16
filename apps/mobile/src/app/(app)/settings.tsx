@@ -18,6 +18,7 @@ import { useToast } from "@/lib/toast-context";
 import { hasAnalyticsConsent } from "@/lib/policy-notice";
 import { ErrorMessage } from "@/components/error-message";
 import { LatestVideoSetting } from "@/components/latest-video-setting";
+import { LatestScreenshotsSetting } from "@/components/latest-screenshots-setting";
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings } from "@/components/extra-data-settings";
 import { VideoAiSetting } from "@/components/video-ai-setting";
@@ -453,6 +454,8 @@ export default function SettingsScreen() {
             {/* Lot 7B : l'accord « préciser la pièce avec l'IA », à part de celui des vidéos (rien sans fonction ni accord). */}
             <NamedPieceSetting consents={consents} onChange={setConsents} />
             <LatestVideoSetting />
+            {/* Croquis 32 (16 décembre 2026) : « Afficher mes dernières captures », sur le modèle de la ligne au-dessus. */}
+            <LatestScreenshotsSetting />
             <PlayerConsentSetting />
             {/* Lignes propres au site, rien sur iPhone (components/extra-data-settings). */}
             <ExtraDataSettings />

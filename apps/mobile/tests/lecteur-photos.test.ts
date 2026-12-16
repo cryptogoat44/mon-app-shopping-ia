@@ -246,7 +246,7 @@ describe("état « entourée » et textes", () => {
     expect(spot).toContain('accessibilityRole={adjustable ? "adjustable" : undefined}');
     expect(spot).toContain('if (event.nativeEvent.actionName === "increment") goTo(tk.photoIndex + 1);');
     expect(spot).toContain('else if (event.nativeEvent.actionName === "decrement") goTo(tk.photoIndex - 1);');
-    expect(fr.carousel.position(3, 8)).toBe("Photo 3 sur 8");
+    expect(fr.carousel.position(3, 8)).toBe("Photo 3 sur 8");
     expect(en.carousel.position(3, 8)).toBe("Photo 3 of 8");
   });
 
@@ -269,7 +269,7 @@ describe("état « entourée » et textes", () => {
     expect(f.attachedPhotos("Instagram", "3 / 8")).toBe("Associée aux photos Instagram · 3 / 8");
     expect(f.attachedPhoto("Instagram")).toBe("Associée à la photo Instagram");
     expect(f.attachedPost("Instagram", "2 / 4")).toBe("Associée à la publication Instagram · 2 / 4");
-    expect(f.videoPosition(2, 4)).toBe("Vidéo 2 sur 4");
+    expect(f.videoPosition(2, 4)).toBe("Vidéo 2 sur 4");
     expect(f.previous).toBe("Élément précédent");
     expect(f.next).toBe("Élément suivant");
     expect(e.photosBy("Instagram", "exemple")).toBe("Instagram photos by @exemple");

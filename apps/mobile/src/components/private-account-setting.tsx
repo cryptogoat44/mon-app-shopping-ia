@@ -70,10 +70,13 @@ export function PrivateAccountSetting() {
       <Text style={styles.label}>{t.privateAccount.sectionTitle}</Text>
       <View style={settingsGroup.card}>
         <View style={styles.row}>
-          <Text style={styles.title}>{t.privateAccount.settingTitle}</Text>
+          {/* VoiceOver lit l'interrupteur, qui porte ce titre, une seule fois ; l'aide, visible, est lue juste après (la règle de
+              components/settings-rows.tsx ; analyse VoiceOver du 16 décembre 2026 : titre et aide étaient lus deux fois). */}
+          <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {t.privateAccount.settingTitle}
+          </Text>
           <Switch
             accessibilityLabel={t.privateAccount.settingTitle}
-            accessibilityHint={t.privateAccount.settingHelp}
             value={value}
             disabled={saving}
             onValueChange={toggle}

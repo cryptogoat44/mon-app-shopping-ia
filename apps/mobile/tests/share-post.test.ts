@@ -14,7 +14,8 @@ describe("partage d'une publication", () => {
 
   it("le message contient l'auteur, la légende et le lien", () => {
     const message = postShareMessage({ id: "p1", caption: "Dimanche", author: { id: "u", username: "lea", displayName: "Léa", avatarUrl: null } });
-    expect(message).toBe("Léa sur Spotto : « Dimanche »\nhttps://mon-app-shopping-ia-web.onrender.com/publication?id=p1");
+    // Typographie française (glossaire, 16 décembre 2026) : insécables avant « : » et dans « ».
+    expect(message).toBe("Léa sur Spotto\u00a0: «\u00a0Dimanche\u00a0»\nhttps://mon-app-shopping-ia-web.onrender.com/publication?id=p1");
   });
 
   it("iPhone : une feuille de partage fermée sans partager n'est pas comptée (lot 3bis)", async () => {

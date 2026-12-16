@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
+import { LinkPressable } from "@/components/link-pressable";
 import { WebTitle } from "@/components/web-title";
 import { ContactEntry } from "@/components/contact-entry";
 import { PushedHeader, ScreenTitle, useScrolledUnder } from "@/components/screen-header";
@@ -8,10 +9,10 @@ import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { helpContactText } from "@/lib/help";
 import { splitPlaceholders } from "@/lib/legal";
+import { headingLevel } from "@/lib/site-layout";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
-import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // « Aide et contact » (chantier 3, point 6 de la feuille de route V1) :
@@ -57,13 +58,13 @@ export default function HelpScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${t.help.title} — ${APP_NAME_DISPLAY}`} />
-      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} />
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
       <ScrollView contentContainerStyle={styles.content} {...scrollProps}>
         <ScreenTitle>{t.help.title}</ScreenTitle>
         <Text style={styles.intro}>{t.help.intro}</Text>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle} accessibilityRole="header">
+          <Text style={styles.sectionTitle} accessibilityRole="header" {...headingLevel(2)}>
             {t.help.contactTitle}
           </Text>
           <Text style={styles.body}>{t.help.contactBody}</Text>
@@ -74,25 +75,33 @@ export default function HelpScreen() {
           )}
         </View>
 
-        <Text style={[styles.sectionTitle, styles.spaced]} accessibilityRole="header">
+        <Text style={[styles.sectionTitle, styles.spaced]} accessibilityRole="header" {...headingLevel(2)}>
           {t.help.faqTitle}
         </Text>
         {t.help.faq.map((item) => (
           <View key={item.q} style={styles.question}>
-            <Text style={styles.questionTitle}>{item.q}</Text>
+            <Text style={styles.questionTitle} accessibilityRole="header" {...headingLevel(3)}>
+              {item.q}
+            </Text>
             <Text style={styles.body}>{item.a}</Text>
           </View>
         ))}
 
-        <Text style={[styles.sectionTitle, styles.spaced]} accessibilityRole="header">
+        <Text style={[styles.sectionTitle, styles.spaced]} accessibilityRole="header" {...headingLevel(2)}>
           {t.help.documentsTitle}
         </Text>
-        <Pressable accessibilityRole="link" onPress={() => router.push("/conditions")} style={withPressed(styles.docLink)}>
-          <Text style={styles.link}>{t.settings.terms}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="link" onPress={() => router.push("/confidentialite")} style={withPressed(styles.docLink)}>
-          <Text style={styles.link}>{t.settings.privacyPolicy}</Text>
-        </Pressable>
+        {/* De vrais liens (<a href> sur le site : nouvel onglet, adresse au survol ; revue « site web » du 16 décembre
+            2026), comme « Mot de passe oublié ? ». */}
+        <Link href="/conditions" asChild>
+          <LinkPressable accessibilityRole="link" style={styles.docLink}>
+            <Text style={styles.link}>{t.settings.terms}</Text>
+          </LinkPressable>
+        </Link>
+        <Link href="/confidentialite" asChild>
+          <LinkPressable accessibilityRole="link" style={styles.docLink}>
+            <Text style={styles.link}>{t.settings.privacyPolicy}</Text>
+          </LinkPressable>
+        </Link>
       </ScrollView>
     </SafeAreaView>
   );
@@ -100,8 +109,10 @@ export default function HelpScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // R19 : 16 pt de marge ; une largeur de lecture gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  // R19 : 16 pt de marge. Site (revue « site web » du 16 décembre 2026) : la colonne de toutes les pages publiques
+  // (connexion, inscription, documents, aide), sous sa barre alignée sur elle : le cadre ne saute plus d'une page à
+  // l'autre (avant, 640 px ici, 480 ailleurs). Environ 60 signes par ligne : une bonne largeur de lecture.
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   intro: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
   card: {
     borderWidth: StyleSheet.hairlineWidth,

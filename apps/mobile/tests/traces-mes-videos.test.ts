@@ -749,8 +749,9 @@ describe("textes FR et EN des traces", () => {
     expect(frT.removeBody("video", "7 janvier")).toBe("Vos recherches restent dans votre historique.");
     expect(enT.removeBody("video", "January 7")).toBe("Your searches stay in your history.");
     expect([frT.removeConfirm, enT.removeConfirm]).toEqual(["Retirer", "Remove"]);
-    expect(frT.settingsHint(1)).toBe("1 publication, sur ce téléphone seulement, jusqu'à 30 jours.");
-    expect(frT.settingsHint(3)).toBe("3 publications, sur ce téléphone seulement, jusqu'à 30 jours.");
+    // Glossaire (16 décembre 2026) : « cet iPhone » dans un texte de l'app iPhone ; insécables entre le nombre et son nom.
+    expect(frT.settingsHint(1)).toBe("1\u00a0publication, sur cet iPhone seulement, jusqu'à 30\u00a0jours.");
+    expect(frT.settingsHint(3)).toBe("3\u00a0publications, sur cet iPhone seulement, jusqu'à 30\u00a0jours.");
     expect(frT.reopenHint).toBe("Rouvre la publication au moment spotté.");
     // Refusé avec les traces : « même sans réseau » (le lecteur officiel demande le réseau).
     expect(frT.reopenHint).not.toContain("sans réseau");
@@ -759,9 +760,10 @@ describe("textes FR et EN des traces", () => {
 
   it("la feuille « Effacer l'historique » : elle dit que Mes vidéos et photos part ; refusé : la phrase « vidéos gardées » du build 8", () => {
     expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
-    expect(eraseSheetText("all", false, true).body).not.toContain(fr.retrouverPieces.library.eraseAllKept);
+    // Les phrases du build 8 ont quitté les catalogues (16 décembre 2026, plus aucun code ne les lisait) : elles ne reviennent pas.
+    expect(eraseSheetText("all", false, true).body).not.toContain("Les vidéos et photos gardées sur ce téléphone sont aussi retirées.");
     expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
-    expect(eraseSheetText("one", false, true).body).not.toContain(fr.retrouverPieces.library.eraseOneKept);
+    expect(eraseSheetText("one", false, true).body).not.toContain("Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.");
     expect(eraseSheetText("all", false, false).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(source("lib/history-erase.ts")).not.toMatch(/library\.eraseAllKept|library\.eraseOneKept/);
   });

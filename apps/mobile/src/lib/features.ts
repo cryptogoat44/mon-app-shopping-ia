@@ -40,3 +40,34 @@ export const features: BuildFeatures = {
 
 /** Au moins un lecteur dans le build : le module natif de l'instantané y est relié. */
 export const anyPlayerInBuild: boolean = features.tiktokPlayer || features.instagramPlayer;
+
+// Expérience B (décisions du fondateur du 16 décembre 2026) : deux options du build ÉTEINTES par défaut, au contraire
+// des lecteurs — seule la valeur exacte « true » les allume. Rien ne change pour les membres tant que le fondateur ne
+// les a pas allumées, chacune après ses réglages chez Supabase (et chez Apple), dans cet ordre :
+// - EXPO_PUBLIC_FEATURE_SIGNUP_CODE : après « Créer mon compte », l'écran du code à 6 chiffres (croquis 31) au lieu de
+//   « Vérifiez votre boîte mail ». Le modèle d'e-mail « Confirm signup » de Supabase doit d'abord envoyer le code
+//   ({{ .Token }}) : allumée avant, l'écran demanderait un code que l'e-mail ne contient pas. Le lien de l'e-mail
+//   continue de marcher dans les deux cas ;
+// - EXPO_PUBLIC_FEATURE_APPLE_SIGN_IN : « Continuer avec Apple » sur la connexion et l'inscription (app iPhone), une
+//   fois le fournisseur Apple réglé chez Apple et dans Supabase (« Sign in with Apple » avant la version 1).
+
+export interface OptInFeatures {
+  signupCode: boolean;
+  appleSignIn: boolean;
+}
+
+/** Règle de lecture d'une option éteinte par défaut : allumée seulement par la valeur exacte « true ». */
+export function featureOptIn(value: string | undefined): boolean {
+  return value === "true";
+}
+
+/** Les deux options, d'après des valeurs données (tests). */
+export function readOptInFeatures(env: { signupCode: string | undefined; appleSignIn: string | undefined }): OptInFeatures {
+  return { signupCode: featureOptIn(env.signupCode), appleSignIn: featureOptIn(env.appleSignIn) };
+}
+
+/** Options éteintes par défaut de CE build (même écriture pour Metro : la valeur est écrite au build). */
+export const optInFeatures: OptInFeatures = {
+  signupCode: process.env.EXPO_PUBLIC_FEATURE_SIGNUP_CODE === "true",
+  appleSignIn: process.env.EXPO_PUBLIC_FEATURE_APPLE_SIGN_IN === "true",
+};

@@ -20,6 +20,7 @@ import { SpotImage } from "@/components/spot-image";
 import { MinusIcon, PlusIcon } from "@/components/icons";
 import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
+import { duration, easing, spring } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 import { touchDistance } from "@/lib/avatar-crop";
 import { holdLightStatusBar } from "@/lib/preferences-context";
@@ -81,10 +82,13 @@ const WEB_ZOOM_CURSOR: ViewStyle | null = Platform.OS === "web" ? ({ cursor: "zo
 
 export type ZoomState = "idle" | "zooming" | "returning";
 
-/** Retour au relâché : un ressort franc, sans rebond visible (à régler sur l'iPhone). */
-const RETURN_SPRING = { stiffness: 260, damping: 26, mass: 1 } as const;
-/** « Réduire les animations » : un retour court, sans ressort. */
-const RETURN_REDUCED_MS = 120;
+/** Retour au relâché : un ressort franc, sans rebond visible — le ressort commun du retour au repos (theme/motion.ts,
+ * `spring.settle`), les mêmes valeurs que le zoom validé de components/zoom-trace.tsx (avant : une copie ici). */
+const RETURN_SPRING = spring.settle;
+/** « Réduire les animations » : un retour court, sans ressort (le fondu court commun). */
+const RETURN_REDUCED_MS = duration.quick;
+/** Les mouvements sur le fil de l'affichage ; le site (qui ouvre aussi cette image en grand) n'en a pas. */
+const useNativeDriver = Platform.OS !== "web";
 
 // L'aide n'est demandée qu'une fois par ouverture de l'app, même si le
 // stockage refuse d'écrire (et jamais deux images à la fois).
@@ -199,7 +203,7 @@ function PinchInPlace({
       setHintShown(false);
       return;
     }
-    Animated.timing(hintOpacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => setHintShown(false));
+    Animated.timing(hintOpacity, { toValue: 0, duration: duration.quick, easing: easing.standard, useNativeDriver }).start(() => setHintShown(false));
   };
   const hideHintRef = useRef(hideHint);
   hideHintRef.current = hideHint;
@@ -218,7 +222,7 @@ function PinchInPlace({
         hintVisible.current = true;
         setHintShown(true);
         if (latest.current.reduceMotion) hintOpacity.setValue(1);
-        else Animated.timing(hintOpacity, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+        else Animated.timing(hintOpacity, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver }).start();
       });
     return () => {
       active = false;
@@ -284,8 +288,8 @@ function PinchInPlace({
       Animated.parallel(
         values.map(([value, toValue]) =>
           latest.current.reduceMotion
-            ? Animated.timing(value, { toValue, duration: RETURN_REDUCED_MS, useNativeDriver: true })
-            : Animated.spring(value, { toValue, useNativeDriver: true, ...RETURN_SPRING })
+            ? Animated.timing(value, { toValue, duration: RETURN_REDUCED_MS, useNativeDriver })
+            : Animated.spring(value, { toValue, useNativeDriver, ...RETURN_SPRING })
         )
       ).start(({ finished }) => {
         // Interrompu par un nouveau pincement : il garde la main.
@@ -552,6 +556,9 @@ export function ImageViewer({ hdUri, fallbackUri, label, onClose }: { hdUri?: st
       <View
         style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}
         accessibilityViewIsModal
+        // Le geste d'échappement de VoiceOver (deux doigts en « Z ») ferme comme « Fermer » : `onRequestClose` ne le
+        // reçoit pas sur l'iPhone (analyse VoiceOver du 16 décembre 2026).
+        onAccessibilityEscape={onClose}
       >
         {/* Fond sombre dans les deux thèmes : heure et batterie claires (comme spot-waiting.tsx). */}
         <StatusBar style="light" />

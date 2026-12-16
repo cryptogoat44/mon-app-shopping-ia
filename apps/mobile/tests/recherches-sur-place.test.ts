@@ -16,6 +16,7 @@ import {
   type RecentProfilesStorage,
 } from "../src/lib/recent-profiles";
 import { SEARCH_HEADER, homeFieldTop, searchTravel } from "../src/lib/history-search-travel";
+import { duration, FADE_LAYOUT, REDUCED_FADE_MS, SEARCH_LAYOUT } from "../src/theme/motion";
 
 // Build 11, croquis 14 et 15 validés par le fondateur le 14 décembre 2026
 // (« Oui c'est validé pour le reste ») : la recherche de l'accueil de Spotter
@@ -172,10 +173,16 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
 
   it("un seul mouvement : l'étirement (LayoutAnimation) ; « Réduire les animations » : fondu seul, rien ne bouge", () => {
     expect(panel).toContain("LayoutAnimation.configureNext(reduceMotion ? FADE_ONLY : EXPAND)");
-    const fadeOnly = panel.slice(panel.indexOf("const FADE_ONLY = {"), panel.indexOf("};", panel.indexOf("const FADE_ONLY = {")));
-    expect(fadeOnly).toContain("create:");
-    expect(fadeOnly).toContain("delete:");
-    expect(fadeOnly).not.toContain("update:");
+    // Analyse « mouvement » du 16 décembre 2026 : LE mouvement de la recherche qui monte en haut (theme/motion.ts), le
+    // même que celui de Spotter (320 ms) ; « Réduire les animations » : le fondu commun (180 ms), rien ne bouge.
+    expect(panel).toContain("export const EXPAND = SEARCH_LAYOUT;");
+    expect(panel).toContain("export const FADE_ONLY = FADE_LAYOUT;");
+    expect(SEARCH_LAYOUT.duration).toBe(duration.large);
+    expect(SEARCH_LAYOUT.update).toBeDefined();
+    expect(FADE_LAYOUT.duration).toBe(REDUCED_FADE_MS);
+    expect(FADE_LAYOUT.create).toMatchObject({ property: "opacity" });
+    expect(FADE_LAYOUT.delete).toMatchObject({ property: "opacity" });
+    expect(FADE_LAYOUT.update).toBeUndefined();
     expect(panel).toContain('if (Platform.OS !== "web") LayoutAnimation.configureNext(');
   });
 
@@ -232,7 +239,7 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     expect(screen).toContain("const search = useProfileSearch({ openAtStart: true });");
     expect(feed).toContain('router.push("/people-search")');
     expect(panel).toContain('setState(await followUser(person.id, "search"));');
-    expect(panel).toContain("const button = followButton(state, t.peopleSearch.following);");
+    expect(panel).toContain("const button = followButton(state, t.peopleSearch.following, person.displayName);");
   });
 
   it("« Récents » : un profil ouvert depuis la recherche (ici ou sur l'écran), « Tout effacer », une croix par ligne (44 pt), lus seulement à l'ouverture", () => {
@@ -272,6 +279,9 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
     expect(searchTravel(null, false)).toBe(0);
     expect(searchTravel(Number.NaN, false)).toBe(0);
     expect(mode).toContain("duration: travel === 0 ? FADE_MS : MOVE_MS,");
+    // Les mêmes durées que les autres recherches qui montent en haut (theme/motion.ts).
+    expect(mode).toContain("const MOVE_MS = duration.large;");
+    expect(mode).toContain("const FADE_MS = REDUCED_FADE_MS;");
     expect(mode).toContain("const travel = searchTravel(fieldTop, reduceMotion);");
   });
 
@@ -307,7 +317,8 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
     expect(mode).toContain("const rise = progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] });");
     expect(mode).toContain("useNativeDriver,");
     expect(home).toContain("<Animated.View\n        style={searchMode.restStyle}");
-    expect(home).toContain('importantForAccessibility={searchMode.isOpen ? "no-hide-descendants" : "auto"}');
+    // Analyse VoiceOver du 16 décembre 2026 : caché aussi pendant qu'un partage s'ouvre (Spotter invisible).
+    expect(home).toContain('importantForAccessibility={searchMode.isOpen || hiddenForShare ? "no-hide-descendants" : "auto"}');
     expect(mode).toContain("accessibilityViewIsModal");
     const cancel = home.slice(home.indexOf("function cancelSearch()"), home.indexOf("const reloadHistory"));
     expect(cancel).toContain('if (history.text !== "" || history.query !== null) onFieldClear();');
@@ -348,8 +359,8 @@ describe("textes FR et EN", () => {
     expect(en.peopleSearch.recentRemove("Inès")).toBe("Remove Inès from recent");
     expect(fr.retrouverPieces.historySearchCount(3)).toBe("Récemment spottées · 3");
     expect(en.retrouverPieces.historySearchCount(3)).toBe("Recently spotted · 3");
-    expect(fr.retrouverPieces.historySearchCountLabel(1)).toBe("Récemment spottées, 1 résultat");
-    expect(fr.retrouverPieces.historySearchCountLabel(2)).toBe("Récemment spottées, 2 résultats");
+    expect(fr.retrouverPieces.historySearchCountLabel(1)).toBe("Récemment spottées, 1 résultat");
+    expect(fr.retrouverPieces.historySearchCountLabel(2)).toBe("Récemment spottées, 2 résultats");
     expect(en.retrouverPieces.historySearchCountLabel(1)).toBe("Recently spotted, 1 result");
     expect(fr.retrouverPieces.historySearchOpenHint).toContain("vos");
     expect(fr.common.cancel).toBe("Annuler");

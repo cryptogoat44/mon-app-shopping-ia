@@ -290,7 +290,7 @@ describe("les textes, mot pour mot (FR puis EN)", () => {
     expect(en.player.official.wholeImageShort).toBe("Whole image");
     expect(fr.player.official.zoomPill).toBe("×2 · touchez deux fois pour revenir");
     expect(en.player.official.zoomPill).toBe("×2 · double-tap to go back");
-    expect(fr.player.official.photoPosition(3, 8)).toBe("Photo 3 sur 8");
+    expect(fr.player.official.photoPosition(3, 8)).toBe("Photo 3 sur 8");
     expect(en.player.official.photoPosition(3, 8)).toBe("Photo 3 of 8");
     expect(fr.player.official.photoPositionUnknown(3)).toBe("Photo 3");
     expect(en.player.official.photoPositionUnknown(3)).toBe("Photo 3");

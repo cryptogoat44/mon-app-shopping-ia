@@ -140,7 +140,7 @@ describe("boutique à l'étranger", () => {
 
   it("la mention, dans les deux langues", () => {
     expect(fr.firstTry.foreignShop).toBe("Boutique à l'étranger");
-    expect(en.firstTry.foreignShop).toBe("Retailer abroad");
+    expect(en.firstTry.foreignShop).toBe("Shop abroad");
   });
 });
 

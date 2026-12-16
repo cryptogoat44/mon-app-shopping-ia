@@ -6,6 +6,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { RobotCheckFrame } from "@/components/robot-check-frame";
+import { useAnnounce } from "@/lib/accessibility";
 import { INITIAL_ROBOT_CHECK, robotCheckReducer, turnstileSiteKey, type RobotCheckStatus, type RobotMessage } from "@/lib/robot-check";
 
 // Protection anti-robots (point 17) : voir src/lib/robot-check.ts et
@@ -56,6 +57,9 @@ export function useRobotCheck(): RobotCheck {
 // Charte d'homogénéité (R16 et R9 ; décision du fondateur du 16 décembre 2026) : l'échec se dit comme toutes les
 // erreurs (components/error-message.tsx : couleur d'erreur, annoncé), « Réessayer » est le bouton secondaire commun.
 function RobotCheckBox({ status, onRetry, children }: { status: RobotCheckStatus; onRetry: () => void; children: ReactElement }) {
+  // « Vérification… » dite aussi sur l'iPhone (la zone annoncée ne parle que sur Android et le site) ; l'échec, lui,
+  // passe par ErrorMessage, déjà annoncé (analyse VoiceOver du 16 décembre 2026).
+  useAnnounce(status === "loading" ? t.robotCheck.checking : null);
   return (
     <View style={styles.box}>
       {children}

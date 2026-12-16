@@ -164,12 +164,12 @@ describe("textes des annonces (accueil, cadrage)", () => {
 
   it("part épuisée : le chiffre, et quand revenir ; dernières recherches : une ligne", () => {
     expect(noticeText({ kind: "used_up", limit: 8, resetsAt: MIDNIGHT }, NOW, "fr", PARIS)).toEqual({
-      title: "Vous avez utilisé vos 8 recherches du jour.",
+      title: "Vous avez utilisé vos 8 recherches du jour.",
       body: "Réessayez à partir de minuit.",
     });
     expect(noticeText({ kind: "used_up", limit: 1, resetsAt: MIDNIGHT }, NOW, "fr", PARIS).title).toBe("Vous avez utilisé votre recherche du jour.");
-    expect(noticeText({ kind: "low", remaining: 1 }, NOW, "fr")).toEqual({ title: "Il vous reste 1 recherche aujourd'hui.", body: null });
-    expect(noticeText({ kind: "low", remaining: 3 }, NOW, "fr").title).toBe("Il vous reste 3 recherches aujourd'hui.");
+    expect(noticeText({ kind: "low", remaining: 1 }, NOW, "fr")).toEqual({ title: "Il vous reste 1 recherche aujourd'hui.", body: null });
+    expect(noticeText({ kind: "low", remaining: 3 }, NOW, "fr").title).toBe("Il vous reste 3 recherches aujourd'hui.");
   });
 
   it("en anglais", () => {
@@ -180,11 +180,11 @@ describe("textes des annonces (accueil, cadrage)", () => {
     });
     expect(noticeText({ kind: "paused", reason: "month", reopensAt: RENEWAL }, NOW, "en", PARIS)).toEqual({
       title: "Spotter is taking a break until December 3.",
-      body: "The search service has reached its monthly limit. Please try again from December 3.",
+      body: "The search service has reached its monthly limit. Try again from December 3.",
     });
     expect(noticeText({ kind: "used_up", limit: 8, resetsAt: MIDNIGHT }, NOW, "en", PARIS)).toEqual({
       title: "You've used your 8 searches for today.",
-      body: "Please try again after midnight.",
+      body: "Try again after midnight.",
     });
     expect(noticeText({ kind: "low", remaining: 2 }, NOW, "en").title).toBe("You have 2 searches left today.");
   });
@@ -192,9 +192,9 @@ describe("textes des annonces (accueil, cadrage)", () => {
 
 describe("messages de limite après « Lancer » : le chiffre et l'heure de reprise quand on les connaît", () => {
   it("part de la personne : « vos 8 recherches du jour », « à partir de minuit »", () => {
-    expect(capacityCopy("capacity_user", null, status({ used: 8 }), NOW, "fr", PARIS)).toEqual(["Vous avez utilisé vos 8 recherches du jour.", "Réessayez à partir de minuit."]);
+    expect(capacityCopy("capacity_user", null, status({ used: 8 }), NOW, "fr", PARIS)).toEqual(["Vous avez utilisé vos 8 recherches du jour.", "Réessayez à partir de minuit."]);
     setActiveLocale("en");
-    expect(capacityCopy("capacity_user", null, status({ used: 8 }), NOW, "en", PARIS)).toEqual(["You've used your 8 searches for today.", "Please try again after midnight."]);
+    expect(capacityCopy("capacity_user", null, status({ used: 8 }), NOW, "en", PARIS)).toEqual(["You've used your 8 searches for today.", "Try again after midnight."]);
   });
 
   it("plafond du jour : l'heure de reprise ; le mois garde sa date", () => {
@@ -209,7 +209,7 @@ describe("messages de limite après « Lancer » : le chiffre et l'heure de repr
     expect(capacityCopy("capacity_user", null, null, NOW, "fr", PARIS)).toEqual(["Vous avez atteint votre limite de recherches pour aujourd'hui.", "Réessayez demain."]);
     expect(capacityCopy("capacity_day", null, null, NOW, "fr", PARIS)).toEqual(["Le service de recherche est très sollicité aujourd'hui.", "Réessayez demain."]);
     expect(capacityCopy("capacity_month", null, null, NOW, "fr", PARIS)[1]).toBe("Réessayez dans quelques jours.");
-    expect(capacityCopy("capacity_user", null, status(), Date.parse(MIDNIGHT) + 1, "fr", PARIS)).toEqual(["Vous avez utilisé vos 8 recherches du jour.", "Réessayez demain."]);
+    expect(capacityCopy("capacity_user", null, status(), Date.parse(MIDNIGHT) + 1, "fr", PARIS)).toEqual(["Vous avez utilisé vos 8 recherches du jour.", "Réessayez demain."]);
   });
 });
 

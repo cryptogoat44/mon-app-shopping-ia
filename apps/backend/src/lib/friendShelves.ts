@@ -33,9 +33,10 @@ import { readAll } from "./pagedReads.js";
 import { DatabaseReadError, parseDbRows } from "./validation.js";
 import { isFollowing } from "./visibility.js";
 
+// « Vault » devient « Mes achats » dans tout ce que lit un membre (décision du fondateur du 16 décembre 2026).
 export const FRIEND_SHELVES_UNAVAILABLE = {
   error: "friend_shelves_unavailable",
-  message: "Montrer ses Envies ou son Vault à ses amis n'est pas encore disponible.",
+  message: "Montrer ses Envies ou ses achats à ses amis n'est pas encore disponible.",
 } as const;
 
 /** Les deux étagères qu'un membre peut montrer à ses amis. */

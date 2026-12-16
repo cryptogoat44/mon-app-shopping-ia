@@ -8,6 +8,8 @@ import { usePushNotifications } from "@/lib/use-push-notifications";
 import { useStatusesLoaded } from "@/lib/use-statuses-loaded";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { themedStyles } from "@/theme/themed-styles";
+// Le fondu court commun (theme/motion.ts) pour le lecteur ouvert par un partage.
+import { duration } from "@/theme/motion";
 
 /** Le paramètre `entree` de l'adresse des résultats (« attente » quand ils s'ouvrent depuis l'attente) et du lecteur
  * (« partage » quand il s'ouvre par un partage). */
@@ -61,7 +63,7 @@ export default function AppLayout() {
             repartirait en fondu, sans suivre le doigt : le geste y reste coupé). */}
         <Stack.Screen
           name="spot/lecteur"
-          options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: 200 } : EDGE_BACK_GESTURE)}
+          options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: duration.quick } : EDGE_BACK_GESTURE)}
         />
         {/* Build 7 (l'attente) : venue de l'attente, la page de résultats s'ouvre sans animation, par-dessus le
             même squelette, qui s'efface ensuite (calque d'entrée de spot/result.tsx). Toute autre ouverture : inchangée. */}

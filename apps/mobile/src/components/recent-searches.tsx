@@ -9,10 +9,12 @@ import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { placeholderFor } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
-import { pressedStyle } from "@/theme/pressed";
+import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { HistoryEraseContext } from "@/components/history-erase-sheet";
 import { NativeContextMenu } from "@/components/native-menu";
 import { holdForNativeMenu, recentSearchMenuActions } from "@/lib/native-menus";
+import { ZoomLink } from "@/components/zoom-transition";
+import type { Href } from "expo-router";
 
 /** Une recherche récente : sa meilleure proposition et son jour. */
 export interface RecentSearch {
@@ -38,7 +40,10 @@ export interface RecentSearch {
 // (« Rouvrir », « Supprimer » en rouge, components/native-menu.ios.tsx) ;
 // « Supprimer » pose l'alerte centrée. VoiceOver garde son action. Le site
 // (aucun appui long à la souris) garde la feuille et la ligne du résultat.
-export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void }) {
+// Croquis 33 « Transitions comme Instagram » (validé par le fondateur le 16 décembre 2026) : avec `zoom` (la même page
+// que `onOpen`), la case touchée grandit jusqu'à la grande image des résultats sur l'iPhone (components/zoom-transition.tsx) ;
+// ailleurs, et avec « Réduire les animations », le glissement habituel. « Rouvrir » du menu garde `onOpen`.
+export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void; zoom?: { href: Href; onBeforeOpen?: () => void } }) {
   const { piece } = entry;
   const askOne = useContext(HistoryEraseContext).askOne;
   const onErase = askOne ? () => askOne(entry.searchId) : undefined;
@@ -47,8 +52,9 @@ export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearc
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
   const cellStyle = [styles.cell, column === "left" ? styles.cellLeft : styles.cellRight];
-  const tile = (
+  const pressable = (
     <Pressable
+      {...listRowPress}
       // Avec le menu d'iOS, la colonne (largeur, écart, marge) passe à la vue qui l'entoure : la case soulevée n'emporte qu'elle-même.
       style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? pressedStyle : null]}
       onPress={onOpen}
@@ -80,6 +86,13 @@ export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearc
         ) : null}
       </View>
     </Pressable>
+  );
+  const tile = zoom ? (
+    <ZoomLink href={zoom.href} onBeforeOpen={zoom.onBeforeOpen}>
+      {pressable}
+    </ZoomLink>
+  ) : (
+    pressable
   );
   if (!nativeMenu || !onErase) return tile;
   return (

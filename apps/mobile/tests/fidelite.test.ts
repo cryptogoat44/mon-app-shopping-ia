@@ -203,7 +203,8 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
   });
 
   it("barre : « Fermer » 17/400 sans hitSlop, titre système 15/500 ; la case vide de droite reste (pas d'icône de réglages)", () => {
-    expect(styleOf(screen, "nav")).toContain("height: 44,");
+    // Analyse VoiceOver du 16 décembre 2026 (R20) : au moins 44 pt, jamais une hauteur fixe (le texte agrandi pousse la barre).
+    expect(styleOf(screen, "nav")).toContain("minHeight: 44,");
     expect(styleOf(screen, "close")).toContain('fontSize: font.body, fontWeight: "400", color: color.encre');
     // Lot « finitions de l'œil » : la taille de « Fermer » (font.body), lignes de base alignées.
     expect(styleOf(screen, "navTitle")).toContain('fontSize: font.body, fontWeight: "500", color: color.encre');
@@ -233,10 +234,17 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(screen).not.toMatch(/<Text style=\{styles\.navTitle\}[^>]*>\s*\{title\}\s*<\/Text>\s*<View style=\{styles\.navSide\} \/>/);
   });
 
-  it("grande image carrée ; refusé : carrée ailleurs (fiche d'une envie, Vault, look restent en 4:5)", () => {
-    expect(screen).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{1\}/);
-    // Build 7 : la place de la grande image pendant le chargement est celle du squelette des résultats (carrée).
-    expect(styleOf(code("components/results-skeleton.tsx"), "hero")).toContain("aspectRatio: 1,");
+  it("grande image carrée, plafonnée en hauteur (croquis 29) ; refusé : carrée ailleurs (fiche d'une envie, Vault, look restent en 4:5)", () => {
+    // Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026) : la forme vient de
+    // lib/result-hero.ts (carrée quand l'écran est assez haut, sinon plus large que haute).
+    expect(screen).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{heroRatio\}/);
+    expect(screen).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);");
+    // Build 7 : la place de la grande image pendant le chargement est celle du squelette des résultats (carrée par
+    // défaut, la même forme plafonnée au rendu).
+    const skeleton = code("components/results-skeleton.tsx");
+    expect(styleOf(skeleton, "hero")).toContain("aspectRatio: 1,");
+    expect(skeleton).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);");
+    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]}");
     expect(screen).toContain("<ResultsSkeleton shapesOnly />");
     for (const path of ["components/product-frame.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx", "app/look.tsx"]) {
       expect(code(path), path).not.toContain("aspectRatio={1}");
@@ -279,7 +287,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
       expect(catalog.result.inStockOnly.toLowerCase()).toContain(catalog.result.inStockShort.toLowerCase());
     }
     expect(fr.result.withPriceShort).not.toBe("Avec un prix");
-    expect(fr.result.sortMenuLabel("Pertinence")).toBe("Trier les résultats : Pertinence");
+    expect(fr.result.sortMenuLabel("Pertinence")).toBe("Trier les résultats : Pertinence");
     expect(en.result.sortMenuLabel("Relevance")).toBe("Sort results: Relevance");
   });
 
@@ -288,12 +296,13 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(screen, "rankLabel")).not.toContain('fontWeight: "600"');
   });
 
-  it("« Ce n'est pas la bonne pièce ? » en haut, à droite de « Votre pièce » (retours du build 5) ; plus sur la ligne du prix ; toutes les mentions gardées", () => {
-    const row = screen.slice(screen.indexOf("<View style={[styles.contextRow"), screen.indexOf("<WordsOutcome"));
-    // Build 7 : « Votre pièce » touchable (« Entourer à nouveau »), à la même place.
-    expect(row).toContain("{yourPiece ? <YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} /> : null}");
-    // Retours du build 7 : à droite aussi de « Une autre pièce de cette vidéo › » posé seul (résultat rouvert).
-    expect(row).toContain("<CorrectionsLink trailing={Boolean(yourPiece || anotherTarget)}");
+  it("« Ce n'est pas la bonne pièce ? » en haut, dans la rangée des liens (retours du build 5) ; plus sur la ligne du prix ; toutes les mentions gardées", () => {
+    const row = screen.slice(screen.indexOf("<View style={styles.contextRow}>"), screen.indexOf("<WordsOutcome"));
+    // Croquis 29 (16 décembre 2026) : « Votre pièce » est une pastille posée sur la grande image, plus dans cette rangée.
+    expect(row).not.toContain("YourPiece");
+    expect(screen).toContain("{yourPiece && zoomState === \"idle\" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}");
+    // Retours du build 7 : à droite de « Une autre pièce de cette vidéo › » quand il est là.
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(anotherTarget)}");
     expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
     expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");
     // Refusé : un lien entre le titre et le bouton de la grande carte.

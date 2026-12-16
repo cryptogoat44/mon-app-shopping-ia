@@ -74,7 +74,9 @@ export const lightPalette: Palette = {
   nuitFilet: "#4A4744",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(20,19,18,0.35)",
-  voileImage: "rgba(20,19,18,0.55)",
+  // 0,62 dans les deux thèmes (analyse « échelles » du 16 décembre 2026, R22) : le texte clair d'une pastille posée
+  // sur une photo blanche (pire cas) passe de 4,1:1 à 5,2:1 (surImage) et de 3,7:1 à 4,6:1 (surNuit).
+  voileImage: "rgba(20,19,18,0.62)",
   inactif: "#E4E4E0",
   surInactif: "#57575C", // 5,5:1 sur inactif
   vertAnglais: "#004225", // 11,2:1 sur porcelaine
@@ -107,7 +109,7 @@ export const darkPalette: Palette = {
   nuitFilet: "#4A4744",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(0,0,0,0.6)",
-  voileImage: "rgba(20,19,18,0.6)",
+  voileImage: "rgba(20,19,18,0.62)",
   inactif: "#35322F",
   surInactif: "#B3AFA8", // 5,9:1 sur inactif
   vertAnglais: "#004225", // le cercle doré le détache du fond (8,8:1 sur porcelaine)

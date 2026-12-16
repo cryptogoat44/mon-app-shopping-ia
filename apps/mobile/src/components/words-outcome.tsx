@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Platform, StyleSheet, Text, View } from "react-native";
 import type { Piece } from "@/api/types";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
+import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
 import { firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
@@ -30,8 +32,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // d'autre (quand l'image est encore là, « Entourer à nouveau » est déjà juste
 // au-dessus, avec « Votre pièce »).
 
-/** Durée du mouvement qui referme la place réservée. */
-const CLOSE_GAP_MS = 260;
+/** Durée du mouvement qui referme la place réservée (ce qui change de taille sur place : theme/motion.ts). */
+const CLOSE_GAP_MS = duration.standard;
 
 /** Une proposition fictive, jamais montrée : elle donne aux cartes invisibles de l'attente la hauteur d'une vraie
  * carte (nom sur deux lignes, boutique et prix, « Voir chez … »). Aucune image, aucun lien ouvert. */
@@ -85,12 +87,6 @@ export function WordsOutcome({
   const held = useRef(new Animated.Value(0)).current;
   const pendingHeight = useRef(0);
   const wasPending = useRef(false);
-  const reduceMotion = useRef(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => (reduceMotion.current = enabled))
-      .catch(() => undefined);
-  }, []);
   useEffect(() => {
     if (outcome === "unmatched-pending") {
       wasPending.current = true;
@@ -100,8 +96,9 @@ export function WordsOutcome({
     wasPending.current = false;
     held.stopAnimation();
     held.setValue(pendingHeight.current);
-    // Un seul mouvement : de la place tenue jusqu'à la hauteur de l'issue (minHeight 0 : l'issue elle-même).
-    Animated.timing(held, { toValue: 0, duration: reduceMotion.current ? 0 : CLOSE_GAP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    // Un seul mouvement : de la place tenue jusqu'à la hauteur de l'issue (minHeight 0 : l'issue elle-même). « Réduire
+    // les animations » : le réglage commun, lu à cet instant (suivi en direct, lib/use-reduce-motion.ts).
+    Animated.timing(held, { toValue: 0, duration: reduceMotionNow() ? 0 : CLOSE_GAP_MS, easing: easing.standard, useNativeDriver: false }).start();
   }, [outcome, held]);
   // VoiceOver ne lit pas les zones annoncées : la ligne honnête, puis l'issue des boutiques, dites une fois chacune.
   useEffect(() => {

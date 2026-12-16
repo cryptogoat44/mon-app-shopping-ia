@@ -238,14 +238,14 @@ describe("croquis 23 : une vidéo, un autre moment sans relancer", () => {
 describe("textes : les deux catalogues, mêmes clés, même ordre, « vous »", () => {
   it("mot pour mot", () => {
     expect(fr.player.photos.counter(3, 8)).toBe("Photo 3/8");
-    expect(fr.player.official.photoPosition(3, 8)).toBe("Photo 3 sur 8");
+    expect(fr.player.official.photoPosition(3, 8)).toBe("Photo 3 sur 8");
     expect([fr.player.photos.previousPhoto, fr.player.photos.nextPhoto, fr.player.photos.clearZone]).toEqual(["Photo précédente", "Photo suivante", "Effacer"]);
     expect([fr.player.native.otherMoment, fr.player.native.slideThenCircle]).toEqual(["Autre moment", "Glissez la barre, puis entourez la pièce"]);
     expect([fr.player.scrub.secondBack, fr.player.scrub.secondForward, fr.player.scrub.secondBackShort, fr.player.scrub.secondForwardShort]).toEqual([
       "Une seconde avant",
       "Une seconde après",
-      "−1 s",
-      "+1 s",
+      "−1\u00a0s",
+      "+1\u00a0s",
     ]);
     expect([fr.targeting.anotherPhoto, fr.targeting.anotherMoment]).toEqual(["Choisir une autre photo", "Choisir un autre moment"]);
     expect([en.player.native.otherMoment, en.player.native.slideThenCircle, en.targeting.anotherPhoto, en.targeting.anotherMoment]).toEqual([

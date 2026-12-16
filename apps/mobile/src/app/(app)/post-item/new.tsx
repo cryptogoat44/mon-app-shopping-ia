@@ -34,6 +34,7 @@ import { getRecentlySpotted } from "@/api/client";
 import type { Piece } from "@/api/types";
 import { CameraIcon, CloseIcon, PlusIcon, SearchIcon } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
+import { useAnnounce } from "@/lib/accessibility";
 import { confirmDestructive } from "@/lib/confirm";
 import { loadErrorMessage } from "@/lib/load-error";
 import { Button } from "@/components/button";
@@ -319,6 +320,8 @@ export default function NewPostScreen() {
 
   const busy = submitting || uploadBusy(upload);
   const progress = uploadMessage(upload);
+  // L'envoi des photos 2 à 5 et son échec, dits aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026).
+  useAnnounce(progress);
   // Une saisie à ne pas perdre sans le demander (R3, R6).
   const dirty = photos.length > 0 || caption.trim().length > 0 || pieces.length > 0 || people.length > 0 || vaultItemId !== null;
   // Ni soi-même, ni une personne déjà choisie.

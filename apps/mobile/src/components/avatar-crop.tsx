@@ -89,7 +89,9 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
   const half = viewport / 2;
 
   return (
-    <SafeAreaView style={styles.screen}>
+    // Le geste d'échappement de VoiceOver (deux doigts en « Z ») vaut « Annuler », sauf pendant l'envoi (analyse
+    // VoiceOver du 16 décembre 2026 : la fenêtre plein écran ne le recevait pas).
+    <SafeAreaView style={styles.screen} onAccessibilityEscape={busy ? undefined : onCancel}>
       <View style={styles.nav}>
         {/* Charte d'homogénéité (R9) : « Annuler » est le lien d'action commun (le texte seul, 44 pt) ; « Choisir », le
             bouton plein commun, occupé pendant l'envoi (la roue dans le bouton, R25). */}

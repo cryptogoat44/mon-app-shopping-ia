@@ -18,6 +18,7 @@ import {
 } from "@monapp/shared-types";
 import { t } from "../i18n";
 import { formatPrice } from "./format";
+import { clockTime } from "./message-thread";
 import type { Locale } from "./preferences";
 
 /** Relecture rapide, tant qu'il se passe quelque chose. */
@@ -230,6 +231,33 @@ export function quoteText(quote: MessageQuote): string {
   if (quote.kind === "unavailable") return t.messageActions.quoteUnavailable;
   if (quote.kind === "post") return t.messageActions.previewPost;
   return quote.excerpt ?? (quote.kind === "wish" ? t.messages.previewWish : t.messageActions.quoteUnavailable);
+}
+
+/** Ce que VoiceOver lit pour une bulle (analyse VoiceOver du 16 décembre 2026, WCAG 1.3.1) : qui l'a écrite (« Vous »
+ * ou le prénom de l'autre membre), le message cité, le contenu (texte, publication, envie avec sa boutique et son prix,
+ * ou « Message supprimé »), puis l'heure (« 14 h 28 »). À l'écran, l'auteur n'est dit que par le côté et la couleur, et
+ * l'heure par la ligne de date au-dessus du groupe : une personne aveugle ne pouvait pas suivre la conversation. La
+ * pastille des réactions reste un élément à part (elle a sa propre étiquette). */
+export function messageSpokenLabel(message: ChatMessage, otherName: string, locale: Locale): string {
+  const who = message.mine ? t.messageActions.quoteFromYou : otherName;
+  const parts: string[] = [];
+  if (message.deleted) parts.push(t.messageActions.deleted);
+  else {
+    const quote = message.replyTo ?? null;
+    if (quote) {
+      if (quote.kind === "unavailable") parts.push(t.messageActions.spokenReplyUnavailable);
+      else parts.push(quote.mine ? t.messageActions.spokenReplyToYou(quoteText(quote)) : t.messageActions.spokenReplyTo(otherName, quoteText(quote)));
+    }
+    if (message.post) {
+      if (message.post.available) parts.push([t.messageActions.attachedPostBy(message.post.author.displayName), message.post.caption].filter(Boolean).join(", "));
+      else parts.push(t.messageActions.postUnavailable);
+    }
+    if (message.wish) parts.push([t.messages.wishLabel(message.wish.title), message.wish.merchantName, wishCardPrice(message.wish, locale)].filter(Boolean).join(", "));
+    if (message.text) parts.push(message.text);
+  }
+  const date = new Date(message.createdAt);
+  const time = Number.isFinite(date.getTime()) ? clockTime(date, locale) : "";
+  return t.messageActions.spokenMessage(who, parts.join(". "), time).trim();
 }
 
 /** Le message auquel la personne s'apprête à répondre (barre au-dessus du champ). */

@@ -2,6 +2,7 @@ import { View } from "react-native";
 import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { color } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { WELCOME_VISUAL_HEIGHT } from "@/lib/welcome-layout";
 
 // Image du premier écran (build 11, croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) :
 // trois tuiles arrondies empilées, celle de devant montre une pièce (un sac) entourée d'un trait fin doré — le geste
@@ -11,15 +12,17 @@ import { themedStyles } from "@/theme/themed-styles";
 
 /** Le dessin, dans ce repère ; l'image se réduit d'un bloc (mêmes proportions) quand la hauteur manque. */
 const VIEW_BOX = "-12 -4 324 244";
-const HEIGHT = 244;
+const HEIGHT = WELCOME_VISUAL_HEIGHT;
 const MAX_WIDTH = 324;
 
 /** L'ombre douce sous la tuile de devant : une ellipse qui s'efface vers ses bords (dégradé), en partie cachée par la tuile. */
 const SHADOW_ID = "ombre-tuile-bienvenue";
 
-export function WelcomeVisual() {
+/** `height` : la hauteur que lui laisse le premier écran, mesurée (lib/welcome-layout.ts) ; l'écran défile, l'image ne
+ * cède plus sa hauteur d'elle-même. Sans elle : la hauteur du dessin, cédée sur un écran fixe. */
+export function WelcomeVisual({ height }: { height?: number } = {}) {
   return (
-    <View style={styles.visual} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+    <View style={[styles.visual, height === undefined ? null : { height, flexBasis: height }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <Svg width="100%" height="100%" viewBox={VIEW_BOX}>
         <Defs>
           <RadialGradient id={SHADOW_ID} cx="50%" cy="50%" r="50%">

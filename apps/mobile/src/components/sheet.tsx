@@ -1,11 +1,14 @@
 import { Children, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { AccessibilityInfo, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
-import { pressedStyle } from "@/theme/pressed";
+import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { easing } from "@/theme/motion";
+import { reduceMotionNow } from "@/lib/use-reduce-motion";
+import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { themedStyles } from "@/theme/themed-styles";
 
 // La feuille partagée de toute l'app (build 11, troisième vague ; retours du fondateur du 15 décembre 2026 :
@@ -37,16 +40,8 @@ const useNativeDriver = Platform.OS !== "web";
 
 // « Réduire les animations » (iPhone, ou réglage du navigateur), suivi en direct pour toute l'app. Lu au moment de
 // chaque mouvement, et pas par un crochet : une feuille montée à l'instant où elle s'ouvre (`{open ? … : null}`)
-// connaîtrait le réglage trop tard, après sa montée.
-let reduceMotion = false;
-AccessibilityInfo.isReduceMotionEnabled()
-  .then((value) => {
-    reduceMotion = value;
-  })
-  .catch(() => {});
-AccessibilityInfo.addEventListener("reduceMotionChanged", (value) => {
-  reduceMotion = value;
-});
+// connaîtrait le réglage trop tard, après sa montée. Le réglage commun de l'app (lib/use-reduce-motion.ts : une seule
+// lecture, un seul écouteur ; analyse « mouvement » du 16 décembre 2026), et non plus une copie propre à la feuille.
 
 /** Une feuille fermée par la personne, que l'écran a gardée ouverte (il ne l'a pas permis, ex. un envoi en cours) :
  * elle remonte après ce délai, au lieu de rester invisible devant l'écran. */
@@ -108,6 +103,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
   const laidOut = useRef(false);
   const waitingForLayout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragged = useRef(0);
+  const titleRef = useRef<Text>(null);
   // Les gestes sont créés une fois ; ils lisent les valeurs à jour ici.
   const latest = useRef({ visible, onClose, dismissible, closeViaVisible, windowHeight });
   useLayoutEffect(() => {
@@ -123,11 +119,15 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
   function rise() {
     stopWaiting();
     const done = ({ finished }: { finished: boolean }) => {
-      if (finished && phase.current === "opening") phase.current = "open";
+      if (!finished || phase.current !== "opening") return;
+      phase.current = "open";
+      // VoiceOver commence par le titre de la feuille, comme les feuilles d'iOS, et non par la poignée « Fermer »
+      // (analyse VoiceOver du 16 décembre 2026) ; la poignée reste juste avant lui.
+      if (titleRef.current) moveAccessibilityFocus(titleRef, 0);
     };
-    if (reduceMotion) {
+    if (reduceMotionNow()) {
       offset.setValue(0);
-      Animated.timing(fade, { toValue: 1, duration: SHEET_TIMING.fade, easing: Easing.out(Easing.quad), useNativeDriver }).start(done);
+      Animated.timing(fade, { toValue: 1, duration: SHEET_TIMING.fade, easing: easing.standard, useNativeDriver }).start(done);
     } else {
       fade.setValue(1);
       Animated.spring(offset, { toValue: 0, ...SHEET_SPRING, useNativeDriver }).start(done);
@@ -138,14 +138,14 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
     setHandedBack(0);
     phase.current = "opening";
     setShown(true);
-    Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.backdropIn, easing: Easing.out(Easing.quad), useNativeDriver }).start();
+    Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.backdropIn, easing: easing.standard, useNativeDriver }).start();
     if (laidOut.current) {
       rise();
       return;
     }
     // Pas encore mesurée : cachée sous l'écran le temps de la mesure (onPanelLayout), puis elle monte de sa hauteur.
     offset.setValue(latest.current.windowHeight);
-    fade.setValue(reduceMotion ? 0 : 1);
+    fade.setValue(reduceMotionNow() ? 0 : 1);
     stopWaiting();
     waitingForLayout.current = setTimeout(rise, LAYOUT_FALLBACK_MS);
   }
@@ -163,9 +163,9 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
     const from = dragged.current;
     dragged.current = 0;
     const height = panelHeight.current || latest.current.windowHeight;
-    const moves = [Animated.timing(backdrop, { toValue: 0, duration: SHEET_TIMING.backdropOut, easing: Easing.out(Easing.quad), useNativeDriver })];
-    if (reduceMotion) moves.push(Animated.timing(fade, { toValue: 0, duration: SHEET_TIMING.fade, easing: Easing.out(Easing.quad), useNativeDriver }));
-    else moves.push(Animated.timing(offset, { toValue: height, duration: sheetCloseDuration(height - from, velocity), easing: Easing.out(Easing.cubic), useNativeDriver }));
+    const moves = [Animated.timing(backdrop, { toValue: 0, duration: SHEET_TIMING.backdropOut, easing: easing.standard, useNativeDriver })];
+    if (reduceMotionNow()) moves.push(Animated.timing(fade, { toValue: 0, duration: SHEET_TIMING.fade, easing: easing.standard, useNativeDriver }));
+    else moves.push(Animated.timing(offset, { toValue: height, duration: sheetCloseDuration(height - from, velocity), easing: easing.standard, useNativeDriver }));
     Animated.parallel(moves).start(({ finished }) => {
       if (!finished || phase.current !== "closing") return;
       phase.current = "closed";
@@ -251,10 +251,10 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
     // L'écran décide (closeViaVisible) : la feuille revient, et redescend aussitôt s'il la ferme.
     if (closes) latest.current.onClose();
     dragged.current = 0;
-    const back = reduceMotion
-      ? Animated.timing(offset, { toValue: 0, duration: SHEET_TIMING.snapBack, easing: Easing.out(Easing.quad), useNativeDriver })
+    const back = reduceMotionNow()
+      ? Animated.timing(offset, { toValue: 0, duration: SHEET_TIMING.snapBack, easing: easing.standard, useNativeDriver })
       : Animated.spring(offset, { toValue: 0, ...SHEET_SPRING, useNativeDriver });
-    Animated.parallel([back, Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.snapBack, easing: Easing.out(Easing.quad), useNativeDriver })]).start();
+    Animated.parallel([back, Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.snapBack, easing: easing.standard, useNativeDriver })]).start();
   }
 
   function onPanelLayout(event: LayoutChangeEvent) {
@@ -263,7 +263,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
     laidOut.current = true;
     if (waitingForLayout.current === null) return;
     // Cachée juste sous l'écran, de sa propre hauteur : le mouvement commence dès la première image.
-    if (!reduceMotion) offset.setValue(panelHeight.current || latest.current.windowHeight);
+    if (!reduceMotionNow()) offset.setValue(panelHeight.current || latest.current.windowHeight);
     rise();
   }
 
@@ -277,9 +277,11 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
       testID={testID}
       {...drag.panHandlers}
     >
-      {/* La poignée : on la tire vers le bas ; pour VoiceOver, un bouton « Fermer » (double-toucher). Le site ne connaît
-          pas les actions d'accessibilité (react-native-web) : là, un clic ou Entrée sur ce « Fermer » ferme la feuille,
-          comme le voile-bouton d'avant ; sur le téléphone, un toucher sur la poignée ne fait rien de plus qu'avant. */}
+      {/* La poignée : on la tire vers le bas ; pour VoiceOver, un bouton « Fermer » (double-toucher). Analyse VoiceOver
+          du 16 décembre 2026 (« must ») : Contrôle de sélection (« Toucher ») et Commande vocale (« Toucher Fermer »)
+          envoient un vrai toucher, pas l'action de VoiceOver ; sans bouton « Fermer » (croquis 27), une feuille sans
+          bouton en bas les laissait bloqués. La poignée est donc un vrai bouton partout (`onPress`, aussi sur le site :
+          clic ou Entrée), haut de 44 pt, sans rien changer à son dessin ni à la place du titre (grabberZone). */}
       <Pressable
         style={styles.grabberZone}
         accessible
@@ -287,13 +289,13 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
         accessibilityLabel={label}
         accessibilityActions={[{ name: "activate" }]}
         onAccessibilityAction={dismissByMember}
-        onPress={Platform.OS === "web" ? dismissByMember : undefined}
+        onPress={dismissByMember}
         testID="feuille-poignee"
       >
         <View style={styles.grabber} />
       </Pressable>
       {title ? (
-        <Text style={styles.title} accessibilityRole="header">
+        <Text ref={titleRef} style={styles.title} accessibilityRole="header">
           {title}
         </Text>
       ) : null}
@@ -386,6 +388,7 @@ export function SheetRow({
   const choice = checked !== undefined;
   return (
     <Pressable
+      {...listRowPress}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}
@@ -440,8 +443,17 @@ const styles = themedStyles(() => ({
     borderTopRightRadius: radius.lg,
     borderCurve: "continuous",
   },
-  // 44 de large pour le doigt et VoiceOver ; la poignée elle-même, 36 × 5, au centre.
-  grabberZone: { alignSelf: "center", minWidth: size.touchTarget, alignItems: "center", paddingTop: space.sm, paddingBottom: space.sm },
+  // 44 × 44 pour le doigt, Contrôle de sélection et Commande vocale ; la poignée elle-même, 36 × 5, en haut, à 8 pt du
+  // bord comme le croquis 27. La marge négative rend les 23 pt ajoutés sous la poignée : le titre et les lignes restent
+  // à leur place (8 + 5 + 8 = 21 pt, comme avant), posés par-dessus le bas de la zone.
+  grabberZone: {
+    alignSelf: "center",
+    minWidth: size.touchTarget,
+    minHeight: size.touchTarget,
+    alignItems: "center",
+    paddingTop: space.sm,
+    marginBottom: space.sm * 2 + size.sheetHandle.height - size.touchTarget,
+  },
   grabber: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: color.filet },
   // Croquis 27 : le titre centré, 17 pt demi-gras, puis les lignes.
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm + space.xs },

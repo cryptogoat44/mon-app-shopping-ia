@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { connectivity } from "@/lib/connectivity";
+import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { t } from "@/i18n";
 import { confirmDestructive } from "@/lib/confirm";
 import { ConnectingNotice, ConnectingScreen } from "@/components/connecting";
@@ -17,9 +19,17 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
 // « Réessayer » est le bouton plein commun, « Se déconnecter » le texte seul (R9) ; se déconnecter pose d'abord
 // l'alerte au centre, la même que dans Réglages (R3).
+// Build 11 (erreurs, point 12 ; croquis 35) : en mode avion au lancement, « Pas de connexion internet » et
+// « Réessayer » tout de suite (plus une minute de « Spotto se réveille… ») ; l'écran réessaie seul quand le réseau
+// revient (lib/connectivity.ts) et au retour dans l'app.
 export default function ConnexionScreen() {
-  const { profileStatus, retryProfile, signOut } = useAuth();
+  const { profileStatus, profileOffline, retryProfile, signOut } = useAuth();
   const failed = profileStatus === "failed";
+  const offline = profileOffline;
+  useEffect(() => connectivity.onRecovered(retryProfile), [retryProfile]);
+  useForegroundReturn(() => {
+    if (failed) retryProfile();
+  });
   // Se déconnecter peut prendre quelques secondes (l'appareil est oublié pour les notifications) : un seul départ.
   const [signingOut, setSigningOut] = useState(false);
 
@@ -36,9 +46,9 @@ export default function ConnexionScreen() {
 
   return (
     <ConnectingScreen>
-      <ConnectingNotice state={failed ? "failed" : "waking"} />
+      <ConnectingNotice state={offline ? "offline" : failed ? "failed" : "waking"} />
 
-      {failed ? <Button fullWidth label={t.connection.retry} onPress={retryProfile} style={styles.retry} /> : null}
+      {failed || offline ? <Button fullWidth label={t.connection.retry} onPress={retryProfile} style={styles.retry} /> : null}
 
       <Button variant="tertiary" label={t.connection.signOut} onPress={askSignOut} loading={signingOut} style={styles.signOut} />
     </ConnectingScreen>

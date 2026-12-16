@@ -141,8 +141,9 @@ describe("l'action envoie la bonne pièce", () => {
     expect(success).toContain('track("piece_sent_to_friend", { from: pieceToSend(wish.id)?.from });');
     expect(success).toContain("showToast(");
     expect(success).toContain("router.back();");
-    // Une erreur garde le message existant du serveur (rien de nouveau à inventer).
-    expect(conversation).toContain("setSendError(e instanceof ApiError ? e.message : loadErrorMessage(e, t.messages.sendError));");
+    // Une erreur garde le message existant du serveur (rien de nouveau à inventer) : build 11, la phrase classée
+    // (lib/load-error.ts), qui reprend celle du serveur et dit « hors ligne » sur iPhone aussi.
+    expect(conversation).toContain("setSendError(loadErrorMessage(e, t.messages.sendError));");
   });
 
   it("le choix d'une conversation (ou d'une autre personne) garde la proposition jusqu'à la conversation", () => {
@@ -201,9 +202,9 @@ describe("textes FR / EN", () => {
     expect(en.messages.sendToFriendLabel("Jacket")).toBe("Send Jacket to a friend");
     expect(fr.messages.pieceSent("Alexis")).toBe("Pièce envoyée à Alexis");
     expect(en.messages.pieceSent("Alexis")).toBe("Piece sent to Alexis");
-    expect(fr.messages.chooseHintPiece).toBe("Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.");
-    expect(attachedLabels({ title: "Veste", kind: "match" })).toEqual({ title: "Pièce jointe : Veste", remove: "Retirer la pièce jointe" });
-    expect(attachedLabels({ title: "Sac" })).toEqual({ title: "Envie jointe : Sac", remove: "Retirer l'envie jointe" });
+    expect(fr.messages.chooseHintPiece).toBe("Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.");
+    expect(attachedLabels({ title: "Veste", kind: "match" })).toEqual({ title: "Pièce jointe : Veste", remove: "Retirer la pièce jointe" });
+    expect(attachedLabels({ title: "Sac" })).toEqual({ title: "Envie jointe : Sac", remove: "Retirer l'envie jointe" });
     setActiveLocale("en");
     expect(t.messages.sendToFriend).toBe("Send to a friend");
     expect(attachedLabels({ title: "Jacket", kind: "match" })).toEqual({ title: "Attached piece: Jacket", remove: "Remove the attached piece" });

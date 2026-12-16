@@ -321,7 +321,7 @@ describe("la feuille type (components/sheet.tsx, croquis 27)", () => {
   const sheet = read("components/sheet.tsx");
 
   it("titre centré de 17 pt demi-gras sous la poignée ; au plus un bouton en bas ; aucun « Fermer » ajouté", () => {
-    expect(sheet).toContain('<Text style={styles.title} accessibilityRole="header">');
+    expect(sheet).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header">');
     expect(sheet).toMatch(/title: \{ fontSize: font\.body, lineHeight: lineHeight\.body, fontWeight: weight\.semibold, color: color\.encre, textAlign: "center",/);
     const panel = sheet.slice(sheet.indexOf('testID="feuille-poignee"'), sheet.indexOf("</Animated.View>", sheet.indexOf('testID="feuille-poignee"')));
     expect(panel.indexOf("{title ? (")).toBeLessThan(panel.indexOf("{children}"));
@@ -422,7 +422,9 @@ describe("petites pièces communes : appui, rafraîchissement, images (R23, R24,
   it("l'appui visible commun", () => {
     const pressed = read("theme/pressed.ts");
     expect(pressed).toContain("export const pressedStyle: ViewStyle = { opacity: PRESSED_OPACITY };");
-    expect(pressed).toContain("return ({ pressed }) => [base, pressed ? pressedStyle : null];");
+    // Site (revue « site web » du 16 décembre 2026) : survolé à la souris, il pâlit un peu, moins que touché.
+    expect(pressed).toContain("return ({ pressed, hovered }) => [base, pressed ? pressedStyle : hovered ? hoveredStyle : null];");
+    expect(pressed).toContain("export const HOVERED_OPACITY = 0.85;");
   });
 
   it("tirer pour rafraîchir : la roue à l'encre du thème, jamais une couleur passée par l'écran", () => {

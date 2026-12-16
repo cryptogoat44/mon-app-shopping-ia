@@ -5,7 +5,8 @@ import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { disablePush, enablePush, loadActivityDecisions, loadPushDecision, pushPermission, pushSupported } from "@/lib/push";
-import { shouldOfferActivityPush, shouldOfferPush } from "@/lib/push-state";
+import { alertsPushStep, shouldOfferActivityPush, shouldOfferPush } from "@/lib/push-state";
+import { wishAlertsStatus } from "@/lib/wish-alerts";
 import { afterKeyboardHidden } from "@/lib/after-keyboard";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
@@ -32,13 +33,22 @@ import { Sheet } from "@/components/sheet";
 /** Ce qu'une feuille propose : les messages, les alertes, ou l'activité (ses quatre sortes ensemble). */
 export type PushOfferKind = "messages" | "alerts" | "activity";
 
+/** Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : le titre et la phrase
+ * d'une proposition faite au bon moment (« Gardée. On vous prévient si le prix baisse ? »), à la place de ceux de la
+ * sorte ; `hint` null : pas de ligne de plus. Le reste de la feuille ne change pas (« Activer », « Plus tard », R29). */
+export interface PushOfferTexts {
+  title: string;
+  body: string;
+  hint?: string | null;
+}
+
 // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; la fermer sans répondre
 // (voile, glissé vers le bas, retour) vaut toujours « Plus tard ».
-export function PushOfferSheet({ visible, onClose, kind = "messages" }: { visible: boolean; onClose: (enabled: boolean) => void; kind?: PushOfferKind }) {
+export function PushOfferSheet({ visible, onClose, kind = "messages", texts }: { visible: boolean; onClose: (enabled: boolean) => void; kind?: PushOfferKind; texts?: PushOfferTexts }) {
   const offer = usePushOfferAnswer(kind, onClose, visible);
   return (
     <Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>
-      <PushOfferPanel kind={kind} offer={offer} />
+      <PushOfferPanel kind={kind} offer={offer} texts={texts} />
     </Sheet>
   );
 }
@@ -100,10 +110,10 @@ function offerTexts(kind: PushOfferKind): { title: string; body: string; hint: s
 /** Le contenu de la feuille : à quoi servent les notifications, ce qu'elles
  * montrent, « Activer » et « Plus tard ». `saving` : la réponse donnée est en
  * train d'être enregistrée ailleurs (cloche) — plus aucune autre réponse. */
-export function PushOfferPanel({ kind, offer, saving = false }: { kind: PushOfferKind; offer: PushOfferAnswer; saving?: boolean }) {
+export function PushOfferPanel({ kind, offer, saving = false, texts: custom }: { kind: PushOfferKind; offer: PushOfferAnswer; saving?: boolean; texts?: PushOfferTexts }) {
   const { outcome, denied, accept, later } = offer;
   const busy = offer.busy || saving;
-  const texts = offerTexts(kind);
+  const texts = custom ? { ...offerTexts(kind), ...custom, hint: custom.hint ?? null } : offerTexts(kind);
   return (
     <>
       <Text style={styles.title} accessibilityRole="header">
@@ -147,8 +157,13 @@ export function PushOfferPanel({ kind, offer, saving = false }: { kind: PushOffe
  * clavier est fermé seulement quand la feuille va vraiment s'ouvrir (pas à
  * chaque message envoyé), et elle attend qu'il ait fini de descendre
  * (lib/after-keyboard.ts). Écran quitté avant (retour, autre onglet) : elle
- * ne s'ouvre pas, et pourra être proposée à la prochaine visite. */
-export function usePushOffer(kind: "messages" | "activity" = "messages"): { offer: () => void; sheet: ReactNode } {
+ * ne s'ouvre pas, et pourra être proposée à la prochaine visite.
+ * Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : `kind` « alerts »,
+ * juste après le premier « Garder » qui allume une alerte de baisse de prix (écran Résultat) : la phrase de la pièce
+ * (`texts`), puis la demande d'iOS par « Activer ». Seulement quand les alertes du serveur peuvent notifier et que cet
+ * appareil n'a encore rien répondu pour elles (lib/push-state.ts, alertsPushStep « offer ») : jamais au lancement,
+ * plus jamais une fois répondu (« Activer » ou « Plus tard », gardé sur l'appareil pour ce compte). */
+export function usePushOffer(kind: "messages" | "activity" | "alerts" = "messages"): { offer: (texts?: PushOfferTexts) => void; sheet: ReactNode } {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useMessagesStatus();
@@ -157,6 +172,7 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
     statusRef.current = status;
   }, [status]);
   const [visible, setVisible] = useState(false);
+  const [texts, setTexts] = useState<PushOfferTexts | undefined>(undefined);
   const offered = useRef(false);
   // L'écran est-il au premier plan ? Et l'attente du clavier en cours, à annuler si on le quitte.
   const focused = useRef(false);
@@ -188,9 +204,20 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
   }, []);
 
   // Stable (ne dépend que du compte et de la sorte) : l'écran peut l'appeler depuis ses relectures.
-  const offer = useCallback(() => {
+  const offer = useCallback((custom?: PushOfferTexts) => {
     const current = statusRef.current;
     if (offered.current || !userId || Platform.OS !== "ios") return;
+    if (kind === "alerts") {
+      offered.current = true;
+      Promise.all([pushSupported(), loadPushDecision(userId, "messages"), loadPushDecision(userId, "alerts"), pushPermission()])
+        .then(([supported, messages, alerts, permission]) => {
+          if (alertsPushStep({ platform: Platform.OS, status: wishAlertsStatus(), supported }, { messages, alerts }, permission) !== "offer") return;
+          setTexts(custom);
+          present();
+        })
+        .catch(() => {});
+      return;
+    }
     if (kind === "activity") {
       if (current.activityPush !== true) return;
       offered.current = true;
@@ -210,7 +237,7 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
       .catch(() => {});
   }, [userId, kind, present]);
 
-  return { offer, sheet: <PushOfferSheet kind={kind} visible={visible} onClose={() => setVisible(false)} /> };
+  return { offer, sheet: <PushOfferSheet kind={kind} visible={visible} onClose={() => setVisible(false)} texts={texts} /> };
 }
 
 const styles = themedStyles(() => ({

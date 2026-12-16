@@ -6,6 +6,7 @@ import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
 import { FloatingBarShell, PublishDisk, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";
+import { PlusMenuButton } from "@/components/plus-menu";
 import { fetchUnreadNotificationCount } from "@/lib/api";
 import { activityUnread } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
@@ -68,7 +69,7 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
   const tint = (focused: boolean) => (focused ? color.encre : color.acier);
   const places: Record<ResultBarTab, { title: string; label: string; icon: ReactNode; badge: boolean; hint?: string }> = {
     // La loupe annonce en plus « Revenir en haut » quand la page est descendue (et seulement alors : en haut, elle ferme).
-    index: { title: t.spotter.title, label: spotter.accessibilityLabel, icon: <SearchIcon tint={tint(true)} />, badge: spotter.badge !== undefined, hint: scrolled ? t.result.backToTop : undefined },
+    index: { title: t.spotter.title, label: spotter.accessibilityLabel, icon: <SearchIcon tint={tint(true)} filled />, badge: spotter.badge !== undefined, hint: scrolled ? t.result.backToTop : undefined },
     feed: { title: t.tabs.feed, label: t.tabs.feed, icon: <FeedIcon tint={tint(false)} />, badge: false },
     publish: { title: t.profile.publish, label: t.profile.publish, icon: <PublishDisk />, badge: false },
     activite: {
@@ -89,6 +90,9 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
       {rowWidth > 0 ? <TabBarPill {...pillEdges(0, rowWidth, RESULT_BAR_TABS.length)} opacity={1} /> : null}
       {RESULT_BAR_TABS.map((tab) => {
         const place = places[tab];
+        // Le « + » : le même menu que sur les onglets (décision du fondateur du 16 décembre 2026) ; « Spotter une
+        // pièce » ferme d'abord les résultats (même ménage que « Fermer »), puis le champ de Spotter prend la main.
+        if (tab === "publish") return <PlusMenuButton key={tab} onSpot={() => closeSpotter(router)} testID="result-bar-publish" />;
         return (
           <TabBarButton
             key={tab}

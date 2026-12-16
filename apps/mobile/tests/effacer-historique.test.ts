@@ -123,9 +123,11 @@ describe("confirmation obligatoire", () => {
 
   it("la feuille dit ce qui part et ce qui reste, en deux phrases ; « tout » pendant une recherche dans l'historique le précise", () => {
     const one = eraseSheetText("one", false);
-    expect(one.title).toBe("Supprimer cette recherche ?");
+    expect(one.title).toBe("Supprimer cette recherche ?");
     expect(one.body).toContain("c'est définitif");
-    for (const kept of ["Envies", "Vault", "alertes de prix", "publications", "envoyé à un ami"]) expect(one.body).toContain(kept);
+    // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) : « vos achats » dans la phrase.
+    for (const kept of ["Envies", "vos achats", "alertes de prix", "publications", "envoyé à un ami"]) expect(one.body).toContain(kept);
+    expect(one.body).not.toContain("Vault");
     expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.eraseAllWhileSearching);
     expect(eraseSheetText("all", true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
     expect(fr.retrouverPieces.eraseConfirm).toBe("Effacer");
@@ -160,7 +162,7 @@ describe("la case disparaît tout de suite, et revient si le serveur échoue", (
     );
     expect(await deleteSearch("a")).toBe("failed");
     expect(erasedLocally("a")).toBe(false);
-    expect(eraseMessage("one", "failed")).toBe("L'effacement n'a pas abouti. Vérifiez votre connexion et réessayez.");
+    expect(eraseMessage("one", "failed")).toBe("L'effacement n'a pas abouti. Vérifiez votre connexion, puis réessayez.");
     answer(204);
     expect(await deleteSearch("a")).toBe("done");
     expect(erasedLocally("a")).toBe(true);
@@ -197,7 +199,8 @@ describe("tout effacer", () => {
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ scope: "all" });
     answer(500, { error: "internal_error", message: "x" });
     expect(await deleteAllSearches()).toBe("failed");
-    expect(eraseMessage("all", "done")).toBe("Historique effacé.");
+    // Un message court, sans point final (glossaire).
+    expect(eraseMessage("all", "done")).toBe("Historique effacé");
   });
 
   it("tout effacé → aucune ligne, aucun champ accroché (lib/history-rows.ts inchangé)", () => {
@@ -217,7 +220,8 @@ describe("textes FR et EN", () => {
     expect(fr.retrouverPieces.eraseOneBody).toContain("vous");
     expect(fr.retrouverPieces.eraseOneBody).not.toMatch(/\btu\b|\bton\b|\btes\b/);
     setActiveLocale("en");
-    expect(eraseSheetText("one", false).title).toBe("Remove this search?");
-    expect(eraseMessage("all", "done")).toBe("History erased.");
+    // Glossaire : « Delete » une recherche, « Clear » tout l'historique (comme Safari).
+    expect(eraseSheetText("one", false).title).toBe("Delete this search?");
+    expect(eraseMessage("all", "done")).toBe("History cleared");
   });
 });

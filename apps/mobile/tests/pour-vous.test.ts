@@ -56,6 +56,21 @@ describe("le choix « Abonnements | Pour vous », gardé pour la session", () =>
     expect(rememberedSegment()).toBe("following");
   });
 
+  it("un membre qui ne suit personne arrive sur « Pour vous » ; son choix, une fois fait, l'emporte (analyse « premier lancement »)", () => {
+    // Refusé : un « Abonnements » vide pour un nouveau compte, alors que « Pour vous » a des publications.
+    expect(rememberedSegment(0)).toBe("forYou");
+    // Profil pas encore lu, ou déjà des abonnements : « Abonnements », comme avant.
+    expect(rememberedSegment(undefined)).toBe("following");
+    expect(rememberedSegment(3)).toBe("following");
+    // Le membre choisit « Abonnements » : il le retrouve, même sans abonnement.
+    rememberSegment("following");
+    expect(rememberedSegment(0)).toBe("following");
+    // « Pour vous » absent du serveur : jamais proposé, même à un nouveau compte.
+    resetForYouSession();
+    noteForYouFailure(missing);
+    expect(rememberedSegment(0)).toBe("following");
+  });
+
   it("serveur d'avant ce lot (404) : « Pour vous » est caché pour la session, retour aux abonnements ; une panne ne cache rien", () => {
     rememberSegment("forYou");
     expect(noteForYouFailure(outage)).toBe(false);
@@ -158,7 +173,9 @@ describe("les écrans, lus comme du texte", () => {
     // Le titre, puis le choix, puis les fils.
     expect(feed.indexOf("{t.feed.title}")).toBeLessThan(feed.indexOf("<SegmentedChoice"));
     // Le choix est gardé pour la session ; l'ouverture est comptée, sans rien de ce qui est vu.
-    expect(feed).toContain("useState<FeedSegment>(rememberedSegment)");
+    expect(feed).toContain("useState<FeedSegment>(() => rememberedSegment(profile?.followingCount))");
+    // Suivre depuis les suggestions relit « Abonnements » tout de suite (les deux rangées : fil vide et « Pour vous »).
+    expect(feed.match(/<AccountSuggestions hiddenIds=\{blockedIds\} onFollowed=\{\(\) => void load\(\)\} \/>/g)).toHaveLength(2);
     expect(feed).toContain("rememberSegment(next);");
     expect(feed).toContain('if (next === "forYou") track("for_you_opened");');
   });
@@ -193,9 +210,9 @@ describe("les écrans, lus comme du texte", () => {
 
   it("les comptes à découvrir : en haut de « Pour vous », dans le fil « Abonnements » vide, dans la recherche au champ vide", () => {
     const forYouList = feed.slice(feed.indexOf("data={forYouPosts}"), feed.indexOf("data={posts ?? []}"));
-    expect(forYouList).toContain("<AccountSuggestions hiddenIds={blockedIds} />");
+    expect(forYouList).toContain("<AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />");
     const followingEmpty = feed.slice(feed.indexOf("ListEmptyComponent={\n              posts !== null"));
-    expect(followingEmpty).toContain("<AccountSuggestions hiddenIds={blockedIds} />");
+    expect(followingEmpty).toContain("<AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />");
     expect(feed).not.toContain("viendront au lot 7");
     // L'écran « Rechercher un profil » est la recherche du Fil (charte, R5) : champ vide (ou un « @ » seul, qui ne
     // cherche rien), les comptes à découvrir.
@@ -208,8 +225,10 @@ describe("les écrans, lus comme du texte", () => {
     expect(suggestions).toContain('accessibilityRole="list"');
     expect(suggestions).toContain("horizontal");
     expect(suggestions).toContain("accessibilityLabel={t.common.viewProfile(member.displayName)}");
-    expect(suggestions).toContain('setState(await followUser(member.id, "suggestion"));');
-    expect(suggestions).toContain("const button = followButton(state, t.peopleSearch.following);");
+    expect(suggestions).toContain('const next = await followUser(member.id, "suggestion");\n        setState(next);');
+    // Suivi pour de bon (pas une demande en attente d'un compte privé) : le Fil est prévenu.
+    expect(suggestions).toContain('if (next === "following") onFollowed?.();');
+    expect(suggestions).toContain("const button = followButton(state, t.peopleSearch.following, member.displayName);");
     expect(suggestions).toContain("accessibilityHint={button.hint}");
     expect(suggestions).toContain("if (unavailable || members === null) return null;");
     for (const key of ["suggestionsTitle", "suggestionsHow", "suggestionsEmpty"]) expect(suggestions, key).toContain(`t.forYou.${key}`);
@@ -290,7 +309,7 @@ describe("textes", () => {
       [
         "how",
         "Des publications publiques récentes de comptes que vous ne suivez pas, classées selon leur date et leur nombre de j'aime et de commentaires. Le classement est le même pour tous les membres.",
-        "Recent public posts from accounts you do not follow, ranked by date and by number of likes and comments. The ranking is the same for all members.",
+        "Recent public posts from accounts you don't follow, ranked by date and by number of likes and comments. The ranking is the same for all members.",
       ],
       // Charte d'homogénéité (R16, croquis 26) : la même phrase, en titre et en ligne de l'écran vide commun.
       ["emptyTitle", "Rien de nouveau pour l'instant", "Nothing new for now"],
@@ -302,7 +321,7 @@ describe("textes", () => {
       ["settingTitle", "Proposer mon compte aux autres membres", "Suggest my account to other members"],
       [
         "settingHelp",
-        "Vos publications publiques peuvent apparaître dans « Pour vous » et votre compte dans les suggestions. Éteint : seuls vos abonnés et les visiteurs de votre profil les voient.",
+        "Vos publications publiques peuvent apparaître dans « Pour vous » et votre compte dans les suggestions. Désactivé : seuls vos abonnés et les visiteurs de votre profil les voient.",
         "Your public posts may appear in “For you” and your account in suggestions. Off: only your followers and visitors of your profile see them.",
       ],
     ];

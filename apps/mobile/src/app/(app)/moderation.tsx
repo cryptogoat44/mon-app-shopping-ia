@@ -10,7 +10,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
 import { SegmentedChoice } from "@/components/segmented-choice";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { LoadFailure } from "@/components/load-failure";
 import { ErrorMessage } from "@/components/error-message";
 import { EmptyState } from "@/components/empty-state";
@@ -78,7 +78,8 @@ function useModerationQueue(status: ModerationStatus) {
 
 function QueueSkeleton() {
   return (
-    <>
+    // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+    <View {...loadingAccessibility()}>
       {[0, 1].map((i) => (
         <View key={i} style={styles.skeletonCard}>
           <Skeleton style={{ width: "45%", height: 14, marginBottom: space.sm }} />
@@ -86,7 +87,7 @@ function QueueSkeleton() {
           <Skeleton style={{ width: "60%", height: 12 }} />
         </View>
       ))}
-    </>
+    </View>
   );
 }
 

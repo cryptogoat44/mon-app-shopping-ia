@@ -253,9 +253,9 @@ describe("textes (français et anglais, « vous »)", () => {
     expect(fr.videoLink.elsewhere.title).toBe("À voir dans Instagram");
     expect(fr.videoLink.elsewhere.notThereLead).toBe(`Votre pièce n'y est pas${NB}?`);
     expect(fr.videoLink.elsewhere.attestThanks).toBe(`Merci${NB}: elle pourra être montrée, sans votre nom, aux personnes qui ouvrent cette vidéo.`);
-    expect(fr.videoLink.elsewhere.heldCapture).toBe("Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.");
+    expect(fr.videoLink.elsewhere.heldCapture).toBe("Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.");
     expect(fr.videoLink.elsewhere.pieceTop("3 décembre")).toBe("Trouvée par la communauté Spotto · prix relevés le 3 décembre");
-    expect(en.videoLink.elsewhere.pieceTop("December 3")).toBe("Found by the Spotto community · prices noted on December 3");
+    expect(en.videoLink.elsewhere.pieceTop("December 3")).toBe("Found by the Spotto community · prices checked on December 3");
     // Jamais « vérifiés à l'instant » : rien n'est relu.
     for (const catalogue of [fr, en]) expect(JSON.stringify(catalogue.videoLink.elsewhere)).not.toMatch(/instant|verified/i);
   });

@@ -222,8 +222,9 @@ describe("textes FR et EN : ceux des traces (plus aucune phrase sur des vidéos 
     expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
-    // Refusé : la phrase des builds 7-8 (« vidéos et photos gardées »), qui serait fausse.
-    expect(eraseSheetText("all", false, true).body).not.toContain(fr.retrouverPieces.library.eraseAllKept);
+    // Refusé : la phrase des builds 7-8 (« vidéos et photos gardées »), qui serait fausse (sa clé a quitté les catalogues
+    // le 16 décembre 2026 : plus aucun code ne la lisait).
+    expect(eraseSheetText("all", false, true).body).not.toContain("Les vidéos et photos gardées sur ce téléphone sont aussi retirées.");
     expect(eraseSheetText("all", true, true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
   });
 });

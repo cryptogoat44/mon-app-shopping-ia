@@ -282,7 +282,7 @@ describe("les textes et l'accessibilité", () => {
       soldOut: "Épuisée",
       source: "d'après Google, au moment de la recherche",
       hint: "Explique d'où vient cette information.",
-      explanation: "D'après Google, au moment de la recherche. Le stock a pu changer depuis : vérifiez-le sur le site de la boutique avant d'acheter.",
+      explanation: "D'après Google, au moment de la recherche. Le stock a pu changer depuis : vérifiez-le sur le site de la boutique avant d'acheter.",
       // Glossaire (R30, 16 décembre 2026) : « OK » accuse réception.
       close: "OK",
     });
@@ -319,7 +319,8 @@ describe("les textes et l'accessibilité", () => {
     expect(note).toContain("<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} footer={<Button ");
     const sheet = read("src/components/sheet.tsx");
     expect(sheet).toContain("accessibilityViewIsModal");
-    expect(sheet).toContain("if (reduceMotion) {");
+    // Le réglage commun, lu au moment du mouvement (lib/use-reduce-motion.ts).
+    expect(sheet).toContain("if (reduceMotionNow()) {");
   });
 
   it("sur la grande carte, les cartes des sections et la liste triée, juste après la mention de la boutique", () => {
@@ -347,7 +348,8 @@ describe("les textes et l'accessibilité", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />");
     expect(sortBar).toBeGreaterThan(-1);
-    expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} />"));
+    // Croquis 29 (16 décembre 2026) : « Votre pièce » est une pastille posée sur la grande image, sous la barre.
+    expect(sortBar).toBeLessThan(screen.indexOf("<YourPieceChip image={yourPiece} action={yourPieceAction} />"));
     // Refusé : plus de rendu séparé sous la barre.
     expect(screen).not.toContain("<InStockOnlyToggle");
     expect(screen).toContain("changeView({ ...view, withPriceOnly: false, inStockOnly: false })");

@@ -9,11 +9,13 @@
 // cadre de l'image, `scrollRef`/`onScroll`/`onContentSizeChange` à sa ScrollView, et rend <SpotQuestion> dessous ;
 // pendant la recherche, il rend <SpotQuestionWaiting> à la place de tout l'écran (components/spot-question.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Keyboard, Platform, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from "react-native";
+import { Animated, Keyboard, Platform, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { VIDEO_AI } from "@monapp/shared-types";
 import { space } from "../theme/tokens";
+import { duration, easing } from "../theme/motion";
+import { reduceMotionNow } from "./use-reduce-motion";
 import { t } from "../i18n";
 import { containsLink } from "./link-detection";
 import { isAdjustedCrop, zoneLooksWide, type Size } from "./crop-geometry";
@@ -81,7 +83,7 @@ function captionExtra(measured: number, available: number): number {
 const CAPTION_LINE = 18;
 
 /** Le changement de taille de la photo quand la note apparaît : un seul mouvement doux (lot 7A, correction du tour 1). */
-const PHOTO_RESIZE_MS = 240;
+const PHOTO_RESIZE_MS = duration.standard;
 
 /** La hauteur affichée de la photo : suit `target` aussitôt (premier affichage, fenêtre qui change, mesures), sauf
  * quand `smoothKey` change (le champ apparaît) : alors UN mouvement doux (Animated), jamais un saut. Mouvements
@@ -90,16 +92,13 @@ function useSmoothHeight(target: number, smoothKey: string): number {
   const [shown, setShown] = useState(target);
   const value = useRef(new Animated.Value(target)).current;
   const lastKey = useRef(smoothKey);
-  const reduceMotion = useRef(false);
   useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => (reduceMotion.current = enabled))
-      .catch(() => undefined);
     const id = value.addListener(({ value: next }) => setShown(Math.round(next)));
     return () => value.removeListener(id);
   }, [value]);
   useEffect(() => {
-    const smooth = lastKey.current !== smoothKey && !reduceMotion.current;
+    // « Réduire les animations » : le réglage commun, lu à cet instant (suivi en direct, lib/use-reduce-motion.ts).
+    const smooth = lastKey.current !== smoothKey && !reduceMotionNow();
     lastKey.current = smoothKey;
     value.stopAnimation();
     if (!smooth) {
@@ -107,7 +106,7 @@ function useSmoothHeight(target: number, smoothKey: string): number {
       setShown(target);
       return;
     }
-    Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: easing.standard, useNativeDriver: false }).start();
   }, [target, smoothKey, value]);
   return shown;
 }
@@ -304,7 +303,8 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
     if (media.source !== "photo") return;
     const shown = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => {
       keyboardShown.current = true;
-      scrollRef.current?.scrollToEnd({ animated: true });
+      // « Réduire les animations » (le réglage commun, lu à cet instant) : l'écran saute d'un coup au lieu de défiler.
+      scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() });
     });
     const hidden = Keyboard.addListener("keyboardDidHide", () => (keyboardShown.current = false));
     return () => {
@@ -317,7 +317,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
   const consentShown = namedPieceConsentShown(namedPieceState);
   useEffect(() => {
     if (!consentShown) return;
-    const frame = requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    const frame = requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() }));
     return () => cancelAnimationFrame(frame);
   }, [consentShown]);
   // Lot 7A, refait aux retours du build 5 (règle du fondateur) : malgré la photo réduite jusqu'à son plancher (très
@@ -338,7 +338,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
       // Le bas du bouton dans la fenêtre, comparé au bas de la page (au-dessus de la marge du bas de l'écran).
       launchButton.current?.measureInWindow((_x, y, _width, height) => {
         const overflow = y + height - screenBottom;
-        if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });
+        if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });
       });
     }, PHOTO_RESIZE_MS + 60);
   }, [wordsWhenWide, screenBottom]);
@@ -353,7 +353,7 @@ export function useSpotQuestion({ media, setMedia, params, preview, zone, zoneFr
   const onContentSizeChange = (_width: number, height: number) => {
     const grew = height > contentHeight.current + 1;
     contentHeight.current = height;
-    if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });
+    if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() });
     keepButtonInView();
   };
 

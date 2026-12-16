@@ -21,6 +21,24 @@ async function claimTip(): Promise<boolean> {
   }
 }
 
+/** L'astuce se montrera-t-elle à cette visite de Spotter ? (iOS 26 et pas encore vue.) Lue une fois, sans rien
+ * marquer : null tant que le téléphone n'a pas répondu. Sert à n'afficher qu'UNE aide par visite
+ * (lib/first-run-guide.ts, firstRunHelps) : l'astuce d'abord, la question sur la dernière vidéo à une visite suivante. */
+export function useVisualSearchTipDue(): boolean | null {
+  const [due, setDue] = useState<boolean | null>(() => (supportsVisualSearch(Platform.OS, Platform.Version) ? null : false));
+  useEffect(() => {
+    if (!supportsVisualSearch(Platform.OS, Platform.Version)) return;
+    let alive = true;
+    AsyncStorage.getItem(VISUAL_SEARCH_TIP_KEY)
+      .then((seen) => alive && setDue(seen === null))
+      .catch(() => alive && setDue(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return due;
+}
+
 export function VisualSearchTip() {
   const [shown, setShown] = useState(false);
   useEffect(() => {

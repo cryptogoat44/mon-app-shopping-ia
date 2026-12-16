@@ -34,7 +34,7 @@ describe("mot de confirmation de la suppression du compte", () => {
   it("la consigne cite le mot de la langue de l'écran", () => {
     expect(fr.settings.deleteTypeWord(ACCOUNT_DELETION_WORDS.fr)).toBe("Pour confirmer, tapez SUPPRIMER ci-dessous.");
     expect(en.settings.deleteTypeWord(ACCOUNT_DELETION_WORDS.en)).toBe("To confirm, type DELETE below.");
-    expect(fr.settings.deleteWordLabel(ACCOUNT_DELETION_WORDS.fr)).toBe("Mot de confirmation : SUPPRIMER");
+    expect(fr.settings.deleteWordLabel(ACCOUNT_DELETION_WORDS.fr)).toBe("Mot de confirmation\u00a0: SUPPRIMER");
     expect(en.settings.deleteWordLabel(ACCOUNT_DELETION_WORDS.en)).toBe("Confirmation word: DELETE");
   });
 });

@@ -87,7 +87,7 @@ Choisissez le moment où la pièce se voit bien. Si vous l'acceptez, Spotto peut
 
 VOS PIÈCES
 • Envies : gardez en un geste les pièces qui vous plaisent.
-• Vault : rangez celles que vous possédez, avec leur photo.
+• Mes achats : rangez celles que vous possédez, avec leur photo.
 • « Récemment spottées » : retrouvez vos dernières recherches.
 
 PARTAGEZ VOTRE STYLE
@@ -108,7 +108,7 @@ BON À SAVOIR
 • Le nombre de recherches est limité, par jour et par mois.
 • Spotto ne vend rien lui-même : les liens ouvrent le site du marchand. Les résultats viennent d'une recherche visuelle et ne sont pas toujours exacts : vérifiez la pièce et son prix chez le marchand.
 ```
-3 186 caractères.
+3 191 caractères.
 
 Anglais :
 ```text
@@ -128,7 +128,7 @@ Pick the moment where the piece is clearly visible. If you agree, Spotto can fin
 
 YOUR PIECES
 • Wishlist: save the pieces you like in one tap.
-• Vault: keep the ones you own, with their photo.
+• My purchases: keep the ones you own, with their photo.
 • "Recently spotted": find your latest searches again.
 
 SHARE YOUR STYLE
@@ -149,7 +149,7 @@ GOOD TO KNOW
 • The number of searches is limited, per day and per month.
 • Spotto doesn't sell anything itself: links open the shop's website. Results come from a visual search and aren't always exact: check the piece and its price with the shop.
 ```
-2 749 caractères.
+2 756 caractères.
 
 **Paragraphe facultatif : alertes et notifications.** À insérer après « ENTRE AMIS » / « WITH FRIENDS » **seulement si**, le jour de l'envoi, `PUSH_ENABLED` vaut `true` chez Render (les migrations utiles, 0035, 0036, 0040, 0041 et 0051, sont appliquées depuis le 20 novembre 2026). Sans notifications, la cloche existe, mais personne n'est « prévenu » : la fiche mentirait. Décision à prendre avec celle des notes ([NOTES-VALIDATION.md](NOTES-VALIDATION.md), partie 1, point 10).
 
@@ -158,14 +158,14 @@ Français :
 ALERTES ET NOTIFICATIONS
 Activez la cloche d'une envie pour être prévenu quand son prix passe sous le seuil que vous choisissez, ou quand elle revient en stock dans la même boutique. Vous pouvez aussi être prévenu d'un nouveau message, d'un j'aime, d'un commentaire, d'un nouvel abonné ou d'une mention. Tout est facultatif et se règle dans les Réglages.
 ```
-354 caractères (description complète avec lui : 3 542).
+354 caractères (description complète avec lui : 3 547).
 
 Anglais :
 ```text
 ALERTS AND NOTIFICATIONS
 Turn on the bell of a wish to be told when its price drops below the threshold you choose, or when it is back in stock at the same shop. You can also be notified of a new message, like, comment, follower or mention. Everything is optional and set in Settings.
 ```
-284 caractères (description complète avec lui : 3 035).
+284 caractères (description complète avec lui : 3 042).
 
 **À relire avant de coller** (ce sont vos affirmations, pas des faits que le code garantit seul) :
 - « Aucune publicité, aucune revente de vos données » : vrai aujourd'hui. À préciser le jour où un lien affilié rapporte une commission (décision 10 de l'audit, partie 2).

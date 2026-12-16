@@ -50,13 +50,14 @@
 // capsules répètent comme les pas. Un pas qui ne mènerait nulle part (bout de la vidéo) ne demande aucun saut.
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
+import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
-import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
+import { duration as motion, easing } from "@/theme/motion";
 import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { adjacentStop, snapToStop } from "@/lib/filmstrip";
 import { stepMoves } from "@/lib/circled-row";
@@ -64,6 +65,8 @@ import { themedStyles } from "@/theme/themed-styles";
 
 export type PlayerSound = "unknown" | "on" | "muted";
 
+/** Les mouvements de la barre sur le fil de l'affichage (le site n'en a pas). */
+const useNativeDriver = Platform.OS !== "web";
 /** Une position demandée au plus toutes les 250 ms pendant le glissé. */
 const SEEK_THROTTLE_MS = 250;
 /** Pas « ‹ » « › » : une position demandée au plus toutes les 150 ms (la dernière toujours). */
@@ -214,7 +217,10 @@ export function PlayerControls(p: PlayerControlsProps) {
   const [zoneWidth, setZoneWidth] = useState(0);
   const [hintGone, setHintGone] = useState(usedSinceLaunch);
   const trackWidth = Math.max(0, zoneWidth - KNOB);
-  // Position affichée (fraction de la durée), échelle du rond, bulle : pilotées hors des rendus.
+  // Position affichée (fraction de la durée), échelle du rond, bulle : pilotées hors des rendus, sur le fil de
+  // l'affichage (analyse « mouvement » du 16 décembre 2026) : elles ne font bouger que des décalages, une échelle et une
+  // opacité, et le fil JavaScript est occupé par les messages du lecteur pendant la lecture (le rond saccadait).
+  // `setValue` du glissé agit toujours sur ces valeurs natives.
   const position = useRef(new Animated.Value(0)).current;
   const knobScale = useRef(new Animated.Value(1)).current;
   const bubbleOpacity = useRef(new Animated.Value(0)).current;
@@ -289,7 +295,7 @@ export function PlayerControls(p: PlayerControlsProps) {
       position.setValue(fraction);
       return;
     }
-    const animation = Animated.timing(position, { toValue: fraction, duration: since, easing: Easing.linear, useNativeDriver: false });
+    const animation = Animated.timing(position, { toValue: fraction, duration: since, easing: Easing.linear, useNativeDriver });
     animation.start();
     return () => animation.stop();
     // Seulement quand le lecteur donne un autre temps (ou une autre durée).
@@ -334,8 +340,8 @@ export function PlayerControls(p: PlayerControlsProps) {
       knobScale.setValue(1);
       bubbleOpacity.setValue(0);
     } else {
-      Animated.timing(knobScale, { toValue: 1, duration: 120, useNativeDriver: false }).start();
-      Animated.timing(bubbleOpacity, { toValue: 0, duration: 120, useNativeDriver: false }).start();
+      Animated.timing(knobScale, { toValue: 1, duration: motion.quick, easing: easing.standard, useNativeDriver }).start();
+      Animated.timing(bubbleOpacity, { toValue: 0, duration: motion.quick, easing: easing.standard, useNativeDriver }).start();
     }
     reportDragging(false);
     live.current.onSettled?.(target);
@@ -607,29 +613,24 @@ export function PlayerControls(p: PlayerControlsProps) {
   );
 }
 
-/** Fine barre d'attente au bas de la carte du moment : avance vers 90 % en 10 s, sans jamais finir seule. */
+/** Fine barre d'attente au bas de la carte du moment : avance vers 90 % en 10 s, sans jamais finir seule. La partie
+ * remplie est toute la barre, réduite depuis son bord gauche (une échelle, sur le fil de l'affichage) : avant, sa
+ * largeur en % changeait sur le fil JavaScript, occupé à préparer l'image à ce moment-là (la barre saccadait).
+ * « Réduire les animations » (le réglage commun, lu à cet instant) : fixe, au tiers. */
 function MomentWait({ startedAt }: { startedAt: number }) {
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    let active = true;
-    let animation: Animated.CompositeAnimation | null = null;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .catch(() => false)
-      .then((reduce) => {
-        if (!active) return;
-        if (reduce) return progress.setValue(0.3);
-        animation = Animated.timing(progress, { toValue: 0.9, duration: PLAYER_TIMINGS.momentSlowMs, easing: Easing.out(Easing.quad), useNativeDriver: false });
-        animation.start();
-      });
-    return () => {
-      active = false;
-      animation?.stop();
-    };
+    if (reduceMotionNow()) {
+      progress.setValue(0.3);
+      return;
+    }
+    const animation = Animated.timing(progress, { toValue: 0.9, duration: PLAYER_TIMINGS.momentSlowMs, easing: easing.standard, useNativeDriver });
+    animation.start();
+    return () => animation.stop();
   }, [progress, startedAt]);
-  const width = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   return (
     <View pointerEvents="none" style={styles.momentWaitTrack}>
-      <Animated.View style={[styles.momentWaitFill, { width }]} />
+      <Animated.View style={[styles.momentWaitFill, { transform: [{ scaleX: progress }] }]} />
     </View>
   );
 }
@@ -747,5 +748,5 @@ const styles = themedStyles(() => ({
   momentCancel: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, justifyContent: "center", alignItems: "center" },
   momentCancelLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert },
   momentWaitTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: color.filet },
-  momentWaitFill: { height: "100%", backgroundColor: color.acier },
+  momentWaitFill: { height: "100%", backgroundColor: color.acier, transformOrigin: "left" },
 }));

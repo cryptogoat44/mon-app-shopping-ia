@@ -22,6 +22,7 @@
 // que la vignette de Google (lib/wishShare.ts du serveur) ; on garde alors la
 // plus nette des deux, jamais la plus petite (keepHdImage, twoStepLayers).
 
+import { duration } from "../theme/motion";
 /** « small » : case d'une grille ; « card » : carte des résultats (deux
  * temps) ; « large » : grande carte, fiche. */
 export type PieceImageSize = "small" | "card" | "large";
@@ -69,8 +70,8 @@ export interface TwoStepState {
   hdFaded?: boolean;
 }
 
-/** Durée du fondu de l'originale par-dessus la vignette (millisecondes). */
-export const HD_FADE_MS = 180;
+/** Durée du fondu de l'originale par-dessus la vignette (millisecondes) : le fondu court commun (theme/motion.ts). */
+export const HD_FADE_MS = duration.quick;
 
 /** Ce qui est affiché. L'originale reste par-dessus sauf en échec ou plus
  * étroite que la vignette. La vignette est retirée seulement quand

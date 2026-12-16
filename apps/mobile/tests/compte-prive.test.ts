@@ -55,6 +55,11 @@ describe("bouton d'abonnement : Suivre, Demandé, Abonné(e)", () => {
     setActiveLocale("en");
     expect(followButton("requested", en.userProfile.unfollow)).toEqual({ label: "Requested", hint: "Tap to cancel", primary: false });
     expect(followButton("none", en.userProfile.unfollow).label).toBe("Follow");
+    // Analyse VoiceOver du 16 décembre 2026 : dans une liste, le nom de la personne suit le mot visible.
+    expect(followButton("none", en.userProfile.unfollow, "Marie").accessibilityLabel).toBe("Follow: Marie");
+    setActiveLocale("fr");
+    expect(followButton("following", fr.peopleSearch.following, "Marie").accessibilityLabel).toBe("Suivi\u00a0: Marie");
+    expect(followButton("none", fr.userProfile.unfollow).accessibilityLabel).toBeUndefined();
   });
 
   it("réponse du serveur : seule « requested » vaut une demande ; tout le reste, un abonnement", () => {
@@ -73,7 +78,8 @@ describe("bouton d'abonnement : Suivre, Demandé, Abonné(e)", () => {
     expect(profil).toContain('if (action === "follow") await followUser(profile.id, "profile");');
     // L'écran « Rechercher un profil » est la recherche du Fil (charte, R5) : ses lignes sont celles du panneau.
     const search = read("components/profile-search.tsx");
-    expect(search).toContain("const button = followButton(state, t.peopleSearch.following);");
+    // Analyse VoiceOver du 16 décembre 2026 : le nom de la personne suit « Suivre » pour VoiceOver.
+    expect(search).toContain("const button = followButton(state, t.peopleSearch.following, person.displayName);");
     expect(search).toContain('setState(await followUser(person.id, "search"));');
     const api = read("lib/api.ts");
     expect(api).toContain("authorizedFetch(`/api/follows/${userId}?${CLIENT_LEVEL_QUERY}`, { method: \"POST\" })");
@@ -104,7 +110,8 @@ describe("profil d'un compte privé", () => {
     // Étagères des amis (migration 0058) : la grille est celle de l'onglet ouvert ; un compte privé vu par un inconnu n'en a aucune.
     expect(profil).toMatch(/data=\{\s*isShell\s*\?\s*\[\]\s*:\s*shelf\s*\?/);
     expect(profil).toContain(': chunk(posts ?? [], 3).map((row) => ({ kind: "posts" as const, row }))');
-    expect(profil).toContain("onEndReached={isShell ? undefined : shelf ? shelf.loadMore : handleLoadMore}");
+    // Build 11 (erreurs) : la suite d'un échec ne se relance qu'avec « Réessayer » (handleLoadMore(true)).
+    expect(profil).toContain("onEndReached={isShell ? undefined : shelf ? shelf.loadMore : () => void handleLoadMore()}");
     expect(profil).toContain("{isShell ? null : <Text style={styles.count}>{`${t.userProfile.posts_count(profile.postsCount)}${COUNT_SEPARATOR}`}</Text>}");
     expect(profil).toContain("<Text style={styles.shellText}>{t.privateAccount.shellNotice}</Text>");
     const shell = profil.slice(profil.indexOf("{isShell ? ("), profil.indexOf("<Text style={styles.sectionTitle}>"));
@@ -260,10 +267,11 @@ describe("textes", () => {
       accept: "Accepter",
       decline: "Refuser",
       requestsEmpty: "Aucune demande en attente.",
-      postNote: "Compte privé : seuls vos abonnés voient vos publications.",
-      goPublicConfirm: "Repasser en compte public\u00a0?",
-      goPublicConfirmLine: "Tout le monde pourra vous suivre. Les demandes en attente seront effacées.",
-      goPublicYes: "Repasser en public",
+      postNote: "Compte privé : seuls vos abonnés voient vos publications.",
+      // Glossaire (R3, 16 décembre 2026) : la question, une ligne, et le verbe du titre.
+      goPublicConfirm: "Passer en compte public\u00a0?",
+      goPublicConfirmLine: "Les demandes en attente seront effacées.",
+      goPublicYes: "Passer en public",
     });
     expect(en.privateAccount).toMatchObject({
       settingTitle: "Private account",
@@ -275,8 +283,8 @@ describe("textes", () => {
       decline: "Decline",
       requestsEmpty: "No pending requests.",
       postNote: "Private account: only your followers see your posts.",
-      goPublicConfirm: "Switch back to a public account?",
-      goPublicConfirmLine: "Anyone will be able to follow you. Pending requests will be erased.",
+      goPublicConfirm: "Switch to a public account?",
+      goPublicConfirmLine: "Pending requests will be deleted.",
       goPublicYes: "Switch to public",
     });
   });

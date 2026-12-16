@@ -133,7 +133,7 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
   it("la demande d'accord : l'écran descend jusqu'à elle ; la touche du clavier ferme le clavier au lieu de lancer sans IA ; VoiceOver l'annonce", () => {
     const screen = code("src/lib/use-spot-question.ts");
     expect(screen).toContain("const consentShown = namedPieceConsentShown(namedPieceState);");
-    expect(screen).toContain("requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }))");
+    expect(screen).toContain("requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() }))");
     const views = code("src/components/spot-launch-views.tsx");
     // Retours du build 5 : la touche du clavier (« OK ») ferme seulement le clavier, question affichée ou non ; refusé :
     // une recherche lancée depuis le clavier (sans IA, sans que le membre ait vu la question).
@@ -215,14 +215,14 @@ describe("textes FR et EN (provisoires, à faire valider)", () => {
     expect([fr.launch.namedPieceAccept, fr.launch.namedPieceDecline, en.launch.namedPieceAccept, en.launch.namedPieceDecline]).toEqual(["Accepter", "Non merci", "Accept", "No thanks"]);
     expect(fr.launch.photoWordsAiNote).toContain("Anthropic");
     expect(en.launch.photoWordsAiNote).toContain("Anthropic");
-    expect(fr.result.pieceFoundByAi("pantalon rose")).toBe("L'IA a repéré « pantalon rose » dans votre zone.");
+    expect(fr.result.pieceFoundByAi("pantalon rose")).toBe("L'IA a repéré « pantalon rose » dans votre zone.");
     expect(en.result.pieceFoundByAi("pink trousers")).toBe("The AI found “pink trousers” in your area.");
   });
 
   it("Réglages : la ligne de l'accord, dans les deux langues, vraie de ce qui part (zone réduite et mots, Anthropic)", () => {
-    expect(fr.settings.namedPieceOn).toBe(`Activée : quand vous écrivez quelle pièce vous cherchez, la zone entourée (réduite) et vos mots sont envoyés à Anthropic (États-Unis) pour isoler la pièce, sans être conservés par ${APP_NAME_DISPLAY}.`);
+    expect(fr.settings.namedPieceOn).toBe(`Activée : quand vous écrivez quelle pièce vous cherchez, la zone entourée (réduite) et vos mots sont envoyés à Anthropic (États-Unis) pour isoler la pièce, sans être conservés par ${APP_NAME_DISPLAY}.`);
     expect(en.settings.namedPieceOn).toBe(`On: when you write which piece you're looking for, the circled area (reduced) and your words are sent to Anthropic (United States) to isolate the piece, without being kept by ${APP_NAME_DISPLAY}.`);
-    expect(fr.settings.namedPieceOff).toBe("Désactivée : quand vous précisez la pièce, ni l'image ni vos mots ne sont envoyés à l'IA.");
+    expect(fr.settings.namedPieceOff).toBe("Désactivée : quand vous précisez la pièce, ni l'image ni vos mots ne sont envoyés à l'IA.");
     expect(en.settings.namedPieceOff).toBe("Off: when you name the piece, neither the image nor your words are sent to the AI.");
   });
 });

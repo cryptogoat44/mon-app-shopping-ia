@@ -10,31 +10,34 @@ import { NO_CHOICE, startIndexOf } from "./price-first";
 import type { ImageSize } from "./spot-draft";
 import type { YourPieceImage } from "./your-piece";
 import type { UploadStep } from "./upload-steps";
+// Les durées viennent de la grammaire commune du mouvement (theme/motion.ts, 16 décembre 2026) : mêmes valeurs qu'avant,
+// sauf le fondu de « Réduire les animations », le même partout (180 ms au lieu de 150).
+import { breath, duration, REDUCED_FADE_MS as COMMON_REDUCED_FADE_MS } from "../theme/motion";
 
 /** Le squelette reste au moins ce temps depuis le toucher : une réponse rapide ne fait jamais clignoter la page. */
 export const SKELETON_MIN_MS = 500;
 /** Préchargement de la grande image avant d'ouvrir les résultats : jamais plus long que cela. */
 export const HERO_PREFETCH_MS = 500;
 /** La respiration des places d'images ne commence qu'après ce temps (une réponse rapide ne montre aucun mouvement). */
-export const BREATH_DELAY_MS = 600;
+export const BREATH_DELAY_MS = breath.delay;
 /** Une demi-respiration (de 1 à BREATH_LOW, ou retour) : 2,4 s par souffle. */
-export const BREATH_HALF_MS = 1200;
+export const BREATH_HALF_MS = breath.half;
 /** Opacité la plus basse de la respiration. */
-export const BREATH_LOW = 0.6;
+export const BREATH_LOW = breath.low;
 /** Le squelette paraît en fondu, sur l'écran où l'on a touché « Chercher cette pièce ». */
-export const FADE_IN_MS = 180;
+export const FADE_IN_MS = duration.quick;
 /** Le calque d'entrée des résultats commence à s'effacer une image plus tard… */
 export const OVERLAY_START_MS = 120;
 /** … et s'efface en ce temps. */
-export const OVERLAY_FADE_MS = 240;
+export const OVERLAY_FADE_MS = duration.standard;
 /** La vignette « Votre pièce » remplace sa place en fondu, dès que la zone est connue (vidéo). */
-export const THUMB_FADE_MS = 240;
+export const THUMB_FADE_MS = duration.standard;
 /** La ligne de durée devient la phrase « C'est plus long que d'habitude… » en fondu. */
 export const NOTE_FADE_MS = 300;
 /** Build 8 (1 bis) : la ligne des étapes de l'envoi (« Envoi de la photo… », « Photo envoyée ✓ · … ») change en fondu. */
-export const UPLOAD_FADE_MS = 180;
-/** « Réduire les animations » : aucun mouvement ; les fondus restent, raccourcis à ce temps. */
-export const REDUCED_FADE_MS = 150;
+export const UPLOAD_FADE_MS = duration.quick;
+/** « Réduire les animations » : aucun mouvement ; les fondus restent, tous de ce temps (le fondu commun). */
+export const REDUCED_FADE_MS = COMMON_REDUCED_FADE_MS;
 /** Délai de garde : passé ce temps, le calque d'entrée est retiré quoi qu'il arrive (fondu jamais terminé, animation
  * coupée, écran mis en arrière-plan). Toujours plus long que le fondu prévu. */
 export const OVERLAY_GUARD_MS = 1200;

@@ -29,7 +29,9 @@ export type NativeMenuSymbol =
   | "person.crop.circle"
   // Ajout compatible du groupe « compte » (16 décembre 2026) : le menu de la photo de profil (galerie, appareil photo).
   | "photo.on.rectangle"
-  | "camera";
+  | "camera"
+  // Ajout compatible (16 décembre 2026) : « Ajouter à Mes achats », dans le menu du « + » de la barre du bas.
+  | "bag";
 
 /** Une action d'un menu d'appui long. `destructive` : en rouge, comme partout dans iOS. */
 export interface NativeMenuAction<T extends string> {

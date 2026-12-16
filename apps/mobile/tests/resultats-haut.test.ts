@@ -1,0 +1,216 @@
+// Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026, « Okay très bien ») et
+// analyse « expérience » du 16 décembre 2026 (n° 1 et n° 14) : la grande image plafonnée en hauteur, « Votre pièce » en
+// pastille sur elle, la ligne grise sous le prix, la pastille « prix · Voir chez … » dans la barre du haut quand le bouton
+// est passé sous la rangée collée, et « Prix vus le … » sur une recherche rouverte un autre jour.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buyPillShown, buyPillText, heroAspectRatio, HERO_MAX_RATIO, HERO_SCREEN_SHARE, pricesSeenDay } from "../src/lib/result-hero";
+import { yourPieceChipView } from "../src/lib/your-piece";
+import { barBottom, FLOATING_BAR } from "../src/lib/tab-bar-metrics";
+import { font, lineHeight, serifLineHeight, size, space } from "../src/theme/tokens";
+import { surtitre } from "../src/theme/surtitre";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+
+const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+const screen = read("src/app/(app)/spot/result.tsx");
+const skeleton = read("src/components/results-skeleton.tsx");
+const chip = read("src/components/your-piece.tsx");
+const hook = read("src/lib/use-hero-reveal.ts");
+
+function styleOf(source: string, name: string): string {
+  const match = source.match(new RegExp(`\\n  ${name}: \\{([^\\n]*)\\}`));
+  return match ? match[1] : "";
+}
+
+/** Hauteur de la grande image pour un écran (largeur de cadre = écran − 2 × 16, 480 au plus). */
+function heroHeight(windowWidth: number, windowHeight: number): number {
+  const width = Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md;
+  return width / heroAspectRatio(width, windowHeight);
+}
+
+describe("la grande image plafonnée (lib/result-hero.ts)", () => {
+  it("270 points sur un iPhone de 844 (la mesure du croquis), 213 sur un SE, un carré quand l'écran est assez haut", () => {
+    expect(HERO_SCREEN_SHARE).toBe(0.32);
+    expect(heroHeight(390, 844)).toBeCloseTo(270, 6);
+    expect(heroHeight(375, 667)).toBeCloseTo(213, 6);
+    expect(heroHeight(440, 956)).toBeCloseTo(306, 6);
+    // Fenêtre très haute (site) : le carré d'avant, jamais plus haut que large.
+    expect(heroAspectRatio(358, 2000)).toBe(1);
+  });
+
+  it("jamais plus de deux fois plus large que haute ; mesures inconnues ou illisibles : le carré", () => {
+    expect(HERO_MAX_RATIO).toBe(2);
+    expect(heroAspectRatio(358, 300)).toBe(2);
+    for (const [width, height] of [[0, 844], [358, 0], [Number.NaN, 844], [358, Number.POSITIVE_INFINITY], [-1, 844]]) {
+      expect(heroAspectRatio(width, height), `${width} × ${height}`).toBe(1);
+    }
+  });
+
+  // Estimation tirée des mesures du code (à confirmer sur l'iPhone) : barre de 44, pastilles de 44, rangée des liens de
+  // 44 + 4, image, surtitre (8 + 14), titre de deux lignes (4 + 2 × 34), prix (4 + 28), ligne grise de deux lignes
+  // (4 + 36 + 4), « Voir chez … » (12 + 50) ; la barre du bas flotte à barBottom() du bas, haute de 60.
+  function belowHero(): { price: number; button: number } {
+    const price = space.sm + (surtitre.lineHeight ?? 0) + 4 + 2 * serifLineHeight.title + space.xs + 28;
+    return { price, button: price + space.xs + 2 * lineHeight.caption + space.xs + 12 + size.button };
+  }
+  function above(topInset: number): number {
+    return topInset + 44 + 1 + size.touchTarget + 44 + space.xs;
+  }
+
+  it("iPhone 390 × 844 (île dynamique, 59 en haut, 34 en bas) : le prix, la boutique et « Voir chez … » au-dessus de la barre du bas", () => {
+    const barTop = 844 - barBottom(34) - FLOATING_BAR.height;
+    const top = above(59) + heroHeight(390, 844);
+    expect(top + belowHero().button).toBeLessThanOrEqual(barTop);
+    // Avant (carré de 358) : le bouton commençait sous la barre.
+    expect(above(59) + 358 + belowHero().button).toBeGreaterThan(barTop);
+  });
+
+  it("iPhone SE 375 × 667 (20 en haut, rien en bas) : au moins le prix au-dessus de la barre du bas", () => {
+    const barTop = 667 - barBottom(0) - FLOATING_BAR.height;
+    expect(above(20) + heroHeight(375, 667) + belowHero().price).toBeLessThanOrEqual(barTop);
+  });
+
+  it("l'écran et sa place pendant l'attente prennent la même forme, à la même largeur", () => {
+    const formula = "const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);";
+    expect(screen).toContain(formula);
+    expect(skeleton).toContain(formula);
+    expect(screen).toMatch(/<PieceGallery[^/]*aspectRatio=\{heroRatio\}/);
+    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]}");
+  });
+});
+
+describe("« Votre pièce » en pastille sur la grande image", () => {
+  const image = { uri: "file:///photo.jpg", size: { width: 1200, height: 1600 }, crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.25 } };
+
+  it("la zone remplit le rond (recadrée au centre) ; taille inconnue : l'image entière recadrée par l'image elle-même", () => {
+    const box = yourPieceChipView(image, 22)!;
+    // Zone de 600 × 400 pixels : 22 de haut, 33 de large, centrée (5,5 de chaque côté).
+    const scale = 22 / 400;
+    expect(box.width).toBeCloseTo(1200 * scale, 6);
+    expect(box.height).toBeCloseTo(1600 * scale, 6);
+    expect(box.left).toBeCloseTo(-300 * scale - 5.5, 6);
+    expect(box.top).toBeCloseTo(-800 * scale, 6);
+    expect(yourPieceChipView({ ...image, size: null, crop: null }, 22)).toBeNull();
+  });
+
+  it("posée en bas à gauche de l'image, sur le voile des photos, cachée pendant un zoom ; 44 points de zone", () => {
+    expect(screen).toContain('{yourPiece && zoomState === "idle" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}');
+    // L'enveloppe porte la mesure de la grande image (révéler la grande carte) et passe devant ce qui suit pendant un zoom.
+    expect(screen).toContain('<View style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>');
+    expect(styleOf(chip, "zone")).toContain('position: "absolute", left: space.xs, bottom: space.xs, minHeight: 44');
+    const chipStyle = chip.slice(chip.indexOf("\n  chip: {"), chip.indexOf("\n  },", chip.indexOf("\n  chip: {")));
+    expect(chipStyle).toContain("backgroundColor: color.voileImage,");
+    expect(chipStyle).toContain("minHeight: 30,");
+    expect(styleOf(chip, "label")).toContain("fontSize: font.label");
+    expect(font.label).toBe(12);
+    // Aucune copie de la photo sur le disque ; rien n'est envoyé.
+    expect(chip).toContain('cachePolicy="memory"');
+    expect(chip).not.toMatch(/track\(|fetch\(|api\./);
+  });
+
+  it("la rangée du haut ne garde que les liens ; refusé : « Votre pièce » au-dessus de l'image", () => {
+    const row = screen.slice(screen.indexOf("{anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+    expect(row).not.toContain("YourPiece");
+    expect(row).toContain("{anotherTarget ? <AnotherPieceButton");
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(anotherTarget)}");
+    expect(screen).not.toContain("contextRowLinkOnly");
+  });
+});
+
+describe("la ligne grise sous le prix, « Prix vus le … »", () => {
+  it("sous le prix et les mentions, avant « Voir chez … » ; sa place vide reste le 4ᵉ enfant de la page", () => {
+    const card = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<ActionRow labels={actionLabels}"));
+    const info = card.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    expect(info).toBeGreaterThan(card.indexOf("<StockNote piece={piece} />"));
+    expect(info).toBeLessThan(card.indexOf("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>"));
+    expect(screen).toContain('{showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}');
+  });
+
+  it("« Prix vus le … » : rouverte et pas d'aujourd'hui seulement ; jamais juste après la recherche", () => {
+    expect(pricesSeenDay("2026-12-03", "2026-12-16", true)).toBe("2026-12-03");
+    expect(pricesSeenDay("2026-12-16", "2026-12-16", true)).toBeNull();
+    expect(pricesSeenDay("2026-12-03", "2026-12-16", false)).toBeNull();
+    expect(pricesSeenDay(null, "2026-12-16", true)).toBeNull();
+    expect(pricesSeenDay("3 déc.", "2026-12-16", true)).toBeNull();
+    expect(screen).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date().toISOString()) ?? \"\", !fromLaunch.current);");
+    expect(screen).toContain("{seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}");
+    expect(styleOf(screen, "pricesSeen")).toContain("color: color.acier");
+  });
+
+  it("textes FR et EN", () => {
+    expect(fr.result.pricesSeenOn("3 décembre")).toBe("Prix vus le 3 décembre");
+    expect(en.result.pricesSeenOn("December 3")).toBe("Prices seen on December 3");
+  });
+});
+
+describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
+  it("seulement quand le bouton est entièrement passé sous la rangée collée ; bouton inconnu : jamais", () => {
+    const button = { top: 600, height: 50 };
+    expect(buyPillShown(0, button, 44)).toBe(false);
+    expect(buyPillShown(605, button, 44)).toBe(false);
+    expect(buyPillShown(606, button, 44)).toBe(true);
+    // Rangée collée pas encore mesurée : le bouton doit avoir quitté le haut de la page.
+    expect(buyPillShown(649, button)).toBe(false);
+    expect(buyPillShown(650, button)).toBe(true);
+    expect(buyPillShown(900, null, 44)).toBe(false);
+    expect(buyPillShown(900, { top: 600, height: 0 }, 44)).toBe(false);
+    expect(buyPillShown(Number.NaN, button, 44)).toBe(false);
+  });
+
+  it("le prix puis le libellé du bouton (espace insécable après le point) ; sans prix, le libellé seul", () => {
+    expect(buyPillText("375 €", "Voir chez Miu Miu")).toBe("375 € · Voir chez Miu Miu");
+    expect(buyPillText(null, "Voir l'offre")).toBe("Voir l'offre");
+  });
+
+  it("le même toucher et le même libellé que « Voir chez … » ; cachée, elle ne prend aucun toucher et n'est pas lue", () => {
+    const pill = screen.slice(screen.indexOf("const buyPill ="), screen.indexOf("const seenDay ="));
+    expect(pill).toContain("showBigCard && piece.merchantUrl ? (");
+    expect(pill).toContain('<Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant}');
+    expect(pill).toContain('pointerEvents={pillShown ? "auto" : "none"}');
+    expect(pill).toContain("accessibilityElementsHidden={!pillShown}");
+    expect(screen).toContain('const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");');
+    // Le bouton principal commun en taille compacte (R9 : jamais une gélule dessinée à la main), dans une zone de 44
+    // points, à 16 du bord.
+    expect(styleOf(screen, "pill")).toBe("");
+    expect(styleOf(screen, "pillZone")).toContain("minHeight: 44");
+    expect(styleOf(screen, "pillZone")).toContain("marginRight: space.sm");
+  });
+
+  it("sur le fil de l'affichage ; « Réduire les animations » : un fondu seul, sans montée ; décidée au passage du seuil", () => {
+    expect(screen).toContain('useNativeDriver: Platform.OS !== "web",');
+    expect(screen).toContain("duration: reduceMotion ? REDUCED_FADE_MS : duration.quick,");
+    expect(screen).toContain("reduceMotion ? null : { transform: [{ translateY: pillProgress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }");
+    expect(screen).toContain("if (next === pillShownRef.current) return;");
+    // Chaque position lue de la page (défilement, fin d'un geste, page remise en haut) passe par l'écran.
+    expect(hook).toContain("positionListener.current?.(viewport.current.scrollY, covered.current);");
+    expect(screen).toContain("const heroReveal = useHeroReveal(scrollRef, updatePill);");
+  });
+
+  it("le titre s'efface quand elle paraît (et n'est plus lu) ; le filet sous la barre quand la page passe dessous (R32)", () => {
+    expect(screen).toContain("const titleFade = pillProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });");
+    expect(screen).toContain("accessibilityElementsHidden={Boolean(pill) && pillShown}");
+    expect(screen).toContain("{pill ?? <View style={styles.navSide} />}");
+    expect(screen).toContain("<View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null]}>");
+    expect(styleOf(screen, "navEdge")).toContain("borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine");
+    expect(styleOf(screen, "navEdgeShown")).toContain("borderBottomColor: color.filet");
+  });
+});
+
+describe("analyse « expérience » n° 10 et n° 23 : « Garder » et les pastilles prennent un peu de vie (R13, R17)", () => {
+  const pop = read("src/components/pop.tsx");
+
+  it("le petit ressort commun, sur le fil de l'affichage ; rien sous « Réduire les animations » ; aucune vibration de plus", () => {
+    expect(pop).toContain("Animated.spring(scale, { toValue: 1, ...spring.pop, useNativeDriver: Platform.OS !== \"web\" })");
+    expect(pop).toMatch(/if \(!turnedOn \|\| reduceMotion\) \{\s+scale\.setValue\(1\);\s+return;\s+\}/);
+    expect(pop).not.toMatch(/Haptics|expo-haptics/);
+  });
+
+  it("le signet de « Garder » quand la pièce est gardée (une autre grande carte repart sans ressort) ; la pastille d'un onglet qui paraît", () => {
+    expect(screen).toMatch(/<Pop key=\{piece\.id\} active=\{kept\.has\(piece\.id\)\}>\s+<BookmarkIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} filled=\{kept\.has\(piece\.id\)\} \/>/);
+    expect(read("src/components/tab-bar.tsx")).toContain("{badge ? <Pop active atMount from={0.4} style={[styles.badge, badgeStyle]} /> : null}");
+    // Le cœur du bouton « J'aime » d'une publication (le cœur du double toucher avait déjà le sien).
+    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{ACTION_ICON\} tint=\{color\.encre\} filled=\{reacted\}/);
+  });
+});

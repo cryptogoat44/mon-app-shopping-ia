@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
-import { Link } from "expo-router";
+import { Text, TextInput, View } from "react-native";
+import { Link, useRouter } from "expo-router";
+import { LinkPressable } from "@/components/link-pressable";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { ApiError, acceptConsents, recordAnalyticsChoice, updateMyProfile } from "@/lib/api";
@@ -9,7 +10,6 @@ import { setAnalyticsUser, track } from "@/lib/analytics";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
-import { withPressed } from "@/theme/pressed";
 import { ErrorMessage } from "@/components/error-message";
 import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { AuthScreen } from "@/components/auth-form";
@@ -17,7 +17,9 @@ import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
 import { takeSignupFromLook } from "@/lib/look-page";
-import { displayNameAfterUsername } from "@/lib/signup-help";
+import { displayNameAfterUsername, missingFieldsText, missingProfileFields } from "@/lib/signup-help";
+import { suggestUsername } from "@/lib/username-suggestion";
+import { usePendingSharedItem } from "@/lib/use-shared-item";
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 
@@ -30,9 +32,18 @@ const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 //   affiché, qui envoie ; une erreur se dit sous son champ (R28) ;
 // - « Continuer », le bouton plein commun (R9) ;
 // - plus d'impasse (R18) : « Se déconnecter » en bas, après l'alerte au centre (R3), pour un compte qui ne veut pas
-//   finir maintenant.
+//   finir maintenant ; et « Aide » à côté (« Aide et contact », ouverte sans profil complet : on peut y écrire à
+//   l'équipe, y compris pour supprimer le compte). Analyse « parcours » du 16 décembre 2026 : c'était le seul écran
+//   sans sortie ;
+// - la règle du nom d'utilisateur dès le départ, sous son champ (« Visible par tous »), et ce qui manque encore sous
+//   « Continuer » grisé, comme à l'inscription (R28 ; analyse « premier lancement » du 16 décembre 2026).
 export default function CompleteProfileScreen() {
+  const router = useRouter();
   const { session, profile, refreshProfile, signOut } = useAuth();
+  // Un partage reçu avant le compte attend Spotter : on le rappelle ici, il s'ouvrira juste après (analyse « premier
+  // lancement » du 16 décembre 2026 ; un partage refusé, lui, n'attend rien).
+  const pendingShared = usePendingSharedItem();
+  const sharedWaiting = pendingShared !== null && pendingShared.kind !== "refused";
   // Cases déjà cochées à l'inscription, dans cette session : on ne les
   // redemande pas. Sinon (compte créé ailleurs, autre appareil, page
   // rechargée…), elles sont affichées et obligatoires.
@@ -42,8 +53,12 @@ export default function CompleteProfileScreen() {
   // Facultatif : choix de l'inscription si elle vient d'avoir lieu, sinon décoché.
   const [analyticsChecked, setAnalyticsChecked] = useState(() => signupAnalyticsChoice(session?.user.email));
   const consentsMissing = needsConsents && (!ageChecked || !documentsChecked);
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
+  // Croquis 31 (validé par le fondateur le 16 décembre 2026) : un nom d'utilisateur proposé à partir de l'e-mail
+  // (lib/username-suggestion.ts), que le membre peut changer ; le nom affiché le suit comme s'il l'avait tapé (sauf un
+  // nom affiché déjà là). Rien de proposé (e-mail qui ne donne pas un nom valable, adresse masquée d'Apple) : vide.
+  const [suggested] = useState(() => suggestUsername(session?.user.email));
+  const [username, setUsername] = useState(suggested ?? "");
+  const [displayName, setDisplayName] = useState(profile?.displayName || (suggested ?? ""));
   // Lot « simplicité » : le nom affiché suit le nom d'utilisateur, tant que le membre n'y a pas touché.
   const [displayNameTouched, setDisplayNameTouched] = useState(() => Boolean(profile?.displayName));
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +69,8 @@ export default function CompleteProfileScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const displayNameRef = useRef<TextInput>(null);
   const ctaDisabled = submitting || !username || !displayName || consentsMissing;
+  // Ce qui manque encore, dit sous « Continuer » tant qu'il est grisé (et lu par VoiceOver sur le bouton).
+  const missingText = missingFieldsText(missingProfileFields({ username, displayName, needsConsents, ageChecked, consentChecked: documentsChecked }));
 
   function askSignOut() {
     confirmDestructive({
@@ -124,9 +141,18 @@ export default function CompleteProfileScreen() {
   }
 
   return (
-    <AuthScreen footer={<Button variant="tertiary" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} style={styles.signOut} />}>
+    <AuthScreen
+      footer={
+        <View style={styles.footerRow}>
+          {/* Sans compte complet aussi : « Aide et contact » (le nom lu dit aussi « contact »). */}
+          <Button variant="tertiary" label={t.welcome.help} accessibilityLabel={t.help.entry} onPress={() => router.push("/aide")} />
+          <Button variant="tertiary" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} />
+        </View>
+      }
+    >
       <Text style={styles.title} accessibilityRole="header">{t.completeProfile.title}</Text>
-      <Text style={styles.subtitle}>{t.completeProfile.subtitle}</Text>
+      <Text style={styles.subtitle}>{suggested ? t.completeProfile.suggested : t.completeProfile.subtitle}</Text>
+      {sharedWaiting ? <Text style={styles.sharedWaiting}>{t.completeProfile.sharedWaiting}</Text> : null}
 
       {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
 
@@ -150,8 +176,15 @@ export default function CompleteProfileScreen() {
         }}
         maxLength={20}
         error={usernameError}
-        containerStyle={styles.field}
+        // La règle, lue aussi par VoiceOver sur le champ ; une erreur prend sa place (sous le champ, R28).
+        accessibilityHint={t.completeProfile.usernameHint}
+        containerStyle={usernameError ? styles.field : styles.fieldWithHint}
       />
+      {usernameError ? null : (
+        <Text style={styles.fieldHint} importantForAccessibility="no" accessibilityElementsHidden>
+          {t.completeProfile.usernameHint}
+        </Text>
+      )}
       <TextField
         label={t.editProfile.displayName}
         inputRef={displayNameRef}
@@ -192,29 +225,35 @@ export default function CompleteProfileScreen() {
           {/* Les deux liens côte à côte, chacun 44 pt sous le doigt, sans déborder l'un sur l'autre (R13). */}
           <View style={styles.legalLinks}>
             <Link href="/conditions" asChild>
-              <Pressable accessibilityRole="link" style={withPressed(styles.legalLinkPress)}>
+              <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
                 <Text style={styles.legalLink}>{t.legal.readTerms}</Text>
-              </Pressable>
+              </LinkPressable>
             </Link>
             <Link href="/confidentialite" asChild>
-              <Pressable accessibilityRole="link" style={withPressed(styles.legalLinkPress)}>
+              <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
                 <Text style={styles.legalLink}>{t.legal.readPrivacy}</Text>
-              </Pressable>
+              </LinkPressable>
             </Link>
           </View>
         </View>
       ) : null}
 
-      {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». */}
+      {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». Grisé : la raison dessous. */}
       <Button
         fullWidth
         label={t.completeProfile.continue}
         accessibilityLabel={submitting ? t.editProfile.saving : undefined}
+        accessibilityHint={missingText ?? undefined}
         loading={submitting}
         disabled={!username || !displayName || consentsMissing}
         onPress={handleSubmit}
         style={styles.cta}
       />
+      {missingText && !submitting ? (
+        <Text style={styles.missing} accessibilityLiveRegion="polite">
+          {missingText}
+        </Text>
+      ) : null}
     </AuthScreen>
   );
 }
@@ -223,12 +262,19 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
+  // Le rappel d'un partage en attente : une information (texte de la marque), sous le sous-titre.
+  sharedWaiting: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: -space.sm, marginBottom: space.lg },
   field: { marginBottom: space.sm + space.xs },
+  // Le champ suivi de sa règle : la règle se colle à lui, l'écart vient après elle.
+  fieldWithHint: { marginBottom: space.xs },
+  fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.sm + space.xs },
   consents: { marginTop: space.xs },
   consentRow: { marginTop: space.xs },
   legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
   legalLinkPress: { minHeight: size.touchTarget, justifyContent: "center" },
   legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
   cta: { marginTop: space.lg },
-  signOut: { alignSelf: "center" },
+  missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
+  // « Aide » et « Se déconnecter » côte à côte en bas ; l'un sous l'autre si le texte agrandi ne tient plus (R20).
+  footerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg },
 }));

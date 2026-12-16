@@ -13,15 +13,21 @@ export type FeedSegment = (typeof FEED_SEGMENTS)[number];
 // Gardés en mémoire pour la session (jamais enregistrés sur le téléphone) :
 // le fil choisi, et « le serveur ne connaît pas Pour vous ».
 let chosen: FeedSegment = "following";
+let chosenByMember = false;
 let available = true;
 
-/** Le fil à montrer en ouvrant l'écran : le dernier choisi pendant la session. */
-export function rememberedSegment(): FeedSegment {
-  return available ? chosen : "following";
+/** Le fil à montrer en ouvrant l'écran : le dernier choisi pendant la session. Analyse « premier lancement » (16
+ * décembre 2026) : tant que le membre ne suit personne (`followingCount` 0) et n'a rien choisi, « Pour vous », qui a
+ * des publications, plutôt qu'un « Abonnements » vide (comme TikTok, Threads et Instagram pour un nouveau compte). */
+export function rememberedSegment(followingCount?: number): FeedSegment {
+  if (!available) return "following";
+  if (!chosenByMember && followingCount === 0) return "forYou";
+  return chosen;
 }
 
 export function rememberSegment(segment: FeedSegment): void {
   chosen = segment;
+  chosenByMember = true;
 }
 
 /** « Pour vous » est-il proposé ? Non, une fois que le serveur a répondu 404
@@ -49,6 +55,7 @@ export function noteForYouFailure(error: unknown): boolean {
 /** Tests seulement : oublie la session. */
 export function resetForYouSession(): void {
   chosen = "following";
+  chosenByMember = false;
   available = true;
 }
 

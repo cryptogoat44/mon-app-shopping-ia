@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 import { ApiError, fetchBlockedUsers, unblockUser } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import type { MenuAction } from "@/lib/native-menus";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { useToast } from "@/lib/toast-context";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
@@ -114,14 +114,17 @@ export default function BlockedUsersScreen() {
 
       <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps}>
         {users === null && !error ? (
-          [0, 1].map((i) => (
-            <View key={i} style={styles.row}>
-              <Skeleton style={styles.avatar} />
-              <View style={styles.rowText}>
-                <Skeleton style={{ width: "50%", height: 13 }} />
+          // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+          <View {...loadingAccessibility()}>
+            {[0, 1].map((i) => (
+              <View key={i} style={styles.row}>
+                <Skeleton style={styles.avatar} />
+                <View style={styles.rowText}>
+                  <Skeleton style={{ width: "50%", height: 13 }} />
+                </View>
               </View>
-            </View>
-          ))
+            ))}
+          </View>
         ) : error && users === null ? (
           <LoadFailure message={error} onRetry={() => void load()} />
         ) : isEmpty ? (

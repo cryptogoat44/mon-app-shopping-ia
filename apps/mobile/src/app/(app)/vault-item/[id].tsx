@@ -19,7 +19,7 @@ import { vaultItemNote } from "@/lib/friend-shelves";
 import { confirmDestructive } from "@/lib/confirm";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Button } from "@/components/button";
@@ -32,6 +32,7 @@ import { VAULT_TITLE_MAX_LENGTH, checkVaultEdit, vaultCategoryChoices, vaultForm
 import { vaultChanged } from "@/lib/vault-changes";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { themedStyles } from "@/theme/themed-styles";
+import { ZoomTarget } from "@/components/zoom-transition";
 
 // Décision du fondateur (journal, 2026-09-23, décision 1) : retirer un
 // objet partagé supprime aussi ses publications "achat" — on le dit avant
@@ -275,7 +276,8 @@ export default function VaultItemDetailScreen() {
           </View>
         ) : (
           // La forme de la pièce à venir (R25) : la grande tuile, le titre, la catégorie.
-          <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+          <View style={styles.content} {...loadingAccessibility()}>
             <Skeleton style={styles.image} />
             <Skeleton style={styles.titleSkeleton} />
             <Skeleton style={styles.subtitleSkeleton} />
@@ -299,16 +301,19 @@ export default function VaultItemDetailScreen() {
         {error ? <ErrorMessage style={styles.banner}>{error}</ErrorMessage> : null}
 
         {/* Image entière, en haute définition quand elle existe, dans la grande tuile « Écrin » (components/piece-tile.tsx). */}
-        <PieceTile
-          variant="hero"
-          enlargeable
-          hdUri={item.imageHdUrl}
-          fallbackUri={item.imageUrl}
-          edgeColor={item.edgeColor}
-          accessibilityLabel={item.title}
-          fullResolution
-          onZoomStateChange={setZoomState}
-        />
+        {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans Mes achats grandit jusqu'ici (iPhone). */}
+        <ZoomTarget>
+          <PieceTile
+            variant="hero"
+            enlargeable
+            hdUri={item.imageHdUrl}
+            fallbackUri={item.imageUrl}
+            edgeColor={item.edgeColor}
+            accessibilityLabel={item.title}
+            fullResolution
+            onZoomStateChange={setZoomState}
+          />
+        </ZoomTarget>
         <Button
           variant="tertiary"
           label={t.vaultItem.changePhoto}

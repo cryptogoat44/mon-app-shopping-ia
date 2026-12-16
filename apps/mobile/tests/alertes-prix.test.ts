@@ -246,9 +246,9 @@ describe("la cloche et sa feuille", () => {
     expect(read("components/sheet.tsx")).toContain('accessibilityRole="header"');
     expect(bellLabel("Veste en daim", null)).toBe("Créer une alerte pour Veste en daim");
     expect(bellLabel("Veste en daim", state({ priceDrop: true, restock: true }))).toBe(
-      "Alerte activée pour Veste en daim : baisse de prix et retour en stock. Toucher pour la modifier"
+      "Alerte activée pour Veste en daim : baisse de prix et retour en stock. Toucher pour la modifier"
     );
-    expect(bellButtonText(state({ restock: true }))).toBe("Alerte : retour en stock");
+    expect(bellButtonText(state({ restock: true }))).toBe("Alerte\u00a0: retour en stock");
     expect(bellButtonText(null)).toBe("Créer une alerte");
   });
 
@@ -373,7 +373,7 @@ describe("notifications coupées sur le serveur, et le site", () => {
   it("on explique : « Les alertes sont enregistrées ; les notifications seront bientôt disponibles »", () => {
     expect(pushNote({ available: true, push: false }, "ios")).toBe("push_soon");
     expect(pushNote({ available: true, push: false }, "web")).toBe("push_soon");
-    expect(pushNoteText("push_soon")).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
+    expect(pushNoteText("push_soon")).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
     expect(pushNote({ available: true, push: true }, "ios")).toBeNull();
     expect(pushNote({ available: false, push: false }, "ios")).toBeNull();
     expect(sheet).toContain("const note = pushNoteText(pushNote(status, Platform.OS));");
@@ -576,8 +576,8 @@ describe("textes en français et en anglais", () => {
     expect(fr.wishAlerts.kinds.price_drop).toBe("Baisse de prix");
     expect(fr.wishAlerts.kinds.restock).toBe("Retour en stock");
     expect(fr.wishAlerts.settingTitle).toBe("Alertes prix et stock");
-    expect(fr.wishAlerts.reportLink).toBe("Plus disponible ?");
-    expect(fr.wishAlerts.pushSoon).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
+    expect(fr.wishAlerts.reportLink).toBe("Plus disponible ?");
+    expect(fr.wishAlerts.pushSoon).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
     expect(en.wishAlerts.kinds.price_drop).toBe("Price drop");
     expect(en.wishAlerts.kinds.restock).toBe("Back in stock");
     expect(en.wishAlerts.settingTitle).toBe("Price and stock alerts");
@@ -707,7 +707,7 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
   });
 
   it("devise inconnue (aucun pays pris en charge) : pas de champ, mais une indication honnête sous « Baisse de prix »", () => {
-    expect(fr.wishAlerts.targetHintNoCountry).toBe("Le premier prix vu en France, au Royaume-Uni, en Suisse ou aux États-Unis servira de seuil ; vous pourrez ensuite le baisser.");
+    expect(fr.wishAlerts.targetHintNoCountry).toBe("Le premier prix vu en France, au Royaume-Uni, en Suisse ou aux États-Unis servira de seuil ; vous pourrez ensuite le baisser.");
     expect(en.wishAlerts.targetHintNoCountry).toContain("The first price seen in France, the UK, Switzerland or the US");
     expect(sheet).toMatch(/\) : choice\.price_drop \? \(\s*<Text style=\{styles\.optionHint\}>\{t\.wishAlerts\.targetHintNoCountry\}<\/Text>/);
   });
@@ -733,7 +733,7 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
 describe("nouvelle version (0041) : « Aider les autres membres »", () => {
   it("un réglage à part, sous « Alertes prix et stock », allumé par défaut, avec ses textes FR et EN", () => {
     expect(fr.wishAlerts.helpOthersTitle).toBe("Aider les autres membres");
-    expect(fr.wishAlerts.helpOthersOn).toBe("Vos recherches et vos signalements « Plus disponible » aident, sans votre nom, les alertes des autres membres.");
+    expect(fr.wishAlerts.helpOthersOn).toBe("Vos recherches et vos signalements « Plus disponible » aident, sans votre nom, les alertes des autres membres.");
     expect(en.wishAlerts.helpOthersTitle).toBe("Help other members");
     expect(en.wishAlerts.helpOthersOn).toBe("Your searches and your “No longer available” reports help other members' alerts, without your name.");
     expect(fr.wishAlerts.helpOthersOff).toContain("ne servent qu'à vos propres envies");
@@ -793,7 +793,7 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
       "Les alertes sont effacées au bout de 30 jours",
       "aucun membre ne peut savoir qui c'était",
       // Étagères des amis (refonte, décision du fondateur) : le Vault est vu par les amis par défaut.
-      "Vos amis voient votre Vault, sauf si vous l'éteignez dans Réglages, et seulement après que vous en avez été informé dans l'app",
+      "Vos amis voient vos achats, sauf si vous l'éteignez dans Réglages, et seulement après que vous en avez été informé dans l'app",
       // La limite écrite honnêtement (section 5 de la liste).
       "Une limite, cependant",
       "retrouver la recherche probablement à l'origine d'une alerte",

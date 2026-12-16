@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, Vie
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
-import { ApiError, fetchFeed, fetchForYou } from "@/lib/api";
+import { fetchFeed, fetchForYou } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { appendUnique, fetchUntilShown, forYouShown, noteForYouFailure, rememberSegment, rememberedSegment, type FeedSegment } from "@/lib/for-you";
 import { SegmentedChoice } from "@/components/segmented-choice";
@@ -13,9 +13,8 @@ import { FeedIcon, SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
 import { MessagesButton } from "@/components/messages-button";
 import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { useReportBlock } from "@/components/report-block-menu";
-import { ErrorMessage } from "@/components/error-message";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { useScrolledUnder } from "@/components/screen-header";
@@ -26,6 +25,10 @@ import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
+import { errorKind, loadErrorMessage } from "@/lib/load-error";
+import { useResumeRefresh } from "@/lib/use-resume-refresh";
+import { mergeFeedOnFocus } from "@/lib/feed-focus-merge";
+import { useToast } from "@/lib/toast-context";
 
 function FeedSkeletonRow() {
   return (
@@ -50,7 +53,7 @@ export default function FeedScreen() {
   const router = useRouter();
   // Retours du build 3 (point 5) : la barre flotte au-dessus des deux listes ; la dernière publication remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   const myId = session?.user.id;
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -62,13 +65,33 @@ export default function FeedScreen() {
   // Lot « découverte » : « Abonnements | Pour vous ». Chaque fil garde sa
   // liste, sa suite et sa position (les deux listes restent montées) ; le
   // choix est gardé pour la session. Serveur d'avant ce lot : pas de choix.
-  const [segment, setSegment] = useState<FeedSegment>(rememberedSegment);
+  // Analyse « premier lancement » (16 décembre 2026) : un membre qui ne suit encore personne arrive sur « Pour vous ».
+  const [segment, setSegment] = useState<FeedSegment>(() => rememberedSegment(profile?.followingCount));
   const [withForYou, setWithForYou] = useState(forYouShown);
   const [forYouPosts, setForYouPosts] = useState<Post[] | null>(null);
   const [forYouNext, setForYouNext] = useState<number | null>(null);
   const [forYouError, setForYouError] = useState<string | null>(null);
   const [forYouRefreshing, setForYouRefreshing] = useState(false);
   const [forYouLoadingMore, setForYouLoadingMore] = useState(false);
+  // Build 11 (erreurs, points 9 et 10 ; « dire, garder, proposer ») : la suite qui n'a pas pu venir le dit, avec
+  // « Réessayer » ; une relecture ratée garde les publications affichées, sans ligne rouge au-dessus (un message court
+  // après « tirer pour relire » ; hors ligne, la capsule). Le premier chargement raté : l'état d'erreur commun.
+  const [forYouMoreError, setForYouMoreError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const followingShown = useRef(false);
+  // Analyse « fluidité » du 16 décembre 2026 (lib/feed-focus-merge.ts) : au retour sur le Fil, la première page relue
+  // est fusionnée avec ce qui est affiché (le membre garde sa place) ; ce qu'il y a à l'écran, et « la liste des
+  // abonnements est-elle tout en haut ? » (les nouvelles publications n'arrivent qu'alors).
+  const postsRef = useRef<Post[] | null>(null);
+  const followingAtTop = useRef(true);
+  useEffect(() => {
+    postsRef.current = posts;
+  }, [posts]);
+  useEffect(() => {
+    if (!withForYou || segment === "following") followingAtTop.current = !scrolled;
+  }, [scrolled, segment, withForYou]);
+  const forYouShownRef = useRef(false);
+  const { showToast } = useToast();
   // Comptes bloqués depuis cet écran : retirés aussi des suggestions.
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   // Retours du build 4 (point 2) : toucher « Fil » quand on y est déjà remonte la liste AFFICHÉE
@@ -77,6 +100,9 @@ export default function FeedScreen() {
   const followingList = useRef<FlatList<Post>>(null);
   // Build 11 : la recherche de profils ouverte sur place, et le haut de son panneau (bas de la ligne du titre).
   const profileSearch = useProfileSearch();
+  // VoiceOver : la recherche de profils ouverte couvre le fil ; les choix et les publications dessous sortent de son
+  // parcours, comme l'accueil de Spotter sous sa recherche (analyse VoiceOver du 16 décembre 2026).
+  const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};
   const [searchTop, setSearchTop] = useState(0);
   useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));
 
@@ -110,15 +136,19 @@ export default function FeedScreen() {
       setSegment("following");
       return;
     }
-    setForYouError(e instanceof ApiError ? e.message : t.forYou.loadError);
+    const message = loadErrorMessage(e, t.forYou.loadError);
+    if (!forYouShownRef.current) setForYouError(message);
+    else if (errorKind(e) !== "offline") showToast(message);
   }
 
   const loadForYou = useCallback(async () => {
     try {
       const page = await fetchUntilShown(fetchForYou);
+      forYouShownRef.current = true;
       setForYouPosts(page.posts);
       setForYouNext(page.nextOffset);
       setForYouError(null);
+      setForYouMoreError(null);
     } catch (e) {
       forYouFailed(e);
     }
@@ -143,16 +173,18 @@ export default function FeedScreen() {
     setForYouRefreshing(false);
   }
 
-  async function handleForYouMore() {
-    if (forYouNext === null || forYouLoadingMore || forYouRefreshing) return;
+  /** `retry` : « Réessayer » sous la liste ; sinon, la fin de la liste atteinte (pas de relance après un échec). */
+  async function handleForYouMore(retry = false) {
+    if (forYouNext === null || forYouLoadingMore || forYouRefreshing || (forYouMoreError && !retry)) return;
     setForYouLoadingMore(true);
+    setForYouMoreError(null);
     try {
       const page = await fetchUntilShown(fetchForYou, forYouNext);
       // Le classement a pu être refait entre deux pages : sans doublon.
       setForYouPosts((prev) => appendUnique(prev ?? [], page.posts));
       setForYouNext(page.nextOffset);
-    } catch {
-      // silencieux : re-scroller vers le bas redéclenche onEndReached
+    } catch (e) {
+      setForYouMoreError(loadErrorMessage(e, t.common.loadMoreError));
     } finally {
       setForYouLoadingMore(false);
     }
@@ -163,14 +195,19 @@ export default function FeedScreen() {
     setForYouPosts(null);
   }
 
-  const load = useCallback(async () => {
+  /** `manual` : « tirer pour relire » ; un échec, publications déjà affichées, le dit alors une fois. */
+  const load = useCallback(async (manual = false) => {
     try {
       const page = await fetchFeed();
+      followingShown.current = true;
       setPosts(page.posts);
       setNextCursor(page.nextCursor);
       setError(null);
+      setMoreError(null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.feed.loadError);
+      const message = loadErrorMessage(e, t.feed.loadError);
+      if (!followingShown.current) setError(message);
+      else if (manual && errorKind(e) !== "offline") showToast(message);
     }
   }, []);
 
@@ -180,13 +217,19 @@ export default function FeedScreen() {
       fetchFeed()
         .then((page) => {
           if (!cancelled) {
-            setPosts(page.posts);
-            setNextCursor(page.nextCursor);
+            followingShown.current = true;
+            // Fusionnée avec ce qui est affiché (la place, les pages chargées et leur suite restent), et non plus
+            // remplacée (la liste revenait coupée à la première page).
+            const merged = mergeFeedOnFocus(postsRef.current, page.posts, followingAtTop.current);
+            setPosts(merged.posts);
+            if (merged.resetCursor) setNextCursor(page.nextCursor);
             setError(null);
+            setMoreError(null);
           }
         })
         .catch((e) => {
-          if (!cancelled) setError(e instanceof ApiError ? e.message : t.feed.loadError);
+          // Build 11 (erreurs, point 10) : publications déjà affichées, elles restent (aucune ligne rouge).
+          if (!cancelled && !followingShown.current) setError(loadErrorMessage(e, t.feed.loadError));
         });
       return () => {
         cancelled = true;
@@ -194,24 +237,39 @@ export default function FeedScreen() {
     }, [])
   );
 
+  // Build 11 (erreurs, point 14) : retour dans l'app après un long moment, ou connexion revenue : les deux fils se
+  // relisent sans bruit (« Pour vous » seulement s'il a déjà été ouvert).
+  useResumeRefresh(() => {
+    void load();
+    if (forYouShownRef.current) void loadForYou();
+  });
+
   async function handleRefresh() {
     setRefreshing(true);
-    await load();
+    await load(true);
     setRefreshing(false);
   }
 
-  async function handleLoadMore() {
-    if (!nextCursor || loadingMore || refreshing) return;
+  /** `retry` : « Réessayer » sous la liste ; sinon, la fin de la liste atteinte (pas de relance après un échec). */
+  async function handleLoadMore(retry = false) {
+    if (!nextCursor || loadingMore || refreshing || (moreError && !retry)) return;
     setLoadingMore(true);
+    setMoreError(null);
     try {
       const page = await fetchFeed(nextCursor);
       setPosts((prev) => (prev ? [...prev, ...page.posts] : page.posts));
       setNextCursor(page.nextCursor);
-    } catch {
-      // silencieux : re-scroller vers le bas redéclenche onEndReached
+    } catch (e) {
+      setMoreError(loadErrorMessage(e, t.common.loadMoreError));
     } finally {
       setLoadingMore(false);
     }
+  }
+
+  function retryFollowing() {
+    setError(null);
+    setPosts(null);
+    void load();
   }
 
   return (
@@ -250,7 +308,7 @@ export default function FeedScreen() {
       {/* Le bas de la ligne du titre : la recherche ouverte se pose juste dessous. */}
       <View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />
       {withForYou ? (
-        <View style={styles.segments}>
+        <View style={styles.segments} {...hiddenBehindSearch}>
           <SegmentedChoice
             compact
             label={t.forYou.tabsLabel}
@@ -271,13 +329,14 @@ export default function FeedScreen() {
 
       {/* « Pour vous » : monté dès qu'il a été ouvert, caché sans être démonté quand on revient aux abonnements. */}
       {withForYou && (segment === "forYou" || forYouPosts !== null) ? (
-        <View style={[styles.segmentBody, segment === "forYou" ? null : styles.hiddenSegment]}>
+        <View style={[styles.segmentBody, segment === "forYou" ? null : styles.hiddenSegment]} {...hiddenBehindSearch}>
           {forYouPosts === null && forYouError ? (
             <View style={styles.content}>
               <LoadFailure message={forYouError} onRetry={retryForYou} />
             </View>
           ) : forYouPosts === null ? (
-            <View style={styles.content}>
+            // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+            <View style={styles.content} {...loadingAccessibility()}>
               <FeedSkeletonRow />
               <View style={styles.divider} />
               <FeedSkeletonRow />
@@ -309,8 +368,7 @@ export default function FeedScreen() {
               ItemSeparatorComponent={() => <View style={styles.divider} />}
               ListHeaderComponent={
                 <View>
-                  {forYouError ? <ErrorMessage style={styles.errorText}>{forYouError}</ErrorMessage> : null}
-                  <AccountSuggestions hiddenIds={blockedIds} />
+                  <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />
                 </View>
               }
               ListEmptyComponent={
@@ -322,11 +380,13 @@ export default function FeedScreen() {
                   />
                 ) : null
               }
-              onEndReached={handleForYouMore}
+              onEndReached={() => void handleForYouMore()}
               onEndReachedThreshold={0.4}
               ListFooterComponent={
                 forYouLoadingMore ? (
                   <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+                ) : forYouMoreError ? (
+                  <EmptyState variant="error" message={forYouMoreError} onRetry={() => handleForYouMore(true)} />
                 ) : forYouNext === null && forYouPosts.length > 0 ? (
                   <Text style={styles.forYouNote}>{t.forYou.end}</Text>
                 ) : null
@@ -336,9 +396,13 @@ export default function FeedScreen() {
         </View>
       ) : null}
 
-      <View style={[styles.segmentBody, withForYou && segment === "forYou" ? styles.hiddenSegment : null]}>
-        {posts === null && !error ? (
+      <View style={[styles.segmentBody, withForYou && segment === "forYou" ? styles.hiddenSegment : null]} {...hiddenBehindSearch}>
+        {posts === null && error ? (
           <View style={styles.content}>
+            <LoadFailure message={error} onRetry={retryFollowing} />
+          </View>
+        ) : posts === null ? (
+          <View style={styles.content} {...loadingAccessibility()}>
             <FeedSkeletonRow />
             <View style={styles.divider} />
             <FeedSkeletonRow />
@@ -371,13 +435,12 @@ export default function FeedScreen() {
               />
             )}
             ItemSeparatorComponent={() => <View style={styles.divider} />}
-            ListHeaderComponent={error ? <ErrorMessage style={styles.errorText}>{error}</ErrorMessage> : null}
             ListEmptyComponent={
               posts !== null && !error ? (
                 // Fil vide (Lot F) : lot « découverte », des comptes à découvrir ; puis l'écran vide commun
                 // (croquis 26) : une icône fine, un titre, une phrase et UNE action, trouver des profils à suivre.
                 <View>
-                  <AccountSuggestions hiddenIds={blockedIds} />
+                  <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />
                   <EmptyState
                     icon={<SearchIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
                     title={t.feed.emptyTitle}
@@ -387,9 +450,15 @@ export default function FeedScreen() {
                 </View>
               ) : null
             }
-            onEndReached={handleLoadMore}
+            onEndReached={() => void handleLoadMore()}
             onEndReachedThreshold={0.4}
-            ListFooterComponent={loadingMore ? <ActivityIndicator color={color.encre} style={styles.footerLoader} /> : null}
+            ListFooterComponent={
+              loadingMore ? (
+                <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+              ) : moreError ? (
+                <EmptyState variant="error" message={moreError} onRetry={() => handleLoadMore(true)} />
+              ) : null
+            }
           />
         )}
       </View>
@@ -443,7 +512,6 @@ const styles = themedStyles(() => ({
   hiddenSegment: { display: "none" },
   forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.md, lineHeight: lineHeight.secondary },
   content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  errorText: { color: color.acier, fontSize: font.secondary, paddingHorizontal: space.md, marginBottom: space.md },
   // Squelette de chargement (mêmes proportions qu'une publication, components/post-card.tsx).
   post: { paddingHorizontal: space.md, paddingBottom: space.lg },
   author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },

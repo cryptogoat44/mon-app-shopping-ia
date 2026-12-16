@@ -69,9 +69,12 @@ describe("le contrôle de tri, en haut de la liste", () => {
 
   it("l'écran le place en haut, avant « Votre pièce » et la grande carte ; les filtres viennent de l'appareil, le tri de cette recherche", () => {
     // Retours du build 4 : la rangée de pastilles (collée en haut) puis la ligne grise, deux enfants de la page.
-    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />\n        <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la ligne grise passe sous le prix de la grande carte quand
+    // il y en a une ; « Votre pièce » est posée sur la grande image.
+    const sortBar = screen.indexOf("<ResultSortBar\n          view={view}\n          onChange={changeView}\n          summary={summaryText}\n          stockShown={stockFilterShown(result, view)}\n          verdict={verdictNode}\n          onLayout={heroReveal.onStickyLayout}\n        />");
     expect(sortBar).toBeGreaterThan(-1);
-    expect(sortBar).toBeLessThan(screen.indexOf("<YourPiece image={yourPiece} action={yourPieceAction} actionPlace={anotherPiece.pending} />"));
+    expect(sortBar).toBeLessThan(screen.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />"));
+    expect(sortBar).toBeLessThan(screen.indexOf("<YourPieceChip image={yourPiece} action={yourPieceAction} />"));
     expect(sortBar).toBeLessThan(screen.indexOf("onLayout={heroReveal.onHeroLayout}"));
     expect(screen).toContain("const { resultView: keptView, chooseResultView } = usePreferences();");
     expect(screen).toContain("const view: ResultView = { ...keptView, sort };");

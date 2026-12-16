@@ -172,7 +172,8 @@ describe("jamais d'autorisation demandée au lancement", () => {
   // conversation et la couvrait. Elle n'est plus proposée qu'après votre premier message bien envoyé.
   it("la feuille est proposée après votre premier message envoyé, jamais à l'arrivée dans une conversation ni quand un message arrive", () => {
     // Lot « découverte » : celle de l'activité, dans l'onglet Activité (voir « notifications d'activité », plus bas).
-    expect(using(/usePushOffer\(/)).toEqual(["app/(app)/(tabs)/activite.tsx", "app/(app)/conversation.tsx", "components/push-offer-sheet.tsx"]);
+    // Croquis 30 (16 décembre 2026) : celle des alertes, sur l'écran Résultat, après le premier « Garder » (plus bas).
+    expect(using(/usePushOffer\(/)).toEqual(["app/(app)/(tabs)/activite.tsx", "app/(app)/conversation.tsx", "app/(app)/spot/result.tsx", "components/push-offer-sheet.tsx"]);
     const screen = read("app/(app)/conversation.tsx");
     // Une seule proposition, une fois le message parti (usePushOffer ne la montre qu'une fois par visite).
     expect(screen.match(/offerPush\(\);/g)?.length).toBe(1);
@@ -478,14 +479,15 @@ describe("oubli en attente (push-forget.ts)", () => {
 
 describe("textes en français et en anglais", () => {
   it("la feuille et le réglage, en vouvoyant", () => {
-    expect(fr.push.offerTitle).toBe("Être prévenu de vos nouveaux messages ?");
+    // Glossaire (16 décembre 2026) : ni « (e) » ni « prévenu » genré ; le verbe des interrupteurs.
+    expect(fr.push.offerTitle).toBe("Activer les notifications des messages\u00a0?");
     expect(fr.push.offerBody).toBe(
       "Spotto peut vous envoyer une notification quand quelqu'un vous écrit ou vous invite à discuter. Elle dit seulement qui vous écrit, jamais ce qu'il vous écrit."
     );
     expect(fr.push.offerAccept).toBe("Activer les notifications");
     expect(fr.push.offerLater).toBe("Plus tard");
     expect(fr.push.settingTitle).toBe("Notifications de messages");
-    expect(en.push.offerTitle).toBe("Get notified of new messages?");
+    expect(en.push.offerTitle).toBe("Turn on message notifications?");
     expect(en.push.offerAccept).toBe("Turn on notifications");
     expect(en.push.offerLater).toBe("Not now");
     expect(en.push.settingTitle).toBe("Message notifications");
@@ -540,7 +542,7 @@ describe("notifications d'activité : quand les proposer", () => {
     expect(shouldOfferActivityPush(activity({ status: { activityPush: false } }), none, "undetermined")).toBe(false);
   });
 
-  it("ouverte la première fois que l'onglet Activité montre un « j'aime », un commentaire, un abonné ou une mention ; jamais pour la modération ni une pièce reçue", () => {
+  it("ouverte au retour d'une notification ouverte, quand l'onglet Activité montre un « j'aime », un commentaire, un abonné ou une mention ; jamais pour la modération ni une pièce reçue", () => {
     expect([...ACTIVITY_NOTIFICATION_TYPES].sort()).toEqual(["comment", "follow", "follow_accepted", "follow_request", "like", "mention", "reply", "tag"]);
     for (const type of ACTIVITY_NOTIFICATION_TYPES) expect(showsActivity([{ type }]), type).toBe(true);
     const others = NOTIFICATION_TYPES.filter((type) => !ACTIVITY_NOTIFICATION_TYPES.includes(type));
@@ -550,8 +552,13 @@ describe("notifications d'activité : quand les proposer", () => {
     const screen = read("app/(app)/(tabs)/activite.tsx");
     expect(screen).toContain('const activityPushOffer = usePushOffer("activity");');
     expect(screen).toContain("const activityPushOn = useMessagesStatus().activityPush === true;");
-    expect(screen).toContain("if (activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();");
-    expect(screen).toContain("}, [activityPushOn, notifications, offerActivityPush]);");
+    // Charte (R29), analyse « parcours » (16 décembre 2026) : jamais à l'arrivée sur l'onglet ; au retour d'une
+    // notification ouverte (refusé : la feuille par-dessus la liste qu'on vient lire).
+    expect(screen).toContain("if (backFromNotification && activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();");
+    expect(screen).toContain("}, [backFromNotification, activityPushOn, notifications, offerActivityPush]);");
+    expect(screen).toContain("if (openedNotification.current) setBackFromNotification(true);");
+    expect(screen).toContain("const open = () => {\n      openedNotification.current = true;");
+    expect(screen).not.toContain("if (activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();");
     expect(screen).toContain("{activityPushOffer.sheet}");
     const sheet = read("components/push-offer-sheet.tsx");
     const offer = sheet.slice(sheet.indexOf("export function usePushOffer("));
@@ -731,10 +738,10 @@ describe("notifications d'activité : textes en français et en anglais", () => 
       ["comments", "Commentaires et réponses", "Comments and replies"],
       ["follows", "Abonnés et demandes d'abonnement", "Followers and follow requests"],
       ["mentions", "Mentions et identifications", "Mentions and tags"],
-      ["offerTitle", "Être prévenu(e) sur votre iPhone ?", "Get notified on your iPhone?"],
+      ["offerTitle", "Activer les notifications d'activité ?", "Turn on activity notifications?"],
       [
         "offerBody",
-        "Recevez une notification quand quelqu'un aime, commente, s'abonne ou vous mentionne. Vous pourrez choisir dans les Réglages.",
+        "Recevez une notification quand quelqu'un aime, commente, s'abonne ou vous mentionne. Vous pourrez choisir dans Réglages.",
         "Get a notification when someone likes, comments, follows or mentions you. You can choose in Settings.",
       ],
       ["enable", "Activer", "Turn on"],

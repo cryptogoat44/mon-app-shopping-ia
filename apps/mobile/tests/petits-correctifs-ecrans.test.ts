@@ -129,16 +129,17 @@ describe("Fil : une pastille « Rechercher un profil » à la place du lien « P
   it("textes FR et EN", () => {
     expect(fr.feed.searchProfiles).toBe("Rechercher un profil");
     expect(en.feed.searchProfiles).toBe("Search for a profile");
-    expect(fr.feed.searchProfilesHint).toBe("Ouvre la recherche de membres par nom ou @pseudo");
-    expect(en.feed.searchProfilesHint).toBe("Opens the member search by name or @username");
+    // Glossaire (16 décembre 2026) : « profil » et « nom d'utilisateur », jamais « membres » ni « pseudo » dans une recherche.
+    expect(fr.feed.searchProfilesHint).toBe("Ouvre la recherche de profils, par nom ou nom d'utilisateur");
+    expect(en.feed.searchProfilesHint).toBe("Opens profile search, by name or username");
     expect(fr.feed.emptyFind).toBe("Rechercher des profils");
     expect(en.feed.emptyFind).toBe("Search for profiles");
     expect(fr.memberLists.findPeople).toBe(fr.feed.emptyFind);
     expect(en.memberLists.findPeople).toBe(en.feed.emptyFind);
     expect(fr.peopleSearch.title).toBe("Rechercher un profil");
     expect(en.peopleSearch.title).toBe("Search for a profile");
-    expect(fr.peopleSearch.placeholder).toBe("Nom ou @pseudo");
-    expect(en.peopleSearch.placeholder).toBe("Name or @username");
+    expect(fr.peopleSearch.placeholder).toBe("Rechercher un profil");
+    expect(en.peopleSearch.placeholder).toBe("Search for a profile");
     expect("profiles" in fr.feed).toBe(false);
     expect("profiles" in en.feed).toBe(false);
     expect(Object.keys(en.feed).sort()).toEqual(Object.keys(fr.feed).sort());

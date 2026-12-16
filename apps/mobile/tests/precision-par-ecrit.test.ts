@@ -128,7 +128,7 @@ describe("le champ à l'écran (source)", () => {
     expect(question).toContain("shopsNote: limits.wordsShop");
     expect(code("src/lib/use-search-limits.ts")).toContain("wordsShop: status?.wordsShop === true");
     expect(fr.launch.photoWordsNote).toBe(
-      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
+      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
     );
   });
 
@@ -145,15 +145,15 @@ describe("le champ à l'écran (source)", () => {
   });
 
   it("textes FR et EN, en « vous », courts", () => {
-    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
+    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
     expect(en.launch.wordsWideQuestion).toBe("Several pieces in the area? Say which one.");
     expect(fr.launch.photoWordsExample).toBe("ex. le pantalon rose");
-    expect(en.launch.photoWordsExample).toBe("e.g. the pink trousers");
+    expect(en.launch.photoWordsExample).toBe("e.g. the pink pants");
     expect("nameThePiece" in fr.launch).toBe(false);
     expect("nameThePiece" in en.launch).toBe(false);
-    expect(fr.result.wordsUnmatched("pantalon rose")).toBe("Aucune proposition ne correspond à « pantalon rose » dans ce que l'image a donné.");
+    expect(fr.result.wordsUnmatched("pantalon rose")).toBe("Aucune proposition ne correspond à «\u00a0pantalon rose\u00a0» dans ce que l'image a donné.");
     expect(en.result.wordsUnmatched("pink trousers")).toBe("No suggestion matches “pink trousers” in what the image found.");
-    expect(fr.result.wordsFoundTitle("pantalon rose")).toBe("Trouvé avec vos mots : « pantalon rose »");
+    expect(fr.result.wordsFoundTitle("pantalon rose")).toBe("Trouvé avec vos mots\u00a0: «\u00a0pantalon rose\u00a0»");
     expect(fr.result.matchesYourWords).toBe("Correspond à vos mots");
   });
 });
@@ -368,7 +368,7 @@ describe("la note « boutiques » : conditionnelle, comme le serveur", () => {
     expect(fr.launch.photoWordsShopNote).not.toContain("ils sont envoyés");
     expect(en.launch.photoWordsShopNote).not.toContain("they are sent");
     expect(fr.launch.photoWordsShopNote).toBe(
-      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail."
+      "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail."
     );
     expect(en.launch.photoWordsShopNote).toBe(
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address."
@@ -420,9 +420,12 @@ describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, phot
 
   it("à l'écran : la hauteur animée d'un seul mouvement (Animated) quand le niveau change, et un défilement de secours vers le bouton", () => {
     const launch = code("src/lib/use-spot-question.ts");
-    expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
-    expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotion.current;");
-    expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");
+    // La grammaire commune du mouvement (theme/motion.ts : `standard`, 240 ms, décélération « out cubic ») ; « Réduire les
+    // animations » lu à l'instant du mouvement, suivi en direct (lib/use-reduce-motion.ts).
+    expect(launch).toContain("const PHOTO_RESIZE_MS = duration.standard;");
+    expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: easing.standard, useNativeDriver: false }).start();");
+    expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotionNow();");
+    expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });");
     // Les lignes, la note et l'accord sont mesurés d'avance, invisibles (jamais lus par VoiceOver).
     const views = code("src/components/spot-launch-views.tsx");
     expect(views).toContain("function PhotoWordsMeasure(");
@@ -450,7 +453,8 @@ describe("le bloc des mots tient la place de l'issue « trouvé » (components/w
 
   it("à l'arrivée : la place est tenue puis refermée d'UN seul mouvement (Animated) ; mouvements réduits : aussitôt", () => {
     expect(component).toContain("held.setValue(pendingHeight.current);");
-    expect(component).toContain("Animated.timing(held, { toValue: 0, duration: reduceMotion.current ? 0 : CLOSE_GAP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();");
+    expect(component).toContain("Animated.timing(held, { toValue: 0, duration: reduceMotionNow() ? 0 : CLOSE_GAP_MS, easing: easing.standard, useNativeDriver: false }).start();");
+    expect(component).toContain("const CLOSE_GAP_MS = duration.standard;");
     expect(component).toContain("style={[styles.block, { minHeight: pending ? undefined : held }]}");
   });
 });

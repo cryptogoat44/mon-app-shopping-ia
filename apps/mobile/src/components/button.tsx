@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { pressOnce } from "@/lib/press-lock";
-import { PRESSED_OPACITY } from "@/theme/pressed";
+import { HOVERED_OPACITY, PRESSED_OPACITY, type PressableWebState } from "@/theme/pressed";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -17,6 +17,8 @@ import { themedStyles } from "@/theme/themed-styles";
 //   ne se touche plus, et le dit à VoiceOver (busy) ; jamais deux départs (lib/press-lock.ts, R25).
 // - Désactivé : il en a l'air (fond `inactif`, ou libellé acier) et le dit à VoiceOver (disabled, R23).
 // - Touché : il pâlit (le sien, plus doux sur un fond plein ; le texte seul prend l'appui commun, theme/pressed.ts).
+// - Site, à la souris (revue « site web » du 16 décembre 2026) : survolé, il pâlit un peu, moins que touché (le survol
+//   commun, theme/pressed.ts) ; rien sur l'iPhone.
 
 export type ButtonVariant = "primary" | "secondary" | "tertiary" | "destructive";
 export type ButtonSize = "regular" | "compact";
@@ -92,7 +94,7 @@ export function Button({
       aria-busy={busy}
       aria-expanded={expanded}
       testID={testID}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: PressableWebState) => [
         styles.base,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
@@ -100,6 +102,7 @@ export function Button({
         fullWidth ? styles.fullWidth : null,
         style,
         pressed ? (textOnly ? styles.pressedText : styles.pressedShape) : null,
+        hovered && !pressed ? styles.hovered : null,
       ]}
     >
       {/* Occupé : le libellé reste là, invisible, et tient la largeur ; la roue se pose par-dessus. */}
@@ -136,4 +139,5 @@ const styles = themedStyles(() => ({
   labelCompact: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
   pressedShape: { opacity: PRESSED_SHAPE_OPACITY },
   pressedText: { opacity: PRESSED_OPACITY },
+  hovered: { opacity: HOVERED_OPACITY },
 }));

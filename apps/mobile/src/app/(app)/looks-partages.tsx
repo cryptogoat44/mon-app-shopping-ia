@@ -13,7 +13,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
 import { useToast } from "@/lib/toast-context";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
@@ -118,7 +118,12 @@ export default function SharedLooksScreen() {
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.look.settingsEntry} scrolled={scrolled} />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps}>
         {looks === null && !error ? (
-          [0, 1].map((i) => <Skeleton key={i} style={styles.skeleton} />)
+          // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+          <View {...loadingAccessibility()}>
+            {[0, 1].map((i) => (
+              <Skeleton key={i} style={styles.skeleton} />
+            ))}
+          </View>
         ) : error && looks === null ? (
           <LoadFailure message={error} onRetry={() => void load()} />
         ) : looks?.length === 0 ? (

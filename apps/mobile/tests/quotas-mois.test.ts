@@ -71,10 +71,10 @@ describe("ce qui est annoncé avant de chercher", () => {
     expect(low).toEqual({ kind: "month_low", remaining: 12 });
     expect(isQuietNotice(low)).toBe(true);
     expect(blocksLaunch(low)).toBe(false);
-    expect(noticeText(low!, NOW, "fr")).toEqual({ title: "Il vous reste 12 recherches ce mois-ci.", body: null });
+    expect(noticeText(low!, NOW, "fr")).toEqual({ title: "Il vous reste 12 recherches ce mois-ci.", body: null });
     expect(limitsNotice(status({ monthly: quota(20) }), NOW)).toEqual({ kind: "month_low", remaining: 20 });
     expect(limitsNotice(status({ monthly: quota(21) }), NOW)).toBeNull();
-    expect(noticeText({ kind: "month_low", remaining: 1 }, NOW, "fr").title).toBe("Il vous reste 1 recherche ce mois-ci.");
+    expect(noticeText({ kind: "month_low", remaining: 1 }, NOW, "fr").title).toBe("Il vous reste 1 recherche ce mois-ci.");
     setActiveLocale("en");
     expect(noticeText({ kind: "month_low", remaining: 12 }, NOW, "en").title).toBe("You have 12 searches left this month.");
   });
@@ -84,16 +84,16 @@ describe("ce qui est annoncé avant de chercher", () => {
     expect(usedUp).toEqual({ kind: "month_used_up", limit: 100, resetsOn: "2026-12-01" });
     expect(blocksLaunch(usedUp)).toBe(true);
     expect(isQuietNotice(usedUp)).toBe(false);
-    expect(noticeText(usedUp!, NOW, "fr", PARIS)).toEqual({ title: "Vous avez utilisé vos 100 recherches de novembre.", body: "Elles reviennent le 1er décembre." });
+    expect(noticeText(usedUp!, NOW, "fr", PARIS)).toEqual({ title: "Vous avez utilisé vos 100 recherches de novembre.", body: "Elles reviennent le 1er décembre." });
     setActiveLocale("en");
     expect(noticeText(usedUp!, NOW, "en", PARIS)).toEqual({ title: "You've used your 100 searches for November.", body: "They'll be back on December 1." });
   });
 
   it("le mois dans la langue de l'app, avec l'élision du français (« d'avril », « d'août », « d'octobre »)", () => {
-    expect(monthlyQuotaCopy(100, "2027-05-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'avril.");
-    expect(monthlyQuotaCopy(100, "2027-09-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'août.");
-    expect(monthlyQuotaCopy(100, "2026-11-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'octobre.");
-    expect(monthlyQuotaCopy(100, "2027-01-01", "fr")).toEqual(["Vous avez utilisé vos 100 recherches de décembre.", "Elles reviennent le 1er janvier."]);
+    expect(monthlyQuotaCopy(100, "2027-05-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'avril.");
+    expect(monthlyQuotaCopy(100, "2027-09-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'août.");
+    expect(monthlyQuotaCopy(100, "2026-11-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'octobre.");
+    expect(monthlyQuotaCopy(100, "2027-01-01", "fr")).toEqual(["Vous avez utilisé vos 100 recherches de décembre.", "Elles reviennent le 1er janvier."]);
     // Limite ou date inconnues : sans elles, jamais un chiffre inventé.
     expect(monthlyQuotaCopy(null, null, "fr")).toEqual(["Vous avez utilisé toutes vos recherches de ce mois-ci.", "Elles reviennent au début du mois prochain."]);
   });
@@ -134,7 +134,7 @@ describe("refus du serveur : part du mois atteinte", () => {
 
   it("le message de l'écran Résultat : la limite du dernier compteur lu, sinon sans chiffre", () => {
     expect(capacityCopy("capacity_user_month", "2026-12-01", status({ monthly: quota(0) }), NOW, "fr")).toEqual([
-      "Vous avez utilisé vos 100 recherches de novembre.",
+      "Vous avez utilisé vos 100 recherches de novembre.",
       "Elles reviennent le 1er décembre.",
     ]);
     expect(capacityCopy("capacity_user_month", "2026-12-01", null, NOW, "fr")).toEqual(["Vous avez utilisé toutes vos recherches de ce mois-ci.", "Elles reviennent le 1er décembre."]);

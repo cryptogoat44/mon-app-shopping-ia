@@ -80,6 +80,7 @@ export function PieceGallery({
   onZoomStateChange,
   onOffer,
   dimmed = false,
+  aspectRatio = 1,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
   matchId: string | null;
@@ -98,6 +99,9 @@ export function PieceGallery({
   /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
    * (jamais pendant un zoom : la photo pincée reste nette). */
   dimmed?: boolean;
+  /** Forme du cadre (largeur / hauteur) : le carré d'avant par défaut. Croquis 29 (validé par le fondateur le 16 décembre
+   * 2026) : la grande carte des résultats est plafonnée en hauteur (lib/result-hero.ts) ; chaque photo s'y pose entière. */
+  aspectRatio?: number;
 }) {
   const reduceMotion = useReduceMotion();
   const web = Platform.OS === "web";
@@ -281,7 +285,7 @@ export function PieceGallery({
   return (
     <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : dimmed ? styles.dimmed : null]} onLayout={onLayout} {...a11y} testID="galerie-piece">
       <EnlargeableImage hdUri={viewed.hdUri} fallbackUri={viewed.fallbackUri} label={label} style={styles.zoomFrame} onZoomStateChange={handleZoom}>
-        <View style={styles.frame} onLayout={handleFrameLayout}>
+        <View style={[styles.frame, { aspectRatio }]} onLayout={handleFrameLayout}>
           <FlatList
             ref={listRef}
             data={data}
@@ -307,11 +311,11 @@ export function PieceGallery({
             renderItem={({ item, index }) => (
               <View style={{ width }}>
                 {item.kind === "shown" ? (
-                  <PieceTile variant="hero" aspectRatio={1} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
+                  <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
                 ) : pageDrawn(data, index, current, verdicts) ? (
-                  <PieceTile variant="hero" aspectRatio={1} hdUri={null} fallbackUri={item.url} fullResolution />
+                  <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />
                 ) : (
-                  <View style={styles.waiting} />
+                  <View style={[styles.waiting, { aspectRatio }]} />
                 )}
               </View>
             )}

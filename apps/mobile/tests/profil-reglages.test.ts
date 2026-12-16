@@ -50,7 +50,7 @@ describe("icône des Réglages", () => {
   it("l'onglet Profil l'affiche à sa taille d'origine, avec un libellé pour VoiceOver", () => {
     const screen = read("app/(app)/(tabs)/profile/index.tsx");
     expect(screen).toContain("<SettingsIcon tint={color.encre} />");
-    expect(screen).toMatch(/accessibilityLabel=\{t\.settings\.title\}>\s*<SettingsIcon/);
+    expect(screen).toMatch(/accessibilityLabel=\{t\.settings\.title\}\s*accessibilityLargeContentTitle=\{t\.settings\.title\}\s*accessibilityShowsLargeContentViewer\s*>\s*<SettingsIcon/);
   });
 });
 

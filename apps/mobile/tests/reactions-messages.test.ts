@@ -50,7 +50,8 @@ const message = (extra: Partial<ChatMessage> = {}): ChatMessage => ({
 describe("les six réactions, dans l'ordre du croquis", () => {
   it("❤️ 😂 😮 😢 😡 👍, une par clé du serveur, et un nom dans chaque langue", () => {
     expect(MESSAGE_REACTION_KINDS.map((kind) => REACTION_GLYPHS[kind])).toEqual(["❤️", "😂", "😮", "😢", "😡", "👍"]);
-    expect(MESSAGE_REACTION_KINDS.map(reactionName)).toEqual(["J'adore", "Rire", "Surprise", "Triste", "En colère", "D'accord"]);
+    // Glossaire (16 décembre 2026) : des noms, pour que « Réagir : cœur » se lise bien.
+    expect(MESSAGE_REACTION_KINDS.map(reactionName)).toEqual(["Cœur", "Rire", "Surprise", "Tristesse", "Colère", "Pouce levé"]);
     setActiveLocale("en");
     expect(MESSAGE_REACTION_KINDS.map(reactionName)).toEqual(["Love", "Laugh", "Wow", "Sad", "Angry", "Thumbs up"]);
   });
@@ -129,7 +130,7 @@ describe("VoiceOver : une action par réaction, la pastille dit qui a réagi", (
   it("« Réagir : Rire » ; la vôtre, « Retirer votre réaction : Rire » ; une espace insécable avant les deux-points", () => {
     expect(reactionActionLabel("laugh", null)).toBe("Réagir : Rire");
     expect(reactionActionLabel("laugh", "laugh")).toBe("Retirer votre réaction : Rire");
-    expect(reactionActionLabel("heart", "laugh")).toBe("Réagir : J'adore");
+    expect(reactionActionLabel("heart", "laugh")).toBe("Réagir\u00a0: Cœur");
     setActiveLocale("en");
     expect(reactionActionLabel("thumbs", null)).toBe("React: Thumbs up");
     expect(reactionActionLabel("thumbs", "thumbs")).toBe("Remove your reaction: Thumbs up");
@@ -143,8 +144,8 @@ describe("VoiceOver : une action par réaction, la pastille dit qui a réagi", (
   it("la pastille : l'émoji de chacun des deux membres, lu « Vous avez réagi : J'adore, Camille a réagi : Rire » ; personne : rien", () => {
     const both = message({ liked: { mine: true, theirs: true }, reactions: { mine: "heart", theirs: "laugh" } });
     expect(reactionGlyphs(both)).toEqual(["😂", "❤️"]);
-    expect(reactionLabel(both, "Camille")).toBe("Vous avez réagi : J'adore, Camille a réagi : Rire");
-    expect(reactionLabel(message({ liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "angry" } }), "Camille")).toBe("Camille a réagi : En colère");
+    expect(reactionLabel(both, "Camille")).toBe("Vous avez réagi\u00a0: Cœur, Camille a réagi\u00a0: Rire");
+    expect(reactionLabel(message({ liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "angry" } }), "Camille")).toBe("Camille a réagi\u00a0: Colère");
     expect(reactionGlyphs(message())).toEqual([]);
     expect(reactionLabel(message(), "Camille")).toBeNull();
     setActiveLocale("en");
@@ -224,7 +225,7 @@ describe("textes FR / EN", () => {
     expect(frKeys.slice(frKeys.indexOf("viewPost") + 1)).toEqual(keys);
     expect(Object.keys(en.messageActions)).toEqual(frKeys);
     expect(fr.messageActions.reactionError).toBe("Votre réaction n'a pas pu être enregistrée. Réessayez.");
-    expect(en.messageActions.reactionError).toBe("Your reaction couldn't be saved. Please try again.");
+    expect(en.messageActions.reactionError).toBe("Your reaction couldn't be saved. Try again.");
     expect(fr.messageActions.reactionBy("Camille", "Rire")).toBe("Camille a réagi : Rire");
     expect(en.messageActions.reactionBy("Camille", "Laugh")).toBe("Camille reacted: Laugh");
   });

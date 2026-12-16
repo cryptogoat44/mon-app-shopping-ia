@@ -1,6 +1,7 @@
 import { Image, type ImageProps } from "expo-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, radius } from "@/theme/tokens";
+import { duration } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Les images de l'app (charte d'homogénéité, règle R27 ; décision du fondateur du 16 décembre 2026 : « une
@@ -13,8 +14,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // - Proportions gardées : l'image remplit son cadre sans se déformer (`contentFit`, « cover » par défaut).
 // - Une image qui dit quelque chose a un nom (`label`), lu par VoiceOver ; sans nom, elle est décorative et muette.
 
-/** La durée du fondu (millisecondes) : celle de l'image d'une pièce (lib/piece-image.ts, HD_FADE_MS). */
-export const IMAGE_FADE_MS = 180;
+/** La durée du fondu (millisecondes) : celle de l'image d'une pièce (lib/piece-image.ts, HD_FADE_MS), le fondu court
+ * commun (theme/motion.ts). */
+export const IMAGE_FADE_MS = duration.quick;
 
 export type FadeInImageProps = Omit<ImageProps, "transition" | "accessible" | "accessibilityLabel" | "alt"> & {
   /** Le nom de l'image pour VoiceOver ; absent : décorative, muette. */

@@ -1,33 +1,36 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { getActiveScheme } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
+import { easing } from "@/theme/motion";
 import { t } from "@/i18n";
 import { usePreferences } from "@/lib/preferences-context";
-import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, NOTE_FADE_MS, THUMB_FADE_MS, UPLOAD_FADE_MS } from "@/lib/waiting-timeline";
 import type { UploadStep } from "@/lib/upload-steps";
 import type { YourPieceImage } from "@/lib/your-piece";
-import { ResultInfoLine, ResultSortBar } from "@/components/result-sort-bar";
-import { YourPiece, YourPiecePlace } from "@/components/your-piece";
+import { heroAspectRatio } from "@/lib/result-hero";
+import { ResultSortBar } from "@/components/result-sort-bar";
+import { YourPieceChip } from "@/components/your-piece";
 import { FadeSwap } from "@/components/fade-swap";
 import { themedStyles } from "@/theme/themed-styles";
 
 // L'attente d'une recherche (build 7, croquis 3 validé par le fondateur, étude transition-et-capture.md A.2) : la
 // page de résultats elle-même, avant ses résultats. Les blocs du haut sont ceux de l'écran Résultat, aux mêmes
 // mesures (styles recopiés de spot/result.tsx et vérifiés identiques par tests/attente-resultats.test.ts) :
-// « Annuler » à la place de « Fermer », les pastilles du membre (inertes), la ligne grise réservée, « Votre pièce »
-// nette, la place de la grande image, et la phrase d'attente en Bodoni à la place exacte du nom de la pièce.
+// « Annuler » à la place de « Fermer », les pastilles du membre (inertes), la place de la rangée des liens, la place
+// de la grande image avec « Votre pièce » nette posée dessus, et la phrase d'attente en Bodoni à la place exacte du nom.
+// Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026) : la grande image est
+// plafonnée en hauteur (lib/result-hero.ts, la même forme que sur la page), « Votre pièce » est une pastille posée sur
+// elle, et la ligne grise est passée sous le prix : plus de ligne réservée sous les pastilles.
 // Aucun faux texte : seules les places des images sont dessinées (plinthe, la couleur réservée aux photos des
 // pièces). Seules ces places respirent, très lentement, à partir de 600 ms, jamais sous « Réduire les animations ».
 
 const NBSP = "\u00a0";
-/** La ligne grise réservée : deux lignes vides, la place du verdict (« Pièce identifiée, d'après les titres des
- * boutiques : 8 boutiques, de 58 € à 128 € ») tel qu'il s'écrit le plus souvent, comme sur le croquis : « Votre
- * pièce » et la grande image sont déjà à leur place définitive. */
-const RESERVED_INFO = `${NBSP}\n${NBSP}`;
 const noop = () => {};
+/** Fondus et respiration sur le fil de l'affichage (le site n'en a pas). */
+const useNativeDriver = Platform.OS !== "web";
 
 /** La respiration des places d'images : opacité de 1 à 0,6 et retour (2,4 s par souffle), à partir de 600 ms après
  * l'apparition ; fixe à 1 quand `active` est faux ou sous « Réduire les animations ». */
@@ -41,11 +44,11 @@ export function useBreath(active: boolean): Animated.Value {
       opacity.setValue(1);
       return;
     }
-    const easing = Easing.inOut(Easing.sin);
+    // La courbe des respirations de toute l'app (theme/motion.ts : « in-out sinus »).
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: BREATH_LOW, duration: BREATH_HALF_MS, easing, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 1, duration: BREATH_HALF_MS, easing, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: BREATH_LOW, duration: BREATH_HALF_MS, easing: easing.loop, useNativeDriver }),
+        Animated.timing(opacity, { toValue: 1, duration: BREATH_HALF_MS, easing: easing.loop, useNativeDriver }),
       ])
     );
     const start = setTimeout(() => loop.start(), BREATH_DELAY_MS);
@@ -67,10 +70,10 @@ function FadingText({ text, style, children }: { text: string; style: object; ch
   useEffect(() => {
     if (text === shown) return;
     const half = fadeMs(NOTE_FADE_MS, reduceMotion) / 2;
-    const fade = Animated.timing(opacity, { toValue: 0, duration: half, useNativeDriver: true });
+    const fade = Animated.timing(opacity, { toValue: 0, duration: half, easing: easing.standard, useNativeDriver });
     fade.start(() => {
       setShown(text);
-      Animated.timing(opacity, { toValue: 1, duration: half, useNativeDriver: true }).start();
+      Animated.timing(opacity, { toValue: 1, duration: half, easing: easing.standard, useNativeDriver }).start();
     });
     return () => fade.stop();
   }, [text]);
@@ -109,19 +112,20 @@ function UploadLine({ step }: { step: UploadStep }) {
   );
 }
 
-/** La vignette nette, qui paraît en fondu quand elle remplace sa place (vidéo : la zone vient d'être trouvée). */
+/** La vignette nette, qui paraît en fondu par-dessus sa place (vidéo : la zone vient d'être trouvée). Croquis 29 : la
+ * pastille « Votre pièce » posée sur la place de la grande image (le calque couvre l'image, seule la pastille touche). */
 function ThumbnailFadeIn({ image, fade }: { image: YourPieceImage; fade: boolean }) {
   const opacity = useRef(new Animated.Value(fade ? 0 : 1)).current;
   const reduceMotion = useReduceMotion();
   useEffect(() => {
     if (!fade) return;
-    const animation = Animated.timing(opacity, { toValue: 1, duration: fadeMs(THUMB_FADE_MS, reduceMotion), useNativeDriver: true });
+    const animation = Animated.timing(opacity, { toValue: 1, duration: fadeMs(THUMB_FADE_MS, reduceMotion), easing: easing.standard, useNativeDriver });
     animation.start();
     return () => animation.stop();
   }, []);
   return (
-    <Animated.View style={{ opacity }}>
-      <YourPiece image={image} actionPlace />
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents="box-none">
+      <YourPieceChip image={image} />
     </Animated.View>
   );
 }
@@ -160,7 +164,10 @@ export function ResultsSkeleton({
   const { resultView: view } = usePreferences();
   // La vignette n'a pas été connue d'emblée : quand elle arrive, elle paraît en fondu.
   const startedPending = useRef(thumbnail === "pending");
-  const hero = <Animated.View style={[styles.hero, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  // Croquis 29 : la forme de la grande image de la page (lib/result-hero.ts), à la même largeur.
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);
+  const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 
   if (shapesOnly) return hero;
 
@@ -180,15 +187,16 @@ export function ResultsSkeleton({
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {/* « En stock » montré comme sur le croquis validé : il s'affiche avec la plupart des résultats. */}
           <ResultSortBar view={view} onChange={noop} summary={null} stockShown />
-          {/* La ligne grise réservée (deux lignes vides), cachée à VoiceOver. */}
-          <ResultInfoLine summary={RESERVED_INFO} />
         </View>
-        {thumbnail ? (
-          <View style={styles.contextRow}>
-            {thumbnail === "pending" ? <YourPiecePlace opacity={breath} actionPlace /> : <ThumbnailFadeIn image={thumbnail} fade={startedPending.current} />}
-          </View>
-        ) : null}
-        {hero}
+        {/* La place de la rangée des liens (« Ce n'est pas la bonne pièce ? », que toute nouvelle recherche propose). */}
+        <View style={styles.contextRow} />
+        {/* La place de la grande image, et « Votre pièce » posée dessus (vidéo : son rond vide tant que la zone n'est pas
+            trouvée ; la vignette nette paraît ensuite en fondu par-dessus). */}
+        <View>
+          {hero}
+          {thumbnail === "pending" || (thumbnail && startedPending.current) ? <YourPieceChip image={null} /> : null}
+          {thumbnail && thumbnail !== "pending" ? <ThumbnailFadeIn image={thumbnail} fade={startedPending.current} /> : null}
+        </View>
         <Text style={styles.rankLabel} accessibilityElementsHidden importantForAccessibility="no">
           {NBSP}
         </Text>
@@ -214,14 +222,16 @@ export function ResultsSkeleton({
 // Mesures de spot/result.tsx (nav, navSide, close, content, verdictPlace, contextRow, heroSkeleton, rankLabel,
 // name) : les mêmes au point près, pour que le passage aux résultats ne fasse rien sauter.
 const styles = themedStyles(() => ({
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
+  // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
+  // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
+  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   verdictPlace: { minHeight: 1 },
-  contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.md },
+  contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.xs },
   // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`), avec le
-  // filet très fin de la tuile en thème clair (piece-tile.tsx).
+  // filet très fin de la tuile en thème clair (piece-tile.tsx). Le carré par défaut ; sa forme vraie au rendu (heroRatio).
   hero: {
     width: "100%",
     aspectRatio: 1,

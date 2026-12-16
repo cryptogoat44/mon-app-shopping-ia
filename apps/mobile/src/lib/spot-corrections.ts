@@ -51,8 +51,8 @@ export function failureCorrections(reason: SpotFailReason, context: CorrectionCo
   // En pause (fournisseur en panne, lot garde-fous) : un nouvel essai serait refusé jusqu'à la fin de la pause.
   if (reason === "running" || reason === "paused") return [];
   if (reason === "needs_photo" || !context.hasDraft) return context.fromLink ? ["add_video"] : [];
-  // Panne : réessayer d'abord ; l'image reste la bonne.
-  if (reason === "technical") return ["retry", context.hasVideo ? "choose_myself" : "reframe"];
+  // Panne, ou pas de réseau au lancement (build 11) : réessayer d'abord ; l'image reste la bonne.
+  if (reason === "technical" || reason === "offline") return ["retry", context.hasVideo ? "choose_myself" : "reframe"];
   // Rien trouvé : une autre image vaut mieux qu'un nouvel essai à l'identique.
   if (!context.hasVideo) return ["reframe"];
   return [context.remainingMoments > 0 ? "try_another" : "reframe", "choose_myself"];

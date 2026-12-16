@@ -4,10 +4,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MESSAGE_REACTION_KINDS, type MessageReactionKind } from "@monapp/shared-types";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { PRESSED_OPACITY } from "@/theme/pressed";
+// Le petit ressort commun des choses qui paraissent avec un peu de vie (theme/motion.ts : mêmes valeurs qu'avant).
+import { spring } from "@/theme/motion";
 import { t } from "@/i18n";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
 import { menuBottom, menuPlacement } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
+import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { FeedIcon, HeartIcon } from "@/components/icons";
 import { BlockIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
@@ -87,7 +90,9 @@ const GROUP_GAP = 6;
 const ANCHOR_GAP = 10;
 /** Le menu grandit depuis le message (retour du fondateur du 15 décembre 2026) : sa taille de départ, et le ressort. */
 const GROW_FROM = 0.86;
-const GROW_SPRING = { stiffness: 340, damping: 28, mass: 1 } as const;
+const GROW_SPRING = spring.pop;
+/** Le curseur de VoiceOver passe sur le premier choix une fois la fenêtre posée (son fondu). */
+const MENU_FOCUS_DELAY_MS = 350;
 /** La capsule des réactions (le croquis) : 52 de haut, six ronds de 44 points à toucher, 2 points entre eux. */
 const CAPSULE_HEIGHT = 52;
 const REACTION_SIZE = 44;
@@ -162,6 +167,15 @@ export function MessageActionsSheet({
     // dans ce menu : mêmes actions partout).
     Animated.spring(grow, { toValue: 1, useNativeDriver: true, ...GROW_SPRING }).start();
   }, [visible, reduceMotion, grow]);
+
+  // VoiceOver commence par la première réaction (ou la première action), comme les menus d'iOS, et non par « Annuler »,
+  // le fond plein écran posé avant eux (il reste là, et le geste d'échappement aussi ; analyse VoiceOver du
+  // 16 décembre 2026). Le délai laisse le fondu de la fenêtre se poser.
+  const firstChoice = useRef<View>(null);
+  useEffect(() => {
+    if (!visible) return;
+    return moveAccessibilityFocus(firstChoice, MENU_FOCUS_DELAY_MS);
+  }, [visible]);
 
   function choose(action: MessageAction) {
     onClose();
@@ -256,6 +270,7 @@ export function MessageActionsSheet({
               return (
                 <Pressable
                   key={kind}
+                  ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}
                   style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null]}
                   onPress={() => react(kind)}
                   accessibilityRole="button"
@@ -285,6 +300,7 @@ export function MessageActionsSheet({
                   <View key={action}>
                     {index > 0 ? <View style={styles.line} /> : null}
                     <Pressable
+                      ref={!reactions && groupIndex === 0 && index === 0 ? firstChoice : undefined}
                       style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
                       onPress={() => choose(action)}
                       accessibilityRole="button"

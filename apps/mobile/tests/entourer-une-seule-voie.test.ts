@@ -100,7 +100,7 @@ describe("conseil « Zone large » : à l'écran", () => {
   });
 
   it("textes FR et EN, en « vous »", () => {
-    expect(fr.launch.wideZoneHint).toBe("Zone large : entourez seulement la pièce, le résultat sera plus juste.");
+    expect(fr.launch.wideZoneHint).toBe("Zone large : entourez seulement la pièce, le résultat sera plus juste.");
     expect(en.launch.wideZoneHint).toBe("Wide area: circle only the piece for a more accurate result.");
   });
 });
@@ -134,7 +134,7 @@ describe("une seule voie : plus de champ des mots sur « Entourez la pièce »",
   it("rien n'est détruit : le code du champ et la note de l'avocat restent dans le source, intacts", () => {
     expect(ask).toContain("placeholder={`${t.launch.photoLabel} · ${t.launch.photoPlaceholder}`}");
     expect(fr.launch.photoWordsNote).toBe(
-      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
+      "Vos mots servent seulement à trier les propositions : ils ne partent pas avec l'image vers la recherche. Ils ne sont envoyés à un moteur de recherche que si vous lancez vous-même une recherche avec vos mots."
     );
     expect(en.launch.photoWordsNote).toContain("Your words are only used to sort the suggestions");
   });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { duration, spring } from "../src/theme/motion";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -268,12 +269,18 @@ describe("le zoom sur place dans EnlargeableImage (lecture du code)", () => {
 
   it("au dernier doigt levé, ou geste repris par le système : retour en ressort, piloté en natif", () => {
     expect(inPlace).toMatch(/onPanResponderTerminate: \(\) => \{\s+active = false;\s+giveBack\(\);/);
-    expect(inPlace).toContain("Animated.spring(value, { toValue, useNativeDriver: true, ...RETURN_SPRING })");
-    expect(viewer).toContain("const RETURN_SPRING = { stiffness: 260, damping: 26, mass: 1 } as const;");
+    // Piloté en natif sur l'iPhone (le site, qui ouvre aussi l'image en grand, n'a pas de pilote natif).
+    expect(viewer).toContain('const useNativeDriver = Platform.OS !== "web";');
+    expect(inPlace).toContain("Animated.spring(value, { toValue, useNativeDriver, ...RETURN_SPRING })");
+    // Le ressort commun du retour au repos (theme/motion.ts), aux valeurs du zoom validé.
+    expect(viewer).toContain("const RETURN_SPRING = spring.settle;");
+    expect(spring.settle).toEqual({ stiffness: 260, damping: 26, mass: 1 });
     // « Réduire les animations » : retour court, sans ressort.
     expect(inPlace).toContain("useReduceMotion()");
-    expect(inPlace).toContain("Animated.timing(value, { toValue, duration: RETURN_REDUCED_MS, useNativeDriver: true })");
-    expect(viewer).toContain("const RETURN_REDUCED_MS = 120;");
+    expect(inPlace).toContain("Animated.timing(value, { toValue, duration: RETURN_REDUCED_MS, useNativeDriver })");
+    // Le fondu court commun (theme/motion.ts, 180 ms ; 120 avant).
+    expect(viewer).toContain("const RETURN_REDUCED_MS = duration.quick;");
+    expect(duration.quick).toBe(180);
     // L'écran est prévenu : défilement bloqué, puis rendu.
     expect(inPlace).toContain('changeStateRef.current("zooming")');
     expect(inPlace).toContain('changeStateRef.current("returning")');

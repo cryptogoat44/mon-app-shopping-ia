@@ -212,18 +212,18 @@ describe("textes en français et en anglais", () => {
     expect(en.wishlist.searchLabel).toBe("Search your Wishlist by name or shop");
     expect(fr.wishlist.clearSearch).toBe("Effacer la recherche");
     expect(en.wishlist.clearSearch).toBe("Clear search");
-    expect(fr.wishlist.searchEmpty("veste", false)).toBe("Aucune envie ne correspond à « veste ».");
-    expect(fr.wishlist.searchEmpty("veste", true)).toBe("Aucune envie de cette collection ne correspond à « veste ».");
+    expect(fr.wishlist.searchEmpty("veste", false)).toBe("Aucune envie ne correspond à « veste ».");
+    expect(fr.wishlist.searchEmpty("veste", true)).toBe("Aucune envie de cette collection ne correspond à « veste ».");
     expect(en.wishlist.searchEmpty("jacket", false)).toBe("No wishes match “jacket”.");
   });
 
   it("la ligne du total, au singulier et au pluriel", () => {
-    expect(fr.wishlist.totalLine(12, "1 249 €", "all")).toBe("12 envies · total 1 249 €");
-    expect(fr.wishlist.totalLine(1, "120 €", "search")).toBe("1 envie trouvée · total 120 €");
-    expect(fr.wishlist.noPriceLine(3, "collection")).toBe("3 envies dans cette collection · aucun prix indiqué");
-    expect(fr.wishlist.totalWithoutPrice(2)).toBe("+ 2 sans prix");
-    expect(fr.wishlist.totalOtherCurrency(1)).toBe("+ 1 dans une autre devise");
-    expect(fr.wishlist.totalOtherCurrency(3)).toBe("+ 3 dans d'autres devises");
+    expect(fr.wishlist.totalLine(12, "1 249 €", "all")).toBe("12\u00a0envies · total 1 249 €");
+    expect(fr.wishlist.totalLine(1, "120 €", "search")).toBe("1\u00a0envie trouvée · total 120 €");
+    expect(fr.wishlist.noPriceLine(3, "collection")).toBe("3\u00a0envies dans cette collection · aucun prix indiqué");
+    expect(fr.wishlist.totalWithoutPrice(2)).toBe("+ 2\u00a0sans prix");
+    expect(fr.wishlist.totalOtherCurrency(1)).toBe("+ 1 dans une autre devise");
+    expect(fr.wishlist.totalOtherCurrency(3)).toBe("+ 3\u00a0dans d'autres devises");
     expect(en.wishlist.totalLine(1, "€120", "all")).toBe("1 wish · total €120");
     expect(en.wishlist.totalLine(12, "€1,249", "collection")).toBe("12 wishes in this collection · total €1,249");
     expect(en.wishlist.totalOtherCurrency(2)).toBe("+ 2 in other currencies");
@@ -239,7 +239,7 @@ describe("textes en français et en anglais", () => {
     expect(fr.wishlist.sortShort).toEqual({ recent: "Récentes", price_asc: "Prix ↑", price_desc: "Prix ↓" });
     expect(en.wishlist.sortShort).toEqual({ recent: "Recent", price_asc: "Price ↑", price_desc: "Price ↓" });
     // VoiceOver lit le nom entier du tri, jamais la flèche.
-    expect(fr.wishlist.sortButtonLabel(fr.wishlist.sortPriceAsc)).toBe("Trier, actuellement : Prix croissant");
+    expect(fr.wishlist.sortButtonLabel(fr.wishlist.sortPriceAsc)).toBe("Trier, actuellement\u00a0: Prix croissant");
     expect(en.wishlist.sortButtonLabel(en.wishlist.sortPriceDesc)).toBe("Sort, currently: Price: high to low");
     expect(fr.collections.ownOptionsLabel("Montres")).toBe("Options de la collection Montres");
     expect(en.collections.ownOptionsLabel("Watches")).toBe("Options for the collection Watches");
@@ -252,6 +252,6 @@ describe("textes en français et en anglais", () => {
   it("vouvoiement, jamais de tutoiement", () => {
     const french = [fr.wishlist.searchLabel, fr.wishlist.sortLabel, fr.wishlist.partialNote(480), fr.wishlist.totalLoading, fr.wishlist.privacyTitle, fr.wishlist.searchClose, fr.collections.ownOptionsPosts].join(" ");
     expect(french).not.toMatch(/\b(tu|ton|ta|tes|toi)\b/i);
-    expect(fr.wishlist.partialNote(480)).toBe("Calculé sur les 480 envies chargées : faites défiler pour voir les suivantes.");
+    expect(fr.wishlist.partialNote(480)).toBe("Calculé sur les 480 envies chargées : faites défiler pour voir les suivantes.");
   });
 });

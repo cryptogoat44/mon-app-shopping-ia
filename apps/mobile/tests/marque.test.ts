@@ -214,7 +214,7 @@ describe("textes de l'app avec un autre nom", () => {
     }
     expect(fr.welcome.explain).toBe("Ajoutez une vidéo ou une photo. Zorglub retrouve la pièce et vous dit où l'acheter.");
     expect(en.appUpdate.title).toBe("Update Zorglub");
-    expect(fr.post.shareMessage("Léa", "Dimanche")).toBe("Léa sur Zorglub : « Dimanche »");
+    expect(fr.post.shareMessage("Léa", "Dimanche")).toBe("Léa sur Zorglub : « Dimanche »");
     expect(fr.settings.exportFileBase).toBe("zorglub-mes-donnees");
     expect(contact.CONTACT_SUBJECT).toBe("Zorglub — contact");
   });

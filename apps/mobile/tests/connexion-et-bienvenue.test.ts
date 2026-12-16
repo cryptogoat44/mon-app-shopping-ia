@@ -44,7 +44,12 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
   });
 
   it("le pied est posé en bas, hors de la liste ; sous le clavier ouvert, VoiceOver ne s'y arrête plus", () => {
-    expect(authForm.indexOf("{footer ? (")).toBeGreaterThan(authForm.indexOf("</ScrollView>"));
+    expect(authForm.indexOf("{footer && !footerUnderForm ? (")).toBeGreaterThan(authForm.indexOf("</ScrollView>"));
+    // Site, sur un ordinateur seulement (revue « site web » du 16 décembre 2026) : le pied suit le formulaire, dans la
+    // liste ; sur le téléphone (et l'iPhone, toujours « phone »), il reste en bas.
+    const scroll = authForm.slice(authForm.indexOf("<ScrollView"), authForm.indexOf("</ScrollView>"));
+    expect(scroll).toContain("{footer && footerUnderForm ? <View style={styles.footerUnderForm}>{footer}</View> : null}");
+    expect(authForm).toContain('const footerUnderForm = useSiteLayout() !== "phone";');
     expect(authForm).toContain("accessibilityElementsHidden={keyboardShown}");
     expect(authForm).toContain('importantForAccessibility={keyboardShown ? "no-hide-descendants" : "auto"}');
     expect(authForm).toContain('Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow"');
@@ -123,13 +128,25 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
     const footer = signIn.slice(signIn.indexOf("footer={"), signIn.indexOf("</AuthScreen>"));
     expect(footer).toContain("{t.auth.signIn.noAccount}");
     // Charte d'homogénéité (R9) : le bouton encadré commun, vers l'inscription.
-    expect(footer).toContain('<Button variant="secondary" fullWidth label={t.auth.signIn.createAccount} onPress={() => router.push("/sign-up")} />');
+    // Analyse « parcours » (16 décembre 2026) : l'un REMPLACE l'autre (la pile reste « Bienvenue → un écran ») ; refusé :
+    // empiler inscription → connexion → inscription…
+    expect(footer).toContain('<Button variant="secondary" fullWidth label={t.auth.signIn.createAccount} onPress={() => router.replace("/sign-up")} />');
+    expect(signIn).not.toContain('router.push("/sign-up")');
     expect(button).toContain("secondary: { borderWidth: 1, borderColor: color.filet },");
     const signUpFooter = signUp.slice(signUp.indexOf("footer={"), signUp.indexOf("<Text style={styles.title}", signUp.indexOf("footer={")));
     expect(signUpFooter).toContain("{t.auth.signUp.hasAccount}");
     // Charte d'homogénéité (R9) : le même bouton encadré commun, vers la connexion.
-    expect(signUpFooter).toContain('<Button variant="secondary" fullWidth label={t.auth.signIn.cta} onPress={() => router.push("/sign-in")} />');
-    expect([fr.auth.signIn.noAccount, fr.auth.signIn.createAccount, fr.auth.signUp.hasAccount]).toEqual(["Pas encore de compte ?", "Créer un compte", "Déjà un compte ?"]);
+    expect(signUpFooter).toContain('<Button variant="secondary" fullWidth label={t.auth.signIn.cta} onPress={() => router.replace("/sign-in")} />');
+    expect(signUp).not.toContain('router.push("/sign-in")');
+    // « Vérifiez votre boîte mail » : « ‹ » rouvre le formulaire (corriger l'adresse) ; « Retour à la connexion » remplace.
+    expect(signUp).toContain("<AuthScreen onBack={() => setConfirmationSentAt(null)}>");
+    expect(signUp).toContain('onPress={() => router.replace("/sign-in")} style={styles.link} />');
+    // « Mot de passe oublié » envoyé : retour à la connexion déjà ouverte dessous, jamais un second exemplaire.
+    expect(forgot).toContain('onPress={() => router.dismissTo("/sign-in")}');
+    expect(forgot).not.toContain('<Button fullWidth label={t.auth.forgot.back} onPress={() => router.replace("/sign-in")}');
+    // Le lien du nouveau mot de passe : une sortie dans tous les états sauf le formulaire (vérification comprise).
+    expect(reset).toContain('const leave = phase === "ready" ? undefined : () => router.replace("/");');
+    expect([fr.auth.signIn.noAccount, fr.auth.signIn.createAccount, fr.auth.signUp.hasAccount]).toEqual(["Pas encore de compte ?", "Créer un compte", "Déjà un compte ?"]);
     expect([en.auth.signIn.noAccount, en.auth.signIn.createAccount, en.auth.signUp.hasAccount]).toEqual(["No account yet?", "Create an account", "Already have an account?"]);
   });
 
@@ -153,7 +170,7 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect(en.help.entry.startsWith(en.welcome.help)).toBe(true);
     // « Aide » est dans la barre du haut, avec la langue, avant l'image.
     expect(welcome.indexOf("<SegmentedChoice")).toBeLessThan(welcome.indexOf("accessibilityLabel={t.help.entry}"));
-    expect(welcome.indexOf("accessibilityLabel={t.help.entry}")).toBeLessThan(welcome.indexOf("<WelcomeVisual />"));
+    expect(welcome.indexOf("accessibilityLabel={t.help.entry}")).toBeLessThan(welcome.indexOf("<WelcomeVisual height={visualHeight} />"));
   });
 
   it("la langue en pastilles compactes : 32 pt dessinés, 44 pt sous le doigt", () => {
@@ -165,7 +182,7 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
   });
 
   it("l'image, puis le mot-symbole et la phrase ; en bas « Créer un compte » pleine, « J'ai déjà un compte » encadrée, puis les documents", () => {
-    const order = ["<WelcomeVisual />", '<Wordmark size="large" heading />', "{t.welcome.explain}", "{t.welcome.cta}", "{t.welcome.login}", "{t.welcome.terms}", "{t.welcome.privacy}"].map((part) => welcome.indexOf(part));
+    const order = ["<WelcomeVisual height={visualHeight} />", '<Wordmark size="large" heading />', "{t.welcome.explain}", "{t.welcome.cta}", "{t.welcome.login}", "{t.welcome.terms}", "{t.welcome.privacy}"].map((part) => welcome.indexOf(part));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // Charte d'homogénéité (R9, 16 décembre 2026) : LE bouton commun, plein puis encadré, à la hauteur de ceux de la
@@ -190,8 +207,10 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect(visual.match(/<Rect x=\{\d+\} y=\{\d+\} width=\{1[35]0\} height=\{(190|220)\} rx=\{1[68]\}/g)).toHaveLength(3);
     expect(visual).toContain("fill={color.encre}");
     expect(visual).toMatch(/stroke=\{color\.dorure\}\s+strokeWidth=\{3\}\s+strokeLinecap="round"/);
-    // Sur un petit écran, l'image cède sa hauteur la première, sans se déformer.
+    // Sur un petit écran, l'image cède sa hauteur la première, sans se déformer : sur un écran fixe, d'elle-même ; dans la
+    // page qui défile du premier écran, à la hauteur mesurée qu'il lui donne (lib/welcome-layout.ts).
     expect(visual).toMatch(/visual: \{[^\n]*flexShrink: 1,/);
+    expect(visual).toContain("height === undefined ? null : { height, flexBasis: height }");
     expect(visual).toContain('<Svg width="100%" height="100%" viewBox={VIEW_BOX}>');
   });
 });

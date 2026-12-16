@@ -114,7 +114,7 @@ describe("la vraie raison, et « Réessayer » seulement quand c'est passager", 
       expect(dict.videoLink.retry.length).toBeGreaterThan(3);
     }
     expect(fr.player.frameFailed).toBe("L'image de ce moment n'a pas pu être prise. Choisissez un autre moment.");
-    expect(fr.videoLink.leadNotPlayable).toBe("Instagram ne permet pas de lire cette vidéo en dehors de son application. Trois gestes suffisent :");
+    expect(fr.videoLink.leadNotPlayable).toBe("Instagram ne permet pas de lire cette vidéo en dehors de son app. Trois gestes suffisent\u00a0:");
   });
 });
 

@@ -38,14 +38,18 @@ export interface FollowButton {
   hint: string | undefined;
   /** Bouton plein (action principale : « Suivre ») ou discret. */
   primary: boolean;
+  /** Lu par VoiceOver dans une liste : le libellé, puis le nom de la personne (« Suivre : Marie ») ; sans nom, le
+   * libellé seul (analyse VoiceOver du 16 décembre 2026). */
+  accessibilityLabel: string | undefined;
 }
 
 /** Le bouton d'abonnement. `followingLabel` : le libellé de l'état « abonné(e) »
  * de l'écran (« Ne plus suivre » sur un profil, « Suivi(e) » dans la recherche). */
-export function followButton(state: FollowState, followingLabel: string): FollowButton {
-  if (state === "requested") return { label: t.privateAccount.requested, hint: t.privateAccount.requestedHint, primary: false };
-  if (state === "following") return { label: followingLabel, hint: undefined, primary: false };
-  return { label: t.userProfile.follow, hint: undefined, primary: true };
+export function followButton(state: FollowState, followingLabel: string, name?: string): FollowButton {
+  const named = (label: string) => (name ? t.userProfile.followButtonFor(label, name) : undefined);
+  if (state === "requested") return { label: t.privateAccount.requested, hint: t.privateAccount.requestedHint, primary: false, accessibilityLabel: named(t.privateAccount.requested) };
+  if (state === "following") return { label: followingLabel, hint: undefined, primary: false, accessibilityLabel: named(followingLabel) };
+  return { label: t.userProfile.follow, hint: undefined, primary: true, accessibilityLabel: named(t.userProfile.follow) };
 }
 
 interface ProfileShell {

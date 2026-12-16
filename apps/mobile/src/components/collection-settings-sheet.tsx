@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary, CollectionVisibility } from "@monapp/shared-types";
@@ -8,6 +8,7 @@ import { ApiError, deleteCollection, updateCollection } from "@/lib/api";
 import { canSaveName, cleanCollectionName, collectionState, needsShareConfirmation, shareBlockedByModeration, visibilityOptions } from "@/lib/collections";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
+import { useAccessibilityFocus } from "@/lib/accessibility";
 import { Button } from "@/components/button";
 import { CollectionNameField } from "@/components/collection-name-sheet";
 import { ErrorMessage } from "@/components/error-message";
@@ -48,6 +49,10 @@ export function CollectionSettingsSheet({
   const [error, setError] = useState<string | null>(null);
   const [confirmShare, setConfirmShare] = useState(false);
   const busy = running !== null;
+  // La question « Partager avec vos amis ? » paraît sur place : le rôle « alerte » ne dit rien sur l'iPhone ; le curseur
+  // de VoiceOver va sur elle (analyse VoiceOver du 16 décembre 2026).
+  const confirmTitleRef = useRef<Text>(null);
+  useAccessibilityFocus(confirmTitleRef, confirmShare);
 
   useEffect(() => {
     // Build 11 (troisième vague) : fermée, rien ne se vide pendant que la feuille redescend ; chaque ouverture repart
@@ -153,7 +158,7 @@ export function CollectionSettingsSheet({
         <Text style={[styles.hint, current.hidden ? styles.hidden : null]}>{collectionState(current)}</Text>
         {confirmShare ? (
           <View style={styles.confirm} testID="confirmer-amis">
-            <Text style={styles.confirmTitle} accessibilityRole="alert">
+            <Text ref={confirmTitleRef} style={styles.confirmTitle} accessibilityRole="alert">
               {t.collections.shareConfirmTitle}
             </Text>
             <Text style={styles.confirmText}>{t.collections.shareConfirm}</Text>

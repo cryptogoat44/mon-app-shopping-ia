@@ -65,7 +65,8 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
     expect(skeleton).not.toMatch(/<\/FadingText>\s*\)?\s*(: null\})?\s*<UploadLine/);
     // Permis : le texte et ce qui est dessous partagent une seule opacité, et le texte ne change que quand elle est à 0.
     expect(fading).toMatch(/<Animated\.View style=\{\{ opacity \}\}>\s+<Text style=\{style\} accessibilityLiveRegion="polite">\s+\{shown\}\s+<\/Text>\s+\{children\}\s+<\/Animated\.View>/);
-    expect(fading).toMatch(/Animated\.timing\(opacity, \{ toValue: 0, duration: half, useNativeDriver: true \}\);\s+fade\.start\(\(\) => \{\s+setShown\(text\);/);
+    // Grammaire commune du mouvement (theme/motion.ts) : la courbe commune, sur le fil de l'affichage (hors du site).
+    expect(fading).toMatch(/Animated\.timing\(opacity, \{ toValue: 0, duration: half, easing: easing\.standard, useNativeDriver \}\);\s+fade\.start\(\(\) => \{\s+setShown\(text\);/);
     expect(skeleton).toMatch(/\{note \? \(\s+<FadingText text=\{note\} style=\{styles\.note\}>\s+<UploadLine step=\{upload\} \/>\s+<\/FadingText>\s+\) : \(\s+<UploadLine step=\{upload\} \/>\s+\)\}/);
   });
 
@@ -74,14 +75,16 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
     expect(skeleton).toContain('const NBSP = "\\u00a0";');
   });
 
-  it("un fondu de 180 ms (150 sous « Réduire les animations ») ; jamais un mouvement", () => {
+  it("un fondu de 180 ms (le fondu commun sous « Réduire les animations ») ; jamais un mouvement", () => {
     expect(UPLOAD_FADE_MS).toBe(180);
     expect(fadeMs(UPLOAD_FADE_MS, false)).toBe(180);
     expect(fadeMs(UPLOAD_FADE_MS, true)).toBe(REDUCED_FADE_MS);
     expect(uploadLine).toContain("<FadeSwap swapKey={step} durationMs={fadeMs(UPLOAD_FADE_MS, reduceMotion)}>");
     expect(fadeSwap).not.toMatch(/translate|scale|LayoutAnimation|height:/);
-    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 0, duration: half, useNativeDriver: true })");
-    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 1, duration: half, useNativeDriver: true })");
+    // La courbe commune (theme/motion.ts), sur le fil de l'affichage hors du site (FADE).
+    expect(fadeSwap).toContain('const FADE = { easing: easing.standard, useNativeDriver: Platform.OS !== "web" } as const;');
+    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 0, duration: half, ...FADE })");
+    expect(fadeSwap).toContain("Animated.timing(opacity, { toValue: 1, duration: half, ...FADE })");
   });
 
   it("VoiceOver lit la ligne sans la coche : « Photo envoyée. Comparaison avec les sites en ligne… »", () => {

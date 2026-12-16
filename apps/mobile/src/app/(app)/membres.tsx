@@ -241,12 +241,13 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
     }
   }
 
-  const button = followButton(state, t.peopleSearch.following);
+  const button = followButton(state, t.peopleSearch.following, member.displayName);
   return (
     <Button
       variant={button.primary ? "primary" : "secondary"}
       size="compact"
       label={button.label}
+      accessibilityLabel={button.accessibilityLabel}
       accessibilityHint={button.hint}
       onPress={() => void toggle()}
     />

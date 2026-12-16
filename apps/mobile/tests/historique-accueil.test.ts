@@ -92,13 +92,15 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(home).toContain("<FlatList");
     // Retours du build 3, point 7 : deux colonnes (voir « grille de deux colonnes » plus bas) ;
     // retours du build 4, point 3 : par paires de cases, dans des lignes typées.
-    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} />');
-    expect(home).toContain('<RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} />');
+    // Croquis 33 (16 décembre 2026) : la case ouvre la même page en grandissant (iPhone) ; « Rouvrir » du menu garde openEntry.
+    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} zoom={reopenZoom(row.left)} />');
+    expect(home).toContain('<RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} zoom={reopenZoom(row.right)} />');
+    expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');
     expect(home).toContain("onEndReached={history.loadMore}");
     expect(home).toContain("onEndReachedThreshold={0.5}");
     expect(home).toContain('keyboardShouldPersistTaps="handled"');
     expect(home).toContain("automaticallyAdjustKeyboardInsets");
-    expect(home).toContain("list.current?.scrollToOffset({ offset: 0, animated: true })");
+    expect(home).toContain("list.current?.scrollToOffset({ offset: 0, animated: !reduceMotionNow() })");
     // L'en-tête est un élément, jamais un composant recréé à chaque rendu (les champs perdraient le clavier).
     expect(home).toContain("ListHeaderComponent={header}");
     expect(home).toContain("const header = (");
@@ -262,7 +264,7 @@ describe("textes : français (« vous ») et anglais, à égalité ; politique d
       expect(typeof en.retrouverPieces[key], key).toBe("string");
       expect(fr.retrouverPieces[key], key).not.toMatch(/\b(tu|ton|ta|tes|toi)\b/i);
     }
-    expect(fr.retrouverPieces.historyNoMatch("sac noir")).toBe("Aucune recherche ne correspond à « sac noir ».");
+    expect(fr.retrouverPieces.historyNoMatch("sac noir")).toBe("Aucune recherche ne correspond à « sac noir ».");
     expect(en.retrouverPieces.historyNoMatch("black bag")).toBe("No search matches “black bag”.");
     expect(fr.retrouverPieces.historyMoreFailed).toContain("votre historique");
   });

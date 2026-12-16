@@ -1290,10 +1290,11 @@ describe("export lisible : étagères des amis (migration 0058)", () => {
     const base = fixture();
     const fr = ws(visibleText(sectionHtml(render({ timeZone: "UTC" }), "account")));
     expect(fr).toContain("Envies montrées à vos amis Oui");
-    expect(fr).toContain("Vault montré à vos amis Non");
+    // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026).
+    expect(fr).toContain("Achats montrés à vos amis Non");
     const en = ws(visibleText(sectionHtml(render({ locale: "en" }), "account")));
     expect(en).toContain("Wishlist shown to your friends Yes");
-    expect(en).toContain("Vault shown to your friends No");
+    expect(en).toContain("Purchases shown to your friends No");
     const { wishes_shown_to_friends: _wishes, vault_shown_to_friends: _vault, friend_shelves_informed_at: _informed, ...withoutColumns } = base.profile!;
     const without = visibleText(sectionHtml(render({}, { ...base, profile: withoutColumns }), "account"));
     expect(without).not.toContain("montrées à vos amis");
@@ -1312,7 +1313,7 @@ describe("export lisible : étagères des amis (migration 0058)", () => {
 
   it("les deux colonnes ont leur libellé : aucune « colonne inconnue »", () => {
     expect(EXPORT_COLUMNS.profile.wishes_shown_to_friends.label).toEqual({ fr: "Envies montrées à vos amis", en: "Wishlist shown to your friends" });
-    expect(EXPORT_COLUMNS.profile.vault_shown_to_friends.label).toEqual({ fr: "Vault montré à vos amis", en: "Vault shown to your friends" });
+    expect(EXPORT_COLUMNS.profile.vault_shown_to_friends.label).toEqual({ fr: "Achats montrés à vos amis", en: "Purchases shown to your friends" });
     const onUnknownColumn = vi.fn();
     render({ onUnknownColumn });
     expect(onUnknownColumn).not.toHaveBeenCalled();

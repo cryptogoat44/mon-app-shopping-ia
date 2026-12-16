@@ -4,6 +4,7 @@ import { useIsFocused, usePathname } from "expo-router";
 import { FullWindowOverlay } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, radius, space } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 import { FLOATING_BAR } from "./tab-bar-metrics";
 import { createKeepClearRegistry, toastBottom, TOAST_HEIGHT, toastOnNavigation, type KeepClearFrame, type KeepClearRegistry } from "./toast-placement";
@@ -12,10 +13,13 @@ import { createKeepClearRegistry, toastBottom, TOAST_HEIGHT, toastOnNavigation, 
 // propre retour visuel (ex. un bouton qui change de libellé). Un seul
 // toast affiché à la fois — une nouvelle demande remplace la précédente.
 const VISIBLE_DURATION_MS = 2200;
-const FADE_IN_MS = 180;
-const FADE_OUT_MS = 220;
+// Le fondu court commun (theme/motion.ts, analyse « mouvement » du 16 décembre 2026 : 180, 220 et 120 ms avant),
+// sur le fil de l'affichage (le site n'en a pas).
+const FADE_IN_MS = duration.quick;
+const FADE_OUT_MS = duration.quick;
+const useNativeDriver = Platform.OS !== "web";
 /** Écran quitté (build 11) : le message s'efface plus vite, pendant que l'écran suivant arrive. */
-const LEAVE_FADE_MS = 120;
+const LEAVE_FADE_MS = duration.quick;
 
 export interface ToastOptions {
   /** Durée d'affichage d'un message plus long à lire (2,2 s sinon). */
@@ -51,13 +55,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setToast({ id, message: text });
       // Les lecteurs d'écran ne voyaient pas passer ces confirmations
       // (audit Lot Q, A11Y-03). Sur le web, la zone annoncée ci-dessous (aria-live)
-      // s'en charge.
-      if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(text);
+      // s'en charge. Sur l'iPhone, l'annonce attend la fin de la précédente (analyse VoiceOver du 16 décembre 2026) :
+      // « Pièce envoyée » suivi du retour au résultat était coupé par l'annonce du changement d'écran.
+      if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });
+      else if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(text);
       opacity.setValue(0);
-      Animated.timing(opacity, { toValue: 1, duration: FADE_IN_MS, useNativeDriver: true }).start();
+      Animated.timing(opacity, { toValue: 1, duration: FADE_IN_MS, easing: easing.standard, useNativeDriver }).start();
       hideTimer.current = setTimeout(() => {
         // Un message arrivé pendant que celui-ci disparaît reste affiché.
-        Animated.timing(opacity, { toValue: 0, duration: FADE_OUT_MS, useNativeDriver: true }).start(() => {
+        Animated.timing(opacity, { toValue: 0, duration: FADE_OUT_MS, easing: easing.standard, useNativeDriver }).start(() => {
           if (shown.current?.id === id) shown.current = null;
           setToast((current) => (current?.id === id ? null : current));
         });
@@ -82,7 +88,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
     shown.current = null;
     if (hideTimer.current) clearTimeout(hideTimer.current);
-    Animated.timing(opacity, { toValue: 0, duration: LEAVE_FADE_MS, useNativeDriver: true }).start(() =>
+    Animated.timing(opacity, { toValue: 0, duration: LEAVE_FADE_MS, easing: easing.standard, useNativeDriver }).start(() =>
       setToast((previous) => (previous?.id === current.id ? null : previous))
     );
   }, [pathname, opacity]);

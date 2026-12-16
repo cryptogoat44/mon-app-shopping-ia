@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import type { TextSearchStatus } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { useAnnounce } from "@/lib/accessibility";
 import { COMPLEMENT_SHOWN_FIRST, firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
 import { Button } from "@/components/button";
@@ -30,6 +31,8 @@ export function textSearchStatusNote(textStatus: TextSearchStatus | null | undef
  * pièce dans d'autres boutiques », le temps de la recherche ; elle disparaît
  * à l'arrivée des boutiques, ou sans message si rien n'est trouvé. */
 export function ShopsPending() {
+  // « Boutiques en attente », dit aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026).
+  useAnnounce(t.result.shopsPending);
   return (
     <View style={styles.pending} accessibilityLiveRegion="polite" testID="shops-pending">
       <ActivityIndicator size="small" color={color.acier} />

@@ -935,7 +935,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const panel = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!circled) return panel.setValue(0);
-    Animated.timing(panel, { toValue: 1, duration: GLIDE_MS, useNativeDriver: true }).start();
+    // La courbe commune (theme/motion.ts), celle du glissé du cadre qu'il accompagne.
+    Animated.timing(panel, { toValue: 1, duration: GLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [circled, panel]);
 
   // La recherche est partie : l'attente prend tout l'écran (le bloc « question » la rend), en CALQUE par-dessus. L'écran
@@ -1270,8 +1271,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                         onPress={hook.toggleMusic}
                         style={styles.musicButton}
                         accessibilityRole="button"
+                        // Une seule convention : le nom dit l'action (« Couper le son » / « Activer le son »), sans un
+                        // « sélectionné » qui la contredisait (analyse VoiceOver du 16 décembre 2026).
                         accessibilityLabel={tk.music ? t.player.controls.mute : t.player.controls.unmute}
-                        accessibilityState={{ selected: tk.music }}
                       >
                         <SoundIcon stroke={tk.music ? color.encre : color.acier} muted={!tk.music} />
                       </Pressable>

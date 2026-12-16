@@ -29,6 +29,7 @@ import { acceptLanguage, getActiveLocale, t } from "@/i18n";
 import { PrivateAccountNote } from "@/components/private-account-note";
 import { PlusIcon, ShareIcon } from "@/components/icons";
 import { ProductFrame } from "@/components/product-frame";
+import { ZoomTarget } from "@/components/zoom-transition";
 import type { ZoomState } from "@/components/image-viewer";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -137,7 +138,10 @@ export default function WishlistItemScreen() {
       setItem(await fetchWishlistItem(id));
       setState("ready");
     } catch (e) {
-      setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
+      if (e instanceof ApiError && e.status === 404) setState("not_found");
+      // Build 11 (erreurs, point 7) : relue au retour sur l'écran, une envie déjà affichée reste à l'écran si la
+      // relecture échoue (réseau faible) ; jamais la page entière remplacée par une erreur. Hors ligne : la capsule.
+      else setState((current) => (current === "ready" ? current : "error"));
     }
   }, [id, loadAlert]);
 
@@ -257,7 +261,10 @@ export default function WishlistItemScreen() {
         )
       ) : (
         <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"}>
-          <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} enlargeable />
+          {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
+          <ZoomTarget>
+            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} enlargeable />
+          </ZoomTarget>
           <Text style={styles.title} accessibilityRole="header">{item.title}</Text>
           {(() => {
             const details = alertDetails(alertState, getActiveLocale());

@@ -47,3 +47,18 @@ export function yourPieceView(image: YourPieceImage, maxWidth: number, maxHeight
   const view = croppedView(image.size, image.crop ?? WHOLE_IMAGE, maxWidth, maxHeight);
   return { frame: view.frame, image: view.image };
 }
+
+/** Croquis 29 (validé par le fondateur le 16 décembre 2026) : la vignette ronde de la pastille « Votre pièce », posée
+ * sur la grande image. La zone remplit le rond (recadrée au centre, comme une photo de profil) : la place de l'image
+ * entière dans un carré de `side` points. Taille inconnue : null (l'image entière, recadrée au centre du rond). */
+export function yourPieceChipView(image: YourPieceImage, side: number): Box | null {
+  const view = yourPieceView(image, side, side);
+  if (!view.image || !(view.frame.width > 0) || !(view.frame.height > 0)) return null;
+  const scale = side / Math.min(view.frame.width, view.frame.height);
+  return {
+    width: view.image.width * scale,
+    height: view.image.height * scale,
+    left: view.image.left * scale - (view.frame.width * scale - side) / 2,
+    top: view.image.top * scale - (view.frame.height * scale - side) / 2,
+  };
+}

@@ -33,6 +33,10 @@ export function MessagesButton({ testID }: { testID: string }) {
       style={({ pressed }) => [styles.button, pressed ? pressedStyle : null]}
       accessibilityRole="button"
       accessibilityLabel={entry.label}
+      // L'icône et sa pastille ne grandissent pas avec le texte : l'appui long montre « Messages, 3 non lus » en grand,
+      // comme la barre du bas (analyse VoiceOver du 16 décembre 2026).
+      accessibilityLargeContentTitle={entry.label}
+      accessibilityShowsLargeContentViewer
       testID={testID}
     >
       <MessagesIcon size={ICON_SIZE} tint={color.encre} />

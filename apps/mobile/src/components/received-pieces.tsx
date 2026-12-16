@@ -8,7 +8,7 @@ import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError, fetchReceivedPieces, removeReceivedPiece } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
-import { formatPrice, timeAgo } from "@/lib/format";
+import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
@@ -16,7 +16,7 @@ import { MoreIcon, SendIcon } from "@/components/icons";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
@@ -85,7 +85,10 @@ function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRe
                   hitSlop={6}
                   style={withPressed()}
                   accessibilityRole="link"
-                  accessibilityLabel={t.common.viewProfile(piece.sender.displayName)}
+                  // Ce qui est écrit (qui l'a envoyée, quand, le prix), en mots entiers ; ouvrir le profil en indice
+                  // (analyse VoiceOver du 16 décembre 2026 : le temps et le prix n'étaient pas lus).
+                  accessibilityLabel={[t.received.from(piece.sender.displayName), timeAgoSpoken(piece.createdAt, getActiveLocale()), price].filter(Boolean).join(", ")}
+                  accessibilityHint={t.common.viewProfile(piece.sender.displayName)}
                 >
                   <Text style={styles.meta}>
                     {[t.received.from(piece.sender.displayName), timeAgo(piece.createdAt, getActiveLocale()), price].filter(Boolean).join(" · ")}
@@ -201,7 +204,8 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
   if (pieces === null && error) return <LoadFailure message={error} onRetry={() => void load()} />;
   if (pieces === null) {
     return (
-      <View style={styles.list}>
+      // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+      <View style={styles.list} {...loadingAccessibility()}>
         {[0, 1].map((i) => (
           <View key={i} style={[styles.row, styles.rowPress]}>
             <Skeleton style={styles.thumb} />

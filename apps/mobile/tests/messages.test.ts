@@ -25,6 +25,7 @@ import {
   readMessagesStatus,
   setMessagesStatus,
   unreadBadge,
+  messageSpokenLabel,
   wishCardPrice,
 } from "../src/lib/conversations";
 import { moderationNoticeLines, systemNotificationLines } from "../src/lib/moderation-labels";
@@ -63,8 +64,8 @@ describe("l'icône des messages en haut du Fil et du Spotter (avant : une ligne 
 
   it("visible avec le nombre de conversations non lues ; VoiceOver : « Messages, 3 non lus » (le croquis)", () => {
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 0 }))).toEqual({ label: "Messages", badge: null });
-    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3 non lus", badge: "3" });
-    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1 non lu");
+    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3\u00a0non lus", badge: "3" });
+    expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1\u00a0non lu");
     expect(unreadBadge(120)).toBe("99+");
     expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
   });
@@ -114,7 +115,8 @@ describe("l'icône des messages en haut du Fil et du Spotter (avant : une ligne 
     const source = readFileSync(join(__dirname, "../src/app/(app)/(tabs)/activite.tsx"), "utf8");
     expect(source).not.toMatch(/MessagesEntry|messagesEntry|entree-messages|"\/messages"/);
     // Les notifications et les demandes d'abonnement restent.
-    expect(source).toContain("notifications?.map(renderNotification)");
+    // Analyse « fluidité » du 16 décembre 2026 : une liste qui ne monte que les lignes à l'écran.
+    expect(source).toContain("renderItem={({ item }) => renderNotification(item)}");
     expect(source).toContain("<RequestsEntry count={requestsCount}");
   });
 });
@@ -122,7 +124,7 @@ describe("l'icône des messages en haut du Fil et du Spotter (avant : une ligne 
 describe("liste des conversations", () => {
   it("aperçu : le texte, « Vous : » pour son propre message, une envie seule, un message indisponible", () => {
     expect(conversationPreview(summary({}))).toBe("Bonjour");
-    expect(conversationPreview(summary({ lastMessage: { text: "Regarde", hasWish: true, mine: true, hidden: false, createdAt: "x" } }))).toBe("Vous : Regarde");
+    expect(conversationPreview(summary({ lastMessage: { text: "Regarde", hasWish: true, mine: true, hidden: false, createdAt: "x" } }))).toBe("Vous : Regarde");
     expect(conversationPreview(summary({ lastMessage: { text: null, hasWish: true, mine: false, hidden: false, createdAt: "x" } }))).toBe("Envie partagée");
     expect(conversationPreview(summary({ lastMessage: { text: null, hasWish: false, mine: false, hidden: true, createdAt: "x" } }))).toBe("Message indisponible");
   });
@@ -148,7 +150,7 @@ describe("invitations : accepter, refuser, bloquer", () => {
   it("chaque situation est expliquée sous la conversation", () => {
     expect(composerNotice("direct", "Alexis")).toBeNull();
     expect(composerNotice("invitation", "Alexis")).toBe(
-      "Ce premier message est une invitation : Alexis pourra l'accepter ou la refuser. Vous ne pourrez plus écrire avant sa réponse."
+      "Ce premier message est une invitation : Alexis pourra l'accepter ou la refuser. Vous ne pourrez plus écrire avant sa réponse."
     );
     expect(composerNotice("waiting", "Alexis")).toBe("Invitation envoyée. Vous pourrez écrire de nouveau quand Alexis l'aura acceptée.");
     expect(composerNotice("answer", "Alexis")).toBe("Alexis vous invite à discuter. Acceptez pour lui répondre.");
@@ -199,6 +201,8 @@ describe("invitations : accepter, refuser, bloquer", () => {
       "accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}"
     );
     expect(bubble).toContain("onAccessibilityAction={handleAccessibilityAction}");
+    // Analyse VoiceOver du 16 décembre 2026 : la bulle dit qui l'a écrite, son contenu et l'heure, en une phrase.
+    expect(bubble).toContain("accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}");
     // Rendu sans condition de plateforme.
     expect(bubble).not.toContain("Platform.OS");
     // Les actions de VoiceOver : « Supprimer » passe par la confirmation ; « Signaler » et « Bloquer » par le menu
@@ -354,5 +358,29 @@ describe("textes FR / EN", () => {
     ).toEqual(["Votre signalement d'un message a été traité. Merci."]);
     setActiveLocale("en");
     expect(moderationNoticeLines(notice("hide"))[0]).toBe("A message you sent was hidden by moderation.");
+  });
+});
+
+// Analyse VoiceOver du 16 décembre 2026 (WCAG 1.3.1) : une bulle dit qui l'a écrite et à quelle heure ; à l'écran, seuls
+// le côté, la couleur et la ligne de date le disaient.
+describe("ce que VoiceOver lit pour un message", () => {
+  const base: ChatMessage = { id: "m1", mine: false, text: "Salut", wish: null, createdAt: new Date(2026, 11, 16, 14, 28).toISOString() };
+
+  it("l'auteur (« Vous » ou le prénom), le contenu, puis l'heure", () => {
+    expect(messageSpokenLabel(base, "Marie", "fr")).toBe("Marie\u00a0: Salut. 14 h 28");
+    expect(messageSpokenLabel({ ...base, mine: true }, "Marie", "fr")).toBe("Vous\u00a0: Salut. 14 h 28");
+    setActiveLocale("en");
+    expect(messageSpokenLabel({ ...base, mine: true }, "Marie", "en")).toBe("You: Salut. 2:28 pm");
+  });
+
+  it("le message cité, la publication, l'envie avec sa boutique et son prix, ou « Message supprimé »", () => {
+    const reply = { ...base, replyTo: { id: "q", mine: true, kind: "text" as const, excerpt: "On se voit ?" } };
+    expect(messageSpokenLabel(reply, "Marie", "fr")).toBe("Marie\u00a0: En réponse à votre message\u00a0: On se voit ?. Salut. 14 h 28");
+    const theirs = { ...base, mine: true, replyTo: { id: "q", mine: false, kind: "text" as const, excerpt: "Oui" } };
+    expect(messageSpokenLabel(theirs, "Marie", "fr")).toContain("En réponse à Marie\u00a0: Oui");
+    expect(messageSpokenLabel({ ...base, replyTo: { id: "q", mine: false, kind: "unavailable", excerpt: null } }, "Marie", "fr")).toContain("En réponse à un message indisponible");
+    expect(messageSpokenLabel({ ...base, text: null, deleted: true }, "Marie", "fr")).toBe("Marie\u00a0: Message supprimé. 14 h 28");
+    const label = messageSpokenLabel({ ...base, text: null, post: { available: false } } as ChatMessage, "Marie", "fr");
+    expect(label).toBe("Marie\u00a0: Publication indisponible. 14 h 28");
   });
 });

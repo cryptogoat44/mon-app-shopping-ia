@@ -74,7 +74,7 @@ export async function run(p: Parcours): Promise<void> {
 
   await p.step("Louise publie une pièce du Vault depuis « + » (Abonnés)", async () => {
     await open(b, `${p.siteUrl}/post-item/new`);
-    await b.getByRole("radio", { name: "Une pièce de mon Vault" }).click();
+    await b.getByRole("radio", { name: "Une pièce de mes achats" }).click();
     await b.getByRole("radio", { name: "Montre Tank" }).click();
     await b.getByRole("radio", { name: "Abonnés" }).click();
     await p.capture(b, "04-plus-piece-du-vault");

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Platform,
   Pressable,
   ScrollView,
@@ -11,6 +12,7 @@ import {
   TextInput,
   View,
   type AccessibilityActionEvent,
+  type KeyboardEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -26,6 +28,8 @@ import {
 } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
+import { DOUBLE_TAP_MS } from "@/theme/motion";
+import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { getActiveLocale, t } from "@/i18n";
 import {
   ApiError,
@@ -54,6 +58,7 @@ import {
   likeLabel,
   mergeMessages,
   messageActionsFor,
+  messageSpokenLabel,
   newestCreatedAt,
   nextReaction,
   nextSyncedAt,
@@ -77,7 +82,8 @@ import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, thread
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { track } from "@/lib/analytics";
 import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
-import { loadErrorMessage } from "@/lib/load-error";
+import { errorKind, loadErrorMessage } from "@/lib/load-error";
+import { landedMessage, type UncertainSend } from "@/lib/lost-reply";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
 import { useAuth } from "@/lib/auth-context";
@@ -103,8 +109,10 @@ import { setOpenConversation } from "@/lib/push-state";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 
-/** Deux appuis en moins de ce délai : « j'aime » (comme sur une publication). */
-const DOUBLE_TAP_DELAY_MS = 300;
+/** Juste après le chargement, la fin de la conversation s'affiche d'un coup (les bulles et leurs images se mesurent). */
+const OPENING_SETTLE_MS = 600;
+/** Deux appuis en moins de ce délai : « j'aime » (comme sur une publication ; la fenêtre commune, theme/motion.ts). */
+const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
 /** Coins d'une bulle (croquis « Conversation ») : arrondis, plus petits du côté où deux bulles d'un groupe se touchent. */
 const BUBBLE_RADIUS = 20;
 const JOINED_RADIUS = 6;
@@ -139,8 +147,20 @@ function useKeyboardShown(): boolean {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const ios = Platform.OS === "ios";
-    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setShown(true));
-    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setShown(false));
+    // Analyse « mouvement » du 16 décembre 2026 : la marge du bas de la zone d'écriture change sur le mouvement même du
+    // clavier (sa durée, sa courbe), comme la place que lui fait l'écran : un seul mouvement, jamais un petit saut
+    // juste après lui. iPhone seulement (ailleurs, le clavier est déjà là quand on l'apprend).
+    const follow = (event: KeyboardEvent) => {
+      if (ios && event.duration > 0) LayoutAnimation.configureNext({ duration: event.duration, update: { type: LayoutAnimation.Types.keyboard } });
+    };
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (event) => {
+      follow(event);
+      setShown(true);
+    });
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", (event) => {
+      follow(event);
+      setShown(false);
+    });
     return () => {
       show.remove();
       hide.remove();
@@ -310,6 +330,9 @@ function Bubble({
               lifted ? styles.bubbleLifted : null,
             ]}
             accessible
+            // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
+            // seuls le côté, la couleur et la ligne de date le disent (lib/conversations.ts, messageSpokenLabel).
+            accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}
             accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}
             onAccessibilityAction={handleAccessibilityAction}
           >
@@ -458,8 +481,14 @@ export default function ConversationScreen() {
   const pushOffer = usePushOffer();
   const offerPush = pushOffer.offer;
   const messagesRef = useRef<ChatMessage[]>([]);
+  // Build 11 (erreurs, point 6) : le dernier envoi resté sans réponse (réseau coupé juste après « Envoyer »).
+  const uncertainSend = useRef<UncertainSend | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const stickToEnd = useRef(true);
+  // Analyse « mouvement » du 16 décembre 2026 : l'heure où la conversation s'est (re)chargée. Juste après, la fin
+  // s'affiche d'un coup (l'ouverture, les bulles qui se mesurent) ; ensuite, le clavier qui s'ouvre ou se ferme et un
+  // message qui arrive font GLISSER la conversation jusqu'à la fin, au lieu de la faire sauter.
+  const loadedAt = useRef(0);
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -478,13 +507,17 @@ export default function ConversationScreen() {
         return;
       }
       stickToEnd.current = true;
+      loadedAt.current = Date.now();
       setThread(withReadReceipts(data));
       setMessages(data.messages);
       syncedAt.current = nextSyncedAt(null, data);
       setState("ready");
       if (data.id) markRead(data.id);
     } catch (e) {
-      setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
+      if (e instanceof ApiError && e.status === 404) setState("not_found");
+      // Build 11 (erreurs, point 7) : une relecture ratée (retour sur l'écran sur un réseau faible) ne remplace plus
+      // la conversation déjà affichée par une erreur : elle reste, avec ce qui est écrit ; hors ligne, la capsule le dit.
+      else setState((current) => (current === "ready" ? current : "error"));
     }
   }, [id, userId, markRead]);
 
@@ -580,6 +613,20 @@ export default function ConversationScreen() {
     setSendError(null);
     try {
       const text = draft.trim();
+      // Build 11 (erreurs, point 6, lib/lost-reply.ts) : le même texte, après un envoi resté sans réponse : la
+      // conversation est relue d'abord ; déjà arrivé, il n'est pas renvoyé (plus de doublon au « Réessayer »).
+      const uncertain = uncertainSend.current;
+      if (uncertain && uncertain.text === text && thread.id && !wish) {
+        await poll().catch(() => "same");
+        if (landedMessage(messagesRef.current, uncertain)) {
+          uncertainSend.current = null;
+          if (draftFor) drafts.delete(draftFor);
+          setDraft("");
+          setReplyTo(null);
+          return;
+        }
+      }
+      uncertainSend.current = null;
       const sent = await sendMessage({ recipientId: thread.other.id, ...(text ? { text } : {}), ...(replyTo ? { replyToId: replyTo.id } : {}), ...attachmentFor(wish) });
       // Charte (R17) : plus de vibration à chaque message envoyé (seulement aux changements de choix, et pour « enregistré »
       // ou « supprimé »). Le message est parti : son brouillon gardé aussi (R6).
@@ -608,7 +655,9 @@ export default function ConversationScreen() {
       // s'ouvrir, usePushOffer ferme le clavier et attend qu'il soit descendu.
       offerPush();
     } catch (e) {
-      setSendError(e instanceof ApiError ? e.message : loadErrorMessage(e, t.messages.sendError));
+      const kind = errorKind(e);
+      if ((kind === "offline" || kind === "slow") && !wish) uncertainSend.current = { text: draft.trim(), startedAt: Date.now() };
+      setSendError(loadErrorMessage(e, t.messages.sendError));
       // Invitation en attente, réglage changé : l'état réel est relu.
       if (e instanceof ApiError && (e.status === 403 || e.status === 409)) void load();
     } finally {
@@ -830,8 +879,12 @@ export default function ConversationScreen() {
     }
   }
 
+  /** La fin reste en vue (clavier qui s'ouvre ou se ferme, message envoyé ou reçu) : en glissant, sauf juste après le
+   * chargement (d'un coup) et sous « Réduire les animations » (le réglage commun, lu à cet instant). */
   function scrollToEndIfStuck() {
-    if (stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
+    if (!stickToEnd.current) return;
+    const animated = Date.now() - loadedAt.current > OPENING_SETTLE_MS && !reduceMotionNow();
+    scrollRef.current?.scrollToEnd({ animated });
   }
 
   const other = thread?.other;
@@ -929,11 +982,9 @@ export default function ConversationScreen() {
             keyboardShouldPersistTaps="handled"
             // Charte (R24) : glisser la conversation range le clavier.
             keyboardDismissMode="on-drag"
-            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue.
+            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui.
             onLayout={scrollToEndIfStuck}
-            onContentSizeChange={() => {
-              if (stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
-            }}
+            onContentSizeChange={scrollToEndIfStuck}
           >
             {thread.hasOlder ? (
               // Charte (R9, R25) : le lien d'action commun ; occupé, la roue à la place du libellé.

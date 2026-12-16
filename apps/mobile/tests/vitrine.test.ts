@@ -250,7 +250,8 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
     expect(screen).toContain("{wordsLine ? <Text style={styles.count}>{wordsLine}</Text> : null}");
     expect(screen).not.toContain('wordsLine].filter(Boolean).join(" · ")');
     expect(styleOf(screen, "count")).toContain("marginBottom: space.xs");
-    expect(screen).toContain("renderNav(t.result.count(total, null), t.result.count(total, result.query))");
+    // Croquis 29 (16 décembre 2026) : avec la pastille « prix · Voir chez … » de la barre.
+    expect(screen).toContain("renderNav(t.result.count(total, null), t.result.count(total, result.query), buyPill)");
   });
 
   it("refusé : la note d'ordre coupée par une limite de lignes (petit écran, grand texte)", () => {
@@ -265,7 +266,7 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
     // Lot « fidélité aux maquettes » : « Voir chez … » de 52, la rangée d'actions soudée (sans écart), les marges du titre sur sa ligne.
     // Charte d'homogénéité (R9, 16 décembre 2026) : « Voir chez … » est le bouton principal commun (50 pt au moins).
     expect(styleOf(screen, "primary")).toContain("marginTop: 12");
-    expect(screen).toContain('<View style={styles.primary} ref={keepToastClear}>');
+    expect(screen).toContain("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>");
     expect(styleOf(screen, "actions")).toContain("marginTop: space.sm");
     expect(styleOf(screen, "actions")).not.toContain("gap:");
     expect(styleOf(screen, "sectionHead")).toContain("marginTop: space.lg, marginBottom: 12");

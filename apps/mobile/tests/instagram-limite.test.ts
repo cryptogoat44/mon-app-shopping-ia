@@ -29,7 +29,8 @@ describe("l'en-tête Retry-After", () => {
   it("lu par authorizedFetch pour un 429 seulement, et gardé dans l'erreur", () => {
     const api = read("src", "lib", "api.ts");
     expect(api).toContain('const retryAfter = response.status === 429 ? parseRetryAfter(response.headers?.get?.("Retry-After")) : null;');
-    expect(api).toContain("throw new ApiError(response.status, body ?? { error: \"unknown\", message: t.common.unknownServerError }, retryAfter);");
+    // Build 11 (erreurs) : la réponse passe par memberErrorBody (lib/api-error.ts) : le code gardé, jamais de texte technique.
+    expect(api).toContain("throw new ApiError(response.status, memberErrorBody(response.status, body), retryAfter);");
     expect(new ApiError(429, { error: "rate_limited", message: "x" }, 120).retryAfterSeconds).toBe(120);
     // Les erreurs construites ailleurs, sans délai, restent valables.
     expect(new ApiError(404, { error: "x", message: "x" }).retryAfterSeconds).toBeNull();
@@ -62,10 +63,10 @@ describe("le 429 de nos limites : sa phrase, son délai, « Réessayer »", () =
   it("textes FR et EN, en « vous » : « Beaucoup de vidéos d'un coup. Réessayez dans N min », ou « quelques minutes »", () => {
     expect(plain(fr.videoLink.leadLimited(42))).toBe("Beaucoup de vidéos d'un coup. Réessayez dans 42 min, ou suivez ces trois gestes :");
     expect(fr.videoLink.leadLimited(42)).toContain("42 min");
-    expect(fr.videoLink.leadLimited(null)).toBe("Beaucoup de vidéos d'un coup. Réessayez dans quelques minutes, ou suivez ces trois gestes :");
+    expect(fr.videoLink.leadLimited(null)).toBe("Beaucoup de vidéos d'un coup. Réessayez dans quelques minutes, ou suivez ces trois gestes :");
     expect(plain(fr.videoLink.leadLimitedPost(3))).toBe("Beaucoup de publications d'un coup. Réessayez dans 3 min, ou suivez ces trois gestes :");
-    expect(plain(en.videoLink.leadLimited(42))).toBe("Lots of videos at once. Try again in 42 min, or follow these three steps:");
-    expect(en.videoLink.leadLimitedPost(null)).toBe("Lots of posts at once. Try again in a few minutes, or follow these three steps:");
+    expect(plain(en.videoLink.leadLimited(42))).toBe("Too many videos at once. Try again in 42 min, or follow these three steps:");
+    expect(en.videoLink.leadLimitedPost(null)).toBe("Too many posts at once. Try again in a few minutes, or follow these three steps:");
     for (const text of [fr.videoLink.leadLimited(5), fr.videoLink.leadLimitedPost(null)]) {
       expect(text).not.toMatch(/\btu\b|\bton\b|\bta\b|ne peut pas être lue/);
       expect(text).toMatch(/Réessayez/);

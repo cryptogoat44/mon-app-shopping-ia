@@ -190,8 +190,8 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
 
   it("à l'écran : la page descend au clavier, quand elle grandit clavier ouvert, et en secours après un changement de taille", () => {
     expect(question).toContain("keyboardShown.current = true;");
-    expect(question).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: true });");
-    expect(question).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: true });");
+    expect(question).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() });");
+    expect(question).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });");
     // Le bas du bouton est suivi : dès qu'il bouge (note, accord, grand texte), la page posée, l'écran descend jusqu'à lui.
     expect(question).toContain("launchButton.current?.measureInWindow(");
     // L'écran branche le suivi de sa page sur le bloc (sa position et sa hauteur).
@@ -236,11 +236,11 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
 
 describe("textes FR et EN, mot pour mot", () => {
   it("la question (inchangée), le risque et le texte gris du champ", () => {
-    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
+    expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone ? Précisez laquelle.");
     expect(en.launch.wordsWideQuestion).toBe("Several pieces in the area? Say which one.");
     expect(fr.launch.wordsRisk).toBe("Sans précision, la recherche peut se tromper de pièce.");
     expect(en.launch.wordsRisk).toBe("Without it, the search may pick the wrong piece.");
     expect(fr.launch.photoWordsOptional).toBe("Facultatif · ex. le pantalon rose");
-    expect(en.launch.photoWordsOptional).toBe("Optional · e.g. the pink trousers");
+    expect(en.launch.photoWordsOptional).toBe("Optional · e.g. the pink pants");
   });
 });

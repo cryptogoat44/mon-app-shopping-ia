@@ -107,11 +107,11 @@ describe("1. Réponse du serveur lue avec prudence", () => {
 describe("2. Textes : toujours le prix vu, son jour et sa boutique ; jamais « promotion » ni prix barré", () => {
   it("permis : les phrases exactes, en français et en anglais", () => {
     setActiveLocale("fr");
-    expect(fr.wishAlerts.newsTitle(1)).toBe("1 nouveauté");
-    expect(fr.wishAlerts.newsTitle(2)).toBe("2 nouveautés");
-    expect(newsLine(drop(), "fr")).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil · prix vu le 21 novembre chez Boutique Exemple");
-    expect(newsLine(restock(), "fr")).toBe("De nouveau disponible : Veste Nuage 07 · vu le 21 novembre chez Boutique Exemple");
-    expect(newsLine(drop({ seenOn: "2026-12-01", price: 69.5 }), "fr")).toBe("Veste Nuage 07 : 69,50 €, 19,50 € sous votre seuil · prix vu le 1er décembre chez Boutique Exemple");
+    expect(fr.wishAlerts.newsTitle(1)).toBe("1 nouveauté");
+    expect(fr.wishAlerts.newsTitle(2)).toBe("2 nouveautés");
+    expect(newsLine(drop(), "fr")).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil · prix vu le 21 novembre chez Boutique Exemple");
+    expect(newsLine(restock(), "fr")).toBe("De nouveau disponible\u00a0: Veste Nuage 07 · vu le 21 novembre chez Boutique Exemple");
+    expect(newsLine(drop({ seenOn: "2026-12-01", price: 69.5 }), "fr")).toBe("Veste Nuage 07\u00a0: 69,50 €, 19,50 € sous votre seuil · prix vu le 1er décembre chez Boutique Exemple");
     setActiveLocale("en");
     expect(en.wishAlerts.newsTitle(1)).toBe("1 update");
     expect(en.wishAlerts.newsTitle(3)).toBe("3 updates");
@@ -123,7 +123,7 @@ describe("2. Textes : toujours le prix vu, son jour et sa boutique ; jamais « p
     setActiveLocale("fr");
     const line = newsLine(drop({ merchantName: null }), "fr");
     expect(line).not.toMatch(/chez/);
-    expect(line).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil · prix vu le 21 novembre");
+    expect(line).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil · prix vu le 21 novembre");
     setActiveLocale("en");
     expect(newsLine(restock({ merchantName: null }), "en")).toBe("Available again: Veste Nuage 07 · seen on November 21");
   });
@@ -138,11 +138,23 @@ describe("2. Textes : toujours le prix vu, son jour et sa boutique ; jamais « p
       catalog.wishAlerts.newsHide,
       catalog.wishAlerts.newsHideLabel,
       catalog.wishAlerts.newsTabLabel("Envies"),
+      // Croquis 30 (16 décembre 2026) : les baisses de prix dans Activité, et la proposition après le premier « Garder ».
+      catalog.wishAlerts.activityDropsTitle,
+      catalog.wishAlerts.dropChange("375 €", "319 €", 15),
+      catalog.wishAlerts.dropMeta("Boutique", catalog.wishAlerts.newsToday),
+      catalog.wishAlerts.dropLabel("Pièce", "319 €", "375 €", "Boutique", catalog.wishAlerts.newsYesterday),
+      catalog.wishAlerts.keepPushOfferTitle,
+      catalog.wishAlerts.keepPushOfferBody("375 €"),
+      catalog.wishAlerts.keepPushOfferBody(null),
     ]);
     for (const text of texts) expect(text).not.toMatch(/promo|authenti|barré|crossed|référence|reference|sale\b|\btu\b|\bton\b|\bta\b/i);
     expect(fr.wishAlerts.newsPriceDrop("P", "1", "2", "3", null)).toContain("votre seuil");
-    // Nouvelles clés en bloc à la fin de la section.
-    expect(Object.keys(fr.wishAlerts).slice(-8)).toEqual(["newsTitle", "newsSource", "newsPriceDrop", "newsRestock", "newsOpenHint", "newsHide", "newsHideLabel", "newsTabLabel"]);
+    // Nouvelles clés en bloc, puis celles du croquis 30 (Activité) à la fin de la section.
+    const keys = Object.keys(fr.wishAlerts);
+    const news = keys.indexOf("newsTitle");
+    expect(keys.slice(news, news + 8)).toEqual(["newsTitle", "newsSource", "newsPriceDrop", "newsRestock", "newsOpenHint", "newsHide", "newsHideLabel", "newsTabLabel"]);
+    expect(keys.slice(news + 8)).toEqual(["activityDropsTitle", "dropChange", "dropMeta", "dropLabel", "newsToday", "newsYesterday"]);
+    expect(fr.wishAlerts.dropLabel("P", "1", "2", null, "hier")).toContain("votre seuil");
     expect(Object.keys(en.wishAlerts)).toEqual(Object.keys(fr.wishAlerts));
   });
 });
@@ -207,9 +219,9 @@ describe("4. Bandeau et pastille", () => {
 
   it("le Profil : pastille et libellé VoiceOver seulement s'il reste du non-vu ; nouveautés relues à chaque retour", () => {
     const profile = code("app/(app)/(tabs)/profile/index.tsx");
-    // Charte d'homogénéité (R14, 16 décembre 2026) : les onglets du Profil sont les pastilles compactes communes ; la
-    // pastille des nouveautés et le libellé VoiceOver passent par l'option « Envies » (components/segmented-choice.tsx).
-    expect(profile).toContain('badge: news.hasUnseen ? <View style={[styles.segDot, segment === "wishlist" ? styles.segDotActive : null]} testID="pastille-envies" /> : null,');
+    // Croquis 34 (16 décembre 2026) : les onglets du Profil (components/profile-tabs.tsx) ; la pastille des nouveautés
+    // (l'accent, ouvert ou non : plus de pastille pleine à contraster) et le libellé VoiceOver passent par l'option « Envies ».
+    expect(profile).toContain('badge: news.hasUnseen ? <View style={styles.segDot} testID="pastille-envies" /> : null,');
     expect(profile).toContain("accessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title,");
     expect(profile).toContain("refreshNews();");
     // Lot « navigation » : l'en-tête du profil défile avec les Envies.
@@ -218,7 +230,12 @@ describe("4. Bandeau et pastille", () => {
 
   it("refusé : rien du compte précédent après un changement de compte ; « vu » jamais envoyé au serveur", () => {
     const hook = code("lib/use-wish-alert-news.ts");
-    expect(hook).toMatch(/useEffect\(\(\) => \{\s*run\.current \+= 1;\s*setItems\(\[\]\);\s*setSeen\(new Set\(\)\);\s*\}, \[userId\]\);/);
+    // Croquis 30 (16 décembre 2026) : une seule copie pour toute l'app ; un autre compte la vide d'abord, et ne lit jamais,
+    // même avant ce nettoyage, ce qui appartient au compte précédent ; une lecture arrivée pour un autre compte est jetée.
+    expect(hook).toMatch(/useEffect\(\(\) => \{\s*if \(snapshot\.owner === userId\) return;\s*run \+= 1;\s*publish\(\{ owner: userId, items: \[\], seen: new Set\(\) \}\);\s*\}, \[userId\]\);/);
+    expect(hook).toContain("const mine = shared.owner === userId ? shared : null;");
+    expect(hook).toContain("if (current !== run || snapshot.owner !== userId) return;");
+    expect(hook).toContain("if (!userId || ids.length === 0 || snapshot.owner !== userId) return;");
     expect(code("lib/wish-alert-news.ts")).not.toMatch(/fetch|authorizedFetch/);
     // La seule requête : la lecture GET /api/alerts/news ; un serveur plus ancien (404) : aucune nouveauté.
     const api = code("lib/api.ts");

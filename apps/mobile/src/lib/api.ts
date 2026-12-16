@@ -116,7 +116,10 @@ import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
 import { acceptLanguage, t } from "../i18n";
 import { imageFileFromUri } from "./image-file";
-import { ApiError, parseRetryAfter } from "./api-error";
+import { ApiError, memberErrorBody, NoSessionError, parseRetryAfter } from "./api-error";
+import { connectivity, type ProbeResult } from "./connectivity";
+import { isNetworkError } from "./network-error";
+import { reportUnauthorized } from "./session-expiry";
 import { isAdjustedCrop } from "./crop-geometry";
 import { textSearchFailure } from "./spot-result";
 import { requestShops } from "./spot-shops";
@@ -160,7 +163,7 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
   const token = data.session?.access_token;
 
   if (!token) {
-    throw new Error("Aucune session active — impossible d'appeler le backend.");
+    throw new NoSessionError();
   }
 
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
@@ -187,23 +190,36 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
   // même de partir (délai écoulé pendant la lecture de la session, qui peut
   // attendre le renouvellement du jeton) : rien n'est parti, rien ne compte.
   const settled = init?.signal?.aborted ? () => {} : serverRequestStarted();
+  // Build 11 (croquis 35, lib/connectivity.ts) : chaque appel dit à la capsule si le réseau répond ; un appel que le
+  // membre attend plus de 6 s la fait dire « Spotto se réveille… ». Une photo qui part (recherche, publication,
+  // photo de profil) a sa propre attente, et peut durer sur un réseau lent sans que le serveur dorme : pas comptée.
+  const waited = isFormData || upload ? null : connectivity.waitStarted();
   let response: Response;
   try {
     response = await (upload && uploadStepsAvailable() ? fetchWithUploadSteps(`${apiUrl}${path}`, request, upload, uploadPorts) : fetch(`${apiUrl}${path}`, request));
   } catch (error) {
     const signal = init?.signal;
     settled(signal?.aborted && !wasTimedOut(signal) ? "cancelled" : "failed");
+    waited?.();
+    // Abandonnée (« Annuler », écran quitté, délai de l'app) : rien à dire du réseau.
+    if (!signal?.aborted && isNetworkError(error)) connectivity.networkFailed();
     throw error;
   }
   settled(response.ok ? "ok" : "failed");
+  waited?.();
+  connectivity.reached();
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
     // Build sous le minimum réglé sur le serveur : l'écran « Mettez à jour Spotto » prend la place de l'app.
     if (isUpdateRequiredResponse(response.status, body)) markUpdateRequired(parseStoreUrl((body as { storeUrl?: unknown }).storeUrl));
+    // Build 11 (erreurs) : session refusée en cours de route, vérifiée auprès de Supabase, fermée si elle l'est
+    // (lib/session-expiry.ts) ; jamais « Jeton d'authentification… » à l'écran.
+    if (response.status === 401) reportUnauthorized();
     // Build 11 : le délai d'un 429 (« Réessayez dans N min »), quand le serveur le donne.
     const retryAfter = response.status === 429 ? parseRetryAfter(response.headers?.get?.("Retry-After")) : null;
-    throw new ApiError(response.status, body ?? { error: "unknown", message: t.common.unknownServerError }, retryAfter);
+    // Build 11 (erreurs) : jamais de texte technique (page illisible, « Requête invalide. », jeton) : lib/api-error.ts.
+    throw new ApiError(response.status, memberErrorBody(response.status, body), retryAfter);
   }
 
   return response;
@@ -213,9 +229,28 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
  * compte (l'accueil aussi doit pouvoir dire « Mettez à jour Spotto »). null :
  * réponse illisible ou en erreur (rien n'est alors bloqué). */
 export async function fetchAppVersionInfo(): Promise<{ minimumBuild: number | null; storeUrl: string | null } | null> {
-  const response = await fetch(`${apiUrl}/api/app/version`, { headers: { ...appBuildHeaders(), "Accept-Language": acceptLanguage() } });
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/app/version`, { headers: { ...appBuildHeaders(), "Accept-Language": acceptLanguage() } });
+  } catch (error) {
+    // Build 11 (croquis 35) : la lecture du build minimal renseigne aussi la capsule « Pas de connexion ».
+    if (isNetworkError(error)) connectivity.networkFailed();
+    throw error;
+  }
+  connectivity.reached();
   if (!response.ok) return null;
   return readAppVersionInfo(await response.json().catch(() => null));
+}
+
+/** La sonde de la capsule « Pas de connexion » (build 11, croquis 35, lib/connectivity.ts) : la même adresse, sans
+ * compte, gratuite. Une réponse, quelle qu'elle soit, dit que le réseau et le serveur répondent. */
+export async function probeServer(signal: AbortSignal): Promise<ProbeResult> {
+  try {
+    await fetch(`${apiUrl}/api/app/version`, { signal, headers: { ...appBuildHeaders(), "Accept-Language": acceptLanguage() } });
+    return "answered";
+  } catch {
+    return "unreachable";
+  }
 }
 
 /** `signal` : pour abandonner un essai resté sans réponse (lib/retry.ts). */

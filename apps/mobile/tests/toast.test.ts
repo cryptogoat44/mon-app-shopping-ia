@@ -120,6 +120,8 @@ describe("message flottant sur l'iPhone", () => {
     expect(source).toMatch(/<ToastBubble key=\{toast\.id\}/);
     // VoiceOver lit le message par l'annonce, pas une seconde fois dans la couche.
     expect(source).toMatch(/announceForAccessibility\(text\)/);
+    // Analyse VoiceOver du 16 décembre 2026 : sur l'iPhone, en file, pour ne pas être coupée par un changement d'écran.
+    expect(source).toContain('if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });');
     expect(source).toMatch(/accessibilityElementsHidden=\{ios\}/);
   });
 
@@ -151,6 +153,7 @@ describe("message flottant sur l'iPhone", () => {
     expect(read("src/app/(app)/conversation.tsx")).toMatch(/<View style=\{styles\.footerInner\} ref=\{keepToastClear\}>/);
     // Résultat : « Voir chez … » de la grande carte.
     // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton commun ne prend pas de référence ; la vue qui le porte, si.
-    expect(read("src/app/(app)/spot/result.tsx")).toContain("<View style={styles.primary} ref={keepToastClear}>");
+    // Croquis 29 : la même vue est aussi mesurée (la pastille « prix · Voir chez … » de la barre du haut).
+    expect(read("src/app/(app)/spot/result.tsx")).toContain("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>");
   });
 });

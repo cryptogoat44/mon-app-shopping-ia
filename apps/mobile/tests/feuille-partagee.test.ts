@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "../src/lib/sheet-motion";
+import { duration, spring } from "../src/theme/motion";
 
 // Build 11, troisième vague (retours du fondateur du 15 décembre 2026 : « barre sombre… très moche… je veux quelque
 // chose de très fluide, moderne ») : une seule feuille pour toute l'app (components/sheet.tsx). Le voile apparaît en
@@ -26,7 +27,13 @@ const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\
 
 describe("le mouvement (lib/sheet-motion.ts)", () => {
   it("le voile en fondu court, la feuille un peu plus longue à redescendre ; un ressort vif qui ne dépasse jamais sa place", () => {
-    expect(SHEET_TIMING).toEqual({ backdropIn: 200, backdropOut: 200, panelOut: 240, fade: 200, snapBack: 150 });
+    // Grammaire commune du mouvement (theme/motion.ts, 16 décembre 2026) : le fondu court de l'app (180 ms) et le
+    // mouvement standard (240 ms) ; le ressort des panneaux, le même objet que celui de la feuille.
+    expect(SHEET_TIMING).toEqual({ backdropIn: 180, backdropOut: 180, panelOut: 240, fade: 180, snapBack: 180 });
+    expect(SHEET_TIMING.backdropIn).toBe(duration.quick);
+    expect(SHEET_TIMING.panelOut).toBe(duration.standard);
+    expect(SHEET_SPRING).toBe(spring.sheet);
+    expect(SHEET_SPRING).toMatchObject({ stiffness: 320, damping: 32, mass: 1 });
     expect(SHEET_SPRING.overshootClamping).toBe(true);
     // Presque sans rebond : amortissement proche du critique (ζ entre 0,8 et 1).
     const zeta = SHEET_SPRING.damping / (2 * Math.sqrt(SHEET_SPRING.stiffness * SHEET_SPRING.mass));
@@ -90,11 +97,15 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
   });
 
   it("« Réduire les animations » : ni montée ni descente, un fondu de la feuille et du voile, suivi en direct", () => {
-    expect(sheet).toContain('AccessibilityInfo.addEventListener("reduceMotionChanged", (value) => {');
+    // Le réglage commun, lu au moment de chaque mouvement (lib/use-reduce-motion.ts : un seul écouteur, en direct).
+    expect(sheet).toContain('import { reduceMotionNow } from "@/lib/use-reduce-motion";');
+    expect(sheet).not.toContain("AccessibilityInfo.isReduceMotionEnabled()");
+    const hook = readFileSync(join(SRC, "lib/use-reduce-motion.ts"), "utf8");
+    expect(hook).toContain('AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);');
     const rise = sheet.slice(sheet.indexOf("function rise() {"), sheet.indexOf("function open() {"));
-    expect(rise).toMatch(/if \(reduceMotion\) \{\s*offset\.setValue\(0\);\s*Animated\.timing\(fade, \{ toValue: 1/);
+    expect(rise).toMatch(/if \(reduceMotionNow\(\)\) \{\s*offset\.setValue\(0\);\s*Animated\.timing\(fade, \{ toValue: 1/);
     const sink = sheet.slice(sheet.indexOf("function sink("), sheet.indexOf("function requestClose("));
-    expect(sink).toContain("if (reduceMotion) moves.push(Animated.timing(fade, { toValue: 0");
+    expect(sink).toContain("if (reduceMotionNow()) moves.push(Animated.timing(fade, { toValue: 0");
     expect(sink).toContain("else moves.push(Animated.timing(offset, { toValue: height");
   });
 
@@ -116,7 +127,15 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
       expect(grabber, part).toContain(part);
     }
     expect(sheet).toContain("const label = closeLabel ?? t.common.close;");
-    expect(sheet).toContain("grabberZone: { alignSelf: \"center\", minWidth: size.touchTarget,");
+    // Analyse VoiceOver du 16 décembre 2026 (« must ») : Contrôle de sélection et Commande vocale envoient un vrai
+    // toucher ; la poignée est un vrai bouton partout (plus seulement sur le site), de 44 × 44 pt, sans que le titre
+    // ni les lignes ne bougent (la marge négative rend la hauteur ajoutée).
+    expect(grabber).toContain("onPress={dismissByMember}");
+    expect(grabber).not.toContain('Platform.OS === "web" ? dismissByMember');
+    expect(sheet).toMatch(/grabberZone: \{\s*alignSelf: "center",\s*minWidth: size\.touchTarget,\s*minHeight: size\.touchTarget,/);
+    expect(sheet).toContain("marginBottom: space.sm * 2 + size.sheetHandle.height - size.touchTarget,");
+    // VoiceOver commence par le titre de la feuille une fois montée (la poignée reste juste avant lui).
+    expect(sheet).toContain("if (titleRef.current) moveAccessibilityFocus(titleRef, 0);");
   });
 
   it("glisser vers le bas : PanResponder de React Native seulement, aucune dépendance nouvelle", () => {

@@ -16,13 +16,15 @@ import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { useReportBlock } from "@/components/report-block-menu";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { listRowPress, pressedStyle, withPressed } from "@/theme/pressed";
+import { FADE_LAYOUT, SEARCH_LAYOUT } from "@/theme/motion";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
 import { profileSearchQuery } from "@/lib/people-search-query";
 import { useToast } from "@/lib/toast-context";
 import { usePeopleSearch } from "@/lib/use-people-search";
 import { useRecentProfiles } from "@/lib/use-recent-profiles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useAnnounce } from "@/lib/accessibility";
 import type { RecentProfile } from "@/lib/recent-profiles";
 
 // Build 11 (croquis « Rechercher un profil, sur place », validé par le
@@ -42,14 +44,12 @@ import type { RecentProfile } from "@/lib/recent-profiles";
 // L'écran « Rechercher un profil » (app/(app)/people-search.tsx) est cette même recherche, ouverte d'emblée.
 
 /** L'étirement de la pastille (et le fondu de ce qui paraît ou s'en va). Build 11, troisième vague : aussi celui de la
- * recherche des Envies, qui monte en haut de l'écran (components/wishlist-tools.tsx). */
-export const EXPAND = LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity);
-/** « Réduire les animations » : rien ne bouge, ce qui paraît ou s'en va passe en fondu. */
-export const FADE_ONLY = {
-  duration: 200,
-  create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
-  delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
-};
+ * recherche des Envies, qui monte en haut de l'écran (components/wishlist-tools.tsx), et des écrans « Envoyer à… ».
+ * Analyse « mouvement » du 16 décembre 2026 : LE mouvement de la recherche qui monte en haut (theme/motion.ts), le même
+ * que sur Spotter (320 ms, décélération ; avant : 240 ms ici, 320 sur Spotter, deux courbes). */
+export const EXPAND = SEARCH_LAYOUT;
+/** « Réduire les animations » : rien ne bouge, ce qui paraît ou s'en va passe en fondu (le fondu commun, 180 ms). */
+export const FADE_ONLY = FADE_LAYOUT;
 
 /** La recherche de profils du Fil : fermée (la loupe) ou ouverte sur place. `openAtStart` : ouverte d'emblée (l'écran
  * « Rechercher un profil », où le champ est tout l'écran). */
@@ -161,14 +161,14 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
     }
   }
 
-  const button = followButton(state, t.peopleSearch.following);
+  const button = followButton(state, t.peopleSearch.following, person.displayName);
   return (
     <View style={styles.resultRow}>
       {/* La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx). */}
       <View style={styles.personCell}>
         <ActionContextMenu actions={menuActions}>
           {(menu) => (
-            <Pressable onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
+            <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
               <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
               <View style={styles.personText}>
                 <Text style={styles.resultName} numberOfLines={1}>
@@ -182,7 +182,7 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
           )}
         </ActionContextMenu>
       </View>
-      <Button variant={button.primary ? "primary" : "secondary"} size="compact" label={button.label} accessibilityHint={button.hint} onPress={() => void handleToggle()} />
+      <Button variant={button.primary ? "primary" : "secondary"} size="compact" label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} />
       {/* Relecture du build 11 : signaler ou bloquer un compte directement depuis les résultats, comme sur l'écran
           « Rechercher un profil » (règle 1.2 d'Apple). Le menu d'iOS, accroché au « ••• » (R2). Le clavier se range
           d'abord : sur le site et Android, la feuille du menu passerait dessous. */}
@@ -203,7 +203,7 @@ function RecentRow({ person, onOpenProfile, onRemove }: { person: RecentProfile;
       <View style={styles.personCell}>
         <ActionContextMenu actions={actions}>
           {(menu) => (
-            <Pressable onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
+            <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
               <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={44} />
               <View style={styles.personText}>
                 <Text style={styles.recentName} numberOfLines={1}>
@@ -305,6 +305,8 @@ export function ProfileSearchPanel({
   // Relecture du build 11 : un compte bloqué ne reste pas dans « Récents » (ni son nom ni sa photo).
   const recentShown = recents.profiles.filter((person) => !hiddenIds.includes(person.id));
   const emptyField = profileSearchQuery(search.query) === "";
+  // « Aucun profil trouvé », dit aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026).
+  useAnnounce(results?.length === 0 && !loading ? t.peopleSearch.empty : null);
   return (
     <View style={[styles.panel, { top }]}>
       <ScrollView

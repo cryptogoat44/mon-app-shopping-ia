@@ -1,6 +1,6 @@
 import type { Locale } from "./locale.js";
 import { BRAND } from "./brand.js";
-import { COLLECTION_ITEMS_MAX, COLLECTION_NAME_MAX_LENGTH, COLLECTIONS_MAX, COMMENT_MAX_LENGTH, MESSAGE_MAX_LENGTH, WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
+import { COLLECTION_ITEMS_MAX, COLLECTION_NAME_MAX_LENGTH, COLLECTIONS_MAX, COMMENT_MAX_LENGTH, GENERIC_CLIENT_ERROR_MESSAGES, MESSAGE_MAX_LENGTH, WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
 import { RATE_LIMITED_MESSAGE } from "../plugins/rateLimit.js";
 import { SEARCH_CAPACITY_MESSAGES } from "./searchCapacity.js";
 import { UPDATE_REQUIRED_MESSAGE } from "./appVersion.js";
@@ -12,7 +12,8 @@ import { UPDATE_REQUIRED_MESSAGE } from "./appVersion.js";
 // dans l'app sur cet appareil (pas la langue enregistrée dans le profil).
 // Un test vérifie que chaque message français du serveur a sa traduction.
 
-export const GENERIC_CLIENT_ERROR = "Requête invalide.";
+// La phrase générique vient du paquet partagé : l'app la reconnaît (et ne la montre jamais telle quelle, build 11).
+export const GENERIC_CLIENT_ERROR = GENERIC_CLIENT_ERROR_MESSAGES.fr;
 export const GENERIC_SERVER_ERROR = "Une erreur est survenue.";
 
 export const EN_MESSAGES: Readonly<Record<string, string>> = {
@@ -102,8 +103,9 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Lien invalide.": "Invalid link.",
   "Lien marchand introuvable.": "Retailer link not found.",
   "Merci d'envoyer une image.": "Please send an image.",
-  "Pièce du vault introuvable.": "Vault piece not found.",
-  "Pièce du vault manquante.": "Vault piece missing.",
+  // « Vault » devient « Mes achats » / « My purchases » (décision du fondateur du 16 décembre 2026).
+  "Cette pièce n'est plus dans vos achats.": "This piece is no longer in your purchases.",
+  "Choisissez une pièce de vos achats.": "Choose a piece from your purchases.",
   "Page introuvable.": "Page not found.",
   "Paramètre de liste invalide.": "Invalid list parameter.",
   "Pièces taguées invalides.": "Invalid tagged pieces.",
@@ -112,7 +114,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Publication introuvable.": "Post not found.",
   "Recherche introuvable.": "Search not found.",
   "Requête de recherche invalide.": "Invalid search request.",
-  [GENERIC_CLIENT_ERROR]: "Invalid request.",
+  [GENERIC_CLIENT_ERROR]: GENERIC_CLIENT_ERROR_MESSAGES.en,
   "Seul un consentement facultatif peut être refusé ou retiré.": "Only an optional consent can be declined or withdrawn.",
   "Signalement invalide.": "Invalid report.",
   "Titre et catégorie sont obligatoires.": "A title and a category are required.",
@@ -234,7 +236,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   // Alertes prix et stock (lot 2, routes/wishAlerts.ts, lib/rateLimits.ts).
   "Vous avez signalé beaucoup de pièces aujourd'hui. Réessayez demain.": "You've reported a lot of pieces today. Please try again tomorrow.",
   "Vous avez changé beaucoup d'alertes en peu de temps. Réessayez dans un moment.": "You've changed a lot of alerts in a short time. Please try again in a moment.",
-  "Cette pièce est dans votre Vault : aucune alerte ne partira pour elle.": "This piece is in your Vault: no alert will be sent for it.",
+  "Cette pièce est dans vos achats : aucune alerte ne partira pour elle.": "This piece is in your purchases: no alert will be sent for it.",
   // Mise à jour obligatoire de l'app iPhone (lot « app iPhone prête », lib/appVersion.ts).
   [UPDATE_REQUIRED_MESSAGE]: `This version of ${BRAND} is no longer supported. Please update the app from the App Store.`,
   // Analyse automatique d'un lien TikTok ou Instagram (lot « vidéo auto »,
@@ -372,7 +374,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Cette recherche est en cours : réessayez dans un instant.": "This search is in progress: please try again in a moment.",
   "Vous avez effacé beaucoup de recherches en peu de temps. Réessayez dans une heure.": "You've erased a lot of searches in a short time. Please try again in an hour.",
   // Étagères des amis (migration 0058).
-  "Montrer ses Envies ou son Vault à ses amis n'est pas encore disponible.": "Showing your Wishlist or your Vault to your friends isn't available yet.",
+  "Montrer ses Envies ou ses achats à ses amis n'est pas encore disponible.": "Showing your Wishlist or your purchases to your friends isn't available yet.",
   "Trop de pages ouvertes. Réessayez dans un moment.": "Too many pages opened. Please try again in a moment.",
   "Vous avez changé souvent ce réglage. Réessayez dans une heure.": "You've changed this setting often. Please try again in an hour.",
   // La pellicule (retours du build 5, lot « lecteur Instagram », routes/videoLinkFilmstrip.ts).

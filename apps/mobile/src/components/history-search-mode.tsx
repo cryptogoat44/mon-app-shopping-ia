@@ -1,11 +1,12 @@
 import { useCallback, useContext, useRef, useState, type ReactElement } from "react";
-import { Animated, BackHandler, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { getActiveLocale, t } from "@/i18n";
-import { pressedStyle } from "@/theme/pressed";
+import { listRowPress, pressedStyle } from "@/theme/pressed";
+import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 import { ChevronIcon, ClockIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
@@ -33,9 +34,10 @@ import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
 // accroché d'avant (aucun clavier à côté duquel se ranger).
 
 const useNativeDriver = Platform.OS !== "web";
-/** Le mouvement, et le fondu seul de « Réduire les animations ». */
-const MOVE_MS = 320;
-const FADE_MS = 200;
+/** Le mouvement, et le fondu seul de « Réduire les animations » : ceux de toutes les recherches qui montent en haut
+ * (theme/motion.ts ; le Fil, les Envies et « Envoyer à… » ont la même durée et le même fondu). */
+const MOVE_MS = duration.large;
+const FADE_MS = REDUCED_FADE_MS;
 
 /** L'état de la recherche de l'accueil et son mouvement (`progress` : 0 l'accueil, 1 la recherche). */
 export function useHistorySearchMode() {
@@ -52,7 +54,7 @@ export function useHistorySearchMode() {
     Animated.timing(progress, {
       toValue,
       duration: travel === 0 ? FADE_MS : MOVE_MS,
-      easing: Easing.out(Easing.cubic),
+      easing: easing.standard,
       useNativeDriver,
     }).start(({ finished }) => {
       if (finished && id === run.current) done();
@@ -101,6 +103,7 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
   const day = recentDayShort(entry.createdAt, getActiveLocale());
   const row = (
     <Pressable
+      {...listRowPress}
       style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
       onPress={onOpen}
       accessibilityRole="button"

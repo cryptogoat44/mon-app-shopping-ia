@@ -17,7 +17,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { showsProductPicture } from "@/lib/post-media";
 import { useToast } from "@/lib/toast-context";
 import { getActiveLocale, t } from "@/i18n";
-import { formatPrice, timeAgo } from "@/lib/format";
+import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
@@ -32,8 +32,14 @@ import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { pressedStyle, withPressed } from "@/theme/pressed";
+import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
+import { Pop } from "@/components/pop";
 
-const DOUBLE_TAP_DELAY_MS = 300;
+/** Deux touchers dans cette fenêtre font un double toucher (la même partout : publications, messages ; theme/motion.ts). */
+const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
+/** Le cœur du double toucher reste ce temps à l'écran avant de s'effacer. */
+const HEART_HOLD_MS = 300;
+const useNativeDriver = Platform.OS !== "web";
 
 // Charte d'homogénéité (16 décembre 2026, règles R2, R4, R7, R13, R17, R31 ; croquis 24 « Publication », validé par le
 // fondateur le même jour : « Comme Instagram : icônes seules avec leur nombre, cibles de 44 pt, Enregistrer à droite.
@@ -122,9 +128,11 @@ export function PostCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [post.viewerHasSaved, post.viewerSavedCollectionId]);
 
-  /** Trop de « j'aime » en peu de temps (429) : le serveur le dit, l'app le répète. */
-  function tooManyLikes(e: unknown) {
+  /** Trop de « j'aime » en peu de temps (429) : le serveur le dit, l'app le répète. Build 11 (erreurs, R26) : tout
+   * autre échec (réseau, panne) le dit aussi ; avant, le cœur revenait en arrière sans un mot. */
+  function likeFailed(e: unknown) {
     if (e instanceof ApiError && e.status === 429) showToast(e.message);
+    else showToast(t.feed.likeError);
   }
 
   // Aimer : affiché tout de suite, confirmé par le serveur, annulé s'il refuse (R26) ; sans vibration (R17).
@@ -139,7 +147,7 @@ export function PostCard({
     } catch (e) {
       setReacted(false);
       setReactionCount((c) => c - 1);
-      tooManyLikes(e);
+      likeFailed(e);
     }
   }
 
@@ -154,7 +162,7 @@ export function PostCard({
     } catch (e) {
       setReacted(post.viewerHasReacted);
       setReactionCount(post.reactionCount);
-      tooManyLikes(e);
+      likeFailed(e);
     } finally {
       setBusy(false);
     }
@@ -169,8 +177,6 @@ export function PostCard({
     if (action === "save") dispatchSave({ type: "save" });
     else if (action === "unsave") dispatchSave({ type: "unsave" });
     else dispatchSave({ type: "file", collectionId: action.collectionId });
-    // Enregistrée (ou ajoutée à une collection) : le « succès » d'iOS ; retirée : rien (R17).
-    if (action !== "unsave") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     try {
       if (action === "unsave") {
         await unsavePost(post.id);
@@ -178,6 +184,9 @@ export function PostCard({
       } else {
         const result = await savePost(post.id, saveRequestCollection(action), { firstSave: !before.saved });
         dispatchSave({ type: "confirmed", state: { saved: true, collectionId: result.collectionId } });
+        // Enregistrée (ou ajoutée à une collection) : le « succès » d'iOS ; retirée : rien (R17). Build 11 (erreurs,
+        // point 20) : une fois le serveur d'accord seulement (avant : la vibration, puis hors ligne le signet se vidait).
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         showToast(action === "save" ? t.savedPosts.saved : filedMessage(result.collectionId, collections));
       }
       setSaveSheetOpen(false);
@@ -204,12 +213,14 @@ export function PostCard({
     if (now - lastTapRef.current < DOUBLE_TAP_DELAY_MS) {
       like();
       heartPop.setValue(0);
-      // « Réduire les animations » : le cœur paraît et s'efface en fondu, sans rebond ni changement de taille.
+      // « Réduire les animations » (suivi en direct) : le cœur paraît et s'efface en fondu, sans rebond ni changement
+      // de taille. Sinon le petit ressort commun (`spring.pop`, celui du menu des messages : vif, à peine un rebond ;
+      // avant, un ressort très souple qui rebondissait près d'une seconde), puis le fondu court commun.
       Animated.sequence([
         reduceMotion
-          ? Animated.timing(heartPop, { toValue: 1, duration: 150, useNativeDriver: Platform.OS !== "web" })
-          : Animated.spring(heartPop, { toValue: 1, useNativeDriver: Platform.OS !== "web", friction: 4 }),
-        Animated.timing(heartPop, { toValue: 0, duration: 220, delay: 300, useNativeDriver: Platform.OS !== "web" }),
+          ? Animated.timing(heartPop, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver })
+          : Animated.spring(heartPop, { toValue: 1, ...spring.pop, useNativeDriver }),
+        Animated.timing(heartPop, { toValue: 0, duration: duration.quick, delay: HEART_HOLD_MS, easing: easing.standard, useNativeDriver }),
       ]).start();
     }
     lastTapRef.current = now;
@@ -242,8 +253,16 @@ export function PostCard({
           <Text style={styles.authorName}>{post.author.displayName}</Text>
         </Pressable>
         {/* Badge « achat vérifié » : jamais sur une envie (lot 5). */}
-        {post.type !== "wish" && post.vaultItem?.verified ? <VerifiedIcon size={13} /> : null}
-        <Text style={styles.timestamp}>{timeAgo(post.createdAt, getActiveLocale())}</Text>
+        {/* Une coche seule ne dit rien à VoiceOver : « Achat vérifié » (analyse VoiceOver du 16 décembre 2026). */}
+        {post.type !== "wish" && post.vaultItem?.verified ? (
+          <View accessible accessibilityRole="image" accessibilityLabel={t.profile.verified}>
+            <VerifiedIcon size={13} />
+          </View>
+        ) : null}
+        {/* VoiceOver lit le temps en mots entiers (« il y a 3 jours », pas « 3 j ») : analyse VoiceOver du 16 décembre 2026. */}
+        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale())}>
+          {timeAgo(post.createdAt, getActiveLocale())}
+        </Text>
         {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
         <ActionMenu label={t.common.moreOptions} actions={actions} style={styles.moreButton} testID="publication-options">
           <MoreIcon size={22} tint={color.encre} />
@@ -252,7 +271,7 @@ export function PostCard({
 
       <View>
       {photos.length > 1 ? (
-        <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} />
+        <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} />
       ) : (
       // L'appui long sur la photo : le même menu que « ••• » (R4) ; deux touchers aiment toujours.
       <ActionContextMenu actions={actions}>
@@ -311,7 +330,11 @@ export function PostCard({
             accessibilityState={{ selected: reacted }}
             testID="bouton-jaime"
           >
-            <HeartIcon size={ACTION_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+            {/* Analyse « expérience » (n° 23) : le cœur du bouton prend un petit ressort quand on aime (rien sous « Réduire
+                les animations », aucune vibration de plus) ; une autre publication dans la même case repart sans ressort. */}
+            <Pop key={post.id} active={reacted}>
+              <HeartIcon size={ACTION_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+            </Pop>
             {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}
           </Pressable>
           {likeCountOpensList(reactionCount) ? (

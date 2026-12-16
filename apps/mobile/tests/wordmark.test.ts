@@ -46,8 +46,8 @@ describe("réglages du mot-symbole (taille, espacement)", () => {
     expect(wordmarkMetrics("large", letters)).toEqual({ fontSize: font.display, lineHeight: 50, letterSpacing: 10.88, paddingLeft: 10.88 });
   });
 
-  it("petit (en-tête d'un écran) : la taille du texte secondaire, même proportion", () => {
-    expect(wordmarkMetrics("small", letters)).toEqual({ fontSize: font.secondary, lineHeight: 22, letterSpacing: 4.8, paddingLeft: 4.8 });
+  it("petit (en-tête d'une page du site, croquis 37 et 38) : la taille des titres, même proportion", () => {
+    expect(wordmarkMetrics("small", letters)).toEqual({ fontSize: font.title, lineHeight: 34, letterSpacing: 7.36, paddingLeft: 7.36 });
   });
 
   it("centré à l'œil : le même espace avant le mot qu'après sa dernière capitale", () => {

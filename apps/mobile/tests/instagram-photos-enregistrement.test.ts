@@ -138,7 +138,7 @@ describe("entrée par un partage depuis une autre app : le lecteur sans à-coup"
     expect(ENTRY).toContain('params: source === "share" ? { url: step.url, entree: SHARED_LINK_ENTRY } : { url: step.url }');
     // Build 11, troisième vague : ouvert autrement, le geste de retour depuis le bord gauche (lib/back-gesture.ts) ;
     // l'entrée en fondu d'un partage est inchangée, geste coupé (il repartirait en fondu, sans suivre le doigt).
-    expect(LAYOUT).toContain('options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: 200 } : EDGE_BACK_GESTURE)}');
+    expect(LAYOUT).toContain('options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: duration.quick } : EDGE_BACK_GESTURE)}');
   });
 
   it("le Spotter ne se montre pas entre le démarrage et le lecteur ; de retour sur lui, il se montre de nouveau", () => {

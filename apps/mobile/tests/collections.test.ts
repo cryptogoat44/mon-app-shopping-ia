@@ -109,7 +109,7 @@ describe("écran Envies : « Toutes » puis une puce par collection", () => {
   });
 
   it("« … » de la collection choisie : qui la voit, et « Gérer »", () => {
-    expect(visibilityState("private")).toBe("Privée : vous seul la voyez.");
+    expect(visibilityState("private")).toBe("Privée : vous seul la voyez.");
     expect(visibilityState("friends")).toBe("Visible par vos amis (les membres que vous suivez et qui vous suivent).");
     const panel = source("components/wishlist-panel.tsx");
     expect(panel).toContain("getCollectionWishlist(selectedKey, cursor)");
@@ -134,7 +134,7 @@ describe("créer, renommer, supprimer", () => {
     expect(canSaveName(` ${"a".repeat(COLLECTION_NAME_MAX_LENGTH)}  `)).toBe(true);
     expect(canSaveName("a".repeat(COLLECTION_NAME_MAX_LENGTH + 1))).toBe(false);
     expect(collectionNameLength("👜".repeat(COLLECTION_NAME_MAX_LENGTH))).toBe(COLLECTION_NAME_MAX_LENGTH);
-    expect(t.collections.nameCounter(12, 40)).toBe("12 / 40 caractères");
+    expect(t.collections.nameCounter(12, 40)).toBe("12 / 40 caractères");
   });
 
   it("créer : nom nettoyé envoyé au serveur ; son refus (mot interdit, limite) est affiché tel quel", () => {
@@ -172,7 +172,7 @@ describe("« Ajouter à une collection », depuis une envie", () => {
     expect(sheet).toContain("if (!selectionChanged(initial, selected))");
     expect(sheet).toContain("t.collections.sharedBadge");
     expect(sheet).toContain("setSelected((current) => [...current, collection.id])");
-    expect(t.collections.sheetHint).toContain("Celles marquées « Amis » sont visibles par vos amis.");
+    expect(t.collections.sheetHint).toContain("Celles marquées « Amis » sont visibles par vos amis.");
   });
 });
 
@@ -200,8 +200,8 @@ describe("profil d'un ami : section « Collections »", () => {
     expect(friendSectionVisible({ enabled: true }, [])).toBe(false);
     expect(friendSectionVisible({ enabled: true }, null)).toBe(false);
     expect(friendSectionVisible({ enabled: true }, [{ id: "c1", name: "Cadeaux", itemCount: 3, coverUrl: null }])).toBe(true);
-    expect(t.collections.openCollection("Cadeaux", 3)).toBe("Cadeaux, 3 envies");
-    expect(t.collections.itemCount(1)).toBe("1 envie");
+    expect(t.collections.openCollection("Cadeaux", 3)).toBe("Cadeaux, 3 envies");
+    expect(t.collections.itemCount(1)).toBe("1 envie");
     const profile = source("app/(app)/profil.tsx");
     expect(profile).toContain("<FriendCollections userId={profile.id} displayName={profile.displayName} refreshKey={String(profile.isFollowing)} />");
     const friend = source("components/friend-collections.tsx");

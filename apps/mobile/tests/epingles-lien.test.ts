@@ -109,9 +109,9 @@ describe("« Modifier le profil » : la règle du serveur, vérifiée tout de su
     for (const value of ["exemple.com", "http://exemple.com", "javascript:alert(1)", "https://127.0.0.1", "https://xn--exmple-cua.com", "https://exämple.com", "https://a:b@exemple.com"]) {
       expect(bioLinkError(value), value).toBe("Ce lien n'est pas valide. Il doit commencer par https://.");
     }
-    expect(bioLinkError(`https://exemple.com/${"a".repeat(181)}`)).toBe("Ce lien est trop long (200 caractères au plus).");
+    expect(bioLinkError(`https://exemple.com/${"a".repeat(181)}`)).toBe("Ce lien est trop long (200 caractères au plus).");
     setActiveLocale("en");
-    expect(bioLinkError("http://exemple.com")).toBe("This link is not valid. It must start with https://.");
+    expect(bioLinkError("http://exemple.com")).toBe("This link isn't valid. It must start with https://.");
     expect(bioLinkError(`https://exemple.com/${"a".repeat(181)}`)).toBe("This link is too long (200 characters maximum).");
   });
 
@@ -330,7 +330,7 @@ describe("modération : retirer la bio retire aussi le lien, et chacun le sait",
     expect(link).toEqual({
       part: "bio",
       label: "Retirer le lien",
-      warning: "Retirer le lien de ce profil ? Il sera effacé : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en mettre un autre, sauf si son compte est suspendu.",
+      warning: "Retirer le lien de ce profil ? Il sera effacé : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en mettre un autre, sauf si son compte est suspendu.",
       saved: "Lien retiré.",
     });
     // Une bio faite d'espaces compte comme vide.
@@ -412,16 +412,16 @@ describe("textes", () => {
     const expected: [keyof typeof fr.profilePins, string, string][] = [
       ["pin", "Épingler sur mon profil", "Pin to my profile"],
       ["unpin", "Retirer l'épingle", "Unpin"],
-      ["pinned", "Publication épinglée.", "Post pinned."],
+      ["pinned", "Publication épinglée", "Post pinned"],
       ["pinnedMark", "Épinglée", "Pinned"],
       ["linkLabel", "Lien", "Link"],
       ["linkHelp", "Une adresse qui commence par https://. Elle est visible sur votre profil.", "An address starting with https://. It is visible on your profile."],
-      ["linkInvalid", "Ce lien n'est pas valide. Il doit commencer par https://.", "This link is not valid. It must start with https://."],
+      ["linkInvalid", "Ce lien n'est pas valide. Il doit commencer par https://.", "This link isn't valid. It must start with https://."],
       ["leaveTitle", "Vous allez quitter Spotto", "You are about to leave Spotto"],
       [
         "leaveBody",
         "Ce lien a été ajouté par un membre. Spotto ne contrôle pas ce site et ne peut pas vérifier où il mène. Ne saisissez jamais votre mot de passe Spotto ailleurs que dans l'app.",
-        "This link was added by a member. Spotto does not control this site and cannot check where it leads. Never enter your Spotto password anywhere but in the app.",
+        "This link was added by a member. Spotto doesn't control this site and can't check where it leads. Never enter your Spotto password anywhere but in the app.",
       ],
       ["open", "Ouvrir le lien", "Open link"],
       ["cancel", "Annuler", "Cancel"],

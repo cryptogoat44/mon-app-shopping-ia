@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { Link, useRouter } from "expo-router";
+import { LinkPressable } from "@/components/link-pressable";
 import { authErrorKey, translateAuthError } from "@/lib/auth-errors";
 import { forgetEmail, rememberEmail } from "@/lib/remembered-email";
 import { forgetSignupConsents, rememberSignupConsents } from "@/lib/signup-consents";
@@ -9,14 +10,17 @@ import { supabase } from "@/lib/supabase";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
-import { withPressed } from "@/theme/pressed";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { ExistingAccountNotice, ResendEmailButton } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen } from "@/components/auth-form";
+import { SignupCodeScreen } from "@/components/signup-code";
+import { AppleSignInButton } from "@/components/apple-sign-in-button";
+import { optInFeatures } from "@/lib/features";
 import { withCaptchaOption } from "@/lib/robot-check";
+import { useAccessibilityFocus } from "@/lib/accessibility";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Build 11 (croquis 9 et 13 « Connexion », validés par le fondateur le 14 décembre 2026) : la même page que la
@@ -47,6 +51,11 @@ export default function SignUpScreen() {
   const [existingAccount, setExistingAccount] = useState(false);
   // Anti-robots (point 17) : l'inscription, puis « Renvoyer l'e-mail ».
   const robot = useRobotCheck();
+  // « Vérifiez votre boîte mail » remplace le formulaire sur place : le bouton où était VoiceOver disparaît ; son
+  // curseur va sur ce titre, sinon il tombait n'importe où et rien ne disait que l'e-mail était parti (analyse
+  // VoiceOver du 16 décembre 2026).
+  const confirmTitleRef = useRef<Text>(null);
+  useAccessibilityFocus(confirmTitleRef, confirmationSentAt !== null);
 
   // Ce qui manque encore, dit sous le bouton tant qu'il est grisé (lot « premier essai »).
   const missingText = missingFieldsText(missingSignUpFields({ email, password, ageChecked, consentChecked }));
@@ -125,15 +134,34 @@ export default function SignUpScreen() {
     }
   }
 
+  // Croquis 31 (validé par le fondateur le 16 décembre 2026) : « Entrez le code », sans quitter l'app — seulement si
+  // l'option est allumée (lib/features.ts : APRÈS que le modèle d'e-mail de Supabase envoie le code). Éteinte (le
+  // défaut), « Vérifiez votre boîte mail » et le lien de l'e-mail, comme avant.
+  if (confirmationSentAt !== null && optInFeatures.signupCode) {
+    return (
+      <SignupCodeScreen
+        email={email}
+        sentAt={confirmationSentAt}
+        robot={robot}
+        onBack={() => setConfirmationSentAt(null)}
+        onSignIn={() => router.replace("/sign-in")}
+      />
+    );
+  }
+
   if (confirmationSentAt !== null) {
     return (
-      <AuthScreen>
-        <Text style={styles.title} accessibilityRole="header">{t.auth.signUp.confirmTitle}</Text>
+      // Analyse « parcours » (16 décembre 2026) : plus une impasse ; « ‹ » rouvre le formulaire rempli, pour corriger
+      // l'adresse (rien n'est perdu ; un nouvel envoi part de là).
+      <AuthScreen onBack={() => setConfirmationSentAt(null)}>
+        <Text ref={confirmTitleRef} style={styles.title} accessibilityRole="header">
+          {t.auth.signUp.confirmTitle}
+        </Text>
         <Text style={styles.subtitle}>{t.auth.signUp.confirmBody(email.trim())}</Text>
         <Text style={styles.hint}>{t.firstTry.signUp.notReceived}</Text>
         {robot.widget}
         <ResendEmailButton email={email} sentAt={confirmationSentAt} robot={robot} style={styles.resend} />
-        <Button variant="tertiary" label={t.auth.signUp.backToSignIn} onPress={() => router.push("/sign-in")} style={styles.link} />
+        <Button variant="tertiary" label={t.auth.signUp.backToSignIn} onPress={() => router.replace("/sign-in")} style={styles.link} />
       </AuthScreen>
     );
   }
@@ -144,7 +172,8 @@ export default function SignUpScreen() {
       footer={
         <>
           <Text style={styles.footerQuestion}>{t.auth.signUp.hasAccount}</Text>
-          <Button variant="secondary" fullWidth label={t.auth.signIn.cta} onPress={() => router.push("/sign-in")} />
+          {/* Analyse « parcours » (16 décembre 2026) : remplace l'écran, la pile reste « Bienvenue → un écran ». */}
+          <Button variant="secondary" fullWidth label={t.auth.signIn.cta} onPress={() => router.replace("/sign-in")} />
         </>
       }
     >
@@ -209,14 +238,14 @@ export default function SignUpScreen() {
       />
       <View style={styles.legalLinks}>
         <Link href="/conditions" asChild>
-          <Pressable accessibilityRole="link" style={withPressed(styles.legalLinkPress)}>
+          <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
             <Text style={styles.legalLink}>{t.legal.readTerms}</Text>
-          </Pressable>
+          </LinkPressable>
         </Link>
         <Link href="/confidentialite" asChild>
-          <Pressable accessibilityRole="link" style={withPressed(styles.legalLinkPress)}>
+          <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
             <Text style={styles.legalLink}>{t.legal.readPrivacy}</Text>
-          </Pressable>
+          </LinkPressable>
         </Link>
       </View>
 
@@ -239,8 +268,11 @@ export default function SignUpScreen() {
         </Text>
       ) : null}
       {existingAccount ? (
-        <ExistingAccountNotice style={styles.existing} onSignIn={() => router.push("/sign-in")} onForgot={() => router.push("/mot-de-passe-oublie")} />
+        <ExistingAccountNotice style={styles.existing} onSignIn={() => router.replace("/sign-in")} onForgot={() => router.push("/mot-de-passe-oublie")} />
       ) : null}
+      {/* « Continuer avec Apple » (décision du fondateur du 16 décembre 2026) : rien tant que l'option est éteinte. Les
+          cases d'âge et des conditions sont alors demandées à la « Dernière étape ». */}
+      <AppleSignInButton style={styles.apple} />
     </AuthScreen>
   );
 }
@@ -259,6 +291,7 @@ const styles = themedStyles(() => ({
   legalLinkPress: { minHeight: size.touchTarget, justifyContent: "center" },
   legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
   cta: { marginTop: space.lg },
+  apple: { marginTop: space.md },
   missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
   existing: { marginTop: space.md },
   link: { alignSelf: "center", marginTop: space.lg },

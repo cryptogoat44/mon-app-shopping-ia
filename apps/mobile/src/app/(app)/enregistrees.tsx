@@ -16,7 +16,7 @@ import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { ActionContextMenu } from "@/components/action-menu";
@@ -198,7 +198,8 @@ function SavedPostsList({ collectionId, onBack }: { collectionId: string | null;
         <LoadFailure message={error} onRetry={() => void load()} />
       </View>
     ) : (
-      <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+      <View style={styles.content} {...loadingAccessibility()}>
         {header}
         <View style={styles.gridRow}>
           {[0, 1, 2].map((index) => (

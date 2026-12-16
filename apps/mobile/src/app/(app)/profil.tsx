@@ -16,6 +16,7 @@ import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
+import { loadErrorMessage } from "@/lib/load-error";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { Skeleton } from "@/components/skeleton";
 import { AppRefreshControl } from "@/components/refresh-control";
@@ -38,10 +39,11 @@ const COUNT_SEPARATOR = " · ";
 /** Une rangée de la grille : trois publications, ou trois cases d'une étagère. */
 type GridRow = { kind: "posts"; row: Post[] } | { kind: "shelf"; row: ShelfItem[] };
 
-/** Le nom de chaque onglet : les mêmes que sur son propre profil pour les
- * Envies et le Vault ; « Publications » pour toutes ses publications. */
+/** Le nom de chaque onglet : « Envies » comme sur son propre profil, « Achats » pour ses achats (« Mes achats » serait
+ * faux chez un ami : décision du fondateur du 16 décembre 2026, « Vault » devient « Mes achats ») ; « Publications »
+ * pour toutes ses publications. */
 function tabLabel(tab: ProfileTab): string {
-  return tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.vault : t.userProfile.posts;
+  return tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.purchases : t.userProfile.posts;
 }
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -79,6 +81,9 @@ export default function UserProfileScreen() {
   const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(new Set());
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Build 11 (erreurs, point 9) : la suite des publications qui n'a pas pu venir le dit, avec « Réessayer » (comme
+  // les étagères de cet écran).
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const followBusy = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -128,16 +133,18 @@ export default function UserProfileScreen() {
     setRefreshing(false);
   }
 
-  async function handleLoadMore() {
-    if (!id || !nextCursor || loadingMore) return;
+  /** `retry` : « Réessayer » sous la grille ; sinon, la fin de la grille atteinte (pas de relance après un échec). */
+  async function handleLoadMore(retry = false) {
+    if (!id || !nextCursor || loadingMore || (moreError && !retry)) return;
     setLoadingMore(true);
+    setMoreError(null);
     try {
       const page = await fetchUserPosts(id, nextCursor);
       // Une épinglée revient à sa place chronologique : jamais deux fois.
       setPosts((prev) => appendGridPage(prev ?? [], page.posts));
       setNextCursor(page.nextCursor);
-    } catch {
-      // silencieux : re-scroller relance le chargement
+    } catch (e) {
+      setMoreError(loadErrorMessage(e, t.common.loadMoreError));
     } finally {
       setLoadingMore(false);
     }
@@ -422,7 +429,7 @@ export default function UserProfileScreen() {
             <EmptyState icon={<FeedIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />} title={t.userProfile.noPostsNamed(profile.displayName)} />
           )
         }
-        onEndReached={isShell ? undefined : shelf ? shelf.loadMore : handleLoadMore}
+        onEndReached={isShell ? undefined : shelf ? shelf.loadMore : () => void handleLoadMore()}
         onEndReachedThreshold={0.4}
         ListFooterComponent={
           shelf ? (
@@ -433,6 +440,8 @@ export default function UserProfileScreen() {
             ) : null
           ) : loadingMore ? (
             <ActivityIndicator color={color.encre} style={styles.footer} />
+          ) : moreError ? (
+            <LoadFailure message={moreError} onRetry={() => void handleLoadMore(true)} />
           ) : null
         }
       />

@@ -33,11 +33,12 @@
 // cadre ». Elle reste donc cachée à ×1 et ne se montre qu'agrandie (components/zoom-trace.tsx) ou quand elle couvre
 // le lecteur : pièce entourée (elle rétrécit) et retour à la pleine hauteur.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Circle, Rect } from "react-native-svg";
 import type { WebView } from "react-native-webview";
 import { color, font, radius } from "@/theme/tokens";
+import { duration, easing } from "@/theme/motion";
 import { t } from "@/i18n";
 import type { Size } from "@/lib/crop-geometry";
 import type { PieceZone } from "@/lib/piece-trace";
@@ -50,8 +51,8 @@ import { ZoomTrace } from "@/components/zoom-trace";
 import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { themedStyles } from "@/theme/themed-styles";
 
-/** Le fondu de l'attente quand le lecteur prêt la remplace. */
-const REVEAL_MS = 180;
+/** Le fondu de l'attente quand le lecteur prêt la remplace (le fondu court commun, theme/motion.ts). */
+const REVEAL_MS = duration.quick;
 
 export interface OfficialStageProps {
   /** Le cadre à l'ouverture : la taille de la vue web, qui ne change jamais. */
@@ -143,7 +144,7 @@ export function OfficialStage(p: OfficialStageProps) {
       setVeilShown(true);
       return;
     }
-    Animated.timing(veil, { toValue: 0, duration: REVEAL_MS, useNativeDriver: true }).start(({ finished }) => finished && setVeilShown(false));
+    Animated.timing(veil, { toValue: 0, duration: REVEAL_MS, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start(({ finished }) => finished && setVeilShown(false));
   }, [unveiled, veil]);
 
   const playing = p.phase === "playing";

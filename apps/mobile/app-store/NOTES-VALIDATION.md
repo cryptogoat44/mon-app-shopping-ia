@@ -10,7 +10,7 @@
 
 **Où coller** : App Store Connect → votre app → la version → section **Informations pour la validation de l'app** (*App Review Information*) :
 - **Identifiant** et **mot de passe** du compte de démonstration : dans leurs deux cases (pas seulement dans les notes) ;
-- **Remarques** (*Notes*) : la **version anglaise** ci-dessous (partie 3). Apple lit l'anglais. **Limite d'Apple : 4 000 octets** (page d'aide d'App Store Connect, relue le 21 novembre 2026 : « The Notes field can contain up to 4000 bytes »). Le texte anglais en fait **3 981 caractères, soit 3 989 octets**, crochets compris (recompté au build 10, le 14 décembre 2026, après « My videos and photos » et la description du lecteur du build 10) : il reste 11 octets de marge (les points ci-dessous qui parlent de 32 octets datent d'avant le build 7). Une adresse e-mail ou un nom d'utilisateur plus longs que « [À compléter] » mangent cette marge : recomptez après avoir rempli. Il est écrit en caractères simples (ni emoji, ni guillemets typographiques) : une lettre accentuée compte 2 octets. La version française (partie 2, pour vous) n'est pas collée chez Apple.
+- **Remarques** (*Notes*) : la **version anglaise** ci-dessous (partie 3). Apple lit l'anglais. **Limite d'Apple : 4 000 octets** (page d'aide d'App Store Connect, relue le 21 novembre 2026 : « The Notes field can contain up to 4000 bytes »). Le texte anglais en fait **3 986 caractères, soit 3 994 octets**, crochets compris (recompté au build 11, le 16 décembre 2026, après « Vault » devenu « My purchases » / « purchases », décision du fondateur du même jour ; « An account is needed » raccourci en « Account needed » pour tenir) : il reste 6 octets de marge (les points ci-dessous qui parlent de 32 octets datent d'avant le build 7). Une adresse e-mail ou un nom d'utilisateur plus longs que « [À compléter] » mangent cette marge : recomptez après avoir rempli. Il est écrit en caractères simples (ni emoji, ni guillemets typographiques) : une lettre accentuée compte 2 octets. La version française (partie 2, pour vous) n'est pas collée chez Apple.
 - **Pièce jointe** (facultative, conseillée) : une courte vidéo d'écran de votre iPhone qui montre le partage d'une photo vers l'app depuis Photos, et un lien TikTok ou Instagram ouvert dans l'app (lecteur officiel, pause, pièce entourée, résultats). Elle évite un aller-retour si le testeur ne trouve pas l'extension.
 
 **Règle** : Apple refuse les descriptions vagues (règle 2.3.1 (a) : « All new features, functionality, and product changes must be described with specificity in the Notes for Review section of App Store Connect (generic descriptions will be rejected) and accessible for review. »). Chaque phrase vient du code de `main` (0474313), et pour le build 9 de l'assemblage `74555a0` ; les preuves sont en partie 4. Si le code change d'ici l'envoi, revérifiez le paragraphe concerné, **et recomptez** : `wc -c` sur le texte copié dans un fichier (le nombre d'octets).
@@ -74,11 +74,11 @@ Le nom de l'app va changer : le texte dit « the app ». Seuls les libellés lus
 ```text
 COMPTE DE DÉMO
 E-mail : [À compléter] / Mot de passe : [À compléter]
-E-mail confirmé ; exemples : Vault, Envies, collection, publications. Ami @[À compléter] (abonnement mutuel) : publication, commentaire, collection montrée, conversation. @[À compléter] (non suivi) : invitation en attente, publication publique dans « Pour vous ». Pour essayer Signaler/Bloquer.
-Un compte est nécessaire : les recherches sont gardées et limitées par personne.
+E-mail confirmé ; exemples : Mes achats, Envies, collection, publications. Ami @[À compléter] (abonnement mutuel) : publication, commentaire, collection montrée, conversation. @[À compléter] (non suivi) : invitation en attente, publication publique dans « Pour vous ». Pour essayer Signaler/Bloquer.
+Compte nécessaire : les recherches sont gardées et limitées par personne.
 
 SPOTTER UNE PIÈCE (onglet Spotter)
-Photo, appareil photo ou vidéo (la vidéo reste sur l'iPhone) : entourer la pièce, chercher. « Garder » > Envies, « Je l'ai achetée » > Vault. Aussi Photos > Partager > l'app ; iOS 26 : entourer une pièce sur une capture, choisir l'app.
+Photo, appareil photo ou vidéo (la vidéo reste sur l'iPhone) : entourer la pièce, chercher. « Garder » > Envies, « Je l'ai achetée » > Mes achats. Aussi Photos > Partager > l'app ; iOS 26 : entourer une pièce sur une capture, choisir l'app.
 Un lien TikTok ou Instagram ouvre le lecteur officiel intégré (premier appui sur Lecture = accord) ; rien n'est téléchargé, ni par l'app ni par le serveur. Nos commandes passent par les commandes du lecteur de TikTok ; la pause d'une vidéo est faite par iOS, une image figée cachant les suggestions de TikTok. Pour Instagram, notre script dans la page d'intégration lance, met en pause, déplace la vidéo, montre l'élément en plein cadre (en-tête et bas de la carte cachés ; l'app dessine le glyphe d'Instagram et le @compte) et touche lui-même les flèches du carrousel. L'image en pause est prise sur l'iPhone (copie de la vue par iOS ; sinon le canevas de notre script ; sinon une capture faite par la personne) ; une copie reste 30 jours sur l'iPhone (« Mes vidéos et photos »). Le téléphone lit des oui/non dans la page d'intégration d'Instagram (lisible ou non). Pièces trouvées : montrées tout de suite si elles viennent du lecteur, sinon après 2 membres ou une confirmation ; jamais qui. Analyse d'un lien par l'IA : retirée.
 
 MODÈLE ÉCONOMIQUE
@@ -128,11 +128,11 @@ Profil > roue dentée > Supprimer mon compte > taper SUPPRIMER > Confirmer la su
 ```text
 DEMO ACCOUNT
 Email: [À compléter] / Password: [À compléter]
-Email confirmed; sample Vault, Wishlist, collection, posts. Friend @[À compléter] (mutual follow): post, comment, shared collection, conversation. @[À compléter] (not followed): pending invitation, public post in "For you". For Report/Block tests.
-An account is needed: searches are saved and limited per person.
+Email confirmed; sample purchases, Wishlist, collection, posts. Friend @[À compléter] (mutual follow): post, comment, shared collection, conversation. @[À compléter] (not followed): pending invitation, public post in "For you". For Report/Block tests.
+Account needed: searches are saved and limited per person.
 
 SPOT A PIECE (Spotter tab)
-Photo, camera or video (video stays on device): circle the piece, search. "Save" > Wishlist, "I bought it" > Vault. Also Photos > Share > the app; iOS 26: circle a piece on a screenshot, pick the app.
+Photo, camera or video (video stays on device): circle the piece, search. "Save" > Wishlist, "I bought it" > My purchases. Also Photos > Share > the app; iOS 26: circle a piece on a screenshot, pick the app.
 TikTok/Instagram links open the official embedded player (first Play = consent); nothing is downloaded, by app or server. Our controls use TikTok's player commands; iOS pauses videos, a still hiding TikTok's suggestions. On Instagram, our embed-page script plays, pauses, seeks, shows media full frame (header/footer hidden; app draws Instagram glyph and @account) and taps carousel arrows itself. Paused image taken on device (iOS view capture, else our script's canvas, else user screenshot); a copy stays on device 30 days ("My videos and photos"). The phone reads yes/no flags in Instagram's embed page (playable or not). Found pieces: shown at once if from the player, else after 2 members or a confirmation; never who. AI link analysis: removed.
 
 BUSINESS MODEL
@@ -171,7 +171,7 @@ ACCOUNT DELETION
 Profile > gear > Delete my account > type DELETE > Confirm deletion. Deleted at once (photo backup: 7 days max).
 ```
 
-3 981 caractères (3 989 octets), crochets compris, recomptés le 14 décembre 2026 (build 10). Limite d'Apple : 4 000 octets.
+3 986 caractères (3 994 octets), crochets compris, recomptés le 16 décembre 2026 (build 11, « Vault » devenu « My purchases »). Limite d'Apple : 4 000 octets.
 
 ---
 

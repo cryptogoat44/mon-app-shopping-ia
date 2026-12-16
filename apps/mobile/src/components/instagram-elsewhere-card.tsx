@@ -38,8 +38,9 @@ function shopAndPrice(piece: VideoFoundPiece): { shop: string | null; price: str
 function FoundPieceRow({ piece, onPress }: { piece: VideoFoundPiece; onPress: () => void }) {
   const { shop, price } = shopAndPrice(piece);
   const foundBy = t.videoLink.elsewhere.foundBy(piece.finders);
-  // Un seul libellé VoiceOver par ligne : le nom, la boutique et le prix, puis combien de personnes l'ont trouvée.
-  const label = [piece.productName, [shop, price].filter(Boolean).join(" · "), foundBy].filter(Boolean).join(", ");
+  // Un seul libellé VoiceOver par ligne : le nom, la boutique et le prix, puis combien de personnes l'ont trouvée ; des
+  // virgules, jamais « · », que VoiceOver peut lire « point médian » (analyse VoiceOver du 16 décembre 2026).
+  const label = [piece.productName, shop, price, foundBy].filter(Boolean).join(", ");
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={label}>
       <View style={styles.thumb}>

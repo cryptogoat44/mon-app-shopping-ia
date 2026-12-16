@@ -5,7 +5,7 @@ import { ChevronIcon } from "@/components/icons";
 import { Switch } from "@/components/switch";
 import type { MenuAction } from "@/lib/native-menus";
 import { couleursInterrupteur } from "@/theme/accent";
-import { pressedStyle } from "@/theme/pressed";
+import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -130,6 +130,7 @@ export function SettingsRow(props: SettingsRowProps) {
   return (
     <View>
       <Pressable
+        {...listRowPress}
         onPress={props.onPress}
         accessibilityRole="button"
         accessibilityLabel={props.title}

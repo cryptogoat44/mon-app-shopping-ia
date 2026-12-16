@@ -112,7 +112,7 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     // Build 7 (lot juridique) : avec le relais du serveur, une vidéo TikTok peut être chargée par NOTRE serveur sans
     // Lecture ; la règle vraie est celle du téléphone (aucun contact du téléphone avec la plateforme avant Lecture).
     expect(read("src/i18n/fr.ts")).toContain(`none: "Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",`);
-    expect(read("src/i18n/en.ts")).toContain(`none: "Your phone loads no video from TikTok or Instagram until you press Play.",`);
+    expect(read("src/i18n/en.ts")).toContain(`none: "Your phone loads no video from TikTok or Instagram until you tap Play.",`);
     expect(read("src/i18n/fr.ts")).not.toContain(`none: "Aucune vidéo n'est chargée chez TikTok ou Instagram`);
     expect(read("src/i18n/en.ts")).not.toContain(`none: "No video is loaded from TikTok or Instagram`);
   });
@@ -170,8 +170,9 @@ describe("le lecteur : actions visibles, barre de lecture sous la vidéo", () =>
     const fr = read("src/i18n/fr.ts");
     const en = read("src/i18n/en.ts");
     // Permis : l'effacement borné au téléphone (Google Lens garde sa copie ; celle de Spotto part au plus tard en une heure).
-    expect(fr).toContain("et ne la garde pas. À défaut, seule l'image prise sur votre téléphone est envoyée, puis effacée de votre téléphone.`");
-    expect(en).toContain("and does not keep it. Failing that, only the frame taken on your phone is sent, then deleted from your phone.`");
+    // Glossaire (16 décembre 2026) : « iPhone » dans un texte du lecteur de l'app iPhone.
+    expect(fr).toContain("et ne la garde pas. À défaut, seule l'image prise sur votre iPhone est envoyée, puis effacée de votre iPhone.`");
+    expect(en).toContain("and doesn't keep it. Failing that, only the frame taken on your iPhone is sent, then deleted from your iPhone.`");
     // Refusé : « puis effacée » sans portée, qui promettrait l'effacement partout.
     expect(fr).not.toContain("est envoyée, puis effacée.`");
     expect(en).not.toContain("is sent, then deleted.`");

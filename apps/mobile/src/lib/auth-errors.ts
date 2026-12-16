@@ -17,7 +17,10 @@ const KNOWN_PATTERNS: Array<{ match: RegExp; key: AuthErrorKey }> = [
   { match: /auth session missing|session.*expired|jwt expired/i, key: "linkExpired" },
   { match: /unable to validate email address/i, key: "invalidEmail" },
   { match: /rate limit/i, key: "rateLimited" },
-  { match: /network request failed/i, key: "network" },
+  // Build 11 (erreurs) : Supabase reprend le message de l'échec du réseau (AuthRetryableFetchError) : « fetch failed: … »
+  // sur iPhone (expo/fetch), « Failed to fetch » (Chrome), « Load failed » (Safari), « NetworkError… » (Firefox).
+  // Avant, seul l'ancien texte de React Native était reconnu : hors ligne, la connexion disait « Une erreur est survenue ».
+  { match: /network request failed|^fetch failed|failed to fetch|^load failed$|networkerror when attempting/i, key: "network" },
   { match: /signups? not allowed/i, key: "signupsClosed" },
 ];
 

@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, V
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { listRowPress, pressedStyle, withPressed } from "@/theme/pressed";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
 import type { CollectionSummary, WishAlertState } from "@monapp/shared-types";
 import { getCollectionWishlist, getWishlist } from "@/api/client";
@@ -32,7 +32,8 @@ import { CollectionSettingsSheet } from "@/components/collection-settings-sheet"
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl } from "@/components/refresh-control";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
+import { TAB_ROLE } from "@/lib/accessibility";
 import { ErrorMessage } from "@/components/error-message";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
@@ -51,6 +52,7 @@ import type { WishAlertNewsState } from "@/lib/use-wish-alert-news";
 import { useScrollTargetRef, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
+import { ZoomLink } from "@/components/zoom-transition";
 
 function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
@@ -354,6 +356,12 @@ function MyWishlist({
     const price = drops.get(id);
     return price ? t.wishAlerts.priceDropAt(price) : null;
   };
+  /** Ce que VoiceOver lit pour une envie : son nom, son prix (avec la devise), puis la baisse de prix en mots
+   * (analyse VoiceOver du 16 décembre 2026 : le prix affiché n'était pas lu, la baisse se lisait « point médian »). */
+  const cellLabel = (item: Piece) => {
+    const drop = drops.get(item.id);
+    return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");
+  };
   useEffect(() => {
     trackPriceDropsShown(drops.size);
   }, [drops.size]);
@@ -506,7 +514,9 @@ function MyWishlist({
                           style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
                           onPress={() => choose(chip.collectionId)}
                           {...menu}
-                          accessibilityRole="tab"
+                          // Sur l'iPhone, « onglet » ne s'annonce pas (aucun trait) : « bouton, sélectionné », comme la
+                          // barre du bas ; « onglet » ailleurs (lib/accessibility.ts ; analyse VoiceOver du 16 décembre 2026).
+                          accessibilityRole={TAB_ROLE}
                           accessibilityState={{ selected: active }}
                           aria-selected={active}
                           accessibilityLabel={chip.accessibilityLabel}
@@ -650,12 +660,16 @@ function MyWishlist({
                   {/* Appui long : les actions de l'envie (la largeur vient de la carte, la vue autour du menu). */}
                   <ActionContextMenu actions={wishActions(item)}>
                     {(menu) => (
+                  // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
+                  // image de l'envie sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
+                  <ZoomLink href={{ pathname: "/envie", params: { id: item.id } }}>
                   <Pressable
+                    {...listRowPress}
                     onPress={() => router.push({ pathname: "/envie", params: { id: item.id } })}
                     {...menu}
                     style={withPressed()}
                     accessibilityRole="button"
-                    accessibilityLabel={[item.name, dropLabel(item.id)].filter(Boolean).join(", ")}
+                    accessibilityLabel={cellLabel(item)}
                   >
                     {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) : 4:5, la pièce entière ; le libellé est celui du bouton. */}
                     {item.imageUrl ? (
@@ -671,6 +685,7 @@ function MyWishlist({
                     {displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}
                     {dropLabel(item.id) ? <Text style={styles.priceDrop}>{dropLabel(item.id)}</Text> : null}
                   </Pressable>
+                  </ZoomLink>
                     )}
                   </ActionContextMenu>
                   {/* Lot 2 : la cloche, sur le coin de la vignette — zone à part, jamais dans celle qui ouvre la fiche. */}
@@ -696,7 +711,8 @@ function MyWishlist({
           ListHeaderComponent={header}
           ListEmptyComponent={
             loading ? (
-              <View style={styles.gridRow}>
+              // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+              <View style={styles.gridRow} {...loadingAccessibility()}>
                 {[0, 1, 2].map((i) => (
                   <View key={i} style={styles.card}>
                     <Skeleton style={styles.thumb} />

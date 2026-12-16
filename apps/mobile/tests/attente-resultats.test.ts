@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { SpotResult } from "../src/api/types";
+import { REDUCED_FADE_MS as COMMON_REDUCED_FADE_MS } from "../src/theme/motion";
 import {
   BREATH_DELAY_MS,
   BREATH_HALF_MS,
@@ -65,7 +66,10 @@ describe("le temps de l'attente (logique pure)", () => {
     expect(OVERLAY_FADE_MS).toBe(240);
     expect(THUMB_FADE_MS).toBe(240);
     expect(NOTE_FADE_MS).toBe(300);
-    expect(REDUCED_FADE_MS).toBe(150);
+    // La grammaire commune du mouvement (theme/motion.ts, 16 décembre 2026) : le fondu de « Réduire les animations » est
+    // le même partout dans l'app (180 ms, au lieu de 150 ici et 200 ou 120 ailleurs).
+    expect(REDUCED_FADE_MS).toBe(180);
+    expect(REDUCED_FADE_MS).toBe(COMMON_REDUCED_FADE_MS);
     // Une réponse rapide ouvre les résultats avant la première respiration : jamais de mouvement pour rien.
     expect(SKELETON_MIN_MS).toBeLessThan(BREATH_DELAY_MS);
   });
@@ -82,8 +86,8 @@ describe("le temps de l'attente (logique pure)", () => {
   it("« Réduire les animations » : aucune respiration ; les fondus restent, raccourcis (jamais supprimés)", () => {
     expect(breathingAllowed(true)).toBe(false);
     expect(breathingAllowed(false)).toBe(true);
-    expect(fadeMs(FADE_IN_MS, true)).toBe(150);
-    expect(fadeMs(OVERLAY_FADE_MS, true)).toBe(150);
+    expect(fadeMs(FADE_IN_MS, true)).toBe(180);
+    expect(fadeMs(OVERLAY_FADE_MS, true)).toBe(180);
     expect(fadeMs(OVERLAY_FADE_MS, false)).toBe(240);
     expect(fadeMs(FADE_IN_MS, false)).toBe(180);
   });
@@ -218,10 +222,13 @@ describe("l'écran d'attente (source)", () => {
     expect(styleOf(skeleton, "hero")).toContain("backgroundColor: color.plinthe");
     expect(styleOf(skeleton, "hero")).toContain("aspectRatio: 1");
     // Les pastilles du membre, inertes et cachées à VoiceOver ; la ligne grise réservée.
-    const chips = skeleton.slice(skeleton.indexOf('<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">'), skeleton.indexOf("{thumbnail ? ("));
+    const chips = skeleton.slice(skeleton.indexOf('<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">'), skeleton.indexOf("<View style={styles.contextRow} />"));
     expect(chips).toContain("<ResultSortBar view={view} onChange={noop} summary={null} stockShown />");
-    expect(chips).toContain("<ResultInfoLine summary={RESERVED_INFO} />");
-    expect(skeleton).toContain("const RESERVED_INFO = `${NBSP}\\n${NBSP}`;");
+    // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la ligne grise est passée sous le prix de la grande carte ;
+    // plus de ligne réservée sous les pastilles (la page n'en a plus là) ; la place de la rangée des liens, elle, reste.
+    expect(chips).not.toContain("ResultInfoLine");
+    expect(skeleton).not.toContain("RESERVED_INFO");
+    expect(result).toContain('{showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}');
   });
 
   it("la respiration : seulement les places d'images, à partir de 600 ms, jamais sous « Réduire les animations »", () => {
@@ -229,10 +236,12 @@ describe("l'écran d'attente (source)", () => {
     expect(breath).toContain("const moving = active && breathingAllowed(reduceMotion);");
     expect(breath).toContain("opacity.setValue(1);");
     expect(breath).toContain("setTimeout(() => loop.start(), BREATH_DELAY_MS)");
-    expect(breath).toContain("Easing.inOut(Easing.sin)");
-    // Seuls la grande place et la place de « Votre pièce » prennent l'opacité de la respiration.
+    // La courbe des respirations de toute l'app (theme/motion.ts, `easing.loop` : « in-out sinus »).
+    expect(breath).toContain("easing: easing.loop");
+    // Seule la grande place prend l'opacité de la respiration ; croquis 29 : « Votre pièce » est une pastille posée
+    // dessus (son rond vide tant que la zone n'est pas trouvée), qui ne respire pas.
     expect(skeleton.match(/opacity: breath/g)).toHaveLength(1);
-    expect(skeleton).toContain("<YourPiecePlace opacity={breath} actionPlace />");
+    expect(skeleton).toContain('{thumbnail === "pending" || (thumbnail && startedPending.current) ? <YourPieceChip image={null} /> : null}');
     // Le calque d'entrée est fixe.
     expect(waiting).toContain("breathing={false}");
   });
@@ -246,7 +255,7 @@ describe("l'écran d'attente (source)", () => {
 
   it("aucun texte nouveau pour l'attente : les clés existantes", () => {
     expect(fr.analysis.title).toBe("Spotto parcourt les boutiques…");
-    expect(fr.analysis.usual).toBe("Cela prend en général 10 à 20 secondes.");
+    expect(fr.analysis.usual).toBe("Cela prend en général 10 à 20 secondes.");
     expect(fr.analysis.cancel).toBe("Annuler");
     expect(en.analysis.cancel).toBe("Cancel");
   });
@@ -303,25 +312,25 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
 });
 
 describe("« Votre pièce » touchable : « Entourer à nouveau » (source et textes)", () => {
-  it("avec une action : un seul bouton (vignette, « Votre pièce », la ligne d'action), 44 points au moins, rôle bouton", () => {
-    const button = yourPiece.slice(yourPiece.indexOf("if (action) {"), yourPiece.indexOf("return (", yourPiece.indexOf("if (action) {") + 30));
+  it("avec une action : un seul bouton (la pastille posée sur la grande image, croquis 29), 44 points au moins, rôle bouton", () => {
+    const button = yourPiece.slice(yourPiece.indexOf("if (action) {"), yourPiece.indexOf("// Sans action"));
     expect(button).toContain('accessibilityRole="button"');
     expect(button).toContain("accessibilityLabel={action.accessibilityLabel}");
     expect(button).toContain("onPress={action.onPress}");
-    expect(button).toContain("<Text style={twoLines ? styles.actionWrapped : styles.action} onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}>");
-    expect(button).toContain("{action.label}");
-    expect(styleOf(yourPiece, "button")).toContain("minHeight: 44");
-    expect(styleOf(yourPiece, "action")).toContain("...lienSouligne");
-    // Sans action : l'image d'avant, non touchable.
+    expect(styleOf(yourPiece, "zone")).toContain("minHeight: 44");
+    expect(styleOf(yourPiece, "zone")).toContain('position: "absolute"');
+    // Sans action : une image pour VoiceOver, non touchable (seul l'appui long d'une capture d'iOS y répond).
     // Charte d'homogénéité (R13, 16 décembre 2026) : l'appui long (la ligne d'une capture d'iOS) est aussi une action de VoiceOver.
-    expect(yourPiece).toMatch(/<View\s+style=\{styles\.row\}\s+accessible\s+accessibilityRole="image"\s+accessibilityLabel=\{t\.result\.yourPiece\}\s+accessibilityActions=\{diagnosticActions\}\s+onAccessibilityAction=\{onDiagnosticAction\}\s+testID="votre-piece"\s*>/);
+    expect(yourPiece).toMatch(/disabled=\{!toggleDiagnostic\}\s+style=\{\[styles\.zone, style\]\}\s+accessible\s+accessibilityRole="image"\s+accessibilityLabel=\{t\.result\.yourPiece\}\s+accessibilityActions=\{diagnosticActions\}\s+onAccessibilityAction=\{onDiagnosticAction\}/);
   });
 
   it("permis : seulement quand l'image est encore là (« reframe »), la même action que dans « Ce n'est pas la bonne pièce ? »", () => {
     // Build 7 (lot « branchement ») : « Une autre pièce de cette vidéo › » prend la ligne quand la publication est gardée ;
     // sinon, toujours « Entourer à nouveau », la même action que dans « Ce n'est pas la bonne pièce ? ».
+    // Croquis 29 : « Une autre pièce de cette vidéo › » reste un lien visible dans la rangée du haut ; la pastille ne fait
+    // alors que montrer la zone (jamais deux actions).
     expect(result).toContain(
-      '    : successList.includes("reframe") && !anotherPiece.pending\n      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n      : undefined;'
+      '    !anotherTarget && successList.includes("reframe") && !anotherPiece.pending\n      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n      : undefined;'
     );
     expect(read("src/components/spot-corrections.tsx")).toContain('reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: {} }) },');
   });
@@ -341,7 +350,7 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
 
 describe("Corrections après relecture : l'attente cachée sous les résultats ne fait plus rien", () => {
   const screen = waiting.slice(waiting.indexOf("export function SpotWaitingScreen("), waiting.indexOf("export function WaitingEntryOverlay("));
-  const look = { sentence: "Spotto parcourt les boutiques…", query: "", note: "10 à 20 s", thumbnail: "pending" as const };
+  const look = { sentence: "Spotto parcourt les boutiques…", query: "", note: "10 à 20 s", thumbnail: "pending" as const };
 
   it("ce que montrait l'attente : refusé quand elle est cachée (elle n'écrase pas celui d'une autre attente) ; permis devant", () => {
     takeWaitingLook();
@@ -387,12 +396,14 @@ describe("Corrections après relecture : seule l'entrée des résultats est sans
   });
 });
 
-describe("Corrections après relecture : « Entourer à nouveau » sur deux lignes", () => {
-  it("permis sur une ligne : le trait commun (lienSouligne) ; sur deux lignes : refusé le trait unique, le trait de chaque ligne", () => {
-    expect(styleOf(yourPiece, "action")).toContain("...lienSouligne");
-    expect(styleOf(yourPiece, "actionWrapped")).toContain("...lienDansUnePhrase");
-    expect(styleOf(yourPiece, "actionWrapped")).not.toContain("lienSouligne");
-    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
-    for (const same of ["fontSize: font.caption", "lineHeight: lineHeight.caption", "color: color.vert"]) expect(styleOf(yourPiece, "actionWrapped"), same).toContain(same);
+describe("Croquis 29 : « Votre pièce » en pastille sur la grande image (validé par le fondateur le 16 décembre 2026)", () => {
+  it("permis : une pastille sur le voile des photos, texte clair de 12 points ; refusé : un lien souligné écrit sous elle (l'action est la pastille entière)", () => {
+    expect(styleOf(yourPiece, "chip")).toContain("backgroundColor: color.voileImage");
+    expect(styleOf(yourPiece, "label")).toContain("fontSize: font.label");
+    expect(styleOf(yourPiece, "label")).toContain("color: color.surImage");
+    expect(styleOf(yourPiece, "ring")).toContain('borderStyle: "dashed"');
+    expect(yourPiece).not.toMatch(/lienSouligne|lienDansUnePhrase|action\.label/);
+    // La pastille ne prend jamais les touchers d'un zoom : cachée pendant le pincement.
+    expect(result).toContain('{yourPiece && zoomState === "idle" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}');
   });
 });

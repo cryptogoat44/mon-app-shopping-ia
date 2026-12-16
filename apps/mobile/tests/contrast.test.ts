@@ -47,6 +47,16 @@ describe("contrastes AA des deux palettes (lot 3)", () => {
       );
       expect(failing).toEqual([]);
     });
+
+    // Analyse « échelles » du 16 décembre 2026 (R22) : une pastille posée sur une photo (compteur « 2/5 », moment, « Ce
+    // lien s'ouvre… ») reste lisible même sur une photo toute blanche, le pire cas.
+    it(`thème ${name} : le texte clair d'une pastille sur une photo blanche`, () => {
+      const [r, g, b, alpha] = palette.voileImage.match(/[\d.]+/g)!.map(Number);
+      const over = (channel: number) => Math.round(alpha! * channel + (1 - alpha!) * 255);
+      const veiled = `#${[over(r!), over(g!), over(b!)].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+      expect(contrast(palette.surImage, veiled)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(palette.surNuit, veiled)).toBeGreaterThanOrEqual(4.5);
+    });
   }
 
   it("le fond sombre n'est jamais un noir pur", () => {

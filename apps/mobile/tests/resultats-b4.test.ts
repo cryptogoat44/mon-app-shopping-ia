@@ -48,7 +48,9 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
       '<View collapsable={false} testID="verdict-place" style={styles.verdictPlace} />',
       '<View collapsable={false} testID="words-line">',
       "<ResultSortBar\n",
-      "<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />",
+      // Croquis 29 (validé par le fondateur le 16 décembre 2026) : avec une grande carte, la ligne grise passe sous son
+      // prix et laisse ici sa place vide ; les deux branches posent un enfant (jamais `null`).
+      '{showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}',
     ];
     let from = -1;
     for (const marker of order) {
@@ -57,7 +59,7 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
       from = at;
     }
     // Refusé : un enfant facultatif (`{x ? … : null}`) avant la ligne grise : il décalerait l'indice sur l'iPhone seulement.
-    const beforeInfo = withoutComments.slice(0, withoutComments.indexOf("<ResultInfoLine"));
+    const beforeInfo = withoutComments.slice(0, withoutComments.indexOf('{showBigCard ? <View collapsable={false} testID="info-line-top" />'));
     const directChildren = beforeInfo.replace(/<View collapsable=\{false\} testID="words-line">[\s\S]*?<\/View>/, "");
     expect(directChildren).not.toMatch(/\? <|&& </);
     // La ligne « Triées selon vos mots » reste facultative, mais DANS sa boîte toujours posée.
@@ -201,7 +203,7 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
     expect(row).toContain('alignItems: "center"');
   });
 
-  it("permis : à droite de « Votre pièce », le lien rétrécit et passe sur deux lignes, calé à droite, jamais coupé", () => {
+  it("permis : à droite de « Une autre pièce de cette vidéo › », le lien rétrécit et passe sur deux lignes, calé à droite, jamais coupé", () => {
     expect(styleOf(link, "link")).toContain("flexShrink: 1");
     // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
     expect(styleOf(link, "linkLabel")).toContain("lineHeight: lineHeight.caption");
@@ -209,8 +211,10 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
     expect(styleOf(link, "linkTrailing")).toContain('alignItems: "flex-end"');
     const label = link.slice(link.indexOf("export function CorrectionsLink("), link.indexOf("/** `withoutPrice`"));
     expect(label).not.toContain("numberOfLines");
-    // « Votre pièce » garde sa largeur : c'est le lien qui rétrécit.
-    expect(read("src/components/your-piece.tsx")).toContain("flexShrink: 0");
+    // Croquis 29 (16 décembre 2026) : « Votre pièce » est posée sur la grande image, hors de la rangée ; les deux liens
+    // de la rangée rétrécissent et passent à la ligne chacun dans sa moitié.
+    expect(read("src/components/another-piece-link.tsx")).toContain('link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },');
+    expect(read("src/components/your-piece.tsx")).toContain('zone: { position: "absolute"');
   });
 
   it("au grand texte, la rangée des mentions ne remonte que du vide libre au-dessus de son texte : jamais sur le prix", () => {

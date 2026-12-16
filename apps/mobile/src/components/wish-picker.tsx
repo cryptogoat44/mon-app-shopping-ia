@@ -11,7 +11,7 @@ import { Button } from "@/components/button";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
@@ -89,8 +89,9 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
         {items === null && error ? (
           <LoadFailure message={error} onRetry={() => setRun((n) => n + 1)} />
         ) : items === null ? (
-          // Des lignes de la forme des vraies (R25), le temps de la lecture.
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          // Des lignes de la forme des vraies (R25), le temps de la lecture ; pour VoiceOver, un seul élément
+          // « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+          <View {...loadingAccessibility()}>
             {[0, 1, 2].map((i) => (
               <View key={i} style={styles.skeletonRow}>
                 <Skeleton style={styles.thumb} />

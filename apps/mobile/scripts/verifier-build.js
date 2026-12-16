@@ -66,16 +66,20 @@ const DOSSIER_LEGAL = path.join(__dirname, "..", "src", "legal");
  * famille que PLACEHOLDER_PATTERN (src/legal/types.ts). */
 const CROCHETS = ["[À compléter", "[À décider", "[À vérifier", "[To be completed", "[To be decided", "[To be verified"];
 
-/** Nombre de passages provisoires dans le texte d'un fichier source. Ne
+/** Lignes du texte d'un fichier source qui portent un passage provisoire :
+ * leur numéro (à partir de 1), leur texte et le nombre de passages. Ne
  * comptent pas : les commentaires (lignes « // » et blocs « /* … *\/ » : ils
  * ne sont jamais affichés), ni, dans publisher.ts, les textes de repli des
  * cinq réglages de l'éditeur (le bloc « const PLACEHOLDERS ») : ils ne
- * s'affichent que si un réglage manque, ce que ce contrôle arrête déjà. */
-function passagesProvisoires(texte, nomFichier) {
-  let total = 0;
+ * s'affichent que si un réglage manque, ce que ce contrôle arrête déjà.
+ * (Revue « site web » du 16 décembre 2026 : séparé du compte pour que
+ * scripts/lister-textes-provisoires.js liste chaque passage, sans rien
+ * arrêter ; le compte, lui, ne change pas.) */
+function lignesProvisoires(texte, nomFichier) {
+  const lignes = [];
   let commentaire = false;
   let repli = false;
-  for (const ligne of texte.split("\n")) {
+  for (const [index, ligne] of texte.split("\n").entries()) {
     const debut = ligne.trim();
     if (commentaire) {
       if (debut.includes("*/")) commentaire = false;
@@ -94,9 +98,17 @@ function passagesProvisoires(texte, nomFichier) {
       repli = true;
       continue;
     }
-    for (const crochet of CROCHETS) total += ligne.split(crochet).length - 1;
+    let passages = 0;
+    for (const crochet of CROCHETS) passages += ligne.split(crochet).length - 1;
+    if (passages > 0) lignes.push({ numero: index + 1, texte: ligne, passages });
   }
-  return total;
+  return lignes;
+}
+
+/** Nombre de passages provisoires dans le texte d'un fichier source (voir
+ * lignesProvisoires : mêmes règles). */
+function passagesProvisoires(texte, nomFichier) {
+  return lignesProvisoires(texte, nomFichier).reduce((total, ligne) => total + ligne.passages, 0);
 }
 
 /** Fichiers de `dossier` (sous-dossiers compris) où il reste un passage
@@ -265,7 +277,7 @@ function problemesBuild(env, dossierLegal) {
   return { erreurs, avertissements };
 }
 
-module.exports = { problemesBuild, textesInacheves, passagesProvisoires, REGLAGES_EDITEUR, DOSSIER_LEGAL };
+module.exports = { problemesBuild, textesInacheves, passagesProvisoires, lignesProvisoires, REGLAGES_EDITEUR, DOSSIER_LEGAL, CROCHETS };
 
 if (require.main === module) {
   const { erreurs, avertissements } = problemesBuild(process.env, DOSSIER_LEGAL);

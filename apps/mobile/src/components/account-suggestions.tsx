@@ -25,7 +25,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // plein, les autres encadrés), qui change tout de suite et revient en arrière avec un message si le serveur refuse
 // (R26), sans vibrer (R17) ; 16 pt de marge (R19) ; la carte prend le rayon des cartes (R27).
 
-function SuggestionCard({ member, onOpenProfile }: { member: MemberRow; onOpenProfile: () => void }) {
+function SuggestionCard({ member, onOpenProfile, onFollowed }: { member: MemberRow; onOpenProfile: () => void; onFollowed?: () => void }) {
   // Suivre, Demandé (compte privé) ou Suivi : les trois états du compte privé.
   const [state, setState] = useState<FollowState>(followStateOf(member));
   const busy = useRef(false);
@@ -39,8 +39,13 @@ function SuggestionCard({ member, onOpenProfile }: { member: MemberRow; onOpenPr
     const follow = followActionFor(state) === "follow";
     setState(follow ? (member.isPrivate ? "requested" : "following") : "none");
     try {
-      if (follow) setState(await followUser(member.id, "suggestion"));
-      else {
+      if (follow) {
+        const next = await followUser(member.id, "suggestion");
+        setState(next);
+        // Analyse « premier lancement » (16 décembre 2026) : suivi pour de bon (pas une demande en attente) : le fil
+        // « Abonnements » se relit tout de suite, plutôt que de rester « encore calme » jusqu'au prochain retour.
+        if (next === "following") onFollowed?.();
+      } else {
         await unfollowUser(member.id);
         setState("none");
       }
@@ -52,7 +57,7 @@ function SuggestionCard({ member, onOpenProfile }: { member: MemberRow; onOpenPr
     }
   }
 
-  const button = followButton(state, t.peopleSearch.following);
+  const button = followButton(state, t.peopleSearch.following, member.displayName);
   return (
     <View style={styles.card}>
       <Pressable onPress={onOpenProfile} style={withPressed(styles.person)} accessibilityRole="button" accessibilityLabel={t.common.viewProfile(member.displayName)}>
@@ -64,12 +69,13 @@ function SuggestionCard({ member, onOpenProfile }: { member: MemberRow; onOpenPr
           @{member.username}
         </Text>
       </Pressable>
-      <Button variant={button.primary ? "primary" : "secondary"} size="compact" label={button.label} accessibilityHint={button.hint} onPress={() => void handleToggle()} fullWidth />
+      <Button variant={button.primary ? "primary" : "secondary"} size="compact" label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} fullWidth />
     </View>
   );
 }
 
-export function AccountSuggestions({ hiddenIds = [] }: { hiddenIds?: readonly string[] }) {
+/** `onFollowed` : un compte vient d'être suivi depuis la rangée (le Fil relit « Abonnements »). */
+export function AccountSuggestions({ hiddenIds = [], onFollowed }: { hiddenIds?: readonly string[]; onFollowed?: () => void }) {
   const router = useRouter();
   const [members, setMembers] = useState<MemberRow[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -110,7 +116,7 @@ export function AccountSuggestions({ hiddenIds = [] }: { hiddenIds?: readonly st
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.row}
-          renderItem={({ item: member }) => <SuggestionCard member={member} onOpenProfile={() => router.push({ pathname: "/profil", params: { id: member.id } })} />}
+          renderItem={({ item: member }) => <SuggestionCard member={member} onOpenProfile={() => router.push({ pathname: "/profil", params: { id: member.id } })} onFollowed={onFollowed} />}
         />
       )}
     </View>

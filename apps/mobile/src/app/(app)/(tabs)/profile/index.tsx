@@ -8,7 +8,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { WishlistPanel } from "@/components/wishlist-panel";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { withPressed } from "@/theme/pressed";
+import { listRowPress, withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
@@ -20,6 +20,7 @@ import { gridCellLabel, pinActionOf, pinEntryShown, pinnedFirst } from "@/lib/pr
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { confirmDestructive } from "@/lib/confirm";
 import { loadErrorMessage } from "@/lib/load-error";
+import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import type { MenuAction } from "@/lib/native-menus";
 import { ProfileLink } from "@/components/profile-link";
 import { Avatar } from "@/components/avatar";
@@ -28,19 +29,21 @@ import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
 import { memberListRoute } from "@/lib/member-lists";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { ActionContextMenu } from "@/components/action-menu";
 import { AppRefreshControl } from "@/components/refresh-control";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { ProfileTabs } from "@/components/profile-tabs";
+import { ProfileCompletionRow } from "@/components/profile-completion-row";
 import { TabRootHeader } from "@/components/screen-header";
 import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
+import { ZoomLink } from "@/components/zoom-transition";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -53,8 +56,10 @@ function chunk<T>(items: T[], size: number): T[][] {
 // - la barre des racines d'onglet (R11) : le nom d'utilisateur en grand titre à gauche, comme Spotter et le Fil, les
 //   réglages à droite ; un filet dessous seulement quand la liste passe dessous (R32) ;
 // - « Modifier le profil » : le bouton compact encadré commun (R9, croquis 25) ;
-// - Vault · Lifestyle · Envies : les pastilles compactes communes (R14), avec le petit toucher de la barre du bas
-//   (R17), comme les onglets du profil d'un ami ;
+// - Mes achats · Lifestyle · Envies : les onglets du croquis 34 (« Profil : onglets et premier jour », validé par le
+//   fondateur le 16 décembre 2026) : toute la largeur, 44 pt, un trait de 2 pt qui glisse sous l'onglet ouvert
+//   (components/profile-tabs.tsx), le petit toucher de la barre du bas (R17) ; au-dessus, pour un nouveau membre,
+//   « Compléter votre profil · 1 sur 2 », que sa croix range (components/profile-completion-row.tsx) ;
 // - l'appui long sur une case (R4) : le menu d'iOS de la pièce (Modifier, Supprimer en rouge) ou de la publication
 //   (Épingler, Visibilité ›, Supprimer en rouge, comme son « ••• ») ; une suppression demande d'abord, au centre (R3) ;
 // - vide : l'écran vide commun, une icône fine, un titre, une phrase, UNE action (R16, croquis 26) ; échec : la phrase
@@ -72,6 +77,8 @@ export default function ProfileScreen() {
   const [vaultTotal, setVaultTotal] = useState(0);
   const [vaultNextCursor, setVaultNextCursor] = useState<string | null>(null);
   const [vaultLoadingMore, setVaultLoadingMore] = useState(false);
+  // Build 11 (erreurs, point 9) : la suite de la grille qui n'a pas pu venir le dit, avec « Réessayer ».
+  const [vaultMoreError, setVaultMoreError] = useState<string | null>(null);
   const [lifestylePosts, setLifestylePosts] = useState<Post[]>([]);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [lifestyleError, setLifestyleError] = useState<string | null>(null);
@@ -93,6 +100,20 @@ export default function ProfileScreen() {
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
+  // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : une nouveauté des
+  // Envies pas encore vue (la pastille de Profil dans la barre du bas) : le Profil s'ouvre sur les Envies, où le bandeau
+  // la montre (et la note vue) ; sinon il garde l'onglet choisi.
+  const [profileFocused, setProfileFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setProfileFocused(true);
+      return () => setProfileFocused(false);
+    }, [])
+  );
+  const newsUnseen = news.hasUnseen;
+  useEffect(() => {
+    if (profileFocused && newsUnseen) setSegment("wishlist");
+  }, [profileFocused, newsUnseen]);
   // Retours du build 4 (point 2) : toucher « Profil » quand on y est déjà remonte la liste
   // affichée — une référence par cas (chargement, Envies, Vault, Lifestyle), choisie au toucher.
   const loadingList = useRef<ScrollView>(null);
@@ -125,7 +146,7 @@ export default function ProfileScreen() {
   );
 
   /** Un onglet choisi : la liste repart du haut (sans filet). Le petit toucher de la barre du bas (R17) vient des
-   * pastilles communes (components/segmented-choice.tsx) : le donner ici aussi le faisait vibrer deux fois. */
+   * onglets communs (components/profile-tabs.tsx) : le donner ici aussi le ferait vibrer deux fois. */
   function chooseSegment(next: ProfileSegment) {
     setScrolled(false);
     setSegment(next);
@@ -172,19 +193,27 @@ export default function ProfileScreen() {
     setRefreshing(false);
   }
 
-  async function handleLoadMoreVault() {
-    if (!vaultNextCursor || vaultLoadingMore || refreshing) return;
+  /** `retry` : « Réessayer » sous la grille ; sinon, la fin de la grille atteinte (pas de relance après un échec). */
+  async function handleLoadMoreVault(retry = false) {
+    if (!vaultNextCursor || vaultLoadingMore || refreshing || (vaultMoreError && !retry)) return;
     setVaultLoadingMore(true);
+    setVaultMoreError(null);
     try {
       const page = await fetchVault(vaultNextCursor);
       setItems((prev) => [...prev, ...page.items]);
       setVaultNextCursor(page.nextCursor);
-    } catch {
-      // silencieux : re-scroller vers le bas redéclenche onEndReached
+    } catch (e) {
+      setVaultMoreError(loadErrorMessage(e, t.common.loadMoreError));
     } finally {
       setVaultLoadingMore(false);
     }
   }
+
+  // Build 11 (erreurs, point 14) : retour dans l'app après un long moment, ou connexion revenue : relu sans bruit.
+  useResumeRefresh(() => {
+    void load();
+    refreshProfile().catch(() => {});
+  });
 
   // Épingles (migration 0049) : ses photos épinglées en tête, avec une marque.
   const lifestyleGrid = pinnedFirst(lifestylePosts);
@@ -347,12 +376,15 @@ export default function ProfileScreen() {
       </View>
       <View style={styles.stats}>
         {/* Nombre de pièces du Vault : seulement ici, sur son propre profil
-            (décision 5 du Lot Q) ; jamais sur le profil vu par un autre. */}
-        <View style={styles.statItem}>
+            (décision 5 du Lot Q) ; jamais sur le profil vu par un autre. Sous le compteur, « Achats » (le Vault
+            devient « Mes achats », décision du fondateur du 16 décembre 2026 ; « Mes » n'a pas sa place sous un nombre). */}
+        {/* Chaque compteur, un seul arrêt pour VoiceOver : « 12 achats », pas « 12 » puis « Achats » (analyse VoiceOver du
+            16 décembre 2026). */}
+        <View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>
           <Text style={styles.statNumber}>{vaultTotal}</Text>
-          <Text style={styles.statLabel}>{t.profile.vault}</Text>
+          <Text style={styles.statLabel}>{t.profile.purchases}</Text>
         </View>
-        <View style={styles.statItem}>
+        <View style={styles.statItem} accessible accessibilityLabel={t.profile.postsCount(profile?.postsCount ?? 0)}>
           <Text style={styles.statNumber}>{profile?.postsCount ?? 0}</Text>
           <Text style={styles.statLabel}>{t.profile.posts}</Text>
         </View>
@@ -385,15 +417,19 @@ export default function ProfileScreen() {
           Sa marge n'existe que si elle est montrée : sinon, l'en-tête reste celui d'avant. */}
       <FriendShelvesNotice style={styles.noticeWrap} />
 
-      {/* Charte (R14, R17) : les pastilles compactes communes (un choix parmi trois pour VoiceOver) et le petit toucher
-          de la barre du bas. Lot « alertes visibles » : une pastille discrète sur « Envies » tant qu'il reste des
-          nouveautés non vues. */}
+      {/* Croquis 34 : pour un nouveau membre, la ligne « Compléter votre profil » (sa photo, puis sa bio), au-dessus des
+          onglets ; rien pour un profil complet, ou une fois rangée par sa croix. */}
+      <ProfileCompletionRow profile={profile} onAddPhoto={() => setPhotoOpen(true)} onAddBio={() => router.push("/edit-profile")} style={styles.completion} />
+
+      {/* Croquis 34 : les onglets sur toute la largeur, le trait qui glisse sous l'onglet ouvert, le petit toucher de la
+          barre du bas (R17) ; une rangée d'onglets pour VoiceOver. Lot « alertes visibles » : une pastille discrète sur
+          « Envies » tant qu'il reste des nouveautés non vues. */}
       <View style={styles.seg}>
-        <SegmentedChoice
-          compact
+        <ProfileTabs
           label={t.profile.tabsLabel}
           value={segment}
           onChange={chooseSegment}
+          testID="onglets-profil"
           options={[
             { value: "vault", label: t.profile.vault },
             { value: "lifestyle", label: t.profile.lifestyle },
@@ -401,7 +437,7 @@ export default function ProfileScreen() {
               value: "wishlist",
               label: t.wishlist.title,
               accessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title,
-              badge: news.hasUnseen ? <View style={[styles.segDot, segment === "wishlist" ? styles.segDotActive : null]} testID="pastille-envies" /> : null,
+              badge: news.hasUnseen ? <View style={styles.segDot} testID="pastille-envies" /> : null,
             },
           ]}
         />
@@ -416,7 +452,16 @@ export default function ProfileScreen() {
           title={profile?.username ?? ""}
           scrolled={scrolled && segment !== "wishlist"}
           right={
-            <Pressable onPress={() => router.push("/settings")} style={withPressed(styles.navButton)} accessibilityRole="button" accessibilityLabel={t.settings.title}>
+            // Une icône seule ne grandit pas avec le texte : l'appui long montre son nom en grand, comme la barre du bas
+            // (analyse VoiceOver du 16 décembre 2026).
+            <Pressable
+              onPress={() => router.push("/settings")}
+              style={withPressed(styles.navButton)}
+              accessibilityRole="button"
+              accessibilityLabel={t.settings.title}
+              accessibilityLargeContentTitle={t.settings.title}
+              accessibilityShowsLargeContentViewer
+            >
               <SettingsIcon tint={color.encre} />
             </Pressable>
           }
@@ -426,7 +471,8 @@ export default function ProfileScreen() {
       {loading ? (
         <ScrollView ref={loadingList} contentContainerStyle={bottomSpace} scrollIndicatorInsets={{ bottom: tabBarSpace }}>
           {profileHeader(false)}
-          <View style={styles.grid} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {/* VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026). */}
+          <View style={styles.grid} {...loadingAccessibility()}>
             {[0, 1, 2].map((i) => (
               <View key={i} style={styles.piece}>
                 <Skeleton style={styles.vaultThumb} />
@@ -454,7 +500,11 @@ export default function ProfileScreen() {
                 <View key={item.id} style={styles.piece}>
                   <ActionContextMenu actions={vaultActions(item)}>
                     {(menu) => (
+                      // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
+                      // image de la pièce sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
+                      <ZoomLink href={{ pathname: "/vault-item/[id]", params: { id: item.id } }}>
                       <Pressable
+                        {...listRowPress}
                         accessibilityRole="button"
                         accessibilityLabel={item.verified ? `${item.title}, ${t.profile.verified}` : item.title}
                         style={withPressed(styles.pieceButton)}
@@ -478,6 +528,7 @@ export default function ProfileScreen() {
                           {item.title}
                         </Text>
                       </Pressable>
+                      </ZoomLink>
                     )}
                   </ActionContextMenu>
                 </View>
@@ -517,9 +568,15 @@ export default function ProfileScreen() {
               </View>
             )
           }
-          onEndReached={handleLoadMoreVault}
+          onEndReached={() => void handleLoadMoreVault()}
           onEndReachedThreshold={0.4}
-          ListFooterComponent={vaultLoadingMore ? <ActivityIndicator color={color.encre} style={styles.footerLoader} /> : null}
+          ListFooterComponent={
+            vaultLoadingMore ? (
+              <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+            ) : vaultMoreError ? (
+              <EmptyState variant="error" message={vaultMoreError} onRetry={() => handleLoadMoreVault(true)} />
+            ) : null
+          }
         />
       ) : (
         <ScrollView
@@ -552,6 +609,7 @@ export default function ProfileScreen() {
                   <ActionContextMenu actions={postActions(post)}>
                     {(menu) => (
                       <Pressable
+                        {...listRowPress}
                         style={withPressed(styles.thumb)}
                         onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
                         {...menu}
@@ -640,10 +698,11 @@ const styles = themedStyles(() => ({
   bio: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
   editButton: { alignSelf: "flex-start", marginTop: space.sm },
   noticeWrap: { paddingHorizontal: space.md, paddingTop: space.md },
-  seg: { paddingHorizontal: space.md, paddingTop: space.md + space.xs, paddingBottom: space.sm },
-  // Sur la pastille d'à côté (libellé encre) : l'accent ; sur la pastille choisie (pleine, à l'accent) : sa couleur de texte.
+  // Croquis 34 : la ligne « Compléter votre profil » dans les marges de l'écran ; les onglets d'un bord à l'autre.
+  completion: { marginHorizontal: space.md, marginTop: space.md },
+  seg: { paddingTop: space.md },
+  // La pastille des nouveautés des Envies : l'accent, à côté du libellé (ouvert ou non).
   segDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.vert },
-  segDotActive: { backgroundColor: color.blanc },
   grid: {
     paddingHorizontal: space.md,
     paddingTop: space.md,

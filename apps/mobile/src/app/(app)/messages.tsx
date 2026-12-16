@@ -7,13 +7,15 @@ import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
-import { loadErrorMessage } from "@/lib/load-error";
+import { errorKind, loadErrorMessage } from "@/lib/load-error";
+import { useToast } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
+import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton } from "@/components/skeleton";
+import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl } from "@/components/refresh-control";
@@ -49,6 +51,10 @@ export default function MessagesScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const lastSeen = useRef("");
   const loadedOlder = useRef(false);
+  // Build 11 (erreurs, point 8) : une liste déjà affichée ne laisse plus clignoter une ligne rouge à chaque relecture
+  // ratée (toutes les 5 s sur un réseau qui hoquette) : elle reste, sans un mot ; hors ligne, la capsule le dit.
+  const shownRef = useRef(false);
+  const { showToast } = useToast();
 
   const load = useCallback(async (): Promise<"new" | "same"> => {
     try {
@@ -56,13 +62,16 @@ export default function MessagesScreen() {
       const seen = JSON.stringify(data);
       const changed = seen !== lastSeen.current;
       lastSeen.current = seen;
-      setPage(data);
+      shownRef.current = true;
+      // Analyse « fluidité » du 16 décembre 2026 : rien de nouveau, rien ne change à l'écran (avant, chaque relecture,
+      // toutes les 5 à 30 s, redessinait toutes les lignes pendant que le membre faisait défiler).
+      if (changed) setPage(data);
       if (!loadedOlder.current) setNextCursor(data.nextCursor);
       setError(null);
       if (changed) fetchMessagesStatus().catch(() => {});
       return changed ? "new" : "same";
     } catch (e) {
-      setError(loadErrorMessage(e, t.messages.loadError));
+      if (!shownRef.current) setError(loadErrorMessage(e, t.messages.loadError));
       throw e;
     }
   }, []);
@@ -73,10 +82,15 @@ export default function MessagesScreen() {
     }, [load])
   );
   usePolling(load);
+  // Build 11 (erreurs) : la connexion revenue, la liste se relit aussitôt (sans attendre la relecture ralentie).
+  useResumeRefresh(() => void load().catch(() => {}));
 
   async function handleRefresh() {
     setRefreshing(true);
-    await load().catch(() => {});
+    // Tirer pour relire, liste déjà là : un échec le dit une fois (hors ligne : la capsule s'en charge).
+    await load().catch((e: unknown) => {
+      if (shownRef.current && errorKind(e) !== "offline") showToast(loadErrorMessage(e, t.messages.loadError));
+    });
     setRefreshing(false);
   }
 
@@ -123,12 +137,15 @@ export default function MessagesScreen() {
           <ScreenTitle style={styles.title}>{t.messages.title}</ScreenTitle>
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           {page === null ? (
-            [0, 1, 2].map((i) => (
-              <View key={i} style={styles.skeletonRow}>
-                <Skeleton style={styles.skeletonAvatar} />
-                <Skeleton style={styles.skeletonLine} />
-              </View>
-            ))
+            // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
+            <View {...loadingAccessibility()}>
+              {[0, 1, 2].map((i) => (
+                <View key={i} style={styles.skeletonRow}>
+                  <Skeleton style={styles.skeletonAvatar} />
+                  <Skeleton style={styles.skeletonLine} />
+                </View>
+              ))}
+            </View>
           ) : isEmpty ? (
             <EmptyState
               icon={<MessagesIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}

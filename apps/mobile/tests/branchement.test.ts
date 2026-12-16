@@ -263,16 +263,18 @@ describe("statistiques (les apps installées des builds 7-8 les envoient encore 
 
 describe("retours du build 7 : « Une autre pièce de cette vidéo › » aussi sur un résultat rouvert depuis l'historique", () => {
   const screen = read("src/app/(app)/spot/result.tsx");
-  const row = screen.slice(screen.indexOf("{yourPiece || anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+  const row = screen.slice(screen.indexOf("{anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
   const link = read("src/components/another-piece-link.tsx");
 
   it("permis : le lien lit la trace, dans l'app iPhone (plus de constante du lecteur des builds 7-8)", () => {
     expect(screen).toContain('const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, Platform.OS === "ios");');
   });
 
-  it("permis : sans vignette « Votre pièce », le lien est posé seul dans la rangée ; jamais deux lignes", () => {
-    expect(row).toContain("{!yourPiece && anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}");
+  it("permis : le lien est posé seul à gauche de la rangée (croquis 29 : « Votre pièce » est sur la grande image) ; jamais deux lignes", () => {
+    expect(row).toContain("{anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}");
     expect(row.match(/AnotherPieceButton/g)?.length).toBe(1);
+    // La pastille « Votre pièce » ne refait jamais la même action : avec le lien, elle ne fait que montrer la zone.
+    expect(screen).toContain('!anotherTarget && successList.includes("reframe") && !anotherPiece.pending');
   });
 
   it("le bouton seul : même texte, même nom VoiceOver et même toucher que la ligne d'action", () => {

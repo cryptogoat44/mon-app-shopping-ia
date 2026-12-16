@@ -85,7 +85,10 @@ export function ActivityPushSetting() {
           const value = pending?.kind === kind ? pending.on : device ? pushSwitchValue(device.decisions[kind], device.permission) : false;
           return (
             <View key={kind} style={styles.row}>
-              <Text style={styles.title}>{t.activityPush[kind]}</Text>
+              {/* Lu une seule fois, par l'interrupteur qui porte ce titre (analyse VoiceOver du 16 décembre 2026). */}
+              <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {t.activityPush[kind]}
+              </Text>
               <Switch
                 accessibilityLabel={t.activityPush[kind]}
                 value={value}

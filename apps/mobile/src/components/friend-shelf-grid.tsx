@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
-import { withPressed } from "@/theme/pressed";
+import { listRowPress, withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { fetchUserVault, fetchUserWishlist } from "@/lib/api";
 import { sharedItemImage, sharedItemPrice } from "@/lib/collections";
@@ -140,7 +140,7 @@ export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (
     <View style={styles.cell}>
       <ActionContextMenu actions={shelfCellActions(entry, onOpen)}>
         {(menu) => (
-          <Pressable onPress={() => onOpen(entry)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={shelfCellLabel(entry)} testID={`etagere-${entry.kind}-${entry.item.id}`}>
+          <Pressable {...listRowPress} onPress={() => onOpen(entry)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={shelfCellLabel(entry)} testID={`etagere-${entry.kind}-${entry.item.id}`}>
             {thumb === null ? (
               <View style={styles.cellEmpty}>
                 <ImageUnavailable variant="tile" accessible={false} />

@@ -54,7 +54,7 @@ describe("vidéo importée dans le Spotter (lot 4)", () => {
     expect(result).toMatchObject({ kind: "rejected", reason: "too_large" });
     expect(openVideo).not.toHaveBeenCalled();
     expect(discardLocalFile).toHaveBeenCalledWith("file:///cache/video.mov");
-    expect(videoImportMessage(result)).toContain("101 Mo");
+    expect(videoImportMessage(result)).toContain("101\u00a0Mo");
     expect(track).toHaveBeenCalledWith("video_rejected", { reason: "too_large", source: "library", duration_s: undefined });
   });
 
@@ -122,7 +122,7 @@ describe("vidéo partagée depuis une autre app (lot « partager vers Spotto »)
   it("mêmes limites que l'import : trop lourde, trop longue ou illisible, refusée avec le même message, copie effacée", async () => {
     const tooLarge = await adoptSpotVideo(COPIE, 101_000_000, "share");
     expect(tooLarge).toMatchObject({ kind: "rejected", reason: "too_large" });
-    expect(videoImportMessage(tooLarge)).toContain("101 Mo");
+    expect(videoImportMessage(tooLarge)).toContain("101\u00a0Mo");
     expect(openVideo).not.toHaveBeenCalled();
 
     const video = openedVideo(65_000);

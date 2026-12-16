@@ -106,8 +106,8 @@ describe("le nombre de « j'aime » sous une publication", () => {
   });
 
   it("libellé lu par les lecteurs d'écran, au singulier et au pluriel, dans les deux langues", () => {
-    expect(fr.memberLists.openLikes(1)).toBe("1 j'aime, voir qui a aimé");
-    expect(fr.memberLists.openLikes(12)).toBe("12 j'aime, voir qui a aimé");
+    expect(fr.memberLists.openLikes(1)).toBe("1 j'aime, voir qui a aimé");
+    expect(fr.memberLists.openLikes(12)).toBe("12 j'aime, voir qui a aimé");
     expect(en.memberLists.openLikes(1)).toBe("1 like, see who liked");
     expect(en.memberLists.openLikes(12)).toBe("12 likes, see who liked");
   });
@@ -115,7 +115,11 @@ describe("le nombre de « j'aime » sous une publication", () => {
   it("trop de « j'aime » en peu de temps (429) : la phrase du serveur est montrée, le cœur revient à son état", () => {
     const card = read("components/post-card.tsx");
     expect(card).toContain("if (e instanceof ApiError && e.status === 429) showToast(e.message);");
-    expect(card.match(/tooManyLikes\(e\);/g)).toHaveLength(2);
+    // Build 11 (erreurs, R26) : tout autre échec le dit aussi, jamais un cœur qui revient sans un mot.
+    expect(card).toContain("else showToast(t.feed.likeError);");
+    expect(card.match(/likeFailed\(e\);/g)).toHaveLength(2);
+    expect(fr.feed.likeError).toBe("Votre j'aime n'a pas pu être enregistré. Réessayez.");
+    expect(en.feed.likeError).toBe("Your like couldn't be saved. Try again.");
   });
 });
 
@@ -181,7 +185,7 @@ describe("« Certains comptes n'apparaissent pas dans cette liste. »", () => {
     expect(fr.memberLists.likesPartial).not.toMatch(/\d/);
     expect(en.memberLists.likesPartial).not.toMatch(/\d/);
     setActiveLocale("en");
-    expect(likesListTexts(3, false, 5).note).toBe("Some accounts do not appear in this list.");
+    expect(likesListTexts(3, false, 5).note).toBe("Some accounts don't appear in this list.");
     expect(likesListTexts(0, false, 0).emptyText).toBe("No one has liked this post yet.");
   });
 });
@@ -244,7 +248,7 @@ describe("textes", () => {
     expect(en.memberLists).toMatchObject({
       likesTitle: "Liked by",
       likesEmpty: "No one has liked this post yet.",
-      likesPartial: "Some accounts do not appear in this list.",
+      likesPartial: "Some accounts don't appear in this list.",
     });
     expect(Object.keys(en.memberLists).sort()).toEqual(Object.keys(fr.memberLists).sort());
   });

@@ -138,8 +138,9 @@ async function videoSansIa(p: Parcours, page: Page, combo: Combo, video: string,
 }
 
 const VAULT = {
-  fr: { titre: "Veste en daim", retirer: "Retirer du vault", confirmation: "Retirer définitivement cette pièce ?", annuler: "Annuler" },
-  en: { titre: "Suede jacket", retirer: "Remove from the Vault", confirmation: "Remove this piece permanently?", annuler: "Cancel" },
+  // Textes de l'app (« Vault » devenu « Mes achats », glossaire du 16 décembre 2026 : « Supprimer » une pièce détruite).
+  fr: { titre: "Veste en daim", retirer: "Supprimer la pièce", confirmation: "Supprimer cette pièce\u00a0?", annuler: "Annuler" },
+  en: { titre: "Suede jacket", retirer: "Delete piece", confirmation: "Delete this piece?", annuler: "Cancel" },
 } as const;
 
 /** Vault : la confirmation du retrait d'une pièce, affichée sans rien retirer. */

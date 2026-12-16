@@ -67,7 +67,8 @@ describe("champ du lien toujours visible sur l'accueil (point 6)", () => {
   it("plus de question à déplier ; ordre : messages, champ du lien, tuiles, dernière vidéo, « Récemment spottées »", () => {
     expect(home).not.toContain("linkQuestion");
     expect(home).not.toContain("function LinkHelp");
-    const order = ["<ScreenshotHelp", "<LinkEntry onHelp={entries.showLinkHelp} />", "<EntryTiles", "<LatestVideoCard", "<LatestVideoQuestion", "<HistoryHeader history={history} />"].map((part) => home.indexOf(part));
+    // « Spotter une pièce » (menu du « + », 16 décembre 2026) : le champ reçoit aussi sa référence, pour prendre la main.
+    const order = ["<ScreenshotHelp", "<LinkEntry onHelp={entries.showLinkHelp} inputRef={linkInput} />", "<EntryTiles", "<LatestVideoCard", "<LatestVideoQuestion", "<HistoryHeader history={history} />"].map((part) => home.indexOf(part));
     for (const position of order) expect(position).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(fr.player).not.toHaveProperty("linkQuestion");
@@ -220,7 +221,7 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
     for (const lang of [fr, en]) {
       for (const gone of ["latestVideoDismiss", "latestVideoDismissed", "latestVideoSettingsLink"]) expect(lang.spotter).not.toHaveProperty(gone);
     }
-    expect(fr.spotter.latestVideoReduce).toBe("Réduire la carte « Votre dernière vidéo »");
+    expect(fr.spotter.latestVideoReduce).toBe("Réduire la carte « Votre dernière vidéo »");
     expect(en.spotter.latestVideoReduce).toBe("Collapse the “Your latest video” card");
     expect(fr.spotter.latestVideoReveal).toBe("Affiche la carte en entier");
     expect(en.spotter.latestVideoReveal).toBe("Shows the full card");

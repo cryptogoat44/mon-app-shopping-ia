@@ -119,7 +119,9 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     // (une définition au lieu de huit) ; ce lien commun est lui-même souligné.
     // Charte d'homogénéité (R9, 16 décembre 2026) : les libellés de boutons écrits à la main en accent sont devenus le
     // bouton commun (components/button.tsx) ; il en reste moins, la lecture doit toujours en trouver beaucoup.
-    expect(tous.length).toBeGreaterThanOrEqual(50);
+    // Croquis 29 (16 décembre 2026) : « Entourer à nouveau » écrit sous « Votre pièce » est parti (la pastille posée sur la
+    // grande image est le bouton) : deux définitions de moins.
+    expect(tous.length).toBeGreaterThanOrEqual(45);
     expect(souligne(tous.find(({ id }) => id === "components/settings-group.tsx:link")?.definition ?? "")).toBe(true);
     const nonClasses = tous.filter(({ id, definition }) => !souligne(definition) && !(id in PAS_DES_LIENS) && !(id in ACTIONS_DE_BARRE)).map(({ id }) => id);
     expect(nonClasses).toEqual([]);
