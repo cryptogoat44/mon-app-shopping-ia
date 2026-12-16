@@ -10,8 +10,9 @@ type Router = ReturnType<typeof useRouter>;
  * l'accueil remplace simplement l'écran courant.
  * Retours du build 4 (barre du bas sur les résultats) : une icône de la barre
  * ferme de la même façon (même ménage), puis ouvre son onglet (`href`),
- * comme « Voir mes envies » (lib/wishlist-link.ts). */
-export function closeSpotter(router: Router, href: "/" | "/feed" | "/activite" | "/profile" = "/"): void {
+ * comme « Voir mes envies » (lib/wishlist-link.ts). Croquis 53 (16 décembre 2026) : Messages est un onglet,
+ * « /messages » aussi. */
+export function closeSpotter(router: Router, href: "/" | "/feed" | "/messages" | "/activite" | "/profile" = "/"): void {
   clearDraft();
   router.dismissTo(href);
 }

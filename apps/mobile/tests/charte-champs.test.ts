@@ -17,6 +17,8 @@ const INPUT_ALLOWED: Record<string, string> = {
   "components/recent-searches.tsx": "le champ de recherche de Spotter (R5, croquis 14), dans la barre qui monte en haut",
   "components/wishlist-tools.tsx": "le champ de recherche des Envies, avec sa loupe et sa croix",
   "app/(app)/choisir-conversation.tsx": "le champ de recherche d'une conversation (envoyer à un membre)",
+  "app/(app)/(tabs)/messages.tsx":
+    "le champ « Rechercher » au-dessus des conversations (croquis 53, R5) : la loupe et la croix dans la pastille, il filtre la liste sur le téléphone",
   "app/(app)/envoyer-envie.tsx": "le champ de recherche d'un profil (envoyer une envie, R5)",
   "components/send-sheet.tsx": "le champ « Rechercher un profil » de la feuille « Envoyer » (croquis 39) : la loupe et la croix dans la pastille, en haut de la feuille",
   "app/(app)/post-item/new.tsx": "le champ de recherche des personnes à identifier sur une photo",

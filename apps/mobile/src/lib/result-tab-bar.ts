@@ -7,12 +7,19 @@
 import type { Viewport } from "./result-scroll";
 import { FLOATING_BAR, barBottom } from "./tab-bar-metrics";
 
-/** Les cinq places de la barre, dans l'ordre des onglets ((tabs)/_layout.tsx). */
-export const RESULT_BAR_TABS = ["index", "feed", "publish", "activite", "profile"] as const;
+/** Les cinq places de la barre, dans l'ordre des onglets ((tabs)/_layout.tsx). Croquis 53 (validé par le fondateur le
+ * 16 décembre 2026) : Messages au milieu, à la place du « + » ; caché comme sur les onglets quand la messagerie n'est
+ * pas disponible (resultBarTabs). */
+export const RESULT_BAR_TABS = ["index", "feed", "messages", "activite", "profile"] as const;
 export type ResultBarTab = (typeof RESULT_BAR_TABS)[number];
 
+/** Les places montrées : toutes, sauf Messages quand l'onglet est caché (lib/messages-tab.ts), comme sur les onglets. */
+export function resultBarTabs(messagesShown: boolean): readonly ResultBarTab[] {
+  return messagesShown ? RESULT_BAR_TABS : RESULT_BAR_TABS.filter((tab) => tab !== "messages");
+}
+
 /** L'adresse de chaque onglet qu'une icône ouvre après avoir fermé les résultats. */
-export const TAB_HREFS = { index: "/", feed: "/feed", activite: "/activite", profile: "/profile" } as const;
+export const TAB_HREFS = { index: "/", feed: "/feed", messages: "/messages", activite: "/activite", profile: "/profile" } as const;
 
 /** Au-delà de ce défilement (en points), la page est « descendue ». Un point
  * de marge : le rebond d'iOS et les arrondis laissent parfois 0,3 en haut. */
@@ -52,13 +59,11 @@ export type ResultBarAction =
   /** Tout en haut de la page, en douceur (d'un coup avec « Réduire les animations »). */
   | { kind: "top" }
   /** Fermer les résultats (même ménage que « Fermer ») puis ouvrir cet onglet ; "/" : l'accueil, comme « Fermer ». */
-  | { kind: "close"; href: (typeof TAB_HREFS)[keyof typeof TAB_HREFS] }
-  /** Le « + » : la publication s'ouvre par-dessus, comme sur les onglets ; les résultats restent dessous. */
-  | { kind: "publish" };
+  | { kind: "close"; href: (typeof TAB_HREFS)[keyof typeof TAB_HREFS] };
 
-/** Ce que fait le toucher d'une icône de la barre sur l'écran des résultats. */
+/** Ce que fait le toucher d'une icône de la barre sur l'écran des résultats. Messages (croquis 53) : comme les autres
+ * onglets, les résultats se ferment et la liste des conversations s'ouvre. */
 export function resultBarAction(tab: ResultBarTab, viewport: Viewport): ResultBarAction {
-  if (tab === "publish") return { kind: "publish" };
   if (tab === "index") return pageScrolled(viewport) ? { kind: "top" } : { kind: "close", href: TAB_HREFS.index };
   return { kind: "close", href: TAB_HREFS[tab] };
 }

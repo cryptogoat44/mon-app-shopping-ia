@@ -236,7 +236,8 @@ const LEAVABLE_SCREENS: ReadonlySet<string> = new Set([
   "collection-ami",
   "enregistrees",
   "looks-partages",
-  "messages",
+  // (« messages », la liste des conversations, est devenue un onglet : croquis 53, 16 décembre 2026 ; elle est dans
+  // « (tabs) ».)
   // Croquis 40 (16 décembre 2026) : Enregistrements, les écrans d'avant réunis (Envies, publications enregistrées,
   // collections, pièces reçues) ; sa recherche et ses feuilles ne gardent rien qu'un partage ferait perdre.
   "enregistrements",

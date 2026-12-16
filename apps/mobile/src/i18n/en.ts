@@ -43,13 +43,6 @@ export const en: Catalog = {
     feed: "Feed",
     profile: "Profile",
     unread: (label: string, n: number) => `${label}, ${n} unread`,
-    // Décision du fondateur (16 décembre 2026) : le menu du « + » de la barre ; « Vault » devient « My purchases ».
-    plusMenu: {
-      label: "Create",
-      spot: "Spot a piece",
-      publishPhoto: "Post a photo",
-      addPurchase: "Add to My purchases",
-    },
   },
   preferences: {
     language: "Language",
@@ -1323,6 +1316,11 @@ export const en: Catalog = {
     removePiece: "Remove the attached piece",
     pieceSent: (name: string) => `Piece sent to ${name}`,
     pieceSentInvitation: (name: string) => `Invitation sent to ${name}, with the piece`,
+    // Croquis 53 (validé par le fondateur le 16 décembre 2026) : le champ « Rechercher » au-dessus des conversations de
+    // l'onglet Messages ; il filtre, sur le téléphone, celles déjà chargées, par nom ou nom d'utilisateur.
+    search: "Search",
+    searchLabel: "Search conversations",
+    searchEmpty: "No conversations found.",
     // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon en haut à droite de la liste, et le titre du
     // choix de la personne à qui écrire.
     newMessage: "New message",

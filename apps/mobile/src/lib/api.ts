@@ -130,6 +130,7 @@ import { deviceTimeZone, type ExportFormat, type ExportResponse } from "./export
 import { searchLaunched } from "./search-limits";
 import { appBuildHeaders, isUpdateRequiredResponse, markUpdateRequired, parseStoreUrl, readAppVersionInfo } from "./app-update";
 import { readMessagesStatus, setMessagesStatus } from "./conversations";
+import { messagesTab } from "./messages-tab";
 import { readCollectionsStatus, setCollectionsStatus } from "./collections";
 import { readNewsList } from "./wish-alert-news";
 import { ALERTS_UNAVAILABLE, isAlertsUnavailable, readWishAlertState, readWishAlertStates, readWishAlertsStatus, setWishAlertsStatus } from "./wish-alerts";
@@ -922,7 +923,11 @@ async function loadMessagesStatus(): Promise<MessagesStatus> {
   let status: MessagesStatus;
   try {
     const response = await authorizedFetch("/api/messages/status");
-    status = readMessagesStatus(await response.json().catch(() => null));
+    const body: unknown = await response.json().catch(() => null);
+    status = readMessagesStatus(body);
+    // Croquis 53 (validé par le fondateur le 16 décembre 2026) : l'onglet Messages suit la dernière réponse claire du
+    // serveur, gardée sur le téléphone (lib/messages-tab.ts) ; une erreur ne la change pas.
+    messagesTab.note(body);
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
     if (e instanceof TypeError) throw e;

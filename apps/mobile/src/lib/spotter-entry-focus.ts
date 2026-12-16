@@ -1,6 +1,6 @@
-// « Spotter une pièce », dans le menu du « + » de la barre du bas (décision du fondateur du 16 décembre 2026 : le « + »
-// ouvre un menu natif de l'iPhone, « Spotter une pièce · Publier une photo · Ajouter à Mes achats ») : l'onglet Spotter
-// s'ouvre et son champ du lien prend la main, clavier ouvert. Le menu ne connaît pas l'écran : il dépose une demande
+// « Spotter une pièce », d'abord dans le menu du « + » de la barre du bas (décision du fondateur du 16 décembre 2026),
+// menu retiré le même jour (croquis 53 : Messages au milieu de la barre, on publie depuis le Fil ; plus aucun appelant
+// aujourd'hui) : l'onglet Spotter s'ouvre et son champ du lien prend la main, clavier ouvert. Le menu ne connaît pas l'écran : il dépose une demande
 // ici, puis ouvre l'onglet ; Spotter la prend quand il est à l'écran (tout de suite s'il y est déjà).
 // Logique pure, sans React Native : lue par vitest.
 

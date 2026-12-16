@@ -79,7 +79,7 @@ describe("la même idée ailleurs, dans le modèle du croquis 26", () => {
   });
 
   it("Messages : UNE action, « Nouveau message » (croquis 43), le même choix de la personne que le crayon", () => {
-    const messages = read("app/(app)/messages.tsx");
+    const messages = read("app/(app)/(tabs)/messages.tsx");
     const empty = messages.slice(messages.indexOf(") : isEmpty ? ("), messages.indexOf(") : (", messages.indexOf(") : isEmpty ? (")));
     expect(empty).toContain('action={{ label: t.messages.newMessage, onPress: () => router.push("/choisir-conversation"), testID: "messages-vide-nouveau" }}');
     // Plus besoin de passer par un profil : ni la recherche de profils, ni la phrase d'avant.

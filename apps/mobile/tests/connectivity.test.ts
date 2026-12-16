@@ -394,7 +394,7 @@ describe("relire au retour, garder ce qui est affiché", () => {
   });
 
   it("les onglets, les pastilles, Spotter et les messages se relisent au retour et quand la connexion revient", () => {
-    for (const file of ["app/(app)/(tabs)/feed/index.tsx", "app/(app)/(tabs)/activite.tsx", "app/(app)/(tabs)/profile/index.tsx", "app/(app)/(tabs)/_layout.tsx", "app/(app)/messages.tsx", "lib/use-search-history.ts"]) {
+    for (const file of ["app/(app)/(tabs)/feed/index.tsx", "app/(app)/(tabs)/activite.tsx", "app/(app)/(tabs)/profile/index.tsx", "app/(app)/(tabs)/_layout.tsx", "app/(app)/(tabs)/messages.tsx", "lib/use-search-history.ts"]) {
       expect(read(file), file).toContain("useResumeRefresh(");
     }
     expect(read("lib/use-resume-refresh.ts")).toContain("connectivity.onRecovered(trigger)");
@@ -405,7 +405,7 @@ describe("relire au retour, garder ce qui est affiché", () => {
       expect(read(file), file).toContain('else setState((current) => (current === "ready" ? current : "error"));');
     }
     // La liste des messages : plus de ligne rouge à chaque relecture ratée (toutes les 5 s).
-    expect(read("app/(app)/messages.tsx")).toContain("if (!shownRef.current) setError(loadErrorMessage(e, t.messages.loadError));");
+    expect(read("app/(app)/(tabs)/messages.tsx")).toContain("if (!shownRef.current) setError(loadErrorMessage(e, t.messages.loadError));");
   });
 
   it("la suite d'une liste qui ne vient pas : « La suite n'a pas pu être chargée. Réessayez. » et « Réessayer »", () => {
@@ -442,7 +442,7 @@ describe("la capsule à l'écran (croquis 35)", () => {
   it("montée UNE fois, à la racine, la sonde branchée dès le lancement", () => {
     expect(root.match(/<ConnectionCapsule \/>/g)).toHaveLength(1);
     expect(root.match(/<ConnectivityWatch \/>/g)).toHaveLength(1);
-    const elsewhere = ["app/(app)/_layout.tsx", "app/(app)/(tabs)/_layout.tsx", "app/(app)/messages.tsx"].filter((file) => read(file).includes("ConnectionCapsule"));
+    const elsewhere = ["app/(app)/_layout.tsx", "app/(app)/(tabs)/_layout.tsx", "app/(app)/(tabs)/messages.tsx"].filter((file) => read(file).includes("ConnectionCapsule"));
     expect(elsewhere).toEqual([]);
   });
 

@@ -1,28 +1,28 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type GestureResponderHandlers, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type GestureResponderHandlers, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { BottomTabBarProps } from "expo-router/tabs";
-import { color, getActiveScheme, radius } from "@/theme/tokens";
+import { color, font, getActiveScheme, radius, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
-import { isSlide, liftedAbove, slideTarget, tabIndexAt } from "@/lib/tab-bar-gesture";
+import { isSlide, liftedAbove, shownTabs, tabIndexAt } from "@/lib/tab-bar-gesture";
 import { FLOATING_BAR, barBottom, barFrame } from "@/lib/tab-bar-metrics";
 import { BEND, PILL, PILL_FADE, PILL_GLIDE_FADE_MS, barSurface, bendShift, pillEdges, pillSprings, type PillEdges } from "@/lib/tab-bar-motion";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useReduceTransparency } from "@/lib/use-reduce-transparency";
-import { PlusIcon } from "@/components/icons";
 import { Pop } from "@/components/pop";
 
 // Barre d'onglets maison (retours du build 2, point 8 : « comme sur
 // Instagram… on peut laisser son doigt et ça glisse d'un onglet à un
-// autre »). Mêmes cinq places, icônes, pastilles et « + » rond que la barre
-// d'expo-router, lus dans les options des écrans ((tabs)/_layout.tsx).
-// - Toucher un onglet : comme avant (l'événement tabPress part, le « + »
-//   l'intercepte et ouvre la publication).
+// autre »). Mêmes places, icônes et pastilles que la barre d'expo-router,
+// lus dans les options des écrans ((tabs)/_layout.tsx) : Spotter · Fil ·
+// Messages · Activité · Profil (croquis 53, 16 décembre 2026 ; avant, un
+// « + » rond au milieu).
+// - Toucher un onglet : comme avant (l'événement tabPress part ; toucher
+//   l'onglet déjà ouvert remonte sa liste, lib/use-tab-scroll-to-top.ts).
 // - Poser le doigt et glisser de côté (TAP_SLOP points ou plus) : la
 //   pastille suit le doigt, une légère vibration à chaque nouvel onglet
 //   (iPhone seulement) ; lever le doigt ouvre l'onglet dessous.
-//   Le glissé saute le « + » : il ne s'ouvre qu'au toucher.
 // Seulement PanResponder et Animated de React Native (ni gesture-handler,
 // ni reanimated, ni pager : aucun n'est initialisé dans l'app). Avec
 // « Réduire les animations », la pastille passe d'un onglet à l'autre en un
@@ -77,22 +77,18 @@ const GLASS_RADIUS = (FLOATING_BAR.height - 2 * StyleSheet.hairlineWidth) / 2;
 
 type Measure = { x: number; y: number; width: number };
 
-// Décision du fondateur du 16 décembre 2026 : le « + » ouvre un menu natif (components/plus-menu.tsx). `menuButtons` :
-// les places dessinées par l'écran (un bouton à menu), à la place de leur bouton d'onglet, dans la même part de la
-// barre ; elles restent hors du glissé (tapOnlyRoutes) et n'envoient pas tabPress (le menu s'ouvre au toucher).
-export function TabBar({
-  state,
-  descriptors,
-  navigation,
-  insets,
-  tapOnlyRoutes,
-  menuButtons,
-}: BottomTabBarProps & { tapOnlyRoutes: readonly string[]; menuButtons?: Readonly<Partial<Record<string, ReactNode>>> }) {
+// Croquis 53, variante A (validée par le fondateur le 16 décembre 2026 : « Messages devient l'onglet central ») : plus
+// de « + » rond au milieu (on publie depuis le Fil, croquis 54) ; Messages est la troisième place, un onglet comme les
+// autres. `hiddenRoutes` : les onglets cachés ((tabs)/_layout.tsx : Messages, quand le serveur a dit que la messagerie
+// n'est pas disponible) ; ils n'ont pas de place, la barre se partage entre les autres (lib/tab-bar-gesture.ts,
+// shownTabs). Ouvert par son adresse, un onglet caché garde son écran ; la pastille s'efface.
+export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = [] }: BottomTabBarProps & { hiddenRoutes?: readonly string[] }) {
   const reduceMotion = useReduceMotion();
   const routes = state.routes;
-  const count = routes.length;
-  // Les places qui ne s'ouvrent qu'au toucher, jamais au glissé (le « + » de la publication).
-  const tapOnly = new Set(routes.flatMap((route, index) => (tapOnlyRoutes.includes(route.name) ? [index] : [])));
+  // Les places de la barre (l'index de chaque onglet montré), et celle de l'onglet ouvert (-1 : un onglet caché).
+  const slots = shownTabs(routes.map((route) => hiddenRoutes.includes(route.name)));
+  const count = slots.length;
+  const slot = slots.indexOf(state.index);
 
   const rowRef = useRef<View>(null);
   const measure = useRef<Measure>({ x: 0, y: 0, width: 0 });
@@ -105,15 +101,15 @@ export function TabBar({
   const pillAt = useRef<PillEdges>({ lead: 0, trail: 0 });
   // La pastille a-t-elle déjà été posée une première fois (sans glisser depuis le bord) ?
   const pillPlaced = useRef(false);
-  // Onglet sous le doigt pendant un glissé (null : pas de glissé en cours).
+  // Place sous le doigt pendant un glissé (null : pas de glissé en cours).
   const hovered = useRef<number | null>(null);
   // Site : le clic du navigateur arrive aussi après un glissé à la souris ;
   // jusqu'à cette heure, un appui sur un bouton est la fin d'un glissé et n'ouvre rien.
   const slidUntil = useRef(0);
 
   // Le PanResponder est créé une fois : il lit l'état du moment ici.
-  const latest = useRef({ state, navigation, count, tapOnly, reduceMotion });
-  latest.current = { state, navigation, count, tapOnly, reduceMotion };
+  const latest = useRef({ state, navigation, count, slots, slot, reduceMotion });
+  latest.current = { state, navigation, count, slots, slot, reduceMotion };
 
   function remeasure() {
     rowRef.current?.measureInWindow((x, y, width) => {
@@ -130,11 +126,13 @@ export function TabBar({
     remeasure();
   }
 
+  /** Ouvre l'onglet de la place `index`. */
   function openTab(index: number) {
-    const { state: current, navigation: nav } = latest.current;
-    const route = current.routes[index];
+    const { state: current, navigation: nav, slots: places } = latest.current;
+    const routeIndex = places[index];
+    const route = routeIndex === undefined ? undefined : current.routes[routeIndex];
     if (!route) return;
-    const focused = index === current.index;
+    const focused = routeIndex === current.index;
     const event = nav.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
     if (!focused && !event.defaultPrevented) nav.navigate(route.name, route.params);
   }
@@ -148,16 +146,19 @@ export function TabBar({
   }
 
   function showPill(index: number) {
-    const { count: n, tapOnly: skip, reduceMotion: still } = latest.current;
+    const { count: n, reduceMotion: still } = latest.current;
+    // Un onglet caché, ouvert par son adresse, n'a pas de place : la pastille s'efface là où elle est.
+    if (index < 0) {
+      Animated.timing(pillOpacity, { toValue: 0, duration: PILL_GLIDE_FADE_MS, useNativeDriver }).start();
+      return;
+    }
     const to = pillEdges(index, measure.current.width, n);
-    // Sur le « + », la pastille s'efface : lever le doigt là n'ouvre rien.
-    const opacity = skip.has(index) ? 0 : 1;
     const from = pillAt.current;
     if (still) {
       // « Réduire les animations » (croquis « Transparence et mouvements réduits ») : ni ressort ni étirement, la
       // pastille s'efface puis réapparaît sous le nouvel onglet. Déjà là : le fondu seul.
       if (from.lead === to.lead && from.trail === to.trail) {
-        Animated.timing(pillOpacity, { toValue: opacity, duration: PILL_FADE.in, useNativeDriver }).start();
+        Animated.timing(pillOpacity, { toValue: 1, duration: PILL_FADE.in, useNativeDriver }).start();
         return;
       }
       Animated.timing(pillOpacity, { toValue: 0, duration: PILL_FADE.out, useNativeDriver }).start(({ finished }) => {
@@ -166,7 +167,7 @@ export function TabBar({
         pillLead.setValue(to.lead);
         pillTrail.setValue(to.trail);
         pillAt.current = to;
-        Animated.timing(pillOpacity, { toValue: opacity, duration: PILL_FADE.in, useNativeDriver }).start();
+        Animated.timing(pillOpacity, { toValue: 1, duration: PILL_FADE.in, useNativeDriver }).start();
       });
       return;
     }
@@ -177,20 +178,20 @@ export function TabBar({
     Animated.parallel([
       Animated.spring(pillLead, { toValue: to.lead, ...springs.lead, useNativeDriver }),
       Animated.spring(pillTrail, { toValue: to.trail, ...springs.trail, useNativeDriver }),
-      Animated.timing(pillOpacity, { toValue: opacity, duration: PILL_GLIDE_FADE_MS, useNativeDriver }),
+      Animated.timing(pillOpacity, { toValue: 1, duration: PILL_GLIDE_FADE_MS, useNativeDriver }),
     ]).start();
   }
 
   function follow(pageX: number) {
-    const { count: n, tapOnly: skip } = latest.current;
+    const { count: n } = latest.current;
     const index = tabIndexAt(pageX - measure.current.x, measure.current.width, n);
     if (index === hovered.current) return;
     const first = hovered.current === null;
     hovered.current = index;
     if (first) placePill(index);
     showPill(index);
-    // Une légère vibration à chaque nouvel onglet (jamais sur le « + » ni sur le site).
-    if (!first && !skip.has(index) && Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
+    // Une légère vibration à chaque nouvel onglet (jamais sur le site).
+    if (!first && Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
   }
 
   function finish(open: boolean, releaseY?: number) {
@@ -199,12 +200,12 @@ export function TabBar({
     slidUntil.current = Date.now() + 300;
     // Retours du build 3 : la pastille ne s'efface plus, elle revient derrière l'onglet ouvert
     // (puis suit le nouvel onglet s'il s'ouvre, voir plus bas).
-    showPill(latest.current.state.index);
+    showPill(latest.current.slot);
     if (!open || index === null) return;
     // Doigt levé bien au-dessus de la barre, dans le contenu : rien ne s'ouvre.
     if (releaseY !== undefined && liftedAbove(releaseY, measure.current.y)) return;
-    const target = slideTarget(index, latest.current.tapOnly);
-    if (target !== null && target !== latest.current.state.index) openTab(target);
+    // Croquis 53 : chaque place est un onglet (plus de « + » à sauter) ; lever le doigt ouvre celui qui est dessous.
+    if (index !== latest.current.slot) openTab(index);
   }
 
   const responder = useRef(
@@ -227,32 +228,34 @@ export function TabBar({
 
   // La pastille permanente : derrière l'onglet ouvert, hors glissé. Posée d'un coup la
   // première fois, puis elle suit l'onglet ouvert (la goutte, ou un fondu avec « Réduire
-  // les animations ») ; jamais sur le « + ».
+  // les animations ») ; effacée sous un onglet caché.
   useEffect(() => {
     if (rowWidth <= 0 || hovered.current !== null) return;
     if (!pillPlaced.current) {
       pillPlaced.current = true;
-      placePill(state.index);
-      pillOpacity.setValue(tapOnly.has(state.index) ? 0 : 1);
+      placePill(Math.max(slot, 0));
+      pillOpacity.setValue(slot < 0 ? 0 : 1);
       return;
     }
-    showPill(state.index);
-    // placePill, showPill et tapOnly sont relus à chaque rendu (latest) ; seuls l'onglet ouvert et la largeur comptent ici.
+    showPill(slot);
+    // placePill et showPill sont relus à chaque rendu (latest) ; seuls la place ouverte, la largeur et le nombre de
+    // places comptent ici.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.index, rowWidth, count, pillLead, pillTrail, pillOpacity]);
+  }, [slot, rowWidth, count, pillLead, pillTrail, pillOpacity]);
 
   return (
     <FloatingBarShell insets={insets} rowRef={rowRef} onRowLayout={onRowLayout} rowHandlers={responder.panHandlers}>
       {rowWidth > 0 ? <TabBarPill lead={pillLead} trail={pillTrail} opacity={pillOpacity} /> : null}
-      {routes.map((route, index) => {
-        const menu = menuButtons?.[route.name];
-        if (menu) return <Fragment key={route.key}>{menu}</Fragment>;
+      {slots.map((routeIndex, index) => {
+        const route = routes[routeIndex]!;
         const options = descriptors[route.key]?.options ?? {};
-        const focused = index === state.index;
+        const focused = routeIndex === state.index;
         const tint = String(focused ? (options.tabBarActiveTintColor ?? color.encre) : (options.tabBarInactiveTintColor ?? color.acier));
         // Plus de libellé affiché (icônes seules) : le nom de l'onglet sert à VoiceOver
         // (tabBarAccessibilityLabel) et à la loupe d'iOS du grand texte (appui long).
         const title = typeof options.tabBarLabel === "string" ? options.tabBarLabel : (options.title ?? route.name);
+        // Une pastille vide (« ») : le point ; un nombre (Messages, croquis 53) : le compteur.
+        const badge = options.tabBarBadge;
         return (
           <TabBarButton
             key={route.key}
@@ -266,7 +269,8 @@ export function TabBar({
             title={title}
             testID={options.tabBarButtonTestID}
             icon={options.tabBarIcon?.({ focused, color: tint, size: ICON_SIZE })}
-            badge={options.tabBarBadge !== undefined}
+            badge={badge !== undefined}
+            count={typeof badge === "number" ? String(badge) : badge || undefined}
             badgeStyle={options.tabBarBadgeStyle as StyleProp<ViewStyle>}
           />
         );
@@ -374,29 +378,6 @@ export function FloatingBarShell({
  * en cours. Une seule pour les onglets ((tabs)/_layout.tsx) et la barre des résultats (components/result-tab-bar.tsx). */
 export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });
 
-/** Le « + » de la barre du bas. Lot « couleurs et logo » : la seule touche de couleur de l'app, aux couleurs du logo
- * et la même dans les deux thèmes — disque vert anglais, cercle fin et « + » dorés. Retours du build 3 : disque de
- * 46 points (maquettes « Écrin »), centré dans la pilule. Un seul composant pour les onglets et la barre des résultats
- * (assemblage 5 : il était recopié). */
-export function PublishDisk() {
-  return (
-    <View
-      style={{
-        width: 46,
-        height: 46,
-        borderRadius: radius.full,
-        backgroundColor: color.vertAnglais,
-        borderWidth: 1.5,
-        borderColor: color.dorure,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <PlusIcon size={18} tint={color.dorure} />
-    </View>
-  );
-}
-
 /** La pastille discrète derrière l'onglet ouvert : ses bords gauche (`lead`) et droit (`trail`), comptés depuis le bord
  * gauche de la rangée (lib/tab-bar-motion.ts, pillEdges), la placent et l'étirent. Build 11 : trois morceaux de la
  * même couleur, un rond à chaque bout et un milieu qui s'allonge, pour que les bouts restent ronds quand elle s'étire
@@ -423,8 +404,9 @@ export function TabBarPill({ lead, trail, opacity }: { lead: Animated.Value | nu
   );
 }
 
-/** Un bouton d'onglet : icône seule (et sa pastille ronde), rôle « bouton » sur iPhone et « onglet » ailleurs,
- * état choisi, libellé VoiceOver, nom pour la loupe d'iOS du grand texte. `badge` : la pastille est due. */
+/** Un bouton d'onglet : icône seule (et sa pastille), rôle « bouton » sur iPhone et « onglet » ailleurs,
+ * état choisi, libellé VoiceOver, nom pour la loupe d'iOS du grand texte. `badge` : la pastille est due ; `count` : le
+ * nombre qu'elle montre (Messages, croquis 53 : « 3 », « 99+ ») ; sans lui, le point. */
 export function TabBarButton({
   focused,
   onPress,
@@ -435,6 +417,7 @@ export function TabBarButton({
   testID,
   icon,
   badge,
+  count,
   badgeStyle,
 }: {
   focused: boolean;
@@ -446,6 +429,7 @@ export function TabBarButton({
   testID?: string;
   icon: ReactNode;
   badge: boolean;
+  count?: string;
   badgeStyle?: StyleProp<ViewStyle>;
 }) {
   return (
@@ -465,8 +449,19 @@ export function TabBarButton({
       <View style={styles.icon}>
         {icon}
         {/* Pastille ronde, sans chiffre (Spotter qui attend un partage, Activité, Profil). Analyse « expérience » (n° 23) :
-            elle paraît avec un petit ressort (components/pop.tsx ; rien sous « Réduire les animations »). */}
-        {badge ? <Pop active atMount from={0.4} style={[styles.badge, badgeStyle]} /> : null}
+            elle paraît avec un petit ressort (components/pop.tsx ; rien sous « Réduire les animations »).
+            Croquis 53 (16 décembre 2026) : Messages montre le nombre de conversations non lues, dans la pastille de
+            l'ancienne icône du haut (croquis 21) ; le nombre est aussi dans le libellé (« Messages, 3 non lus »), le
+            dessin est caché à VoiceOver. */}
+        {badge && count ? (
+          <Pop active atMount from={0.4} style={styles.count}>
+            <Text style={styles.countText} allowFontScaling={false} numberOfLines={1} accessible={false}>
+              {count}
+            </Text>
+          </Pop>
+        ) : badge ? (
+          <Pop active atMount from={0.4} style={[styles.badge, badgeStyle]} />
+        ) : null}
       </View>
     </Pressable>
   );
@@ -510,9 +505,31 @@ const styles = themedStyles(() => ({
   row: { flex: 1, flexDirection: "row" },
   // Toute la hauteur de la pilule (60) et au moins 57 de large : bien plus que 44 × 44.
   item: { flex: 1, alignItems: "center", justifyContent: "center" },
-  // Au moins 31 × 28 ; le disque du « + » (46) y tient sans être coupé.
+  // Au moins 31 × 28 (la place d'une icône de 24 à 25).
   icon: { minWidth: 31, minHeight: 28, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", end: -3, top: -3, width: 9, height: 9, borderRadius: radius.full },
+  // Le compteur de Messages (croquis 53, la pastille du croquis 21) : en haut à droite de la bulle, l'accent de l'app
+  // (comme le point des autres onglets), le chiffre de la couleur posée sur l'accent, cerclé du fond de la barre pour se
+  // détacher du trait de l'icône, dans les deux thèmes. Il ne grandit pas avec le texte (la barre ne grandit pas) :
+  // l'appui long montre le nom de l'onglet en grand, et VoiceOver lit le nombre dans le libellé.
+  count: {
+    position: "absolute",
+    top: -7,
+    left: "50%",
+    marginLeft: 2,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 3,
+    borderRadius: radius.full,
+    borderWidth: 2,
+    borderColor: color.surface,
+    backgroundColor: color.vert,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // Charte (R21) : le petit libellé de 12 pt, demi-gras ; une hauteur de ligne de 16, celle du rond (20 moins son
+  // cerclage).
+  countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.blanc },
   // La pastille de l'onglet ouvert (56 × 44 au repos, maquettes « Écrin » ; lib/tab-bar-motion.ts, PILL) : toujours là
   // hors glissé, elle suit le doigt pendant le glissé. Couleur du filet, pleine : discrète dans les deux thèmes, et les
   // morceaux qui se chevauchent ne se voient pas (une couleur translucide foncerait les chevauchements).

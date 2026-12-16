@@ -77,8 +77,8 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
 
 /** Compte privé (lot « vie sociale ») : l'entrée « Demandes d'abonnement (n) »,
  * seulement quand il y en a. (L'entrée « Messages » qui la précédait est
- * devenue l'icône en haut du Fil et du Spotter : croquis 21, 15 décembre
- * 2026, components/messages-button.tsx.) */
+ * devenue l'onglet Messages, au milieu de la barre du bas : croquis 53,
+ * 16 décembre 2026.) */
 function RequestsEntry({ count, onPress }: { count: number; onPress: () => void }) {
   const label = t.privateAccount.requestsEntry(count);
   return (
@@ -330,7 +330,7 @@ export default function NotificationsScreen() {
       {/* Onglet « Activité » de la barre (Lot F, barre A) : j'aime,
           commentaires et abonnements ; décisions de la modération (lot 5).
           Croquis 21 (validé le 15 décembre 2026) : les notifications seulement ;
-          les messages s'ouvrent depuis l'icône en haut du Fil et du Spotter. */}
+          les messages ont leur onglet, au milieu de la barre (croquis 53). */}
       <TabRootHeader title={t.notifications.title} scrolled={scrolled} />
       {requestsCount > 0 ? (
         <View style={styles.entryWrap}>

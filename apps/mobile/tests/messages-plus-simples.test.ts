@@ -113,7 +113,7 @@ describe("la conversation : glisser pour répondre, et VoiceOver", () => {
 });
 
 describe("le crayon « Nouveau message »", () => {
-  const list = read("app/(app)/messages.tsx");
+  const list = read("app/(app)/(tabs)/messages.tsx");
   const choose = read("app/(app)/choisir-conversation.tsx");
 
   it("en haut à droite de la liste : 44 points, nommé pour VoiceOver, il ouvre le choix de la personne sans rien de joint", () => {
@@ -123,7 +123,9 @@ describe("le crayon « Nouveau message »", () => {
     expect(button![1]).toContain('accessibilityRole="button"');
     expect(button![1]).toContain("accessibilityLabel={t.messages.newMessage}");
     expect(button![1]).toContain("style={withPressed(styles.compose)}");
-    expect(list).toContain('compose: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },');
+    // Croquis 53 : racine de l'onglet, sa zone de 44 pt dépasse dans la marge (le bord du crayon sur celui du contenu).
+    expect(list).toContain('compose: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: COMPOSE_EDGE },');
+    expect(list).toContain("const COMPOSE_EDGE = -(size.touchTarget - COMPOSE_ICON_SIZE) / 2;");
     expect(read("components/message-icons.tsx")).toContain("export function ComposeIcon(");
   });
 

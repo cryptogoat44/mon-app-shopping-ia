@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MESSAGE_MAX_LENGTH, type ChatMessage, type ConversationSendMode, type ConversationSummary, type ModerationNotice } from "@monapp/shared-types";
@@ -51,9 +51,11 @@ const summary = (overrides: Partial<ConversationSummary>): ConversationSummary =
 
 const message = (id: string, createdAt: string, mine = false): ChatMessage => ({ id, mine, text: id, wish: null, createdAt });
 
-// Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15 décembre 2026, comme Instagram) : l'entrée
-// des messages est une icône en haut à droite du Fil et du Spotter ; l'onglet Activité ne garde que les notifications.
-describe("l'icône des messages en haut du Fil et du Spotter (avant : une ligne de l'Activité)", () => {
+// Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15 décembre 2026, comme Instagram), puis croquis
+// 53, variante A (validé le 16 décembre 2026 : « Messages devient l'onglet central ») : l'entrée des messages est
+// l'onglet Messages, au milieu de la barre du bas, avec le nombre de non lus ; plus d'icône en haut du Fil ni du
+// Spotter ; l'onglet Activité ne garde que les notifications.
+describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil et du Spotter, une ligne de l'Activité)", () => {
   it("cachée quand la messagerie n'est pas disponible (serveur sans 0032, ancien serveur, réponse illisible)", () => {
     for (const body of [{ enabled: false, unreadCount: 3 }, null, "Not Found", { error: "messages_unavailable" }, { enabled: "oui", unreadCount: 2 }]) {
       const status = readMessagesStatus(body);
@@ -70,7 +72,7 @@ describe("l'icône des messages en haut du Fil et du Spotter (avant : une ligne 
     expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
   });
 
-  it("la pastille de l'onglet Activité ne compte plus les messages (ils ont leur compteur sur l'icône) ; les notifications toujours", () => {
+  it("la pastille de l'onglet Activité ne compte plus les messages (ils ont leur compteur sur l'onglet Messages) ; les notifications toujours", () => {
     expect(activityUnread(2, { enabled: true, unreadCount: 3 })).toBe(2);
     expect(activityUnread(2, { enabled: false, unreadCount: 3 })).toBe(2);
     expect(activityUnread(0, { enabled: true, unreadCount: 3 })).toBe(0);
@@ -89,26 +91,26 @@ describe("l'icône des messages en haut du Fil et du Spotter (avant : une ligne 
     expect(messagesStatus()).toEqual({ enabled: true, unreadCount: 9 });
   });
 
-  it("l'icône ne s'affiche que d'après messagesEntry (jamais sans la messagerie) et ouvre la liste des conversations", () => {
+  it("l'onglet suit messagesEntry : « Messages, 3 non lus » et le compteur ; plus d'icône des messages en haut du Fil ni du Spotter", () => {
     const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
-    const button = read("components/messages-button.tsx");
-    expect(button).toContain("const entry = messagesEntry(useMessagesStatus());");
-    expect(button).toContain("if (!entry) return null;");
-    expect(button).toContain('onPress={() => router.push("/messages")}');
-    // VoiceOver : le nombre est dans le libellé ; une cible de 44 points.
-    expect(button).toContain("accessibilityLabel={entry.label}");
-    expect(button).toContain('accessibilityRole="button"');
-    expect(button).toContain("width: size.touchTarget,\n    height: size.touchTarget,");
-    // La pastille : seulement s'il y a du non-lu (« 99+ » au-delà de 99), dessinée sans recevoir le doigt.
-    expect(button).toMatch(/\{entry\.badge \? \(\s*<View style=\{styles\.badge\} pointerEvents="none">/);
-    // En haut à droite du Fil (cachée pendant la recherche de profil, qui prend la ligne) et du Spotter.
-    const feed = read("app/(app)/(tabs)/feed/index.tsx");
-    const feedHeader = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
-    expect(feedHeader).toContain('{profileSearch.active ? null : <MessagesButton testID="entree-messages" />}');
-    expect(feedHeader.indexOf("<MessagesButton")).toBeGreaterThan(feedHeader.indexOf("testID=\"fil-rechercher-profil\""));
-    const spotter = read("app/(app)/(tabs)/index.tsx");
-    const spotterHeader = spotter.slice(spotter.indexOf("const header = ("), spotter.indexOf("<Text style={styles.lead}>"));
-    expect(spotterHeader).toMatch(/<View style=\{styles\.titleRow\}>\s*<Text style=\{styles\.title\} accessibilityRole="header">\s*\{t\.spotter\.title\}\s*<\/Text>\s*<MessagesButton testID="spotter-messages" \/>/);
+    const layout = read("app/(app)/(tabs)/_layout.tsx");
+    const tab = layout.slice(layout.indexOf('name="messages"'), layout.indexOf('name="activite"'));
+    expect(layout).toContain("const messagesTab = messagesEntry(messages);");
+    // VoiceOver : le nombre est dans le libellé, comme « Activité, 2 non lues » ; la pastille : seulement s'il y a du
+    // non-lu (« 99+ » au-delà de 99).
+    expect(tab).toContain("tabBarAccessibilityLabel: messagesTab?.label ?? t.messages.title,");
+    expect(tab).toContain("tabBarBadge: messagesTab?.badge ?? undefined,");
+    // L'icône déjà utilisée pour les messages (la bulle), pleine quand l'onglet est choisi.
+    expect(tab).toContain("<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE} tint={String(tint)} filled={focused} />");
+    // Le compteur dessiné par la barre commune, sans recevoir le doigt ni être relu par VoiceOver (il est dans le libellé).
+    const bar = read("components/tab-bar.tsx");
+    expect(bar).toContain('count={typeof badge === "number" ? String(badge) : badge || undefined}');
+    expect(bar).toMatch(/\{badge && count \? \(\s*<Pop active atMount from=\{0\.4\} style=\{styles\.count\}>\s*<Text style=\{styles\.countText\} allowFontScaling=\{false\} numberOfLines=\{1\} accessible=\{false\}>/);
+    // Refusé : l'ancienne icône en haut à droite (croquis 21), sur le Fil, le Spotter ou ailleurs.
+    expect(existsSync(join(__dirname, "../src/components/messages-button.tsx"))).toBe(false);
+    for (const file of ["app/(app)/(tabs)/feed/index.tsx", "app/(app)/(tabs)/index.tsx"]) {
+      expect(read(file), file).not.toMatch(/MessagesButton|entree-messages|spotter-messages|"\/messages"/);
+    }
   });
 
   it("refusé : la ligne « Messages » dans l'onglet Activité, qui ne montre plus que les notifications", () => {

@@ -9,9 +9,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // Les barres du haut de toute l'app (charte d'homogénéité, règles R11, R18, R19 et R32 ; décision du fondateur du
 // 16 décembre 2026 : « une application homogène, élégante… Je ne veux que tu rates aucun endroit »). Avant : six
 // marges différentes (4 à 24 pt), un retour « ‹ Retour » en texte ici, une flèche de 24, 26 ou 28 pt là.
-// - TabRootHeader : la racine d'un onglet (Spotter, Fil, Activité, Profil) : le grand titre en police éditoriale à
-//   gauche, comme Spotter et le Fil, et à droite ce que l'écran y pose (les messages sur le Fil et Spotter seulement,
-//   components/messages-button.tsx). 16 pt de marge (R19) ; la ligne garde la hauteur du titre.
+// - TabRootHeader : la racine d'un onglet (Spotter, Fil, Messages, Activité, Profil) : le grand titre en police
+//   éditoriale à gauche, comme Spotter et le Fil, et à droite ce que l'écran y pose (le crayon de Messages ; le Fil, lui,
+//   a sa propre barre : la loupe et le « + », croquis 54). 16 pt de marge (R19) ; la ligne garde la hauteur du titre.
 // - PushedHeader : un écran poussé : « ‹ » (44 pt, nommé « Retour » pour VoiceOver), le titre de la barre en 16 pt
 //   demi-gras (croquis 25 et 28, validés le 16 décembre 2026), à droite une action (« ••• ») ou rien. La flèche
 //   tombe à 16 pt du bord, alignée sur le contenu (barre à 8 pt + zone de 44 pt).
@@ -48,7 +48,7 @@ export function ScreenTitle({ children, style }: { children: string; style?: Sty
   );
 }
 
-/** La barre d'une racine d'onglet : le grand titre à gauche, `right` à droite (l'icône des messages…). */
+/** La barre d'une racine d'onglet : le grand titre à gauche, `right` à droite (le crayon de Messages…). */
 export function TabRootHeader({ title, right, scrolled = false }: { title: string; right?: ReactNode; scrolled?: boolean }) {
   return (
     <View style={[styles.rootBar, scrolled ? styles.hairlineShown : null]}>
@@ -128,7 +128,7 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   // En très grand texte, le titre passe à la ligne ; ce qui est à droite reste.
   rootTitle: { flexShrink: 1, marginRight: "auto" },
-  // L'icône de droite rejoint la marge du contenu (sa zone de 44 pt dépasse dans la marge, comme MessagesButton).
+  // L'icône de droite rejoint la marge du contenu (sa zone de 44 pt dépasse dans la marge, comme le crayon de Messages).
   rootRight: { flexDirection: "row", alignItems: "center" },
   pushedBar: {
     minHeight: size.touchTarget,

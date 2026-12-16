@@ -37,7 +37,7 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
       "app/(app)/(tabs)/activite.tsx",
       "app/(app)/(tabs)/feed/index.tsx",
       "app/(app)/(tabs)/profile/index.tsx",
-      "app/(app)/messages.tsx",
+      "app/(app)/(tabs)/messages.tsx",
       // Croquis 40 : la grille des publications enregistrées (puce Publications d'Enregistrements).
       "components/saved-posts-grid.tsx",
       "app/(app)/looks-partages.tsx",

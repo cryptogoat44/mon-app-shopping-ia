@@ -184,6 +184,17 @@ export function PlusIcon({ size = 24, tint = color.blanc, strokeWidth = 1.6 }: I
   );
 }
 
+/** Croquis 54 « Publier depuis le Fil » (validé par le fondateur le 16 décembre 2026) : le « + » dans un carré arrondi,
+ * en haut à droite du Fil, après la loupe ; il ouvre « Nouvelle publication » (le tracé et le trait du croquis, 1,5). */
+export function NewPostIcon({ size = 26, tint = color.encre, strokeWidth = 1.5 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={3.5} y={3.5} width={17} height={17} rx={5} stroke={tint} strokeWidth={strokeWidth} />
+      <Path d="M12 8v8M8 12h8" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 /** « Dézoomer » du recadrage de la photo de profil (pendant de PlusIcon). */
 export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = 1.6 }: IconProps) {
   return (

@@ -48,7 +48,7 @@ function DetectionCard({ detection }: { detection: LinkDetection }) {
 }
 
 /** `onHelp` : le lien ne peut pas être lu — le Spotter montre l'aide « capture d'écran d'abord ». `inputRef` : le champ,
- * pour que Spotter lui donne la main (« Spotter une pièce », menu du « + » de la barre, 16 décembre 2026). */
+ * pour que Spotter lui donne la main (« Spotter une pièce », lib/spotter-entry-focus.ts). */
 export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?: RefObject<TextInput | null> }) {
   const label = t.player.linkLabel;
   const { fontScale } = useWindowDimensions();

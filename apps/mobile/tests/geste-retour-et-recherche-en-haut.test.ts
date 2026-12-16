@@ -197,6 +197,9 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
       "app/(app)/envoyer-envie.tsx": "Envoyer à… : la recherche monte en haut de l'écran, « Annuler »",
       // Charte d'homogénéité (R5, 16 décembre 2026) : comme « Envoyer à… ».
       "app/(app)/choisir-conversation.tsx": "Envoyer dans… : la recherche monte en haut de l'écran, « Annuler »",
+      // Croquis 53 (validé par le fondateur le 16 décembre 2026) : le champ « Rechercher » de l'onglet Messages, comme
+      // « Envoyer dans… » : le titre s'efface, le champ est en haut de l'écran, « Annuler » à sa droite.
+      "app/(app)/(tabs)/messages.tsx": "Messages : la recherche monte en haut de l'écran (le titre s'efface), « Annuler »",
     };
     expect(searches).toEqual(Object.keys(decisions).sort());
   });

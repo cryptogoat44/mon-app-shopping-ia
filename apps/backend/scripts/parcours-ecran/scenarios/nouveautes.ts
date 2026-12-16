@@ -167,10 +167,11 @@ async function ouvrirProfilDe(p: Parcours, page: Page, membre: TestAccount): Pro
   await calme(page);
 }
 
-/** Fil → icône des messages (croquis 21, 15 décembre 2026 : elle a quitté l'Activité) → la conversation `id`. */
-async function ouvrirConversationDepuisActivite(p: Parcours, page: Page, id: string, avec: string): Promise<void> {
-  await aller(p, page, "/feed", "l'icône des messages en haut du Fil", repere(page, "entree-messages"));
-  await toucher(page, "l'icône des messages en haut du Fil", repere(page, "entree-messages"));
+/** Onglet Messages de la barre du bas (croquis 53, 16 décembre 2026 : au milieu de la barre ; avant, l'icône en haut du
+ * Fil, et plus tôt l'Activité) → la conversation `id`. */
+async function ouvrirConversationDepuisMessages(p: Parcours, page: Page, id: string, avec: string): Promise<void> {
+  await aller(p, page, "/feed", "l'onglet Messages de la barre du bas", repere(page, "onglet-messages"));
+  await toucher(page, "l'onglet Messages de la barre du bas", repere(page, "onglet-messages"));
   await toucher(page, `la conversation avec ${avec} dans la liste`, repere(page, `conversation-${id}`));
 }
 
@@ -236,9 +237,9 @@ async function conversationEntreAmies(p: Parcours, d: Donnees, telephones: Telep
   await exiger(p, d.louise, "messagerie");
   const conversation = await d.conversation();
   const page = await telephones.connecter(d.louise);
-  await aller(p, page, "/feed", "l'icône des messages en haut du Fil", repere(page, "entree-messages"));
-  await photographier(p, page, "c-01-activite-entree-messages");
-  await toucher(page, "l'icône des messages en haut du Fil", repere(page, "entree-messages"));
+  await aller(p, page, "/feed", "l'onglet Messages de la barre du bas", repere(page, "onglet-messages"));
+  await photographier(p, page, "c-01-onglet-messages");
+  await toucher(page, "l'onglet Messages de la barre du bas", repere(page, "onglet-messages"));
   await attendre(page, `la conversation avec ${d.camille.displayName} dans la liste`, repere(page, `conversation-${conversation}`));
   await photographier(p, page, "c-02-messages-liste");
   await toucher(page, `la conversation avec ${d.camille.displayName}`, repere(page, `conversation-${conversation}`));
@@ -267,8 +268,8 @@ async function invitationSansAbonnement(p: Parcours, d: Donnees, telephones: Tel
 
   // Inès : l'invitation est rangée à part, elle l'accepte.
   const ines = await telephones.connecter(d.ines);
-  await aller(p, ines, "/feed", "l'icône des messages en haut du Fil (Inès)", repere(ines, "entree-messages"));
-  await toucher(ines, "l'icône des messages en haut du Fil (Inès)", repere(ines, "entree-messages"));
+  await aller(p, ines, "/feed", "l'onglet Messages de la barre du bas (Inès)", repere(ines, "onglet-messages"));
+  await toucher(ines, "l'onglet Messages de la barre du bas (Inès)", repere(ines, "onglet-messages"));
   await attendre(ines, "la section « Invitations » d'Inès", repere(ines, "invitations"));
   await photographier(p, ines, "c-08-invitation-recue");
   await toucher(ines, "l'invitation de Louise", repere(ines, "invitations").getByRole("button"));
@@ -299,7 +300,7 @@ async function pieceEnvoyeeDepuisResultat(p: Parcours, d: Donnees, telephones: T
 
   // Camille : la pièce est dans la conversation, avec son image (une copie dans notre stockage).
   const camille = await telephones.connecter(d.camille);
-  await ouvrirConversationDepuisActivite(p, camille, conversation, d.louise.displayName);
+  await ouvrirConversationDepuisMessages(p, camille, conversation, d.louise.displayName);
   await attendre(camille, "la carte de la pièce reçue par Camille", repere(camille, "carte-envie"));
   await photographier(p, camille, "c-15-piece-recue-par-l-amie", repere(camille, "carte-envie"));
 }

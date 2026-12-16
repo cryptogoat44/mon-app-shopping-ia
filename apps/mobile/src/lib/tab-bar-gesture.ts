@@ -3,7 +3,9 @@
 // logique pure du glissé, lue par components/tab-bar.tsx et par les tests.
 // Le doigt posé sur la barre puis déplacé de moins de TAP_SLOP points reste
 // un toucher ordinaire ; au-delà, c'est un glissé : la pastille suit le
-// doigt et lever le doigt ouvre l'onglet sous lui, jamais le « + ».
+// doigt et lever le doigt ouvre l'onglet sous lui. Croquis 53 (validé par le
+// fondateur le 16 décembre 2026) : plus de « + » au milieu, Messages est un
+// onglet comme les autres ; le glissé passe donc par les cinq places.
 
 /** En dessous de ce déplacement horizontal (en points), c'est un toucher. */
 export const TAP_SLOP = 10;
@@ -34,8 +36,9 @@ export function tabIndexAt(x: number, width: number, count: number): number {
   return Math.min(count - 1, Math.max(0, index));
 }
 
-/** Ce qu'un glissé peut ouvrir : l'onglet sous le doigt, sauf les places qui
- * ne s'ouvrent qu'au toucher (le « + » de la publication) : null. */
-export function slideTarget(index: number, tapOnly: ReadonlySet<number>): number | null {
-  return tapOnly.has(index) ? null : index;
+/** Les places de la barre : les onglets montrés, dans leur ordre. `hidden[i]` : l'onglet i est caché (Messages, quand
+ * le serveur a dit que la messagerie n'est pas disponible, croquis 53) ; il n'a pas de place, la barre se partage
+ * entre les autres. Renvoie l'index (dans les onglets) de chaque place. */
+export function shownTabs(hidden: readonly boolean[]): number[] {
+  return hidden.flatMap((isHidden, index) => (isHidden ? [] : [index]));
 }

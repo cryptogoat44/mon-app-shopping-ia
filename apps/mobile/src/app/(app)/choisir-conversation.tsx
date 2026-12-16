@@ -337,7 +337,7 @@ const styles = themedStyles(() => ({
   sectionTitle: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginTop: space.xl, marginBottom: space.sm },
   // Nouveau message (croquis 43) : « Conversations » juste sous le champ, sans le grand blanc d'une seconde section.
   sectionTitleCompose: { marginTop: space.md },
-  // La ligne d'une conversation à venir (app/(app)/messages.tsx) : 76 pt, photo de 52.
+  // La ligne d'une conversation à venir (app/(app)/(tabs)/messages.tsx) : 76 pt, photo de 52.
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76 },
   conversationAvatarSkeleton: { width: 52, height: 52, borderRadius: radius.full },
   conversationLineSkeleton: { width: "60%", height: 13 },

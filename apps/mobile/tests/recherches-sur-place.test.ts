@@ -157,7 +157,11 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     expect(header).toContain("accessible={!profileSearch.active}");
     expect(header).toContain("<ProfileSearchInput search={profileSearch} />");
     expect(header).toContain("{profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}");
-    expect(header).not.toContain("router.push");
+    // Refusé : un changement d'écran pour la recherche (jamais « /people-search » depuis la loupe). Croquis 54 (validé le
+    // 16 décembre 2026) : le seul écran ouvert depuis la ligne du titre est « Nouvelle publication », par le « + ».
+    expect(header).not.toContain("/people-search");
+    expect(header.match(/router\.push\(/g)).toHaveLength(1);
+    expect(header).toContain('onPress={() => router.push("/post-item/new")}');
     // Charte d'homogénéité (16 décembre 2026, croquis 21 et 15) : la loupe de 44 pt devient le champ, qui prend la
     // ligne (`flex: 1`), arrondi de 12.
     expect(header).toContain("style={({ pressed }) => [profileSearch.active ? styles.searchField : styles.searchButton,");

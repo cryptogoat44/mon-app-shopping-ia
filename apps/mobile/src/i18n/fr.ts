@@ -54,14 +54,6 @@ export const fr = {
     feed: "Fil",
     profile: "Profil",
     unread: (label: string, n: number) => `${label}, ${n} non lue${n > 1 ? "s" : ""}`,
-    // Décision du fondateur (16 décembre 2026) : le « + » de la barre ouvre un menu natif de l'iPhone (sur le site, une
-    // feuille avec les mêmes lignes) : spotter, publier, ajouter une pièce achetée. « Vault » devient « Mes achats ».
-    plusMenu: {
-      label: "Créer",
-      spot: "Spotter une pièce",
-      publishPhoto: "Publier une photo",
-      addPurchase: "Ajouter à Mes achats",
-    },
   },
   preferences: {
     language: "Langue",
@@ -1426,8 +1418,8 @@ export const fr = {
     postSent: (name: string) => `Publication envoyée à ${name}`,
     postSentInvitation: (name: string) => `Invitation envoyée à ${name}, avec la publication`,
   },
-  // Lot messages : messages privés entre membres (icône des messages en haut
-  // du Fil et du Spotter, croquis 21 du 15 décembre 2026 ; bouton « Message »
+  // Lot messages : messages privés entre membres (l'onglet Messages, au milieu
+  // de la barre du bas, croquis 53 du 16 décembre 2026 ; bouton « Message »
   // des profils, envie jointe).
   messages: {
     entry: "Messages",
@@ -1522,6 +1514,11 @@ export const fr = {
     removePiece: "Retirer la pièce jointe",
     pieceSent: (name: string) => `Pièce envoyée à ${name}`,
     pieceSentInvitation: (name: string) => `Invitation envoyée à ${name}, avec la pièce`,
+    // Croquis 53 (validé par le fondateur le 16 décembre 2026) : le champ « Rechercher » au-dessus des conversations de
+    // l'onglet Messages ; il filtre, sur le téléphone, celles déjà chargées, par nom ou nom d'utilisateur.
+    search: "Rechercher",
+    searchLabel: "Rechercher une conversation",
+    searchEmpty: "Aucune conversation trouvée.",
     // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon en haut à droite de la liste, et le titre du
     // choix de la personne à qui écrire.
     newMessage: "Nouveau message",

@@ -36,7 +36,9 @@ const LINE_ALLOWED: Record<string, Record<string, string>> = {
   "components/message-actions-sheet.tsx": { "32": "les émojis des réactions dans la capsule (26 sur 32) : des images, pas du texte" },
   "components/wish-alert-sheet.tsx": { "size.field": "le symbole de la devise, centré sur la hauteur du champ commun (52 pt) qu'il précède" },
   "components/action-row.tsx": { "14": "les libellés de 12 pt sous les icônes de 26 (croquis 10) : 26 + 4 + 14 = 44 pt, la cible exacte" },
-  "components/messages-button.tsx": { "16": "le chiffre dans la pastille de 20 pt cerclée de 2 : la hauteur du rond, texte non agrandi" },
+  "components/tab-bar.tsx": {
+    "16": "le nombre de non lus dans la pastille de 20 pt cerclée de 2 de l'onglet Messages (croquis 53) : la hauteur du rond, texte non agrandi",
+  },
   "app/(app)/spot/result.tsx": { "28": "le prix en grand (taille du titre, police du téléphone, retours du build 5) : 23 sur 28" },
   "app/(app)/spot/piece-video.tsx": { "28": "le prix en grand, comme sur les résultats : 23 sur 28" },
 };

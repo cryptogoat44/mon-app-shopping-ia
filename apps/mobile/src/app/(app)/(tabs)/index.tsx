@@ -14,7 +14,6 @@ import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
-import { MessagesButton } from "@/components/messages-button";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
@@ -576,9 +575,10 @@ export default function SpotterScreen() {
     return () => cancelAnimationFrame(frame);
   }, [history.query]);
 
-  // « Spotter une pièce » (menu du « + » de la barre, décision du fondateur du 16 décembre 2026) : Spotter remonte en
-  // haut et son champ du lien prend la main, clavier ouvert — à l'arrivée sur l'onglet, ou tout de suite s'il est déjà
-  // à l'écran (lib/spotter-entry-focus.ts). Une recherche dans l'historique ouverte se referme d'abord.
+  // « Spotter une pièce » (lib/spotter-entry-focus.ts) : Spotter remonte en haut et son champ du lien prend la main,
+  // clavier ouvert — à l'arrivée sur l'onglet, ou tout de suite s'il est déjà à l'écran. Une recherche dans
+  // l'historique ouverte se referme d'abord. Le menu du « + » de la barre qui le demandait est parti (croquis 53,
+  // 16 décembre 2026) ; l'écoute reste, sans effet tant que personne ne le demande.
   const linkInput = useRef<TextInput>(null);
   const focusEntryRef = useRef(() => {});
   focusEntryRef.current = () => {
@@ -631,13 +631,12 @@ export default function SpotterScreen() {
         setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
       }}
     >
-      {/* Croquis 21 (validé par le fondateur le 15 décembre 2026) : les messages en haut à droite, sur la ligne du
-          titre (comme sur le Fil), avec le nombre de conversations non lues ; la ligne garde la hauteur du titre. */}
+      {/* Croquis 53 (validé par le fondateur le 16 décembre 2026) : plus d'icône des messages en haut à droite (elle
+          ferait doublon avec l'onglet Messages, au milieu de la barre du bas) ; le titre seul, la ligne garde sa hauteur. */}
       <View style={styles.titleRow}>
         <Text style={styles.title} accessibilityRole="header">
           {t.spotter.title}
         </Text>
-        <MessagesButton testID="spotter-messages" />
       </View>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
       <SearchLimitsNotice notice={limits.notice} />
@@ -781,7 +780,7 @@ export default function SpotterScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // Le titre et l'icône des messages (croquis 21) : en très grand texte, le titre passe à la ligne, l'icône reste.
+  // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre passe à la ligne.
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },

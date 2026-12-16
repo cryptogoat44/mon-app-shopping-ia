@@ -64,7 +64,7 @@ export function pillSprings(from: PillEdges, to: PillEdges): { lead: Spring; tra
 export const PILL_FADE = { out: 90, in: 160 } as const;
 
 /** La pastille qui glisse (la goutte) : son fondu, le temps des ressorts (ms) ; elle paraît sous un onglet, ou
- * s'efface sur le « + ». Nommée ici avec les autres valeurs de la barre (charte d'homogénéité R13, analyse
+ * s'efface sous un onglet caché ouvert par son adresse (croquis 53 : plus de « + » dans la barre). Nommée ici avec les autres valeurs de la barre (charte d'homogénéité R13, analyse
  * « mouvement » du 16 décembre 2026 : aucune durée écrite en chiffres dans un composant). */
 export const PILL_GLIDE_FADE_MS = 120;
 

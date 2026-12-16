@@ -249,7 +249,7 @@ describe("les écrans, lus comme du texte", () => {
   const conversation = read("app/(app)/conversation.tsx");
   const glass = read("components/message-glass.tsx");
   const sheet = read("components/message-actions-sheet.tsx");
-  const list = read("app/(app)/messages.tsx");
+  const list = read("app/(app)/(tabs)/messages.tsx");
   const row = read("components/conversation-row.tsx");
 
   it("le verre : seulement sur l'iPhone qui l'a, jamais avec « Réduire la transparence », au thème de l'app (pas du téléphone)", () => {
@@ -380,18 +380,18 @@ describe("les écrans, lus comme du texte", () => {
   });
 
   it("la liste : grand titre en Bodoni, surtitres des sections, photo de 52 points, filet après la photo et jamais sous la dernière ligne", () => {
-    // Charte d'homogénéité (R11, 16 décembre 2026) : le grand titre commun (police éditoriale, resserré) et la barre
-    // commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour » pour VoiceOver).
-    expect(list).toContain("<ScreenTitle style={styles.title}>{t.messages.title}</ScreenTitle>");
+    // Charte d'homogénéité (R11, 16 décembre 2026) : le grand titre commun (police éditoriale, resserré). Croquis 53
+    // (validé par le fondateur le 16 décembre 2026) : la liste est la racine de l'onglet Messages, la barre commune des
+    // racines d'onglet (le grand titre à gauche, components/screen-header.tsx), plus de « ‹ ».
+    expect(list).toMatch(/<TabRootHeader\s+title=\{t\.messages\.title\}\s+scrolled=\{scrolled\}\s+right=\{/);
+    expect(list).not.toMatch(/<PushedHeader\b|<ScreenTitle\b|t\.messages\.back/);
     expect(read("components/screen-header.tsx")).toContain("letterSpacing: serifDisplayLetterSpacing");
     expect(list).toContain("sectionTitle: { ...surtitre, color: color.acier,");
-    // Croquis 43 (validé par le fondateur le 16 décembre 2026) : la même barre, avec le crayon « Nouveau message » à
-    // droite (tests/messages-plus-simples.test.ts).
-    expect(list).toMatch(
-      /<PushedHeader\s+onBack=\{\(\) => \(router\.canGoBack\(\) \? router\.back\(\) : router\.replace\("\/feed"\)\)\}\s+backLabel=\{t\.messages\.back\}\s+scrolled=\{scrolled\}\s+right=\{/
-    );
-    expect(list).toContain("separator={index < conversations.length - 1}");
-    expect(list).toContain("separator={index < page.invitations.length - 1}");
+    // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon « Nouveau message » à droite de la barre
+    // (tests/messages-plus-simples.test.ts). Croquis 53 : les lignes montrées sont celles qui répondent au champ
+    // « Rechercher » (toutes quand il est vide) ; le filet jamais sous la dernière.
+    expect(list).toContain("separator={index < shownConversations.length - 1}");
+    expect(list).toContain("separator={index < invitations.length - 1}");
     expect(row).toContain("const AVATAR_SIZE = 52;");
     expect(row).toContain("left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet");
     expect(row).toContain("{conversationTime(summary.lastMessageAt, getActiveLocale())}");

@@ -9,9 +9,8 @@ import { appendUnique, fetchUntilShown, forYouShown, noteForYouFailure, remember
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { LoadFailure } from "@/components/load-failure";
 import { AccountSuggestions } from "@/components/account-suggestions";
-import { FeedIcon, SearchIcon } from "@/components/icons";
+import { FeedIcon, NewPostIcon, SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
-import { MessagesButton } from "@/components/messages-button";
 import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -19,7 +18,7 @@ import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/emp
 import { AppRefreshControl } from "@/components/refresh-control";
 import { useScrolledUnder } from "@/components/screen-header";
 import { PostCard } from "@/components/post-card";
-import { pressedStyle } from "@/theme/pressed";
+import { pressedStyle, withPressed } from "@/theme/pressed";
 import { useAuth } from "@/lib/auth-context";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
@@ -44,9 +43,9 @@ function FeedSkeletonRow() {
 }
 
 // Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre à gauche, 16 pt de
-// marge, un filet seulement quand le fil passe dessous, R32) ; croquis 21 « Messages en haut à droite » : à droite, la
-// loupe (44 pt) qui ouvre la recherche de profils sur place (croquis 15 : le champ arrondi de 12, « Annuler »), puis
-// les messages ; « Abonnements | Pour vous » en pastilles compactes (R14) ; « ••• » et l'appui long d'une publication
+// marge, un filet seulement quand le fil passe dessous, R32) ; à droite, la loupe (44 pt) qui ouvre la recherche de
+// profils sur place (croquis 15 : le champ arrondi de 12, « Annuler »), puis le « + » de la publication (croquis 54,
+// 16 décembre 2026 ; avant, l'icône des messages, devenus un onglet) ; « Abonnements | Pour vous » en pastilles compactes (R14) ; « ••• » et l'appui long d'une publication
 // ouvrent le menu d'iOS (R2, R4 ; croquis 24) ; un fil vide est l'écran vide commun (R16, croquis 26 : une phrase,
 // UNE action) ; tirer pour rafraîchir a la roue du thème (R24).
 export default function FeedScreen() {
@@ -276,10 +275,10 @@ export default function FeedScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         {profileSearch.active ? null : <Text style={styles.title} accessibilityRole="header">{t.feed.title}</Text>}
-        {/* Croquis 21 (validé le 15 décembre 2026) : la loupe de 44 pt, à côté des messages. Build 11 (croquis 15
-            « Rechercher un profil, sur place », validé le 14 décembre 2026) : touchée, elle devient le champ, sur place,
-            étiré sur toute la ligne, clavier ouvert, « Annuler » à sa droite (components/profile-search.tsx) ; l'écran
-            « Rechercher un profil » reste pour les autres chemins. */}
+        {/* La loupe de 44 pt, puis le « + » (croquis 54). Build 11 (croquis 15 « Rechercher un profil, sur place »,
+            validé le 14 décembre 2026) : touchée, elle devient le champ, sur place, étiré sur toute la ligne, clavier
+            ouvert, « Annuler » à sa droite (components/profile-search.tsx) ; l'écran « Rechercher un profil » reste pour
+            les autres chemins. */}
         <Pressable
           style={({ pressed }) => [profileSearch.active ? styles.searchField : styles.searchButton, pressed && !profileSearch.active ? pressedStyle : null]}
           accessibilityRole="button"
@@ -301,9 +300,21 @@ export default function FeedScreen() {
           )}
         </Pressable>
         {profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}
-        {/* Croquis 21 (validé par le fondateur le 15 décembre 2026) : les messages en haut à droite, comme Instagram,
-            avec le nombre de conversations non lues ; la recherche ouverte prend toute la ligne. */}
-        {profileSearch.active ? null : <MessagesButton testID="entree-messages" />}
+        {/* Croquis 54 « Publier depuis le Fil » (validé par le fondateur le 16 décembre 2026) : à la place de l'icône des
+            messages (Messages est devenu un onglet, croquis 53), le « + » dans un carré arrondi ouvre directement
+            « Nouvelle publication », sans menu (photos seulement ; l'écran de publication ne change pas). La recherche
+            ouverte prend toute la ligne. */}
+        {profileSearch.active ? null : (
+          <Pressable
+            onPress={() => router.push("/post-item/new")}
+            style={withPressed(styles.newPost)}
+            accessibilityRole="button"
+            accessibilityLabel={t.publish.title}
+            testID="fil-nouvelle-publication"
+          >
+            <NewPostIcon size={NEW_POST_ICON_SIZE} tint={color.encre} />
+          </Pressable>
+        )}
       </View>
       {/* Le bas de la ligne du titre : la recherche ouverte se pose juste dessous. */}
       <View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />
@@ -469,6 +480,10 @@ export default function FeedScreen() {
   );
 }
 
+/** Le « + » du croquis 54 : 26 points (le dessin du croquis), dans sa zone de 44. */
+const NEW_POST_ICON_SIZE = 26;
+const NEW_POST_EDGE = -(size.touchTarget - NEW_POST_ICON_SIZE) / 2;
+
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // La barre d'une racine d'onglet (components/screen-header.tsx, TabRootHeader) : 16 pt de marge.
@@ -486,11 +501,14 @@ const styles = themedStyles(() => ({
   // Le filet de R32 : toujours à sa place, de la couleur du fond tant que rien ne passe dessous.
   hairline: { height: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
   hairlineShown: { backgroundColor: color.filet },
-  // `marginRight: "auto"` (croquis 21) : la place qui reste va après le titre ; la pastille et l'icône des messages
-  // restent ensemble à droite (site large compris).
+  // `marginRight: "auto"` : la place qui reste va après le titre ; la loupe et le « + » (croquis 54) restent ensemble à
+  // droite (site large compris).
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
-  // Croquis 21 : la loupe, dans sa zone de 44 pt, à côté de l'icône des messages.
+  // La loupe, dans sa zone de 44 pt, à côté du « + ».
   searchButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  // Croquis 54 : le « + » (26 pt, comme une icône de rangée d'actions) dans sa zone de 44 pt, qui dépasse dans la marge :
+  // le bord du carré rejoint celui du contenu, comme l'icône des messages avant lui.
+  newPost: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: NEW_POST_EDGE },
   // Croquis 15 : ouverte, le champ arrondi (12) de 40 pt sur la plinthe prend toute la ligne (le titre s'efface,
   // « Annuler » à sa droite) ; texte acierSurPlinthe (seul gris lisible sur la plinthe).
   searchField: {

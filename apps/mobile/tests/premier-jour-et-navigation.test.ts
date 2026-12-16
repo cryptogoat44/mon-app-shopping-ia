@@ -12,7 +12,8 @@ import { missingFieldsText, missingProfileFields } from "../src/lib/signup-help"
 // « Premier jour et navigation » (16 décembre 2026) : analyses « premier lancement » et « parcours », croquis 34
 // (« Profil : onglets et premier jour ») et 36 (« Spotter le premier jour ») validés par le fondateur, et sa décision
 // du même jour sur le « + » de la barre du bas (un menu natif : Spotter une pièce · Publier une photo · Ajouter à Mes
-// achats). Logique pure, et lecture du code des écrans (aucun rendu).
+// achats), remplacée le même jour par les croquis 53 et 54 (Messages au milieu de la barre, publier depuis le Fil).
+// Logique pure, et lecture du code des écrans (aucun rendu).
 
 const SRC = join(__dirname, "../src");
 /** Code sans ses commentaires. */
@@ -192,34 +193,28 @@ describe("croquis 34 : les onglets du profil, un trait qui glisse", () => {
   });
 });
 
-describe("le « + » de la barre : un menu natif (décision du fondateur du 16 décembre 2026)", () => {
-  const menu = code("components/plus-menu.tsx");
-
-  it("trois lignes, dans l'ordre : Spotter une pièce, Publier une photo, Ajouter à Mes achats ; leurs écrans", () => {
-    const order = ["t.tabs.plusMenu.spot", "t.tabs.plusMenu.publishPhoto", "t.tabs.plusMenu.addPurchase"].map((part) => menu.indexOf(part));
-    expect(order.every((at) => at > -1)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(menu).toContain('onPress: () => router.push("/post-item/new")');
-    expect(menu).toContain('onPress: () => router.push("/vault-item/new")');
-    expect(menu).toContain("requestSpotterEntryFocus();\n        onSpot();");
-    expect([fr.tabs.plusMenu.spot, fr.tabs.plusMenu.publishPhoto, fr.tabs.plusMenu.addPurchase]).toEqual(["Spotter une pièce", "Publier une photo", "Ajouter à Mes achats"]);
-    expect(en.tabs.plusMenu.addPurchase).toBe("Add to My purchases");
+// Croquis 53 et 54 (validés par le fondateur le 16 décembre 2026), qui remplacent le menu du « + » de la barre décidé le
+// même jour : Messages prend la place du milieu de la barre, et l'on publie depuis le Fil (le « + » en haut à droite
+// ouvre directement « Nouvelle publication », sans menu). « Ajouter à Mes achats » n'a jamais sa place dans le Fil
+// (« ça ne veut rien dire ») : il reste dans le Profil (Mes achats › « Ajouter une pièce ») et après « Je l'ai achetée ».
+describe("plus de menu du « + » : publier depuis le Fil, ajouter à Mes achats depuis le Profil (croquis 53 et 54)", () => {
+  it("refusé : le menu du « + » (son composant, ses textes) ; les catalogues n'en gardent rien", () => {
+    expect(() => readFileSync(join(SRC, "components/plus-menu.tsx"), "utf8")).toThrow();
+    expect("plusMenu" in fr.tabs).toBe(false);
+    expect("plusMenu" in en.tabs).toBe(false);
+    for (const file of ["app/(app)/(tabs)/_layout.tsx", "components/result-tab-bar.tsx", "components/tab-bar.tsx"]) {
+      expect(code(file), file).not.toMatch(/PlusMenuButton|plusMenu|PublishDisk/);
+    }
   });
 
-  it("le menu commun (iPhone : celui d'iOS ; site : la feuille aux mêmes lignes), sur le disque du logo, nommé pour VoiceOver", () => {
-    expect(menu).toContain("<ActionMenu label={t.tabs.plusMenu.label} actions={actions} testID={testID}>");
-    expect(menu).toContain("<PublishDisk />");
-    const actionMenu = code("components/action-menu.tsx");
-    expect(actionMenu).toContain('if (Platform.OS === "ios") {');
-    expect(actionMenu).toContain("<ActionSheet visible={open} onClose={() => setOpen(false)} title={title} actions={actions} />");
-    expect(code("lib/native-menus.ts")).toContain('| "bag";');
-  });
-
-  it("le même « + » sur les onglets et sur les résultats ; « Spotter une pièce » : l'onglet Spotter (les résultats fermés d'abord)", () => {
-    const layout = code("app/(app)/(tabs)/_layout.tsx");
-    expect(layout).toContain('menuButtons={{ publish: <PlusMenuButton onSpot={() => router.navigate("/")} testID="menu-plus" /> }}');
-    const resultBar = code("components/result-tab-bar.tsx");
-    expect(resultBar).toContain('if (tab === "publish") return <PlusMenuButton key={tab} onSpot={() => closeSpotter(router)} testID="result-bar-publish" />;');
+  it("le « + » du Fil ouvre directement « Nouvelle publication » ; « Ajouter à Mes achats » reste au Profil et après « Je l'ai achetée »", () => {
+    const feed = code("app/(app)/(tabs)/feed/index.tsx");
+    expect(feed).toMatch(/onPress=\{\(\) => router\.push\("\/post-item\/new"\)\}\s*style=\{withPressed\(styles\.newPost\)\}/);
+    expect(feed).not.toContain('"/vault-item/new"');
+    // Mes achats › « Ajouter une pièce » (l'écran vide du Profil), inchangé.
+    const profile = code("app/(app)/(tabs)/profile/index.tsx");
+    expect(profile).toMatch(/action=\{\{ label: t\.profile\.addPiece, onPress: openAddPiece \}\}/);
+    expect(profile).toContain('"/vault-item/new"');
   });
 });
 

@@ -184,30 +184,27 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
   });
 });
 
-describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs du logo", () => {
+// Croquis 53 (validé par le fondateur le 16 décembre 2026 : « Messages devient l'onglet central ») : le disque vert et or
+// du « + » a quitté la barre du bas (Messages y prend la place du milieu, un onglet comme les autres ; on publie depuis
+// le Fil, croquis 54). Les couleurs du logo ne servent plus qu'à l'image du premier écran (son trait doré).
+describe("les couleurs du logo : plus de disque du « + » dans la barre du bas (croquis 53)", () => {
   const onglets = readFileSync(join(SRC, "app/(app)/(tabs)/_layout.tsx"), "utf8");
-  // Assemblage 5 : un seul disque pour les onglets et la barre des résultats (components/tab-bar.tsx, PublishDisk).
   const barreCommune = readFileSync(join(SRC, "components/tab-bar.tsx"), "utf8");
-  const plus = barreCommune.slice(barreCommune.indexOf("export function PublishDisk()"), barreCommune.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
 
-  it("disque vert anglais, cercle fin (1,5 point) et signe « + » dorés", () => {
-    expect(plus).toContain("backgroundColor: color.vertAnglais,");
-    expect(plus).toContain("borderWidth: 1.5,");
-    expect(plus).toContain("borderColor: color.dorure,");
-    expect(plus).toContain("<PlusIcon size={18} tint={color.dorure} />");
-    // Refusé : l'accent, qui serait devenu un disque noir ou ivoire.
-    expect(plus).not.toContain("color.vert,");
-    // Les onglets posent ce disque-là, et lui seul, sur le « + ».
-    expect(onglets.slice(onglets.indexOf('name="publish"'), onglets.indexOf('name="activite"'))).toContain("tabBarIcon: () => <PublishDisk />,");
+  it("refusé : le disque du « + » (PublishDisk) dans la barre des onglets, celle des résultats ou ailleurs", () => {
+    expect(barreCommune).not.toContain("PublishDisk");
+    expect(onglets).not.toContain("PublishDisk");
+    expect(sources.filter(({ code }) => /\bPublishDisk\b/.test(code)).map(({ fichier }) => fichier)).toEqual([]);
+    // La barre commune n'a plus aucune couleur de marque : l'onglet Messages a la couleur des autres onglets.
+    expect(barreCommune).not.toMatch(/color\.(vertAnglais|dorure)\b/);
   });
 
-  it("les deux couleurs de marque ne servent nulle part ailleurs dans l'app", () => {
+  it("les deux couleurs de marque ne servent nulle part ailleurs que sur l'image du premier écran (l'or seul)", () => {
     // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : l'image du premier écran
     // entoure sa pièce d'un trait doré (l'or du logo) ; elle seule, et jamais le vert anglais.
     const imageDuPremierEcran = join("components", "welcome-visual.tsx");
     const ailleurs = sources
-      // Assemblage 5 : le disque du « + » vit dans components/tab-bar.tsx (PublishDisk), commun aux onglets et aux résultats.
-      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== join("components", "tab-bar.tsx") && fichier !== imageDuPremierEcran)
+      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== imageDuPremierEcran)
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
@@ -215,11 +212,6 @@ describe("le « + » de la barre du bas : seule touche de couleur, aux couleurs 
     // Le trait qui entoure la pièce et le fermoir du sac : deux fois l'or, rien d'autre.
     expect(image.match(/color\.(vertAnglais|dorure)\b/g)).toEqual(["color.dorure", "color.dorure"]);
     expect(image).toMatch(/stroke=\{color\.dorure\}\s+strokeWidth=\{3\}/);
-    // Dans la barre commune, ces couleurs ne servent qu'au disque du « + » (PublishDisk), rien d'autre.
-    const barre = sources.find(({ fichier }) => fichier === join("components", "tab-bar.tsx"))?.code ?? "";
-    const disque = barre.slice(barre.indexOf("export function PublishDisk()"), barre.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
-    expect(disque.match(/color\.(vertAnglais|dorure)\b/g)).toHaveLength(3);
-    expect(barre.replace(disque, "")).not.toMatch(/color\.(vertAnglais|dorure)\b/);
     expect(/color\.(vertAnglais|dorure)\b/.test("<View style={{ backgroundColor: color.dorure }} />")).toBe(true);
   });
 });

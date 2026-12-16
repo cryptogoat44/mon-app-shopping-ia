@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isSlide, LIFT_MARGIN, liftedAbove, slideTarget, TAP_SLOP, tabIndexAt } from "../src/lib/tab-bar-gesture";
+import { isSlide, LIFT_MARGIN, liftedAbove, shownTabs, TAP_SLOP, tabIndexAt } from "../src/lib/tab-bar-gesture";
 import { barBottom, barFrame, FLOATING_BAR, tabBarSpace } from "../src/lib/tab-bar-metrics";
 import { BEND, barSurface, bendShift, PILL, PILL_FADE, PILL_SPRING, pillEdges, pillSprings, type Spring } from "../src/lib/tab-bar-motion";
 import { darkPalette, lightPalette } from "../src/theme/tokens";
@@ -16,8 +16,8 @@ const bar = read("components/tab-bar.tsx");
 const profile = read("app/(app)/(tabs)/profile/index.tsx");
 const panel = read("components/wishlist-panel.tsx");
 
-// Les cinq places : Spotter, Fil, +, Activité, Profil ; le « + » est la 3ᵉ.
-const PUBLISH = new Set([2]);
+// Croquis 53, variante A (validé par le fondateur le 16 décembre 2026) : les cinq places sont Spotter, Fil, Messages,
+// Activité, Profil ; Messages est la 3ᵉ, un onglet comme les autres (plus de « + » rond au milieu).
 
 describe("le glissé sur la barre (logique pure)", () => {
   it("refusé : moins de 10 points de côté, c'est un toucher ; permis : 10 points ou plus, c'est un glissé", () => {
@@ -58,25 +58,32 @@ describe("le glissé sur la barre (logique pure)", () => {
     expect(tabIndexAt(100, 0, 5)).toBe(0);
   });
 
-  it("refusé : lever le doigt sur le « + » après un glissé n'ouvre rien ; permis : sur Activité, Activité s'ouvre", () => {
-    expect(slideTarget(2, PUBLISH)).toBeNull();
-    expect(slideTarget(3, PUBLISH)).toBe(3);
-    expect(slideTarget(0, PUBLISH)).toBe(0);
+  it("les places de la barre : les onglets montrés, dans leur ordre ; un onglet caché (Messages sans messagerie) n'a pas de place", () => {
+    expect(shownTabs([false, false, false, false, false])).toEqual([0, 1, 2, 3, 4]);
+    // Messages caché : quatre places, la barre se partage entre Spotter, Fil, Activité, Profil.
+    expect(shownTabs([false, false, true, false, false])).toEqual([0, 1, 3, 4]);
+    expect(shownTabs([])).toEqual([]);
+    // Lever le doigt au milieu de la barre ouvre Messages (3ᵉ place de 5), plus rien n'y est sauté.
+    expect(tabIndexAt(187, 375, 5)).toBe(2);
   });
 });
 
 describe("la barre maison (components/tab-bar.tsx)", () => {
-  it("passée à Tabs ; le « + » ne s'ouvre qu'au toucher : son menu natif (décision du fondateur du 16 décembre 2026)", () => {
-    expect(layout).toContain('<TabBar {...props} tapOnlyRoutes={["publish"]} menuButtons={{ publish: <PlusMenuButton onSpot={() => router.navigate("/")} testID="menu-plus" /> }} />');
-    // La place à menu prend la part de son bouton d'onglet (hors glissé, sans tabPress) ; la publication reste le filet.
-    expect(bar).toContain("const menu = menuButtons?.[route.name];");
-    expect(bar).toContain("if (menu) return <Fragment key={route.key}>{menu}</Fragment>;");
-    expect(layout).toMatch(/tabPress: \(e\) => \{\s*e\.preventDefault\(\);\s*router\.push\("\/post-item\/new"\);/);
-    // Le toucher passe par l'événement tabPress, que le « + » intercepte.
+  it("passée à Tabs, avec les onglets cachés ; croquis 53 : plus de « + » ni de place à menu, chaque place est un onglet", () => {
+    expect(layout).toContain("tabBar={(props) => <TabBar {...props} hiddenRoutes={messagesShown ? NONE_HIDDEN : MESSAGES_HIDDEN} />}");
+    expect(layout).toContain('const MESSAGES_HIDDEN = ["messages"] as const;');
+    // Refusé : le « + » (son menu, son disque, son écouteur qui ouvrait la publication) dans la barre.
+    expect(layout).not.toMatch(/PlusMenuButton|PublishDisk|name="publish"|tapOnlyRoutes|menuButtons|tabPress:/);
+    expect(bar).not.toMatch(/menuButtons|tapOnly|slideTarget|PublishDisk|<Fragment\b/);
+    expect(existsSync(join(__dirname, "../src/components/plus-menu.tsx"))).toBe(false);
+    // Les places : les onglets montrés (lib/tab-bar-gesture.ts, shownTabs) ; la place ouverte, -1 sous un onglet caché.
+    expect(bar).toContain("const slots = shownTabs(routes.map((route) => hiddenRoutes.includes(route.name)));");
+    expect(bar).toContain("const slot = slots.indexOf(state.index);");
+    // Le toucher passe par l'événement tabPress (le Fil, Messages… remontent leur liste au second toucher).
     expect(bar).toContain('nav.emit({ type: "tabPress", target: route.key, canPreventDefault: true })');
     expect(bar).toContain("if (!focused && !event.defaultPrevented) nav.navigate(route.name, route.params);");
-    // Le glissé ne passe que par slideTarget (jamais le « + »).
-    expect(bar).toContain("const target = slideTarget(index, latest.current.tapOnly);");
+    // Le glissé ouvre l'onglet sous le doigt, quel qu'il soit (rien à sauter).
+    expect(bar).toContain("if (index !== latest.current.slot) openTab(index);");
   });
 
   it("un toucher reste aux boutons : seul un déplacement de côté prend la main", () => {
@@ -116,8 +123,8 @@ describe("la barre maison (components/tab-bar.tsx)", () => {
     expect(bar).toContain("PanResponder.create(");
   });
 
-  it("la vibration du glissé : jamais sur le site ni sur le « + », et une erreur ne casse rien", () => {
-    expect(bar).toContain('if (!first && !skip.has(index) && Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});');
+  it("la vibration du glissé : à chaque nouvel onglet, jamais sur le site, et une erreur ne casse rien", () => {
+    expect(bar).toContain('if (!first && Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});');
   });
 
   // Build 11 (décision du fondateur du 14 décembre 2026, croquis « Sous le pouce ») : le pouce qui se pose fait
@@ -149,7 +156,7 @@ describe("la barre maison (components/tab-bar.tsx)", () => {
     // La pastille : elle s'efface, se pose sous le nouvel onglet, réapparaît ; aucun ressort dans cette branche.
     const still = bar.slice(bar.indexOf("    if (still) {"), bar.indexOf("    // La goutte (croquis"));
     expect(still).toContain("Animated.timing(pillOpacity, { toValue: 0, duration: PILL_FADE.out, useNativeDriver }).start(({ finished }) => {");
-    expect(still).toMatch(/if \(!finished\) return;\s*pillLead\.setValue\(to\.lead\);\s*pillTrail\.setValue\(to\.trail\);\s*pillAt\.current = to;\s*Animated\.timing\(pillOpacity, \{ toValue: opacity, duration: PILL_FADE\.in, useNativeDriver \}\)\.start\(\);/);
+    expect(still).toMatch(/if \(!finished\) return;\s*pillLead\.setValue\(to\.lead\);\s*pillTrail\.setValue\(to\.trail\);\s*pillAt\.current = to;\s*Animated\.timing\(pillOpacity, \{ toValue: 1, duration: PILL_FADE\.in, useNativeDriver \}\)\.start\(\);/);
     expect(still).toMatch(/\n      return;\n    \}\n$/);
     expect(still).not.toContain("Animated.spring(");
     // La barre : le pouce fait vibrer mais ne la creuse pas ; levé, elle est remise à plat sans ressort.
@@ -272,7 +279,9 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
   });
 
   it("refusé : un libellé affiché sous l'icône ; permis : le nom de l'onglet pour VoiceOver et la loupe du grand texte", () => {
-    expect(bar).not.toMatch(/<Text\b/);
+    // Un seul texte dans la barre : le nombre de non lus dans la pastille de Messages (croquis 53), jamais un libellé.
+    expect(bar.match(/<Text\b/g)).toHaveLength(1);
+    expect(bar).toContain("<Text style={styles.countText} allowFontScaling={false} numberOfLines={1} accessible={false}>");
     expect(bar).not.toContain("tabBarLabelStyle");
     expect(layout).not.toContain("tabBarLabelStyle");
     expect(bar).toContain("accessibilityLabel={options.tabBarAccessibilityLabel}");
@@ -302,17 +311,17 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     // Couleur du filet, pleine (contraste vérifié plus bas) ; des bouts toujours ronds.
     expect(bar).toContain("pillCap: { width: PILL.height, height: PILL.height, borderRadius: radius.full, backgroundColor: color.filet },");
     expect(bar).toContain("pillMiddle: { width: PILL.height, height: PILL.height, backgroundColor: color.filet },");
-    // Posée derrière l'onglet ouvert, puis elle le suit.
-    expect(bar).toMatch(/placePill\(state\.index\);\s*pillOpacity\.setValue\(tapOnly\.has\(state\.index\) \? 0 : 1\);/);
-    expect(bar).toMatch(/\}, \[state\.index, rowWidth, count, pillLead, pillTrail, pillOpacity\]\);/);
-    expect(bar).toContain("    showPill(state.index);\n");
+    // Posée derrière l'onglet ouvert (sa place dans la barre), puis elle le suit ; effacée sous un onglet caché.
+    expect(bar).toMatch(/placePill\(Math\.max\(slot, 0\)\);\s*pillOpacity\.setValue\(slot < 0 \? 0 : 1\);/);
+    expect(bar).toMatch(/\}, \[slot, rowWidth, count, pillLead, pillTrail, pillOpacity\]\);/);
+    expect(bar).toContain("    showPill(slot);\n");
     // Fin du glissé : elle revient derrière l'onglet ouvert au lieu de s'effacer.
     const finish = bar.slice(bar.indexOf("  function finish("), bar.indexOf("  const responder = useRef("));
-    expect(finish).toContain("showPill(latest.current.state.index);");
+    expect(finish).toContain("showPill(latest.current.slot);");
     expect(finish).not.toContain("toValue: 0");
     expect(finish).not.toContain("pillOpacity.setValue(0)");
-    // Le « + » : la pastille s'efface toujours sur lui.
-    expect(bar).toContain("const opacity = skip.has(index) ? 0 : 1;");
+    // Un onglet caché, ouvert par son adresse, n'a pas de place : la pastille s'efface là où elle est.
+    expect(bar).toMatch(/if \(index < 0\) \{\s*Animated\.timing\(pillOpacity, \{ toValue: 0, duration: PILL_GLIDE_FADE_MS, useNativeDriver \}\)\.start\(\);\s*return;\s*\}/);
   });
 
   // Build 11 (décision du fondateur du 14 décembre 2026, croquis « Sous le pouce ») : en changeant d'onglet, la
@@ -417,14 +426,18 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     });
   });
 
-  it("le « + » : disque de 46 points, centré dans la pilule ; refusé : l'ancien décalage vers les libellés", () => {
-    // Assemblage 5 : le disque commun (components/tab-bar.tsx, PublishDisk), posé par les onglets.
-    expect(layout.slice(layout.indexOf('name="publish"'), layout.indexOf('name="activite"'))).toContain("tabBarIcon: () => <PublishDisk />,");
-    const shared = read("components/tab-bar.tsx");
-    const plus = shared.slice(shared.indexOf("export function PublishDisk()"), shared.indexOf("/** La pastille discrète derrière l'onglet ouvert"));
-    expect(plus).toContain("width: 46,");
-    expect(plus).toContain("height: 46,");
-    expect(plus).not.toContain("marginBottom: -6");
+  it("Messages, la 3ᵉ place (croquis 53) : la bulle à la taille des autres icônes, le compteur de non lus dans la pastille du croquis 21", () => {
+    const tab = layout.slice(layout.indexOf('name="messages"'), layout.indexOf('name="activite"'));
+    expect(tab).toContain("<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE} tint={String(tint)} filled={focused} />");
+    expect(layout).toContain("const TAB_ICON_SIZE = 24;");
+    expect(layout).toContain("const TAB_ICON_STROKE = 1.4;");
+    // Le compteur : 20 pt, cerclé du fond de la barre, l'accent de l'app (comme le point des autres onglets).
+    const count = bar.slice(bar.indexOf("  count: {"), bar.indexOf("  countText:"));
+    expect(count).toContain("minWidth: 20,");
+    expect(count).toContain("height: 20,");
+    expect(count).toContain("borderColor: color.surface,");
+    expect(count).toContain("backgroundColor: color.vert,");
+    expect(bar).toContain("countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.blanc },");
   });
 
   it("« Réduire la transparence » : lu et suivi en direct, iPhone seulement (le site n'a pas cette fonction)", () => {
@@ -495,6 +508,8 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
   const tabs = {
     spotter: read("app/(app)/(tabs)/index.tsx"),
     fil: read("app/(app)/(tabs)/feed/index.tsx"),
+    // Croquis 53 (16 décembre 2026) : la liste des conversations est la racine de l'onglet Messages.
+    messages: read("app/(app)/(tabs)/messages.tsx"),
     profil: profile,
     activite: read("app/(app)/(tabs)/activite.tsx"),
   };
@@ -519,8 +534,9 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
         expect(list, name).toContain("scrollIndicatorInsets={{ bottom: tabBarSpace }}");
       }
     }
-    // Spotter (la grille), Fil (abonnements et « Pour vous »), Profil (chargement, Vault, Lifestyle), Activité.
-    expect(counts).toEqual({ spotter: 1, fil: 2, profil: 3, activite: 1 });
+    // Spotter (la grille), Fil (abonnements et « Pour vous »), Messages (la liste), Profil (chargement, Vault, Lifestyle),
+    // Activité.
+    expect(counts).toEqual({ spotter: 1, fil: 2, messages: 1, profil: 3, activite: 1 });
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
     // Envies : la grille (croquis 40, 16 décembre 2026 : « Reçues » est la puce d'Enregistrements, un écran de la pile).
     expect(panel).toContain("bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}");

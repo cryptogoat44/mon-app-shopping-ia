@@ -72,7 +72,7 @@ export async function run(p: Parcours): Promise<void> {
     await p.capture(b, "03-piece-partagee-etat");
   });
 
-  await p.step("Louise publie une pièce du Vault depuis « + » (Abonnés)", async () => {
+  await p.step("Louise publie une pièce de Mes achats depuis le « + » du Fil (Abonnés)", async () => {
     await open(b, `${p.siteUrl}/post-item/new`);
     await b.getByRole("radio", { name: "Une pièce de mes achats" }).click();
     await b.getByRole("radio", { name: "Montre Tank" }).click();

@@ -65,10 +65,11 @@ export function ComposeIcon({ size = 24, tint = color.encre, strokeWidth = 1.5 }
   );
 }
 
-/** Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15 décembre 2026) : la bulle ronde de l'icône
- * des messages, en haut du Fil et du Spotter (le trait du croquis, 1,6). Différente de la bulle carrée des
- * commentaires (CommentIcon) : on ne confond pas les deux. */
-export function MessagesIcon({ size = 25, tint = color.encre, strokeWidth = 1.6 }: IconProps) {
+/** La bulle ronde des messages (croquis 21, validé par le fondateur le 15 décembre 2026 ; le trait du croquis, 1,6).
+ * Différente de la bulle carrée des commentaires (CommentIcon) : on ne confond pas les deux. Croquis 53 (validé le
+ * 16 décembre 2026) : c'est l'icône de l'onglet Messages, au milieu de la barre du bas ; `filled` : la bulle pleine,
+ * l'onglet choisi (comme Fil, Activité et Profil : jamais la couleur seule, R22). */
+export function MessagesIcon({ size = 25, tint = color.encre, strokeWidth = 1.6, filled = false }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -76,6 +77,7 @@ export function MessagesIcon({ size = 25, tint = color.encre, strokeWidth = 1.6 
         stroke={tint}
         strokeWidth={strokeWidth}
         strokeLinejoin="round"
+        fill={filled ? tint : "none"}
       />
     </Svg>
   );
