@@ -522,10 +522,9 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
     // Spotter (la grille), Fil (abonnements et « Pour vous »), Profil (chargement, Vault, Lifestyle), Activité.
     expect(counts).toEqual({ spotter: 1, fil: 2, profil: 3, activite: 1 });
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
-    // Envies : la grille et « Reçues ».
+    // Envies : la grille (croquis 40, 16 décembre 2026 : « Reçues » est la puce d'Enregistrements, un écran de la pile).
     expect(panel).toContain("bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}");
-    expect(panel).toContain("contentContainerStyle={bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null}");
-    expect(panel.match(/scrollIndicatorInsets=\{bottomSpace !== undefined \? \{ bottom: bottomSpace \} : undefined\}/g)).toHaveLength(2);
+    expect(panel.match(/scrollIndicatorInsets=\{bottomSpace !== undefined \? \{ bottom: bottomSpace \} : undefined\}/g)).toHaveLength(1);
     // Plus de 48 en bas sous la grille de l'accueil ni sous l'activité (remplacés par l'espace de la barre).
     expect(tabs.spotter).not.toMatch(/content: \{[^}]*paddingBottom: space\.xxl/);
     expect(tabs.activite).not.toMatch(/content: \{[^}]*paddingBottom: space\.xxl/);
@@ -564,10 +563,10 @@ describe("le profil défile en entier (son propre profil)", () => {
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
     expect(profile).toMatch(/ListHeaderComponent=\{\s*<>\s*\{profileHeader\(!\(vaultError \|\| isEmptyVault\)\)\}/);
     expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*>\s*\{profileHeader\(false\)\}/);
-    // Envies : tout en haut de la liste, avant « Mes envies | Reçues ».
+    // Envies : tout en haut de la liste, avant l'entrée d'Enregistrements (croquis 40, à la place de « Mes envies | Reçues »).
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
     expect(header.indexOf("{profileHeader ?")).toBeGreaterThan(-1);
-    expect(header.indexOf("{profileHeader ?")).toBeLessThan(header.indexOf("{switcher}"));
+    expect(header.indexOf("{profileHeader ?")).toBeLessThan(header.indexOf('testID="entree-enregistrements"'));
   });
 
   it("aucune fonction ne disparaît : tirer pour rafraîchir et le chargement par pages restent dans chaque onglet", () => {

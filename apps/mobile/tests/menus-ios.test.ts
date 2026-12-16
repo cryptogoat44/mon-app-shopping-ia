@@ -85,30 +85,47 @@ describe("croquis 17 : le tri des résultats, menu déroulant d'iOS", () => {
 });
 
 describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au centre", () => {
-  it("le menu : « Rouvrir », puis « Supprimer » en rouge, en dernier (FR et EN)", () => {
-    expect(recentSearchMenuActions()).toEqual([
-      { id: "open", label: "Rouvrir", systemImage: "magnifyingglass" },
-      { id: "erase", label: "Supprimer", systemImage: "trash", destructive: true },
+  // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : « Appui long : Rouvrir · Garder ·
+  // Envoyer · Supprimer ». « Garder » et « Envoyer » seulement quand l'écran les donne ; « Supprimer » avec le feu vert.
+  it("le menu : « Rouvrir », « Garder », « Envoyer », puis « Supprimer » en rouge, en dernier (FR et EN)", () => {
+    const noop = () => {};
+    const full = recentSearchMenuActions({ open: noop, keep: noop, send: noop, erase: noop });
+    expect(full.map(({ key, label, systemImage, destructive }) => ({ key, label, systemImage, destructive }))).toEqual([
+      { key: "open", label: "Rouvrir", systemImage: "magnifyingglass", destructive: undefined },
+      { key: "keep", label: "Garder", systemImage: "bookmark", destructive: undefined },
+      { key: "send", label: "Envoyer", systemImage: "paperplane", destructive: undefined },
+      { key: "erase", label: "Supprimer", systemImage: "trash", destructive: true },
     ]);
+    // Rien de plus que ce qui est donné : hors de l'accueil, ou pièce déjà gardée, ou sans le feu vert.
+    expect(recentSearchMenuActions({ open: noop }).map((action) => action.key)).toEqual(["open"]);
+    expect(recentSearchMenuActions({ open: noop, send: noop, erase: noop }).map((action) => action.key)).toEqual(["open", "send", "erase"]);
+    // Chaque action fait ce qu'on lui a donné (le menu ne détruit rien lui-même : « Supprimer » demande l'alerte).
+    const pressed: string[] = [];
+    const tracked = recentSearchMenuActions({ open: () => pressed.push("open"), keep: () => pressed.push("keep"), send: () => pressed.push("send"), erase: () => pressed.push("erase") });
+    for (const action of tracked) action.onPress?.();
+    expect(pressed).toEqual(["open", "keep", "send", "erase"]);
     setActiveLocale("en");
-    expect(recentSearchMenuActions().map((action) => action.label)).toEqual(["Reopen", "Delete"]);
+    expect(recentSearchMenuActions({ open: noop, keep: noop, send: noop, erase: noop }).map((action) => action.label)).toEqual(["Reopen", "Save", "Send", "Delete"]);
     expect(holdForNativeMenu()).toBeUndefined();
   });
 
-  it("les cases de l'accueil et les lignes de la recherche : le menu sur l'iPhone, l'appui long d'avant ailleurs ; VoiceOver garde son action", () => {
+  it("les cases de l'accueil et les lignes de la recherche : le menu commun (iOS sur l'iPhone, la feuille ailleurs) ; VoiceOver a les mêmes actions", () => {
     for (const path of ["components/recent-searches.tsx", "components/history-search-mode.tsx"]) {
       const file = source(path);
-      expect(file, path).toContain('const nativeMenu = Platform.OS === "ios" && onErase !== undefined;');
-      expect(file, path).toContain("onLongPress={nativeMenu ? holdForNativeMenu : onErase}");
-      expect(file, path).toContain("if (!nativeMenu || !onErase) return");
-      expect(file, path).toContain('<NativeContextMenu actions={recentSearchMenuActions()} onAction={(action) => (action === "erase" ? onErase() : onOpen())}>');
-      expect(file, path).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}');
+      expect(file, path).toContain("<ActionContextMenu actions={actions}>");
+      expect(file, path).toContain("{...menu}");
+      expect(file, path).toMatch(/const actions = recentSearchMenuActions\(\{\s+open,/);
+      expect(file, path).toContain("keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,");
+      expect(file, path).not.toContain("NativeContextMenu");
     }
+    // ActionContextMenu donne l'appui long, le menu d'iOS et les actions de VoiceOver (components/action-menu.tsx).
+    const menu = source("components/action-menu.tsx");
+    expect(menu).toContain("accessibilityActions: menuAccessibilityActions(actions),");
     // La case soulevée n'emporte qu'elle-même : la colonne (largeur, écart, marge) passe à la vue autour du menu.
     const tile = source("components/recent-searches.tsx");
     // Charte d'homogénéité (R23, 16 décembre 2026) : l'appui commun (theme/pressed.ts), plus une opacité à part.
-    expect(tile).toContain("style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? pressedStyle : null]}");
-    expect(tile).toMatch(/<View style=\{cellStyle\}>\s*<NativeContextMenu/);
+    expect(tile).toContain("style={({ pressed }) => [pressed ? pressedStyle : null]}");
+    expect(tile).toMatch(/<View style=\{cellStyle\}>\s*<ActionContextMenu/);
     // Le menu prend la largeur donnée par l'écran et la hauteur de la case.
     const ios = source("components/native-menu.ios.tsx");
     expect(ios).toContain("<Host matchContents={{ vertical: true }} ignoreSafeArea=\"all\">");

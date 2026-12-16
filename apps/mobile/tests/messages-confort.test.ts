@@ -306,8 +306,13 @@ describe("envoyer une publication", () => {
     expect(card).toContain("const canSendInMessage = useMessagesStatus().actions === true;");
     const button = /\{canSendInMessage && post\.privacy !== "private" \? \(\s*<Pressable([\s\S]*?)>\s*<SendIcon size=\{ACTION_ICON\} tint=\{color\.encre\} strokeWidth=\{ACTION_STROKE\} \/>\s*<\/Pressable>\s*\) : null\}/.exec(card);
     expect(button).not.toBeNull();
-    expect(button![1]).toContain("onPress={() => router.push(sendPostHref(post.id))}");
+    // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : l'avion en papier ouvre la feuille
+    // commune (components/send-sheet.tsx) ; une personne choisie, la publication part par le même `postId`.
+    expect(button![1]).toContain("setSendOpen(true);");
     expect(button![1]).toContain("accessibilityLabel={t.messageActions.sendPost}");
+    expect(card).toContain('card={{ kind: "post", id: post.id }}');
+    // Sans la migration 0044, la feuille ne propose personne pour une publication (lib/send-sheet.ts, sendRoute).
+    expect(read("lib/send-sheet.ts")).toContain('if (status.enabled) return card.kind === "post" && status.actions !== true ? null : "messages";');
     // Croquis 24 (charte d'homogénéité, 16 décembre 2026) : après les commentaires, avant le signet ; « Partager » est
     // passé dans le menu de la publication.
     expect(card.indexOf("<CommentIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<SendIcon size={ACTION_ICON}"));

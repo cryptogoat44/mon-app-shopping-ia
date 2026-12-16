@@ -7,14 +7,13 @@ import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } fr
 import { t } from "@/i18n";
 import { PhotosIcon } from "@/components/icons";
 import { ActionContextMenu } from "@/components/action-menu";
-import { confirmMediaRemove } from "@/components/media-remove-sheet";
 import { PieceTile } from "@/components/piece-tile";
 import { track } from "@/lib/analytics";
 import { remove, sweep } from "@/lib/media-library";
 import type { KeptMedia } from "@/lib/media-library-rules";
 import { useKeptMedia } from "@/lib/use-media-library";
 import type { MenuAction } from "@/lib/native-menus";
-import { useToast } from "@/lib/toast-context";
+import { useRemovalHidden, useUndoableRemoval } from "@/lib/use-undo-removal";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -30,18 +29,24 @@ const SWEEP_DELAY_MS = 2000;
 // nombre de pièces cherchées ; la petite icône « photos » sur un carrousel.
 // Toucher : la publication se rouvre par le même chemin qu'un lien partagé
 // (spot/lecteur et son lien) ; appui long (ou action VoiceOver) : le menu de la publication.
-// Charte d'homogénéité (R4 et R3, décision du fondateur du 16 décembre 2026) : l'appui long ouvre le menu d'iOS de
-// l'affiche (« Rouvrir », puis « Retirer de Mes vidéos et photos » en rouge), et « Retirer » pose l'alerte au centre
-// (components/media-remove-sheet.tsx) ; VoiceOver garde les deux actions. Le ménage (expirées, fichiers abîmés, plafonds)
-// passe une fois par visite, deux secondes après l'affichage de l'accueil.
+// Charte d'homogénéité (R4, décision du fondateur du 16 décembre 2026) : l'appui long ouvre le menu d'iOS de l'affiche
+// (« Rouvrir », puis « Retirer de Mes vidéos et photos » en rouge) ; VoiceOver garde les deux actions. Le ménage
+// (expirées, fichiers abîmés, plafonds) passe une fois par visite, deux secondes après l'affichage de l'accueil.
+// Croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026) : « Retirer » ne pose plus
+// de question (ce retrait se défait) : l'affiche part tout de suite, « Retirée de « Mes vidéos et photos » · Annuler »
+// pendant 5 s, et la trace n'est effacée du téléphone qu'à la fin du message (lib/use-undo-removal.ts). Tout effacer
+// (Réglages › Vos données) garde l'alerte au centre (components/media-remove-sheet.tsx).
 // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme. L'affiche est la copie du moment
 // spotté (l'image sur laquelle vous avez entouré, prise sur ce téléphone), sinon la photo de boutique de la pièce
 // trouvée (la tuile de pièce de l'app), sinon le nom de la plateforme ; le toucher rouvre le lecteur officiel au
 // dernier moment spotté (paramètre `search` : le lecteur montre aussitôt la copie du moment, puis reprend à l'instant).
 export function MyVideosRow() {
   const router = useRouter();
-  const { showToast } = useToast();
-  const { items, reload, userId } = useKeptMedia();
+  const removeWithUndo = useUndoableRemoval();
+  const removalHidden = useRemovalHidden();
+  const { items: kept, reload, userId } = useKeptMedia();
+  // Croquis 41 : une publication retirée reste cachée tant que « Annuler » est possible ; la bibliothèque relue ensuite.
+  const items = kept.filter((item) => !removalHidden("media", item.id));
   // Retour sur Spotter : relue (une publication gardée ou ouverte entre-temps).
   useFocusEffect(useCallback(() => reload(), [reload]));
   useEffect(() => {
@@ -57,15 +62,16 @@ export function MyVideosRow() {
     router.push({ pathname: "/spot/lecteur", params: { url: item.url } });
   }
 
-  async function confirmRemove(item: KeptMedia) {
-    if (!userId) return;
-    await remove(userId, item.id);
-    showToast(t.retrouverPieces.library.removedOne);
-  }
-
-  /** « Retirer » : l'alerte au centre d'abord (R3) ; rien n'est retiré sans son bouton rouge. */
+  /** « Retirer » (croquis 41) : tout de suite, avec « Annuler » ; la trace part du téléphone à la fin du message. */
   function askRemove(item: KeptMedia) {
-    confirmMediaRemove({ scope: "one", item }, () => void confirmRemove(item));
+    if (!userId) return;
+    removeWithUndo({
+      kind: "media",
+      id: item.id,
+      send: () => remove(userId, item.id),
+      message: t.retrouverPieces.library.removedOne,
+      failedMessage: () => t.common.genericError,
+    });
   }
 
   if (items.length === 0) return null;

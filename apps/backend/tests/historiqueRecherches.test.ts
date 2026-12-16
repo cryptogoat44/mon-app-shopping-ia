@@ -149,6 +149,50 @@ describe("ancien chemin : une app qui n'envoie que `limit` reçoit la réponse d
   });
 });
 
+// Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : chaque case dit si SA
+// proposition (la seule montrée) est gardée (Envies) ou achetée (Mes achats). Ajout compatible : une case sans rien
+// garde exactement la forme d'avant ; jamais ce qu'une autre personne a rangé, ni les autres propositions.
+describe("les mentions « Gardée » et « Achetée » des cases", () => {
+  type Owned = Listed & { wishlistMatchIds?: string[]; vaultMatchIds?: string[] };
+  function owned(fake: ReturnType<typeof seeded>) {
+    fake.table("wishlist_items").push(
+      { id: "e0000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 0, 1) },
+      // La deuxième proposition de la recherche 1 : jamais montrée sur la case, jamais dite.
+      { id: "e0000000-0000-4000-8000-000000000002", user_id: ALICE, product_match_id: matchId(ALICE, 1, 2) },
+      // Rangée par une autre personne : jamais dite.
+      { id: "e0000000-0000-4000-8000-000000000003", user_id: BOB, product_match_id: matchId(ALICE, 2, 1) },
+    );
+    fake.table("vault_items").push({ id: "f1000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 3, 1) });
+    return fake;
+  }
+
+  it("ancien chemin (`limit` seul) et suite (`before`) : la proposition montrée, gardée ou achetée ; rien d'autre", async () => {
+    const target = await buildApp(owned(seeded(5)).db);
+    for (const url of ["/api/searches?limit=20", qs({ limit: "20", before: new Date(BASE + 60_000).toISOString() })]) {
+      const res = await target.inject({ method: "GET", url, headers: { "x-compte": ALICE } });
+      expect(res.statusCode, url).toBe(200);
+      const body = res.json() as Owned[];
+      const entry = (i: number) => body.find((search) => search.id === searchId(ALICE, i))!;
+      expect(entry(0).wishlistMatchIds, url).toEqual([matchId(ALICE, 0, 1)]);
+      expect(entry(0), url).not.toHaveProperty("vaultMatchIds");
+      expect(entry(3).vaultMatchIds, url).toEqual([matchId(ALICE, 3, 1)]);
+      for (const i of [1, 2, 4]) {
+        expect(entry(i), `${url} ${i}`).not.toHaveProperty("wishlistMatchIds");
+        expect(entry(i), `${url} ${i}`).not.toHaveProperty("vaultMatchIds");
+      }
+    }
+  });
+
+  it("lecture des Envies impossible : l'historique s'affiche quand même, sans mention", async () => {
+    const target = await buildApp(seeded(3, { missing: ["wishlist_items", "vault_items"] }).db);
+    const res = await target.inject({ method: "GET", url: "/api/searches?limit=20", headers: { "x-compte": ALICE } });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as Owned[];
+    expect(body).toHaveLength(3);
+    expect(body.some((search) => "wishlistMatchIds" in search || "vaultMatchIds" in search)).toBe(false);
+  });
+});
+
 describe("`before` : la suite de l'historique", () => {
   it("permis : seulement les recherches plus anciennes, par pages de 20, sans doublon, jusqu'au bout ; refusé : celles d'un autre membre", async () => {
     const fake = seeded(45);

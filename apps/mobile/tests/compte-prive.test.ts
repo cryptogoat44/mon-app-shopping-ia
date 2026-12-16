@@ -252,7 +252,10 @@ describe("réglage « Compte privé »", () => {
   it("la note sous les choix de visibilité n'apparaît que pour un compte privé, sur les trois écrans où l'on publie", () => {
     const note = read("components/private-account-note.tsx");
     expect(note).toContain("if (profile?.isPrivate !== true) return null;");
-    for (const screen of ["app/(app)/post-item/new.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx"]) expect(read(screen), screen).toContain("<PrivateAccountNote");
+    for (const screen of ["app/(app)/post-item/new.tsx", "app/(app)/vault-item/[id].tsx"]) expect(read(screen), screen).toContain("<PrivateAccountNote");
+    // Croquis 39 « Un seul Envoyer » (16 décembre 2026) : une envie se publie depuis la feuille « Envoyer », la visibilité
+    // choisie dans le menu d'iOS ; pour un compte privé, l'en-tête de ce menu porte la même note.
+    expect(read("components/send-sheet.tsx")).toContain("title={profile?.isPrivate === true ? t.privateAccount.postNote : t.wishlistItem.republishVisibility}");
   });
 });
 

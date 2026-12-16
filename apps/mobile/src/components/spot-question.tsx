@@ -96,6 +96,7 @@ export function SpotQuestionWaiting({ question }: { question: SpotQuestionState 
       slowAfterMs={isVideo ? SLOW_VIDEO_MS : SLOW_PHOTO_MS}
       onCancel={flow.cancel}
       onClose={flow.close}
+      onLeave={flow.leave}
     />
   );
 }

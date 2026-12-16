@@ -180,7 +180,9 @@ describe("l'écran d'attente (source)", () => {
       expect(waiting, gone).not.toContain(gone);
     }
     // Build 8 (1 bis) : l'étape de l'envoi de la photo passe aussi au squelette (lib/upload-steps.ts).
-    expect(waiting).toContain("<ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} />");
+    // Croquis 45 (validé par le fondateur le 16 décembre 2026) : « Continuer à naviguer » passe aussi au squelette, une
+    // fois la photo envoyée (tests/attente-libre.test.ts).
+    expect(waiting).toContain("<ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} onLeave={leave ? onLeave : undefined} />");
     expect(waiting).toContain("screen: { flex: 1, backgroundColor: color.porcelaine }");
   });
 
@@ -332,7 +334,8 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
     expect(result).toContain(
       '    !anotherTarget && successList.includes("reframe") && !anotherPiece.pending\n      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n      : undefined;'
     );
-    expect(read("src/components/spot-corrections.tsx")).toContain('reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: {} }) },');
+    // Croquis 42 (16 décembre 2026) : l'écran où l'on entoure rouvre avec le cercle de la recherche (`again`), modifiable.
+    expect(read("src/components/spot-corrections.tsx")).toContain('reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: { again: "1" } }) },');
   });
 
   it("refusé : une recherche lancée d'un toucher sur la vignette (elle n'ouvre que l'écran où l'on entoure)", () => {
@@ -359,7 +362,8 @@ describe("Corrections après relecture : l'attente cachée sous les résultats n
     rememberWaitingLook(look, true);
     expect(takeWaitingLook()).toEqual(look);
     // Build 8 (1 bis) : l'étape de l'envoi de la photo fait partie de ce que reprend le calque d'entrée.
-    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload }, focused);");
+    // Croquis 45 : le bouton « Continuer à naviguer » aussi, pour que le calque le garde le temps de son fondu.
+    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload, leave }, focused);");
   });
 
   it("lu une seule fois : refusé une seconde lecture (retour ou avance du navigateur) ; permis la première", () => {

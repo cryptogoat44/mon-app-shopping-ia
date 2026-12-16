@@ -170,7 +170,7 @@ describe("tout est caché sans les alertes sur le serveur (migration 0036 absent
     expect(panel).toContain("{bellVisible(alerts, alertStates.get(item.id)) ? (");
     expect(panel).toContain("{alerts.available ? (\n        <WishAlertSheet");
     expect(panel).toContain("(status.available ? fetchWishAlertStates() : new Map<string, WishAlertState>())");
-    expect(result).toContain("{canReportResult(alerts, piece) ? <StockReportLink");
+    expect(result).toMatch(/\{canReportResult\(alerts, piece\) \? \(\s*<View style=\{styles\.quietLinks\}>\s*<StockReportLink/);
     expect(result).toContain("if (!piece || !canReportResult(alerts, piece)) return;");
     expect(result).toContain("{alerts.available ? <StockReportSheet");
     expect(setting).toContain("if (!status.available) return null;");

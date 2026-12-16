@@ -245,10 +245,11 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     expect(tile).toMatch(/<Text style=\{\[styles\.meta, styles\.metaShop\]\} numberOfLines=\{1\}>/);
   });
 
-  it("VoiceOver : refusé, une étiquette sur la tuile (l'image lue en plus) ; permis, une seule étiquette par case, « nom, jour, boutique »", () => {
+  it("VoiceOver : refusé, une étiquette sur la tuile (l'image lue en plus) ; permis, une seule étiquette par case, « nom, prix, mention, jour, boutique »", () => {
     expect(tile.match(/accessibilityLabel=/g)).toHaveLength(1);
-    // Lot « finitions de l'œil » : la date entière lue (la case écrit la date courte).
-    expect(tile).toContain("accessibilityLabel={`${piece.name}, ${spoken}`}");
+    // Lot « finitions de l'œil » : la date entière lue (la case écrit la date courte). Croquis 44 (validé par le fondateur
+    // le 16 décembre 2026) : le prix et la mention (« Gardée », « Baisse de prix de 20 % »…) avant le jour.
+    expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(\", \")}");
     expect(tile).toContain('accessibilityRole="button"');
     const pieceTile = tile.slice(tile.indexOf("<PieceTile"), tile.indexOf("/>", tile.indexOf("<PieceTile")));
     expect(pieceTile).not.toContain("accessibilityLabel");

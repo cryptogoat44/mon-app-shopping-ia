@@ -533,7 +533,9 @@ const NEWS_EVENT_ROW = z.object({
   currency: z.string().nullable(),
   created_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
-const NEWS_WISH_ROW = z.object({ id: z.guid(), title: z.string(), merchant_name: z.string().nullable() });
+// Croquis 44 (16 décembre 2026) : la proposition d'origine de l'Envie (colonne qui existe depuis le lot 5), lue en même
+// temps, pour la mention « baisse de prix » des cases de « Récemment spottées ». Aucune migration.
+const NEWS_WISH_ROW = z.object({ id: z.guid(), title: z.string(), merchant_name: z.string().nullable(), product_match_id: z.string().nullable().optional() });
 const NEWS_TRACKING_ROW = z.object({ wishlist_item_id: z.guid(), stock_state: z.enum(STOCK_STATES), bought_on: z.string().nullable() });
 const NEWS_WATCH_ROW = z.object({
   wishlist_item_id: z.guid(),
@@ -582,7 +584,7 @@ export async function readWishAlertNews(fastify: Db, userId: string, now: Date =
   const ids = [...new Set([...latest.values()].map((event) => event.wishlist_item_id))];
   if (ids.length === 0) return [];
   const [wishes, trackings, watches, boughtByMatch] = await Promise.all([
-    db.from("wishlist_items").select("id, title, merchant_name").eq("user_id", userId).in("id", ids).then((result) => parseDbRows(z.array(NEWS_WISH_ROW), result, "Envies des nouveautés")),
+    db.from("wishlist_items").select("id, title, merchant_name, product_match_id").eq("user_id", userId).in("id", ids).then((result) => parseDbRows(z.array(NEWS_WISH_ROW), result, "Envies des nouveautés")),
     db.from("wish_tracking").select("wishlist_item_id, stock_state, bought_on").eq("user_id", userId).in("wishlist_item_id", ids).then((result) => parseDbRows(z.array(NEWS_TRACKING_ROW), result, "Suivi des nouveautés")),
     db.from("wish_watches").select("wishlist_item_id, notify_price_drop, notify_restock, below_target, target_price, target_currency").eq("user_id", userId).in("wishlist_item_id", ids).then((result) => parseDbRows(z.array(NEWS_WATCH_ROW), result, "Cloches des nouveautés")),
     boughtWishIds(fastify, userId, ids),
@@ -617,6 +619,7 @@ export async function readWishAlertNews(fastify: Db, userId: string, now: Date =
       threshold: event.kind === "price_drop" ? watch.target_price : null,
       currency: event.kind === "price_drop" ? event.currency : null,
       seenOn: event.created_on,
+      productMatchId: wish.product_match_id ?? null,
     });
     if (news.length >= MAX_WISH_ALERT_NEWS) break;
   }

@@ -269,7 +269,8 @@ describe("ce que l'app fait de `media` et `people`", () => {
   });
 
   it("les grilles des profils portent une petite marque « plusieurs photos »", () => {
-    for (const screen of ["app/(app)/profil.tsx", "app/(app)/(tabs)/profile/index.tsx", "app/(app)/enregistrees.tsx"]) {
+    // Croquis 40 (16 décembre 2026) : la grille des publications enregistrées est la puce Publications d'Enregistrements.
+    for (const screen of ["app/(app)/profil.tsx", "app/(app)/(tabs)/profile/index.tsx", "components/saved-posts-grid.tsx"]) {
       const source = read(screen);
       expect(source, screen).toMatch(/\{(hasSeveralPhotos\(post\)|several) \? \(/);
       expect(source, screen).toContain("t.carousel.morePhotos");
@@ -280,7 +281,7 @@ describe("ce que l'app fait de `media` et `people`", () => {
     const own = read("app/(app)/(tabs)/profile/index.tsx");
     expect(own).toContain("return severalPhotos ? `${label}, ${t.carousel.morePhotos}` : label;");
     expect(own).toContain('<View style={styles.photosMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
-    const saved = read("app/(app)/enregistrees.tsx");
+    const saved = read("components/saved-posts-grid.tsx");
     expect(saved).toContain("accessibilityLabel={several ? `${label}, ${t.carousel.morePhotos}` : label}");
     expect(saved).toContain('<View style={styles.photosMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
   });

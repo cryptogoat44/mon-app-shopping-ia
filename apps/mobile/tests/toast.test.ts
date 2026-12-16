@@ -117,12 +117,13 @@ describe("message flottant sur l'iPhone", () => {
     // Sans ce réglage, VoiceOver resterait enfermé dans le message tant qu'il est affiché.
     expect(source).toMatch(/<FullWindowOverlay unstable_accessibilityContainerViewIsModal=\{false\}>/);
     // Une couche par message : posée au-dessus de ce qui est ouvert à ce moment-là.
-    expect(source).toMatch(/<ToastBubble key=\{toast\.id\}/);
+    expect(source).toMatch(/<ToastBubble\s+key=\{toast\.id\}/);
     // VoiceOver lit le message par l'annonce, pas une seconde fois dans la couche.
     expect(source).toMatch(/announceForAccessibility\(text\)/);
     // Analyse VoiceOver du 16 décembre 2026 : sur l'iPhone, en file, pour ne pas être coupée par un changement d'écran.
     expect(source).toContain('if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });');
-    expect(source).toMatch(/accessibilityElementsHidden=\{ios\}/);
+    // Croquis 41 : sauf un message qui porte « Annuler » : VoiceOver doit pouvoir atteindre le bouton.
+    expect(source).toContain("accessibilityElementsHidden={ios && !action}");
   });
 
   it("suit le clavier tant qu'il est affiché, et accepte une durée pour les messages longs", () => {
@@ -130,7 +131,7 @@ describe("message flottant sur l'iPhone", () => {
     expect(source).toMatch(/const bottom = toastBottom\(\{\s*insetBottom: insets\.bottom,/);
     expect(source).toContain("keyboardHeight,");
     expect(source).toContain("barHeight: Platform.OS === \"web\" ? FLOATING_BAR.webHeight : FLOATING_BAR.height,");
-    expect(source).toContain("style={[styles.toast, { opacity, bottom }]}");
+    expect(source).toContain("style={[styles.toast, action ? styles.toastWithAction : null, { opacity, bottom }]}");
     expect(source).toMatch(/options\?\.durationMs \?\? VISIBLE_DURATION_MS/);
   });
 

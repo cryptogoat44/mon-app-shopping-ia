@@ -230,8 +230,8 @@ describe("croquis 23 : une vidéo, un autre moment sans relancer", () => {
     expect(code("src/app/(app)/spot/video.tsx")).toContain('router.push({ pathname: "/spot/ciblage", params: { searchId: draft.searchId ?? "", moment: "1" } });');
     const ciblage = code("src/app/(app)/spot/ciblage.tsx");
     expect(ciblage).toContain('another={moment === "1" ? { label: t.targeting.anotherMoment, onPress: () => router.back() } : undefined}');
-    // « Recadrer » rouvre cet écran sans `moment`.
-    expect(code("src/components/spot-corrections.tsx")).toContain('router.replace({ pathname: "/spot/ciblage", params: {} })');
+    // « Recadrer » rouvre cet écran sans `moment` ; croquis 42 (16 décembre 2026) : avec le cercle de la recherche (`again`).
+    expect(code("src/components/spot-corrections.tsx")).toContain('router.replace({ pathname: "/spot/ciblage", params: { again: "1" } })');
   });
 });
 

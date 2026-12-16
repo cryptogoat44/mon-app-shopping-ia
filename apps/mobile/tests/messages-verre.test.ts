@@ -385,7 +385,11 @@ describe("les écrans, lus comme du texte", () => {
     expect(list).toContain("<ScreenTitle style={styles.title}>{t.messages.title}</ScreenTitle>");
     expect(read("components/screen-header.tsx")).toContain("letterSpacing: serifDisplayLetterSpacing");
     expect(list).toContain("sectionTitle: { ...surtitre, color: color.acier,");
-    expect(list).toContain('<PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/feed"))} backLabel={t.messages.back} scrolled={scrolled} />');
+    // Croquis 43 (validé par le fondateur le 16 décembre 2026) : la même barre, avec le crayon « Nouveau message » à
+    // droite (tests/messages-plus-simples.test.ts).
+    expect(list).toMatch(
+      /<PushedHeader\s+onBack=\{\(\) => \(router\.canGoBack\(\) \? router\.back\(\) : router\.replace\("\/feed"\)\)\}\s+backLabel=\{t\.messages\.back\}\s+scrolled=\{scrolled\}\s+right=\{/
+    );
     expect(list).toContain("separator={index < conversations.length - 1}");
     expect(list).toContain("separator={index < page.invitations.length - 1}");
     expect(row).toContain("const AVATAR_SIZE = 52;");

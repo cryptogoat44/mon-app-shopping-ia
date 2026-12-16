@@ -359,6 +359,7 @@ export function SheetRows({ children }: { children: ReactNode }) {
  * le libellé en 16 pt (rouge si l'action détruit), la coche à droite pour le choix en cours (`checked`). */
 export function SheetRow({
   label,
+  detail,
   onPress,
   leading,
   trailing,
@@ -371,6 +372,8 @@ export function SheetRow({
   testID,
 }: {
   label: string;
+  /** Croquis 42 : une précision sous le libellé (13 pt, acier ; « 12 autres propositions »), lue avec lui par VoiceOver. */
+  detail?: string;
   onPress: () => void;
   /** Devant le libellé : vignette (40 pt, radius.thumb) ou icône (24 pt). Muette pour VoiceOver. */
   leading?: ReactNode;
@@ -392,7 +395,7 @@ export function SheetRow({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? (detail ? `${label}, ${detail}` : label)}
       accessibilityHint={accessibilityHint}
       accessibilityState={choice ? { checked, disabled } : { disabled }}
       // Le site ne lit pas accessibilityState (react-native-web) : l'état coché passe par aria-checked.
@@ -405,7 +408,14 @@ export function SheetRow({
           {leading}
         </View>
       ) : null}
-      <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
+      {detail ? (
+        <View style={styles.rowText}>
+          <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
+          <Text style={styles.rowDetail}>{detail}</Text>
+        </View>
+      ) : (
+        <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
+      )}
       {checked ? <CheckIcon size={18} tint={color.encre} strokeWidth={2} /> : null}
       {trailing ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -463,5 +473,8 @@ const styles = themedStyles(() => ({
   rowLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   rowLabelDestructive: { color: color.danger },
   rowLabelDisabled: { color: color.acier },
+  // Croquis 42 : le libellé et sa précision, l'un sous l'autre (la ligne grandit avec le texte agrandi, R20).
+  rowText: { flex: 1, gap: space.xs / 2 },
+  rowDetail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
 }));

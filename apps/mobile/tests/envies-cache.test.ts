@@ -49,9 +49,12 @@ describe("Profil › Envies : une puce déjà vue s'affiche tout de suite", () =
   const panel = readFileSync(join(__dirname, "../src/components/wishlist-panel.tsx"), "utf8");
 
   it("à l'ouverture et au changement de puce : la liste gardée, sinon rien (squelette) ; relue derrière", () => {
-    expect(panel).toContain("useState<WishlistPageOf<WishlistItem> | null>(() => cachedWishlist<WishlistItem>(userId, null))");
+    // Croquis 40 (16 décembre 2026) : la puce Collections d'Enregistrements attend sa première collection (squelette) ;
+    // ailleurs, toutes les envies gardées s'affichent tout de suite.
+    expect(panel).toContain("useState<WishlistPageOf<WishlistItem> | null>(() => (onlyCollections ? null : cachedWishlist<WishlistItem>(userId, null)))");
     const choose = panel.slice(panel.indexOf("function choose("), panel.indexOf("function changeSort("));
-    expect(choose).toContain("setList(cachedWishlist<WishlistItem>(userId, collectionId));");
+    // La puce Collections sans plus aucune collection n'affiche jamais toutes les envies.
+    expect(choose).toContain("setList(onlyCollections && collectionId === null ? null : cachedWishlist<WishlistItem>(userId, collectionId));");
     expect(choose).not.toContain("setList(null);");
     // La relecture garde la liste affichée jusqu'à la fin, puis la garde pour la puce.
     expect(panel).toContain("onFirstPage: (page) => setList((current) => current ?? page),");

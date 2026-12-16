@@ -11,7 +11,8 @@ import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "@/lib
 import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { track } from "@/lib/analytics";
-import { waitBeforeResults } from "@/lib/use-spot-launch";
+import { handedIssue, waitBeforeResults } from "@/lib/use-spot-launch";
+import { handOverSearch, settleHandedOver } from "@/lib/background-search";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { SpotWaitingScreen } from "@/components/spot-waiting";
 import { SearchRecoveryView } from "@/components/search-recovery";
@@ -32,6 +33,9 @@ export default function AnalysisScreen() {
   const draft = getDraft();
   const imageUri = draft ? draftImageUri(draft) : null;
   const controller = useRef<AbortController | null>(null);
+  // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : les identifications
+  // confiées à l'arrière-plan par « Continuer à naviguer » (leur contrôleur → le ticket de lib/background-search.ts).
+  const handedOver = useRef(new Map<AbortController, number>());
   const [unsettled, setUnsettled] = useState<{ searchId: string; state: UnsettledState } | null>(null);
   // Build 11, troisième vague (lib/back-gesture.ts) : pendant l'identification, aucun geste de retour (il abandonnerait
   // la requête) ; une recherche restée sans issue, où rien ne tourne : glisser depuis le bord gauche, comme « Retour ».
@@ -49,9 +53,23 @@ export default function AnalysisScreen() {
     const startedAt = Date.now();
     setUnsettled(null);
     void task(abort.signal).then(async (outcome) => {
+      const ticket = handedOver.current.get(abort);
+      if (ticket !== undefined) {
+        // Confiée à l'arrière-plan : son issue part à la bannière, rien ne s'ouvre ici.
+        handedOver.current.delete(abort);
+        settleHandedOver(ticket, handedIssue(outcome.kind === "done" ? { kind: "result", searchId: outcome.searchId } : outcome));
+        return;
+      }
       if (abort.signal.aborted || outcome.kind === "cancelled") return;
       if (outcome.kind === "unsettled") return setUnsettled({ searchId: outcome.searchId, state: outcome.state });
       await waitBeforeResults(startedAt);
+      // « Continuer à naviguer » touché pendant ces 500 ms : la bannière, pas l'écran.
+      const late = handedOver.current.get(abort);
+      if (late !== undefined) {
+        handedOver.current.delete(abort);
+        settleHandedOver(late, handedIssue({ kind: "result", searchId: outcome.searchId }));
+        return;
+      }
       if (abort.signal.aborted || controller.current !== abort) return;
       controller.current = null;
       const params: Record<string, string> = { entree: WAITING_ENTRY };
@@ -95,6 +113,16 @@ export default function AnalysisScreen() {
     closeSpotter(router);
   }
 
+  /** Croquis 45 : « Continuer à naviguer » — l'identification continue (son contrôleur n'est plus celui de l'écran :
+   * le quitter ne l'annule plus), le parcours se referme comme « Fermer », la bannière dira la suite. */
+  function handleLeave() {
+    const running = controller.current;
+    if (!running) return;
+    handedOver.current.set(running, handOverSearch());
+    controller.current = null;
+    closeSpotter(router);
+  }
+
   if (!draft || !imageUri) return <View style={styles.screen} />;
 
   if (unsettled) {
@@ -123,6 +151,7 @@ export default function AnalysisScreen() {
       slowAfterMs={SLOW_AFTER_MS}
       onCancel={handleCancel}
       onClose={handleClose}
+      onLeave={handleLeave}
     />
   );
 }

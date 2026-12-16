@@ -40,6 +40,18 @@ export function wishShareMessage(item: ShareableWish): string | null {
   return `${t.wishlistItem.shareMessage(item.title, merchantToMention(item))}\n${link}${mention}`;
 }
 
+/** « Copier le lien » de la feuille « Envoyer » (croquis 39, validé par le fondateur le 16 décembre 2026) : le même
+ * texte que le partage, mention « lien affilié » comprise. true : copié (prévenir l'utilisateur). */
+export async function copyWishLink(item: ShareableWish): Promise<boolean> {
+  const message = wishShareMessage(item);
+  if (!message) return false;
+  // La copie de secours d'expo-clipboard rend false au lieu de lever : rien n'a été copié.
+  const copied = await Clipboard.setStringAsync(message).catch(() => false);
+  if (copied === false) return false;
+  track("wish_shared_external", { method: "copy", affiliate: wishShareIsAffiliate(item) });
+  return true;
+}
+
 /** Feuille de partage du système ; sur un navigateur sans partage, copie le
  * texte (mention comprise). "copied" : prévenir l'utilisateur. */
 export async function shareWishOutside(item: ShareableWish): Promise<"shared" | "copied" | "cancelled"> {

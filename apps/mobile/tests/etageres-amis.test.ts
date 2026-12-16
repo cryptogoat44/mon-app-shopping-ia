@@ -273,15 +273,19 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
   });
 
   it("onglets accessibles : rôle, état choisi, 44 points, mêmes noms que sur son propre profil", () => {
-    // Charte d'homogénéité (16 décembre 2026, R14) : les pastilles compactes communes (components/segmented-choice.tsx :
-    // un groupe de boutons radio, l'état coché, 44 points sous le doigt), avec le nom de la rangée.
-    expect(profile).toContain("<SegmentedChoice\n                  compact\n                  label={t.friendShelves.tabsLabel}");
+    // Vague 6 (16 décembre 2026, croquis 34) : les onglets de son propre profil (components/profile-tabs.tsx : une
+    // rangée d'onglets, l'état sélectionné, 44 points sous le doigt), avec le nom de la rangée.
+    expect(profile).toContain("<ProfileTabs\n                  label={t.friendShelves.tabsLabel}");
     expect(profile).toContain("value={activeTab}");
+    const tabs = source("components/profile-tabs.tsx");
+    expect(tabs).toContain('accessibilityRole="tablist" accessibilityLabel={label}');
+    expect(tabs).toContain("accessibilityState={{ selected }}");
+    expect(tabs).toContain("minHeight: size.touchTarget,");
     // Chez un ami, « Achats » (« Mes achats » serait faux ; décision du fondateur du 16 décembre 2026).
     expect(profile).toContain('tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.purchases : t.userProfile.posts');
-    // Relecture de la charte (R17) : le petit toucher d'un changement d'onglet vient des pastilles communes, une seule
+    // Relecture de la charte (R17) : le petit toucher d'un changement d'onglet vient des onglets communs, une seule
     // fois ; refusé : l'écran qui le donne en plus (deux vibrations à chaque toucher), ici et sur son propre profil.
-    expect(source("components/segmented-choice.tsx")).toContain('if (Platform.OS === "ios") Haptics.selectionAsync().catch(() => {});');
+    expect(tabs).toContain('if (Platform.OS === "ios") Haptics.selectionAsync().catch(() => {});');
     for (const screen of ["app/(app)/profil.tsx", "app/(app)/(tabs)/profile/index.tsx"]) expect(source(screen), screen).not.toContain("selectionAsync");
   });
 

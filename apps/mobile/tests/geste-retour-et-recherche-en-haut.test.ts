@@ -150,7 +150,8 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
     expect(panel).toContain("const search = useWishlistSearch({ available: hasItems, query, setQuery, list: grid, onSearchChange });");
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
     const hidden = header.slice(header.indexOf("{search.searching ? null : ("), header.indexOf("{hasItems ? ("));
-    for (const part of ["{profileHeader ?", "{switcher}", 'testID="entree-enregistrees"', 'testID="qui-voit-vos-envies"', 'accessibilityRole="tablist"', "<WishAlertNewsBanner", "{error && hasItems ?"]) {
+    // Croquis 40 (16 décembre 2026) : l'entrée d'Enregistrements à la place de « Mes envies | Reçues » et du signet.
+    for (const part of ["{profileHeader ?", 'testID="entree-enregistrements"', 'testID="qui-voit-vos-envies"', 'accessibilityRole="tablist"', "<WishAlertNewsBanner", "{error && hasItems ?"]) {
       expect(hidden, part).toContain(part);
     }
     expect(header.indexOf("<WishlistTools")).toBeGreaterThan(header.indexOf("{search.searching ? null : ("));
@@ -187,6 +188,8 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
       // Déjà en haut de leur écran ou de leur feuille : rien ne monte.
       // « Rechercher un profil » (app/(app)/people-search.tsx) : la recherche du Fil, ouverte d'emblée (charte, R5).
       "app/(app)/post-item/new.tsx": "en haut de la feuille « Identifier des personnes »",
+      // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : comme la feuille de partage d'Instagram.
+      "components/send-sheet.tsx": "en haut de la feuille « Envoyer », au-dessus des visages",
       // Charte d'homogénéité (R5, 16 décembre 2026) : comme le Fil et Spotter.
       "app/(app)/envoyer-envie.tsx": "Envoyer à… : la recherche monte en haut de l'écran, « Annuler »",
       // Charte d'homogénéité (R5, 16 décembre 2026) : comme « Envoyer à… ».

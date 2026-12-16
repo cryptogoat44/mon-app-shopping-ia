@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
@@ -13,7 +13,7 @@ import { getSpotVideo } from "@/lib/spot-video";
 import { useVideoImport } from "@/lib/use-video-import";
 import { lastTriedMoment, prepareMoment, remainingMoments } from "@/lib/video-auto";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet } from "@/components/sheet";
+import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 
 /** Ce qui peut être corrigé sur l'écran Résultat, et comment (lot 4 ter). */
 export function useCorrections(result: SpotResult | null, onMessage: (message: string | null) => void) {
@@ -54,7 +54,8 @@ export function useCorrections(result: SpotResult | null, onMessage: (message: s
   }
 
   const actions: Record<Correction, Action> = {
-    reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: {} }) },
+    // Croquis 42 : « Entourer à nouveau » rouvre la même image avec le cercle de la recherche précédente (`again`).
+    reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: { again: "1" } }) },
     try_another: { label: t.videoAuto.tryAnother(remaining.length), onPress: () => void tryAnother(), busy: preparing },
     choose_myself: { label: t.videoAuto.chooseMyself, onPress: chooseMyself },
     retry: { label: t.result.retry, onPress: () => router.replace({ pathname: "/spot/analysis", params: {} }) },
@@ -92,39 +93,65 @@ export function CorrectionsLink({ onPress, style, trailing = false }: { onPress:
   );
 }
 
-/** `withoutPrice` (prix d'abord, lib/spot-corrections.ts successSheetActions) :
- * voir d'abord, gratuitement, les propositions repliées sans prix ; les
- * corrections, qui relancent une recherche, viennent ensuite. `onDismiss` :
- * la feuille a fini de se fermer (sur le site, le lien qui l'a ouverte vient
- * de reprendre le focus, ce qui fait remonter la page jusqu'à lui). */
+/** Une solution de la feuille « Ce n'est pas la bonne pièce ? » (croquis 42) : son libellé, sa précision, ce qu'elle
+ * coûte (« Gratuit », « 1 recherche ») et son geste. */
+export interface CorrectionsSheetOption {
+  key: string;
+  label: string;
+  detail?: string;
+  cost: "free" | "search";
+  onPress: () => void;
+  /** En cours (un autre moment se prépare) : la ligne attend, une roue à la place du coût. */
+  busy?: boolean;
+}
+
+/** La feuille « Ce n'est pas la bonne pièce ? ». `options` : les solutions, déjà rangées de la moins chère à la plus
+ * chère (lib/spot-corrections.ts, successSheetActions). `children` : ce qui ne tient pas en une ligne (ancienne
+ * recherche par lien : comment ajouter la vidéo). `onDismiss` : la feuille a fini de se fermer (sur le site, le lien qui
+ * l'a ouverte vient de reprendre le focus, ce qui fait remonter la page jusqu'à lui). */
 export function CorrectionsSheet({
   visible,
   onClose,
   onDismiss,
-  withoutPrice,
+  options,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   onDismiss?: () => void;
-  withoutPrice?: Action | null;
-  children: ReactNode;
+  options: readonly CorrectionsSheetOption[];
+  children?: ReactNode;
 }) {
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer ; `onDismiss` arrive toujours quand elle a fini de partir.
   // Charte d'homogénéité (croquis 27 « La feuille type », validé le 16 décembre 2026) : le titre passé à la feuille
-  // commune (centré, 17 pt demi-gras, un en-tête pour VoiceOver), plus le grand titre éditorial dans la feuille ; 16 pt
-  // de marge sur les côtés.
+  // commune (centré, 17 pt demi-gras, un en-tête pour VoiceOver).
+  // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : plus de phrases
+  // d'introduction ni de boutons empilés : les lignes communes de la feuille (SheetRow), le libellé et sa précision à
+  // gauche, ce que coûte la solution à droite ; VoiceOver lit les trois d'un seul tenant.
   return (
     <Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>
-      {withoutPrice ? (
-        <>
-          <Text style={styles.sheetLead}>{t.result.notRightWithoutPriceLead}</Text>
-          <ActionButtons secondary={[withoutPrice]} />
-        </>
+      {options.length > 0 ? (
+        <SheetRows>
+          {options.map((option) => {
+            const cost = option.cost === "free" ? t.result.notRightFree : t.result.notRightOneSearch;
+            return (
+              <SheetRow
+                key={option.key}
+                label={option.label}
+                detail={option.detail}
+                onPress={option.onPress}
+                disabled={option.busy}
+                trailing={option.busy ? <ActivityIndicator color={color.acier} /> : <Text style={styles.cost}>{cost}</Text>}
+                // VoiceOver : la solution, sa précision et ce qu'elle coûte, d'un seul tenant.
+                accessibilityLabel={[option.label, option.detail, cost].filter(Boolean).join(", ")}
+                testID={`mauvais-resultat-${option.key}`}
+              />
+            );
+          })}
+        </SheetRows>
       ) : null}
-      <Text style={[styles.sheetLead, withoutPrice ? styles.leadAfter : null]}>{t.result.correctionsLead}</Text>
-      {children}
+      {children ? <View style={styles.sheetExtra}>{children}</View> : null}
     </Sheet>
   );
 }
@@ -138,7 +165,9 @@ const styles = themedStyles(() => ({
   linkTrailing: { alignItems: "flex-end" },
   linkLabelTrailing: { textAlign: "right" },
   linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
-  sheet: { paddingHorizontal: space.md, paddingBottom: space.xl },
-  sheetLead: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
-  leadAfter: { marginTop: space.lg },
+  // Croquis 42 : les lignes portent leurs 16 pt de marge (SheetRow) ; l'air du bas sous la dernière.
+  sheet: { paddingBottom: space.xl },
+  sheetExtra: { paddingHorizontal: space.md },
+  // Ce que coûte la solution, à droite de la ligne (12 pt, acier, croquis 42).
+  cost: { fontSize: font.label, lineHeight: lineHeight.label, color: color.acier },
 }));

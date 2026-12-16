@@ -110,6 +110,8 @@ export interface WaitingLook {
   thumbnail: YourPieceImage | "pending";
   /** Build 8 (1 bis) : l'étape de l'envoi de la photo montrée sous la ligne de durée (absente : aucune). */
   upload?: UploadStep;
+  /** Croquis 45 : « Continuer à naviguer » était à l'écran (le calque le garde, inerte, le temps de son fondu). */
+  leave?: boolean;
 }
 let lastLook: WaitingLook | null = null;
 

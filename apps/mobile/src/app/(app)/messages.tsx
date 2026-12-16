@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
@@ -20,7 +21,7 @@ import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, ScreenTitle, useScrolledUnder } from "@/components/screen-header";
-import { MessagesIcon } from "@/components/message-icons";
+import { ComposeIcon, MessagesIcon } from "@/components/message-icons";
 import { useReportBlock } from "@/components/report-block-menu";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -38,6 +39,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // sur une conversation ouvre ses actions (R4 : « Voir le profil », « Signaler › », « Bloquer ») ; liste vide : l'écran
 // vide commun, une phrase et UNE action (R16, croquis 26) ; « Afficher les conversations plus anciennes » : le bouton
 // encadré commun (R9).
+// Croquis 43 « Messages plus simples » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience », point
+// 22 ; la note du croquis : « Le crayon en haut à droite : écrire à quelqu'un sans passer par son profil ») : le crayon
+// « Nouveau message » à droite de la barre ouvre le choix de la personne (app/(app)/choisir-conversation.tsx, sans
+// carte jointe : sa recherche de profils, ses conversations ouvertes en raccourci).
 export default function MessagesScreen() {
   const router = useRouter();
   const reportBlock = useReportBlock();
@@ -129,7 +134,22 @@ export default function MessagesScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {/* Sans écran d'avant (ouvert par son adresse) : le Fil, d'où s'ouvrent les messages (croquis 21). */}
-      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/feed"))} backLabel={t.messages.back} scrolled={scrolled} />
+      <PushedHeader
+        onBack={() => (router.canGoBack() ? router.back() : router.replace("/feed"))}
+        backLabel={t.messages.back}
+        scrolled={scrolled}
+        right={
+          <Pressable
+            onPress={() => router.push("/choisir-conversation")}
+            style={withPressed(styles.compose)}
+            accessibilityRole="button"
+            accessibilityLabel={t.messages.newMessage}
+            testID="nouveau-message"
+          >
+            <ComposeIcon size={COMPOSE_ICON_SIZE} tint={color.encre} />
+          </Pressable>
+        }
+      />
       {page === null && error ? (
         <LoadFailure message={error} onRetry={() => void load().catch(() => {})} />
       ) : (
@@ -194,8 +214,12 @@ export default function MessagesScreen() {
   );
 }
 
+/** Le crayon du croquis 43 : 24 points (la taille des icônes de rangée, R31), dans les 44 de la place de droite. */
+const COMPOSE_ICON_SIZE = 24;
+
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  compose: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   title: { marginBottom: space.sm },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },

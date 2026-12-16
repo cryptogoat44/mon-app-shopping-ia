@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { Stack, useSegments } from "expo-router";
 import { AppNotices } from "@/components/app-notices";
+import { SearchReadyBanner } from "@/components/search-ready-banner";
 import { EDGE_BACK_GESTURE, NO_BACK_GESTURE } from "@/lib/back-gesture";
 import { SHARED_LINK_ENTRY } from "@/lib/use-link-entry";
 import { useSharedItemArrival } from "@/lib/use-shared-item";
@@ -73,6 +74,9 @@ export default function AppLayout() {
       <View pointerEvents="box-none" style={[styles.notices, onTabRoot ? null : styles.hidden]}>
         <AppNotices />
       </View>
+      {/* Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : une recherche
+          laissée en cours (« Continuer à naviguer ») prévient ici quand elle aboutit, sur n'importe quel écran. */}
+      <SearchReadyBanner />
     </>
   );
 }

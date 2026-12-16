@@ -125,21 +125,40 @@ describe("la barre flottante : l'espace du bas sur les onglets, rien sur les éc
 
 describe("les onglets du profil d'un ami : une seule rangée, jamais un onglet seul sur une deuxième ligne", () => {
   const profil = source("app/(app)/profil.tsx");
+  const tabs = source("components/profile-tabs.tsx");
 
-  it("permis : la rangée défile sur le côté quand elle ne tient pas (320 points, grand texte)", () => {
-    const row = profil.slice(profil.indexOf("<ScrollView"), profil.indexOf('testID="onglets-ami"'));
-    expect(row).toContain("horizontal");
-    expect(row).toContain("contentContainerStyle={styles.tabs}");
-    expect(styleOf(profil, "tabs")).toContain('flexDirection: "row"');
-    // Charte d'homogénéité (16 décembre 2026, R14) : les pastilles compactes communes, dans cette rangée qui défile
-    // (en largeur libre, elles ne passent jamais à la ligne) ; la rangée prend toute la largeur de l'écran.
-    expect(profil.slice(profil.indexOf('testID="onglets-ami"'), profil.indexOf("</ScrollView>", profil.indexOf('testID="onglets-ami"')))).toContain("<SegmentedChoice");
+  it("permis : les onglets de son propre profil (croquis 34), sur toute la largeur de l'écran", () => {
+    // Vague 6 (16 décembre 2026) : les deux profils ont les mêmes onglets (components/profile-tabs.tsx).
+    const row = profil.slice(profil.indexOf("<View style={styles.tabsRow}>"), profil.indexOf("</View>", profil.indexOf("<View style={styles.tabsRow}>")));
+    expect(row).toContain("<ProfileTabs");
+    expect(row).toContain('testID="onglets-ami"');
+    expect(row).toContain("label={t.friendShelves.tabsLabel}");
     expect(styleOf(profil, "tabsRow")).toContain('alignSelf: "stretch"');
+    expect(styleOf(profil, "tabsRow")).toContain("marginHorizontal: -space.md");
   });
 
-  it("refusé : le retour à la ligne, qui laissait « Vault » seul comme un titre", () => {
-    expect(styleOf(profil, "tabs")).not.toContain("flexWrap");
+  it("permis : la rangée défile sur le côté seulement quand un libellé ne tient pas sur une ligne (320 points, grand texte)", () => {
+    // La mesure : un libellé sur plus d'une ligne dans sa part de la largeur ; remesurée pour une autre largeur, une
+    // autre taille de texte ou d'autres libellés.
+    expect(tabs).toContain("if (event.nativeEvent.lines.length > 1) setOverflowFor(fitKey);");
+    expect(tabs).toContain("const fitKey = `${width}|${fontScale}|${options.map((option) => option.label).join(\"|\")}`;");
+    expect(tabs).toContain("const scrolls = width > 0 && overflowFor === fitKey;");
+    // Alors : une rangée qui défile sur le côté, chaque onglet à la largeur de son libellé, sur une seule ligne.
+    const scroller = tabs.slice(tabs.indexOf("<ScrollView"), tabs.indexOf("</ScrollView>"));
+    expect(scroller).toContain("horizontal");
+    expect(scroller).toContain("contentContainerStyle={styles.scrollContent}");
+    expect(styleOf(tabs, "scrollContent")).toContain('flexDirection: "row"');
+    expect(styleOf(tabs, "tabScrolling")).toContain("flexShrink: 0");
+    expect(tabs).toContain("numberOfLines={scrolls ? 1 : undefined}");
+    // L'onglet ouvert reste à l'écran, et sous son trait.
+    expect(tabs).toContain("scroller.current?.scrollTo({ x: scrollTarget, animated: !reduceMotion });");
+  });
+
+  it("refusé : le retour à la ligne, qui laissait « Vault » seul comme un titre ; les pastilles d'avant", () => {
+    expect(styleOf(tabs, "row")).not.toContain("flexWrap");
+    expect(styleOf(tabs, "scrollContent")).not.toContain("flexWrap");
     expect(styleOf(profil, "tabsRow")).not.toContain("flexWrap");
+    expect(profil).not.toContain("<SegmentedChoice");
     expect(profil).not.toContain('<View style={styles.tabs}');
   });
 });

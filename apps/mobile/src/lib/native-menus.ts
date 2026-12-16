@@ -41,16 +41,20 @@ export interface NativeMenuAction<T extends string> {
   destructive?: boolean;
 }
 
-export type RecentSearchMenuAction = "open" | "erase";
+export type RecentSearchMenuAction = "open" | "keep" | "send" | "erase";
 
-/** L'appui long sur une recherche récente (croquis 18) : « Rouvrir », puis
- * « Supprimer » en rouge, en dernier, comme dans Photos ou Messages. Rien n'est
- * effacé ici : « Supprimer » ouvre l'alerte de confirmation. */
-export function recentSearchMenuActions(): NativeMenuAction<RecentSearchMenuAction>[] {
-  return [
-    { id: "open", label: t.retrouverPieces.tileMenuOpen, systemImage: "magnifyingglass" },
-    { id: "erase", label: t.retrouverPieces.eraseOneConfirm, systemImage: "trash", destructive: true },
-  ];
+/** L'appui long sur une recherche récente (croquis 18, puis croquis 44 « Un historique qui raconte », validé par le
+ * fondateur le 16 décembre 2026 : « Appui long : Rouvrir · Garder · Envoyer · Supprimer ») : « Rouvrir », « Garder »
+ * (seulement quand on le donne : la pièce n'est ni gardée ni achetée, et l'écran sait garder), « Envoyer » (la feuille du
+ * croquis 39), puis « Supprimer » en rouge, en dernier, comme dans Photos ou Messages (sans le feu vert du serveur pour
+ * l'effacement : absent). Rien n'est effacé ici : « Supprimer » ouvre l'alerte de confirmation (R3). La même liste sert
+ * au menu d'iOS, à la feuille de repli et à VoiceOver (components/action-menu.tsx, ActionContextMenu). */
+export function recentSearchMenuActions(handlers: { open: () => void } & Partial<Record<Exclude<RecentSearchMenuAction, "open">, () => void>>): MenuAction[] {
+  const actions: MenuAction[] = [{ key: "open", label: t.retrouverPieces.tileMenuOpen, systemImage: "magnifyingglass", onPress: handlers.open }];
+  if (handlers.keep) actions.push({ key: "keep", label: t.result.keep, systemImage: "bookmark", onPress: handlers.keep });
+  if (handlers.send) actions.push({ key: "send", label: t.sendSheet.title, systemImage: "paperplane", onPress: handlers.send });
+  if (handlers.erase) actions.push({ key: "erase", label: t.retrouverPieces.eraseOneConfirm, systemImage: "trash", destructive: true, onPress: handlers.erase });
+  return actions;
 }
 
 /** iPhone, case ou ligne posée dans un menu d'appui long : l'appui long appartient au menu d'iOS. Ce « rien »

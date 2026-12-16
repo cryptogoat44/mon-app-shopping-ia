@@ -252,7 +252,10 @@ describe("liens partagés : la mention voyage avec le lien", () => {
     const share = read("lib/share-wish.ts");
     expect(share).toContain("return isAffiliateLink(item);");
     expect(share).toContain("wishShareIsAffiliate(item) ? ` ${t.wishlistItem.affiliateMention}` : \"\"");
-    expect(read("app/(app)/envie.tsx")).toContain("await shareWishOutside(item);");
+    // Croquis 39 « Un seul Envoyer » : « Copier le lien » et « Partager vers… » de la feuille « Envoyer » d'une envie.
+    expect(read("components/send-sheet.tsx")).toContain("(await shareWishOutside(target))");
+    expect(read("components/send-sheet.tsx")).toContain("await copyWishLink(target)");
+    expect(share).toContain("const message = wishShareMessage(item);\n  if (!message) return false;");
   });
 });
 

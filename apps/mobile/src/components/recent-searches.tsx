@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
-import { Platform, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
+import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
 import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
@@ -11,16 +11,22 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { HistoryEraseContext } from "@/components/history-erase-sheet";
-import { NativeContextMenu } from "@/components/native-menu";
-import { holdForNativeMenu, recentSearchMenuActions } from "@/lib/native-menus";
+import { ActionContextMenu } from "@/components/action-menu";
+import { RecentSearchActionsContext } from "@/components/recent-search-actions";
+import { recentSearchMenuActions } from "@/lib/native-menus";
+import { markSearchOpened } from "@/lib/background-search";
+import { recentTileBadge, recentTilePrice, recentTileSpoken, type RecentTileState } from "@/lib/recent-search-state";
 import { ZoomLink } from "@/components/zoom-transition";
 import type { Href } from "expo-router";
 
-/** Une recherche récente : sa meilleure proposition et son jour. */
+/** Une recherche récente : sa meilleure proposition et son jour ; croquis 44 : `kept` / `bought` quand un serveur récent
+ * dit que cette pièce est dans vos Envies / Mes achats. */
 export interface RecentSearch {
   searchId: string;
   createdAt: string;
   piece: Piece;
+  kept?: true;
+  bought?: true;
 }
 
 /** Une case de « Récemment spottées » (retours du build 3, point 7 : « deux
@@ -43,63 +49,111 @@ export interface RecentSearch {
 // Croquis 33 « Transitions comme Instagram » (validé par le fondateur le 16 décembre 2026) : avec `zoom` (la même page
 // que `onOpen`), la case touchée grandit jusqu'à la grande image des résultats sur l'iPhone (components/zoom-transition.tsx) ;
 // ailleurs, et avec « Réduire les animations », le glissement habituel. « Rouvrir » du menu garde `onOpen`.
+// Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la case montre son prix (à
+// droite du nom) et où elle en est — une pastille posée en haut à gauche de la photo (« Nouveau », « Achetée »,
+// « −20 % », « Gardée » ; lib/recent-search-state.ts) ; l'appui long (R4, components/action-menu.tsx) : « Rouvrir »,
+// « Garder » (tant que la pièce n'est ni gardée ni achetée), « Envoyer » (la feuille du croquis 39), « Supprimer » (en
+// rouge, l'alerte au centre). Le menu d'iOS sur l'iPhone, la feuille commune ailleurs ; VoiceOver a les mêmes actions.
+// « Garder » et « Envoyer » viennent de l'accueil (components/recent-search-actions.tsx) ; ailleurs, seulement les deux
+// d'avant. Ouvrir la case lui retire « Nouveau » (croquis 45, lib/background-search.ts).
 export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void; zoom?: { href: Href; onBeforeOpen?: () => void } }) {
   const { piece } = entry;
   const askOne = useContext(HistoryEraseContext).askOne;
   const onErase = askOne ? () => askOne(entry.searchId) : undefined;
-  const nativeMenu = Platform.OS === "ios" && onErase !== undefined;
+  const pieceActions = useContext(RecentSearchActionsContext);
+  const state = pieceActions.stateOf(entry);
+  const price = recentTilePrice(piece, state, getActiveLocale());
   // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
   const cellStyle = [styles.cell, column === "left" ? styles.cellLeft : styles.cellRight];
-  const pressable = (
-    <Pressable
-      {...listRowPress}
-      // Avec le menu d'iOS, la colonne (largeur, écart, marge) passe à la vue qui l'entoure : la case soulevée n'emporte qu'elle-même.
-      style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? pressedStyle : null]}
-      onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`${piece.name}, ${spoken}`}
-      onLongPress={nativeMenu ? holdForNativeMenu : onErase}
-      accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}
-      onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}
-    >
-      {piece.imageUrl ? (
-        <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} />
-      ) : (
-        <View style={styles.tileEmpty}>
-          <ClockIcon size={22} tint={color.acier} />
-        </View>
-      )}
-      <Text style={styles.name} numberOfLines={1}>
-        {piece.name}
-      </Text>
-      {/* À 320 points, la boutique est raccourcie avant la date, jamais l'inverse. */}
-      <View style={styles.metaRow}>
-        <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
-          {piece.merchantName ? `${day} ·\u00a0` : day}
-        </Text>
-        {piece.merchantName ? (
-          <Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>
-            {piece.merchantName}
-          </Text>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-  const tile = zoom ? (
-    <ZoomLink href={zoom.href} onBeforeOpen={zoom.onBeforeOpen}>
-      {pressable}
-    </ZoomLink>
-  ) : (
-    pressable
-  );
-  if (!nativeMenu || !onErase) return tile;
+  const open = () => {
+    markSearchOpened(entry.searchId);
+    onOpen();
+  };
+  const owned = state?.kind === "kept" || state?.kind === "bought" || state?.kind === "drop";
+  const actions = recentSearchMenuActions({
+    open,
+    keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,
+    send: pieceActions.send ? () => pieceActions.send?.(entry) : undefined,
+    erase: onErase,
+  });
   return (
+    // La colonne (largeur, écart, marge) est portée par la vue autour du menu : sur l'iPhone, la case soulevée n'emporte qu'elle-même.
     <View style={cellStyle}>
-      <NativeContextMenu actions={recentSearchMenuActions()} onAction={(action) => (action === "erase" ? onErase() : onOpen())}>
-        {tile}
-      </NativeContextMenu>
+      <ActionContextMenu actions={actions}>
+        {(menu) => {
+          const pressable = (
+            <Pressable
+              {...listRowPress}
+              {...menu}
+              style={({ pressed }) => [pressed ? pressedStyle : null]}
+              onPress={open}
+              accessibilityRole="button"
+              accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(", ")}
+            >
+              <View>
+                {piece.imageUrl ? (
+                  <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} />
+                ) : (
+                  <View style={styles.tileEmpty}>
+                    <ClockIcon size={22} tint={color.acier} />
+                  </View>
+                )}
+                {state ? <TileBadge state={state} /> : null}
+              </View>
+              <View style={styles.nameRow}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {piece.name}
+                </Text>
+                {price ? (
+                  <Text style={styles.price} numberOfLines={1}>
+                    {price}
+                  </Text>
+                ) : null}
+              </View>
+              {/* À 320 points, la boutique est raccourcie avant la date, jamais l'inverse. */}
+              <View style={styles.metaRow}>
+                <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
+                  {piece.merchantName ? `${day} ·\u00a0` : day}
+                </Text>
+                {piece.merchantName ? (
+                  <Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>
+                    {piece.merchantName}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
+          );
+          return zoom ? (
+            <ZoomLink
+              href={zoom.href}
+              onBeforeOpen={() => {
+                markSearchOpened(entry.searchId);
+                zoom.onBeforeOpen?.();
+              }}
+            >
+              {pressable}
+            </ZoomLink>
+          ) : (
+            pressable
+          );
+        }}
+      </ActionContextMenu>
+    </View>
+  );
+}
+
+/** La pastille posée sur la photo (croquis 44) : le voile des pastilles sur photo, texte toujours clair (R22 : le mot
+ * dit l'état, la couleur ne fait que le souligner). La baisse de prix ressort, comme sur le croquis, mais par l'accent
+ * de l'app (l'encre, l'ivoire en sombre) : le vert du croquis est celui du logo, réservé au « + » de la barre du bas
+ * (lot « couleurs et logo », tests/couleurs-et-logo.test.ts). Cachée à VoiceOver (la case la dit dans son nom). */
+function TileBadge({ state }: { state: RecentTileState }) {
+  return (
+    <View style={[styles.badge, state.kind === "drop" ? styles.badgeDrop : null]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text style={[styles.badgeLabel, state.kind === "drop" ? styles.badgeDropLabel : null]} numberOfLines={1}>
+        {recentTileBadge(state)}
+      </Text>
     </View>
   );
 }
@@ -192,8 +246,26 @@ const styles = themedStyles(() => ({
   cellLeft: { paddingRight: 4 },
   cellRight: { paddingLeft: 4 },
   tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
-  // Une ligne (le nom entier est dans l'étiquette VoiceOver de la case) : même hauteur pour toutes les cases.
-  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre, marginTop: space.sm },
+  // Une ligne (le nom entier est dans l'étiquette VoiceOver de la case) : même hauteur pour toutes les cases. Croquis 44 :
+  // le prix à droite du nom, sur la même ligne (il ne rétrécit pas ; le nom se coupe avant lui).
+  nameRow: { flexDirection: "row", alignItems: "baseline", gap: space.sm, marginTop: space.sm },
+  name: { flex: 1, minWidth: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
+  price: { flexShrink: 0, maxWidth: "60%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  // Croquis 44 : la pastille en haut à gauche de la photo, 22 pt de haut, en gélule ; 12 pt clair sur le voile des photos.
+  badge: {
+    position: "absolute",
+    left: space.sm,
+    top: space.sm,
+    maxWidth: "80%",
+    minHeight: 22,
+    justifyContent: "center",
+    paddingHorizontal: space.sm,
+    borderRadius: radius.full,
+    backgroundColor: color.voileImage,
+  },
+  badgeDrop: { backgroundColor: color.vert },
+  badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.surImage },
+  badgeDropLabel: { color: color.blanc },
   metaRow: { flexDirection: "row", marginTop: 2 },
   meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   // maxWidth : la boutique disparaît d'abord, puis la date se raccourcit DANS la case (grand texte, année affichée).

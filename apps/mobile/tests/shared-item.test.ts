@@ -250,7 +250,9 @@ describe("partage reçu pendant qu'un autre écran est affiché (personne connec
   const APP_DIR = new URL("../src/app/(app)/", import.meta.url);
   // Build 9 (lot « Instagram prévisible ») : « La pièce trouvée depuis cette vidéo » (spot/piece-video), une lecture seule.
   const SPOT_SCREENS = ["spot/lecteur", "spot/lancer", "spot/analysis", "spot/result", "spot/ciblage", "spot/video", "spot/piece-video"];
-  const READ_ONLY_ADDED = ["collection-ami", "enregistrees", "looks-partages", "messages"];
+  // Croquis 40 (16 décembre 2026) : Enregistrements réunit les Envies, les publications enregistrées, les collections
+  // et les pièces reçues ; /enregistrees et /pieces-recues y mènent (et restent dans la liste).
+  const READ_ONLY_ADDED = ["collection-ami", "enregistrees", "looks-partages", "messages", "enregistrements"];
 
   beforeEach(() => {
     takeSharedItem();

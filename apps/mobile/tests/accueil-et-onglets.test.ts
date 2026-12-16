@@ -58,8 +58,9 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
     expect(profile).toContain('loading ? loadingList.current : segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current');
     for (const ref of ["loadingList", "vaultList", "lifestyleList"]) expect(profile).toContain(`ref={${ref}}`);
     expect(profile).toContain("scrollRef={wishlistList}");
+    // Croquis 40 (16 décembre 2026) : les Envies n'ont plus qu'une liste (« Reçues » est la puce d'Enregistrements).
     const wishlist = code("components/wishlist-panel.tsx");
-    expect(wishlist.match(/ref=\{attachScroll\}/g)).toHaveLength(2);
+    expect(wishlist.match(/ref=\{attachScroll\}/g)).toHaveLength(1);
   });
 
   it("le mécanisme : useScrollToTop d'expo-router (aucune dépendance) ; « Réduire les animations » : remontée sans animation", () => {

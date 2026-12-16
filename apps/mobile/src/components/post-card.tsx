@@ -8,14 +8,15 @@ import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon } from "@/components/icons";
-import { sharePost } from "@/lib/share-post";
-import { sendPostHref } from "@/lib/send-post";
+import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { SpotImage } from "@/components/spot-image";
 import { ProductFrame } from "@/components/product-frame";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { showsProductPicture } from "@/lib/post-media";
 import { useToast } from "@/lib/toast-context";
+import { removals } from "@/lib/undo-removal";
+import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { getActiveLocale, t } from "@/i18n";
 import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
@@ -27,6 +28,7 @@ import { TaggedPeopleSheet } from "@/components/tagged-people-sheet";
 import { peopleShown, photosOf } from "@/lib/post-extras";
 import { useAuth } from "@/lib/auth-context";
 import { SavePostSheet } from "@/components/save-post-sheet";
+import { SendSheet } from "@/components/send-sheet";
 import { bookmarkA11y, bookmarkShown, bookmarkTapAction, filedMessage, saveReducer, saveRequestCollection, saveStateOf, type SaveState } from "@/lib/saved-posts";
 import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -95,11 +97,19 @@ export function PostCard({
   commentCount?: number;
 }) {
   const { showToast } = useToast();
+  // Croquis 41 « Annuler plutôt que confirmer » : « Retirer des enregistrées » avec « Annuler » (lib/use-undo-removal.ts).
+  const removeWithUndo = useUndoableRemoval();
   const router = useRouter();
   const reduceMotion = useReduceMotion();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
   const canSendInMessage = useMessagesStatus().actions === true;
+  // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : l'avion en papier ouvre la feuille
+  // commune (components/send-sheet.tsx), comme sur Instagram : une personne → la publication part dans vos Messages
+  // (l'ancien choix d'une conversation), puis « Copier le lien » et « Partager vers… ». Posée au premier toucher
+  // seulement (un fil a beaucoup de cartes), puis gardée : ce qui la suit attend la fin de sa fermeture.
+  const [sendMounted, setSendMounted] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const [reactionCount, setReactionCount] = useState(post.reactionCount);
   const [reacted, setReacted] = useState(post.viewerHasReacted);
   const [busy, setBusy] = useState(false);
@@ -170,32 +180,55 @@ export function PostCard({
 
   /** Un geste sur le signet : affiché tout de suite, confirmé par le serveur,
    * annulé (avec la phrase du serveur) s'il refuse. */
-  async function changeSave(action: "save" | "unsave" | { collectionId: string | null }, collections: readonly CollectionSummary[] | null = null) {
+  async function changeSave(action: "save" | { collectionId: string | null }, collections: readonly CollectionSummary[] | null = null) {
     if (saveBusy) return;
+    // Croquis 41 : enregistrée de nouveau pendant les 5 s d'« Annuler » : le retrait en attente est abandonné (rien
+    // n'était parti : le serveur la garde, avec sa collection) et le signet revient tel qu'il était. Un simple toucher
+    // s'arrête là (relecture finale du 16 décembre 2026) : une nouvelle demande partirait d'un état d'avant périmé
+    // (« pas enregistrée » : hors ligne, le signet se viderait alors qu'elle l'est toujours) et compterait une seconde
+    // fois « enregistrée » dans les statistiques. Un choix de collection, lui, part comme d'habitude.
+    if (removals.cancel("savedPost", post.id) && action === "save") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast(t.savedPosts.saved);
+      return;
+    }
     const before: SaveState = saveState;
     setSaveBusy(true);
     if (action === "save") dispatchSave({ type: "save" });
-    else if (action === "unsave") dispatchSave({ type: "unsave" });
     else dispatchSave({ type: "file", collectionId: action.collectionId });
     try {
-      if (action === "unsave") {
-        await unsavePost(post.id);
-        showToast(t.savedPosts.removed);
-      } else {
-        const result = await savePost(post.id, saveRequestCollection(action), { firstSave: !before.saved });
-        dispatchSave({ type: "confirmed", state: { saved: true, collectionId: result.collectionId } });
-        // Enregistrée (ou ajoutée à une collection) : le « succès » d'iOS ; retirée : rien (R17). Build 11 (erreurs,
-        // point 20) : une fois le serveur d'accord seulement (avant : la vibration, puis hors ligne le signet se vidait).
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        showToast(action === "save" ? t.savedPosts.saved : filedMessage(result.collectionId, collections));
-      }
+      const result = await savePost(post.id, saveRequestCollection(action), { firstSave: !before.saved });
+      dispatchSave({ type: "confirmed", state: { saved: true, collectionId: result.collectionId } });
+      // Enregistrée (ou ajoutée à une collection) : le « succès » d'iOS ; retirée : rien (R17). Build 11 (erreurs,
+      // point 20) : une fois le serveur d'accord seulement (avant : la vibration, puis hors ligne le signet se vidait).
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast(action === "save" ? t.savedPosts.saved : filedMessage(result.collectionId, collections));
       setSaveSheetOpen(false);
     } catch (e) {
       dispatchSave({ type: "rollback", state: before });
-      showToast(e instanceof ApiError ? e.message : action === "unsave" ? t.savedPosts.unsaveError : t.savedPosts.saveError);
+      showToast(e instanceof ApiError ? e.message : t.savedPosts.saveError);
     } finally {
       setSaveBusy(false);
     }
+  }
+
+  /** « Retirer des enregistrées » (croquis 41) : le signet se vide tout de suite, « Retirée des enregistrées · Annuler »
+   * pendant 5 s ; le serveur n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) :
+   * le signet revient tel qu'il était, sa collection comprise. Rien ne vibre pour un retrait (R17). */
+  function unsave() {
+    if (saveBusy) return;
+    const before: SaveState = saveState;
+    dispatchSave({ type: "unsave" });
+    setSaveSheetOpen(false);
+    removeWithUndo({
+      kind: "savedPost",
+      id: post.id,
+      send: () => unsavePost(post.id),
+      onUndone: () => dispatchSave({ type: "rollback", state: before }),
+      onFailed: () => dispatchSave({ type: "rollback", state: before }),
+      message: t.savedPosts.removed,
+      failedMessage: (e) => (e instanceof ApiError ? e.message : t.savedPosts.unsaveError),
+    });
   }
 
   function handleBookmarkPress() {
@@ -231,7 +264,7 @@ export function PostCard({
   if (withBookmark) {
     actions.push(
       saveState.saved
-        ? { key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", disabled: saveBusy, onPress: () => void changeSave("unsave") }
+        ? { key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", disabled: saveBusy, onPress: unsave }
         : { key: "save", label: t.savedPosts.save, systemImage: "bookmark", disabled: saveBusy, onPress: () => void changeSave("save") },
       { key: "file", label: t.savedPosts.file, disabled: saveBusy, onPress: () => setSaveSheetOpen(true) }
     );
@@ -359,13 +392,15 @@ export function PostCard({
           <CommentIcon size={ACTION_ICON} tint={color.encre} strokeWidth={ACTION_STROKE} />
           <Text style={styles.reactCount}>{commentCount ?? post.commentCount}</Text>
         </Pressable>
-        {/* Envoyer cette publication dans un message : le choix de la conversation,
-            puis la conversation avec la publication jointe. La personne qui la
-            reçoit ne la voit que si elle a le droit de la voir (jamais proposé
+        {/* Envoyer cette publication : la feuille « Envoyer » (croquis 39). La personne
+            qui la reçoit ne la voit que si elle a le droit de la voir (jamais proposé
             pour une publication que vous seul pouvez voir). */}
         {canSendInMessage && post.privacy !== "private" ? (
           <Pressable
-            onPress={() => router.push(sendPostHref(post.id))}
+            onPress={() => {
+              setSendMounted(true);
+              setSendOpen(true);
+            }}
             style={withPressed(styles.iconButton)}
             accessibilityRole="button"
             accessibilityLabel={t.messageActions.sendPost}
@@ -463,6 +498,21 @@ export function PostCard({
         </View>
       ) : null}
 
+      {sendMounted ? (
+        <SendSheet
+          visible={sendOpen}
+          onClose={() => setSendOpen(false)}
+          card={{ kind: "post", id: post.id }}
+          actions={{
+            copyLink: () => {
+              void copyPostLink(post).then((copied) => {
+                if (copied) showToast(t.comments.linkCopied);
+              });
+            },
+            shareTo: () => void share(),
+          }}
+        />
+      ) : null}
       {withBookmark ? (
         <SavePostSheet
           visible={saveSheetOpen}
@@ -470,7 +520,7 @@ export function PostCard({
           busy={saveBusy}
           onClose={() => setSaveSheetOpen(false)}
           onChoose={(collectionId, collections) => void changeSave({ collectionId }, collections)}
-          onRemove={() => void changeSave("unsave")}
+          onRemove={unsave}
         />
       ) : null}
       {people.length > 0 ? (

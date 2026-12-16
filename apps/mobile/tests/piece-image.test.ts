@@ -214,7 +214,8 @@ describe("grilles de publications : la miniature d'abord, jamais la photo entiè
     const grids: Array<[string, string]> = [
       ["app/(app)/(tabs)/profile/index.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaUrl}"],
       ["app/(app)/profil.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}"],
-      ["app/(app)/enregistrees.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}"],
+      // Croquis 40 (16 décembre 2026) : la grille des publications enregistrées (puce Publications d'Enregistrements).
+      ["components/saved-posts-grid.tsx", "fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl}"],
     ];
     for (const [path, fallback] of grids) {
       const code = src(path).replace(/\s+/g, " ");

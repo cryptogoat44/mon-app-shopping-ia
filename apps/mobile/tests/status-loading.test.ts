@@ -241,7 +241,9 @@ describe("écran ouvert directement par son adresse, ou rechargé (appels du ser
     { ecran: "app/(app)/profil.tsx", lit: ["const messages = useMessagesStatus();", "{messages.enabled ? (", "<FriendCollections "], cachait: "« Message » et la section « Collections »" },
     { ecran: "components/friend-collections.tsx", lit: ["const status = useCollectionsStatus();", "if (!status.enabled) {"], cachait: "la section « Collections » du profil" },
     { ecran: "app/(app)/collection-ami.tsx", lit: ["const messages = useMessagesStatus();", "const collections = useCollectionsStatus();", "canTalk={messages.enabled}"], cachait: "« En parler » et « Signaler cette collection »" },
-    { ecran: "app/(app)/envie.tsx", lit: ["const messages = useMessagesStatus();", "const collections = useCollectionsStatus();", "{collections.enabled ? (", "{messages.enabled ? ("], cachait: "« Ajouter à une collection » et l'envoi dans une conversation" },
+    // Croquis 39 « Un seul Envoyer » (16 décembre 2026) : l'envoi dans une conversation passe par la feuille « Envoyer »
+    // (components/send-sheet.tsx), qui lit elle-même l'état de la messagerie à son ouverture.
+    { ecran: "app/(app)/envie.tsx", lit: ["const collections = useCollectionsStatus();", "{collections.enabled ? ("], cachait: "« Ajouter à une collection »" },
     { ecran: "app/(app)/settings.tsx", lit: ["<MessagesFromSetting />", "<MessagePushSetting />"], cachait: "« Qui peut m'écrire »" },
     // Migration 0047 : la nouvelle publication ne demande rien elle-même non plus.
     { ecran: "app/(app)/post-item/new.tsx", lit: ["const extras = usePostExtrasStatus();", "{extras.peopleTags ? ("], cachait: "le choix de plusieurs photos et « Identifier des personnes »" },

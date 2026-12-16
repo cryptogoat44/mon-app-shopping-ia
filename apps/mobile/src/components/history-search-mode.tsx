@@ -12,8 +12,10 @@ import { ChevronIcon, ClockIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { HistorySearchField } from "@/components/recent-searches";
 import { HistoryEraseContext } from "@/components/history-erase-sheet";
-import { NativeContextMenu } from "@/components/native-menu";
-import { holdForNativeMenu, recentSearchMenuActions } from "@/lib/native-menus";
+import { ActionContextMenu } from "@/components/action-menu";
+import { RecentSearchActionsContext } from "@/components/recent-search-actions";
+import { recentSearchMenuActions } from "@/lib/native-menus";
+import { markSearchOpened } from "@/lib/background-search";
 // Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
@@ -89,7 +91,7 @@ export type HistorySearchMode = ReturnType<typeof useHistorySearchMode>;
 /** Une ligne de la liste compacte : vignette de 52 pt, nom sur une ligne, boutique · jour, chevron. */
 function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void }) {
   const { piece } = entry;
-  // Lot « effacer l'historique » : l'appui long, comme sur les cases de l'accueil (clavier fermé : la feuille reste visible).
+  // Lot « effacer l'historique » : l'appui long, comme sur les cases de l'accueil (clavier fermé : l'alerte reste visible).
   const askOne = useContext(HistoryEraseContext).askOne;
   const onErase = askOne
     ? () => {
@@ -97,45 +99,59 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
         askOne(entry.searchId);
       }
     : undefined;
-  // Build 11, troisième vague (croquis 18) : sur l'iPhone, le menu d'iOS de l'appui long, comme les cases de l'accueil.
-  const nativeMenu = Platform.OS === "ios" && onErase !== undefined;
+  // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : le même menu d'appui long
+  // que les cases de l'accueil (R4) — « Rouvrir », « Garder », « Envoyer », « Supprimer » — clavier rangé d'abord.
+  const pieceActions = useContext(RecentSearchActionsContext);
+  const state = pieceActions.stateOf(entry);
+  const owned = state?.kind === "kept" || state?.kind === "bought" || state?.kind === "drop";
+  const open = () => {
+    markSearchOpened(entry.searchId);
+    onOpen();
+  };
+  const actions = recentSearchMenuActions({
+    open,
+    keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,
+    send: pieceActions.send
+      ? () => {
+          Keyboard.dismiss();
+          pieceActions.send?.(entry);
+        }
+      : undefined,
+    erase: onErase,
+  });
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
-  const row = (
-    <Pressable
-      {...listRowPress}
-      style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
-      onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`${piece.name}, ${spoken}`}
-      onLongPress={nativeMenu ? holdForNativeMenu : onErase}
-      accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}
-      onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}
-    >
-      {piece.imageUrl ? (
-        <PieceTile variant="grid" size="small" aspectRatio={1} hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} style={styles.thumb} />
-      ) : (
-        <View style={[styles.thumb, styles.thumbEmpty]}>
-          <ClockIcon size={20} tint={color.acier} />
-        </View>
-      )}
-      <View style={styles.rowText}>
-        <Text style={styles.name} numberOfLines={1}>
-          {piece.name}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {piece.merchantName ? `${piece.merchantName} ·\u00a0${day}` : day}
-        </Text>
-      </View>
-      <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
-      <View style={styles.separator} />
-    </Pressable>
-  );
-  if (!nativeMenu || !onErase) return row;
   return (
-    <NativeContextMenu actions={recentSearchMenuActions()} onAction={(action) => (action === "erase" ? onErase() : onOpen())}>
-      {row}
-    </NativeContextMenu>
+    <ActionContextMenu actions={actions}>
+      {(menu) => (
+        <Pressable
+          {...listRowPress}
+          {...menu}
+          style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
+          onPress={open}
+          accessibilityRole="button"
+          accessibilityLabel={`${piece.name}, ${spoken}`}
+        >
+          {piece.imageUrl ? (
+            <PieceTile variant="grid" size="small" aspectRatio={1} hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} style={styles.thumb} />
+          ) : (
+            <View style={[styles.thumb, styles.thumbEmpty]}>
+              <ClockIcon size={20} tint={color.acier} />
+            </View>
+          )}
+          <View style={styles.rowText}>
+            <Text style={styles.name} numberOfLines={1}>
+              {piece.name}
+            </Text>
+            <Text style={styles.meta} numberOfLines={1}>
+              {piece.merchantName ? `${piece.merchantName} ·\u00a0${day}` : day}
+            </Text>
+          </View>
+          <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
+          <View style={styles.separator} />
+        </Pressable>
+      )}
+    </ActionContextMenu>
   );
 }
 

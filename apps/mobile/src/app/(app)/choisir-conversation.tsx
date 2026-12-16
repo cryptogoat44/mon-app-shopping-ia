@@ -42,6 +42,11 @@ import { Avatar } from "@/components/avatar";
 //   retour par le bord ni le retour d'Android ne quittent l'écran (« Annuler » d'abord, R6) ;
 // - les résultats ont la ligne de la recherche du Fil (photo de 48 pt, sans filet) ; aucun résultat : l'écran vide
 //   commun.
+// Croquis 43 « Messages plus simples » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience », point
+// 22) : ouvert SANS carte jointe par le crayon « Nouveau message » de la liste des conversations, c'est le choix de la
+// personne à qui écrire (« écrire à quelqu'un sans passer par son profil ») : le titre « Nouveau message », le champ
+// « Rechercher un profil » en premier (le même champ, la même montée en haut de l'écran), puis les conversations
+// ouvertes en raccourci ; chaque ligne se lit « Écrire à … » ; la conversation choisie s'ouvre, sans rien de joint.
 export default function ChooseConversationScreen() {
   const { wishId, matchId, postId } = useLocalSearchParams<{ wishId?: string; matchId?: string; postId?: string }>();
   const router = useRouter();
@@ -57,6 +62,10 @@ export default function ChooseConversationScreen() {
   const searching = searchOpen || people.query.length > 0;
   // La carte suit la personne choisie jusqu'à l'écran de la conversation (une seule à la fois).
   const attached = wishId ? { wishId } : matchId ? { matchId } : postId ? { postId } : {};
+  // Croquis 43 : aucune carte à envoyer, c'est « Nouveau message » (le crayon de la liste des conversations).
+  const compose = !wishId && !matchId && !postId;
+  /** Le nom lu d'une ligne : « Écrire à … » pour un nouveau message, « Envoyer à … » avec une carte jointe. */
+  const rowLabel = (name: string) => (compose ? t.messages.messageButtonLabel(name) : t.messages.chooseLabel(name));
 
   const loadConversations = useCallback(
     () =>
@@ -84,6 +93,7 @@ export default function ChooseConversationScreen() {
   function goBack() {
     if (router.canGoBack()) router.back();
     else if (wishId) router.replace({ pathname: "/envie", params: { id: wishId } });
+    else if (compose) router.replace("/messages");
     else router.replace("/profile");
   }
 
@@ -119,11 +129,55 @@ export default function ChooseConversationScreen() {
     }, [searching])
   );
 
+  // Toujours le même champ (il garde le clavier) : sous les conversations, puis en haut pendant la recherche ; pour un
+  // nouveau message (croquis 43), en premier, au-dessus des conversations.
+  const searchField = (
+    <View style={styles.searchRow}>
+      <View style={styles.searchBar}>
+        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder={t.messages.chooseSearchLabel}
+          placeholderTextColor={color.acierSurPlinthe}
+          value={people.query}
+          onChangeText={people.search}
+          onFocus={startSearch}
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
+          textContentType="none"
+          autoComplete="off"
+          importantForAutofill="no"
+          returnKeyType="search"
+          keyboardAppearance={getActiveScheme()}
+          accessibilityLabel={t.messages.chooseSearchLabel}
+          testID="choisir-conversation-recherche"
+        />
+        {people.query.length > 0 ? (
+          <Pressable
+            onPress={() => people.search("")}
+            style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
+            accessibilityRole="button"
+            accessibilityLabel={t.wishlist.clearSearch}
+          >
+            <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
+          </Pressable>
+        ) : null}
+      </View>
+      {searching ? (
+        <Pressable onPress={() => cancelRef.current()} style={withPressed(styles.cancel)} accessibilityRole="button" testID="choisir-conversation-annuler">
+          <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.screen}>
       {/* Pendant la recherche, revenir passe par « Annuler » (R6). */}
       <Stack.Screen options={backGestureOptions(!searching)} />
-      {searching ? null : <PushedHeader onBack={goBack} title={t.messages.chooseTitle} backLabel={t.messages.back} scrolled={scrolled} />}
+      {searching ? null : <PushedHeader onBack={goBack} title={compose ? t.messages.newMessage : t.messages.chooseTitle} backLabel={t.messages.back} scrolled={scrolled} />}
       {/* Build 11 (revue des champs, décision du fondateur du 14 décembre 2026) : au clavier, la liste se range au-dessus
           du champ en un seul mouvement ; glisser la liste range le clavier (R24). */}
       <ScrollView
@@ -135,9 +189,20 @@ export default function ChooseConversationScreen() {
         automaticallyAdjustKeyboardInsets
         refreshControl={searching ? undefined : <AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
+        {compose ? searchField : null}
         {searching ? null : (
           <>
-            <Text style={styles.hint}>{postId ? t.messageActions.chooseHintPost : matchId ? t.messages.chooseHintPiece : t.messages.chooseHint}</Text>
+            {/* Nouveau message (croquis 43) : rien à joindre, donc rien à expliquer ; les conversations ouvertes viennent
+                sous le champ, en raccourci, avec leur surtitre. */}
+            {compose ? (
+              conversations && conversations.length > 0 ? (
+                <Text style={[styles.sectionTitle, styles.sectionTitleCompose]} accessibilityRole="header">
+                  {t.messages.conversations}
+                </Text>
+              ) : null
+            ) : (
+              <Text style={styles.hint}>{postId ? t.messageActions.chooseHintPost : matchId ? t.messages.chooseHintPiece : t.messages.chooseHint}</Text>
+            )}
             {error ? (
               <LoadFailure message={error} onRetry={() => void loadConversations()} />
             ) : conversations === null ? (
@@ -151,13 +216,14 @@ export default function ChooseConversationScreen() {
                 ))}
               </View>
             ) : conversations.length === 0 ? (
-              <Text style={styles.empty}>{t.messages.chooseEmpty}</Text>
+              // Nouveau message : le champ est déjà au-dessus, aucune phrase à ajouter.
+              compose ? null : <Text style={styles.empty}>{t.messages.chooseEmpty}</Text>
             ) : (
               conversations.map((summary, index) => (
                 <ConversationRow
                   key={summary.id}
                   summary={summary}
-                  label={t.messages.chooseLabel(summary.other.displayName)}
+                  label={rowLabel(summary.other.displayName)}
                   separator={index < conversations.length - 1}
                   onPress={() => router.replace({ pathname: "/conversation", params: { id: summary.id, ...attached } })}
                 />
@@ -166,51 +232,14 @@ export default function ChooseConversationScreen() {
 
             {/* Une nouvelle conversation : la personne est cherchée par son nom ; l'écran de la
                 conversation dit si le premier message sera une invitation, ou s'il n'est pas possible. */}
-            <Text style={styles.sectionTitle} accessibilityRole="header">
-              {t.messages.chooseSomeoneElse}
-            </Text>
+            {compose ? null : (
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t.messages.chooseSomeoneElse}
+              </Text>
+            )}
           </>
         )}
-        {/* Toujours le même champ (il garde le clavier) : sous les conversations, puis en haut pendant la recherche. */}
-        <View style={styles.searchRow}>
-          <View style={styles.searchBar}>
-            <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder={t.messages.chooseSearchLabel}
-              placeholderTextColor={color.acierSurPlinthe}
-              value={people.query}
-              onChangeText={people.search}
-              onFocus={startSearch}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-              textContentType="none"
-              autoComplete="off"
-              importantForAutofill="no"
-              returnKeyType="search"
-              keyboardAppearance={getActiveScheme()}
-              accessibilityLabel={t.messages.chooseSearchLabel}
-              testID="choisir-conversation-recherche"
-            />
-            {people.query.length > 0 ? (
-              <Pressable
-                onPress={() => people.search("")}
-                style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-                accessibilityRole="button"
-                accessibilityLabel={t.wishlist.clearSearch}
-              >
-                <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-              </Pressable>
-            ) : null}
-          </View>
-          {searching ? (
-            <Pressable onPress={() => cancelRef.current()} style={withPressed(styles.cancel)} accessibilityRole="button" testID="choisir-conversation-annuler">
-              <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        {compose ? null : searchField}
         {people.error ? <ErrorMessage style={styles.error}>{people.error}</ErrorMessage> : null}
         {people.loading ? (
           // Des lignes de la forme des résultats (R25), le temps de la recherche.
@@ -235,7 +264,7 @@ export default function ChooseConversationScreen() {
                 style={withPressed(styles.person)}
                 onPress={() => router.replace({ pathname: "/conversation", params: { userId: person.id, ...attached } })}
                 accessibilityRole="button"
-                accessibilityLabel={t.messages.chooseLabel(person.displayName)}
+                accessibilityLabel={rowLabel(person.displayName)}
               >
                 <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
                 <View style={styles.personText}>
@@ -306,6 +335,8 @@ const styles = themedStyles(() => ({
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
   empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.md },
   sectionTitle: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginTop: space.xl, marginBottom: space.sm },
+  // Nouveau message (croquis 43) : « Conversations » juste sous le champ, sans le grand blanc d'une seconde section.
+  sectionTitleCompose: { marginTop: space.md },
   // La ligne d'une conversation à venir (app/(app)/messages.tsx) : 76 pt, photo de 52.
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76 },
   conversationAvatarSkeleton: { width: 52, height: 52, borderRadius: radius.full },

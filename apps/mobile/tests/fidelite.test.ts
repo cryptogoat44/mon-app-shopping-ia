@@ -315,18 +315,25 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(code("components/stock-note.tsx"), "inStock")).not.toContain('fontWeight: "600"');
   });
 
-  it("« Plus » ne contient que le signalement ; « Envoyer à un ami » et « Plus disponible ? » restent deux liens sous la rangée (limite du fondateur)", () => {
-    // Charte d'homogénéité (R2, 16 décembre 2026) : « Plus » ouvre le menu commun (menu d'iOS, feuille commune ailleurs)
-    // avec le seul signalement (components/result-feedback-sheet.tsx).
+  it("« Garder · Envoyer · Plus » (croquis 39) : « Plus » porte « Je l'ai achetée », « Partager » et le signalement ; « Plus disponible ? » reste un lien sous la rangée (limite du fondateur)", () => {
+    // Charte d'homogénéité (R2, 16 décembre 2026) : « Plus » ouvre le menu commun (menu d'iOS, feuille commune ailleurs).
+    // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : « Je l'ai achetée » et « Partager »
+    // passent dans « Plus », avant le signalement (components/result-feedback-sheet.tsx) ; « Envoyer » ouvre la feuille
+    // commune, qui remplace le lien « Envoyer à un ami ».
     const actions = screen.slice(screen.indexOf("<ActionRow labels={actionLabels}"), screen.indexOf("<PieceExtraActions"));
-    expect(actions).toContain("actions={reportActions(piece)}");
-    expect(actions).not.toContain("SendToFriendLink");
+    expect(actions).toContain("actions={moreActions(piece, true)}");
+    expect(actions).toContain("onPress={handleSend}");
     expect(actions).not.toContain("StockReportLink");
+    const more = screen.slice(screen.indexOf("function moreActions("), screen.indexOf("function handleSend("));
+    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, submenu: categoryActions(target, hold) }');
+    expect(more).toContain('key: "share",');
+    expect(more).toContain("if (target.real) actions.push(...reportActions(target));");
+    expect(more.indexOf('key: "bought"')).toBeLessThan(more.indexOf('key: "share"'));
+    expect(screen).not.toContain("SendToFriendLink");
     const links = screen.slice(screen.indexOf("<View style={styles.quietLinks}>"));
-    expect(links.indexOf("<SendToFriendLink")).toBeGreaterThan(-1);
     expect(links.indexOf("<StockReportLink")).toBeGreaterThan(-1);
     expect(screen.indexOf("<View style={styles.quietLinks}>")).toBeGreaterThan(screen.indexOf("<ActionRow labels={actionLabels}"));
-    expect(screen).toContain("menuLabel={`${t.result.moreShort}, ${t.result.reportMenuLabel}`}");
+    expect(screen).toContain("menuLabel={t.common.moreOptions}");
     expect(feedback).toContain("label: t.result.reportMenuLabel,");
     expect(feedback).not.toContain("SendToFriendLink");
     expect([fr.result.moreShort, en.result.moreShort]).toEqual(["Plus", "More"]);
@@ -345,20 +352,19 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     for (const cell of ["cell", "half", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/[{ ,]height: /);
     expect(row).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
     // Pictogrammes du croquis (26 points) : ceux de la rangée commune.
+    // Croquis 39 : « Garder · Envoyer · Plus » (le signet, l'avion en papier, les trois points).
     expect(screen).toContain("<BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={kept.has(piece.id)} />");
-    expect(screen).toContain("<BagCheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
-    expect(screen).toContain("<ShareIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
+    expect(screen).toContain("<SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
     expect(screen).toContain("<MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />");
-    // États gardés : signet plein et libellé d'état une fois gardée ou achetée, cases désactivées, « Partager » occupé.
+    // États gardés : signet plein et libellé d'état une fois gardée, case désactivée ; achetée : l'entrée grisée du menu
+    // « Plus » ; « Plus » occupé pendant la création du lien d'un look.
     expect(screen).toContain("label={kept.has(piece.id) ? t.result.kept : t.result.keep}");
-    expect(screen).toContain("label={t.result.bought} onPress={() => {}} disabled");
-    expect(screen).toContain("label={lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}");
+    expect(screen).toContain('{ key: "bought", label: t.result.bought, disabled: true }');
     expect(screen).toContain("busy={lookBusy}");
     expect(row).not.toMatch(/style=\{styles\.label\} numberOfLines/);
   });
 
   it.each([
-    ["components/send-to-friend-link.tsx", "label"],
     ["components/stock-report-sheet.tsx", "linkLabel"],
     ["components/spot-corrections.tsx", "linkLabel"],
     ["components/proposal-card.tsx", "shopLinkLabel"],
@@ -457,13 +463,19 @@ describe("Fiche d'une envie (maquette 6)", () => {
 
   // Charte d'homogénéité (R11, R7, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… »)
   // remplace la barre de la maquette 6 : la barre commune des écrans poussés, et le partage dans la rangée d'actions.
-  it("barre : la barre commune des écrans poussés (« ‹ » de 44 pt nommé « Retour aux Envies ») ; le partage dans la rangée d'actions (iPhone) ou en boutons (site)", () => {
+  it("barre : la barre commune des écrans poussés (« ‹ » de 44 pt nommé « Retour aux Envies ») ; « Envoyer » dans la rangée d'actions, sur l'iPhone comme sur le site (croquis 39)", () => {
     expect(envie).toContain("<PushedHeader onBack={goBack} backLabel={t.wishlistItem.backLabel} scrolled={scrolled} />");
     expect(envie).not.toContain("styles.nav");
-    // iPhone : la case « Partager » ouvre le menu des cibles, « Partager hors de Spotto » compris (avec un lien de boutique).
-    expect(envie).toContain("shareOutside: item.merchantUrl ? () => void handleShareOutside() : null,");
-    // Site : le bouton du bas « Partager hors de Spotto » reste, seulement avec un lien de boutique.
-    expect(envie).toContain("{item.merchantUrl ? <Button variant=\"secondary\" label={t.wishlistItem.shareOutside} onPress={handleShareOutside} /> : null}");
+    // Croquis 39 « Un seul Envoyer » : la case « Envoyer » ouvre la feuille commune ; « Copier le lien » et « Partager
+    // vers… » seulement avec un lien de boutique (components/send-sheet.tsx, useWishSendSheet).
+    const row = envie.slice(envie.indexOf("<ActionRow"), envie.indexOf("<View style={styles.alerts}>"));
+    expect(row).toContain("onPress={() => send.open(item)}");
+    expect(envie).toContain("{send.sheet}");
+    const sheet = code("components/send-sheet.tsx");
+    expect(sheet).toContain("copyLink: shown.merchantUrl ? () => void copy(shown) : undefined,");
+    expect(sheet).toContain("shareTo: shown.merchantUrl ? () => void share(shown) : undefined,");
+    // Plus de menu « Partager » ni de boutons empilés (visibilité, « Publier sur mon profil », partages du site).
+    for (const gone of ["wishShareActions", "/envoyer-envie", "/choisir-conversation", "<SegmentedChoice", "t.wishlistItem.shareOutside"]) expect(envie, gone).not.toContain(gone);
   });
 
   it("gouttière de 16 pt, photo en 4:5 (jamais carrée) ; refusé : 24", () => {

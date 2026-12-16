@@ -36,6 +36,9 @@ export interface SpotDraft {
   /** Taille de l'image affichée, connue une fois chargée. */
   imageSize: ImageSize | null;
   crop: CropRect | null;
+  /** Croquis 42 (« Entourer à nouveau » garde le cercle) : la dernière zone entourée au doigt, avec son tracé ; elle ne
+   * sert que si son rectangle est toujours `crop` (lib/piece-trace.ts, previousZone). En mémoire seulement. */
+  circle?: { crop: CropRect; trace: readonly { x: number; y: number }[] | null } | null;
   /** Zone trouvée par l'IA (moment d'une vidéo) : comptée « ajustée » dans la
    * statistique, même quand elle couvre toute l'image. Retombe à faux quand
    * la personne entoure la pièce elle-même (« Recadrer »). */

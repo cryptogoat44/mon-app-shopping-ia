@@ -90,6 +90,8 @@ export default function LaunchScreen() {
   /** La personne entoure la pièce (ou choisit l'image entière) : la zone est la sienne, plus celle de l'IA. */
   const changeZone = (next: PieceZone) => {
     setZone(next);
+    // Croquis 42 : le tracé est gardé avec sa zone, pour « Entourer à nouveau » après la recherche.
+    updateDraft({ circle: next });
     if (zoneFromAi) {
       setZoneFromAi(false);
       updateDraft({ zoneByAi: false });

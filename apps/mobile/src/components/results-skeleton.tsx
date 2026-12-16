@@ -14,6 +14,7 @@ import { heroAspectRatio } from "@/lib/result-hero";
 import { ResultSortBar } from "@/components/result-sort-bar";
 import { YourPieceChip } from "@/components/your-piece";
 import { FadeSwap } from "@/components/fade-swap";
+import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
 
 // L'attente d'une recherche (build 7, croquis 3 validé par le fondateur, étude transition-et-capture.md A.2) : la
@@ -130,6 +131,25 @@ function ThumbnailFadeIn({ image, fade }: { image: YourPieceImage; fade: boolean
   );
 }
 
+/** Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : « Continuer à
+ * naviguer », le bouton secondaire commun (R9), sous la ligne de durée. Il paraît en fondu quand la photo est envoyée
+ * (rien au-dessus ne bouge : il est la dernière chose de la page) ; déjà là au premier rendu (le calque d'entrée des
+ * résultats), il ne refait pas son fondu. */
+function LeaveButton({ onLeave }: { onLeave: () => void }) {
+  const reduceMotion = useReduceMotion();
+  const [appeared] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const fade = Animated.timing(appeared, { toValue: 1, duration: fadeMs(UPLOAD_FADE_MS, reduceMotion), easing: easing.standard, useNativeDriver });
+    fade.start();
+    return () => fade.stop();
+  }, []);
+  return (
+    <Animated.View style={[styles.leave, { opacity: appeared }]}>
+      <Button variant="secondary" label={t.analysis.leave} accessibilityHint={t.analysis.leaveHint} onPress={onLeave} fullWidth testID="attente-continuer" />
+    </Animated.View>
+  );
+}
+
 export function ResultsSkeleton({
   sentence = null,
   query = "",
@@ -140,6 +160,7 @@ export function ResultsSkeleton({
   shapesOnly = false,
   sentenceRef,
   upload = "none",
+  onLeave,
 }: {
   /** La phrase d'attente, en Bodoni, à la place du nom de la pièce (« Spotto parcourt les boutiques… »). */
   sentence?: string | null;
@@ -159,8 +180,12 @@ export function ResultsSkeleton({
   sentenceRef?: RefObject<Text | null>;
   /** Build 8 (1 bis) : l'étape de l'envoi de la photo, sous la ligne de durée (« none » : rien). */
   upload?: UploadStep;
+  /** Croquis 45 : « Continuer à naviguer » (absent : pas de bouton). */
+  onLeave?: () => void;
 }) {
   const breath = useBreath(breathing);
+  // Le bouton absent au premier rendu (l'attente) paraît en fondu ; présent d'emblée (le calque d'entrée), il est fixe.
+  const leaveFades = useRef(onLeave === undefined);
   const { resultView: view } = usePreferences();
   // La vignette n'a pas été connue d'emblée : quand elle arrive, elle paraît en fondu.
   const startedPending = useRef(thumbnail === "pending");
@@ -214,6 +239,15 @@ export function ResultsSkeleton({
         ) : (
           <UploadLine step={upload} />
         )}
+        {onLeave ? (
+          leaveFades.current ? (
+            <LeaveButton onLeave={onLeave} />
+          ) : (
+            <View style={styles.leave}>
+              <Button variant="secondary" label={t.analysis.leave} onPress={onLeave} fullWidth />
+            </View>
+          )
+        ) : null}
       </ScrollView>
     </>
   );
@@ -248,4 +282,6 @@ const styles = themedStyles(() => ({
   // La ligne discrète des étapes de l'envoi : 13/18, acier, comme la ligne grise des résultats ; la coche à l'encre.
   upload: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   uploadCheck: { color: color.encre },
+  // Croquis 45 : 24 pt sous la ligne de durée, toute la largeur du contenu.
+  leave: { marginTop: space.lg },
 }));

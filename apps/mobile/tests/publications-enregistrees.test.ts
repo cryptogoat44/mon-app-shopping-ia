@@ -216,8 +216,9 @@ describe("la carte d'une publication", () => {
 
 describe("la liste « Publications enregistrées »", () => {
   it("l'adresse : toutes, ou celles d'une de ses collections ; un identifiant qui n'en est pas un ne demande rien au serveur", () => {
-    expect(savedListRoute()).toEqual({ pathname: "/enregistrees", params: {} });
-    expect(savedListRoute(SUMMER)).toEqual({ pathname: "/enregistrees", params: { collection: SUMMER } });
+    // Croquis 40 (16 décembre 2026) : la puce Publications d'Enregistrements ; l'ancienne adresse y mène.
+    expect(savedListRoute()).toEqual({ pathname: "/enregistrements", params: { section: "publications" } });
+    expect(savedListRoute(SUMMER)).toEqual({ pathname: "/enregistrements", params: { section: "publications", collection: SUMMER } });
     expect(parseSavedListParams({})).toEqual({ collectionId: null });
     expect(parseSavedListParams({ collection: "" })).toEqual({ collectionId: null });
     expect(parseSavedListParams({ collection: SUMMER.toUpperCase() })).toEqual({ collectionId: SUMMER });
@@ -232,33 +233,49 @@ describe("la liste « Publications enregistrées »", () => {
   });
 
   it("l'écran : la règle des pages vides des listes de membres, « Réessayer », vous seul, relu au retour", () => {
-    const screen = read("app/(app)/enregistrees.tsx");
+    // Croquis 40 (16 décembre 2026) : la grille est la puce Publications d'Enregistrements (components/saved-posts-grid.tsx) ;
+    // l'ancienne adresse /enregistrees y mène (« ?collection=… » compris), un identifiant faux revient au Profil.
+    const screen = read("components/saved-posts-grid.tsx");
+    const old = read("app/(app)/enregistrees.tsx");
+    const hub = read("app/(app)/enregistrements.tsx");
     expect(screen).toContain("nextEmptyStreak(");
     expect(screen).toContain("loadsWithoutTap(emptyStreak)");
     expect(screen).toContain("<LoadFailure");
     expect(screen).toContain("t.savedPosts.privateNote");
     expect(screen).toContain("useFocusEffect(");
-    expect(screen).toContain('<Redirect href="/profile" />');
+    expect(old).toContain('<Redirect href="/profile" />');
+    expect(old).toContain("return <Redirect href={savedListRoute(target.collectionId)} />;");
+    expect(hub).toContain('if (!target) return <Redirect href="/profile" />;');
     // Charte d'homogénéité (16 décembre 2026) : la barre commune des écrans poussés (R11), l'écran vide commun (R16) ;
     // l'appui long sur une case ouvre le menu d'iOS (R4) : « Retirer des enregistrées » enlève la case tout de suite et
     // la remet si le serveur refuse, avec un message (R26) ; « Partager ».
-    expect(screen).toContain("<PushedHeader onBack={onBack} title={t.savedPosts.listTitle} scrolled={scrolled} />");
+    expect(hub).toContain('<PushedHeader onBack={onBack} title={t.savedHub.title} align="leading" />');
+    expect(hub).toContain("<SavedPostsGrid collectionId={null} scrollProps={scrollProps} />");
+    // Les publications d'une collection : leur écran, sous la barre « Publications enregistrées », comme avant.
+    expect(hub).toContain("<PushedHeader onBack={onBack} title={t.savedPosts.listTitle} scrolled={scrolled} />");
+    expect(hub).toContain("<SavedPostsGrid collectionId={collectionId} scrollProps={scrollProps} />");
     expect(screen).toContain("<ActionContextMenu actions={cellActions(post)}>");
     expect(screen).toContain('{ key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", onPress: () => void unsave(post) }');
-    expect(screen).toMatch(/setPosts\(\(current\) => \(current \? current\.filter\(\(other\) => other\.id !== post\.id\) : current\)\);\s*try \{\s*await unsavePost\(post\.id\);/);
-    expect(screen).toContain("showToast(e instanceof ApiError ? e.message : t.savedPosts.unsaveError);");
+    // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : la case est cachée tout de suite, « Annuler » 5 s ;
+    // le serveur n'est appelé qu'à la fin du message ; un refus la remet à sa place, avec sa phrase.
+    expect(screen).toContain('kind: "savedPost",');
+    expect(screen).toContain("send: () => unsavePost(post.id),");
+    expect(screen).toContain('data={chunk(posts.filter((post) => !removalHidden("savedPost", post.id)), 3)}');
+    expect(screen).toContain("failedMessage: (e) => (e instanceof ApiError ? e.message : t.savedPosts.unsaveError),");
     expect(screen).toContain("title={savedListEmptyText(collectionId !== null)}");
   });
 
   it("l'entrée, sous les Envies, et le lien d'une collection : seulement quand le serveur les connaît", () => {
     const panel = read("components/wishlist-panel.tsx");
-    expect(panel).toContain("{collectionsAvailable.savedPosts ? (");
-    expect(panel).toContain("router.push(savedListRoute())");
+    // Croquis 40 (16 décembre 2026) : sous les Envies, l'entrée d'Enregistrements (Pièces et Reçues toujours) ; sa puce
+    // Publications n'existe que quand le serveur connaît les publications enregistrées (lib/saved-hub.ts).
+    expect(panel).toContain("onPress={() => router.push(savedHubRoute())}");
+    expect(read("lib/saved-hub.ts")).toContain('section === "posts" ? status.enabled && status.savedPosts === true');
     // Retours du build 2 : le lien d'une collection passe dans le « … » de la collection choisie. Charte d'homogénéité
     // (R2, R4, 16 décembre 2026) : une action de son menu d'iOS (et de l'appui long sur sa puce), seulement quand le
     // serveur connaît les publications enregistrées.
     expect(panel).toMatch(/\.\.\.\(collectionsAvailable\.savedPosts\s+\? \[\{ key: "posts", label: t\.collections\.ownOptionsPosts, systemImage: "bookmark" as const, onPress: \(\) => router\.push\(savedListRoute\(collection\.id\)\) \}\]\s+: \[\]\)/);
-    expect(panel.match(/collectionsAvailable\.savedPosts \?/g)).toHaveLength(1);
+    expect(panel.match(/collectionsAvailable\.savedPosts\s+\?/g)).toHaveLength(1);
   });
 
   it("l'état des collections : `savedPosts` n'est gardé que vrai, et seulement avec les collections", () => {

@@ -70,6 +70,7 @@ export function SpotWaitingScreen({
   usual,
   slowAfterMs,
   onCancel,
+  onLeave,
 }: {
   image: WaitingImage | null;
   title: string;
@@ -80,6 +81,10 @@ export function SpotWaitingScreen({
   onCancel: () => void;
   /** Accepté pour les appels d'avant ; plus de « Fermer » pendant l'attente. */
   onClose?: () => void;
+  /** Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : « Continuer à
+   * naviguer ». Montré seulement une fois la photo envoyée (« Photo envoyée ✓ ») : notre serveur a alors tout pour aller
+   * au bout, même si l'iPhone suspend l'app ; avant, la quitter pourrait perdre l'envoi. Absent : pas de bouton. */
+  onLeave?: () => void;
 }) {
   // Les résultats s'ouvrent par-dessus (spot/lancer.tsx reste monté, en « working », dessous) : cachée, l'attente ne
   // compte plus, n'annonce plus, ne respire plus et ne note plus ce qu'elle montre.
@@ -117,15 +122,17 @@ export function SpotWaitingScreen({
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.analysis.uploadSent, { queue: true });
   }, [upload, focused]);
 
-  // Ce que montre l'attente, pour le calque d'entrée des résultats.
+  const leave = onLeave !== undefined && upload === "sent";
+
+  // Ce que montre l'attente, pour le calque d'entrée des résultats (le bouton compris : il s'efface avec lui, sans sauter).
   useEffect(() => {
-    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload }, focused);
+    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload, leave }, focused);
   });
 
   return (
     <Animated.View style={[styles.screen, { opacity }]}>
       <SafeAreaView style={styles.fill}>
-        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} />
+        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} onLeave={leave ? onLeave : undefined} />
       </SafeAreaView>
     </Animated.View>
   );
@@ -171,7 +178,7 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
     >
       <SafeAreaView style={styles.fill}>
         <View style={styles.fill} pointerEvents="none">
-          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} onCancel={noop} breathing={false} upload={look.upload} />
+          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} onCancel={noop} breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />
         </View>
       </SafeAreaView>
     </Animated.View>

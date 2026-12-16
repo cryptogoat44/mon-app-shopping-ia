@@ -307,8 +307,12 @@ describe("l'explication d'abord", () => {
 
 describe("le site : jamais de notification", () => {
   it("expo-notifications n'est chargé que par l'app iPhone (lib/push.ts), jamais par sa version site", () => {
-    expect(using(/expo-notifications/)).toEqual(["lib/push.ts"]);
+    // Croquis 45 (validé par le fondateur le 16 décembre 2026) : la notification locale d'une recherche laissée en cours,
+    // faite par l'iPhone lui-même, charge le même module, de la même façon (iPhone seulement, à la demande).
+    expect(using(/expo-notifications/)).toEqual(["lib/push.ts", "lib/search-ready-notification.ts"]);
     expect(read("lib/push.ts")).toContain('if (Platform.OS !== "ios") return Promise.resolve(null);');
+    expect(read("lib/search-ready-notification.ts")).toContain('if (Platform.OS !== "ios") return Promise.resolve(null);');
+    expect(read("lib/search-ready-notification.web.ts")).not.toMatch(/expo-notifications|requireOptionalNativeModule/);
   });
 
   it("la version site a les mêmes fonctions, n'appelle jamais le serveur et ne propose rien", () => {

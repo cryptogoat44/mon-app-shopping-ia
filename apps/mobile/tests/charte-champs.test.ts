@@ -18,6 +18,7 @@ const INPUT_ALLOWED: Record<string, string> = {
   "components/wishlist-tools.tsx": "le champ de recherche des Envies, avec sa loupe et sa croix",
   "app/(app)/choisir-conversation.tsx": "le champ de recherche d'une conversation (envoyer à un membre)",
   "app/(app)/envoyer-envie.tsx": "le champ de recherche d'un profil (envoyer une envie, R5)",
+  "components/send-sheet.tsx": "le champ « Rechercher un profil » de la feuille « Envoyer » (croquis 39) : la loupe et la croix dans la pastille, en haut de la feuille",
   "app/(app)/post-item/new.tsx": "le champ de recherche des personnes à identifier sur une photo",
   "components/spot-launch-views.tsx": "le champ des mots d'une recherche de pièce (« Préciser », croquis 22) : un champ de recherche",
   "components/link-entry.tsx": "le champ du lien collé, avec l'icône du lien, la croix et le bouton « Coller » d'Apple dans la même ligne",

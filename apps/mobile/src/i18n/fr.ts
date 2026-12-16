@@ -45,6 +45,10 @@ export const fr = {
     },
     // Zoom à deux doigts sur place (retours du build 3) : pastille montrée la toute première fois seulement, sur iPhone.
     zoomHint: "Pincez pour zoomer",
+    // Croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026) : le bouton du message
+    // court après un retrait qui se défait (lib/undo-removal.ts).
+    undo: "Annuler",
+    undoHint: "Remet ce qui vient d'être retiré.",
   },
   tabs: {
     feed: "Fil",
@@ -840,6 +844,10 @@ export const fr = {
     uploadSending: "Envoi de la photo…",
     uploadSent: "Photo envoyée",
     uploadComparing: "Comparaison avec les sites en ligne…",
+    // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : sous l'attente, une
+    // fois la photo envoyée, le bouton secondaire qui rend l'app sans abandonner la recherche.
+    leave: "Continuer à naviguer",
+    leaveHint: "La recherche continue : une bannière vous prévient quand elle est prête.",
   },
   // Recherche coupée (réseau perdu, retour sur une autre app, « Annuler ») :
   // le serveur va au bout, l'app relit la recherche au lieu de la repayer.
@@ -856,6 +864,19 @@ export const fr = {
     checkAgain: "Vérifier à nouveau",
     cancelled:
       "Recherche annulée. Elle a pu continuer de notre côté : relancez-la sans changer la zone ni les mots, et son résultat s'affichera s'il existe déjà.",
+  },
+  // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : la bannière (et, app en
+  // arrière-plan, la notification locale) quand une recherche laissée en cours aboutit, où que vous soyez dans l'app.
+  searchReady: {
+    found: "Votre pièce est trouvée",
+    from: (price: string) => `dès ${price}`,
+    empty: "Votre recherche est terminée",
+    failed: "Votre recherche n'a pas abouti",
+    runningDetail: "Son résultat apparaîtra dans « Récemment spottées ».",
+    view: "Voir",
+    viewHint: "Ouvre le résultat de votre recherche",
+    spotterHint: "Ouvre Spotter",
+    dismiss: "Masquer",
   },
   result: {
     title: "Résultats",
@@ -916,10 +937,16 @@ export const fr = {
     retry: "Réessayer",
     backToSpotter: "Retour à Spotter",
     notRight: "Ce n'est pas la bonne pièce ?",
-    correctionsLead: `Montrez la pièce autrement à ${BRAND} :`,
-    // Prix d'abord : avant les corrections, qui relancent une recherche, voir
-    // gratuitement les propositions repliées sans prix (relecture ORD-5, à valider).
-    notRightWithoutPriceLead: "Elle est peut-être parmi les propositions sans prix :",
+    // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : les solutions de
+    // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte. Prix d'abord (relecture ORD-5) :
+    // voir gratuitement les propositions repliées sans prix avant toute nouvelle recherche.
+    notRightWithoutPrice: "Voir les pièces sans prix",
+    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} autres propositions` : "1 autre proposition"),
+    notRightDescribe: "Décrire avec des mots",
+    notRightDescribeDetail: "ex. « talons noirs vernis »",
+    notRightCircleAgainDetail: "Votre cercle est gardé, ajustez-le",
+    notRightFree: "Gratuit",
+    notRightOneSearch: "1 recherche",
     // Sans nom de fournisseur (décision du fondateur, 2026-10-21). Lot « premier
     // essai » : ne pousse plus à relancer la même image (même résultat, une
     // recherche de plus).
@@ -1253,6 +1280,12 @@ export const fr = {
     eraseOneConfirm: "Supprimer",
     eraseOneAlertBody: "Elle disparaît de « Récemment spottées » et de votre historique.",
     eraseAllAlertBody: "Vos Envies et vos achats restent.",
+    // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la mention de chaque case
+    // (« Gardée » est result.kept) ; « −20 % » : l'écart avec votre seuil, comme dans Activité.
+    tileNew: "Nouveau",
+    tileBought: "Achetée",
+    tileDrop: (percent: number) => `−${percent} %`,
+    tileDropSpoken: (percent: number) => `Baisse de prix de ${percent} %`,
     // « Mes vidéos et photos » (build 7, lot « garder », app iPhone seulement) : les
     // vidéos et photos importées de TikTok ou d'Instagram, gardées sur le
     // téléphone jusqu'à 30 jours (jamais sur nos serveurs, jamais dans la
@@ -1298,7 +1331,8 @@ export const fr = {
     title: "Envoyer à…",
     back: "Retour",
     searchLabel: "Rechercher un profil",
-    hint: "La personne retrouvera la pièce dans ses Envies, onglet « Reçues ». Certaines personnes n'acceptent que les pièces des comptes qu'elles suivent.",
+    // Croquis 40 (16 décembre 2026) : les pièces reçues sont la puce « Reçues » d'Enregistrements.
+    hint: "La personne retrouvera la pièce dans Enregistrements, sous « Reçues ». Certaines personnes n'acceptent que les pièces des comptes qu'elles suivent.",
     empty: "Aucun profil trouvé.",
     searchError: "La recherche a échoué. Réessayez.",
     send: "Envoyer",
@@ -1306,6 +1340,19 @@ export const fr = {
     sendTo: (name: string) => `Envoyer à ${name}`,
     sent: (name: string) => `Envoyée à ${name}`,
     sendError: "L'envoi a échoué. Réessayez.",
+  },
+  // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : la feuille « Envoyer » d'une pièce,
+  // la même partout (components/send-sheet.tsx). Glossaire (R30) : « Envoyer » à un membre, « Partager » hors de l'app.
+  sendSheet: {
+    title: "Envoyer",
+    sendTo: (name: string) => `Envoyer à ${name}`,
+    chooseFirst: "Choisissez d'abord une personne",
+    peopleEmpty: "Cherchez un profil pour lui envoyer cette pièce.",
+    peopleError: "Impossible de charger vos conversations. Cherchez un profil.",
+    copyLink: "Copier le lien",
+    shareTo: "Partager vers…",
+    postSent: (name: string) => `Publication envoyée à ${name}`,
+    postSentInvitation: (name: string) => `Invitation envoyée à ${name}, avec la publication`,
   },
   // Lot messages : messages privés entre membres (icône des messages en haut
   // du Fil et du Spotter, croquis 21 du 15 décembre 2026 ; bouton « Message »
@@ -1401,6 +1448,9 @@ export const fr = {
     removePiece: "Retirer la pièce jointe",
     pieceSent: (name: string) => `Pièce envoyée à ${name}`,
     pieceSentInvitation: (name: string) => `Invitation envoyée à ${name}, avec la pièce`,
+    // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon en haut à droite de la liste, et le titre du
+    // choix de la personne à qui écrire.
+    newMessage: "Nouveau message",
   },
   // Lot notifications : être prévenu des nouveaux messages sur l'iPhone
   // (feuille d'explication avant l'autorisation d'iOS, interrupteur des Réglages).
@@ -1578,6 +1628,10 @@ export const fr = {
     deleteLine: "Ses envies restent dans vos Envies.",
     deleteConfirmCta: "Supprimer",
     deleted: "Collection supprimée",
+    // Croquis 41 : retirer une envie de la collection affichée (elle reste dans vos Envies), avec « Annuler » 5 s.
+    removeFromCollection: "Retirer de cette collection",
+    removedFromCollection: (name: string) => `Retirée de « ${name} »`,
+    removeFromCollectionError: "L'envie n'a pas pu être retirée de la collection. Réessayez.",
     addToCollection: "Ajouter à une collection",
     sheetTitle: "Ajouter à une collection",
     sheetHint: "Une envie peut être dans plusieurs collections. Celles marquées « Amis » sont visibles par vos amis.",
@@ -1615,7 +1669,7 @@ export const fr = {
     // Étagères des amis (refonte) : là où vous rangez une envie, quand « Montrer mes Envies à mes amis » est allumé.
     privateNotOnShelf: "Une envie rangée dans une collection « Privée » n'apparaît pas dans les Envies que voient vos amis, sauf si elle est aussi dans une collection « Mes amis ».",
   },
-  // Lot 5 : pièces reçues (onglet « Reçues » des Envies).
+  // Lot 5 : pièces reçues (croquis 40, 16 décembre 2026 : la puce « Reçues » d'Enregistrements).
   received: {
     title: "Pièces reçues",
     back: "Retour",
@@ -1634,6 +1688,20 @@ export const fr = {
     removeConfirmCta: "Supprimer",
     removed: "Pièce supprimée",
     removeError: "La pièce n'a pas pu être supprimée. Réessayez.",
+  },
+  // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : Enregistrements,
+  // ouvert depuis Profil › Envies, comme les « Enregistrements » d'Instagram ; une puce par sorte de chose gardée.
+  savedHub: {
+    title: "Enregistrements",
+    chipsLabel: "Sections d'Enregistrements",
+    pieces: "Pièces",
+    posts: "Publications",
+    collections: "Collections",
+    received: "Reçues",
+    entryHint: "Vos pièces, publications enregistrées, collections et pièces reçues.",
+    // La puce Collections sans aucune collection (croquis 26 : un titre court, une phrase, UNE action).
+    collectionsEmptyTitle: "Aucune collection pour l'instant",
+    collectionsEmpty: "Créez une collection, puis ajoutez-y des envies et des publications enregistrées.",
   },
   feed: {
     emptyTitle: "Votre fil est encore calme",
@@ -1715,9 +1783,6 @@ export const fr = {
     privateNote: "Vos Envies sont privées : rien n'est partagé sans votre accord.",
     // Lot collections : quand les collections sont disponibles.
     privateNoteCollections: "Vos Envies sont privées, sauf celles que vous rangez dans une collection montrée à vos amis.",
-    tabsLabel: "Afficher",
-    mine: "Mes Envies",
-    received: "Reçues",
     // Charte (R4) : l'appui long sur une envie de la grille.
     openWish: "Ouvrir",
     // Recherche, tri et total (2026-11-09, lib/wishlist-view.ts). Textes à valider.

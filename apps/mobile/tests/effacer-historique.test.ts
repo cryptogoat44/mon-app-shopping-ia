@@ -92,13 +92,12 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
     // Hors de l'accueil (contexte vide), ou sans le feu vert : aucun appui long.
     expect(tile).toContain("const askOne = useContext(HistoryEraseContext).askOne;");
     expect(tile).toContain("const onErase = askOne ? () => askOne(entry.searchId) : undefined;");
-    // Build 11, troisième vague (croquis 18) : sur le site, l'appui long demande l'effacement ; sur l'iPhone, il
-    // appartient au menu d'iOS, dont « Supprimer » fait la même demande (tests/menus-ios.test.ts).
-    expect(tile).toContain('const nativeMenu = Platform.OS === "ios" && onErase !== undefined;');
-    expect(tile).toContain("onLongPress={nativeMenu ? holdForNativeMenu : onErase}");
-    expect(tile).toContain('onAction={(action) => (action === "erase" ? onErase() : onOpen())}');
-    expect(tile).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}');
-    expect(tile).toContain('onAccessibilityAction={onErase ? (event) => event.nativeEvent.actionName === "erase" && onErase() : undefined}');
+    // Build 11, troisième vague (croquis 18), puis croquis 44 (validé par le fondateur le 16 décembre 2026) : l'appui long
+    // ouvre le menu de la case (le menu d'iOS sur l'iPhone, la feuille commune ailleurs, les mêmes actions pour
+    // VoiceOver) ; « Supprimer » n'y est qu'avec le feu vert, et fait la même demande (tests/menus-ios.test.ts).
+    expect(tile).toMatch(/const actions = recentSearchMenuActions\(\{[\s\S]*?erase: onErase,\s+\}\);/);
+    expect(tile).toContain("<ActionContextMenu actions={actions}>");
+    expect(tile).toContain("{...menu}");
     const setting = source("components/history-erase-setting.tsx");
     expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<View style=\{settingsGroup\.divider\} \/>/);
     expect(source("app/(app)/settings.tsx")).toContain("<HistoryEraseSetting />");

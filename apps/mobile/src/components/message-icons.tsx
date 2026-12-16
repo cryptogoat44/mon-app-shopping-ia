@@ -55,6 +55,16 @@ export function BlockIcon({ size = 20, tint = color.danger, strokeWidth = 1.4 }:
   );
 }
 
+/** Croquis 43 « Messages plus simples » (validé par le fondateur le 16 décembre 2026) : le crayon de « Nouveau
+ * message », en haut à droite de la liste des conversations (le tracé et le trait du croquis, 1,5). */
+export function ComposeIcon({ size = 24, tint = color.encre, strokeWidth = 1.5 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 /** Croquis 21 « Messages en haut à droite » (validé par le fondateur le 15 décembre 2026) : la bulle ronde de l'icône
  * des messages, en haut du Fil et du Spotter (le trait du croquis, 1,6). Différente de la bulle carrée des
  * commentaires (CommentIcon) : on ne confond pas les deux. */

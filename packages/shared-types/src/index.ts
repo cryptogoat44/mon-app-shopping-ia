@@ -399,10 +399,13 @@ export interface ProductSearch {
    * (interrupteur coupé, recherche plus ancienne, ancien serveur). Les
    * propositions du complément sont dans `matches`, avec leur `origin`. */
   complement?: SearchComplement;
-  /** Relecture d'une recherche (GET /api/searches/:id) seulement : ses
+  /** Relecture d'une recherche (GET /api/searches/:id) : ses
    * propositions déjà gardées dans les Envies de la personne, ou rangées dans
    * son Vault — le résultat rouvert affiche « Gardée » et « Ajoutée au Vault ».
-   * Absents ailleurs, et d'un ancien serveur. */
+   * Croquis 44 « Un historique qui raconte » (validé par le fondateur le
+   * 16 décembre 2026) : aussi dans l'historique (GET /api/searches), pour la
+   * seule proposition montrée sur la case (« Gardée », « Achetée ») ; ajout
+   * compatible, sans migration. Absents d'un ancien serveur (aucune mention). */
   wishlistMatchIds?: string[];
   vaultMatchIds?: string[];
   /** Le verdict (lot « verdict », migration facultative 0055) : la phrase de
@@ -2296,6 +2299,10 @@ export interface WishAlertNews {
   threshold: number | null;
   currency: string | null;
   seenOn: string;
+  /** Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la proposition d'origine
+   * de l'Envie (null : envie sans proposition), pour que la case de « Récemment spottées » montre sa baisse de prix.
+   * Ajout compatible, sans migration ; absent d'un ancien serveur (aucune mention sur la case). */
+  productMatchId?: string | null;
 }
 
 /** GET /api/alerts/news : vos nouveautés (vide sans les alertes sur le serveur). */

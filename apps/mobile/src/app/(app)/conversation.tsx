@@ -96,6 +96,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
+import { SwipeToReply } from "@/components/swipe-to-reply";
 import { ReportBlockMenu, useReportBlock } from "@/components/report-block-menu";
 import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
@@ -226,6 +227,9 @@ function WebMessageOptions({ message, onPress }: { message: ChatMessage; onPress
 // VoiceOver a une action par réaction sur la bulle (« Réagir : Rire », ou
 // « Retirer votre réaction : Rire » pour la vôtre), avant celles du menu,
 // comme la capsule est au-dessus de lui. Deux appuis : le cœur, posé ou retiré.
+// Croquis 43 « Messages plus simples » (validé par le fondateur le 16 décembre 2026) : glisser la bulle vers la droite
+// y répond (components/swipe-to-reply.tsx : la flèche paraît, le petit retour haptique au seuil), comme Instagram ;
+// l'appui long, les deux appuis et l'action « Répondre » de VoiceOver ne changent pas.
 function Bubble({
   message,
   otherName,
@@ -240,6 +244,8 @@ function Bubble({
   aside = null,
   reactionKinds = false,
   onReact,
+  onSwipeReply,
+  onSwiping,
 }: {
   message: ChatMessage;
   otherName: string;
@@ -263,6 +269,11 @@ function Bubble({
   reactionKinds?: boolean;
   /** Une réaction choisie par VoiceOver sur la bulle ; absent : pas de réaction possible (le cœur d'avant, ou rien). */
   onReact?: (kind: MessageReactionKind) => void;
+  /** Croquis 43 : la bulle glissée vers la droite au-delà du seuil ; absent : elle ne glisse pas (pas de réponse
+   * possible, le site, la copie soulevée au-dessus du menu). */
+  onSwipeReply?: () => void;
+  /** Le glissé commence ou finit : l'écran suspend le défilement de la conversation pendant ce temps. */
+  onSwiping?: (active: boolean) => void;
 }) {
   const lastTap = useRef(0);
   const row = useRef<View>(null);
@@ -318,7 +329,7 @@ function Bubble({
       ) : null}
       <View ref={row} collapsable={false} style={[styles.bubbleRow, message.mine ? styles.rowMine : styles.rowTheirs]} testID={lifted ? undefined : `message-${message.id}`}>
         {message.mine ? aside : null}
-        <View style={styles.bubbleWrap}>
+        <SwipeToReply style={styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>
           <Pressable
             onPress={handlePress}
             onLongPress={longPress}
@@ -376,7 +387,7 @@ function Bubble({
               )}
             </View>
           ) : null}
-        </View>
+        </SwipeToReply>
         {message.mine ? null : aside}
       </View>
     </View>
@@ -420,6 +431,11 @@ function Bubble({
 // soulevé, le cœur à la place de « Aimer » ; la réaction de chacun des deux
 // membres sur la pastille de la bulle. Seulement si le serveur les a
 // (`reactions` de l'état de la messagerie) : sinon le cœur seul, comme avant.
+// Croquis 43 « Messages plus simples » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience », point
+// 22) : sur l'iPhone, glisser un message vers la droite y répond, comme Instagram : la barre « Réponse à … » paraît
+// au-dessus du champ, qui prend le clavier, et le message part avec sa référence (`replyToId`, migration 0044, déjà
+// sur le serveur). Seulement là où « Répondre » est proposé (serveur avec ces actions, conversation où l'on peut
+// écrire) ; le site garde son « ••• ».
 export default function ConversationScreen() {
   const { id, userId, wishId, collectionItemId, matchId } = useLocalSearchParams<{
     id?: string;
@@ -465,6 +481,10 @@ export default function ConversationScreen() {
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
+  // Croquis 43 : une bulle glissée pour répondre ; la conversation ne défile pas pendant ce temps.
+  const [swiping, setSwiping] = useState(false);
+  // Le champ, qui prend le clavier après un glissé pour répondre.
+  const inputRef = useRef<TextInput>(null);
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;
@@ -704,6 +724,16 @@ export default function ConversationScreen() {
   function webOptionsFor(message: ChatMessage, position: BubblePosition | undefined): ReactNode {
     if (Platform.OS !== "web" || actionsFor(message).length === 0) return null;
     return <WebMessageOptions message={message} onPress={() => openOptions(message, null, position)} />;
+  }
+
+  /** Croquis 43 : la bulle glissée vers la droite y répond (la barre « Réponse à … », puis le champ prend le clavier,
+   * comme Instagram). Absent : pas de « Répondre » pour ce message, ou le site (il garde son « ••• »). */
+  function swipeReplyFor(message: ChatMessage): (() => void) | undefined {
+    if (Platform.OS === "web" || !actionsFor(message).includes("reply")) return undefined;
+    return () => {
+      setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+      inputRef.current?.focus();
+    };
   }
 
   /** Le « j'aime » est montré tout de suite ; si le serveur refuse, il revient en arrière, avec un message. */
@@ -982,6 +1012,8 @@ export default function ConversationScreen() {
             keyboardShouldPersistTaps="handled"
             // Charte (R24) : glisser la conversation range le clavier.
             keyboardDismissMode="on-drag"
+            // Croquis 43 : pendant qu'une bulle glisse pour répondre, la conversation ne défile pas.
+            scrollEnabled={!swiping}
             // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui.
             onLayout={scrollToEndIfStuck}
             onContentSizeChange={scrollToEndIfStuck}
@@ -1006,6 +1038,8 @@ export default function ConversationScreen() {
                   aside={webOptionsFor(message, layout[index]?.position)}
                   reactionKinds={reactionsEnabled}
                   onReact={reactable(message) ? (kind) => void react(message, kind) : undefined}
+                  onSwipeReply={swipeReplyFor(message)}
+                  onSwiping={setSwiping}
                 />
                 {/* Une ligne de hauteur fixe : « Envoyé » devient « Vu » sans rien déplacer. */}
                 {receipt?.messageId === message.id ? (
@@ -1095,6 +1129,7 @@ export default function ConversationScreen() {
                     </Pressable>
                     <View style={styles.capsule}>
                       <TextInput
+                        ref={inputRef}
                         style={styles.input}
                         value={draft}
                         onChangeText={setDraft}

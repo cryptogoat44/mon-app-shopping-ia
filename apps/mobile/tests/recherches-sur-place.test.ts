@@ -340,9 +340,12 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
     expect(mode).toContain('keyboardDismissMode="on-drag"');
     expect(mode).toContain("automaticallyAdjustKeyboardInsets");
     expect(mode).toContain("onEndReached={history.loadMore}");
-    // Effacer une recherche : l'appui long et l'action VoiceOver, comme sur les cases de l'accueil.
+    // Effacer une recherche : l'appui long et l'action VoiceOver, comme sur les cases de l'accueil. Croquis 44 (validé par
+    // le fondateur le 16 décembre 2026) : le même menu que les cases (R4), qui donne aussi ses actions à VoiceOver.
     expect(mode).toContain("const askOne = useContext(HistoryEraseContext).askOne;");
-    expect(mode).toContain('accessibilityActions={onErase ? [{ name: "erase", label: t.retrouverPieces.eraseTileAction }] : undefined}');
+    expect(mode).toContain("<ActionContextMenu actions={actions}>");
+    expect(mode).toMatch(/const actions = recentSearchMenuActions\(\{[\s\S]*?erase: onErase,\s+\}\);/);
+    expect(mode).toContain("{...menu}");
     // Mots tapés dans la recherche ouverte : la même règle que dans le champ accroché.
     expect(home).toContain("onChangeText={onFieldText}");
     expect(home).toContain("onClear={onFieldClear}");

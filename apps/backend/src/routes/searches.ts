@@ -858,6 +858,26 @@ interface LaunchTrack {
   early: (() => void) | null;
 }
 
+/** Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : parmi les propositions
+ * montrées sur les cases de l'historique, celles que la personne a gardées (Envies) ou achetées (Mes achats). Deux
+ * lectures de plus par page (20 propositions au plus, par paquets : lib/keptPieces.ts) ; un échec n'empêche jamais
+ * l'historique de s'afficher (aucune mention, rien d'autre). */
+async function shownOwnership(fastify: FastifyInstance, userId: string, shownIds: readonly string[]): Promise<{ kept: ReadonlySet<string>; bought: ReadonlySet<string> }> {
+  if (shownIds.length === 0) return { kept: new Set(), bought: new Set() };
+  const [kept, bought] = await Promise.all([keptMatchIds(fastify, "wishlist_items", userId, shownIds), keptMatchIds(fastify, "vault_items", userId, shownIds)]);
+  return { kept: new Set(kept), bought: new Set(bought) };
+}
+
+/** La case de l'historique : `wishlistMatchIds` / `vaultMatchIds` seulement quand sa proposition y est (ajout
+ * compatible : une app plus ancienne les ignore, et une case sans rien garde exactement la forme d'avant). */
+function withShownOwnership(search: ProductSearch, shownId: string, owned: { kept: ReadonlySet<string>; bought: ReadonlySet<string> }): ProductSearch {
+  return {
+    ...search,
+    ...(owned.kept.has(shownId) ? { wishlistMatchIds: [shownId] } : {}),
+    ...(owned.bought.has(shownId) ? { vaultMatchIds: [shownId] } : {}),
+  };
+}
+
 /** Suit la réponse du lancement : partie (« finish ») ou connexion coupée
  * avant (« close », « Annuler »), une seule fois. Partie sur une connexion
  * encore ouverte : le chronomètre est réglé, puis l'étape lancée tôt démarre
@@ -1793,7 +1813,8 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       const affiliateUrls = await fetchAffiliateUrls(fastify, shownIds);
       const feedback = await fetchFeedbackReasons(fastify, userId, shownIds);
       const textOn = await voieCActive(fastify);
-      return reply.send(entries.map((entry) => toProductSearch(entry.row, [entry.match], affiliateUrls, feedback, textOn)));
+      const owned = await shownOwnership(fastify, userId, shownIds);
+      return reply.send(entries.map((entry) => withShownOwnership(toProductSearch(entry.row, [entry.match], affiliateUrls, feedback, textOn), entry.match.id, owned)));
     }
 
     let recent = fastify.supabaseAdmin.from("product_searches").select("*").eq("user_id", userId).eq("status", "completed");
@@ -1853,12 +1874,13 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, topMatchIds);
     // « Que cherchez-vous ? » annoncé seulement si la voie C est en service (coupée : jamais sondée).
     const textSearchOn = await voieCActive(fastify);
+    const owned = await shownOwnership(fastify, userId, topMatchIds);
 
     return reply.send(
       rows
         .map((row) => {
           const topMatch = topMatchBySearch.get(row.id);
-          return topMatch ? toProductSearch(row, [topMatch], affiliateUrlByMatchId, feedbackByMatchId, textSearchOn) : null;
+          return topMatch ? withShownOwnership(toProductSearch(row, [topMatch], affiliateUrlByMatchId, feedbackByMatchId, textSearchOn), topMatch.id, owned) : null;
         })
         .filter((search): search is ProductSearch => search !== null)
     );

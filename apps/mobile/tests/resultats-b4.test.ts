@@ -236,9 +236,10 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
     expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }");
   });
 
-  it("« Envoyer à un ami » et « Plus disponible ? » restent visibles, à leur place", () => {
+  it("« Plus disponible ? » reste visible, à sa place ; « Envoyer » est une case de la rangée (croquis 39)", () => {
     const links = screen.slice(screen.indexOf("<View style={styles.quietLinks}>"));
-    expect(links.indexOf("<SendToFriendLink")).toBeGreaterThan(-1);
+    expect(links.indexOf("<StockReportLink")).toBeGreaterThan(-1);
     expect(links.indexOf("<StockReportLink")).toBeLessThan(links.indexOf("</View>"));
+    expect(screen.slice(screen.indexOf("<ActionRow labels={actionLabels}"), screen.indexOf("<PieceExtraActions"))).toContain('testID="envoyer-piece"');
   });
 });

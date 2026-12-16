@@ -7,11 +7,14 @@ import { HISTORY_SEARCH_DELAY_MS, historyCursor, mergeHistoryPage, normalizeHist
 import { deleteAllSearches, deleteSearch, erasedLocally, visibleHistory, type EraseResult } from "@/lib/history-erase";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 
-/** Une ligne de l'historique : la recherche, sa date et la pièce montrée. */
+/** Une ligne de l'historique : la recherche, sa date et la pièce montrée. Croquis 44 (16 décembre 2026) : `kept` et
+ * `bought`, seulement quand un serveur récent dit que CETTE pièce est dans vos Envies ou dans Mes achats. */
 export interface HistoryEntry {
   searchId: string;
   createdAt: string;
   piece: Piece;
+  kept?: true;
+  bought?: true;
 }
 
 /** `loading` : première page en cours ; `more` : la suite ; `failed` :

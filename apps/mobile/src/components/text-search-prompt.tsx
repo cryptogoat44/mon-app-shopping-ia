@@ -62,6 +62,7 @@ export function TextSearchPrompt({
   onClosed,
   withIntro = true,
   autoStart = false,
+  autoFocus = false,
 }: {
   searchId: string;
   /** Mots tapés sous la photo au lancement, quand le brouillon est encore en mémoire. */
@@ -79,6 +80,9 @@ export function TextSearchPrompt({
    * une seule fois pour cette invitation (l'écran s'assure, lui, qu'elle ne
    * part qu'une fois par recherche). */
   autoStart?: boolean;
+  /** Croquis 42 : ouverte depuis « Décrire avec des mots » (« Ce n'est pas la bonne pièce ? ») : le champ prend le
+   * clavier tout de suite. */
+  autoFocus?: boolean;
 }) {
   const [words, setWords] = useState(initialWords ?? "");
   const [state, setState] = useState<PromptState>({ kind: "idle", failure: null });
@@ -175,7 +179,7 @@ export function TextSearchPrompt({
           {t.launch.title}
         </Text>
       )}
-      <QueryInput value={words} onChangeText={setWords} onSubmit={search} testID="text-search-words" label={t.launch.title} placeholder={t.launch.placeholder} />
+      <QueryInput value={words} onChangeText={setWords} onSubmit={search} autoFocus={autoFocus} testID="text-search-words" label={t.launch.title} placeholder={t.launch.placeholder} />
       <Text style={styles.note}>{t.result.textSearchNote}</Text>
       {limit ? (
         <>

@@ -244,17 +244,18 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(actionsInTwoRows(1280, 1, actions)).toBe(false);
   });
 
-  it("« Partager le look » ne compte pas : une rangée à 390 pt (FR, texte normal) ; deux à 320 pt et à 390 pt texte × 1,3", () => {
+  it("croquis 39 « Garder · Envoyer · Plus » : trois libellés courts, une rangée de 320 pt au texte doublé ; « Partager le look » et « Je l'ai achetée » sont dans « Plus »", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
-    expect(screen).toContain("const actionLabels = [t.result.keep, t.result.markAsBought, t.result.share, ...(piece.real ? [t.result.moreShort] : [])];");
-    expect(screen).not.toMatch(/const actionLabels = [^\n]*t\.look\.share/);
-    // Refusé : avec « Partager le look » (16 caractères), la rangée passait à deux rangées à 390 pt.
+    expect(screen).toContain("const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];");
+    expect(screen).not.toMatch(/const actionLabels = [^\n]*(t\.look\.share|t\.result\.markAsBought)/);
+    const three = [fr.result.keep, fr.sendSheet.title, fr.result.moreShort];
+    const threeEn = [en.result.keep, en.sendSheet.title, en.result.moreShort];
+    for (const [width, scale] of [[320, 1], [390, 1], [390, 1.3], [320, 2]] as const) {
+      expect(actionsInTwoRows(width, scale, three, 3), `${width} × ${scale}`).toBe(false);
+      expect(actionsInTwoRows(width, scale, threeEn, 3), `${width} × ${scale} (EN)`).toBe(false);
+    }
+    // Refusé avant le croquis 39 : avec « Partager le look » (16 caractères) parmi quatre cases, deux rangées à 390 pt.
     expect(actionsInTwoRows(390, 1, [...actions.slice(0, 2), fr.look.share, actions[3]])).toBe(true);
-    // Permis : les libellés qui doivent tenir sur une ligne.
-    expect(actionsInTwoRows(390, 1, actions)).toBe(false);
-    expect(actionsInTwoRows(393, 1, actions)).toBe(false);
-    expect(actionsInTwoRows(320, 1, actions)).toBe(true);
-    expect(actionsInTwoRows(390, 1.3, actions)).toBe(true);
   });
 
   it("fiche d'une envie : côte à côte à 390 pt ; l'un sous l'autre à 320 pt et à 390 pt texte × 1,3 ; un seul bouton, jamais « empilé »", () => {
@@ -338,7 +339,8 @@ describe("7 · l'accueil : la date courte des cases, le maillon du lien", () => 
     const tile = read("src/components/recent-searches.tsx");
     expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale());");
     expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName]");
-    expect(tile).toContain("accessibilityLabel={`${piece.name}, ${spoken}`}");
+    // Croquis 44 (validé par le fondateur le 16 décembre 2026) : le prix et la mention de la case, lus avant le jour.
+    expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(\", \")}");
     expect(tile).not.toMatch(/<Text style=\{styles\.meta\} numberOfLines=\{1\}>\s*\{meta\}/);
     // La date ne rétrécit pas avant la boutique, mais reste bornée à la case (refusé : elle débordait au grand texte).
     expect(tile).toMatch(/\n  metaDay: \{ flexShrink: 0, maxWidth: "100%" \}/);

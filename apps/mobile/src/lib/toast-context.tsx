@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Keyboard, Platform, Text, useWindowDimensions, type KeyboardEvent, type View } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Keyboard, Platform, Pressable, Text, useWindowDimensions, type KeyboardEvent, type View } from "react-native";
 import { useIsFocused, usePathname } from "expo-router";
 import { FullWindowOverlay } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { duration, easing } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 import { FLOATING_BAR } from "./tab-bar-metrics";
@@ -20,10 +21,27 @@ const FADE_OUT_MS = duration.quick;
 const useNativeDriver = Platform.OS !== "web";
 /** Écran quitté (build 11) : le message s'efface plus vite, pendant que l'écran suivant arrive. */
 const LEAVE_FADE_MS = duration.quick;
+/** Croquis 41 : un message qui porte « Annuler », VoiceOver allumé : au moins ce temps, pour aller jusqu'au bouton. */
+const ACTION_WITH_SCREEN_READER_MS = 10000;
+
+/** Croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026) : UNE action au plus dans
+ * le message (« Annuler »), à droite du texte. */
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+  /** Ce que fait le bouton, pour VoiceOver. */
+  accessibilityHint?: string;
+}
 
 export interface ToastOptions {
   /** Durée d'affichage d'un message plus long à lire (2,2 s sinon). */
   durationMs?: number;
+  /** Croquis 41 : le bouton du message (« Annuler »). Toucher le bouton efface aussi le message. */
+  action?: ToastAction;
+  /** Croquis 41 : appelé une seule fois, quand le message s'en va, quelle qu'en soit la raison : temps écoulé, autre
+   * message, écran quitté, app passée en arrière-plan, bouton touché. Ce qui attendait sa fin part alors
+   * (lib/undo-removal.ts : l'appel qui retire vraiment). */
+  onHide?: () => void;
 }
 
 interface ToastContextValue {
@@ -37,7 +55,7 @@ const KeepClearContext = createContext<KeepClearRegistry<View> | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
   // Chaque message a son numéro : sur l'iPhone, sa couche est posée au-dessus
   // de ce qui est ouvert au moment où il s'affiche.
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; action: ToastAction | null } | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastId = useRef(0);
@@ -45,14 +63,55 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // Build 11, troisième vague (lib/toast-placement.ts, toastOnNavigation) : le message affiché, depuis quand, et s'il a
   // déjà passé un changement d'écran.
   const shown = useRef<{ id: number; at: number; carried: boolean } | null>(null);
+  // Croquis 41 : ce qui attend la fin du message affiché (options.onHide), appelé une seule fois (`finish`).
+  const ending = useRef<(() => void) | null>(null);
+  const screenReader = useRef(false);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let alive = true;
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then((enabled) => {
+        if (alive) screenReader.current = enabled;
+      })
+      .catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", (enabled) => {
+      screenReader.current = enabled;
+    });
+    return () => {
+      alive = false;
+      subscription.remove();
+    };
+  }, []);
+
+  /** Le message affiché s'en va : ce qui attendait sa fin part, une seule fois. */
+  const finish = useCallback(() => {
+    const pending = ending.current;
+    ending.current = null;
+    pending?.();
+  }, []);
+
+  /** Effacer tout de suite le message affiché (bouton touché, app en arrière-plan). */
+  const hideNow = useCallback(() => {
+    const current = shown.current;
+    finish();
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    shown.current = null;
+    Animated.timing(opacity, { toValue: 0, duration: LEAVE_FADE_MS, easing: easing.standard, useNativeDriver }).start(() => {
+      if (current) setToast((previous) => (previous?.id === current.id ? null : previous));
+    });
+  }, [finish, opacity]);
 
   const showToast = useCallback(
     (text: string, options?: ToastOptions) => {
       if (hideTimer.current) clearTimeout(hideTimer.current);
+      // Croquis 41 : un message remplacé s'en va : ce qui attendait sa fin part maintenant.
+      finish();
+      ending.current = options?.onHide ?? null;
+      const action = options?.action ?? null;
       lastId.current += 1;
       const id = lastId.current;
       shown.current = { id, at: Date.now(), carried: false };
-      setToast({ id, message: text });
+      setToast({ id, message: text, action });
       // Les lecteurs d'écran ne voyaient pas passer ces confirmations
       // (audit Lot Q, A11Y-03). Sur le web, la zone annoncée ci-dessous (aria-live)
       // s'en charge. Sur l'iPhone, l'annonce attend la fin de la précédente (analyse VoiceOver du 16 décembre 2026) :
@@ -61,16 +120,31 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       else if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(text);
       opacity.setValue(0);
       Animated.timing(opacity, { toValue: 1, duration: FADE_IN_MS, easing: easing.standard, useNativeDriver }).start();
+      const wait = options?.durationMs ?? VISIBLE_DURATION_MS;
       hideTimer.current = setTimeout(() => {
+        if (shown.current?.id === id) finish();
         // Un message arrivé pendant que celui-ci disparaît reste affiché.
         Animated.timing(opacity, { toValue: 0, duration: FADE_OUT_MS, easing: easing.standard, useNativeDriver }).start(() => {
           if (shown.current?.id === id) shown.current = null;
           setToast((current) => (current?.id === id ? null : current));
         });
-      }, options?.durationMs ?? VISIBLE_DURATION_MS);
+      }, action && screenReader.current ? Math.max(wait, ACTION_WITH_SCREEN_READER_MS) : wait);
     },
-    [opacity]
+    [opacity, finish]
   );
+
+  // Croquis 41 : l'app passe en arrière-plan (ou, sur l'iPhone, le sélecteur d'apps s'ouvre) avec un message qui
+  // attend sa fin : il s'en va, et ce qui attendait part tout de suite (un retrait n'attend pas une app fermée).
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background" || (Platform.OS === "ios" && state === "inactive")) {
+        if (ending.current) hideNow();
+      }
+    });
+    return () => subscription.remove();
+  }, [hideNow]);
+  // Les messages démontés (app rechargée) : ce qui attendait la fin du message affiché part aussi.
+  useEffect(() => () => finish(), [finish]);
 
   // Build 11, troisième vague (croquis 18) : « Recherche supprimée. » restait sur l'écran ouvert juste après. À chaque
   // changement d'écran (onglet, pièce ouverte, retour), le message affiché s'efface, sauf celui que le même geste vient
@@ -87,6 +161,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       return;
     }
     shown.current = null;
+    // Croquis 41 : écran quitté, le message s'en va : ce qui attendait sa fin part.
+    finish();
     if (hideTimer.current) clearTimeout(hideTimer.current);
     Animated.timing(opacity, { toValue: 0, duration: LEAVE_FADE_MS, easing: easing.standard, useNativeDriver }).start(() =>
       setToast((previous) => (previous?.id === current.id ? null : previous))
@@ -100,7 +176,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       <KeepClearContext.Provider value={keepClear}>
         {children}
-        {toast ? <ToastBubble key={toast.id} message={toast.message} opacity={opacity} keepClear={keepClear} /> : null}
+        {toast ? (
+          <ToastBubble
+            key={toast.id}
+            message={toast.message}
+            action={toast.action}
+            onAction={() => {
+              toast.action?.onPress();
+              hideNow();
+            }}
+            opacity={opacity}
+            keepClear={keepClear}
+          />
+        ) : null}
       </KeepClearContext.Provider>
     </ToastContext.Provider>
   );
@@ -192,8 +280,21 @@ export function useKeyboardHeight(): number {
  * feuille ouverte par-dessus les écrans (« Nouvelle publication », ajout au
  * Vault) le cachait, comme le clavier, au-dessus duquel il se place. VoiceOver
  * le lit par l'annonce : la couche ne le retient pas, et le message n'y est
- * pas lu une seconde fois. */
-function ToastBubble({ message, opacity, keepClear }: { message: string; opacity: Animated.Value; keepClear: KeepClearRegistry<View> }) {
+ * pas lu une seconde fois — sauf quand il porte un bouton (croquis 41,
+ * « Annuler ») : VoiceOver doit pouvoir l'atteindre. */
+function ToastBubble({
+  message,
+  action,
+  onAction,
+  opacity,
+  keepClear,
+}: {
+  message: string;
+  action: ToastAction | null;
+  onAction: () => void;
+  opacity: Animated.Value;
+  keepClear: KeepClearRegistry<View>;
+}) {
   const keyboardHeight = useKeyboardHeight();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -212,14 +313,20 @@ function ToastBubble({ message, opacity, keepClear }: { message: string; opacity
   });
   const bubble = (
     <Animated.View
-      pointerEvents="none"
-      accessibilityElementsHidden={ios}
+      pointerEvents={action ? "box-none" : "none"}
+      accessibilityElementsHidden={ios && !action}
       onLayout={(event) => setToastHeight(event.nativeEvent.layout.height)}
-      style={[styles.toast, { opacity, bottom }]}
+      style={[styles.toast, action ? styles.toastWithAction : null, { opacity, bottom }]}
     >
-      <Text style={styles.toastText} accessibilityLiveRegion="polite">
+      <Text style={action ? styles.toastTextWithAction : styles.toastText} accessibilityLiveRegion="polite">
         {message}
       </Text>
+      {action ? (
+        // Croquis 41 : « Annuler » à droite, en demi-gras, 44 pt sous le doigt.
+        <Pressable onPress={onAction} accessibilityRole="button" accessibilityHint={action.accessibilityHint} style={withPressed(styles.action)} testID="message-court-action">
+          <Text style={styles.actionLabel}>{action.label}</Text>
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
   if (!ios) return bubble;
@@ -238,4 +345,22 @@ const styles = themedStyles(() => ({
     alignItems: "center",
   },
   toastText: { color: color.blanc, fontSize: font.secondary, fontWeight: "600" },
+  // Croquis 41 « Annuler plutôt que confirmer » : la même place et les mêmes couleurs (l'encre, le texte « blanc » du
+  // thème) ; un bandeau de 16 pt de marge, coins de carte, le texte à gauche et « Annuler » à droite (48 pt de haut).
+  toastWithAction: {
+    left: space.md,
+    right: space.md,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: space.xs / 2,
+    paddingLeft: space.md,
+    paddingRight: space.xs,
+    gap: space.sm,
+  },
+  toastTextWithAction: { flex: 1, color: color.blanc, fontSize: font.secondary, lineHeight: lineHeight.secondary },
+  action: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: space.sm + space.xs, alignItems: "center", justifyContent: "center" },
+  actionLabel: { color: color.blanc, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold },
 }));

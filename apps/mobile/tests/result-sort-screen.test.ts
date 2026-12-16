@@ -88,7 +88,9 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
 
   it("mêmes sections, dans le même ordre : autres propositions, ligne d'attente, boutiques, vos mots, « Sans prix »", () => {
     let from = screen.indexOf(") : (", screen.indexOf("{priceSort ? ("));
-    for (const marker of ["{t.result.otherProposals}", "<ShopsPending />", '<ResultComplement source="ai"', 'source="words"', "<NoPriceSection", "{textSearch(true)}"]) {
+    // Croquis 42 (16 décembre 2026) : « Que cherchez-vous ? » reste tout en bas, ouvert depuis la feuille « Ce n'est pas
+    // la bonne pièce ? » (ou parti de lui-même), plus affiché d'office.
+    for (const marker of ["{t.result.otherProposals}", "<ShopsPending />", '<ResultComplement source="ai"', 'source="words"', "<NoPriceSection", "textSearch(!describeOpen)"]) {
       const at = screen.indexOf(marker, from);
       expect(at, marker).toBeGreaterThan(from);
       from = at;

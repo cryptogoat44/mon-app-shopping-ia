@@ -31,7 +31,8 @@ describe("les textes, FR et EN", () => {
   });
 
   it("ajoutés à la fin de leur section, sans déplacer les clés existantes", () => {
-    expect(Object.keys(fr.analysis)).toEqual(["title", "usual", "slow", "cancel", "uploadSending", "uploadSent", "uploadComparing"]);
+    // Croquis 45 (validé par le fondateur le 16 décembre 2026) : « Continuer à naviguer » et son indication, à la fin aussi.
+    expect(Object.keys(fr.analysis)).toEqual(["title", "usual", "slow", "cancel", "uploadSending", "uploadSent", "uploadComparing", "leave", "leaveHint"]);
     expect(Object.keys(en.analysis)).toEqual(Object.keys(fr.analysis));
   });
 });
@@ -51,7 +52,10 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
     // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
     expect(styleOf(skeleton, "upload")).toBe(" fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs ");
     expect(styleOf(skeleton, "uploadCheck")).toBe(" color: color.encre ");
-    expect(skeleton).toMatch(/<UploadLine step=\{upload\} \/>\s+\)\}\s+<\/ScrollView>/);
+    // Croquis 45 : seul « Continuer à naviguer » vient après elle, et seulement une fois la photo envoyée (la ligne ne
+    // change plus alors) : elle ne déplace toujours rien.
+    expect(skeleton).toMatch(/<UploadLine step=\{upload\} \/>\s+\)\}\s+\{onLeave \? \(/);
+    expect(skeleton.slice(skeleton.indexOf("{onLeave ? (")).match(/<\/ScrollView>/)).not.toBeNull();
   });
 
   // Relecture finale du build 8 : la ligne de durée change de texte au milieu de son fondu (« C'est plus long que
@@ -109,9 +113,11 @@ describe("l'attente : ce qu'elle lit, ce qu'elle annonce, ce qu'elle passe au ca
     expect(screen).toContain("const upload = useSyncExternalStore(onUploadStepChange, readUpload, readUpload);");
     // Une seule valeur, `upload`, pour les trois : le squelette, l'annonce de VoiceOver, le calque d'entrée.
     expect(screen.match(/useSyncExternalStore\(/g)).toHaveLength(1);
-    expect(screen).toContain("upload={upload} />");
+    expect(screen).toContain("upload={upload} onLeave={leave ? onLeave : undefined} />");
     expect(screen).toContain("}, [upload, focused]);");
-    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload }, focused);");
+    // Croquis 45 : « Continuer à naviguer » se lit de la même valeur (la photo envoyée).
+    expect(screen).toContain('const leave = onLeave !== undefined && upload === "sent";');
+    expect(screen).toContain("rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload, leave }, focused);");
   });
 
   it("« Photo envoyée » annoncé une fois, en file d'attente, sans l'autre phrase ; seulement devant, seulement sur iPhone", () => {
@@ -126,6 +132,6 @@ describe("l'attente : ce qu'elle lit, ce qu'elle annonce, ce qu'elle passe au ca
     takeWaitingLook();
     rememberWaitingLook(look, true);
     expect(takeWaitingLook()).toEqual(look);
-    expect(waiting.slice(waiting.indexOf("export function WaitingEntryOverlay("))).toContain("breathing={false} upload={look.upload} />");
+    expect(waiting.slice(waiting.indexOf("export function WaitingEntryOverlay("))).toContain("breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />");
   });
 });

@@ -231,11 +231,12 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
   const screen = read("src/app/(app)/spot/result.tsx");
   const bar = read("src/components/result-sort-bar.tsx");
 
-  it("« Envoyer à un ami » et « Plus disponible ? » : visibles sur la carte, côte à côte, jamais sous « Plus »", () => {
+  it("« Plus disponible ? » : visible sur la carte, jamais sous « Plus » ; « Envoyer à un ami » est devenu la case « Envoyer » (croquis 39)", () => {
     const links = screen.slice(screen.indexOf("<View style={styles.quietLinks}>"));
-    expect(links.indexOf("<SendToFriendLink")).toBeGreaterThan(-1);
-    expect(links.indexOf("<StockReportLink")).toBeGreaterThan(links.indexOf("<SendToFriendLink"));
+    expect(links.indexOf("<StockReportLink")).toBeGreaterThan(-1);
     expect(links.indexOf("<StockReportLink")).toBeLessThan(links.indexOf("</View>"));
+    expect(screen).not.toContain("SendToFriendLink");
+    expect(screen).toContain("onPress={handleSend}");
     expect(styleOf(screen, "quietLinks")).toContain('flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg');
     // Refusé : dans une feuille ou dans le menu « … ».
     const sheet = read("src/components/result-feedback-sheet.tsx");
@@ -272,7 +273,7 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
     expect(styleOf(screen, "sectionHead")).toContain("marginTop: space.lg, marginBottom: 12");
     expect(styleOf(screen, "sectionTitle")).not.toContain("marginTop");
     expect(styleOf(screen, "grid")).toContain("rowGap: space.md");
-    expect(styleOf(screen, "sendToFriend")).toContain("marginTop: 0");
+    expect(styleOf(screen, "quietLink")).toContain("marginTop: 0");
   });
 
   it("barre de tri : résumé seul, puis les deux pastilles sur une ligne ; testID conservés", () => {
@@ -312,7 +313,7 @@ describe("zones tactiles intactes", () => {
     expect(styleOf(bar, "chipLabel")).toContain("flexShrink: 1");
     expect(bar).not.toMatch(/styles\.chipLabel[^>]*numberOfLines/);
     expect(read("src/components/proposal-card.tsx")).toMatch(/shopLink: \{ minHeight: size\.touchTarget/);
-    for (const path of ["src/components/send-to-friend-link.tsx", "src/components/stock-report-sheet.tsx", "src/components/spot-corrections.tsx"]) {
+    for (const path of ["src/components/stock-report-sheet.tsx", "src/components/spot-corrections.tsx"]) {
       expect(read(path), path).toMatch(/minHeight: (44|size\.touchTarget)/);
     }
     const publish = read("src/app/(app)/post-item/new.tsx");
@@ -367,7 +368,7 @@ describe("coins doux partout où une pièce s'affiche", () => {
     ["src/components/friend-collections.tsx", "cover", "radius.thumb"],
     ["src/components/message-wish-card.tsx", "image", "radius.thumb"],
     ["src/components/message-post-card.tsx", "image", "radius.thumb"],
-    ["src/app/(app)/enregistrees.tsx", "cell", "radius.thumb"],
+    ["src/components/saved-posts-grid.tsx", "cell", "radius.thumb"],
     ["src/app/(app)/profil.tsx", "cell", "radius.thumb"],
     ["src/app/(app)/(tabs)/profile/index.tsx", "thumb", "radius.thumb"],
     ["src/components/post-card.tsx", "media", "radius.piece"],

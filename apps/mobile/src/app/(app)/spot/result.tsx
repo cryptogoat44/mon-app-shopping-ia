@@ -6,7 +6,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
-import type { MatchFeedbackReason, ProductSearch, ShopOffer, VaultCategory, VerdictLevel } from "@monapp/shared-types";
+import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
@@ -18,7 +18,7 @@ import { closeSpotter } from "@/lib/spot-navigation";
 import { addToWishlist, loadSpotResult } from "@/api/client";
 import { clearLastSpotResult, getLastSpotResult, rememberLaunchExtras, withLaunchExtras } from "@/api/spotSession";
 import type { Piece, SpotFailReason, SpotResult } from "@/api/types";
-import { addVaultItemFromMatch, fetchMessagesStatus, fetchProductMatchOffer, fetchSearch, fetchShops, fetchWishAlertsStatus } from "@/lib/api";
+import { addVaultItemFromMatch, fetchMessagesStatus, fetchProductMatchOffer, fetchSearch, fetchShops, fetchWishAlertsStatus, republishWish } from "@/lib/api";
 import { createOfferQueue, offerForCountry, offersOfSearch, shownPrice, shownStock, withOffers, withoutReadPrice } from "@/lib/shop-offer";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { chooseInitialResult, hdRereadDue, pieceTitle, withHdImages, withoutTextPrompt, withTextSearch, type InitialResultState } from "@/lib/spot-result";
@@ -50,14 +50,13 @@ import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
 import { autoTextSearchDue, autoTextSearchWords, claimAutoTextSearch } from "@/lib/auto-text-search";
-import { failureCorrections, successCorrections, successSheetActions, type Correction } from "@/lib/spot-corrections";
+import { failureCorrections, sheetActionCost, successCorrections, successSheetActions, type Correction } from "@/lib/spot-corrections";
 import { withIds } from "@/lib/owned-marks";
 import { capacityMessages } from "@/lib/use-search-limits";
 import { VAULT_CATEGORIES } from "@/lib/vault-labels";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { messagesStatus } from "@/lib/conversations";
-import { useMessagesStatus } from "@/lib/use-messages-status";
-import { canSendToFriend, sendToFriend } from "@/lib/send-to-friend";
+import type { SendToFriendFrom } from "@/lib/send-to-friend";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { ResultsSkeleton } from "@/components/results-skeleton";
@@ -67,12 +66,12 @@ import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
-import { BagCheckIcon, BookmarkIcon, ExternalLinkIcon, MoreIcon, ShareIcon } from "@/components/icons";
+import { BookmarkIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
 import { NoPriceNotice } from "@/components/no-price-notice";
-import { CorrectionButtons, CorrectionsLink, CorrectionsSheet, useCorrections } from "@/components/spot-corrections";
-import { ActionButtons, type Action } from "@/components/spot-launch-views";
+import { CorrectionButtons, CorrectionsLink, CorrectionsSheet, useCorrections, type CorrectionsSheetOption } from "@/components/spot-corrections";
+import type { Action } from "@/components/spot-launch-views";
 import { ReportedLine, useResultFeedback } from "@/components/result-feedback-sheet";
 import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/components/result-complement";
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
@@ -104,7 +103,6 @@ import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
 import { KeptNotice } from "@/components/kept-notice";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
-import { SendToFriendLink } from "@/components/send-to-friend-link";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { useAuth } from "@/lib/auth-context";
 import { keepAlertAllowed, keptNoticeAlert, turnOffKeepAlert, turnOnKeepAlert, type KeepAlertOrigin, type KeptWish } from "@/lib/keep-alert";
@@ -120,10 +118,13 @@ import { usePushOffer } from "@/components/push-offer-sheet";
 import { ZoomTarget } from "@/components/zoom-transition";
 import { Pop } from "@/components/pop";
 import { LookConfirmSheet } from "@/components/look-confirm-sheet";
-import { createLook, rememberedLookReused, rememberedLookUrl, rememberLookUrl, shareLookLink, useLookPagesStatus } from "@/lib/look-pages";
+import { SendSheet } from "@/components/send-sheet";
+import { useSheetContent } from "@/components/sheet";
+import { copyLookLink, createLook, rememberedLookReused, rememberedLookUrl, rememberLookUrl, shareLookLink, useLookPagesStatus } from "@/lib/look-pages";
 import { dayOf, lookShareAllowed } from "@/lib/look-page";
 import { ApiError } from "@/lib/api-error";
 import type { MenuAction } from "@/lib/native-menus";
+import { shareOutsideInMenu } from "@/lib/wish-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { withPressed } from "@/theme/pressed";
@@ -214,6 +215,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const lookStatus = useLookPagesStatus();
   const [lookTarget, setLookTarget] = useState<Piece | null>(null);
   const [lookBusy, setLookBusy] = useState(false);
+  // « Copier le lien » de la feuille « Envoyer » passe par la même page look que « Partager » : ce que fera « Créer le
+  // lien » une fois confirmé (partager, ou copier).
+  const lookMode = useRef<"share" | "copy">("share");
+  // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : la feuille « Envoyer » de la grande
+  // carte (sa case de la rangée) ou d'une carte (appui long) ; la pièce, et d'où elle part (statistiques).
+  const [sendTarget, setSendTarget] = useState<{ piece: Piece; from: SendToFriendFrom } | null>(null);
+  const sendShown = useSheetContent(sendTarget);
   const [blockedMerchantUrl, setBlockedMerchantUrl] = useState<string | null>(null);
   const [showAllOthers, setShowAllOthers] = useState(false);
   // Section « Sans prix » dépliée : son bouton, ou « Ce n'est pas la bonne pièce ? » (relecture ORD-5).
@@ -226,6 +234,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const reportedFor = (p: Piece) => (feedbackOverrides.has(p.id) ? (feedbackOverrides.get(p.id) ?? null) : (p.feedbackReason ?? null));
   // Voie B (lot c) : seconde recherche avec les mots refusée, sans leurs propositions pour l'instant.
   const [textSearchUsed, setTextSearchUsed] = useState(false);
+  // Croquis 42 : « Que cherchez-vous ? » ouvert depuis « Décrire avec des mots » (« Ce n'est pas la bonne pièce ? »).
+  const [describeOpen, setDescribeOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   // La rangée d'actions passe en deux rangées de deux dès que « Je l'ai achetée » ne tient plus sur une ligne
   // dans sa case : selon la largeur ET la taille du texte (lot « finitions de l'œil », lib/text-fit.ts).
@@ -309,21 +319,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [pickedInPriceList, setPickedInPriceList] = useState(Boolean(matchId));
   // Le tri au moment où « Chercher » a été touché ne suffit pas (handleTextSearchDone) : le tri en cours.
   const priceSortRef = useRef(priceSort);
-  // « Envoyer à un ami » (lib/send-to-friend.ts) : seulement avec la messagerie du serveur.
-  const messages = useMessagesStatus();
   // Lot 2 : « Plus disponible ? » (lib/wish-alerts.ts), seulement avec les alertes du serveur.
   const alerts = useWishAlertsStatus();
   const [stockReport, setStockReport] = useState<StockReportTarget | null>(null);
   // Zoom à deux doigts sur place de la grande carte (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, pour la
   // grande carte et tous les « Voir chez … » des cartes (lib/use-purchase-question.ts) ;
   // jamais pour une pièce déjà au Vault, ni par-dessus une autre feuille.
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,
     owned: (target) => bought.has(target.matchId),
-    sheetOpen: correctionsOpen || stockReport !== null,
+    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null,
   });
   // Pays de la recherche, pour l'alerte de baisse de prix de « Garder » (lib/keep-alert.ts).
   const keepAlertCountry = searchCountryFrom(acceptLanguage());
@@ -388,7 +396,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       };
   const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;
   const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;
-  const lookAllowed = lookShareAllowed(lookStatus, piece, result);
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.
   const placements: ReadonlyMap<number, ClickPlacement> = result ? clickPlacements(result, startIndex) : new Map();
 
@@ -835,50 +842,99 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     return feedbackMenu(target.id, reportedFor(target), (reason) => setFeedbackOverrides((previous) => new Map(previous).set(target.id, reason)));
   }
 
-  /** L'appui long sur une carte (R4) : les actions de la rangée de la grande carte, pour cette pièce. */
+  /** L'appui long sur une carte (R4) : les actions de la rangée de la grande carte, pour cette pièce (« Garder »,
+   * « Envoyer », puis ce que contient « Plus » : « Je l'ai achetée », « Partager », le signalement). */
   function cardMenu(target: Piece): MenuAction[] {
-    const actions: MenuAction[] = [
+    return [
       kept.has(target.id)
         ? { key: "keep", label: t.result.kept, systemImage: "bookmark", disabled: true }
         : { key: "keep", label: t.result.keep, systemImage: "bookmark", onPress: () => void keepCard(target) },
+      { key: "send", label: t.sendSheet.title, systemImage: "paperplane", onPress: () => setSendTarget({ piece: target, from: priceSort ? "price_list" : "section" }) },
+      ...moreActions(target, false),
+    ];
+  }
+
+  /** « Plus » sous la grande carte (croquis 39 : « Garder · Envoyer · Plus ») et la fin de l'appui long sur une carte :
+   * « Je l'ai achetée » (le menu des catégories ; la question « Vous l'avez achetée ? » reste au retour de la boutique),
+   * « Partager » (la page look quand elle est possible), puis le signalement d'une vraie proposition. `hold` : la
+   * grande carte (elle ne change plus d'elle-même ensuite). Sur le site, pas de « Partager » dans ce menu : sa feuille
+   * de repli lancerait le partage hors du geste, que le navigateur refuserait (lib/wish-menu.ts) ; « Partager vers… »
+   * de la feuille « Envoyer » part, lui, dans le geste. */
+  function moreActions(target: Piece, hold: boolean): MenuAction[] {
+    const actions: MenuAction[] = [
       bought.has(target.id)
         ? { key: "bought", label: t.result.bought, disabled: true }
-        : { key: "bought", label: t.result.markAsBought, submenu: categoryActions(target, false) },
-      { key: "share", label: t.result.share, systemImage: "square.and.arrow.up", onPress: () => void shareFor(target) },
+        : { key: "bought", label: t.result.markAsBought, submenu: categoryActions(target, hold) },
     ];
+    if (shareOutsideInMenu()) {
+      actions.push({
+        key: "share",
+        label: lookShareAllowed(lookStatus, target, result) ? t.look.share : t.result.share,
+        systemImage: "square.and.arrow.up",
+        onPress: () => {
+          if (hold) holdPiece();
+          void shareFor(target);
+        },
+      });
+    }
     if (target.real) actions.push(...reportActions(target));
     return actions;
   }
 
-  /** « Envoyer à un ami » depuis la grande carte : sa pièce, retenue comme
-   * pour ses autres boutons (elle ne change plus d'elle-même), jamais
-   * remplacée ; le choix d'une conversation s'ouvre par-dessus cet écran,
-   * qui reste tel quel au retour. */
-  function handleSendToFriend() {
-    if (!piece || !canSendToFriend(piece, messages)) return;
-    holdPiece();
-    router.push(sendToFriend(piece, "big_card"));
-  }
-
-  async function handleShare() {
+  /** « Envoyer » de la grande carte : sa pièce, retenue comme pour ses autres boutons (elle ne change plus d'elle-même),
+   * jamais remplacée ; la feuille s'ouvre par-dessus cet écran, qui reste tel quel. */
+  function handleSend() {
     if (!piece) return;
     holdPiece();
-    await shareFor(piece);
+    setSendTarget({ piece, from: "big_card" });
   }
 
-  /** Partager une pièce : la grande carte (« Partager »), ou une carte (appui long, R4). */
-  async function shareFor(target: Piece) {
+  /** « Publier sur mon profil » depuis la feuille « Envoyer » : une publication part d'une Envie (POST
+   * /api/wishlist/:id/republish) ; la pièce est donc gardée d'abord si elle ne l'est pas encore (« Garder », avec son
+   * alerte, comme le bouton), puis publiée avec la visibilité choisie. */
+  async function publishPiece(target: Piece, privacy: PrivacyLevel) {
+    setActionError(null);
+    const known = keptWishes.get(target.id)?.wishId ?? null;
+    // Gardée avant cette visite (un résultat rouvert dit « Gardée » sans connaître son Envie) : le serveur rend la même
+    // Envie pour la même proposition (une seule par pièce), sans toucher à son alerte (relecture finale du 16 décembre
+    // 2026 : « Publier » échouait toujours pour une pièce déjà gardée).
+    const keptBefore = known !== null || kept.has(target.id);
+    const wishId =
+      known ??
+      (kept.has(target.id)
+        ? await addToWishlist(withoutReadPrice(target)).then((wish) => wish?.id ?? null, () => null)
+        : ((await keepPiece(target, "save"))?.wishId ?? null));
+    if (!wishId) {
+      showToast(t.wishlistItem.republishError);
+      return;
+    }
+    try {
+      await republishWish(wishId, privacy);
+      // R17 : une seule vibration « enregistré » ; gardée à l'instant, « Garder » a déjà eu la sienne.
+      if (keptBefore) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast(t.wishlistItem.republished);
+    } catch (error) {
+      showToast(error instanceof ApiError ? error.message : t.wishlistItem.republishError);
+    }
+  }
+
+  /** Partager une pièce (« Partager vers… » de la feuille « Envoyer », « Partager » de « Plus », appui long), ou copier
+   * son lien (« Copier le lien ») : la page look quand elle est possible, sinon le lien de la boutique et sa mention. */
+  async function shareFor(target: Piece, mode: "share" | "copy" = "share") {
     if (lookShareAllowed(lookStatus, target, result)) {
       // Même pièce déjà partagée pendant cette visite : le même lien, sans nouvelle feuille.
       const known = rememberedLookUrl(target.id);
-      if (known) await shareLook(target, known, rememberedLookReused(target.id));
-      else setLookTarget(target);
+      if (known) await shareLook(target, known, rememberedLookReused(target.id), mode);
+      else {
+        lookMode.current = mode;
+        setLookTarget(target);
+      }
       return;
     }
     const url = target.affiliateUrl ?? target.merchantUrl ?? "";
     const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));
     try {
-      if (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator)) {
+      if (mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator))) {
         // Le message entier, pas le lien seul : la mention « lien affilié »
         // doit accompagner le lien partout où il circule.
         await Clipboard.setStringAsync(message);
@@ -902,7 +958,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     try {
       const look = await createLook(target.id);
       rememberLookUrl(target.id, look.url, look.created);
-      await shareLook(target, look.url, !look.created);
+      await shareLook(target, look.url, !look.created, lookMode.current);
     } catch (error) {
       const body = error instanceof ApiError ? (error.body as { error?: string; reason?: string }) : null;
       setActionError(body?.error === "look_limit" ? t.look.limitReached : body?.reason === "shops_pending" ? t.look.shopsPending : t.look.createError);
@@ -911,8 +967,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     }
   }
 
-  async function shareLook(target: Piece, url: string, reused: boolean) {
-    const outcome = await shareLookLink(target.name, url, reused, target.id);
+  async function shareLook(target: Piece, url: string, reused: boolean, mode: "share" | "copy" = "share") {
+    const outcome = mode === "copy" ? await copyLookLink(target.name, url, reused, target.id) : await shareLookLink(target.name, url, reused, target.id);
     if (outcome === "copied") showToast(t.look.linkCopied);
     // Site : le navigateur a refusé après l'attente de la création ; le lien est gardé, un nouveau toucher le partage.
     else if (outcome === "needs_tap") showToast(t.look.tapToShare);
@@ -1119,6 +1175,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         onClosed={handleTextSearchClosed}
         withIntro={withIntro}
         autoStart={autoTextRunning}
+        autoFocus={describeOpen}
       />
     ) : textSearchUsed ? (
       <TextSearchAlreadyUsed />
@@ -1169,8 +1226,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const wordsLine = wordsNote && !priceSort ? (wordsNote === "words" ? t.result.sortedByWords : t.result.sortedByWordsPriceFirst) : null;
   // « Ce n'est pas la bonne pièce ? » : voir gratuitement les propositions repliées avant toute nouvelle recherche (relecture ORD-5).
   const successList = successCorrections(corrections.context);
+  // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026 ; analyse
+  // « expérience » n° 13) : la recherche avec des mots, quand le serveur la propose, est la deuxième solution de la
+  // feuille (gratuite) au lieu d'un bloc « Pas tout à fait ça ? » à part en bas de la page ; partie d'elle-même (lien
+  // vidéo sans prix), elle reste en bas, à sa place.
+  const describeOffered = Boolean(result.searchId && result.complement?.suggestText) && !autoTextRunning;
   // Trié par prix, pas de section « Sans prix » où descendre : les propositions sans prix sont en fin de liste.
-  const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount);
+  const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount, describeOffered);
   // Build 7 : « Votre pièce » touchable, « Entourer à nouveau » : ouvre l'écran où l'on entoure, sur la même image
   // (la même action que dans « Ce n'est pas la bonne pièce ? ») ; jamais une recherche d'un toucher.
   // Build 7 (lot « branchement ») : UNE seule action — « Une autre pièce de cette vidéo › » (textes et toucher de
@@ -1225,6 +1287,42 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setTimeout(runAfterCorrectionsSheet, 700);
   }
 
+  /** Croquis 42 : « Décrire avec des mots » : la feuille se referme, puis « Que cherchez-vous ? » s'ouvre en bas de la
+   * page, le champ prêt (la recherche avec des mots de toujours : components/text-search-prompt.tsx). */
+  function describeFromSheet() {
+    afterCorrectionsSheet.current = openDescribe;
+    setCorrectionsOpen(false);
+    setTimeout(runAfterCorrectionsSheet, 700);
+  }
+
+  function openDescribe() {
+    setDescribeOpen(true);
+    // Le champ arrive tout en bas : l'écran y descend (sur l'iPhone, le clavier l'y garde : useScrollToEndOnKeyboard).
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() }), 80);
+  }
+
+  // Croquis 42 : les solutions de la feuille, de la moins chère à la plus chère (lib/spot-corrections.ts), chacune avec
+  // ce qu'elle coûte. « Entourer à nouveau » garde le cercle de la recherche (spot/ciblage.tsx, `again`). L'ancienne
+  // recherche par lien (« Ajouter la vidéo ») garde son explication, sous les lignes.
+  const sheetOptions: CorrectionsSheetOption[] = sheetActions.flatMap((action): CorrectionsSheetOption[] => {
+    if (action === "show_without_price")
+      return [{ key: action, label: t.result.notRightWithoutPrice, detail: t.result.notRightWithoutPriceDetail(withoutPriceCount), cost: "free", onPress: showWithoutPriceFromSheet }];
+    if (action === "describe") return [{ key: action, label: t.result.notRightDescribe, detail: t.result.notRightDescribeDetail, cost: "free", onPress: describeFromSheet }];
+    if (action === "add_video") return [];
+    const correction = fromSheet(corrections.actions[action]);
+    const again = action === "reframe";
+    return [
+      {
+        key: action,
+        label: again ? t.result.circleAgain : correction.label,
+        detail: again ? t.result.notRightCircleAgainDetail : undefined,
+        cost: sheetActionCost(action),
+        onPress: correction.onPress,
+        busy: correction.busy,
+      },
+    ];
+  });
+
   function runAfterCorrectionsSheet() {
     const next = afterCorrectionsSheet.current;
     afterCorrectionsSheet.current = null;
@@ -1259,9 +1357,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // toute la largeur (son pictogramme reste centré). Un toucher estompe la case (aucun fond qui la dessinerait).
   // Charte d'homogénéité (16 décembre 2026) : la rangée commune (components/action-row.tsx) fait ce calcul elle-même.
   // Les libellés de départ (jamais ceux d'après un toucher : la rangée ne change pas de forme sous le doigt), ceux qui
-  // doivent tenir sur une ligne. « Partager le look » n'en est pas (correctif du lot « finitions de l'œil ») : il passe
-  // à la ligne dans sa case (contenu calé en haut), au lieu de mettre toute la rangée sur deux rangées à 390 points.
-  const actionLabels = [t.result.keep, t.result.markAsBought, t.result.share, ...(piece.real ? [t.result.moreShort] : [])];
+  // doivent tenir sur une ligne. Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : trois
+  // cases, « Garder · Envoyer · Plus » ; « Je l'ai achetée » et « Partager » passent dans « Plus ».
+  const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];
   const screen = (
     <SafeAreaView style={styles.screen}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query), buyPill) : renderNav(t.result.title, undefined, buyPill)}
@@ -1356,7 +1454,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           onSelect={selectPiece}
           placements={placements}
           cheapestIndex={cheapest}
-          onReframe={successList.includes("reframe") ? corrections.actions.reframe.onPress : undefined}
           // Lot 7B : « L'IA a repéré « … » dans votre zone », seulement quand le cadre de l'IA a vraiment servi à cette recherche.
           foundByAi={pieceFoundByAiShown(result, launchWords, fromLaunch.current)}
         />
@@ -1475,15 +1572,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* « Lien affilié » seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts). */}
             <AffiliateMention isAffiliate={isAffiliateLink(piece)} explain centered />
 
-            {/* Rangée d'actions à pictogrammes (maquette « Écrin » 4, décision 15) : « Plus » ne contient que
-                « Signaler un résultat incohérent » ; « Envoyer à un ami » et « Plus disponible ? » restent deux liens dessous.
-                Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : quatre pictogrammes nus et leur petit
+            {/* Rangée d'actions à pictogrammes (maquette « Écrin » 4, décision 15).
+                Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : des pictogrammes nus et leur petit
                 libellé, sans cadre ni filets, à parts égales, comme la rangée sous une publication Instagram ; chaque case
-                touchable fait 44 points au moins. États inchangés : signet plein une fois gardée, libellés d'état, cases
-                désactivées (lues « estompé » par VoiceOver), « Partager » occupé pendant la création du lien. */}
-            {/* Charte d'homogénéité (R2, R7, 16 décembre 2026) : la rangée commune (components/action-row.tsx, la même que
-                sur la fiche d'une envie) ; « Je l'ai achetée » et « Plus » ouvrent chacun un menu d'iOS accroché à leur
-                case (la feuille commune sur le site) : les catégories du Vault, et le signalement. */}
+                touchable fait 44 points au moins. Charte d'homogénéité (R2, R7, 16 décembre 2026) : la rangée commune
+                (components/action-row.tsx, la même que sur la fiche d'une envie).
+                Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : « Garder · Envoyer · Plus ».
+                « Envoyer » ouvre la feuille commune (components/send-sheet.tsx : une personne → la pièce part dans vos
+                Messages ; « Publier sur mon profil », « Copier le lien », « Partager vers… ») ; elle remplace le lien
+                « Envoyer à un ami ». « Plus » ouvre le menu d'iOS accroché à sa case (la feuille commune sur le site) :
+                « Je l'ai achetée › » (les catégories de Mes achats), « Partager » (la page look quand elle est possible),
+                puis le signalement. États inchangés : signet plein une fois gardée, case désactivée (lue « estompé » par
+                VoiceOver), « Plus » occupé pendant la création du lien. */}
             <ActionRow labels={actionLabels} style={styles.actions}>
               <ActionCell
                 // Analyse « expérience » (n° 10) : le signet se remplit avec un petit ressort quand la pièce est gardée (rien
@@ -1497,31 +1597,20 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 onPress={handleKeep}
                 disabled={kept.has(piece.id)}
               />
-              {bought.has(piece.id) ? (
-                <ActionCell icon={(tint) => <BagCheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />} label={t.result.bought} onPress={() => {}} disabled />
-              ) : (
-                <ActionCellMenu
-                  icon={(tint) => <BagCheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
-                  label={t.result.markAsBought}
-                  menuLabel={t.result.markAsBought}
-                  title={t.result.categoryTitle}
-                  actions={categoryActions(piece, true)}
-                />
-              )}
               <ActionCell
-                icon={(tint) => <ShareIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
-                label={lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}
-                onPress={handleShare}
-                busy={lookBusy}
+                icon={(tint) => <SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
+                label={t.sendSheet.title}
+                onPress={handleSend}
+                testID="envoyer-piece"
               />
-              {piece.real ? (
-                <ActionCellMenu
-                  icon={(tint) => <MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />}
-                  label={t.result.moreShort}
-                  menuLabel={`${t.result.moreShort}, ${t.result.reportMenuLabel}`}
-                  actions={reportActions(piece)}
-                />
-              ) : null}
+              <ActionCellMenu
+                icon={(tint) => <MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />}
+                label={t.result.moreShort}
+                menuLabel={t.common.moreOptions}
+                actions={moreActions(piece, true)}
+                busy={lookBusy}
+                testID="plus-piece"
+              />
             </ActionRow>
             {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
             <PieceExtraActions
@@ -1531,11 +1620,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               title={piece.name}
               style={styles.extraActions}
             />
-            {/* Deux liens visibles, à leur place, côte à côte quand ils tiennent (jamais sous « … » : décision du fondateur du 26 novembre). */}
-            {canSendToFriend(piece, messages) || canReportResult(alerts, piece) ? (
+            {/* Le lien visible, à sa place (jamais sous « … » : décision du fondateur du 26 novembre). Croquis 39 : « Envoyer
+                à un ami » est parti dans la case « Envoyer » ; « Plus disponible ? » reste seul. */}
+            {canReportResult(alerts, piece) ? (
               <View style={styles.quietLinks}>
-                {canSendToFriend(piece, messages) ? <SendToFriendLink style={styles.sendToFriend} pieceName={piece.name} onPress={handleSendToFriend} /> : null}
-                {canReportResult(alerts, piece) ? <StockReportLink style={styles.sendToFriend} pieceName={piece.name} onPress={handleStockReport} /> : null}
+                <StockReportLink style={styles.quietLink} pieceName={piece.name} onPress={handleStockReport} />
               </View>
             ) : null}
             {/* Seconde main de luxe : sous « Plus disponible ? », seulement quand le serveur a retenu une seule maison (components/luxury-resale.tsx). */}
@@ -1648,7 +1737,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             </View>
           </>
         )}
-        {textSearch(true)}
+        {/* Croquis 42 : « Que cherchez-vous ? » s'ouvre depuis « Ce n'est pas la bonne pièce ? » (« Décrire avec des
+            mots »), le champ prêt ; il reste ici quand il part de lui-même (lien vidéo sans prix) ou pour dire qu'il a
+            déjà été lancé. Plus jamais un second point d'entrée affiché d'office. */}
+        {describeOpen || autoTextRunning || textSearchUsed ? textSearch(!describeOpen) : null}
         {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
         {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
@@ -1665,19 +1757,36 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <LookConfirmSheet date={formatLongDate(dayOf(result.createdAt) ?? "", getActiveLocale())} onConfirm={confirmLook} onClose={() => setLookTarget(null)} />
       ) : null}
 
+      {/* Croquis 39 « Un seul Envoyer » : la feuille commune, pour la pièce de la grande carte ou d'une carte. Une personne :
+          la proposition part dans vos Messages (`matchId`, comme l'ancien « Envoyer à un ami ») ; une pièce de
+          démonstration n'a que les actions du dessous. « Publier sur mon profil » la garde d'abord (une publication part
+          d'une Envie). « Copier le lien » et « Partager vers… » : la page look quand elle est possible. */}
+      <SendSheet
+        visible={sendTarget !== null}
+        onClose={() => setSendTarget(null)}
+        card={sendShown?.piece.real ? { kind: "match", id: sendShown.piece.id } : null}
+        actions={
+          sendShown
+            ? {
+                publish: sendShown.piece.real ? { defaultPrivacy: profile?.defaultPrivacy ?? "followers", onPublish: (privacy) => void publishPiece(sendShown.piece, privacy) } : undefined,
+                copyLink:
+                  lookShareAllowed(lookStatus, sendShown.piece, result) || sendShown.piece.affiliateUrl || sendShown.piece.merchantUrl ? () => void shareFor(sendShown.piece, "copy") : undefined,
+                shareTo: () => void shareFor(sendShown.piece),
+              }
+            : {}
+        }
+        // Statistiques : d'où la pièce est partie, rien d'autre (liste fermée, consentement).
+        onSent={() => {
+          if (sendShown) track("piece_sent_to_friend", { from: sendShown.from });
+        }}
+      />
+
       {alerts.available ? <StockReportSheet target={stockReport} onClose={() => setStockReport(null)} /> : null}
 
-      <CorrectionsSheet
-        visible={correctionsOpen}
-        onClose={() => setCorrectionsOpen(false)}
-        onDismiss={onCorrectionsSheetDismissed}
-        withoutPrice={sheetActions[0] === "show_without_price" ? { label: t.result.showWithoutPrice(withoutPriceCount), onPress: showWithoutPriceFromSheet } : null}
-      >
+      <CorrectionsSheet visible={correctionsOpen} onClose={() => setCorrectionsOpen(false)} onDismiss={onCorrectionsSheetDismissed} options={sheetOptions}>
         {successList.length === 1 && successList[0] === "add_video" ? (
           <CorrectionButtons list={successList} actions={corrections.actions} onAddVideo={fromSheet(corrections.actions.add_video).onPress} importing={corrections.importing} />
-        ) : (
-          <ActionButtons secondary={successList.map((correction) => fromSheet(corrections.actions[correction]))} />
-        )}
+        ) : null}
       </CorrectionsSheet>
 
       {/* Croquis 30 : la proposition des notifications d'alertes, après le premier « Garder ». */}
@@ -1876,7 +1985,7 @@ const styles = themedStyles(() => ({
   actionError: { fontSize: font.caption, marginTop: space.sm },
   extraActions: { marginTop: space.sm },
   quietLinks: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg, marginTop: 4 },
-  sendToFriend: { alignSelf: "center", marginTop: 0 },
+  quietLink: { alignSelf: "center", marginTop: 0 },
   luxuryResaleTop: { alignSelf: "flex-start", marginTop: 0 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: space.lg, marginBottom: 12 },
   sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, flexShrink: 1 },

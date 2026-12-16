@@ -11,9 +11,12 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
+import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
 import type { MenuAction } from "@/lib/native-menus";
 import { MoreIcon, SendIcon } from "@/components/icons";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { SendSheet } from "@/components/send-sheet";
+import { useSheetContent } from "@/components/sheet";
 import { Button } from "@/components/button";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
@@ -176,18 +179,27 @@ export function useReceivedPieces() {
 
 export type ReceivedPiecesList = ReturnType<typeof useReceivedPieces>;
 
-// Pièces reçues (lot 5, 5.C) : onglet « Reçues » des Envies, et écran ouvert
-// depuis l'Activité. Chaque pièce : sa copie d'image (jamais l'adresse
+// Pièces reçues (lot 5, 5.C) : la puce « Reçues » d'Enregistrements (croquis 40, 16 décembre 2026 ; ouverte aussi
+// depuis l'Activité). Chaque pièce : sa copie d'image (jamais l'adresse
 // d'origine), qui l'a envoyée, le lien marchand (mention « lien affilié »),
 // et son menu : « Supprimer cette pièce », « Signaler cette pièce » / « Bloquer ».
 export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
   const { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore } = list;
   // Signaler et Bloquer : les actions communes (components/report-block-menu.tsx), Bloquer confirmé au centre.
   const { actionsFor: reportBlockActions } = useReportBlock();
+  const { showToast } = useToast();
+  // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : « Envoyer » une pièce reçue ouvre la
+  // feuille commune. Le serveur ne sait pas encore la faire suivre dans une conversation (la carte d'un message part
+  // d'une de VOS Envies ou d'un de VOS résultats) : la feuille n'a que « Copier le lien » et « Partager vers… », le lien
+  // de la boutique et sa mention « lien affilié » (lib/share-wish.ts).
+  const [sendTarget, setSendTarget] = useState<ReceivedPiece | null>(null);
+  const sendShown = useSheetContent(sendTarget);
+  const sendLink = sendShown ? receivedShareLink(sendShown) : null;
 
   /** La liste d'actions d'une pièce (la même pour « ••• », l'appui long et VoiceOver). */
   function actionsFor(piece: ReceivedPiece, remove: () => void): MenuAction[] {
     return [
+      ...(piece.merchantUrl ? [{ key: "send", label: t.sendSheet.title, systemImage: "paperplane" as const, onPress: () => setSendTarget(piece) }] : []),
       { key: "remove", label: t.received.remove, systemImage: "trash", destructive: true, onPress: remove },
       ...reportBlockActions(
         { userId: piece.sender.id, pieceId: piece.id },
@@ -238,8 +250,40 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
       ))}
       {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
       {nextCursor ? <Button variant="secondary" label={t.received.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
+      <SendSheet
+        visible={sendTarget !== null}
+        onClose={() => setSendTarget(null)}
+        card={null}
+        actions={
+          sendLink
+            ? {
+                copyLink: () => {
+                  void copyWishLink(sendLink).then((copied) => {
+                    if (copied) showToast(t.wishlistItem.linkCopied);
+                  });
+                },
+                shareTo: () => {
+                  void shareWishOutside(sendLink).then((outcome) => {
+                    if (outcome === "copied") showToast(t.wishlistItem.linkCopied);
+                  });
+                },
+              }
+            : {}
+        }
+      />
     </View>
   );
+}
+
+/** Le lien d'une pièce reçue tel que le partage d'une envie l'attend : le serveur donne déjà le bon lien (affilié s'il
+ * existe) et dit s'il l'est ; la mention « lien affilié » le suit alors (lib/affiliate-link.ts). */
+function receivedShareLink(piece: ReceivedPiece) {
+  return {
+    title: piece.title,
+    merchantName: piece.merchantName,
+    affiliateUrl: piece.isAffiliate ? piece.merchantUrl : null,
+    merchantUrl: piece.isAffiliate ? null : piece.merchantUrl,
+  };
 }
 
 const styles = themedStyles(() => ({

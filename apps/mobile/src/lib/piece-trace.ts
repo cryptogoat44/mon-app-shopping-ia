@@ -42,6 +42,24 @@ export function zoneFromCrop(crop: CropRect): PieceZone {
   };
 }
 
+/** Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : « Entourer à
+ * nouveau » rouvre la même image avec la zone de la recherche précédente, redessinée et modifiable (« Votre cercle est
+ * gardé, ajustez-le ») au lieu d'une image vierge. Son tracé quand il est connu et qu'il a bien donné ce rectangle
+ * (`circle`, gardé dans le brouillon), sinon le rectangle lui-même en tracé fermé (zoneFromCrop : celui de l'IA) ;
+ * l'image entière : sans tracé. Aucune zone connue : null (entourer comme d'habitude). */
+export function previousZone(crop: CropRect | null, circle: PieceZone | null | undefined): PieceZone | null {
+  if (!crop) return null;
+  if (circle?.trace && circle.trace.length > 0 && sameCrop(circle.crop, crop)) return { crop: { ...crop }, trace: circle.trace.map((point) => ({ ...point })) };
+  if (sameCrop(crop, WHOLE_IMAGE)) return { ...WHOLE_IMAGE_ZONE };
+  return zoneFromCrop(crop);
+}
+
+/** Le même rectangle (à l'arrondi près des proportions). */
+function sameCrop(a: CropRect, b: CropRect): boolean {
+  const close = (x: number, y: number) => Math.abs(x - y) < 1e-6;
+  return close(a.x, b.x) && close(a.y, b.y) && close(a.width, b.width) && close(a.height, b.height);
+}
+
 /** Écart minimal entre deux points gardés, en points écran : un doigt qui
  * glisse en envoie des dizaines par seconde, inutiles au dessin. */
 export const TRACE_STEP = 4;

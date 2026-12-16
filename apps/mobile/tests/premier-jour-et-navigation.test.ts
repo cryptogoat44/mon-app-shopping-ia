@@ -175,14 +175,16 @@ describe("croquis 34 : les onglets du profil, un trait qui glisse", () => {
     expect(tabs).toContain("animation = Animated.timing(opacity, { toValue: 1, duration: REDUCED_FADE_MS, easing: easing.standard, useNativeDriver });");
     // Le Profil redessine sa rangée dans la liste de l'onglet choisi : la nouvelle rangée part de l'ancien onglet, et glisse.
     expect(tabs).toContain("const lastIndexOf = new Map<string, number>();");
-    expect(tabs).toContain("x.setValue(before * tabWidth);");
+    // Vague 6 : la place de chaque onglet (sa part de la largeur, ou sa place mesurée quand la rangée défile).
+    expect(tabs).toContain("x.setValue(places[before] ?? to);");
+    expect(tabs).toContain("scrolls ? (measured.key === fitKey ? measured.frames[at] : undefined) : tabWidth > 0 ? { x: at * tabWidth, width: tabWidth } : undefined");
     // Seules des propriétés que le pilote natif sait animer : la place (translateX) et l'opacité.
     expect(tabs).toContain("transform: [{ translateX: x }]");
     expect(tabs).not.toMatch(/Animated\.timing\(width|left: x/);
   });
 
   it("le petit toucher de la barre du bas (R17), jamais sur l'onglet déjà ouvert ; le Profil s'en sert, sans le refaire", () => {
-    expect(tabs).toContain("if (selected) return;\n              if (Platform.OS === \"ios\") Haptics.selectionAsync().catch(() => {});");
+    expect(tabs).toContain("if (selected) return;\n          if (Platform.OS === \"ios\") Haptics.selectionAsync().catch(() => {});");
     const profile = code("app/(app)/(tabs)/profile/index.tsx");
     expect(profile).toContain("<ProfileTabs");
     expect(profile).not.toContain("<SegmentedChoice");

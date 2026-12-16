@@ -62,7 +62,12 @@ describe("cachées quand les collections ne sont pas disponibles", () => {
   it("chaque écran ne montre les collections que si elles sont disponibles", () => {
     const panel = source("components/wishlist-panel.tsx");
     expect(panel).toContain("collectionChips(collectionsAvailable, collections)");
-    expect(panel).toMatch(/\{chips \? \(/);
+    // Croquis 40 (16 décembre 2026) : les puces, seulement sur la puce Collections d'Enregistrements (sans « Toutes ») ;
+    // les collections ne sont lues que là, et seulement disponibles.
+    expect(panel).toMatch(/\{chips && chips\.length > 0 \? \(/);
+    expect(panel).toContain("const chips = onlyCollections ? (collectionChips(collectionsAvailable, collections)?.filter((chip) => chip.collectionId !== null) ?? null) : null;");
+    expect(panel).toContain("if (!collectionsAvailable.enabled || !onlyCollections) {");
+    expect(source("lib/saved-hub.ts")).toContain('section === "collections" ? status.enabled : true');
     // Étagères des amis (refonte) : trois états, dans lib/friend-shelves.ts (tests/etageres-amis.test.ts).
     expect(panel).toContain("wishlistPrivacyNote(profile, collectionsAvailable.enabled)");
     const wish = source("app/(app)/envie.tsx");

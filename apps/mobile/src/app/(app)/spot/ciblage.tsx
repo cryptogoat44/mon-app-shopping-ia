@@ -8,7 +8,7 @@ import { closeSpotter } from "@/lib/spot-navigation";
 import { Button } from "@/components/button";
 import { SpotDraftMissing, SpotFlowHeader } from "@/components/spot-flow-header";
 import { PhotoFrame } from "@/components/spot-launch-views";
-import { zoneReady, type PieceZone } from "@/lib/piece-trace";
+import { previousZone, zoneReady, type PieceZone } from "@/lib/piece-trace";
 import { draftImageUri, getDraft, updateDraft } from "@/lib/spot-draft";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -17,16 +17,20 @@ import { themedStyles } from "@/theme/themed-styles";
 // la photo, s'il y en a, trient encore les propositions : petit lot 2). Aucun
 // crédit consommé : c'est « Lancer l'identification » qui engage la recherche.
 // Comme pour une photo (lot entourer la pièce), il attend la zone : entourée
-// au doigt, ou l'image entière. « Recadrer » repart d'une image sans tracé.
+// au doigt, ou l'image entière.
+// Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : « Entourer à
+// nouveau » depuis les résultats (`again`) ne repart plus d'une image sans tracé : la zone de la recherche précédente
+// est redessinée, modifiable (son tracé s'il est connu, sinon son rectangle) ; un nouveau tracé la remplace. Ailleurs
+// (moment d'une vidéo de la galerie), rien n'est tracé d'avance.
 export default function TargetingScreen() {
   const router = useRouter();
   // `moment` : l'image vient du choix du moment d'une vidéo de la galerie (spot/video.tsx, juste dessous).
-  const { searchId, moment } = useLocalSearchParams<{ searchId?: string; moment?: string }>();
+  const { searchId, moment, again } = useLocalSearchParams<{ searchId?: string; moment?: string; again?: string }>();
   const { height: windowHeight } = useWindowDimensions();
   const draft = getDraft();
   const imageUri = draft ? draftImageUri(draft) : null;
 
-  const [zone, setZone] = useState<PieceZone | null>(null);
+  const [zone, setZone] = useState<PieceZone | null>(() => (again === "1" && draft ? previousZone(draft.crop, draft.circle) : null));
   const [dragging, setDragging] = useState(false);
 
   // Brouillon perdu (page rechargée sur le web avec une photo importée,
@@ -38,7 +42,7 @@ export default function TargetingScreen() {
     if (!zoneReady(zone)) return;
     // La zone entourée ici est celle de la personne, plus celle de l'IA.
     // Précision par écrit (lot 7A) : aucun champ ni note ici — les mots du brouillon ne partent jamais vers les boutiques.
-    updateDraft({ crop: zone.crop, zoneByAi: false, wordsShopAnnounced: false, pieceAiAsked: false });
+    updateDraft({ crop: zone.crop, circle: zone, zoneByAi: false, wordsShopAnnounced: false, pieceAiAsked: false });
     router.push({ pathname: "/spot/analysis", params: { searchId: searchId ?? "" } });
   }
 

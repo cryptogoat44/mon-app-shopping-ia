@@ -4,12 +4,12 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { PRIVACY_LEVELS, type PrivacyLevel, type WishAlertState, type WishlistItemDetail } from "@monapp/shared-types";
-import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fetchWishAlertsStatus, fetchWishlistItem, republishWish } from "@/lib/api";
+import type { WishAlertState, WishlistItemDetail } from "@monapp/shared-types";
+import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fetchWishAlertsStatus, fetchWishlistItem } from "@/lib/api";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
+import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { useAuth } from "@/lib/auth-context";
 import { wishShareHint } from "@/lib/friend-shelves";
-import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, type StockReportTarget } from "@/lib/wish-alerts";
@@ -19,15 +19,12 @@ import { addToVaultFromQuestion, noStepFor, targetOfWish } from "@/lib/purchase-
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
 import { vaultChanged } from "@/lib/vault-changes";
 import { FROM_ALERT } from "@/lib/push-state";
-import { shareWishOutside } from "@/lib/share-wish";
 import { confirmDestructive } from "@/lib/confirm";
-import { shareOutsideInMenu, wishShareActions } from "@/lib/wish-menu";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { lienSouligne } from "@/theme/accent";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
-import { PrivateAccountNote } from "@/components/private-account-note";
-import { PlusIcon, ShareIcon } from "@/components/icons";
+import { PlusIcon, SendIcon } from "@/components/icons";
 import { ProductFrame } from "@/components/product-frame";
 import { ZoomTarget } from "@/components/zoom-transition";
 import type { ZoomState } from "@/components/image-viewer";
@@ -39,13 +36,13 @@ import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { WishAlertButton, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
-import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
+import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
-import { SegmentedChoice } from "@/components/segmented-choice";
 import { Skeleton } from "@/components/skeleton";
+import { useWishSendSheet } from "@/components/send-sheet";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -76,11 +73,21 @@ function displayPrice(item: WishlistItemDetail): string | null {
 // - R11 : la barre commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour aux Envies »), 16 pt de marge ;
 // - R16, R25 : pendant la lecture, la forme de la fiche en squelette ; en échec, la phrase et « Réessayer » ;
 // - R7 : sous « Voir chez … », UNE rangée d'actions comme sous un résultat (croquis 10) : « Je l'ai achetée » (menu des
-//   catégories), « Alerte », « Collections », « Partager » (le menu d'iOS des cibles : envoyer à quelqu'un sur Spotto,
-//   dans une conversation, hors de Spotto) ; le site garde ses trois boutons de partage, qui partent dans le geste ;
-// - R14 : « Publier sur mon profil, visible par » dans le choix commun, forme compacte ; R9 : les boutons communs ;
-// - R3, R17 : « Retirer de mes Envies » pose la question au centre (une ligne de plus si sa publication part aussi), et
-//   la vibration de réussite accompagne le retrait, comme les autres suppressions.
+//   catégories), « Alerte », « Collections », « Envoyer » ;
+// - croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience » n° 12) :
+//   « Envoyer » ouvre la feuille commune (components/send-sheet.tsx), sur l'iPhone comme sur le site : une personne →
+//   l'envie part dans vos Messages (l'ancien « Envoyer dans une conversation » ; serveur sans messagerie : dans ses
+//   « Reçues », l'ancien « Envoyer à quelqu'un sur Spotto »), puis « Publier sur mon profil » (la visibilité dans le
+//   menu d'iOS, la vôtre par défaut cochée), « Copier le lien », « Partager vers… ». Elle remplace le menu « Partager »
+//   et les boutons empilés (choix de visibilité, « Publier sur mon profil », trois boutons de partage du site) ; sous
+//   la rangée ne restent que l'état d'une envie déjà publiée (« Sur votre profil · … », « Voir la publication ») et
+//   la phrase sur qui voit vos Envies ; R9 : les boutons communs ;
+// - R3, R17 : « Retirer de mes Envies » pose la question au centre quand sa publication partirait aussi (définitif), et
+//   la vibration de réussite accompagne le retrait, comme les autres suppressions ;
+// - croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience »
+//   n° 11) : sans publication, l'envie se retire tout de suite, sans question ; l'écran revient aux Envies avec
+//   « Retirée de vos Envies · Annuler » pendant 5 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
+//   l'efface qu'à la fin du message — « Annuler » la rend telle quelle, alerte et collections comprises).
 export default function WishlistItemScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
@@ -91,11 +98,13 @@ export default function WishlistItemScreen() {
   const [item, setItem] = useState<WishlistItemDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const [removing, setRemoving] = useState(false);
+  // Croquis 41 : retirer avec « Annuler » (le message court ; l'appel au serveur à sa fin).
+  const removeWithUndo = useUndoableRemoval();
   const [error, setError] = useState<string | null>(null);
-  const [privacy, setPrivacy] = useState<PrivacyLevel>(profile?.defaultPrivacy ?? "followers");
-  const [republishing, setRepublishing] = useState(false);
-  // Lot messages : « Envoyer dans une conversation », si la messagerie est disponible.
-  const messages = useMessagesStatus();
+  // Croquis 39 : la feuille « Envoyer » de cette envie (components/send-sheet.tsx) ; publiée, l'état réel s'affiche.
+  const send = useWishSendSheet({
+    onPublished: (_wishId, post) => setItem((current) => (current ? { ...current, sharedPost: { id: post.id, privacy: post.privacy, createdAt: post.createdAt } } : current)),
+  });
   // Lot collections : « Ajouter à une collection », si les collections sont disponibles.
   const collections = useCollectionsStatus();
   const [collectionSheet, setCollectionSheet] = useState(false);
@@ -117,7 +126,7 @@ export default function WishlistItemScreen() {
     userId: session?.user.id ?? null,
     screenTarget: item ? targetOfWish(item) : null,
     owned: () => item?.inVault === true || alertState?.bought === true,
-    sheetOpen: alertSheet || collectionSheet || stockReport !== null,
+    sheetOpen: alertSheet || collectionSheet || stockReport !== null || send.isOpen,
   });
 
   const loadAlert = useCallback(async () => {
@@ -158,28 +167,6 @@ export default function WishlistItemScreen() {
     else router.replace("/profile");
   }
 
-  async function handleRepublish() {
-    if (!item) return;
-    setRepublishing(true);
-    setError(null);
-    try {
-      const post = await republishWish(item.id, privacy);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast(t.wishlistItem.republished);
-      setItem((current) => (current ? { ...current, sharedPost: { id: post.id, privacy: post.privacy, createdAt: post.createdAt } } : current));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.wishlistItem.republishError);
-    } finally {
-      setRepublishing(false);
-    }
-  }
-
-  async function handleShareOutside() {
-    if (!item) return;
-    const outcome = await shareWishOutside(item);
-    if (outcome === "copied") showToast(t.wishlistItem.linkCopied);
-  }
-
   async function handleRemove() {
     if (!item || removing) return;
     setRemoving(true);
@@ -196,14 +183,27 @@ export default function WishlistItemScreen() {
     }
   }
 
-  /** « Retirer de mes Envies » : l'alerte au centre (R3) ; une ligne de plus quand sa publication part aussi. */
+  /** « Retirer de mes Envies ». Sa publication partirait aussi (définitif) : l'alerte au centre d'abord (R3), avec sa
+   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 5 s sur l'écran d'où l'on venait. */
   function askRemove(wish: WishlistItemDetail) {
-    confirmDestructive({
-      title: t.wishlistItem.removeConfirm,
-      message: wish.sharedPost ? t.wishlistItem.removeConfirmWithPost : undefined,
-      confirmLabel: t.wishlistItem.confirm,
-      onConfirm: () => void handleRemove(),
+    if (wish.sharedPost) {
+      confirmDestructive({
+        title: t.wishlistItem.removeConfirm,
+        message: t.wishlistItem.removeConfirmWithPost,
+        confirmLabel: t.wishlistItem.confirm,
+        onConfirm: () => void handleRemove(),
+      });
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    removeWithUndo({
+      kind: "wish",
+      id: wish.id,
+      send: () => deleteWishlistItem(wish.id),
+      message: t.wishlistItem.removed,
+      failedMessage: (e) => (e instanceof ApiError ? e.message : t.wishlistItem.removeError),
     });
+    goBack();
   }
 
   /** Parcours 3 : ce que « Vous l'avez achetée ? » fait pour cette Envie
@@ -236,9 +236,6 @@ export default function WishlistItemScreen() {
     };
   }
 
-  // Le partage : sur l'iPhone, la case « Partager » ouvre le menu d'iOS des cibles ; le site garde ses boutons
-  // (lib/wish-menu.ts : un menu y lancerait le partage hors du geste).
-  const shareInMenu = shareOutsideInMenu();
   const screen = (
     <SafeAreaView style={styles.screen}>
       <PushedHeader onBack={goBack} backLabel={t.wishlistItem.backLabel} scrolled={scrolled} />
@@ -332,7 +329,7 @@ export default function WishlistItemScreen() {
               ...(item.productMatchId ? [t.result.markAsBought] : []),
               ...(bellVisible(alerts, alertState, item.inVault) ? [bellOn(alertState) ? t.wishAlerts.cellOn : t.wishAlerts.cellOff] : []),
               ...(collections.enabled ? [t.wishlistItem.collectionsCell] : []),
-              ...(shareInMenu ? [t.wishlistItem.share] : []),
+              t.sendSheet.title,
             ]}
             style={styles.actions}
           >
@@ -347,19 +344,13 @@ export default function WishlistItemScreen() {
                 testID="ajouter-a-une-collection"
               />
             ) : null}
-            {shareInMenu ? (
-              <ActionCellMenu
-                icon={(tint) => <ShareIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
-                label={t.wishlistItem.share}
-                menuLabel={t.wishlistItem.shareTitle}
-                actions={wishShareActions({
-                  sendToSomeone: () => router.push({ pathname: "/envoyer-envie", params: { id: item.id } }),
-                  sendToConversation: messages.enabled ? () => router.push({ pathname: "/choisir-conversation", params: { wishId: item.id } }) : null,
-                  shareOutside: item.merchantUrl ? () => void handleShareOutside() : null,
-                })}
-                testID="partager-envie"
-              />
-            ) : null}
+            {/* Croquis 39 : « Envoyer », la feuille commune (components/send-sheet.tsx). */}
+            <ActionCell
+              icon={(tint) => <SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
+              label={t.sendSheet.title}
+              onPress={() => send.open(item)}
+              testID="envoyer-envie"
+            />
           </ActionRow>
           {/* « Plus disponible ? » (discret), centré juste sous la rangée, pour une pièce reconnue. */}
           <View style={styles.alerts}>
@@ -368,12 +359,11 @@ export default function WishlistItemScreen() {
             ) : null}
           </View>
 
+          {/* Croquis 39 : publier, envoyer et partager passent par « Envoyer » ; ici, qui voit vos Envies et, une fois
+              l'envie publiée, son état réel (jamais un choix reproposé). */}
           <View style={styles.shareSection}>
-            <Text style={styles.sectionTitle} accessibilityRole="header">{t.wishlistItem.shareTitle}</Text>
             <Text style={styles.hint}>{wishShareHint(profile)}</Text>
-
             {item.sharedPost ? (
-              // Déjà sur le profil : l'état réel, jamais un choix reproposé.
               <View style={styles.sharedBox}>
                 <Text style={styles.sharedTitle}>{t.wishlistItem.sharedState(t.vaultLabels.privacy[item.sharedPost.privacy])}</Text>
                 <Pressable
@@ -386,39 +376,7 @@ export default function WishlistItemScreen() {
                 </Pressable>
                 <Text style={styles.hint}>{t.wishlistItem.shareAgainHint}</Text>
               </View>
-            ) : (
-              <>
-                <Text style={styles.label}>{t.wishlistItem.republishVisibility}</Text>
-                {/* Charte (R14) : le choix commun, forme compacte (32 pt dessinés, 44 pt sous le doigt). */}
-                <SegmentedChoice
-                  label={t.wishlistItem.republishVisibility}
-                  options={PRIVACY_LEVELS.map((level) => ({ value: level, label: t.vaultLabels.privacy[level] }))}
-                  value={privacy}
-                  onChange={setPrivacy}
-                  disabled={republishing}
-                  compact
-                />
-                {/* Compte privé : « Public » ne veut alors dire que « mes abonnés ». */}
-                <PrivateAccountNote />
-                <Button variant="secondary" label={t.wishlistItem.republish} onPress={handleRepublish} loading={republishing} style={styles.republishButton} />
-              </>
-            )}
-
-            {/* Le site : les cibles du partage en boutons, chacune dans le geste même (sur l'iPhone : la case « Partager »). */}
-            {shareInMenu ? null : (
-              <>
-                <Button variant="secondary" label={t.wishlistItem.sendToSomeone} onPress={() => router.push({ pathname: "/envoyer-envie", params: { id: item.id } })} />
-                {messages.enabled ? (
-                  <Button
-                    variant="secondary"
-                    label={t.messages.sendToConversation}
-                    onPress={() => router.push({ pathname: "/choisir-conversation", params: { wishId: item.id } })}
-                    testID="envoyer-dans-conversation"
-                  />
-                ) : null}
-                {item.merchantUrl ? <Button variant="secondary" label={t.wishlistItem.shareOutside} onPress={handleShareOutside} /> : null}
-              </>
-            )}
+            ) : null}
           </View>
 
           {error ? <ErrorMessage style={styles.message}>{error}</ErrorMessage> : null}
@@ -433,6 +391,9 @@ export default function WishlistItemScreen() {
           ) : null}
         </ScrollView>
       )}
+      {/* Croquis 39 « Un seul Envoyer » : la feuille commune pour cette envie (toujours posée : ce qui la suit attend la
+          fin de sa fermeture). */}
+      {send.sheet}
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet
         question={purchase.question}
@@ -476,10 +437,7 @@ const styles = themedStyles(() => ({
   alerts: { marginBottom: space.md },
   stockReport: { alignSelf: "center", marginTop: 0 },
   shareSection: { borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.lg, marginBottom: space.lg, gap: space.sm },
-  sectionTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
-  republishButton: { marginTop: space.xs },
   // Un encadré de contenu (R27 : le rayon des cartes).
   sharedBox: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: 6 },
   sharedTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },

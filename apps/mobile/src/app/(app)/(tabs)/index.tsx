@@ -19,6 +19,7 @@ import { HistorySearchField, RecentSearchTile } from "@/components/recent-search
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
+import { RecentSearchActionsContext, useRecentSearchActions } from "@/components/recent-search-actions";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
 import { LatestScreenshotsNote, LatestScreenshotsQuestion, LatestScreenshotsStrip, useLatestScreenshots } from "@/components/latest-screenshots";
@@ -484,6 +485,9 @@ export default function SpotterScreen() {
   const history = useSearchHistory();
   // Lot « effacer l'historique » : appui long sur une case, lien « Effacer », feuille de confirmation (rien sans 0059).
   const historyErase = useHistoryErase(history);
+  // Croquis 44 et 45 (validés par le fondateur le 16 décembre 2026) : la mention de chaque case, « Garder » et « Envoyer »
+  // à l'appui long, et l'historique relu quand une recherche laissée en cours aboutit (components/recent-search-actions.tsx).
+  const pieceActions = useRecentSearchActions(history);
   // Historique relu au moins une fois : « Comment ça marche » ne s'affiche pas avant.
   const recentLoaded = history.loaded;
   const [refreshing, setRefreshing] = useState(false);
@@ -689,6 +693,7 @@ export default function SpotterScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <RecentSearchActionsContext.Provider value={pieceActions.context}>
       {/* Lot « effacer l'historique » : appui long des cases et lien « Effacer » (rien sans le feu vert du serveur). */}
       <HistoryEraseContext.Provider value={historyErase.context}>
       {/* Build 11 : l'accueil glisse vers le haut avec le champ quand la recherche s'ouvre (caché à VoiceOver pendant). */}
@@ -752,7 +757,9 @@ export default function SpotterScreen() {
         footer={<HistoryFooter history={history} />}
       />
       </HistoryEraseContext.Provider>
+      </RecentSearchActionsContext.Provider>
       {historyErase.sheet}
+      {pieceActions.sheet}
     </SafeAreaView>
   );
 }

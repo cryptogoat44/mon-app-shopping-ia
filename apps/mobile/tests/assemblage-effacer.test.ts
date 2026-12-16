@@ -13,7 +13,9 @@ const sheet = readFileSync(join(__dirname, "../src/components/history-erase-shee
 function poseLeLien(source: string): boolean {
   return (
     source.includes('import { EraseThisSearchLink } from "@/components/history-erase-sheet";') &&
-    /\{textSearch\(true\)\}\s*\{\/\*[^]*?\*\/\}\s*\{result\.searchId \? <EraseThisSearchLink searchId=\{result\.searchId\} onErased=\{\(\) => closeSpotter\(router\)\} \/> : null\}\s*<\/ScrollView>/.test(
+    // Croquis 42 (16 décembre 2026) : « Que cherchez-vous ? » n'est plus affiché d'office en bas ; ouvert depuis la
+    // feuille « Ce n'est pas la bonne pièce ? », parti de lui-même ou déjà lancé, il garde sa place, juste avant le lien.
+    /\{describeOpen \|\| autoTextRunning \|\| textSearchUsed \? textSearch\(!describeOpen\) : null\}\s*\{\/\*[^]*?\*\/\}\s*\{result\.searchId \? <EraseThisSearchLink searchId=\{result\.searchId\} onErased=\{\(\) => closeSpotter\(router\)\} \/> : null\}\s*<\/ScrollView>/.test(
       source,
     )
   );

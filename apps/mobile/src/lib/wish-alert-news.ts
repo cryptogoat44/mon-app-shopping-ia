@@ -44,12 +44,16 @@ export function readNewsItem(body: unknown): WishAlertNews | null {
   if (kind !== "price_drop" && kind !== "restock") return null;
   if (typeof title !== "string" || title.trim() === "" || typeof seenOn !== "string" || !DAY.test(seenOn)) return null;
   const merchant = typeof merchantName === "string" && merchantName.trim() !== "" ? merchantName : null;
-  if (kind === "restock") return { id, wishlistItemId, kind, title, merchantName: merchant, price: null, threshold: null, currency: null, seenOn };
+  // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la proposition d'origine de
+  // l'Envie, seulement quand le serveur (récent) la donne lisible ; elle sert à la mention « −20 % » des cases de
+  // « Récemment spottées ». Absente : la nouveauté a exactement la forme d'avant.
+  const origin = typeof fields.productMatchId === "string" && UUID.test(fields.productMatchId) ? { productMatchId: fields.productMatchId } : {};
+  if (kind === "restock") return { id, wishlistItemId, kind, title, merchantName: merchant, price: null, threshold: null, currency: null, seenOn, ...origin };
   const price = amountOrNull(fields.price);
   const threshold = amountOrNull(fields.threshold);
   const currency = typeof fields.currency === "string" && /^[A-Z]{3}$/.test(fields.currency) ? fields.currency : null;
   if (price === null || threshold === null || currency === null || Math.round(price * 100) >= Math.round(threshold * 100)) return null;
-  return { id, wishlistItemId, kind, title, merchantName: merchant, price, threshold, currency, seenOn };
+  return { id, wishlistItemId, kind, title, merchantName: merchant, price, threshold, currency, seenOn, ...origin };
 }
 
 /** GET /api/alerts/news : les nouveautés lisibles, sans doublon. */

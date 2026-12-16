@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
@@ -17,7 +17,7 @@ import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { loadErrorMessage } from "@/lib/load-error";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { ProfileTabs } from "@/components/profile-tabs";
 import { Skeleton } from "@/components/skeleton";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { SpotImage } from "@/components/spot-image";
@@ -69,7 +69,8 @@ function chunk<T>(items: T[], size: number): T[][] {
 // la barre des écrans poussés (R11 : « ‹ », @nom au centre, « ••• » à droite, le menu d'iOS : Signaler ›, Bloquer en
 // rouge, R2) ; « Suivre » (plein) et « Message » (encadré), le bouton compact commun, côte à côte (R9) ; suivre change
 // l'écran tout de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; les
-// onglets d'un ami en pastilles compactes (R14), une seule rangée qui défile ; l'appui long sur une case de la grille
+// onglets d'un ami sont ceux de son propre profil (croquis 34, vague 6 : components/profile-tabs.tsx), une seule
+// rangée, qui ne défile sur le côté que si elle ne tient pas ; l'appui long sur une case de la grille
 // ouvre le menu de la publication (R4) ; chargement en silhouette (R25), échec avec « Réessayer », vides communs (R16) ;
 // tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 export default function UserProfileScreen() {
@@ -301,27 +302,23 @@ export default function UserProfileScreen() {
           <FriendCollections userId={profile.id} displayName={profile.displayName} refreshKey={String(profile.isFollowing)} />
           {tabs.length > 1 ? (
             <>
-              {/* Étagères des amis : les onglets, seulement ceux que le serveur annonce. Une seule rangée, qui
-                  défile sur le côté quand elle ne tient pas (320 points avec un grand texte) : jamais un onglet
-                  seul sur une deuxième ligne, où il se lirait comme un titre. Charte (R14) : les pastilles compactes
-                  communes (un choix parmi plusieurs pour VoiceOver), et le petit toucher de la barre du bas (R17). */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                alwaysBounceHorizontal={false}
-                style={styles.tabsRow}
-                contentContainerStyle={styles.tabs}
-                testID="onglets-ami"
-              >
-                <SegmentedChoice
-                  compact
+              {/* Étagères des amis : les onglets, seulement ceux que le serveur annonce. Vague 6 (16 décembre 2026,
+                  croquis 34) : les onglets de son propre profil (components/profile-tabs.tsx), pour que les deux
+                  profils se ressemblent : toute la largeur, le trait qui glisse sous l'onglet ouvert, le petit toucher
+                  de la barre du bas (R17, donné par les onglets : rien de plus ici, sinon deux vibrations). Une seule
+                  rangée, qui défile sur le côté seulement quand elle ne tient pas (320 points avec un grand texte) :
+                  jamais un onglet seul sur une deuxième ligne, où il se lirait comme un titre. Une seule rangée par
+                  écran : aucun souvenir d'un autre profil (`memory={null}`). */}
+              <View style={styles.tabsRow}>
+                <ProfileTabs
                   label={t.friendShelves.tabsLabel}
                   options={tabs.map((name) => ({ value: name, label: tabLabel(name) }))}
                   value={activeTab}
-                  // Le petit toucher (R17) vient des pastilles communes : rien de plus ici (sinon, deux vibrations).
                   onChange={setTab}
+                  testID="onglets-ami"
+                  memory={null}
                 />
-              </ScrollView>
+              </View>
               {activeTab === "posts" ? null : <Text style={styles.shelfHint}>{t.friendShelves.shownBecauseFriends}</Text>}
             </>
           ) : (
@@ -497,9 +494,9 @@ const styles = themedStyles(() => ({
   cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  // Une seule rangée de pastilles, qui défile sur le côté quand elle ne tient pas (jamais deux lignes).
-  tabsRow: { alignSelf: "stretch", flexGrow: 0, marginTop: space.xl },
-  tabs: { flexDirection: "row", paddingVertical: space.xs },
+  // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 16 pt, la rangée les annule),
+  // comme sur son propre profil ; une seule rangée (components/profile-tabs.tsx la fait défiler si elle ne tient pas).
+  tabsRow: { alignSelf: "stretch", marginHorizontal: -space.md, marginTop: space.xl },
   shelfHint: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
   footer: { paddingVertical: space.lg },
 }));

@@ -51,7 +51,9 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
         s.includes("outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}") &&
         s.includes('words={launchWords ?? ""}') &&
         s.includes("pieces={wordsShopPieces(result)}") &&
-        s.includes('onReframe={successList.includes("reframe") ? corrections.actions.reframe.onPress : undefined}')
+        // Croquis 42 « Mauvais résultat : un seul endroit » (16 décembre 2026) : plus de « Entourer une autre pièce » sous
+        // les mots ; « Entourer à nouveau » est dans la feuille « Ce n'est pas la bonne pièce ? », juste au-dessus.
+        !s.slice(block, bigCard).includes("onReframe=")
       );
     },
     remove: (s) => s.replace("outcome={wordsOutcome(result, launchWords, fromLaunch.current, wordsSentToShops)}", "outcome={wordsOutcome(result, launchWords, true, wordsSentToShops)}"),

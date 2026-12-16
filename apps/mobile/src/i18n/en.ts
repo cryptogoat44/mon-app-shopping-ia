@@ -36,6 +36,8 @@ export const en: Catalog = {
       zoomOut: "Zoom out",
     },
     zoomHint: "Pinch to zoom",
+    undo: "Undo",
+    undoHint: "Puts back what was just removed.",
   },
   tabs: {
     feed: "Feed",
@@ -769,6 +771,10 @@ export const en: Catalog = {
     uploadSending: "Sending the photo…",
     uploadSent: "Photo sent",
     uploadComparing: "Comparing with online stores…",
+    // Sketch 45 (validated by the founder on 16 December 2026): once the photo is sent, leave the wait without
+    // abandoning the search.
+    leave: "Keep browsing",
+    leaveHint: "The search keeps going: a banner tells you when it's ready.",
   },
   searchRecovery: {
     notStartedTitle: "Your search wasn't sent",
@@ -783,6 +789,19 @@ export const en: Catalog = {
     checkAgain: "Check again",
     cancelled:
       "Search canceled. It may have finished anyway: search again with the same area and words to see the result.",
+  },
+  // Sketch 45 (validated by the founder on 16 December 2026): the banner (and, with the app in the background, the local
+  // notification) when a search left running finishes, wherever you are in the app.
+  searchReady: {
+    found: "We found your piece",
+    from: (price: string) => `from ${price}`,
+    empty: "Your search is done",
+    failed: "Your search didn't go through",
+    runningDetail: "Its result will appear in “Recently spotted”.",
+    view: "View",
+    viewHint: "Opens your search result",
+    spotterHint: "Opens Spotter",
+    dismiss: "Hide",
   },
   result: {
     title: "Results",
@@ -833,10 +852,13 @@ export const en: Catalog = {
     retry: "Try again",
     backToSpotter: "Back to Spotter",
     notRight: "Not the right piece?",
-    correctionsLead: `Show ${BRAND} the piece another way:`,
-    // Price first: before the corrections, which start a new search, see the
-    // suggestions without a price for free (review ORD-5, to be validated).
-    notRightWithoutPriceLead: "It may be among the suggestions without a price:",
+    notRightWithoutPrice: "See pieces without a price",
+    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} more suggestions` : "1 more suggestion"),
+    notRightDescribe: "Describe it in words",
+    notRightDescribeDetail: "e.g. “black patent heels”",
+    notRightCircleAgainDetail: "Your circle is kept, adjust it",
+    notRightFree: "Free",
+    notRightOneSearch: "1 search",
     noMatchTitle: "Our visual search didn't find anything in this image.",
     noMatchTip:
       "Searching the same image again would give the same result. Instead, try circling the piece alone, picking another moment in the video where it's clearly visible or, for a video, describing it more precisely.",
@@ -1104,6 +1126,12 @@ export const en: Catalog = {
     eraseOneConfirm: "Delete",
     eraseOneAlertBody: "It disappears from “Recently spotted” and from your history.",
     eraseAllAlertBody: "Your Wishlist and purchases stay.",
+    // Sketch 44 (validated by the founder on 16 December 2026): each tile's mark (“Saved” is result.kept); “−20%”: the gap
+    // with your threshold, as in Activity.
+    tileNew: "New",
+    tileBought: "Bought",
+    tileDrop: (percent: number) => `−${percent}%`,
+    tileDropSpoken: (percent: number) => `Price drop of ${percent}%`,
     library: {
       title: "My videos and photos",
       pieces: (count: number) => (count === 1 ? "1 piece" : `${count} pieces`),
@@ -1135,7 +1163,7 @@ export const en: Catalog = {
     title: "Send to…",
     back: "Back",
     searchLabel: "Search for a profile",
-    hint: "They'll find it in their Wishlist, under “Received”. Some people only accept pieces from accounts they follow.",
+    hint: "They'll find it in Saved, under “Received”. Some people only accept pieces from accounts they follow.",
     empty: "No profiles found.",
     searchError: "The search failed. Try again.",
     send: "Send",
@@ -1143,6 +1171,17 @@ export const en: Catalog = {
     sendTo: (name: string) => `Send to ${name}`,
     sent: (name: string) => `Sent to ${name}`,
     sendError: "Couldn't send it. Try again.",
+  },
+  sendSheet: {
+    title: "Send",
+    sendTo: (name: string) => `Send to ${name}`,
+    chooseFirst: "Choose someone first",
+    peopleEmpty: "Search for a profile to send this piece to.",
+    peopleError: "Couldn't load your conversations. Search for a profile.",
+    copyLink: "Copy link",
+    shareTo: "Share to…",
+    postSent: (name: string) => `Post sent to ${name}`,
+    postSentInvitation: (name: string) => `Invitation sent to ${name}, with the post`,
   },
   messages: {
     entry: "Messages",
@@ -1226,6 +1265,9 @@ export const en: Catalog = {
     removePiece: "Remove the attached piece",
     pieceSent: (name: string) => `Piece sent to ${name}`,
     pieceSentInvitation: (name: string) => `Invitation sent to ${name}, with the piece`,
+    // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon en haut à droite de la liste, et le titre du
+    // choix de la personne à qui écrire.
+    newMessage: "New message",
   },
   // Notifications lot: being told about new messages on the iPhone.
   push: {
@@ -1385,6 +1427,9 @@ export const en: Catalog = {
     deleteLine: "Its wishes stay in your Wishlist.",
     deleteConfirmCta: "Delete",
     deleted: "Collection deleted",
+    removeFromCollection: "Remove from this collection",
+    removedFromCollection: (name: string) => `Removed from “${name}”`,
+    removeFromCollectionError: "Couldn't remove the wish from the collection. Try again.",
     addToCollection: "Add to a collection",
     sheetTitle: "Add to a collection",
     sheetHint: "A wish can be in several collections. Those marked “Friends” are visible to your friends.",
@@ -1437,6 +1482,19 @@ export const en: Catalog = {
     removeConfirmCta: "Delete",
     removed: "Piece deleted",
     removeError: "Couldn't delete this piece. Try again.",
+  },
+  // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : Enregistrements,
+  // ouvert depuis Profil › Envies, comme les « Enregistrements » d'Instagram ; une puce par sorte de chose gardée.
+  savedHub: {
+    title: "Saved",
+    chipsLabel: "Saved sections",
+    pieces: "Pieces",
+    posts: "Posts",
+    collections: "Collections",
+    received: "Received",
+    entryHint: "Your pieces, saved posts, collections and received pieces.",
+    collectionsEmptyTitle: "No collections yet",
+    collectionsEmpty: "Create a collection, then add wishes and saved posts to it.",
   },
   feed: {
     emptyTitle: "Your feed is still quiet",
@@ -1513,9 +1571,6 @@ export const en: Catalog = {
     privateNote: "Your Wishlist is private: nothing is shared without your consent.",
     // Collections lot: when collections are available.
     privateNoteCollections: "Your Wishlist is private, except the wishes you put in a collection shown to your friends.",
-    tabsLabel: "Show",
-    mine: "My Wishlist",
-    received: "Received",
     openWish: "Open",
     // Search, sort and total (2026-11-09, lib/wishlist-view.ts).
     searchPlaceholder: "Search by name or shop",

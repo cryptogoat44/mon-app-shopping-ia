@@ -41,8 +41,10 @@ describe("ZoomLink : la case grandit sur l'iPhone, inchangée ailleurs", () => {
 describe("les grilles et les grandes images", () => {
   it("Récemment spottées → la grande image des résultats (et sa place pendant le chargement) ; « Rouvrir » du menu garde son chemin", () => {
     const tile = read("src/components/recent-searches.tsx");
-    expect(tile).toContain("<ZoomLink href={zoom.href} onBeforeOpen={zoom.onBeforeOpen}>");
-    expect(tile).toContain("onPress={onOpen}");
+    // Croquis 45 (validé par le fondateur le 16 décembre 2026) : ouvrir la case lui retire aussi « Nouveau ».
+    expect(tile).toMatch(/<ZoomLink\s+href=\{zoom\.href\}\s+onBeforeOpen=\{\(\) => \{\s+markSearchOpened\(entry\.searchId\);\s+zoom\.onBeforeOpen\?\.\(\);/);
+    expect(tile).toContain("onPress={open}");
+    expect(tile).toMatch(/const open = \(\) => \{\s+markSearchOpened\(entry\.searchId\);\s+onOpen\(\);\s+\};/);
     const home = read("src/app/(app)/(tabs)/index.tsx");
     // La même page qu'openEntry : la copie du dernier lancement oubliée avant d'ouvrir.
     expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');

@@ -97,7 +97,9 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     expect(panel).toContain("loadAllPages(fetchPage, {");
     expect(panel).toContain("max: WISHLIST_LOAD_MAX,");
     expect(panel).toContain("onFirstPage: (page) => setList((current) => current ?? page),");
-    expect(panel).toContain("const view = wishlistView(list?.items ?? [], { query, sort, country: searchCountryFrom(acceptLanguage()) });");
+    // Croquis 41 (16 décembre 2026) : sans les envies cachées par un retrait qui attend « Annuler » (ou parti).
+    expect(panel).toContain("const shownItems = (list?.items ?? []).filter(");
+    expect(panel).toContain("const view = wishlistView(shownItems, { query, sort, country: searchCountryFrom(acceptLanguage()) });");
     expect(panel).toContain("data={loading ? [] : chunk(view.visible, 3)}");
     // Une autre puce choisie abandonne la lecture en cours.
     const choose = panel.slice(panel.indexOf("function choose("), panel.indexOf("function changeSort("));
@@ -120,24 +122,27 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
 
   it("retours du build 2 : tout le haut des Envies défile avec la grille (permis : dans l'en-tête de la liste)", () => {
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
-    for (const part of ["{switcher}", 'testID="entree-enregistrees"', 'testID="qui-voit-vos-envies"', 'accessibilityRole="tablist"', 'testID="options-collection"', "<WishAlertNewsBanner", "<WishlistTools"]) {
+    // Croquis 40 (16 décembre 2026) : l'entrée d'Enregistrements remplace « Mes envies | Reçues » et le signet des seules
+    // publications enregistrées ; les puces des collections sont celles de la puce Collections d'Enregistrements.
+    for (const part of ['testID="entree-enregistrements"', 'testID="qui-voit-vos-envies"', 'accessibilityRole="tablist"', 'testID="options-collection"', "<WishAlertNewsBanner", "<WishlistTools"]) {
       expect(header).toContain(part);
     }
   });
 
   it("refusé : rien de fixe entre les onglets du profil et la grille (ni sous-onglets, ni phrase, ni signet, ni puces)", () => {
     const outside = panel.slice(panel.indexOf("  return (\n    <>"), panel.indexOf("<FlatList"));
-    for (const part of ["{switcher}", 'testID="entree-enregistrees"', 'accessibilityRole="tablist"', "<WishlistTools", "<Text style={styles.privateNote}"]) {
+    for (const part of ['testID="entree-enregistrements"', 'accessibilityRole="tablist"', "<WishlistTools", "<Text style={styles.privateNote}"]) {
       expect(outside).not.toContain(part);
     }
-    // « Mes envies » : la liste seule ; « Reçues » : les sous-onglets en haut de sa propre liste.
-    // Lot « navigation » : l'en-tête du profil (header) passe tout en haut de chacune des deux listes.
+    // Lot « navigation » : l'en-tête du profil (header) passe tout en haut de la liste.
     // Retours du build 3 (barre flottante) : plus l'espace du bas sous la barre (bottomSpace).
     // Build 11, troisième vague : `onSearchChange`, la recherche ouverte en haut de l'écran (le Profil range sa barre).
-    expect(panel).toContain("<MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} />");
-    // Charte d'homogénéité (R24) : « Reçues » a son « tirer pour rafraîchir » (components/received-pieces.tsx, useReceivedPieces).
-    expect(panel).toMatch(/<ScrollView\s[^>]*bottomSpace[\s\S]*?onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\}\s*>\s*\{header\}\s*<View style=\{styles\.switcher\}>\{switcher\}<\/View>\s*<ReceivedPieces list=\{received\} \/>/);
-    expect(panel).toContain("refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />}");
+    // Croquis 40 : `place` (l'onglet Envies du Profil, ou les puces Pièces et Collections d'Enregistrements) ; « Reçues »
+    // n'est plus ici : c'est la puce d'Enregistrements, avec son « tirer pour rafraîchir » (R24).
+    expect(panel).toContain("<MyWishlist news={news} place={place} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} scrollProps={scrollProps} />");
+    expect(panel).not.toContain("<ReceivedPieces");
+    const hub = read("app/(app)/enregistrements.tsx");
+    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} refreshControl=\{<AppRefreshControl refreshing=\{received\.refreshing\} onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\}>\s*<ReceivedPieces list=\{received\} \/>/);
     // Chargement compris : une seule liste, l'en-tête n'est jamais recréé quand une puce est choisie.
     expect(panel.match(/<FlatList/g)).toHaveLength(1);
     expect(panel).not.toContain("{loading ? (\n        <View");
@@ -156,9 +161,10 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     expect(panel).toMatch(/<View style=\{styles\.empty\}>\s*<EmptyState[\s\S]*?title=\{t\.collections\.emptyTitle\}\s*message=\{t\.collections\.empty\}/);
   });
 
-  it("le signet des publications enregistrées et le cadenas : icônes nommées de 44 points", () => {
+  it("l'entrée d'Enregistrements (le signet et son nom) et le cadenas : nommés, 44 points", () => {
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
-    expect(header).toMatch(/\{collectionsAvailable\.savedPosts \? \(\s*<Pressable[\s\S]*?accessibilityLabel=\{t\.savedPosts\.listTitle\}/);
+    // Croquis 40 : le bouton commun en texte seul (44 pt sous le doigt, R9), le signet devant son nom écrit.
+    expect(header).toMatch(/\{place === "profile" \? \(\s*<Button\s+variant="tertiary"\s+label=\{t\.savedHub\.title\}\s+accessibilityHint=\{t\.savedHub\.entryHint\}\s+icon=\{\(tint\) => <BookmarkIcon size=\{22\} tint=\{tint\} \/>\}\s+onPress=\{\(\) => router\.push\(savedHubRoute\(\)\)\}/);
     expect(header).toContain("accessibilityLabel={t.wishlist.privacyTitle}");
     // Charte (R2) : le « ••• » est le menu commun ; sa zone de 44 pt et son nom pour VoiceOver (components/action-menu.tsx).
     expect(header).toContain("label={t.collections.ownOptionsLabel(selected.name)}");

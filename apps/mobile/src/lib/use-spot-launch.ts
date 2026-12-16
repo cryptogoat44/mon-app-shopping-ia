@@ -13,6 +13,7 @@ import { draftImageUri, getDraft, type SpotDraft } from "./spot-draft";
 import { checkVideoAi, identifyNextMoment, launchPhoto, launchVideo, photoCrop, recheckSearch, relaunchDraft, type LaunchOutcome, type VideoAiChoice, type VideoAiReadiness } from "./spot-launch";
 import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "./spot-recovery";
 import { searchCountryFrom } from "./foreign-shop";
+import { handOverSearch, settleHandedOver, type HandedIssue } from "./background-search";
 import { HERO_PREFETCH_MS, heroPrefetchUri, holdBeforeOpen, WAITING_ENTRY } from "./waiting-timeline";
 import { useForegroundReturn } from "./use-foreground-return";
 import type { CropRect } from "@monapp/shared-types";
@@ -84,6 +85,10 @@ function useLaunchRun(auto: boolean) {
   const [waitingImage, setWaitingImage] = useState<WaitingImage | null>(null);
   const run = useRef<{ id: number; controller: AbortController | null; startedAt: number }>({ id: 0, controller: null, startedAt: Date.now() });
   const showingResult = useRef(false);
+  // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : les lancements
+  // confiés à l'arrière-plan par « Continuer à naviguer » (leur numéro → le ticket de lib/background-search.ts). Leur
+  // issue n'ouvre plus rien ici : elle part à la bannière, où que soit le membre.
+  const handedOver = useRef(new Map<number, number>());
 
   useFocusEffect(
     useCallback(() => {
@@ -116,12 +121,27 @@ function useLaunchRun(auto: boolean) {
     run.current.controller?.abort();
     run.current = { ...run.current, id: run.current.id + 1, controller: null };
   }
+  /** « Continuer à naviguer » : le lancement en cours n'est plus suivi par l'écran, mais sa requête n'est PAS
+   * abandonnée (l'écran quitté ne l'annule plus : plus de contrôleur à lui). false : rien ne tourne (le résultat
+   * s'ouvre déjà, ou le lancement attend autre chose qu'une recherche) — l'écran reste. */
+  function handOver(): boolean {
+    if (!run.current.controller) return false;
+    handedOver.current.set(run.current.id, handOverSearch());
+    run.current = { ...run.current, id: run.current.id + 1, controller: null };
+    return true;
+  }
   /** Fin d'un lancement : résultats, ou état de repli (sauf annulation). */
   /** Build 7 : les résultats s'ouvrent après le squelette minimal et le préchargement de la grande image, sans
    * animation (`entree: "attente"`, app/(app)/_layout.tsx) ; le squelette reste affiché jusque-là, « Annuler »
    * compris. Un « Annuler », un nouveau lancement ou l'écran quitté pendant ce temps : rien ne s'ouvre. Le numéro
    * change avant d'ouvrir : jamais deux ouvertures pour un lancement. */
   async function settle(id: number, outcome: LaunchOutcome, onConsentRequired: () => void) {
+    const ticket = handedOver.current.get(id);
+    if (ticket !== undefined) {
+      handedOver.current.delete(id);
+      settleHandedOver(ticket, handedIssue(outcome));
+      return;
+    }
     if (!isCurrent(id) || outcome.kind === "cancelled") return;
     run.current.controller = null;
     if (outcome.kind === "result") {
@@ -135,7 +155,21 @@ function useLaunchRun(auto: boolean) {
     } else if (outcome.kind === "consent_required") onConsentRequired();
     else setPhase(outcome);
   }
-  return { router, phase, setPhase, waitingImage, setWaitingImage, begin, isCurrent, stop, settle };
+  return { router, phase, setPhase, waitingImage, setWaitingImage, begin, isCurrent, stop, handOver, settle };
+}
+
+/** L'issue d'un lancement confié à l'arrière-plan, pour la bannière : un résultat (avec la copie gardée par
+ * lib/spot-identify.ts pour l'écran Résultat, si c'est bien la sienne), une issue inconnue, une annulation, ou un autre
+ * repli (« n'a pas abouti »). */
+export function handedIssue(outcome: LaunchOutcome): HandedIssue {
+  if (outcome.kind === "result") {
+    const memory = getLastSpotResult();
+    const mine = memory && (outcome.searchId === null || memory.searchId === outcome.searchId) ? memory : null;
+    return { kind: "result", searchId: outcome.searchId, result: mine };
+  }
+  if (outcome.kind === "unsettled") return { kind: "unsettled", searchId: outcome.searchId };
+  if (outcome.kind === "cancelled") return { kind: "cancelled" };
+  return { kind: "other" };
 }
 
 /** Écran d'accord : « Accepter », ou le lien discret qui enregistre un refus
@@ -298,6 +332,13 @@ export function useSpotLaunch({ source, video, draft, preview, query, crop, auto
     },
     close: () => {
       flow.stop();
+      closeSpotter(router);
+    },
+    /** Croquis 45 : « Continuer à naviguer » — la recherche continue en arrière-plan, le parcours se referme comme
+     * « Fermer » (retour à Spotter) ; son issue arrive par la bannière (components/search-ready-banner.tsx). */
+    leave: () => {
+      // Aucune statistique de plus : le catalogue des événements est fermé (lib/analytics-events.ts).
+      if (!flow.handOver()) return;
       closeSpotter(router);
     },
     accept: consent.accept,

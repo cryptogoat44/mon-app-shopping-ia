@@ -30,6 +30,7 @@ import { Avatar } from "@/components/avatar";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
+import { savedHubRoute } from "@/lib/saved-hub";
 import { dropRow, priceDrops } from "@/lib/wish-alert-news";
 import { cachedWishlist } from "@/lib/wishlist-cache";
 import { dayOf } from "@/lib/look-page";
@@ -303,8 +304,9 @@ export default function NotificationsScreen() {
     const target = notificationTarget(notification, actor.id);
     const open = () => {
       openedNotification.current = true;
+      // Croquis 40 (validé le 16 décembre 2026) : les pièces reçues sont la puce Reçues d'Enregistrements.
       return target.screen === "pieces"
-        ? router.push("/pieces-recues")
+        ? router.push(savedHubRoute("received"))
         : target.screen === "requests"
           ? router.push({ pathname: "/membres", params: { kind: "requests" } })
           : target.screen === "post"
