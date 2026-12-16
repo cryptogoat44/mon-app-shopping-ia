@@ -29,6 +29,8 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { pressedStyle } from "@/theme/pressed";
+import { ChevronIcon } from "@/components/icons";
 
 // Galerie de photos d'une pièce (retours du build 4, demande 7, capture 13) :
 // sur la grande image du résultat, un doigt qui balaye vers la gauche montre
@@ -325,13 +327,13 @@ export function PieceGallery({
       ) : null}
       {/* Site : des boutons (la souris ne fait pas glisser une liste), atteints au clavier. */}
       {web && shown && current > 0 ? (
-        <Pressable onPress={() => goTo(current - 1)} style={[styles.arrow, styles.arrowLeft]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
-          <Text style={styles.arrowText}>‹</Text>
+        <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
+          <ChevronIcon size={22} direction="left" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
       {web && shown && current < count - 1 ? (
-        <Pressable onPress={() => goTo(current + 1)} style={[styles.arrow, styles.arrowRight]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
-          <Text style={styles.arrowText}>›</Text>
+        <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
+          <ChevronIcon size={22} direction="right" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
       {/* Vérification : la photo en cours et la suivante, chargées dans une image d'un point, invisible. */}
@@ -372,6 +374,7 @@ const styles = themedStyles(() => ({
   dots: { position: "absolute", left: 0, right: 0, top: "100%", height: space.sm, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier },
   dotActive: { backgroundColor: color.encre },
+  // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.
   arrow: {
     position: "absolute",
     top: "50%",
@@ -385,7 +388,6 @@ const styles = themedStyles(() => ({
   },
   arrowLeft: { left: space.sm },
   arrowRight: { right: space.sm },
-  arrowText: { fontSize: font.title, lineHeight: font.title + 2, color: color.surImage, fontWeight: "600" },
   check: { position: "absolute", left: 0, top: 0, width: 1, height: 1, opacity: 0, overflow: "hidden" },
   checkImage: { width: 1, height: 1 },
 }));

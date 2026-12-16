@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { AppNotification, PostAuthor } from "@monapp/shared-types";
-import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { unreadChanged } from "@/lib/unread-notifications";
 import { NOTIFICATIONS_PAGE_SIZE, fetchMessagesStatus, fetchNotifications, markNotificationsRead } from "@/lib/api";
@@ -14,10 +14,15 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { systemNotificationLines } from "@/lib/moderation-labels";
 import { showsActivity } from "@/lib/push-state";
 import { timeAgo } from "@/lib/format";
-import { BellIcon, LockIcon } from "@/components/icons";
+import { BellIcon, ChevronIcon, HeartIcon, LockIcon } from "@/components/icons";
 import { Skeleton } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
+import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
+import { Button } from "@/components/button";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { TabRootHeader, useScrolledUnder } from "@/components/screen-header";
+import { withPressed } from "@/theme/pressed";
 import { usePushOffer } from "@/components/push-offer-sheet";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
@@ -26,21 +31,35 @@ import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 
 const actionText = (notification: AppNotification): string => notificationActionText(notification.type);
 
+// Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre, 16 pt de marge, un
+// filet seulement quand la liste passe dessous, R32) ; une activité non lue se dit aussi autrement que par la couleur
+// (R22 : un point, et « Non lu » pour VoiceOver), son texte secondaire reste lisible sur la plinthe ; la liste vide
+// est l'écran vide commun (R16, croquis 26 : « Rien de nouveau », une phrase, « Rechercher des profils ») ;
+// « Afficher l'activité plus ancienne » est le bouton encadré commun, sa roue pendant le chargement (R9, R25) ; tirer
+// pour rafraîchir a la roue du thème (R24) ; toute ligne touchée pâlit (R23).
+
+/** « Non lu » : le point à droite de la ligne (jamais la couleur du fond seule, R22). */
+function UnreadDot() {
+  return <View style={styles.unreadDot} />;
+}
+
 function NotificationRow({ notification, actor, onPress }: { notification: AppNotification; actor: PostAuthor; onPress: () => void }) {
+  const unread = !notification.read;
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.row, !notification.read ? styles.rowUnread : null]}
+      style={withPressed([styles.row, unread ? styles.rowUnread : null])}
       accessibilityRole="link"
-      accessibilityLabel={`${actor.displayName} ${actionText(notification)}`}
+      accessibilityLabel={[actor.displayName, actionText(notification), unread ? t.notifications.unread : null].filter(Boolean).join(" ")}
     >
-      <Avatar uri={actor.avatarUrl} userId={actor.id} displayName={actor.displayName} username={actor.username} size={36} />
+      <Avatar uri={actor.avatarUrl} userId={actor.id} displayName={actor.displayName} username={actor.username} size={44} />
       <View style={styles.rowText}>
         <Text style={styles.rowLine}>
           <Text style={styles.rowName}>{actor.displayName}</Text> {actionText(notification)}
         </Text>
-        <Text style={styles.rowTime}>{timeAgo(notification.createdAt, getActiveLocale())}</Text>
+        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]}>{timeAgo(notification.createdAt, getActiveLocale())}</Text>
       </View>
+      {unread ? <UnreadDot /> : null}
     </Pressable>
   );
 }
@@ -52,12 +71,12 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
 function RequestsEntry({ count, onPress }: { count: number; onPress: () => void }) {
   const label = t.privateAccount.requestsEntry(count);
   return (
-    <Pressable onPress={onPress} style={styles.entryRow} accessibilityRole="button" accessibilityLabel={label} testID="entree-demandes">
+    <Pressable onPress={onPress} style={withPressed(styles.entryRow)} accessibilityRole="button" accessibilityLabel={label} testID="entree-demandes">
       <View style={styles.avatar}>
-        <LockIcon size={18} tint={color.encre} />
+        <LockIcon size={24} tint={color.encre} />
       </View>
       <Text style={styles.entryLabel}>{label}</Text>
-      <Text style={styles.chevron}>›</Text>
+      <ChevronIcon direction="right" size={20} tint={color.acier} />
     </Pressable>
   );
 }
@@ -65,10 +84,15 @@ function RequestsEntry({ count, onPress }: { count: number; onPress: () => void 
 /** Modération et signalement traité (lot 5) : aucun auteur affiché, rien à ouvrir. */
 function SystemNotificationRow({ notification, lines }: { notification: AppNotification; lines: string[] }) {
   const [first, ...details] = lines;
+  const unread = !notification.read;
   return (
-    <View style={[styles.row, styles.rowTop, !notification.read ? styles.rowUnread : null]} accessible>
+    <View
+      style={[styles.row, styles.rowTop, unread ? styles.rowUnread : null]}
+      accessible
+      accessibilityLabel={[...lines, unread ? t.notifications.unread : null].filter(Boolean).join(". ")}
+    >
       <View style={styles.avatar}>
-        <BellIcon size={18} tint={color.acier} />
+        <BellIcon size={24} tint={unread ? color.acierSurPlinthe : color.acier} />
       </View>
       <View style={styles.rowText}>
         <Text style={styles.rowLine}>{first}</Text>
@@ -77,8 +101,9 @@ function SystemNotificationRow({ notification, lines }: { notification: AppNotif
             {line}
           </Text>
         ))}
-        <Text style={styles.rowTime}>{timeAgo(notification.createdAt, getActiveLocale())}</Text>
+        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]}>{timeAgo(notification.createdAt, getActiveLocale())}</Text>
       </View>
+      {unread ? <UnreadDot /> : null}
     </View>
   );
 }
@@ -202,6 +227,7 @@ export default function NotificationsScreen() {
   // Retours du build 4 (point 2) : toucher « Activité » quand on y est déjà remonte la liste.
   const list = useRef<ScrollView>(null);
   useTabScrollToTop(() => list.current);
+  const { scrolled, scrollProps } = useScrolledUnder();
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
@@ -209,9 +235,7 @@ export default function NotificationsScreen() {
           commentaires et abonnements ; décisions de la modération (lot 5).
           Croquis 21 (validé le 15 décembre 2026) : les notifications seulement ;
           les messages s'ouvrent depuis l'icône en haut du Fil et du Spotter. */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle} accessibilityRole="header">{t.notifications.title}</Text>
-      </View>
+      <TabRootHeader title={t.notifications.title} scrolled={scrolled} />
       {requestsCount > 0 ? (
         <View style={styles.entryWrap}>
           <RequestsEntry count={requestsCount} onPress={() => router.push({ pathname: "/membres", params: { kind: "requests" } })} />
@@ -227,31 +251,24 @@ export default function NotificationsScreen() {
           ref={list}
           contentContainerStyle={[isEmpty ? styles.emptyContent : styles.content, { paddingBottom: tabBarSpace }]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          {...scrollProps}
         >
           {error ? <ErrorMessage style={styles.errorText}>{error}</ErrorMessage> : null}
           {isEmpty ? (
-            <View style={styles.empty}>
-              <Text style={styles.emptyText}>{t.notifications.empty}</Text>
-              <Pressable style={styles.secondaryButton} onPress={() => router.push("/people-search")} accessibilityRole="button">
-                <Text style={styles.secondaryLabel}>{t.feed.emptyFind}</Text>
-              </Pressable>
-            </View>
+            // Croquis 26 « Un écran vide » (Activité) : le cœur fin, « Rien de nouveau », une phrase, UNE action.
+            <EmptyState
+              icon={<HeartIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={0.9} />}
+              title={t.notifications.emptyTitle}
+              message={t.notifications.emptyBody}
+              action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
+              style={styles.empty}
+            />
           ) : (
             notifications?.map(renderNotification)
           )}
           {moreError ? <ErrorMessage style={styles.errorText}>{moreError}</ErrorMessage> : null}
-          {hasMore ? (
-            <Pressable
-              style={[styles.secondaryButton, styles.loadMore]}
-              onPress={() => void loadMore()}
-              disabled={loadingMore}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: loadingMore, busy: loadingMore }}
-            >
-              <Text style={styles.secondaryLabel}>{t.notifications.loadMore}</Text>
-            </Pressable>
-          ) : null}
+          {hasMore ? <Button variant="secondary" label={t.notifications.loadMore} onPress={() => loadMore()} loading={loadingMore} style={styles.loadMore} /> : null}
         </ScrollView>
       )}
       {activityPushOffer.sheet}
@@ -260,38 +277,28 @@ export default function NotificationsScreen() {
 }
 
 const styles = themedStyles(() => ({
-  header: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm },
-  headerTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.lg, maxWidth: 480, alignSelf: "center", width: "100%" },
-  emptyContent: { flexGrow: 1 },
+  content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  emptyContent: { flexGrow: 1, justifyContent: "center" },
   errorText: { fontSize: font.secondary, marginBottom: space.md },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl, marginTop: -60, gap: space.md },
-  emptyText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: 20 },
-  secondaryButton: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
+  empty: { paddingBottom: space.xxl },
   loadMore: { alignSelf: "center", marginTop: space.md },
+  // Une ligne non lue : la plinthe déborde de 8 pt dans la marge (le texte reste aligné sur le titre).
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.sm,
+    gap: space.sm + space.xs,
     paddingVertical: space.sm,
-    borderRadius: radius.sm,
+    paddingHorizontal: space.sm,
+    marginHorizontal: -space.sm,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
   },
   rowTop: { alignItems: "flex-start" },
   rowUnread: { backgroundColor: color.plinthe },
   avatar: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: radius.full,
     backgroundColor: color.plinthe,
     alignItems: "center",
@@ -299,21 +306,23 @@ const styles = themedStyles(() => ({
     overflow: "hidden",
   },
   rowText: { flex: 1 },
-  rowLine: { fontSize: font.secondary, color: color.encre, lineHeight: 19 },
-  rowDetail: { fontSize: font.secondary, color: color.encre, lineHeight: 19, marginTop: 2 },
-  rowName: { fontWeight: "600" },
-  rowTime: { fontSize: font.caption, color: color.acier, marginTop: 2 },
-  entryWrap: { paddingHorizontal: space.lg, maxWidth: 480, alignSelf: "center", width: "100%" },
+  rowLine: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  rowDetail: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: 2 },
+  rowName: { fontWeight: weight.semibold },
+  rowTime: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
+  // Sur la plinthe d'une ligne non lue, le gris lisible sur la plinthe (R22 : 4,5:1 dans les deux thèmes).
+  rowTimeUnread: { color: color.acierSurPlinthe },
+  unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.encre },
+  entryWrap: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   entryRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.sm,
-    minHeight: 52,
+    gap: space.sm + space.xs,
+    minHeight: 56,
     paddingVertical: space.sm,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.filet,
     marginBottom: space.sm,
   },
-  entryLabel: { flex: 1, fontSize: font.body, fontWeight: "600", color: color.encre },
-  chevron: { fontSize: 22, color: color.acier },
+  entryLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
 }));

@@ -239,7 +239,7 @@ describe("aucun endroit oublié", () => {
 
 describe("liens partagés : la mention voyage avec le lien", () => {
   it("proposition partagée depuis le Résultat : la règle, puis le texte (français et anglais)", () => {
-    expect(read("app/(app)/spot/result.tsx")).toContain("t.result.shareMessage(piece.name, url, isAffiliateLink(piece))");
+    expect(read("app/(app)/spot/result.tsx")).toContain("t.result.shareMessage(target.name, url, isAffiliateLink(target))");
     expect(fr.result.shareMessage("Veste", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Veste\nhttps://reseau.example/clic?id=1 (lien affilié)\n\nRepérée avec Spotto.");
     expect(en.result.shareMessage("Jacket", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Jacket\nhttps://reseau.example/clic?id=1 (affiliate link)\n\nSpotted with Spotto.");
     for (const links of [direct, none]) {

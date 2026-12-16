@@ -70,7 +70,8 @@ describe("photos et vidéos Instagram : le logo d'Instagram en haut à gauche, d
       expect(badge, rule).toContain(rule);
     }
     expect(STAGE).toContain("const GLYPH = 18;");
-    expect(STAGE).toContain('badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit },');
+    // Charte d'homogénéité (R21) : 15 pt par son jeton, `secondary` (avant `font.caption + 2`, la même taille).
+    expect(STAGE).toContain('badgeText: { flexShrink: 1, fontSize: font.secondary, fontWeight: "600", color: color.surNuit },');
     expect(SCREEN).toContain('badge={platform === "instagram" && !hook.card ? { account: shownHandle } : null}');
     // Décoratif : VoiceOver lit le compte et « Instagram » sous le cadre.
     expect(STAGE).toMatch(/style=\{styles\.badge\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<InstagramGlyph \/>/);

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, Platform, Text, View } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { FallbackView, type Action } from "@/components/spot-launch-views";
 import { unsettledAction, type UnsettledState } from "@/lib/spot-recovery";
@@ -53,6 +53,7 @@ export function CancelledNote() {
 }
 
 const styles = themedStyles(() => ({
-  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.sm, padding: space.md, marginTop: space.md },
-  text: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.md },
+  text: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
 }));

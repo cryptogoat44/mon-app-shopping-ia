@@ -1,5 +1,5 @@
 import { Text, type StyleProp, type TextStyle } from "react-native";
-import { color, font } from "@/theme/tokens";
+import { color, font, lineHeight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { themedStyles } from "@/theme/themed-styles";
@@ -14,5 +14,5 @@ export function PrivateAccountNote({ style }: { style?: StyleProp<TextStyle> }) 
 }
 
 const styles = themedStyles(() => ({
-  note: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
 }));

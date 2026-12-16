@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { Image } from "expo-image";
+import { StyleSheet, Text, View } from "react-native";
 import type {
   ModerationAuthor,
   ModerationCollectionItem,
@@ -11,7 +10,7 @@ import type {
   ProfilePart,
   ReportReason,
 } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { formatLongDate, timeAgo } from "@/lib/format";
 import { applyModerationDecision, removeCopiedImage, removeProfilePart, undoModerationDecision } from "@/lib/api";
@@ -28,6 +27,8 @@ import {
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
+import { FadeInImage } from "@/components/fade-in-image";
+import { Button } from "@/components/button";
 import { DecisionPanel, RemoveImagePanel, type DecisionKind } from "@/components/moderation-decision";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
@@ -40,9 +41,13 @@ import { Avatar } from "@/components/avatar";
 // Lot « conformité Apple » (migration 0037) : un profil signalé propose
 // « Retirer la bio » et « Retirer la photo de profil », si le serveur les
 // annonce (lib/moderation-labels.ts, profileRemovalActions).
+// Charte d'homogénéité (16 décembre 2026) : chaque décision est le bouton compact commun (R9), encadré, ou le texte
+// rouge pour celles qui retirent ou suspendent ; les images, l'image commune (fond neutre, fondu, rayon des vignettes,
+// R27) ; la carte prend le rayon des cartes.
 
 const ago = (iso: string) => timeAgo(iso, getActiveLocale());
 
+/** Une décision : le bouton compact commun (R9), encadré, ou le texte rouge (« destructive ») pour ce qui retire. */
 function ActionButton({
   label,
   accessibilityLabel,
@@ -56,18 +61,7 @@ function ActionButton({
   disabled: boolean;
   danger?: boolean;
 }) {
-  return (
-    <Pressable
-      style={[styles.action, disabled ? styles.actionDisabled : null]}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
-    >
-      <Text style={[styles.actionLabel, danger ? styles.actionDanger : null, disabled ? styles.actionLabelDisabled : null]}>{label}</Text>
-    </Pressable>
-  );
+  return <Button variant={danger ? "destructive" : "secondary"} size="compact" label={label} accessibilityLabel={accessibilityLabel} onPress={onPress} disabled={disabled} />;
 }
 
 function AuthorLine({ author }: { author: ModerationAuthor }) {
@@ -91,7 +85,7 @@ function Badges({ hidden, autoHidden, suspended, imageRemoved }: { hidden: boole
 
 /** Vignette du contenu ; « Image indisponible » si la modération l'a retirée (lot 5, partie B). */
 function PreviewImage({ uri, removed, label }: { uri: string | null; removed: boolean; label: string }) {
-  if (uri) return <Image source={{ uri }} style={styles.postImage} contentFit="cover" accessible accessibilityLabel={label} />;
+  if (uri) return <FadeInImage source={{ uri }} style={styles.postImage} label={label} />;
   if (!removed) return null;
   return (
     <View style={styles.postImage}>
@@ -120,7 +114,7 @@ function CollectionExtract({
       {view.items.map((entry, index) => (
         <View key={entry.id} style={styles.collectionItem}>
           {entry.imageUrl ? (
-            <Image source={{ uri: entry.imageUrl }} style={styles.itemImage} contentFit="cover" accessible accessibilityLabel={entry.title} />
+            <FadeInImage source={{ uri: entry.imageUrl }} style={styles.itemImage} label={entry.title} />
           ) : (
             <View style={styles.itemImage}>
               <ImageUnavailable variant="thumb" />
@@ -169,7 +163,7 @@ function ItemPreview({
           {preview.images && preview.images.length > 1 ? (
             <View style={styles.morePhotos}>
               {preview.images.map((uri, index) => (
-                <Image key={`${index}-${uri}`} source={{ uri }} style={styles.postImage} contentFit="cover" accessible accessibilityLabel={t.carousel.position(index + 1, preview.images!.length)} />
+                <FadeInImage key={`${index}-${uri}`} source={{ uri }} style={styles.postImage} label={t.carousel.position(index + 1, preview.images!.length)} />
               ))}
             </View>
           ) : null}
@@ -381,7 +375,7 @@ function ItemDecisions({
       <>
         <DecisionPanel
           kind="hide"
-          removal={{ warning: removal.warning }}
+          removal={{ warning: removal.warning, label: removal.label }}
           initialReason={mostReportedReason(item.reasons)}
           busy={busy}
           onCancel={() => setPartToRemove(null)}
@@ -462,51 +456,38 @@ export function ModerationItemCard({ item, status, onChanged }: { item: Moderati
 const styles = themedStyles(() => ({
   card: {
     backgroundColor: color.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
-    borderRadius: radius.md,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
     padding: space.md,
     marginBottom: space.md,
   },
-  title: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  meta: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   preview: { marginTop: space.md, gap: space.sm },
   authorRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
-  authorName: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
+  authorName: { fontSize: font.secondary, fontWeight: weight.semibold, color: color.encre },
   postRow: { flexDirection: "row", gap: space.sm },
   morePhotos: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
-  postImage: { width: 72, height: 72, borderRadius: radius.pieceThumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  postImage: { width: 72, height: 72, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   postText: { flex: 1, gap: space.xs },
-  body: { fontSize: font.secondary, color: color.encre, lineHeight: 20 },
+  body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   profileLink: { marginTop: 6 },
-  badge: { fontSize: font.caption, fontWeight: "600", color: color.danger },
+  badge: { fontSize: font.caption, fontWeight: weight.semibold, color: color.danger },
   missing: { fontSize: font.secondary, color: color.acier, marginTop: space.md },
   section: { marginTop: space.md },
-  sectionLabel: { fontSize: font.caption, fontWeight: "600", color: color.acier, marginBottom: space.xs },
+  sectionLabel: { fontSize: font.caption, fontWeight: weight.semibold, color: color.acier, marginBottom: space.xs },
   spaced: { marginTop: space.sm },
-  note: { fontSize: font.secondary, color: color.encre, lineHeight: 20, marginTop: space.xs },
+  note: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.xs },
   historyEntry: { marginTop: space.xs },
   extract: { gap: space.xs },
   extractEntry: { paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: radius.sm, borderWidth: 1, borderColor: color.filet },
   extractReported: { borderColor: color.danger },
-  collectionName: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
+  collectionName: { fontSize: font.secondary, fontWeight: weight.semibold, color: color.encre },
   collectionItem: { flexDirection: "row", gap: space.sm, paddingVertical: space.xs, borderTopWidth: 1, borderTopColor: color.filet },
-  itemImage: { width: 56, height: 56, borderRadius: radius.pieceThumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md },
+  itemImage: { width: 56, height: 56, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.md },
   fullWidth: { width: "100%" },
-  action: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actionDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  actionLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  actionDanger: { color: color.danger },
-  actionLabelDisabled: { color: color.surInactif },
   error: { fontSize: font.secondary, marginTop: space.sm, width: "100%" },
 }));

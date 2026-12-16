@@ -118,7 +118,8 @@ describe("les phrases, mot pour mot, en français et en anglais", () => {
       `${BRAND} checks neither whether a piece is an original nor its condition, and this sentence does not change the order of the suggestions. Prices are those shown by the shops at the time of the search. Always check before you buy.`
     );
     expect([fr.result.verdict.hint, en.result.verdict.hint]).toEqual([`Explique comment ${BRAND} décide.`, `Explains how ${BRAND} decides.`]);
-    expect([fr.result.verdict.closeButton, en.result.verdict.closeButton]).toEqual(["J'ai compris", "Got it"]);
+    // Glossaire (R30, 16 décembre 2026) : « OK » accuse réception (au lieu de « J'ai compris »).
+    expect([fr.result.verdict.closeButton, en.result.verdict.closeButton]).toEqual(["OK", "OK"]);
   });
 
   it("refusé : jamais « authentique » ni « promotion », jamais de garantie, de prix barré ni de prix de référence ; toujours « d'après les titres des boutiques » quand la phrase affirme", () => {
@@ -254,7 +255,8 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     const component = read("src/components/verdict-line.tsx");
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu).
-    for (const words of ["<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>", "{t.result.verdict.how}", "{t.result.verdict.limits}", "{t.result.verdict.closeButton}", "<ScrollView"]) {
+    // Charte d'homogénéité (croquis 27, 16 décembre 2026) : le titre de la feuille commune et UN bouton principal en bas.
+    for (const words of ["<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={t.result.verdict.sheetTitle} footer={<Button label={t.result.verdict.closeButton}", "{t.result.verdict.how}", "{t.result.verdict.limits}", "<ScrollView"]) {
       expect(component, words).toContain(words);
     }
     for (const words of ["accessibilityViewIsModal", "if (reduceMotion) {"]) expect(read("src/components/sheet.tsx"), words).toContain(words);

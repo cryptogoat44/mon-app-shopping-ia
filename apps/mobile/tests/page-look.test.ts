@@ -304,8 +304,10 @@ describe("le bouton « Partager le look »", () => {
   it("sans statut, l'ancien « Partager » est intact (message, lien de la boutique, mention affiliée)", () => {
     const result = source("app/(app)/spot/result.tsx");
     const handler = result.slice(result.indexOf("async function handleShare()"), result.indexOf("async function confirmLook()"));
-    expect(handler).toContain("if (lookAllowed) {");
-    expect(handler).toContain("const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));");
+    // Charte d'homogénéité (R4, 16 décembre 2026) : le même partage sert à la grande carte et à l'appui long sur une
+    // carte (shareFor) ; la page look se décide pour la pièce visée.
+    expect(handler).toContain("if (lookShareAllowed(lookStatus, target, result)) {");
+    expect(handler).toContain("const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));");
     expect(handler).toContain("await afterForeignScreen(Share.share({ message }));"); // Assemblage 5 : barre d'état réaffirmée au retour.
     expect(result).toContain("{lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}");
     expect(fr.look.share).toBe("Partager le look");

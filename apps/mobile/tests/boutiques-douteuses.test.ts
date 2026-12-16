@@ -287,7 +287,7 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     expect(mark).toContain("body={brandFirst ? t.result.brandFirstExplanation : t.result.offerMark.explanation}");
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu) ; ses boutons la ferment avec son mouvement.
-    expect(mark).toContain("<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>");
+    expect(mark).toContain("<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} footer={<Button ");
     expect(mark).toContain("onPress={() => sheet.current?.close()}");
     const sheet = code("components/sheet.tsx");
     expect(sheet).toContain("accessibilityViewIsModal");

@@ -2,16 +2,18 @@ import { useEffect, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { VIDEO_AI } from "@monapp/shared-types";
-import { color, font, getActiveScheme, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { CameraIcon, ChevronIcon, TakePhotoIcon, VideoIcon } from "@/components/icons";
+import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { LinkNotice } from "@/components/link-notice";
 import { QueryInput } from "@/components/spot-launch-views";
 import { containsLink } from "@/lib/link-detection";
 import type { LatestVideo, LatestVideoChoice } from "@/lib/latest-video-state";
 import { formatClock, videoRejection } from "@/lib/video-timeline";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Entrées du Spotter (lot 4 ter) : une vidéo ou une photo, d'égale importance,
@@ -39,7 +41,7 @@ function Tile({
   disabled: boolean;
 }) {
   return (
-    <Pressable style={styles.tile} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ busy, disabled }}>
+    <Pressable style={({ pressed }) => [styles.tile, pressed ? pressedStyle : null]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ busy, disabled }}>
       {busy ? <ActivityIndicator color={color.vert} /> : icon}
       {/* Aucune limite de lignes : au grand texte, le libellé passe à la ligne et la tuile grandit (minHeight). */}
       <Text style={styles.tileLabel}>{label}</Text>
@@ -145,7 +147,7 @@ export function LatestVideoCard({
     // aussi dans son nom (Commande vocale : « Toucher Rouvrir »).
     return (
       <Pressable
-        style={styles.slim}
+        style={({ pressed }) => [styles.slim, pressed ? pressedStyle : null]}
         onPress={onReveal}
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${t.spotter.latestVideoShow}`}
@@ -165,7 +167,7 @@ export function LatestVideoCard({
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <Pressable
-          style={styles.cardRow}
+          style={({ pressed }) => [styles.cardRow, pressed ? pressedStyle : null]}
           onPress={onToggle}
           disabled={!canExpand}
           accessibilityRole="button"
@@ -181,7 +183,7 @@ export function LatestVideoCard({
             {canExpand && !open ? <Text style={styles.cardMeta}>{t.spotter.latestVideoExpand} ›</Text> : null}
           </View>
         </Pressable>
-        <Pressable onPress={onReduce} style={styles.reduce} accessibilityRole="button" accessibilityLabel={t.spotter.latestVideoReduce}>
+        <Pressable onPress={onReduce} style={({ pressed }) => [styles.reduce, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.spotter.latestVideoReduce}>
           <ChevronIcon direction="up" size={18} tint={color.acier} />
         </Pressable>
       </View>
@@ -190,16 +192,8 @@ export function LatestVideoCard({
         <>
           <QueryInput value={query} onChangeText={onQuery} onSubmit={() => valid && !busy && onLaunch()} testID="latest-query" style={styles.input} />
           {linkInQuery ? <LinkNotice style={styles.notice} onAddVideo={onAddVideo} link={query} /> : null}
-          <Pressable
-            style={[styles.primary, valid ? null : styles.primaryDisabled]}
-            onPress={onLaunch}
-            disabled={!valid || busy}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !valid, busy }}
-          >
-            {busy ? <ActivityIndicator color={color.blanc} /> : null}
-            <Text style={[styles.primaryLabel, valid ? null : styles.primaryLabelDisabled]}>{t.launch.launch}</Text>
-          </Pressable>
+          {/* Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun. */}
+          <Button label={t.launch.launch} onPress={onLaunch} disabled={!valid} loading={busy} fullWidth style={styles.primary} />
         </>
       ) : null}
     </View>
@@ -217,13 +211,9 @@ export function LatestVideoQuestion({ onAnswer, saving, failed }: { onAnswer: (c
       <Text style={styles.askBody}>{t.spotter.latestVideoAskBody}</Text>
       {failed ? <ErrorMessage style={styles.notice}>{t.spotter.latestVideoChoiceFailed}</ErrorMessage> : null}
       <View style={styles.answers}>
-        <Pressable style={styles.answer} onPress={() => onAnswer("yes")} disabled={saving} accessibilityRole="button" accessibilityState={{ disabled: saving, busy: saving }}>
-          {saving ? <ActivityIndicator color={color.vert} /> : null}
-          <Text style={styles.answerLabel}>{t.spotter.latestVideoYes}</Text>
-        </Pressable>
-        <Pressable style={styles.answer} onPress={() => onAnswer("no")} disabled={saving} accessibilityRole="button" accessibilityState={{ disabled: saving }}>
-          <Text style={styles.answerLabel}>{t.spotter.latestVideoNo}</Text>
-        </Pressable>
+        {/* Deux réponses de même poids : deux boutons secondaires communs (R9). */}
+        <Button variant="secondary" label={t.spotter.latestVideoYes} onPress={() => onAnswer("yes")} loading={saving} style={styles.answer} />
+        <Button variant="secondary" label={t.spotter.latestVideoNo} onPress={() => onAnswer("no")} disabled={saving} style={styles.answer} />
       </View>
       <Text style={styles.askNote}>{t.spotter.latestVideoAskNote}</Text>
     </View>
@@ -259,12 +249,13 @@ const styles = themedStyles(() => ({
     paddingVertical: 12,
     paddingHorizontal: space.xs,
   },
-  tileLabel: { fontSize: font.caption, lineHeight: 16, fontWeight: "500", color: color.encre, textAlign: "center" },
-  card: { marginTop: space.lg, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md },
+  tileLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.medium, color: color.encre, textAlign: "center" },
+  // Charte d'homogénéité (R27, 16 décembre 2026) : le rayon des encadrés.
+  card: { marginTop: space.lg, borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md },
   cardHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
   cardRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64 },
-  thumb: { width: 48, height: 64, borderRadius: radius.pieceThumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
-  reduce: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  thumb: { width: 48, height: 64, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  reduce: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // Carte repliée (retours du build 3, point 3 ; maquette « Écrin » 1-accueil) : une ligne fine de 44 pt.
   slim: {
     marginTop: space.sm,
@@ -280,36 +271,22 @@ const styles = themedStyles(() => ({
     paddingRight: 12,
     paddingVertical: space.xs,
   },
-  slimThumb: { width: 32, height: 32, borderRadius: radius.pieceThumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  slimThumb: { width: 32, height: 32, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   slimLabel: { flex: 1, fontSize: font.secondary, color: color.encre, fontVariant: ["tabular-nums"] },
   // Deux textes : « Votre dernière vidéo » en 500, puis « · 0:27 » en acier (jamais de « @pseudo » : une vidéo de la galerie n'a pas d'auteur).
   slimTitle: { fontWeight: "500" },
   slimDuration: { color: color.acier },
   slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" },
   cardText: { flex: 1 },
-  cardTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
-  cardMeta: { fontSize: font.caption, color: color.acier, marginTop: 4, fontVariant: ["tabular-nums"] },
-  cardNote: { fontSize: font.secondary, color: color.acier, marginTop: space.md, lineHeight: 21 },
+  // Charte d'homogénéité (R21) : la police éditoriale reste aux grands titres ; ici, celle du téléphone, demi-grasse.
+  cardTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  cardMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, fontVariant: ["tabular-nums"] },
+  cardNote: { fontSize: font.secondary, color: color.acier, marginTop: space.md, lineHeight: lineHeight.secondary },
   input: { marginTop: space.md },
   notice: { marginTop: space.md },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.md },
-  primaryDisabled: { backgroundColor: color.inactif },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  primaryLabelDisabled: { color: color.surInactif },
-  askBody: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, lineHeight: 21 },
+  primary: { marginTop: space.md },
+  askBody: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.secondary },
   answers: { flexDirection: "row", gap: space.sm, marginTop: space.md },
-  answer: {
-    flex: 1,
-    minHeight: 48,
-    flexDirection: "row",
-    gap: space.xs,
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: space.sm,
-  },
-  answerLabel: { color: color.encre, fontSize: font.secondary, fontWeight: "600", textAlign: "center" },
-  askNote: { fontSize: font.caption, color: color.acier, marginTop: space.sm, lineHeight: 18 },
+  answer: { flex: 1 },
+  askNote: { fontSize: font.caption, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.caption },
 }));

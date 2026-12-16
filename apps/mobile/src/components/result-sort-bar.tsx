@@ -1,15 +1,17 @@
-import { useState, type ReactNode } from "react";
-import { Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
-import { color, font, radius, size, space } from "@/theme/tokens";
+import { useRef, useState, type ReactNode } from "react";
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { ResultSort, ResultView } from "@/lib/result-sort";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
 import { infoLineContent, infoLineFadeKey, INFO_FADE_MS, reservedInfoHeight } from "@/lib/shops-wave";
 import { fadeMs } from "@/lib/waiting-timeline";
-import { CheckIcon, ChevronIcon } from "@/components/icons";
+import { ChevronIcon } from "@/components/icons";
 import { FadeSwap } from "@/components/fade-swap";
 import { NativeMenuButton } from "@/components/native-menu";
+import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Tri des résultats (2026-11-08, lib/result-sort.ts) : « Pertinence »,
@@ -76,7 +78,7 @@ export function ResultSortBar({
           accessibilityLabel={t.result.withPriceOnly}
           accessibilityHint={t.result.withPriceOnlyHint}
           onPress={() => onChange({ ...view, withPriceOnly: !view.withPriceOnly })}
-          style={styles.chipZone}
+          style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
           testID="with-price-only"
         >
           <View style={[styles.chip, view.withPriceOnly ? styles.chipActive : null]}>
@@ -146,10 +148,13 @@ export function ResultInfoLine({ summary, verdict = null, shopsAwaited = false }
  * Build 11, troisième vague (croquis 17 « Trier, menu d'iOS », validé par le fondateur le 15 décembre 2026) :
  * sur l'iPhone, plus de feuille qui monte avec son voile sombre ; le menu déroulant d'iOS s'ouvre accroché à la
  * pastille, « Trier les résultats » en tête, la coche sur le tri en cours (components/native-menu.ios.tsx). Mêmes
- * libellés, même règle (le tri ne change que si le choix est nouveau), même nom lu par VoiceOver. Le site garde la feuille. */
+ * libellés, même règle (le tri ne change que si le choix est nouveau), même nom lu par VoiceOver. Le site garde la feuille.
+ * Charte d'homogénéité (règle R1 ; croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : la
+ * feuille du site et d'Android est la feuille commune (components/sheet.tsx : le voile en fondu, seule la feuille
+ * monte, glisser pour fermer), son titre centré et ses lignes de 56 pt, la coche sur le tri en cours. */
 function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; onChange: (view: ResultView) => void; hiddenSummary: string | null }) {
   const [open, setOpen] = useState(false);
-  const reduceMotion = useReduceMotion();
+  const sheet = useRef<SheetHandle>(null);
   const close = () => setOpen(false);
   const current = sortOptions().find((option) => option.value === view.sort) ?? sortOptions()[0];
   const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);
@@ -182,50 +187,35 @@ function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; o
   return (
     <>
       <Pressable
-        style={styles.chipZone}
+        style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         testID="sort-menu"
       >
         {chip}
       </Pressable>
-      {open ? (
-        <Modal visible transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={close}>
-          <Pressable style={styles.backdrop} onPress={close} accessibilityRole="button" accessibilityLabel={t.common.close} />
-          <View style={styles.sheet} accessibilityViewIsModal>
-            <View style={styles.handle} />
-            <Text style={styles.sheetTitle} accessibilityRole="header">
-              {t.result.sortLabel}
-            </Text>
-            <View accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}>
-              {sortOptions().map((option) => {
-                const selected = option.value === view.sort;
-                return (
-                  <Pressable
-                    key={option.value}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
-                    aria-checked={selected}
-                    accessibilityLabel={option.label}
-                    onPress={() => { if (!selected) onChange({ ...view, sort: option.value }); close(); }}
-                    style={styles.option}
-                    testID={`sort-${option.value}`}
-                  >
-                    <Text style={[styles.optionLabel, selected ? styles.optionLabelSelected : null]}>{option.label}</Text>
-                    {selected ? (
-                      <View accessible={false}>
-                        <CheckIcon size={16} tint={color.encre} strokeWidth={2} />
-                      </View>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </Modal>
-      ) : null}
+      <Sheet ref={sheet} visible={open} onClose={close} title={t.result.sortLabel} style={styles.sheet}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}>
+          <SheetRows>
+            {sortOptions().map((option) => {
+              const selected = option.value === view.sort;
+              return (
+                <SheetRow
+                  key={option.value}
+                  label={option.label}
+                  checked={selected}
+                  // La feuille redescend d'abord ; le tri ne change que si le choix est nouveau.
+                  onPress={() => sheet.current?.close(() => { close(); if (!selected) onChange({ ...view, sort: option.value }); })}
+                  testID={`sort-${option.value}`}
+                />
+              );
+            })}
+          </SheetRows>
+        </View>
+      </Sheet>
     </>
   );
 }
@@ -245,7 +235,7 @@ export function InStockOnlyToggle({ view, onChange }: { view: ResultView; onChan
       accessibilityLabel={t.result.inStockOnly}
       accessibilityHint={t.result.inStockOnlyHint}
       onPress={() => onChange({ ...view, inStockOnly: !checked })}
-      style={styles.chipZone}
+      style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
       testID="in-stock-only"
     >
       <View style={[styles.chip, checked ? styles.chipActive : null]}>
@@ -315,23 +305,9 @@ const styles = themedStyles(() => ({
   chipActive: { backgroundColor: color.vert, borderColor: color.vert },
   chipLabel: { fontSize: font.caption, fontWeight: "500", color: color.encre, flexShrink: 1 },
   chipLabelActive: { color: color.blanc },
-  summary: { fontSize: font.caption, lineHeight: 18, color: color.acier, fontWeight: "400" },
-  backdrop: { flex: 1, backgroundColor: color.voile },
-  sheet: {
-    backgroundColor: color.porcelaine,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xl,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-  },
-  handle: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: radius.full, backgroundColor: color.filet, alignSelf: "center", marginTop: 9, marginBottom: space.sm },
-  sheetTitle: { fontSize: font.body, fontWeight: "600", color: color.encre, marginBottom: space.xs },
-  option: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  optionLabel: { fontSize: font.secondary, color: color.encre },
-  optionLabelSelected: { fontWeight: "500" },
+  summary: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: "400" },
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; l'espace au-dessus de la barre d'accueil.
+  sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center", paddingBottom: space.md },
   empty: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.sm, padding: space.md, marginBottom: space.md },
   emptyText: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
   emptyButton: { minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },

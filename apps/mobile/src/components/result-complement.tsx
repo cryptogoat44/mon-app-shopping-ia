@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import type { TextSearchStatus } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { COMPLEMENT_SHOWN_FIRST, firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
+import { Button } from "@/components/button";
 import { ProposalCard } from "@/components/proposal-card";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -79,9 +80,8 @@ export function ResultComplement({
         </View>
       ) : null}
       {hiddenCount > 0 ? (
-        <Pressable style={styles.secondary} onPress={() => setShowAll(true)} accessibilityRole="button">
-          <Text style={styles.secondaryLabel}>{t.result.showMore(hiddenCount)}</Text>
-        </Pressable>
+        // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun.
+        <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
       ) : null}
     </>
   );
@@ -91,11 +91,10 @@ export function ResultComplement({
 const styles = themedStyles(() => ({
   // Titre de section en Bodoni 23/34, comme « Autres propositions » (lot « fidélité aux maquettes »).
   sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.xl, marginBottom: space.md },
-  caption: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: -space.sm, marginBottom: space.md },
+  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: -space.sm, marginBottom: space.md },
   // Deux colonnes à 8 pt, portés par chaque carte (lot « fidélité aux maquettes »).
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg },
-  secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: space.sm },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  more: { marginTop: space.sm },
   pending: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.xl, minHeight: 24 },
-  pendingText: { fontSize: font.caption, color: color.acier },
+  pendingText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

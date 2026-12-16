@@ -265,11 +265,20 @@ describe("ce que l'app fait de `media` et `people`", () => {
   });
 
   it("les grilles des profils portent une petite marque « plusieurs photos »", () => {
-    for (const screen of ["app/(app)/profil.tsx", "app/(app)/(tabs)/profile/index.tsx"]) {
+    for (const screen of ["app/(app)/profil.tsx", "app/(app)/(tabs)/profile/index.tsx", "app/(app)/enregistrees.tsx"]) {
       const source = read(screen);
-      expect(source, screen).toContain("{hasSeveralPhotos(post) ? (");
-      expect(source, screen).toContain("accessibilityLabel={t.carousel.morePhotos}");
+      expect(source, screen).toMatch(/\{(hasSeveralPhotos\(post\)|several) \? \(/);
+      expect(source, screen).toContain("t.carousel.morePhotos");
     }
+    // Charte d'homogénéité (R13, 16 décembre 2026) : sur son propre profil et dans les enregistrées, la marque est
+    // dans une case touchable (VoiceOver ne l'atteindrait jamais) : « plusieurs photos » est dit avec la case, la marque
+    // est muette.
+    const own = read("app/(app)/(tabs)/profile/index.tsx");
+    expect(own).toContain("return severalPhotos ? `${label}, ${t.carousel.morePhotos}` : label;");
+    expect(own).toContain('<View style={styles.photosMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
+    const saved = read("app/(app)/enregistrees.tsx");
+    expect(saved).toContain("accessibilityLabel={several ? `${label}, ${t.carousel.morePhotos}` : label}");
+    expect(saved).toContain('<View style={styles.photosMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
   });
 
   it("la modération voit toutes les photos d'une publication signalée", () => {
@@ -307,7 +316,9 @@ describe("l'écran « Nouvelle publication »", () => {
     // iPhone : glisser vers le bas est coupé tant que l'envoi occupe l'écran (comme vault-item/new.tsx).
     expect(screen).toContain("const SHEET_OPEN = { gestureEnabled: true };");
     expect(screen).toContain("const SHEET_LOCKED = { gestureEnabled: false };");
-    expect(screen).toContain("<Stack.Screen options={busy ? SHEET_LOCKED : SHEET_OPEN} />");
+    // Charte d'homogénéité (R3, R6, 16 décembre 2026) : ni tant qu'une saisie est là ; « Annuler » demande alors d'abord.
+    expect(screen).toContain("<Stack.Screen options={busy || dirty ? SHEET_LOCKED : SHEET_OPEN} />");
+    expect(screen).toContain("confirmDestructive({ title: t.publish.discardTitle, message: t.publish.discardLine, confirmLabel: t.publish.discard, onConfirm: safeBack });");
     expect(screen).toContain("const busy = submitting || uploadBusy(upload);");
     // L'état « photo manquée » occupe aussi l'écran : la feuille reste là pour « Réessayer ».
     expect(uploadBusy(photoFailed(postCreated(startUpload(3), POST), true))).toBe(true);

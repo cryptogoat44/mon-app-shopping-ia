@@ -48,7 +48,8 @@ describe("la ligne des étapes, sous la ligne de durée", () => {
   });
 
   it("13/18 acier, la coche à l'encre, des jetons seulement ; la dernière ligne de la page (elle ne déplace rien)", () => {
-    expect(styleOf(skeleton, "upload")).toBe(" fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs ");
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
+    expect(styleOf(skeleton, "upload")).toBe(" fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs ");
     expect(styleOf(skeleton, "uploadCheck")).toBe(" color: color.encre ");
     expect(skeleton).toMatch(/<UploadLine step=\{upload\} \/>\s+\)\}\s+<\/ScrollView>/);
   });

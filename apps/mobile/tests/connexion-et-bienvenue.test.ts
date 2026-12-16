@@ -10,6 +10,12 @@ import { en } from "../src/i18n/en";
 const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 
 const authForm = read("components/auth-form.tsx");
+// Charte d'homogénéité (R8, R9, décision du 16 décembre 2026) : le champ des écrans de connexion est devenu LE champ de
+// l'app (components/text-field.tsx ; `AuthField` en est l'autre nom), et leurs boutons LE bouton commun
+// (components/button.tsx). Les règles des croquis 9 et 13 se lisent maintenant là.
+const textField = read("components/text-field.tsx");
+const button = read("components/button.tsx");
+const tokens = read("theme/tokens.ts");
 const signIn = read("app/sign-in.tsx");
 const signUp = read("app/sign-up.tsx");
 const forgot = read("app/mot-de-passe-oublie.tsx");
@@ -30,7 +36,10 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
     const scroll = authForm.slice(authForm.indexOf("<ScrollView"), authForm.indexOf("</ScrollView>"));
     expect(scroll).toContain("automaticallyAdjustKeyboardInsets");
     expect(scroll).toContain('keyboardShouldPersistTaps="handled"');
-    expect(authForm).toMatch(/content: \{ paddingHorizontal: space\.lg, paddingTop: space\.md,/);
+    // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme tous les écrans (le contenu s'aligne sur la
+    // flèche de retour) ; glisser la page range le clavier (R24).
+    expect(authForm).toMatch(/content: \{ paddingHorizontal: space\.md, paddingTop: space\.md,/);
+    expect(scroll).toContain('keyboardDismissMode="on-drag"');
     expect(authForm).not.toMatch(/content: \{[^\n]*justifyContent: "center"/);
   });
 
@@ -42,27 +51,31 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
   });
 
   it("champ plein et arrondi : 52 pt, coins de 12, surface et filet fin ; touché, bord à l'encre", () => {
-    expect(authForm).toContain("export const AUTH_FIELD_HEIGHT = 52;");
-    const field = authForm.slice(authForm.indexOf("  field: {"), authForm.indexOf("  fieldFocused:"));
+    // Les hauteurs et le rayon sont ceux de toute l'app (theme/tokens.ts) ; AuthField est le champ commun.
+    expect(tokens).toMatch(/^\s+field: 52, \/\/ champ de saisie \(R8\)/m);
+    expect(tokens).toMatch(/^\s+field: 12, \/\/ champ de saisie et de recherche/m);
+    expect(authForm).toContain("export const AUTH_FIELD_HEIGHT = size.field;");
+    expect(authForm).toContain('export { TextField as AuthField } from "@/components/text-field";');
+    const field = textField.slice(textField.indexOf("  field: {"), textField.indexOf("  fieldFocused:"));
     // 52 pt au moins : le champ grandit avec « Texte plus grand » ; refusé : une hauteur fixe qui rogne le texte.
-    expect(field).toContain("minHeight: AUTH_FIELD_HEIGHT,");
-    expect(authForm).not.toMatch(/[{ ,]height: AUTH_FIELD_HEIGHT/);
-    expect(field).toContain("borderRadius: 12,");
+    expect(field).toContain("minHeight: size.field,");
+    expect(textField).not.toMatch(/[{ ,]height: size\.field/);
+    expect(field).toContain("borderRadius: radius.field,");
     expect(field).toContain("backgroundColor: color.surface,");
     expect(field).toContain("borderWidth: StyleSheet.hairlineWidth,");
     expect(field).toContain("borderColor: color.filet,");
-    expect(authForm).toContain("fieldFocused: { borderWidth: 1, borderColor: color.encre },");
-    expect(authForm).toContain("style={[styles.field, focused ? styles.fieldFocused : null]}");
+    expect(textField).toContain("fieldFocused: { borderWidth: 1, borderColor: color.encre },");
+    expect(textField).toContain("style={[styles.field, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null]}");
   });
 
   it("le libellé écrit dans le champ vide, et toujours lu par VoiceOver ; refusé : un champ sans nom", () => {
-    expect(authForm).toContain("placeholder={label}");
-    expect(authForm).toContain("accessibilityLabel={label}");
-    expect(authForm).toContain("placeholderTextColor={color.acier}");
+    expect(textField).toContain("placeholder={label}");
+    expect(textField).toContain("accessibilityLabel={label}");
+    expect(textField).toContain("placeholderTextColor={color.acier}");
     // Le clavier suit le thème de l'app (croquis 9 : clavier sombre en thème sombre), comme celui des messages.
-    expect(authForm).toContain("keyboardAppearance={getActiveScheme()}");
+    expect(textField).toContain("keyboardAppearance={getActiveScheme()}");
     // L'écran ne peut pas les remplacer par autre chose.
-    expect(authForm).toMatch(/Omit<TextInputProps, "style" \| "placeholder" \| "placeholderTextColor" \| "accessibilityLabel" \| "secureTextEntry">/);
+    expect(textField).toMatch(/Omit<TextInputProps, "style" \| "placeholder" \| "placeholderTextColor" \| "accessibilityLabel" \| "secureTextEntry">/);
     for (const [name, source] of Object.entries(AUTH_SCREENS)) {
       expect(source, name).not.toMatch(/<TextInput\s/);
       expect(source, name).toMatch(/<AuthField\s+label=\{t\./);
@@ -86,24 +99,36 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
   it("« Mot de passe oublié ? » à droite, sous le mot de passe ; « Se connecter » sur toute la largeur, sous lui", () => {
     const password = signIn.indexOf("label={t.auth.password}");
     const forgotLink = signIn.indexOf('<Link href="/mot-de-passe-oublie" asChild>');
-    const cta = signIn.indexOf("{submitting ? t.auth.signIn.ctaLoading : t.auth.signIn.cta}");
+    const cta = signIn.indexOf("label={t.auth.signIn.cta}");
     expect(password).toBeGreaterThan(-1);
     expect(forgotLink).toBeGreaterThan(password);
     expect(cta).toBeGreaterThan(forgotLink);
     expect(signIn).toMatch(/forgot: \{ alignSelf: "flex-end",/);
-    expect(signIn).toMatch(/cta: \{ backgroundColor: color\.vert, borderRadius: radius\.md, minHeight: AUTH_BUTTON_HEIGHT,/);
+    // Charte d'homogénéité (R9) : « Se connecter » est LE bouton commun, plein, sur toute la largeur ; occupé, la roue
+    // dans le bouton (même largeur) et VoiceOver lit « Connexion… ».
+    const ctaButton = signIn.slice(signIn.lastIndexOf("<Button", cta), signIn.indexOf("/>", cta));
+    for (const part of ['variant="primary"', "fullWidth", "loading={submitting}", "disabled={missing}", "onPress={handleSignIn}", "accessibilityLabel={submitting ? t.auth.signIn.ctaLoading : undefined}"]) {
+      expect(ctaButton, part).toContain(part);
+    }
+    expect(signIn).toContain("const missing = !email || !password || !robot.ready;");
     expect(signIn).not.toMatch(/cta: \{[^\n]*alignSelf/);
+    // Le bouton plein commun : encre, rayon de 10, 50 pt au moins, 16 pt demi-gras.
+    expect(button).toContain("primary: { backgroundColor: color.vert },");
+    expect(button).toMatch(/base: \{[^\n]*borderRadius: radius\.md,/);
+    expect(button).toContain("regular: { minHeight: size.button,");
+    expect(button).toMatch(/label: \{ fontSize: font\.button, lineHeight: lineHeight\.button, fontWeight: weight\.semibold,/);
   });
 
   it("en bas : « Pas encore de compte ? » et le bouton encadré « Créer un compte » (vers l'inscription) ; l'inscription a l'inverse", () => {
     const footer = signIn.slice(signIn.indexOf("footer={"), signIn.indexOf("</AuthScreen>"));
     expect(footer).toContain("{t.auth.signIn.noAccount}");
-    expect(footer).toContain('<Link href="/sign-up" asChild>');
-    expect(footer).toContain("{t.auth.signIn.createAccount}");
-    expect(signIn).toMatch(/secondary: \{ borderRadius: radius\.md, minHeight: AUTH_BUTTON_HEIGHT, paddingVertical: space\.sm, borderWidth: 1, borderColor: color\.filet,/);
+    // Charte d'homogénéité (R9) : le bouton encadré commun, vers l'inscription.
+    expect(footer).toContain('<Button variant="secondary" fullWidth label={t.auth.signIn.createAccount} onPress={() => router.push("/sign-up")} />');
+    expect(button).toContain("secondary: { borderWidth: 1, borderColor: color.filet },");
     const signUpFooter = signUp.slice(signUp.indexOf("footer={"), signUp.indexOf("<Text style={styles.title}", signUp.indexOf("footer={")));
     expect(signUpFooter).toContain("{t.auth.signUp.hasAccount}");
-    expect(signUpFooter).toContain('<Link href="/sign-in" asChild>');
+    // Charte d'homogénéité (R9) : le même bouton encadré commun, vers la connexion.
+    expect(signUpFooter).toContain('<Button variant="secondary" fullWidth label={t.auth.signIn.cta} onPress={() => router.push("/sign-in")} />');
     expect([fr.auth.signIn.noAccount, fr.auth.signIn.createAccount, fr.auth.signUp.hasAccount]).toEqual(["Pas encore de compte ?", "Créer un compte", "Déjà un compte ?"]);
     expect([en.auth.signIn.noAccount, en.auth.signIn.createAccount, en.auth.signUp.hasAccount]).toEqual(["No account yet?", "Create an account", "Already have an account?"]);
   });
@@ -113,7 +138,7 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
     expect(signUp.match(/\n\s+secure\n/g)).toHaveLength(1);
     expect(reset.match(/\n\s+secure\n/g)).toHaveLength(2);
     expect(forgot).not.toMatch(/\n\s+secure\n/);
-    expect(authForm).toContain("{secure ? (");
+    expect(textField).toContain("{secure ? (");
   });
 });
 
@@ -143,10 +168,11 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     const order = ["<WelcomeVisual />", '<Wordmark size="large" heading />', "{t.welcome.explain}", "{t.welcome.cta}", "{t.welcome.login}", "{t.welcome.terms}", "{t.welcome.privacy}"].map((part) => welcome.indexOf(part));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(welcome).toMatch(/style=\{styles\.cta\} onPress=\{\(\) => router\.push\("\/sign-up"\)\}/);
-    expect(welcome).toMatch(/style=\{styles\.secondary\} onPress=\{\(\) => router\.push\("\/sign-in"\)\}/);
-    expect(welcome).toMatch(/cta: \{ backgroundColor: color\.vert,/);
-    expect(welcome).toMatch(/secondary: \{[^\n]*borderWidth: 1, borderColor: color\.filet,/);
+    // Charte d'homogénéité (R9, 16 décembre 2026) : LE bouton commun, plein puis encadré, à la hauteur de ceux de la
+    // connexion (refusé : des boutons à l'écran, de 52 pt).
+    expect(welcome).toContain('<Button fullWidth label={t.welcome.cta} onPress={() => router.push("/sign-up")} />');
+    expect(welcome).toContain('<Button variant="secondary" fullWidth label={t.welcome.login} onPress={() => router.push("/sign-in")} />');
+    expect(welcome).not.toMatch(/\n  (cta|secondary): \{/);
     // Une seule petite ligne pour les documents : deux liens, l'aide est en haut.
     const legal = welcome.slice(welcome.indexOf("<View style={styles.legalRow}>"), welcome.indexOf("</View>", welcome.indexOf("<View style={styles.legalRow}>")));
     expect(legal.match(/accessibilityRole="link"/g)).toHaveLength(2);

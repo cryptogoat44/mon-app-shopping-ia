@@ -203,7 +203,8 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
 
   it("permis : à droite de « Votre pièce », le lien rétrécit et passe sur deux lignes, calé à droite, jamais coupé", () => {
     expect(styleOf(link, "link")).toContain("flexShrink: 1");
-    expect(styleOf(link, "linkLabel")).toContain("lineHeight: 18");
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
+    expect(styleOf(link, "linkLabel")).toContain("lineHeight: lineHeight.caption");
     expect(styleOf(link, "linkLabelTrailing")).toContain('textAlign: "right"');
     expect(styleOf(link, "linkTrailing")).toContain('alignItems: "flex-end"');
     const label = link.slice(link.indexOf("export function CorrectionsLink("), link.indexOf("/** `withoutPrice`"));

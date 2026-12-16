@@ -63,18 +63,20 @@
 // le téléphone. Le lien reste en attente 10 minutes (lib/pending-video-link.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from "react-native";
-import * as Haptics from "expo-haptics";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { WebView } from "react-native-webview";
 import { parseVideoLink, type VideoLink, type VideoLookupResponse } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { EmbeddedPlayer } from "@/components/embedded-player";
 import { MomentCard, PlayIcon, PlayerControls, TIME_MAX_FONT_SCALE, type PlayerSound } from "@/components/player-controls";
 import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/button";
+import { MediaPreparing } from "@/components/media-preparing";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { VideoFallback } from "@/components/video-fallback";
 import { OfficialGate } from "@/components/official-gate";
@@ -126,6 +128,7 @@ import { closeSpotter } from "@/lib/spot-navigation";
 import { useVideoImport } from "@/lib/use-video-import";
 import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import { discardLocalFile } from "@/lib/video-frames";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Stage =
@@ -214,17 +217,9 @@ function LeaveNotice({ text, onDone }: { text: string; onDone: () => void }) {
   );
 }
 
+/** Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter (components/spot-flow-header.tsx). */
 function TopBar({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
-  return (
-    <View style={styles.nav}>
-      <Pressable onPress={onBack} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-        <Text style={styles.back}>‹ {t.common.back}</Text>
-      </Pressable>
-      <Pressable onPress={onClose} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-        <Text style={styles.close}>{t.spotter.close}</Text>
-      </Pressable>
-    </View>
-  );
+  return <SpotFlowHeader onBack={onBack} onClose={onClose} />;
 }
 
 export default function VideoScreen() {
@@ -1055,7 +1050,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     const adjusted = aimed.current.drag ? (aimed.current.step ? "both" : "drag") : aimed.current.step ? "step" : "none";
     aimed.current = { drag: false, step: false };
     cancelNudge();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    // Charte d'homogénéité (R17, 16 décembre 2026) : plus de vibration au toucher d'un bouton (iOS la garde pour un
+    // choix qui change, un enregistrement).
     setMoment({ at, startedAt: now, card: hasOurControls, thumb: null, slow: false, notice });
     clearBlurry();
     setMessage(null);
@@ -1189,7 +1185,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
 
   const errorLine = message ? <ErrorMessage style={styles.message}>{message}</ErrorMessage> : null;
   const captureLink = (
-    <Pressable onPress={showCapture} style={styles.discreet} accessibilityRole="button">
+    <Pressable onPress={showCapture} style={({ pressed }) => [styles.discreet, pressed ? pressedStyle : null]} accessibilityRole="button">
       <Text style={styles.discreetLabel}>{t.videoLinkAuto.capture}</Text>
     </Pressable>
   );
@@ -1202,14 +1198,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         </Text>
       ) : null}
       <Text style={styles.body}>{t.videoLink.webInstruction}</Text>
-      <Pressable style={styles.primary} onPress={() => void addScreenshot()} disabled={busy !== null} accessibilityRole="button">
-        <Text style={styles.primaryLabel}>{t.spotter.addPhoto}</Text>
-      </Pressable>
-      {openUrl ? (
-        <Pressable style={styles.secondary} onPress={openVideo} accessibilityRole="button">
-          <Text style={styles.secondaryLabel}>{t.player.open}</Text>
-        </Pressable>
-      ) : null}
+      <Button label={t.spotter.addPhoto} onPress={() => void addScreenshot()} disabled={busy !== null} fullWidth />
+      {openUrl ? <Button variant="secondary" label={t.player.open} onPress={openVideo} fullWidth /> : null}
     </View>
   );
   /** La capture d'écran, à la place du lecteur : jamais d'impasse. */
@@ -1224,10 +1214,11 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
 
   let body;
   if (stage.kind === "loading" || stage.kind === "preparing") {
+    // Charte d'homogénéité (R25, 16 décembre 2026) : l'attente commune des médias, à la place et au format du lecteur
+    // (comme sur l'iPhone, components/official-stage.tsx) ; plus de rond qui tourne.
     body = (
-      <View style={styles.centered}>
-        <ActivityIndicator color={color.encre} />
-        <Text style={[styles.body, styles.center]}>{neutralOpening ? t.player.postOpening : t.player.opening}</Text>
+      <View style={styles.playerContent}>
+        <MediaPreparing kind={neutralOpening ? "post" : "video"} progress={null} width={layout.width} height={layout.height} />
       </View>
     );
   } else if (stage.kind === "unknown") {
@@ -1249,14 +1240,8 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     body = (
       <View style={styles.content}>
         <Text style={styles.body}>{t.player.gate.body(name)}</Text>
-        <Pressable style={styles.primary} onPress={() => void acceptConsent()} accessibilityRole="button">
-          <Text style={styles.primaryLabel}>{t.player.gate.play}</Text>
-        </Pressable>
-        <Pressable style={styles.secondary} onPress={refuseConsent} accessibilityRole="button">
-          <Text style={styles.secondaryLabel}>
-            {t.player.gate.refuse}
-          </Text>
-        </Pressable>
+        <Button label={t.player.gate.play} onPress={() => void acceptConsent()} fullWidth />
+        <Button variant="secondary" label={t.player.gate.refuse} onPress={refuseConsent} fullWidth />
         {memory}
       </View>
     );
@@ -1266,9 +1251,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
         <VideoFallback lead={fallbackLead(stage.reason, name)} onOpenVideo={openUrl ? openVideo : null} onAddScreenshot={() => void addScreenshot()} busy={busy !== null} />
         {/* Retours du build 5 : panne passagère (Instagram ou le lecteur ne répondait pas) : « Réessayer ». */}
         {retryOffered(stage.reason) && lookup?.link ? (
-          <Pressable style={styles.secondary} onPress={retryPlayer} accessibilityRole="button">
-            <Text style={styles.secondaryLabel}>{t.videoLink.retry}</Text>
-          </Pressable>
+          <Button variant="secondary" label={t.videoLink.retry} onPress={retryPlayer} fullWidth />
         ) : null}
         {errorLine}
         {memory}
@@ -1326,9 +1309,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
             ) : null}
           </View>
           {/* « Spotter ce moment » grisé tant que la vidéo n'est pas lancée. */}
-          <Pressable style={[styles.primary, styles.primaryDisabled]} disabled accessibilityRole="button" accessibilityState={{ disabled: true }}>
-            <Text style={[styles.primaryLabel, styles.primaryLabelDisabled]}>{t.player.spot}</Text>
-          </Pressable>
+          <Button label={t.player.spot} onPress={() => {}} disabled fullWidth />
           {captureLink}
         </View>
         {errorLine}
@@ -1458,19 +1439,17 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
               {captureLink}
             </View>
           ) : null}
-          <Pressable
-            style={[styles.primary, spotDisabled ? styles.primaryDisabled : null]}
+          {/* Charte d'homogénéité (R9, R25) : le bouton principal commun ; l'instant est noté quand le doigt se pose
+              (onPressIn), le moment part au relâché ; occupé, la roue à la place du libellé, « Moment noté… » pour VoiceOver. */}
+          <Button
+            label={t.player.spot}
             onPressIn={spotPressIn}
             onPress={() => void spotMoment()}
             disabled={spotDisabled}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: spotDisabled, busy: moment !== null }}
-          >
-            {moment ? <ActivityIndicator color={color.surInactif} /> : null}
-            <Text style={[styles.primaryLabel, spotDisabled ? styles.primaryLabelDisabled : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {moment ? t.player.moment.button : t.player.spot}
-            </Text>
-          </Pressable>
+            loading={moment !== null}
+            accessibilityLabel={moment ? t.player.moment.button : t.player.spot}
+            fullWidth
+          />
           {igCard ? captureLink : null}
         </View>
         {/* Build 9 : plus jamais d'image demandée à notre serveur ; la phrase dit la seule voie, l'instantané. */}
@@ -1485,7 +1464,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     <SafeAreaView style={styles.screen}>
       <TopBar onBack={back} onClose={close} />
       {/* Clavier ouvert sur « Que cherchez-vous dans cette vidéo ? » : la vue remonte jusqu'au bouton (iPhone). */}
-      <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"} automaticallyAdjustKeyboardInsets>
         {body}
       </ScrollView>
     </SafeAreaView>
@@ -1496,20 +1475,13 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   scroll: { flexGrow: 1, paddingBottom: space.xxl },
   // Lot « finitions de l'œil » : la gouttière de 16 points des autres écrans (24 avant).
-  content: { paddingHorizontal: space.md, gap: space.md, maxWidth: 480, alignSelf: "center", width: "100%" },
-  playerContent: { alignItems: "center", paddingHorizontal: space.md, gap: space.sm, maxWidth: 480, alignSelf: "center", width: "100%" },
-  centered: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
-  center: { textAlign: "center" },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
-  back: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21 },
-  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: space.sm, alignSelf: "stretch", marginTop: space.md },
-  boxTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
-  discreet: { minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
+  content: { paddingHorizontal: space.md, gap: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  playerContent: { alignItems: "center", paddingHorizontal: space.md, gap: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
+  // Charte d'homogénéité (R21, R27, 16 décembre 2026) : le rayon des encadrés ; le titre dans la police du téléphone.
+  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.sm, alignSelf: "stretch", marginTop: space.md },
+  boxTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  discreet: { minHeight: size.touchTarget, alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
   discreetLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier, textAlign: "center" },
   // Lot 4b (maquettes du lecteur) : ligne de 36 pt ; « Ouvrir dans … » garde une cible de 52 pt (hitSlop 8).
   captionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, alignSelf: "stretch", minHeight: 36 },
@@ -1519,15 +1491,9 @@ const styles = themedStyles(() => ({
   // Place gardée sans rien montrer (avis d'un moment précédent, pendant un nouveau moment).
   reserved: { opacity: 0 },
   noticeBox: { alignSelf: "stretch" },
-  notice: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch", textAlign: "center" },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 56, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md, alignSelf: "stretch" },
-  primaryDisabled: { backgroundColor: color.inactif },
-  primaryLabelDisabled: { color: color.surInactif },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600", textAlign: "center", flexShrink: 1 },
-  secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 48, alignItems: "center", justifyContent: "center", alignSelf: "stretch", paddingHorizontal: space.md },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500", textAlign: "center" },
-  message: { fontSize: font.caption, lineHeight: 18, alignSelf: "stretch" },
-  privacy: { fontSize: font.caption, color: color.acier, lineHeight: 18, textAlign: "center" },
+  notice: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, alignSelf: "stretch", textAlign: "center" },
+  message: { fontSize: font.caption, lineHeight: lineHeight.caption, alignSelf: "stretch" },
+  privacy: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, textAlign: "center" },
   // Retours du build 3 : zone d'actions mesurée sous la vidéo, et la toute première fois.
   actions: { alignSelf: "stretch", alignItems: "center", gap: space.sm },
   // Première fois, sans aucune image (rien n'est chargé chez TikTok avant le premier appui) : le cadre 9:16 se détache du fond (lot « fidélité aux maquettes »).
@@ -1552,7 +1518,7 @@ const styles = themedStyles(() => ({
     paddingLeft: 3,
   },
   consentLine: { minHeight: 44, justifyContent: "center", alignSelf: "stretch" },
-  consentText: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  consentText: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   consentLink: { ...lienDansUnePhrase, color: color.encre },
   // Lot 4b : les vues posées sur le lecteur (voile, couche tactile, image figée, liseré) couvrent son cadre.
   overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
@@ -1561,11 +1527,11 @@ const styles = themedStyles(() => ({
   momentFrame: { borderWidth: 2, borderColor: color.encre, borderRadius: radius.piece, borderCurve: "continuous", justifyContent: "flex-end", alignItems: "flex-start", padding: 10 },
   momentPill: { backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4 },
   momentPillText: { color: color.surImage, fontSize: font.secondary, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  help: { fontSize: font.caption, color: color.acier, lineHeight: 18, alignSelf: "stretch", textAlign: "center" },
+  help: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, alignSelf: "stretch", textAlign: "center" },
   // Build 7 (lot 4) : l'avis posé sur le bas de la carte d'Instagram.
   leaveOnCard: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, alignItems: "center" },
   leavePill: { backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: space.md, paddingVertical: 6, maxWidth: "100%" },
-  leaveText: { color: color.surImage, fontSize: font.caption, lineHeight: 18, textAlign: "center" },
+  leaveText: { color: color.surImage, fontSize: font.caption, lineHeight: lineHeight.caption, textAlign: "center" },
   // Maquettes du lecteur : 4 pt (et non 8) entre la rangée des commandes, ou la carte du moment, et « Vidéo TikTok de… » :
   // zone d'actions de 212 pt (barre 56 + rangée 52 + 4 + ligne 36 + 8 + bouton 56).
   controlsSlot: { alignSelf: "stretch", marginBottom: -space.xs },

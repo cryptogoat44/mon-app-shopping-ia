@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AccessibilityInfo, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Head from "expo-router/head";
@@ -25,8 +25,15 @@ import { AffiliateMention } from "@/components/affiliate-mention";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { ConnectingNotice } from "@/components/connecting";
-import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { Skeleton } from "@/components/skeleton";
+import { PushedHeader } from "@/components/screen-header";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { surtitre } from "@/theme/surtitre";
 import { lienSouligne } from "@/theme/accent";
+import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // La page look (lot « page look », migration 0057, décisions du fondateur du
@@ -39,6 +46,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // compté ni écrit sur l'appareil du visiteur ; page non proposée aux moteurs
 // de recherche. Les liens des boutiques s'ouvrent dans un nouvel onglet (site)
 // ou le navigateur (iPhone), sans enregistrer de clic.
+// Charte d'homogénéité (16 décembre 2026) : ouverte dans l'app (un membre qui touche un lien), la barre des écrans
+// poussés avec « ‹ » (R11, R18) ; un visiteur du site arrivé par le lien n'a pas d'écran d'avant : la page seule. Les
+// boutons sont les boutons communs (R9) ; le chargement a la forme de la page (R25), l'échec « Réessayer » et la page
+// disparue l'écran vide commun (R16) ; chaque lien de boutique a 44 pt sous le doigt (R13) ; 16 pt de marge (R19).
 
 type ScreenState = { kind: "loading" } | { kind: "found"; look: PublicLook } | { kind: "gone" } | { kind: "error" };
 
@@ -115,36 +126,37 @@ export default function LookScreen() {
   }, [router, session]);
 
   const discover = useCallback(() => router.replace("/"), [router]);
+  // Ouverte dans l'app depuis un autre écran : « ‹ » y revient (et le bord gauche, R6) ; arrivée directe : rien.
+  const canGoBack = router.canGoBack();
 
   return (
     <SafeAreaView style={styles.screen}>
       <LookHead />
+      {canGoBack ? <PushedHeader onBack={() => router.back()} title={t.look.pageTitle} /> : null}
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>{t.look.pageTitle}</Text>
+        {canGoBack ? null : <Text style={styles.kicker}>{t.look.pageTitle}</Text>}
         {state.kind === "loading" ? (
           <View accessibilityLiveRegion="polite" style={styles.block}>
-            {waking ? <ConnectingNotice state="waking" /> : <Text style={styles.body}>{t.look.loading}</Text>}
+            {waking ? (
+              <ConnectingNotice state="waking" />
+            ) : (
+              // R25 : la forme de la page (l'image, le nom, une ligne), et « Chargement de la page… » pour VoiceOver.
+              <View accessible accessibilityLabel={t.look.loading} style={styles.skeleton}>
+                <Skeleton style={styles.skeletonHero} />
+                <Skeleton style={{ width: "60%", height: 20 }} />
+                <Skeleton style={{ width: "40%", height: 14 }} />
+              </View>
+            )}
           </View>
         ) : null}
         {state.kind === "gone" ? (
-          <View accessibilityLiveRegion="polite" style={styles.block}>
-            <Text style={styles.title} accessibilityRole="header">
-              {t.look.goneTitle}
-            </Text>
-            <Text style={styles.body}>{t.look.goneBody}</Text>
-            <Pressable style={styles.primary} onPress={discover} accessibilityRole="button">
-              <Text style={styles.primaryLabel}>{t.look.discover}</Text>
-            </Pressable>
+          <View accessibilityLiveRegion="polite">
+            <EmptyState title={t.look.goneTitle} message={t.look.goneBody} action={{ label: t.look.discover, onPress: discover }} />
           </View>
         ) : null}
         {state.kind === "error" ? (
-          <View accessibilityLiveRegion="polite" style={styles.block}>
-            <Text style={styles.title} accessibilityRole="header">
-              {t.look.loadError}
-            </Text>
-            <Pressable style={styles.primary} onPress={() => setAttempt((value) => value + 1)} accessibilityRole="button">
-              <Text style={styles.primaryLabel}>{t.result.retry}</Text>
-            </Pressable>
+          <View accessibilityLiveRegion="polite">
+            <LoadFailure message={t.look.loadError} onRetry={() => setAttempt((value) => value + 1)} />
           </View>
         ) : null}
         {state.kind === "found" ? <LookContentView look={state.look} onFindMine={findMine} /> : null}
@@ -171,14 +183,13 @@ function LookContentView({ look, onFindMine }: { look: PublicLook; onFindMine: (
         </Text>
         {look.piece.brand ? <Text style={styles.brand}>{look.piece.brand}</Text> : null}
         <OfferLines offer={shared} searchedOn={look.searchedOn} />
-        <Pressable
-          style={styles.primary}
-          onPress={() => openShop(shared.url)}
-          accessibilityRole="link"
+        <Button
+          label={t.result.viewAt(shared.shop)}
           accessibilityLabel={lookShopLinkLabel(shared, look.searchedOn, t.look, locale)}
-        >
-          <Text style={styles.primaryLabel}>{t.result.viewAt(shared.shop)}</Text>
-        </Pressable>
+          onPress={() => openShop(shared.url)}
+          fullWidth
+          style={styles.primary}
+        />
         <AffiliateMention isAffiliate={shared.affiliate} explain centered />
       </View>
 
@@ -189,7 +200,7 @@ function LookContentView({ look, onFindMine }: { look: PublicLook; onFindMine: (
           </Text>
           {others.map((offer, index) => (
             <View key={`${offer.url}-${index}`} style={styles.row}>
-              <Pressable onPress={() => openShop(offer.url)} accessibilityRole="link" accessibilityLabel={lookShopLinkLabel(offer, look.searchedOn, t.look, locale)} hitSlop={6} style={styles.linkPress}>
+              <Pressable onPress={() => openShop(offer.url)} accessibilityRole="link" accessibilityLabel={lookShopLinkLabel(offer, look.searchedOn, t.look, locale)} style={withPressed(styles.linkPress)}>
                 <Text style={styles.link}>{t.result.viewAt(offer.shop)}</Text>
               </Pressable>
               <OfferLines offer={offer} searchedOn={look.searchedOn} />
@@ -202,9 +213,7 @@ function LookContentView({ look, onFindMine }: { look: PublicLook; onFindMine: (
       <Text style={styles.note}>{lookDateNote(look.searchedOn, t.look, locale)}</Text>
 
       <View style={styles.block}>
-        <Pressable style={styles.primary} onPress={onFindMine} accessibilityRole="button" accessibilityHint={t.look.findMineHint}>
-          <Text style={styles.primaryLabel}>{t.look.findMine}</Text>
-        </Pressable>
+        <Button label={t.look.findMine} accessibilityHint={t.look.findMineHint} onPress={onFindMine} fullWidth style={styles.primary} />
         <Text style={styles.body}>{t.look.findMineExplain}</Text>
       </View>
     </View>
@@ -238,16 +247,16 @@ function LookFooter({ look, token, onDocument }: { look: PublicLook | null; toke
     <View style={styles.footer}>
       {look ? <Text style={styles.small}>{t.look.footer(formatLongDate(look.expiresOn, getActiveLocale()))}</Text> : null}
       {look ? (
-        <Pressable onPress={report} accessibilityRole="link" hitSlop={8}>
+        <Pressable onPress={report} accessibilityRole="link" style={withPressed(styles.footerPress)}>
           <Text style={styles.footerLink}>{t.look.report}</Text>
         </Pressable>
       ) : null}
       <View style={styles.footerRow}>
-        <Pressable onPress={() => onDocument("/conditions")} accessibilityRole="link" hitSlop={8}>
+        <Pressable onPress={() => onDocument("/conditions")} accessibilityRole="link" style={withPressed(styles.footerPress)}>
           <Text style={styles.footerLink}>{t.settings.terms}</Text>
         </Pressable>
         <Text style={styles.small}> · </Text>
-        <Pressable onPress={() => onDocument("/confidentialite")} accessibilityRole="link" hitSlop={8}>
+        <Pressable onPress={() => onDocument("/confidentialite")} accessibilityRole="link" style={withPressed(styles.footerPress)}>
           <Text style={styles.footerLink}>{t.settings.privacyPolicy}</Text>
         </Pressable>
       </View>
@@ -258,27 +267,33 @@ function LookFooter({ look, token, onDocument }: { look: PublicLook | null; toke
 // Une colonne, aucune largeur fixe : tout passe à la ligne sur 320 points et en grand texte.
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   kicker: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
   block: { marginTop: space.lg },
-  card: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: space.xs },
+  skeleton: { gap: space.sm },
+  skeletonHero: { width: "100%", aspectRatio: 1, borderRadius: radius.piece },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.xs },
   hero: { marginBottom: space.sm },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   brand: { fontSize: font.secondary, color: color.acier },
-  verdict: { fontSize: font.secondary, color: color.encre, lineHeight: 21, marginBottom: space.md },
-  affirmed: { fontWeight: "600" },
+  verdict: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.md },
+  affirmed: { fontWeight: weight.semibold },
   lines: { gap: 2 },
-  body: { fontSize: font.secondary, color: color.encre, lineHeight: 21 },
-  small: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre, marginBottom: space.sm },
+  body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  small: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  // Charte (R21) : la police éditoriale seulement pour les grands titres ; un titre de section prend le surtitre commun
+  // (comme « Autres propositions » des résultats, croquis 10, et les sections des Messages).
+  sectionTitle: { ...surtitre, color: color.acier, marginBottom: space.sm },
   row: { borderTopWidth: 1, borderTopColor: color.filet, paddingVertical: space.sm, gap: 2 },
-  // La hauteur de 32 points est portée par la zone de toucher : le trait reste sous les mots.
-  linkPress: { minHeight: 32 },
-  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.lg },
-  primary: { backgroundColor: color.encre, borderRadius: radius.sm, minHeight: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: space.md, paddingVertical: space.sm, marginTop: space.sm },
-  primaryLabel: { color: color.porcelaine, fontSize: font.body, fontWeight: "600", textAlign: "center" },
-  footer: { marginTop: space.xl, gap: space.sm, borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.md },
+  // R13 : 44 points sous le doigt, portés par la zone de toucher ; le trait reste sous les mots.
+  linkPress: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
+  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg },
+  // Le bouton principal commun (components/button.tsx) ; ici, seulement sa place.
+  primary: { marginTop: space.sm },
+  footer: { marginTop: space.xl, gap: space.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet, paddingTop: space.sm },
   footerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
-  footerLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
+  // R13 : chaque lien du bas a 44 points de haut, sans grossir le texte.
+  footerPress: { minHeight: size.touchTarget, justifyContent: "center" },
+  footerLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
 }));

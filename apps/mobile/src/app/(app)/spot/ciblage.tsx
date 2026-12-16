@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
+import { Button } from "@/components/button";
+import { SpotDraftMissing, SpotFlowHeader } from "@/components/spot-flow-header";
 import { PhotoFrame } from "@/components/spot-launch-views";
 import { zoneReady, type PieceZone } from "@/lib/piece-trace";
 import { draftImageUri, getDraft, updateDraft } from "@/lib/spot-draft";
@@ -29,18 +31,7 @@ export default function TargetingScreen() {
 
   // Brouillon perdu (page rechargée sur le web avec une photo importée,
   // qui ne vit que dans cet onglet) : on repart proprement.
-  if (!draft || !imageUri) {
-    return (
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.centered}>
-          <Text style={styles.lead}>{t.preview.missing}</Text>
-          <Pressable style={styles.primary} onPress={() => closeSpotter(router)} accessibilityRole="button">
-            <Text style={styles.primaryLabel}>{t.preview.back}</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (!draft || !imageUri) return <SpotDraftMissing />;
 
   const ready = zoneReady(zone);
   function handleLaunch() {
@@ -55,14 +46,8 @@ export default function TargetingScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹ {t.common.back}</Text>
-        </Pressable>
-        <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-          <Text style={styles.close}>{t.spotter.close}</Text>
-        </Pressable>
-      </View>
+      {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
+      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />
 
       <View style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
@@ -80,15 +65,7 @@ export default function TargetingScreen() {
             another={moment === "1" ? { label: t.targeting.anotherMoment, onPress: () => router.back() } : undefined}
           />
 
-          <Pressable
-            style={[styles.primary, ready ? null : styles.primaryDisabled]}
-            onPress={handleLaunch}
-            disabled={!ready}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !ready }}
-          >
-            <Text style={[styles.primaryLabel, ready ? null : styles.primaryLabelDisabled]}>{t.targeting.launch}</Text>
-          </Pressable>
+          <Button label={t.targeting.launch} onPress={handleLaunch} disabled={!ready} fullWidth style={styles.primary} />
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -98,17 +75,7 @@ export default function TargetingScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
-  centered: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
-  back: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  lead: { fontSize: font.secondary, color: color.acier, lineHeight: 21 },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, alignItems: "center", justifyContent: "center", marginTop: space.lg },
-  primaryDisabled: { backgroundColor: color.inactif },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  primaryLabelDisabled: { color: color.surInactif },
+  // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  primary: { marginTop: space.lg },
 }));

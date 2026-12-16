@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { FIRST_RUN_GUIDE_STEPS, nextGuideStep, trackFirstRunGuide } from "@/lib/first-run-guide";
 import { useReduceMotion } from "@/lib/use-hero-reveal";
+import { Button } from "@/components/button";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Guide de la première recherche (lot « recherche confiance ») : trois
@@ -131,7 +133,7 @@ export function FirstRunGuide({ onClose }: { onClose: () => void }) {
     <View style={styles.card} testID="guide-premiere-recherche">
       <View style={styles.header}>
         <Text style={styles.stepOf}>{stepLabel}</Text>
-        <Pressable onPress={skip} hitSlop={8} style={styles.skip} accessibilityRole="button" accessibilityLabel={t.firstRunGuide.skipLabel}>
+        <Pressable onPress={skip} hitSlop={8} style={({ pressed }) => [styles.skip, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.firstRunGuide.skipLabel}>
           <Text style={styles.skipLabel}>{t.firstRunGuide.skip}</Text>
         </Pressable>
       </View>
@@ -149,26 +151,25 @@ export function FirstRunGuide({ onClose }: { onClose: () => void }) {
           <View key={index} style={index === step ? [styles.dot, styles.dotActive] : styles.dot} />
         ))}
       </View>
-      <Pressable style={styles.primary} onPress={next} accessibilityRole="button" accessibilityHint={last ? t.firstRunGuide.startHint : undefined}>
-        <Text style={styles.primaryLabel}>{last ? t.firstRunGuide.start : t.firstRunGuide.next}</Text>
-      </Pressable>
+      {/* Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun. */}
+      <Button label={last ? t.firstRunGuide.start : t.firstRunGuide.next} onPress={next} accessibilityHint={last ? t.firstRunGuide.startHint : undefined} fullWidth style={styles.primary} />
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  card: { marginTop: space.lg, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, backgroundColor: color.surface },
+  // Charte d'homogénéité (R21, R27, 16 décembre 2026) : le rayon des encadrés ; le titre dans la police du téléphone.
+  card: { marginTop: space.lg, borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, backgroundColor: color.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm },
-  stepOf: { fontSize: font.caption, color: color.acier, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.6, flexShrink: 1 },
-  skip: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.xs },
+  stepOf: { fontSize: font.caption, color: color.acier, fontWeight: weight.semibold, textTransform: "uppercase", letterSpacing: 0.6, flexShrink: 1 },
+  skip: { minHeight: size.touchTarget, justifyContent: "center", paddingHorizontal: space.xs },
   skipLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   stepBody: { alignItems: "center", gap: space.md, marginTop: space.md },
   art: { width: ART.width, height: ART.height, alignItems: "center", justifyContent: "center" },
-  stepText: { fontSize: font.body, color: color.encre, lineHeight: 24, textAlign: "center", alignSelf: "stretch" },
+  stepText: { fontSize: font.body, color: color.encre, lineHeight: lineHeight.body, textAlign: "center", alignSelf: "stretch" },
   dots: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.md },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.filet },
   dotActive: { width: 16, backgroundColor: color.vert },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md, marginTop: space.md },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600", textAlign: "center" },
+  primary: { marginTop: space.md },
 }));

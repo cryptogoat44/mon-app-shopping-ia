@@ -181,7 +181,9 @@ describe("la barre se cache clavier ouvert, passe sous les feuilles, et n'est pa
     const success = screen.slice(screen.indexOf("const screen = ("));
     const barAt = success.indexOf("{tabBar}");
     expect(barAt).toBeGreaterThan(success.indexOf("</ScrollView>"));
-    for (const sheet of ["<ResultFeedbackSheet", "<StockReportSheet", "<CorrectionsSheet", "<Sheet visible={categoryOpen}", "<PurchaseQuestionSheet", "<LookConfirmSheet"]) {
+    // Charte d'homogénéité (R2, 16 décembre 2026) : « Je l'ai achetée » et « Plus » sont des menus accrochés à leur case
+    // (plus de feuille) ; les autres feuilles restent après la barre.
+    for (const sheet of ["<StockReportSheet", "<CorrectionsSheet", "<PurchaseQuestionSheet", "<LookConfirmSheet"]) {
       expect(success.indexOf(sheet), sheet).toBeGreaterThan(barAt);
     }
   });
@@ -189,10 +191,10 @@ describe("la barre se cache clavier ouvert, passe sous les feuilles, et n'est pa
   it("chargement : la barre déjà là (elle n'apparaît pas d'un coup) ; panne et « rien trouvé » : la barre reste, avec leurs boutons", () => {
     const loading = screen.slice(screen.indexOf('if (state.kind === "loading") {'), screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
     expect(loading).toContain("{tabBar}");
-    const failure = screen.slice(screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'), screen.indexOf("const reportedFor"));
+    const failure = screen.slice(screen.indexOf('if (state.kind === "error" || state.kind === "missing") {'), screen.indexOf("const reported = reportedFor(piece);"));
     // Refusé : la barre qui disparaît quand la réponse arrive. Permis : erreur ou introuvable, puis rien trouvé ou échec.
     expect(failure.match(/\{tabBar\}/g)).toHaveLength(2);
-    expect(failure).toContain("t.result.backToSpotter}");
+    expect(failure).toContain("t.result.backToSpotter");
   });
 });
 

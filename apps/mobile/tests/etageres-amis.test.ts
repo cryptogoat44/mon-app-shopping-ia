@@ -190,7 +190,10 @@ describe("l'information « Ce que vos amis peuvent voir » : prévenu avant d'ê
     expect(notice).toContain("await updateFriendShelves(noticeAnswer(choice));");
     expect(notice).toContain('accessibilityRole="alert"');
     expect(notice).toContain('if (next.announce && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(');
-    expect(notice).toContain("button: { minHeight: 44, minWidth: 44");
+    // Charte d'homogénéité (R9) : les boutons communs (50 pt de haut au moins), occupés pendant l'envoi.
+    expect(notice).toContain('loading={saving === "off"}');
+    expect(notice).toContain('loading={saving === "ok"}');
+    expect(source("components/button.tsx")).toContain("regular: { minHeight: size.button,");
     expect(notice).toContain("{t.friendShelves.noticeOk}");
     expect(notice).toContain("{t.friendShelves.noticeOff}");
     // Aucune case à cocher : une information, pas un consentement ; pas de fenêtre qui bloque l'app.
@@ -269,11 +272,15 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
   });
 
   it("onglets accessibles : rôle, état choisi, 44 points, mêmes noms que sur son propre profil", () => {
-    expect(profile).toContain('accessibilityRole="tablist"');
-    expect(profile).toContain('accessibilityRole="tab"');
-    expect(profile).toContain("accessibilityState={{ selected: activeTab === name }}");
-    expect(profile).toContain("tab: { minHeight: 44");
+    // Charte d'homogénéité (16 décembre 2026, R14) : les pastilles compactes communes (components/segmented-choice.tsx :
+    // un groupe de boutons radio, l'état coché, 44 points sous le doigt), avec le nom de la rangée.
+    expect(profile).toContain("<SegmentedChoice\n                  compact\n                  label={t.friendShelves.tabsLabel}");
+    expect(profile).toContain("value={activeTab}");
     expect(profile).toContain('tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.vault : t.userProfile.posts');
+    // Relecture de la charte (R17) : le petit toucher d'un changement d'onglet vient des pastilles communes, une seule
+    // fois ; refusé : l'écran qui le donne en plus (deux vibrations à chaque toucher), ici et sur son propre profil.
+    expect(source("components/segmented-choice.tsx")).toContain('if (Platform.OS === "ios") Haptics.selectionAsync().catch(() => {});');
+    for (const screen of ["app/(app)/profil.tsx", "app/(app)/(tabs)/profile/index.tsx"]) expect(source(screen), screen).not.toContain("selectionAsync");
   });
 
   it("lecture seule : ni « Garder », ni cloche, ni « Envoyer », ni « En parler » ; « Voir chez … » seulement", () => {
@@ -287,15 +294,15 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
   it("chaque état d'une étagère : chargement, erreur (hors ligne compris) avec « Réessayer », vide, suite en erreur", () => {
     expect(grid).toContain("setError(loadErrorMessage(e, t.friendShelves.loadError));");
     expect(grid).toContain("setMoreError(loadErrorMessage(e, t.friendShelves.loadMoreError));");
-    expect(profile).toContain("<Pressable onPress={shelf.reload} style={styles.retry} accessibilityRole=\"button\">");
+    // Charte (R16) : l'état d'erreur commun, avec « Réessayer ».
+    expect(profile).toContain("<LoadFailure message={shelf.error ?? t.friendShelves.loadError} onRetry={shelf.reload} />");
     expect(profile).toContain('activeTab === "wishes" ? t.friendShelves.emptyWishes : t.friendShelves.emptyVault');
     expect(profile).toContain("t.userProfile.noPostsNamed(profile.displayName)");
   });
 
   it("la suite en erreur : « Réessayer » relance ; la fin de liste seule ne relance pas", () => {
-    // Permis : le bouton, 44 points, rôle bouton.
-    expect(profile).toContain("<Pressable onPress={shelf.retryMore} style={styles.retry} accessibilityRole=\"button\">");
-    expect(profile).toContain("retry: { marginTop: space.md, minHeight: 44");
+    // Permis : « Réessayer » de l'état d'erreur commun (le bouton commun, 44 points, rôle bouton).
+    expect(profile).toContain("<LoadFailure message={shelf.moreError} onRetry={shelf.retryMore} />");
     // Refusé : onEndReached (loadMore) ne relance pas après une erreur.
     expect(grid).toContain("if (moreError !== null && !retry) return;");
     expect(grid).toContain("const loadMore = useCallback(() => fetchMore(false), [fetchMore]);");
@@ -363,9 +370,11 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
     expect("privateStateFriendsSeeWishes" in fr.collections).toBe(false);
     expect("privateStateFriendsSeeWishes" in en.collections).toBe(false);
     expect(source("lib/collections.ts")).not.toContain("showsWishesToFriends");
-    expect(source("components/collection-options-sheet.tsx")).toContain("{collectionState(collection)}");
+    // Charte d'homogénéité (R2, 16 décembre 2026) : la feuille d'options de la collection choisie est devenue le menu
+    // d'iOS du « ••• » des Envies (components/wishlist-panel.tsx), qui garde la même phrase en tête.
+    expect(source("components/wishlist-panel.tsx")).toContain("title={collectionState(selected)}");
     expect(source("components/collection-settings-sheet.tsx")).toContain("{collectionState(current)}");
-    for (const file of ["components/collection-options-sheet.tsx", "components/collection-settings-sheet.tsx"]) expect(source(file), file).not.toContain("showsWishes");
+    for (const file of ["components/wishlist-panel.tsx", "components/collection-settings-sheet.tsx"]) expect(source(file), file).not.toContain("showsWishes");
     setActiveLocale("en");
     expect(visibilityState("private")).toBe(en.collections.privateState);
   });

@@ -69,7 +69,8 @@ describe("croquis 17 : le tri des résultats, menu déroulant d'iOS", () => {
   });
 
   it("le site garde la feuille (son groupe radio, Échap) ; rien d'@expo/ui hors de l'iPhone", () => {
-    expect(bar.indexOf('if (Platform.OS === "ios") {')).toBeLessThan(bar.indexOf("<Modal visible transparent"));
+    // Charte d'homogénéité (R1, 16 décembre 2026) : la feuille commune (components/sheet.tsx) sur le site et Android.
+    expect(bar.indexOf('if (Platform.OS === "ios") {')).toBeLessThan(bar.indexOf("<Sheet ref={sheet} visible={open}"));
     expect(bar).toContain('accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}');
     expect(other).not.toMatch(/from "@expo\/ui/);
     expect(ios).toContain('from "@expo/ui/swift-ui";');
@@ -105,7 +106,8 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
     }
     // La case soulevée n'emporte qu'elle-même : la colonne (largeur, écart, marge) passe à la vue autour du menu.
     const tile = source("components/recent-searches.tsx");
-    expect(tile).toContain("style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? styles.pressed : null]}");
+    // Charte d'homogénéité (R23, 16 décembre 2026) : l'appui commun (theme/pressed.ts), plus une opacité à part.
+    expect(tile).toContain("style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? pressedStyle : null]}");
     expect(tile).toMatch(/<View style=\{cellStyle\}>\s*<NativeContextMenu/);
     // Le menu prend la largeur donnée par l'écran et la hauteur de la case.
     const ios = source("components/native-menu.ios.tsx");
@@ -120,9 +122,10 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
       message: "Elle disparaît de « Récemment spottées » et de votre historique.",
       confirm: "Supprimer",
     });
+    // Charte d'homogénéité (R3, 16 décembre 2026 ; glossaire) : le titre dit ce qui part, la ligne ce qui reste.
     expect(eraseAlertText("all", false)).toEqual({
       title: "Effacer tout l'historique ?",
-      message: "Toutes vos recherches disparaissent de votre historique. Vos Envies et votre Vault restent.",
+      message: "Vos Envies et votre Vault restent.",
       confirm: "Effacer",
     });
     // Plus courte que la feuille du site, qui garde ses deux phrases.
@@ -141,23 +144,20 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
     expect(eraseAlertText("all", false, false).message).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
   });
 
-  it("iPhone : l'alerte centrée d'iOS, posée une fois ; seul le bouton rouge efface ; le site garde la feuille", () => {
+  it("l'alerte au centre commune (iPhone, Android et site), posée une fois ; seul le bouton rouge efface", () => {
+    // Charte d'homogénéité (R1 et R3, 16 décembre 2026) : plus de feuille faite à la main sur le site : la même question
+    // au centre partout (lib/confirm.ts : « Annuler » et le verbe en rouge ; la boîte au centre de la page sur le site).
     const sheet = source("components/history-erase-sheet.tsx");
-    expect(sheet).toContain('return Platform.OS === "ios" ? <HistoryEraseAlert {...props} /> : <HistoryEraseBottomSheet {...props} />;');
-    const alert = sheet.slice(sheet.indexOf("function HistoryEraseAlert("), sheet.indexOf("function HistoryEraseBottomSheet("));
+    const alert = sheet.slice(sheet.indexOf("export function HistoryEraseSheet("), sheet.indexOf("type HistoryEraseTarget"));
     expect(alert).toContain("const text = eraseAlertText(scope, searching, kept);");
-    expect(alert).toContain('{ text: t.retrouverPieces.eraseCancel, style: "cancel", onPress: onClose },');
-    expect(alert).toContain('{ text: text.confirm, style: "destructive", onPress: onConfirm },');
+    expect(alert).toContain("confirmDestructive({ title: text.title, message: text.message, confirmLabel: text.confirm, onConfirm, onCancel: onClose });");
     expect(alert.match(/onConfirm/g)).toHaveLength(2);
+    expect(sheet).not.toMatch(/<Modal\b/);
     // Une seule fois, à l'arrivée : jamais une deuxième alerte quand l'écran se redessine.
     expect(alert).toMatch(/\n {2}\}, \[\]\);\n {2}return null;/);
     expect(alert).toContain("if (!active) return;");
     // Une nouvelle alerte pour chaque recherche demandée.
     expect(sheet).toContain('key={target.scope === "one" ? target.searchId : "all"}');
-    // Le site : la feuille d'avant, inchangée.
-    const bottom = sheet.slice(sheet.indexOf("function HistoryEraseBottomSheet("));
-    expect(bottom).toContain("<Modal visible transparent");
-    expect(bottom).toContain("const text = eraseSheetText(scope, searching, kept);");
   });
 
   it("textes : mêmes clés dans le même ordre en FR et en EN, « vous » en français", () => {

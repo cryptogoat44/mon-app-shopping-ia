@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { MessagePostCard as PostCard } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
 import { ImageUnavailable } from "@/components/image-unavailable";
@@ -58,7 +58,7 @@ const styles = themedStyles(() => ({
   unavailableText: { fontSize: font.secondary, color: color.acier, fontStyle: "italic" },
   author: { flexDirection: "row", alignItems: "center", gap: space.xs, padding: space.xs },
   authorName: { flex: 1, fontSize: font.caption, fontWeight: "600", color: color.encre },
-  image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden" },
+  image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  caption: { padding: space.sm, fontSize: font.secondary, color: color.encre, lineHeight: 19 },
+  caption: { padding: space.sm, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
 }));

@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { color, font, radius, size } from "@/theme/tokens";
+import { color, font, radius, size, weight } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { messagesEntry } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { MessagesIcon } from "@/components/message-icons";
@@ -29,7 +30,7 @@ export function MessagesButton({ testID }: { testID: string }) {
   return (
     <Pressable
       onPress={() => router.push("/messages")}
-      style={({ pressed }) => [styles.button, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.button, pressed ? pressedStyle : null]}
       accessibilityRole="button"
       accessibilityLabel={entry.label}
       testID={testID}
@@ -54,7 +55,6 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  pressed: { opacity: 0.5 },
   // La pastille du croquis, en haut à droite de la bulle : l'accent de l'app (comme le point des onglets), le chiffre
   // en blanc, cerclée du fond de l'écran pour se détacher du trait de l'icône, dans les deux thèmes.
   badge: {
@@ -71,5 +71,7 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { fontSize: font.caption, lineHeight: 16, fontWeight: "700", color: color.blanc },
+  // Charte (R21) : le petit libellé de 12 pt (croquis 21 : 11, en gras), en demi-gras (les trois graisses des jetons) ; une
+  // hauteur de ligne de 16, celle du rond (20 moins son cerclage) : la pastille ne grandit pas avec le texte.
+  badgeText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.blanc },
 }));

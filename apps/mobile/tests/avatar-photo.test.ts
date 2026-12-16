@@ -265,7 +265,8 @@ describe("textes de la photo de profil (FR et EN)", () => {
       .map((text) => (typeof text === "function" ? (text as (...args: number[]) => string)(160, 3) : text))
       .join("\n");
     expect(all).not.toMatch(/\b(tu|te|toi|ton|ta|tes|t')\b/i);
-    expect(fr.avatarPhoto.removeConfirm).toContain("Votre");
+    // Charte d'homogénéité (R3) : la question de l'alerte au centre vouvoie (« Supprimer votre photo de profil ? »).
+    expect(fr.avatarPhoto.removeTitle).toContain("votre");
   });
 
   it("anglais : chaque texte traduit", () => {

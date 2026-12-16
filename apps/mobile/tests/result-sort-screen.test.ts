@@ -22,9 +22,12 @@ const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 describe("le contrôle de tri, en haut de la liste", () => {
   it("trois choix exclusifs, annoncés comme un groupe de boutons radio (état coché aussi sur le site)", () => {
     expect(bar).toContain('accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}');
-    expect(bar).toContain('accessibilityRole="radio"');
-    expect(bar).toContain("accessibilityState={{ checked: selected }}");
-    expect(bar).toContain("aria-checked={selected}");
+    // Charte d'homogénéité (R1, croquis 27, 16 décembre 2026) : les lignes de la feuille commune ; une ligne avec
+    // `checked` est un bouton radio coché ou non (aussi aria-checked sur le site, components/sheet.tsx).
+    expect(bar).toContain("checked={selected}");
+    const row = read("components/sheet.tsx");
+    expect(row).toContain('accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}');
+    expect(row).toContain("aria-checked={choice ? checked : undefined}");
     for (const [value, label] of [
       ["relevance", "t.result.sortRelevance"],
       ["price_asc", "t.result.sortPriceAsc"],
@@ -34,12 +37,13 @@ describe("le contrôle de tri, en haut de la liste", () => {
     }
     // Toucher un choix change le tri ; le choix en cours ne change rien. Lot « fidélité aux maquettes » : les trois
     // choix sont dans la feuille de la pastille, et tout toucher sur une ligne la ferme.
-    expect(bar).toContain("onPress={() => { if (!selected) onChange({ ...view, sort: option.value }); close(); }}");
+    expect(bar).toContain("onPress={() => sheet.current?.close(() => { close(); if (!selected) onChange({ ...view, sort: option.value }); })}");
     expect(bar).not.toContain("onPress={() => onChange({ ...view, sort: option.value })}");
-    const sheet = bar.slice(bar.indexOf("<Modal"), bar.indexOf("</Modal>"));
+    const sheet = bar.slice(bar.indexOf("<Sheet ref={sheet}"), bar.indexOf("</Sheet>"));
     expect(sheet).toContain('accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}');
     expect(sheet).toContain("testID={`sort-${option.value}`}");
-    expect(sheet).toContain("onRequestClose={close}");
+    // La feuille commune se ferme par le voile, le glissé, le retour d'Android et Échap (onClose).
+    expect(sheet).toContain("onClose={close}");
     // La pastille : un bouton qui dit le tri choisi ; refusé : la feuille d'iOS (absente du site), un hitSlop.
     expect(bar).toContain('testID="sort-menu"');
     // Lot « finitions de l'œil » : avec le verdict à l'œil, le résumé des prix est lu dans le nom de la pastille du tri.

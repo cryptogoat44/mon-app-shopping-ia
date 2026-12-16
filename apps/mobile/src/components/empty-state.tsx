@@ -1,0 +1,99 @@
+import type { ReactNode } from "react";
+import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { t } from "@/i18n";
+import { Button } from "@/components/button";
+import { ErrorMessage } from "@/components/error-message";
+import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// L'écran vide, et l'écran en échec, de toute l'app (charte d'homogénéité, règle R16 ; croquis 26 « Un écran vide »,
+// validé par le fondateur le 16 décembre 2026 : « Partout (Activité, Envies, Vault, Fil, collections, résultats sans
+// correspondance) : une icône fine, un titre court, une phrase, UNE action. Plus jamais trois boutons empilés. »).
+// - Vide : l'icône fine (44 pt, trait fin, acier, muette pour VoiceOver), le titre en police éditoriale, une phrase en
+//   acier, puis au plus UNE action (bouton encadré, ou le texte seul). Centré, mêmes écarts partout.
+// - Erreur (`variant="error"`) : « même modèle pour une erreur » (croquis 26) : la phrase dit l'échec (annoncée par
+//   VoiceOver, components/error-message.tsx), puis « Réessayer », le texte seul. components/load-failure.tsx l'utilise.
+
+/** La taille de l'icône fine d'un écran vide (croquis 26) : l'écran la dessine à cette taille, en `color.acier`. */
+export const EMPTY_ICON_SIZE = 44;
+/** Le trait de cette icône (croquis 26 : 1,2 dans une boîte de 24). */
+export const EMPTY_ICON_STROKE = 1.2;
+
+export interface EmptyStateAction {
+  label: string;
+  onPress: () => unknown;
+  /** « secondary » (encadré, par défaut) ou « tertiary » (le texte seul). Jamais un bouton plein ici. */
+  variant?: "secondary" | "tertiary";
+  testID?: string;
+}
+
+type EmptyStateProps =
+  | {
+      variant?: "empty";
+      /** L'icône fine, dessinée par l'écran (EMPTY_ICON_SIZE, color.acier, EMPTY_ICON_STROKE). */
+      icon?: ReactNode;
+      title: string;
+      /** UNE phrase. */
+      message?: string;
+      action?: EmptyStateAction;
+      style?: StyleProp<ViewStyle>;
+      testID?: string;
+    }
+  | {
+      variant: "error";
+      icon?: ReactNode;
+      title?: string;
+      /** Ce qui a échoué, en une phrase (lib/load-error.ts : hors ligne, ou le message du serveur). */
+      message: string;
+      /** « Réessayer ». */
+      onRetry: () => unknown;
+      style?: StyleProp<ViewStyle>;
+      testID?: string;
+    };
+
+export function EmptyState(props: EmptyStateProps) {
+  const error = props.variant === "error";
+  const action: EmptyStateAction | undefined = error
+    ? { label: t.common.retry, onPress: props.onRetry, variant: "tertiary" }
+    : props.action;
+  return (
+    <View style={[styles.box, props.style]} testID={props.testID}>
+      {props.icon ? (
+        <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {props.icon}
+        </View>
+      ) : null}
+      {props.title ? (
+        <Text style={styles.title} accessibilityRole="header">
+          {props.title}
+        </Text>
+      ) : null}
+      {error ? (
+        <ErrorMessage tone="plain" style={styles.message}>
+          {props.message}
+        </ErrorMessage>
+      ) : props.message ? (
+        <Text style={[styles.message, styles.messageQuiet]}>{props.message}</Text>
+      ) : null}
+      {action ? (
+        <Button
+          variant={action.variant ?? "secondary"}
+          label={action.label}
+          onPress={action.onPress}
+          testID={action.testID}
+          style={styles.action}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = themedStyles(() => ({
+  // Croquis 26 : centré, 40 pt de marge de chaque côté, 12 pt entre les lignes, 20 pt avant l'action.
+  box: { alignItems: "center", paddingHorizontal: space.xl + space.sm, paddingVertical: space.xl, gap: space.sm + space.xs },
+  icon: { marginBottom: space.xs },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, textAlign: "center" },
+  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center" },
+  messageQuiet: { color: color.acier },
+  action: { marginTop: space.sm },
+}));

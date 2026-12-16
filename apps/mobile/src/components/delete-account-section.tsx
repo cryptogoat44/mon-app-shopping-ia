@@ -1,17 +1,25 @@
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { ACCOUNT_DELETION_WORDS, isAccountDeletionWord } from "@monapp/shared-types";
-import { color, font, space } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError, deleteMyAccount } from "@/lib/api";
-import { ErrorMessage } from "@/components/error-message";
-import { settingsGroupValues } from "@/components/settings-group";
+import { Button } from "@/components/button";
+import { SettingsDestructiveRow, SettingsGroup } from "@/components/settings-rows";
+import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** « Supprimer mon compte » (Réglages) : l'avertissement, puis le mot de
  * confirmation à taper dans la langue de l'app (lot 5). Le bouton ne s'active
  * qu'avec le bon mot ; le serveur le revérifie, et refuse un compte
- * administrateur avec un message clair, affiché ici. */
+ * administrateur avec un message clair, affiché ici.
+ * Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+ * que tu rates aucun endroit ») :
+ * - l'entrée est une ligne rouge seule dans sa carte, comme « Se déconnecter » juste au-dessus (croquis 28) ;
+ * - le mot tapé reste l'étape de sûreté (décision du 16 décembre : pas d'alerte en plus) ; ouverte, la carte montre
+ *   l'avertissement, le champ commun (R8 : plein, arrondi, le libellé dans le champ et lu par VoiceOver ; ni
+ *   remplissage automatique, ni correction), l'erreur sous le champ (R28), puis les boutons communs (R9) : « Supprimer
+ *   définitivement » en rouge, grisé tant que le mot n'est pas le bon, occupé pendant la suppression ; « Annuler ». */
 export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<void> }) {
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -40,68 +48,53 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
     setError(null);
   }
 
+  if (!confirming) return <SettingsDestructiveRow title={t.settings.deleteAccount} onPress={() => setConfirming(true)} testID="supprimer-mon-compte" />;
   return (
-    <View style={styles.section}>
-      <Text style={styles.label}>{t.settings.dangerZone}</Text>
-      {!confirming ? (
-        <Pressable accessibilityRole="button" onPress={() => setConfirming(true)} hitSlop={12}>
-          <Text style={styles.danger}>{t.settings.deleteAccount}</Text>
-        </Pressable>
-      ) : (
-        <View>
-          <Text style={styles.body}>{t.settings.deleteConfirm}</Text>
-          <Text style={styles.body}>{t.settings.deleteTypeWord(word)}</Text>
-          <TextInput
-            style={styles.input}
-            value={typed}
-            onChangeText={setTyped}
-            editable={!deleting}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoComplete="off"
-            spellCheck={false}
-            accessibilityLabel={t.settings.deleteWordLabel(word)}
-            returnKeyType="done"
-            onSubmitEditing={() => void handleDelete()}
-          />
-          {error ? <ErrorMessage style={styles.body}>{error}</ErrorMessage> : null}
-          <View style={styles.actions}>
-            <Pressable accessibilityRole="button" onPress={cancel} disabled={deleting} hitSlop={12}>
-              <Text style={styles.cancel}>{t.common.cancel}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !ready }}
-              onPress={() => void handleDelete()}
-              disabled={!ready}
-              hitSlop={12}
-            >
-              <Text style={[styles.danger, !ready ? styles.inactive : null]}>{deleting ? t.settings.deleting : t.settings.confirmDelete}</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-    </View>
+    <SettingsGroup>
+      <View style={styles.confirm}>
+        <Text style={styles.title} accessibilityRole="header">
+          {t.settings.deleteAccount}
+        </Text>
+        <Text style={styles.body}>{t.settings.deleteConfirm}</Text>
+        <Text style={styles.body}>{t.settings.deleteTypeWord(word)}</Text>
+        <TextField
+          label={t.settings.deleteWordLabel(word)}
+          value={typed}
+          onChangeText={(value) => {
+            setTyped(value);
+            setError(null);
+          }}
+          editable={!deleting}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          // Un mot de sûreté : l'iPhone n'y propose rien (ni trousseau, ni suggestion).
+          textContentType="none"
+          autoComplete="off"
+          spellCheck={false}
+          returnKeyType="done"
+          onSubmitEditing={() => void handleDelete()}
+          error={error}
+          containerStyle={styles.field}
+        />
+        <Button
+          variant="destructive"
+          fullWidth
+          label={t.settings.confirmDelete}
+          accessibilityLabel={deleting ? t.settings.deleting : undefined}
+          loading={deleting}
+          disabled={!ready}
+          onPress={handleDelete}
+        />
+        <Button variant="tertiary" fullWidth label={t.common.cancel} onPress={cancel} disabled={deleting} />
+      </View>
+    </SettingsGroup>
   );
 }
 
-// Réglages, maquette « Écrin » 7 : le surtitre commun des blocs (components/settings-group.tsx) ; le reste inchangé.
 const styles = themedStyles(() => ({
-  section: { marginTop: space.lg, paddingHorizontal: 4 },
-  label: { ...settingsGroupValues().label, paddingHorizontal: 0 },
-  body: { fontSize: font.secondary, color: color.acier, marginBottom: space.sm, lineHeight: 19 },
-  input: {
-    minHeight: 44,
-    borderBottomWidth: 1,
-    borderBottomColor: color.filet,
-    paddingVertical: 10,
-    fontSize: font.body,
-    color: color.encre,
-    marginBottom: space.md,
-  },
-  actions: { flexDirection: "row", gap: space.lg, marginTop: space.xs },
-  danger: { color: color.danger, fontSize: font.secondary, fontWeight: "600" },
-  // Désactivé : texte secondaire, contraste AA conservé (4,9:1 en clair, 7,6:1 en sombre).
-  inactive: { color: color.acier },
-  cancel: { color: color.acier, fontSize: font.secondary, fontWeight: "600" },
+  // Dans la carte : la marge des lignes (14 pt, croquis 28).
+  confirm: { paddingHorizontal: 14, paddingTop: space.md, paddingBottom: space.sm, gap: space.sm },
+  title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.danger },
+  body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  field: { marginVertical: space.xs },
 }));

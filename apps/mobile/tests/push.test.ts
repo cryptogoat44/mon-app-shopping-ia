@@ -576,7 +576,9 @@ describe("notifications d'activité : quand les proposer", () => {
     const sheet = read("components/push-offer-sheet.tsx");
     expect(sheet).toContain('if (kind === "activity") return { title: t.activityPush.offerTitle, body: t.activityPush.offerBody, hint: null, accept: t.activityPush.enable, later: t.activityPush.later };');
     expect(sheet).toContain("{texts.later}");
-    expect(sheet).toContain("{busy ? t.push.enabling : texts.accept}");
+    // Charte d'homogénéité (R9, R25) : le bouton plein commun ; occupé, la roue à la place du libellé, VoiceOver lit « Activation… ».
+    expect(sheet).toContain("label={texts.accept}");
+    expect(sheet).toContain("accessibilityLabel={busy ? t.push.enabling : undefined}");
   });
 
   it("une réponse par sorte et par compte ; celles des messages et des alertes gardent leurs clés", () => {

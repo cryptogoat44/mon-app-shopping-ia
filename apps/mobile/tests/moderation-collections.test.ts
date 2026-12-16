@@ -100,19 +100,24 @@ describe("écran de la collection d'un ami et section du profil", () => {
   it("écran : « … » (seulement si on peut la signaler) ouvre le menu ; signalée ou auteur bloqué, retour en arrière", () => {
     const screen = source("app/(app)/collection-ami.tsx");
     expect(screen).toContain("canReportCollection(collections, page.collection.owner.id, session?.user.id)");
-    expect(screen).toMatch(/state === "ready" && reportable \? \(\s*<Pressable onPress=\{\(\) => setMenuOpen\(true\)\}/);
-    expect(screen).toContain("accessibilityLabel={t.collections.options}");
-    expect(screen).toMatch(/<ReportBlockMenu[\s\S]*?userId=\{collection\.owner\.id\}[\s\S]*?collectionId=\{collection\.id\}[\s\S]*?onReported=\{goBack\}[\s\S]*?onBlocked=\{goBack\}/);
+    // Charte d'homogénéité (R2, R3, 16 décembre 2026) : « ••• » est le menu d'iOS accroché au bouton (la feuille commune
+    // sur le site) : « Signaler cette collection › » et ses motifs, « Bloquer » en rouge, confirmé au centre.
+    expect(screen).toMatch(/state === "ready" && reportable \? \(\s*<ActionMenu label=\{t\.collections\.options\} actions=\{menuActions\} testID="options-collection">/);
+    expect(screen).toContain("reportBlock.actionsFor({ userId: page.collection.owner.id, collectionId: page.collection.id }, { name: page.collection.owner.displayName, onReported: goBack, onBlocked: goBack })");
+    expect(screen).not.toContain("<ReportBlockMenu");
   });
 
   it("profil : un bouton « … » à part sur chaque collection ; signalée, elle sort aussitôt de la section", () => {
     const section = source("components/friend-collections.tsx");
     expect(section).toContain("canReportCollection(status, userId, session?.user.id)");
-    expect(section).toContain("accessibilityLabel={t.collections.optionsLabel(collection.name)}");
-    expect(section).toContain("collectionId={menuFor?.id}");
-    expect(section).toContain("setCollections((current) => withoutCollection(current, reportedId))");
+    // Charte d'homogénéité (R2, R4, 16 décembre 2026) : « ••• » ouvre le menu d'iOS (Signaler › motif, Bloquer en rouge
+    // confirmé au centre), et l'appui long sur la carte ouvre le même (components/report-block-menu.tsx, useReportBlock).
+    expect(section).toContain("label={t.collections.optionsLabel(collection.name)}");
+    expect(section).toContain("{ userId, collectionId: collection.id },");
+    expect(section).toContain("onReported: () => setCollections((current) => withoutCollection(current, collection.id)),");
+    expect(section).toContain("<ActionContextMenu actions={actions}>");
     // Le bouton « … » n'est jamais dans celui qui ouvre la collection (deux boutons voisins).
-    expect(section).toMatch(/<\/Pressable>\s*\{\/\* Un bouton à part/);
+    expect(section).toMatch(/<\/ActionContextMenu>\s*\{\/\* Un bouton à part/);
     const list = [
       { id: "c1", name: "Cadeaux", itemCount: 2, coverUrl: null },
       { id: "c2", name: "Été", itemCount: 1, coverUrl: null },
@@ -148,9 +153,9 @@ describe("collection masquée, vue par son auteur", () => {
     expect(chips[1]).toMatchObject({ hidden: true, shared: false, accessibilityLabel: "Cadeaux, masquée par la modération" });
     const panel = source("components/wishlist-panel.tsx");
     expect(panel).toContain("{chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : \"\"}");
-    // Retours du build 2 : l'état de la collection choisie se lit dans sa feuille « … ».
-    expect(source("components/collection-options-sheet.tsx")).toContain("{collectionState(collection)}");
-    expect(panel).toContain("<CollectionOptionsSheet");
+    // Retours du build 2 : l'état de la collection choisie se lit dans son « … ». Charte d'homogénéité (R2, 16 décembre
+    // 2026) : en tête de son menu d'iOS (la feuille commune ailleurs).
+    expect(panel).toContain("title={collectionState(selected)}");
   });
 
   it("« Mes amis » refusé tant qu'elle est masquée (le serveur le refuse aussi) ; « Privée » reste possible", () => {

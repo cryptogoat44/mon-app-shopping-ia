@@ -152,6 +152,8 @@ export function eraseSheetText(scope: HistoryEraseScope, searching: boolean, kep
 
 /** L'alerte centrée de l'iPhone (build 11, troisième vague : croquis 18 « Supprimer, alerte au centre », validé par
  * le fondateur le 15 décembre 2026) : le titre de la feuille et UNE phrase courte, au lieu des deux de la feuille.
+ * Charte d'homogénéité (R3, 16 décembre 2026) : la même alerte sur le site et Android (lib/confirm.ts) ; pour « tout »,
+ * la phrase se réduit à ce qui reste (« Vos Envies et votre Vault restent. »), le titre disant déjà ce qui part.
  * S'ajoutent seulement, quand c'est vrai, ce qu'on ne doit pas découvrir après coup : « tout » pendant une recherche
  * dans l'historique efface tout, et ce qui part aussi de « Mes vidéos et photos » sur ce téléphone. Le bouton rouge
  * reprend le verbe du titre : « Supprimer » (une recherche), « Effacer » (tout). */

@@ -5,11 +5,16 @@
 // (motif et commentaire facultatif, jamais d'image), « Essayer une autre
 // photo ». Aucun partage vers le fil ni vers une publication. Fichier .web :
 // jamais dans l'app iPhone.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») : les
+// boutons communs (R9) ; plus de « Fermer » (croquis 27 : la feuille se ferme par le fond, la poignée ou Échap) ; le
+// motif du signalement, la liste à cocher commune des feuilles (une coche à droite, un filet entre les lignes ; R14,
+// croquis 27) ; le commentaire, le champ commun (R8 : plein, arrondi, il grandit, le libellé dedans et lu par le
+// lecteur d'écran). Le merci reste écrit sous l'image : un message court du site passerait sous la feuille.
 import { useRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { Image } from "expo-image";
 import type { TryonRemaining, TryonReportReason } from "@monapp/shared-types";
-import { color, font, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { getActiveLocale } from "@/i18n";
 import { tryonText } from "@/i18n/tryon.web";
@@ -18,6 +23,8 @@ import { failureOf, remainingText, reportFailureMessage, type TryonFailure } fro
 import { REPORT_COMMENT_MAX_LENGTH, REPORT_REASONS, buildReport } from "@/lib/tryon-read.web";
 import { useTryonStatus } from "@/lib/use-tryon-status.web";
 import { ErrorMessage } from "@/components/error-message";
+import { SheetRow, SheetRows } from "@/components/sheet";
+import { TextField } from "@/components/text-field";
 import { ButtonRow, Paragraph, PrimaryButton, SecondaryButton, StepTitle, SubTitle, TextButton } from "./tryon-ui.web";
 
 export function ResultStep({
@@ -26,14 +33,12 @@ export function ResultStep({
   remaining,
   onSave,
   onAnother,
-  onClose,
 }: {
   itemId: string;
   imageUrl: string;
   remaining: TryonRemaining;
   onSave: () => void;
   onAnother: () => void;
-  onClose: () => void;
 }) {
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
@@ -76,7 +81,6 @@ export function ResultStep({
         <SecondaryButton label={tryonText.result.report} onPress={() => setReporting(true)} />
       )}
       <SecondaryButton label={tryonText.result.another} onPress={onAnother} />
-      <TextButton label={tryonText.sheet.close} onPress={onClose} />
     </View>
   );
 }
@@ -114,80 +118,46 @@ function ReportForm({ itemId, onSent, onCancel }: { itemId: string; onSent: () =
     <View style={styles.report}>
       <SubTitle>{tryonText.report.title}</SubTitle>
       <Text style={styles.question}>{tryonText.report.question}</Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel={tryonText.report.question}>
-        {REPORT_REASONS.map((value) => {
-          const checked = reason === value;
-          const label = tryonText.report.reasons[value];
-          return (
-            <Pressable
-              key={value}
-              style={styles.option}
-              onPress={() => setReason(value)}
-              disabled={busy}
-              accessibilityRole="radio"
-              accessibilityLabel={label}
-              accessibilityState={{ checked, disabled: busy }}
-            >
-              <View style={[styles.radio, checked ? styles.radioChecked : null]}>{checked ? <View style={styles.radioDot} /> : null}</View>
-              <Text style={styles.optionLabel}>{label}</Text>
-            </Pressable>
-          );
-        })}
+      <View accessibilityRole="radiogroup" accessibilityLabel={tryonText.report.question} style={styles.reasons}>
+        <SheetRows>
+          {REPORT_REASONS.map((value) => (
+            <SheetRow key={value} label={tryonText.report.reasons[value]} checked={reason === value} onPress={() => setReason(value)} disabled={busy} />
+          ))}
+        </SheetRows>
       </View>
-      <Text style={styles.label}>{tryonText.report.commentLabel}</Text>
-      <TextInput
-        style={styles.input}
+      <TextField
+        label={tryonText.report.commentLabel}
         value={comment}
         onChangeText={setComment}
         maxLength={REPORT_COMMENT_MAX_LENGTH}
         multiline
         editable={!busy}
-        accessibilityLabel={tryonText.report.commentLabel}
+        autoCapitalize="sentences"
+        containerStyle={styles.comment}
       />
       <Text style={styles.count}>{tryonText.report.commentCount(comment.length, REPORT_COMMENT_MAX_LENGTH)}</Text>
       <Paragraph>{tryonText.report.noImage}</Paragraph>
       {failure ? <ErrorMessage style={styles.error}>{reportFailureMessage(failure, status, getActiveLocale())}</ErrorMessage> : null}
       <ButtonRow>
-        <SecondaryButton label={tryonText.report.cancel} onPress={onCancel} disabled={busy} />
         <PrimaryButton label={busy ? tryonText.report.sending : tryonText.report.send} onPress={() => void send()} disabled={!report} busy={busy} />
+        <TextButton label={tryonText.report.cancel} onPress={onCancel} disabled={busy} />
       </ButtonRow>
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  frame: { width: "100%", aspectRatio: 3 / 4, borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.plinthe, marginBottom: space.sm, justifyContent: "center" },
+  // Une grande image : le rayon des grandes images de l'app (R27).
+  frame: { width: "100%", aspectRatio: 3 / 4, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe, marginBottom: space.sm, justifyContent: "center" },
   image: { width: "100%", height: "100%" },
-  imageError: { fontSize: font.secondary, textAlign: "center", paddingHorizontal: space.lg },
-  counter: { fontSize: font.caption, color: color.acier, marginBottom: space.xs },
-  thanks: { fontSize: font.secondary, color: color.encre, marginTop: space.md },
+  imageError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", paddingHorizontal: space.lg },
+  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
+  thanks: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.md },
   report: { borderTopWidth: 1, borderTopColor: color.filet, marginTop: space.md, paddingTop: space.sm },
-  question: { fontSize: font.secondary, color: color.acier, marginBottom: space.xs },
-  option: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.xs },
-  radio: {
-    width: size.radio.diameter,
-    height: size.radio.diameter,
-    borderRadius: radius.full,
-    borderWidth: size.radio.border,
-    borderColor: color.acier,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radioChecked: { borderColor: color.vert },
-  radioDot: { width: size.radio.diameter / 2, height: size.radio.diameter / 2, borderRadius: radius.full, backgroundColor: color.vert },
-  optionLabel: { flex: 1, fontSize: font.body, color: color.encre },
-  label: { fontSize: font.caption, fontWeight: "600", color: color.acier, marginTop: space.md, marginBottom: space.xs },
-  input: {
-    minHeight: 88,
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    padding: space.sm,
-    fontSize: font.secondary,
-    color: color.encre,
-    backgroundColor: color.surface,
-    textAlignVertical: "top",
-  },
-  count: { fontSize: font.caption, color: color.acier, alignSelf: "flex-end", marginTop: space.xs, marginBottom: space.sm },
-  error: { fontSize: font.secondary, marginTop: space.sm, lineHeight: 21 },
+  question: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.xs },
+  // Les lignes à cocher d'une feuille (croquis 27) vont d'un bord à l'autre : la marge de la feuille rattrapée.
+  reasons: { marginHorizontal: -space.md },
+  comment: { marginTop: space.md },
+  count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end", marginTop: space.xs, marginBottom: space.sm },
+  error: { fontSize: font.secondary, marginTop: space.sm, lineHeight: lineHeight.secondary },
 }));

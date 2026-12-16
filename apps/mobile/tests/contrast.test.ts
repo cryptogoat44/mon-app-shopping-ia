@@ -25,6 +25,9 @@ const TEXT_PAIRS: [keyof Palette, keyof Palette][] = [
   ["acier", "porcelaine"],
   ["acier", "surface"],
   ["acierSurPlinthe", "plinthe"],
+  // Charte d'homogénéité (R22, 16 décembre 2026) : le texte secondaire se pose aussi sur la plinthe (lignes non lues,
+  // textes d'attente des champs de recherche des croquis 14 et 15).
+  ["acier", "plinthe"],
   ["vert", "porcelaine"],
   ["vert", "surface"],
   ["blanc", "vert"],

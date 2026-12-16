@@ -29,7 +29,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimens
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import type { VideoLookupResponse } from "@monapp/shared-types";
-import { color, font, radius, size as sizes, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
@@ -51,7 +51,9 @@ import { officialTikTokTarget } from "@/lib/tiktok-official";
 import { useMomentTraceRecorder, useTraceStart, type TraceShot } from "@/lib/use-moment-trace";
 import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import type { IgCardReason } from "@/lib/instagram-playability";
+import { Button } from "@/components/button";
 import { MediaPreparing } from "@/components/media-preparing";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { OfficialInstagramSpot, OfficialSpot, type OfficialShot, type OfficialStart } from "@/components/official-spot";
 import { IgKnownKindContext, IgPreReadContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { PlayIcon, PlayerControls } from "@/components/player-controls";
@@ -332,9 +334,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         <View style={styles.content}>
           <VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
           {TRANSIENT.includes(stage.reason) ? (
-            <Pressable style={styles.secondary} onPress={retry} accessibilityRole="button">
-              <Text style={styles.secondaryLabel}>{t.videoLink.retry}</Text>
-            </Pressable>
+            <Button variant="secondary" label={t.videoLink.retry} onPress={retry} fullWidth style={styles.secondary} />
           ) : null}
           {belowFold}
         </View>
@@ -344,21 +344,15 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   return <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} since={openedAt} />;
 }
 
-/** La barre du haut et la page (le geste « glisser pour revenir » ne part que du bord gauche : « ‹ Retour » écrit). */
+/** La barre du haut et la page. Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter
+ * (components/spot-flow-header.tsx), la même que celle du lecteur qui prend sa place : rien ne change à l'écran. */
 function GatePage({ children }: { children: ReactNode }) {
   const router = useRouter();
   // Les marges de l'écran dès la première image (comme le lecteur, qui prend sa place : rien ne saute).
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <View style={styles.nav}>
-        <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.navLabel}>‹ {t.common.back}</Text>
-        </Pressable>
-        <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-          <Text style={styles.navLabel}>{t.spotter.close}</Text>
-        </Pressable>
-      </View>
+      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />
       <ScrollView contentContainerStyle={styles.scroll}>{children}</ScrollView>
     </View>
   );
@@ -520,12 +514,8 @@ const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 // Mêmes mesures que components/official-spot.tsx : la page ne bouge pas quand le lecteur prend sa place.
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
   scroll: { flexGrow: 1 },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: sizes.contentMaxWidth, alignSelf: "center", width: "100%" },
   stage: { width: "100%", alignItems: "center" },
   controls: { marginTop: OFFICIAL_GAP },
   photoRow: { marginTop: OFFICIAL_GAP, height: 52 },
@@ -533,7 +523,7 @@ const styles = themedStyles(() => ({
   reserved: { height: CONTROLS_HEIGHT },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
-  caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   openLink: { alignSelf: "flex-start" },
   link: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   poster: {
@@ -557,8 +547,8 @@ const styles = themedStyles(() => ({
     paddingLeft: 3,
   },
   consentLine: { minHeight: sizes.touchTarget, justifyContent: "center", alignSelf: "stretch" },
-  consentText: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  consentText: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   consentLink: { ...lienDansUnePhrase, color: color.encre },
-  secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: space.md },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton secondaire commun.
+  secondary: { marginTop: space.md },
 }));

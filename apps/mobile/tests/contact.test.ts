@@ -96,7 +96,8 @@ describe("« Nous contacter » sans l'adresse à l'écran", () => {
 
   it("Réglages et « Aide et contact » : seulement le lien ; sans adresse réelle, l'emplacement à compléter, jamais une valeur refusée", () => {
     const settings = read("app/(app)/settings.tsx");
-    expect(settings).toContain("<ContactEntry email={CONTACT_EMAIL} rowStyle={group.linkRow} linkStyle={styles.link} textStyle={styles.sectionBody} />");
+    // Charte d'homogénéité (croquis 28) : une ligne de la carte « Aide », comme ses voisines (48 pt, 16 pt).
+    expect(settings).toContain("<ContactEntry email={CONTACT_EMAIL} rowStyle={styles.contactRow} linkStyle={styles.contactLabel} textStyle={styles.contactError} />");
     // La ligne de Réglages n'agrandit pas sa zone de toucher sur ses voisines.
     expect(entry).toContain("hitSlop={rowStyle ? undefined : 12}");
     const help = read("app/aide.tsx");

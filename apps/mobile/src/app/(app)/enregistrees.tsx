@@ -1,20 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
-import { fetchCollections, fetchSavedPosts } from "@/lib/api";
+import { ApiError, fetchCollections, fetchSavedPosts, unsavePost } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import { loadsWithoutTap, nextEmptyStreak } from "@/lib/member-lists";
 import { hasSeveralPhotos } from "@/lib/post-extras";
 import { appendSavedPage, parseSavedListParams, savedListEmptyText } from "@/lib/saved-posts";
-import { PhotosIcon } from "@/components/icons";
+import { sharePost } from "@/lib/share-post";
+import { useToast } from "@/lib/toast-context";
+import type { MenuAction } from "@/lib/native-menus";
+import { BookmarkIcon, PhotosIcon } from "@/components/icons";
 import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Skeleton } from "@/components/skeleton";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { Button } from "@/components/button";
+import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { ActionContextMenu } from "@/components/action-menu";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -31,9 +40,17 @@ function chunk<T>(items: T[], size: number): T[][] {
 // collections. Vous seul les voyez. Le serveur relit le droit de voir chaque
 // publication : une page peut arriver plus courte, ou vide, alors qu'il en
 // reste — la suite se charge alors d'elle-même, trois pages vides de rang au
-// plus (la règle des listes de membres), puis « Voir la suite ». Relue à
+// plus (la règle des listes de membres), puis « Afficher la suite ». Relue à
 // chaque retour sur l'écran (une publication a pu être retirée ou rangée
 // ailleurs depuis son détail).
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+// - la barre commune des écrans poussés (« ‹ » de 44 pt, R11), un filet dessous quand la grille passe dessous (R32) ;
+//   16 pt de marge (R19) ;
+// - l'appui long sur une case (R4) : le menu d'iOS de la publication (« Retirer des enregistrées », « Partager »), les
+//   mêmes gestes que son « ••• » ; VoiceOver les a dans les actions de la case ; « Retirer » enlève la case tout de
+//   suite et la remet, avec un message, si le serveur refuse (R26) ;
+// - « plusieurs photos » est dit avec la case (R13) ; vide : l'écran vide commun (R16, croquis 26) ; « Afficher la
+//   suite » : le bouton encadré commun (R9).
 export default function SavedPostsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ collection?: string }>();
@@ -44,6 +61,8 @@ export default function SavedPostsScreen() {
 
 function SavedPostsList({ collectionId, onBack }: { collectionId: string | null; onBack: () => void }) {
   const router = useRouter();
+  const { showToast } = useToast();
+  const { scrolled, scrollProps } = useScrolledUnder();
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +151,38 @@ function SavedPostsList({ collectionId, onBack }: { collectionId: string | null;
     setRefreshing(false);
   }
 
+  /** « Retirer des enregistrées » (R26) : la case part tout de suite ; le serveur refuse, elle revient à sa place et un
+   * message le dit. Rien ne vibre pour un retrait (R17, comme le signet d'une publication). */
+  async function unsave(post: Post) {
+    // Sa place dans la grille, pour l'y remettre si le serveur refuse.
+    const index = posts?.findIndex((other) => other.id === post.id) ?? -1;
+    setPosts((current) => (current ? current.filter((other) => other.id !== post.id) : current));
+    try {
+      await unsavePost(post.id);
+      showToast(t.savedPosts.removed);
+    } catch (e) {
+      setPosts((current) => {
+        if (!current || current.some((other) => other.id === post.id)) return current;
+        const next = [...current];
+        next.splice(index < 0 ? 0 : Math.min(index, next.length), 0, post);
+        return next;
+      });
+      showToast(e instanceof ApiError ? e.message : t.savedPosts.unsaveError);
+    }
+  }
+
+  async function share(post: Post) {
+    if ((await sharePost(post)) === "copied") showToast(t.comments.linkCopied);
+  }
+
+  /** Le menu de l'appui long sur une case (R4) : les gestes du « ••• » de la publication qui la concernent ici. */
+  function cellActions(post: Post): MenuAction[] {
+    return [
+      { key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", onPress: () => void unsave(post) },
+      { key: "share", label: t.post.share, systemImage: "square.and.arrow.up", onPress: () => void share(post) },
+    ];
+  }
+
   const header = (
     <View style={styles.header}>
       {collectionId && collectionName ? <Text style={styles.subtitle}>{t.savedPosts.collectionTabLabel(collectionName)}</Text> : null}
@@ -147,11 +198,11 @@ function SavedPostsList({ collectionId, onBack }: { collectionId: string | null;
         <LoadFailure message={error} onRetry={() => void load()} />
       </View>
     ) : (
-      <View style={styles.content}>
+      <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {header}
         <View style={styles.gridRow}>
           {[0, 1, 2].map((index) => (
-            <Skeleton key={index} style={styles.cell} />
+            <Skeleton key={index} style={styles.cellBox} />
           ))}
         </View>
       </View>
@@ -163,40 +214,59 @@ function SavedPostsList({ collectionId, onBack }: { collectionId: string | null;
         keyExtractor={(row) => row.map((post) => post.id).join("-")}
         contentContainerStyle={styles.content}
         ListHeaderComponent={header}
+        {...scrollProps}
         renderItem={({ item: row }) => (
           <View style={styles.gridRow}>
-            {row.map((post) => (
-              <Pressable
-                key={post.id}
-                style={styles.cell}
-                onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
-                accessibilityRole="button"
-                accessibilityLabel={post.caption ?? t.postDetail.title}
-              >
-                {post.mediaUrl === null ? (
-                  <ImageUnavailable variant="tile" />
-                ) : (
-                  <SpotImage size="small" hdUri={post.mediaUrl} fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl} style={styles.fill} fit="cover" recyclingKey={post.id} />
-                )}
-                {hasSeveralPhotos(post) ? (
-                  <View style={styles.photosMark} accessible accessibilityLabel={t.carousel.morePhotos}>
-                    <PhotosIcon size={14} />
-                  </View>
-                ) : null}
-              </Pressable>
-            ))}
+            {row.map((post) => {
+              const several = hasSeveralPhotos(post);
+              const label = post.caption ?? t.postDetail.title;
+              return (
+                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
+                <View key={post.id} style={styles.cellBox}>
+                  <ActionContextMenu actions={cellActions(post)}>
+                    {(menu) => (
+                      <Pressable
+                        style={withPressed(styles.cell)}
+                        onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
+                        {...menu}
+                        accessibilityRole="button"
+                        // R13 : « plusieurs photos » est dit avec la case (la marque, dedans, n'est jamais atteinte).
+                        accessibilityLabel={several ? `${label}, ${t.carousel.morePhotos}` : label}
+                      >
+                        {post.mediaUrl === null ? (
+                          <ImageUnavailable variant="tile" />
+                        ) : (
+                          <SpotImage size="small" hdUri={post.mediaUrl} fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl} style={styles.fill} fit="cover" recyclingKey={post.id} />
+                        )}
+                        {several ? (
+                          <View style={styles.photosMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                            <PhotosIcon size={14} />
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    )}
+                  </ActionContextMenu>
+                </View>
+              );
+            })}
           </View>
         )}
-        // Rien à montrer, et plus rien à charger : la phrase de la liste vide.
-        ListEmptyComponent={cursor !== null ? null : <Text style={styles.empty}>{savedListEmptyText(collectionId !== null)}</Text>}
+        // Rien à montrer, et plus rien à charger : l'écran vide commun (croquis 26).
+        ListEmptyComponent={
+          cursor !== null ? null : (
+            <EmptyState
+              icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+              title={savedListEmptyText(collectionId !== null)}
+              message={collectionId === null ? t.savedPosts.listEmptyHint : undefined}
+            />
+          )
+        }
         ListFooterComponent={
           <View>
             {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
             {loadingMore ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
             {cursor !== null && !loadingMore ? (
-              <Pressable style={styles.more} onPress={() => void loadMore(true)} accessibilityRole="button" testID="enregistrees-suite">
-                <Text style={styles.moreLabel}>{t.savedPosts.loadMore}</Text>
-              </Pressable>
+              <Button variant="secondary" label={t.savedPosts.loadMore} onPress={() => loadMore(true)} style={styles.more} testID="enregistrees-suite" />
             ) : null}
           </View>
         }
@@ -204,22 +274,14 @@ function SavedPostsList({ collectionId, onBack }: { collectionId: string | null;
           if (autoLoad) void loadMore(false);
         }}
         onEndReachedThreshold={0.4}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={color.encre} />}
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       />
     );
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={onBack} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
-          {t.savedPosts.listTitle}
-        </Text>
-        <View style={styles.navSide} />
-      </View>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <PushedHeader onBack={onBack} title={t.savedPosts.listTitle} scrolled={scrolled} />
       <View style={styles.body}>{body}</View>
     </SafeAreaView>
   );
@@ -227,22 +289,19 @@ function SavedPostsList({ collectionId, onBack }: { collectionId: string | null;
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg, gap: space.sm },
-  navSide: { minWidth: 26, minHeight: 44, justifyContent: "center" },
-  back: { fontSize: 26, color: color.encre },
-  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   body: { flex: 1 },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  // R19 : 16 pt de marge, la largeur des grilles de profil gardée sur le site.
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
   header: { paddingTop: space.xs, paddingBottom: space.md, gap: space.xs },
-  subtitle: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  subtitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   gridRow: { flexDirection: "row", gap: space.sm, marginBottom: space.sm },
-  cell: { width: "32%", aspectRatio: 1, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
+  cellBox: { width: "32%", aspectRatio: 1, borderRadius: radius.thumb },
+  cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, lineHeight: 20, paddingHorizontal: space.md },
-  moreError: { fontSize: font.secondary, marginTop: space.md, textAlign: "center" },
+  moreError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.md, textAlign: "center" },
   loader: { marginTop: space.md },
-  more: { alignSelf: "center", marginTop: space.md, minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  moreLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
+  more: { alignSelf: "center", marginTop: space.md },
 }));

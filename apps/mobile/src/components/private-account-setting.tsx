@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Switch } from "@/components/switch";
-import { color, font, radius, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { updatePrivateAccount } from "@/lib/api";
+import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
 import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
@@ -16,13 +16,17 @@ import { themedStyles } from "@/theme/themed-styles";
 // Allumer : immédiat, les abonnés actuels restent. Couper : une confirmation
 // d'abord, car les demandes en attente sont effacées. L'interrupteur bouge
 // tout de suite ; si l'enregistrement échoue, il revient et un message le dit.
+// Charte d'homogénéité (R3, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») : la
+// confirmation est l'alerte au centre (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au centre de la page sur le
+// site) : la question, une ligne sur les demandes en attente, « Annuler » et « Repasser en public ». Pendant la
+// question, l'interrupteur reste sur « privé » ; « Annuler » le laisse ainsi. Avant : un cadre et deux boutons sous
+// l'interrupteur.
 export function PrivateAccountSetting() {
   const { profile, refreshProfile } = useAuth();
   const { showToast } = useToast();
   const stored = profile?.isPrivate;
   const [value, setValue] = useState(stored === true);
   const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     if (stored !== undefined) setValue(stored);
@@ -30,7 +34,6 @@ export function PrivateAccountSetting() {
 
   async function apply(next: boolean) {
     const previous = value;
-    setConfirming(false);
     setValue(next);
     setSaving(true);
     try {
@@ -47,8 +50,18 @@ export function PrivateAccountSetting() {
   function toggle(next: boolean) {
     if (saving) return;
     // Repasser en public efface les demandes en attente : on demande d'abord.
-    if (!next) setConfirming(true);
+    if (!next) askGoPublic();
     else void apply(true);
+  }
+
+  /** L'alerte au centre ; rien n'est envoyé avant « Repasser en public ». */
+  function askGoPublic() {
+    confirmDestructive({
+      title: t.privateAccount.goPublicConfirm,
+      message: t.privateAccount.goPublicConfirmLine,
+      confirmLabel: t.privateAccount.goPublicYes,
+      onConfirm: () => void apply(false),
+    });
   }
 
   if (stored === undefined) return null;
@@ -69,19 +82,6 @@ export function PrivateAccountSetting() {
           />
         </View>
         <Text style={styles.hint}>{t.privateAccount.settingHelp}</Text>
-        {confirming ? (
-          <View style={styles.confirm} accessibilityRole="alert">
-            <Text style={styles.confirmText}>{t.privateAccount.goPublicConfirm}</Text>
-            <View style={styles.confirmActions}>
-              <Pressable style={styles.button} onPress={() => setConfirming(false)} accessibilityRole="button">
-                <Text style={styles.buttonLabel}>{t.privateAccount.goPublicNo}</Text>
-              </Pressable>
-              <Pressable style={styles.button} onPress={() => void apply(false)} accessibilityRole="button" testID="confirmer-compte-public">
-                <Text style={styles.buttonLabel}>{t.privateAccount.goPublicYes}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
       </View>
     </View>
   );
@@ -96,10 +96,5 @@ const styles = themedStyles(() => {
     row: g.row,
     title: g.rowTitle,
     hint: g.hint,
-    confirm: { marginBottom: 12, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, gap: space.md },
-    confirmText: { fontSize: font.secondary, color: color.encre, lineHeight: 20 },
-    confirmActions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-    button: { minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-    buttonLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
   };
 });

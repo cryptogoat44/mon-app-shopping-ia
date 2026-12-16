@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary, CollectionVisibility } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, deleteCollection, updateCollection } from "@/lib/api";
 import { canSaveName, cleanCollectionName, collectionState, needsShareConfirmation, shareBlockedByModeration, visibilityOptions } from "@/lib/collections";
+import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
+import { Button } from "@/components/button";
 import { CollectionNameField } from "@/components/collection-name-sheet";
 import { ErrorMessage } from "@/components/error-message";
 import { SegmentedChoice } from "@/components/segmented-choice";
@@ -19,6 +21,15 @@ import { Sheet, useSheetContent } from "@/components/sheet";
 // modération des collections : masquée par la modération, elle le dit, et
 // « Mes amis » est refusé (le serveur le refuse aussi) ; « Privée » reste
 // possible.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+// - la feuille type (croquis 27) : son nom en titre, centré ; plus de bouton « Fermer » (glisser vers le bas, ou
+//   toucher le fond) ;
+// - le champ commun (R8), « Enregistrer » le bouton encadré commun (R9), les pastilles compactes (R14) ;
+// - « Supprimer la collection » demande d'abord, au centre (R3 : la question, une ligne, « Annuler » et « Supprimer »
+//   en rouge) ; seule l'alerte supprime ;
+// - le petit « succès » d'iOS quand c'est enregistré ou supprimé, comme pour « qui la voit » (R17).
+// « Montrer à mes amis » garde sa confirmation dans la feuille : elle dit précisément ce que les amis verront (pas une
+// action qui détruit, R3 ne la couvre pas ; aucun croquis ne la redessine), avec les boutons communs.
 export function CollectionSettingsSheet({
   collection,
   onClose,
@@ -32,10 +43,11 @@ export function CollectionSettingsSheet({
 }) {
   const { showToast } = useToast();
   const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
+  // Ce qui part au serveur (une chose à la fois) : son bouton tourne, les autres attendent.
+  const [running, setRunning] = useState<"rename" | "visibility" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmShare, setConfirmShare] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const busy = running !== null;
 
   useEffect(() => {
     // Build 11 (troisième vague) : fermée, rien ne se vide pendant que la feuille redescend ; chaque ouverture repart
@@ -44,7 +56,6 @@ export function CollectionSettingsSheet({
     setName(collection.name);
     setError(null);
     setConfirmShare(false);
-    setConfirmDelete(false);
   }, [collection?.id, collection?.name]);
 
   // Build 11 (troisième vague) : la collection reste affichée pendant que la feuille redescend (components/sheet.tsx).
@@ -53,29 +64,30 @@ export function CollectionSettingsSheet({
   const current = shown;
   const renamable = canSaveName(name) && cleanCollectionName(name) !== current.name && !busy;
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
+  async function run(kind: "rename" | "visibility" | "delete", action: () => Promise<void>) {
+    setRunning(kind);
     setError(null);
     try {
       await action();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t.collections.actionError);
     } finally {
-      setBusy(false);
+      setRunning(null);
     }
   }
 
   function handleRename() {
     if (!renamable) return;
-    void run(async () => {
+    void run("rename", async () => {
       onChanged(await updateCollection(current.id, { name: cleanCollectionName(name) }));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.collections.renamed);
     });
   }
 
   function applyVisibility(visibility: CollectionVisibility) {
     setConfirmShare(false);
-    void run(async () => {
+    void run("visibility", async () => {
       const updated = await updateCollection(current.id, { visibility });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onChanged(updated);
@@ -94,10 +106,21 @@ export function CollectionSettingsSheet({
   }
 
   function handleDelete() {
-    void run(async () => {
+    void run("delete", async () => {
       await deleteCollection(current.id);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.collections.deleted);
       onDeleted(current.id);
+    });
+  }
+
+  /** « Supprimer la collection » : la question au centre (R3) ; seul le bouton rouge supprime. */
+  function askDelete() {
+    confirmDestructive({
+      title: t.collections.deleteTitle,
+      message: t.collections.deleteLine,
+      confirmLabel: t.collections.deleteConfirmCta,
+      onConfirm: handleDelete,
     });
   }
 
@@ -105,26 +128,22 @@ export function CollectionSettingsSheet({
   // feuille qui monte, glisser vers le bas pour fermer. Retours du build 2 : au-dessus du clavier de l'iPhone, comme
   // wish-alert-sheet.tsx (avoidKeyboard) ; la feuille rétrécit et son contenu défile.
   return (
-    <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet}>
+    <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet} title={current.name}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
-          {current.name}
-        </Text>
-
         <Text style={styles.label}>{t.collections.nameLabel}</Text>
         <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />
-        <Pressable
-          style={[styles.button, renamable ? null : styles.buttonDisabled]}
+        <Button
+          variant="secondary"
+          label={t.collections.save}
           onPress={handleRename}
-          disabled={!renamable}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !renamable, busy }}
-        >
-          <Text style={[styles.buttonLabel, renamable ? null : styles.labelDisabled]}>{t.collections.save}</Text>
-        </Pressable>
+          disabled={!renamable && running !== "rename"}
+          loading={running === "rename"}
+          fullWidth
+        />
 
         <Text style={styles.label}>{t.collections.visibilityTitle}</Text>
         <SegmentedChoice
+          compact
           label={t.collections.visibilityTitle}
           options={visibilityOptions()}
           value={confirmShare ? "friends" : current.visibility}
@@ -139,73 +158,40 @@ export function CollectionSettingsSheet({
             </Text>
             <Text style={styles.confirmText}>{t.collections.shareConfirm}</Text>
             <View style={styles.confirmButtons}>
-              <Pressable style={styles.confirmButton} onPress={() => setConfirmShare(false)} disabled={busy} accessibilityRole="button">
-                <Text style={styles.cancelLabel}>{t.collections.cancel}</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.confirmButton, styles.confirmPrimary]}
-                onPress={() => applyVisibility("friends")}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityState={{ busy }}
-              >
-                <Text style={styles.confirmPrimaryLabel}>{t.collections.shareConfirmCta}</Text>
-              </Pressable>
+              <Button variant="secondary" label={t.collections.cancel} onPress={() => setConfirmShare(false)} disabled={busy} style={styles.confirmButton} />
+              <Button label={t.collections.shareConfirmCta} onPress={() => applyVisibility("friends")} loading={running === "visibility"} disabled={busy} style={styles.confirmButton} />
             </View>
           </View>
         ) : null}
 
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
 
-        {confirmDelete ? (
-          <View style={styles.confirm}>
-            <Text style={styles.confirmText} accessibilityRole="alert">
-              {t.collections.deleteConfirm}
-            </Text>
-            <View style={styles.confirmButtons}>
-              <Pressable style={styles.confirmButton} onPress={() => setConfirmDelete(false)} disabled={busy} accessibilityRole="button">
-                <Text style={styles.cancelLabel}>{t.collections.cancel}</Text>
-              </Pressable>
-              <Pressable style={styles.confirmButton} onPress={handleDelete} disabled={busy} accessibilityRole="button" accessibilityState={{ busy }}>
-                <Text style={styles.dangerLabel}>{t.collections.deleteConfirmCta}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : (
-          <Pressable style={styles.deleteRow} onPress={() => setConfirmDelete(true)} disabled={busy} accessibilityRole="button">
-            <Text style={styles.dangerLabel}>{t.collections.delete}</Text>
-          </Pressable>
-        )}
+        <Button
+          variant="destructive"
+          label={t.collections.delete}
+          onPress={askDelete}
+          disabled={busy && running !== "delete"}
+          loading={running === "delete"}
+          style={styles.deleteRow}
+        />
       </ScrollView>
-      <Pressable style={styles.close} onPress={onClose} accessibilityRole="button">
-        <Text style={styles.closeLabel}>{t.collections.close}</Text>
-      </Pressable>
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  sheet: { maxHeight: "85%", flexShrink: 1, paddingBottom: space.xl },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  label: { fontSize: font.caption, color: color.acier, marginTop: space.sm },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  hidden: { color: color.danger, fontWeight: "600" },
-  button: { minHeight: 44, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  buttonDisabled: { opacity: 0.5 },
-  buttonLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  labelDisabled: { color: color.acier },
-  confirm: { backgroundColor: color.plinthe, borderRadius: radius.md, padding: space.md, gap: space.sm },
-  confirmTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  confirmText: { fontSize: font.secondary, color: color.encre, lineHeight: 20 },
+  sheet: { maxHeight: "85%", flexShrink: 1 },
+  // Croquis 27 : 16 pt de marge, comme le titre de la feuille.
+  content: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm },
+  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  hidden: { color: color.danger, fontWeight: weight.semibold },
+  // La confirmation de « Mes amis » : un encadré (surface et filet), jamais sur la plinthe (réservée aux photos).
+  confirm: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.sm },
+  confirmTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  confirmText: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   confirmButtons: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
-  confirmButton: { flexGrow: 1, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  confirmPrimary: { backgroundColor: color.vert, borderColor: color.vert },
-  confirmPrimaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.blanc },
-  cancelLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  dangerLabel: { fontSize: font.secondary, fontWeight: "600", color: color.danger },
-  deleteRow: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  error: { fontSize: font.secondary },
-  close: { marginTop: space.sm, marginHorizontal: space.lg, paddingVertical: space.md, alignItems: "center", backgroundColor: color.plinthe, borderRadius: radius.md },
-  closeLabel: { fontSize: font.body, color: color.encre, fontWeight: "600" },
+  confirmButton: { flexGrow: 1 },
+  deleteRow: { alignSelf: "center", marginTop: space.sm },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
 }));

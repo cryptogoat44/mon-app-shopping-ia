@@ -18,6 +18,7 @@ import { useAppFonts } from "@/theme/fonts";
 import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update";
 import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
+import { EDGE_BACK_GESTURE } from "@/lib/back-gesture";
 import { themedStyles } from "@/theme/themed-styles";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 // Capture l'adresse d'arrivée (jetons du lien « mot de passe oublié ») avant
@@ -25,6 +26,7 @@ import { APP_NAME_DISPLAY } from "@/constants/brand";
 import "@/lib/initial-url";
 import { initErrorTracking } from "@/lib/error-tracking";
 import { EmailConfirmationLanding } from "@/components/email-confirmation-landing";
+import { ConfirmDialogHost } from "@/components/confirm-dialog";
 
 // Suivi des erreurs (site : lot 2 ; iPhone : lot 3bis) : actif seulement avec une adresse Sentry UE.
 initErrorTracking();
@@ -92,10 +94,10 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navigationTheme()}>
-      {/* Site : « Nouvelle version disponible » en haut, sans rien masquer (lot 4 ter). */}
       <OnAppBackground opacity={navigatorOpacity}>
-        <NewVersionBanner />
-        <Stack screenOptions={{ headerShown: false }}>
+        {/* Charte d'homogénéité (R6) : le geste de retour depuis le bord gauche seulement, comme dans l'app
+            (app/(app)/_layout.tsx) : connexion, inscription, mot de passe, aide, documents. */}
+        <Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>
           <Stack.Protected guard={route === "app"}>
             <Stack.Screen name="(app)" />
           </Stack.Protected>
@@ -126,6 +128,9 @@ function RootNavigator() {
           {/* La page look (lot « page look ») : lisible par tous, sans compte, en lecture seule. */}
           <Stack.Screen name="look" />
         </Stack>
+        {/* Site : « Nouvelle version disponible » (lot 4 ter), le bandeau commun des annonces, posé par-dessus la
+            navigation (charte d'homogénéité, R10). */}
+        <NewVersionBanner />
       </OnAppBackground>
     </ThemeProvider>
   );
@@ -163,6 +168,9 @@ export default function RootLayout() {
           {/* Chantier 3 : lien de confirmation d'un e-mail ouvert sur le site (flux PKCE). */}
           <EmailConfirmationLanding />
           <RootNavigator />
+          {/* Charte d'homogénéité (R3) : la question avant une action qui détruit, au centre de la page (site seulement ;
+              le téléphone a son alerte, lib/confirm.ts). */}
+          <ConfirmDialogHost />
         </ToastProvider>
       </PreferencesProvider>
     </AuthProvider>

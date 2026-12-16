@@ -150,6 +150,7 @@ describe("message flottant sur l'iPhone", () => {
     // Conversation : la zone d'écriture, après « Notifications activées ».
     expect(read("src/app/(app)/conversation.tsx")).toMatch(/<View style=\{styles\.footerInner\} ref=\{keepToastClear\}>/);
     // Résultat : « Voir chez … » de la grande carte.
-    expect(read("src/app/(app)/spot/result.tsx")).toContain('<Pressable style={styles.primary} onPress={handleOpenMerchant} accessibilityRole="link" ref={keepToastClear}>');
+    // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton commun ne prend pas de référence ; la vue qui le porte, si.
+    expect(read("src/app/(app)/spot/result.tsx")).toContain("<View style={styles.primary} ref={keepToastClear}>");
   });
 });

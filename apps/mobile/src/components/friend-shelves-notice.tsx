@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
-import { settingsGroupValues } from "@/components/settings-group";
+import { AccessibilityInfo, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { color, font, getActiveScheme, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { Button } from "@/components/button";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { updateFriendShelves } from "@/lib/api";
@@ -25,6 +25,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // Raccord avec la nouvelle interface : une carte comme celles de Réglages
 // (fond `surface`, coins doux, filet très fin en thème clair seulement), les
 // boutons de toujours (« Éteindre » encadré, « Compris » plein).
+// Charte d'homogénéité (16 décembre 2026, règle R9) : les deux boutons communs (components/button.tsx), côte à côte, à
+// parts égales : « Éteindre » secondaire, « Compris » principal ; celui qui part tourne sur place (même largeur), et
+// les deux restent intouchables pendant l'envoi. La carte : le groupe des Réglages (croquis 28, coins de 12).
 // `announcedFor` (partagé par toutes les cartes montées : profil, Réglages
 // par-dessus) : l'id du membre à qui l'information a déjà été lue à VoiceOver.
 let announcedFor: string | null = null;
@@ -82,26 +85,23 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
         ))}
         {error ? <ErrorMessage>{t.friendShelves.settingError}</ErrorMessage> : null}
         <View style={styles.buttons}>
-          <Pressable
-            style={[styles.button, styles.secondary]}
+          <Button
+            variant="secondary"
+            label={t.friendShelves.noticeOff}
             onPress={() => void answer("off")}
+            loading={saving === "off"}
             disabled={saving !== null}
-            accessibilityRole="button"
-            accessibilityState={{ busy: saving === "off", disabled: saving !== null }}
             testID="information-etageres-eteindre"
-          >
-            <Text style={styles.secondaryLabel}>{t.friendShelves.noticeOff}</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.button, styles.primary]}
+            style={styles.button}
+          />
+          <Button
+            label={t.friendShelves.noticeOk}
             onPress={() => void answer("ok")}
+            loading={saving === "ok"}
             disabled={saving !== null}
-            accessibilityRole="button"
-            accessibilityState={{ busy: saving === "ok", disabled: saving !== null }}
             testID="information-etageres-compris"
-          >
-            <Text style={styles.primaryLabel}>{t.friendShelves.noticeOk}</Text>
-          </Pressable>
+            style={styles.button}
+          />
         </View>
       </View>
     </View>
@@ -110,13 +110,24 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
 
 // La marge autour de la carte vient de `style` (profil, Réglages) : la carte elle-même n'en a pas.
 const styles = themedStyles(() => ({
-  card: { ...settingsGroupValues().card, paddingVertical: space.md, gap: space.sm, width: "100%", maxWidth: 640, alignSelf: "center" },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  text: { fontSize: font.secondary, color: color.acier, lineHeight: 19 },
-  buttons: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.sm, marginTop: space.xs },
-  button: { minHeight: 44, minWidth: 44, paddingHorizontal: space.md, borderRadius: radius.md, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
-  secondary: { borderWidth: 1, borderColor: color.filet },
-  primary: { backgroundColor: color.vert },
-  secondaryLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
-  primaryLabel: { fontSize: font.secondary, color: color.blanc, fontWeight: "600" },
+  // Le groupe des Réglages (croquis 28, components/settings-rows.tsx) : la surface, coins de 12 (radius.card), filet
+  // très fin en thème clair seulement.
+  card: {
+    backgroundColor: color.surface,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
+    borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
+    borderColor: color.filet,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    gap: space.sm,
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+  },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  text: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
+  // Deux moitiés égales ; un libellé agrandi passe à la ligne dans son bouton (R20).
+  button: { flex: 1 },
 }));

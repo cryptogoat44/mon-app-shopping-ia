@@ -231,7 +231,7 @@ describe("l'écran de la conversation (lu comme du texte)", () => {
     // (Lot « messages, plus de confort » : la bulle reçoit aussi les actions du message ; la mention reste juste dessous.)
     expect(screen).toMatch(/<View key=\{message\.id\}>\s*<Bubble\s+message=\{message\}[^<]*\/>\s*\{\/\*[^*]*\*\/\}\s*\{receipt\?\.messageId === message\.id \? \(/);
     // « Envoyé » et « Vu » occupent la même ligne : rien ne bouge quand l'un remplace l'autre.
-    expect(screen).toContain('receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: 18, fontSize: font.caption, color: color.acier },');
+    expect(screen).toContain('receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },');
     // Aucun texte en dur : les deux mentions viennent des catalogues.
     expect(screen).not.toMatch(/>\s*(Vu|Envoyé|Seen|Sent)\s*</);
   });

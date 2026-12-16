@@ -160,7 +160,11 @@ describe("invitations : accepter, refuser, bloquer", () => {
     for (const text of ["t.messages.accept", "t.messages.decline", "t.messages.block", "t.messages.declineConfirm", "acceptInvitation(", "declineInvitation("]) {
       expect(source).toContain(text);
     }
-    expect(t.messages.declineConfirm).toContain("sans que cette personne en soit prévenue");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : l'alerte au centre, la question et une ligne, « Refuser » en rouge.
+    expect(t.messages.declineConfirm).toBe("Refuser cette invitation\u00a0?");
+    expect(t.messages.declineConfirmLine).toBe("Cette personne n'en sera pas prévenue.");
+    expect(t.messages.declineConfirmCta).toBe("Refuser");
+    expect(source).toContain("confirmDestructive({\n      title: t.messages.declineConfirm,\n      message: t.messages.declineConfirmLine,\n      confirmLabel: t.messages.declineConfirmCta,\n      onConfirm: () => void handleDecline(),");
   });
 
   it("signaler un message reçu passe par le menu « Signaler / Bloquer » existant", () => {
@@ -201,12 +205,14 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // existant, à la bonne étape (aucun menu à attendre : rien ne se ferme) ; le reste comme depuis le menu.
     const voice = screen.slice(screen.indexOf("function handleBubbleAction("), screen.indexOf("function handleAction("));
     expect(voice).toContain('if (action === "delete") {');
-    expect(voice).toContain("confirmDelete: true");
+    // Charte d'homogénéité (R3) : l'alerte au centre, tout de suite.
+    expect(voice).toContain("askDelete(message);");
     expect(voice).toContain('} else if (action === "report" || action === "block") {');
     expect(voice).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
     expect(voice).toContain("handleAction(message, action);");
     // L'en-tête : « Signaler ou bloquer » la personne, toujours visible, sans condition de plateforme.
-    expect(screen).toMatch(/<Pressable onPress=\{\(\) => setProfileMenu\(true\)\}[^>]*accessibilityLabel=\{t\.messages\.more\}>\s*<MoreIcon size=\{20\} tint=\{color\.encre\} \/>/);
+    // Charte d'homogénéité (R2, croquis 24) : le menu d'iOS accroché au « ••• » (la feuille commune sur le site).
+    expect(screen).toMatch(/<ActionMenu label=\{t\.messages\.more\} actions=\{profileActions\} testID="conversation-options">\s*<MoreIcon size=\{20\} tint=\{color\.encre\} \/>/);
     // (Lot « messages vus » : chaque message est dans un bloc qui porte sa clé, avec sa mention « Vu » ou « Envoyé ».)
     expect(screen).toMatch(/<View key=\{message\.id\}>\s*<Bubble\s+message=\{message\}/);
     expect(screen).toContain("onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}");

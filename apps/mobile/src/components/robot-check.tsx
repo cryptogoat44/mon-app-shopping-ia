@@ -1,8 +1,10 @@
 import { useCallback, useReducer, useRef, type ReactElement } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { getActiveLocale, t } from "@/i18n";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { Button } from "@/components/button";
+import { ErrorMessage } from "@/components/error-message";
 import { RobotCheckFrame } from "@/components/robot-check-frame";
 import { INITIAL_ROBOT_CHECK, robotCheckReducer, turnstileSiteKey, type RobotCheckStatus, type RobotMessage } from "@/lib/robot-check";
 
@@ -51,6 +53,8 @@ export function useRobotCheck(): RobotCheck {
   };
 }
 
+// Charte d'homogénéité (R16 et R9 ; décision du fondateur du 16 décembre 2026) : l'échec se dit comme toutes les
+// erreurs (components/error-message.tsx : couleur d'erreur, annoncé), « Réessayer » est le bouton secondaire commun.
 function RobotCheckBox({ status, onRetry, children }: { status: RobotCheckStatus; onRetry: () => void; children: ReactElement }) {
   return (
     <View style={styles.box}>
@@ -62,12 +66,8 @@ function RobotCheckBox({ status, onRetry, children }: { status: RobotCheckStatus
       ) : null}
       {status === "error" ? (
         <>
-          <Text style={styles.status} accessibilityLiveRegion="polite">
-            {t.robotCheck.failed}
-          </Text>
-          <Pressable style={styles.retry} onPress={onRetry} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.retryLabel}>{t.robotCheck.retry}</Text>
-          </Pressable>
+          <ErrorMessage style={styles.status}>{t.robotCheck.failed}</ErrorMessage>
+          <Button variant="secondary" label={t.robotCheck.retry} onPress={onRetry} />
         </>
       ) : null}
     </View>
@@ -76,7 +76,5 @@ function RobotCheckBox({ status, onRetry, children }: { status: RobotCheckStatus
 
 const styles = themedStyles(() => ({
   box: { alignItems: "center", marginTop: space.lg, gap: space.xs },
-  status: { fontSize: font.caption, color: color.acier, textAlign: "center", lineHeight: 18 },
-  retry: { minHeight: 36, paddingHorizontal: space.md, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, justifyContent: "center" },
-  retryLabel: { fontSize: font.caption, fontWeight: "600", color: color.vert },
+  status: { fontSize: font.caption, color: color.acier, textAlign: "center", lineHeight: lineHeight.caption },
 }));

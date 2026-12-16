@@ -97,9 +97,11 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
     expect(code("app/(app)/spot/ciblage.tsx")).not.toContain("useBackGesture(");
   });
 
-  it("« ‹ Retour » simple (router.back()) sur ces écrans : le geste fait la même chose ; « Annuler » de l'attente inchangé", () => {
+  it("« ‹ » simple (router.back()) sur ces écrans : le geste fait la même chose ; « Annuler » de l'attente inchangé", () => {
+    // Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, dont le « ‹ » (nommé
+    // « Retour » pour VoiceOver, components/screen-header.tsx) fait router.back(), comme le geste du bord gauche.
     for (const file of ["app/(app)/spot/video.tsx", "app/(app)/spot/ciblage.tsx", "app/(app)/spot/lancer.tsx"]) {
-      expect(code(file), file).toContain("<Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole=\"button\" accessibilityLabel={t.common.back}>");
+      expect(code(file), file).toContain("<SpotFlowHeader onBack={() => router.back()}");
     }
     expect(code("app/(app)/spot/analysis.tsx")).toMatch(/function handleCancel\(\) \{\s+controller\.current\?\.abort\(\);\s+track\("spot_cancelled"\);\s+router\.back\(\);/);
   });
@@ -113,12 +115,13 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
   it("la ligne de la recherche ouverte : le champ (une croix efface les mots) et « Annuler » ; le tri seulement hors recherche", () => {
     const open = tools.slice(tools.indexOf("{searching ? ("), tools.indexOf(") : (", tools.indexOf("{searching ? (")));
     expect(open).toContain("<TextInput");
-    expect(open).toContain('{query.length > 0 ? (\n                <Pressable onPress={() => onQueryChange("")}');
+    expect(open).toContain('{query.length > 0 ? (\n                <Pressable\n                  onPress={() => onQueryChange("")}');
     expect(open).toContain("accessibilityLabel={t.wishlist.clearSearch}");
     expect(open).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
-    expect(open).not.toContain("setSortOpen(true)");
+    // Charte d'homogénéité (R2, croquis 17) : le tri est un menu d'iOS accroché à sa pastille, hors de la recherche.
+    expect(open).not.toContain("<ActionMenu");
     const closed = tools.slice(tools.indexOf(") : (", tools.indexOf("{searching ? (")), tools.indexOf("{searching ? totalLine : null}"));
-    expect(closed).toContain("onPress={() => setSortOpen(true)}");
+    expect(closed).toContain("<ActionMenu\n              label={t.wishlist.sortButtonLabel(currentSort.label)}");
     expect(tools).toMatch(/\n  cancel: \{[^}]*minHeight: size\.touchTarget/);
   });
 
@@ -146,7 +149,7 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
     expect(panel).toContain("const search = useWishlistSearch({ available: hasItems, query, setQuery, list: grid, onSearchChange });");
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
     const hidden = header.slice(header.indexOf("{search.searching ? null : ("), header.indexOf("{hasItems ? ("));
-    for (const part of ["{profileHeader ?", "{switcher}", 'testID="entree-enregistrees"', 'testID="qui-voit-vos-envies"', 'accessibilityRole="tablist"', "<WishAlertNewsBanner", "{error ?"]) {
+    for (const part of ["{profileHeader ?", "{switcher}", 'testID="entree-enregistrees"', 'testID="qui-voit-vos-envies"', 'accessibilityRole="tablist"', "<WishAlertNewsBanner", "{error && hasItems ?"]) {
       expect(hidden, part).toContain(part);
     }
     expect(header.indexOf("<WishlistTools")).toBeGreaterThan(header.indexOf("{search.searching ? null : ("));
@@ -160,7 +163,8 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
 
   it("le Profil range sa barre du haut (@pseudo, réglages) pendant la recherche des Envies, et seulement là", () => {
     expect(profile).toContain("const [wishlistSearching, setWishlistSearching] = useState(false);");
-    expect(profile).toMatch(/\{wishlistSearching && segment === "wishlist" \? null : \(\s*<View style=\{styles\.nav\}>/);
+    // Charte d'homogénéité (R11, 16 décembre 2026) : cette barre est la barre commune des racines d'onglet.
+    expect(profile).toMatch(/\{wishlistSearching && segment === "wishlist" \? null : \(\s*<TabRootHeader/);
     expect(profile).toContain("onSearchChange={setWishlistSearching}");
   });
 
@@ -180,11 +184,12 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
       "components/profile-search.tsx": "Fil : la pastille s'étire sur place, en haut de l'écran",
       "components/wishlist-tools.tsx": "Envies : la recherche monte en haut de l'écran (build 11, troisième vague)",
       // Déjà en haut de leur écran ou de leur feuille : rien ne monte.
-      "app/(app)/people-search.tsx": "en haut de l'écran « Rechercher un profil »",
+      // « Rechercher un profil » (app/(app)/people-search.tsx) : la recherche du Fil, ouverte d'emblée (charte, R5).
       "app/(app)/post-item/new.tsx": "en haut de la feuille « Identifier des personnes »",
-      "app/(app)/envoyer-envie.tsx": "en haut de l'écran, sous son titre",
-      // Messagerie : hors de cette vague.
-      "app/(app)/choisir-conversation.tsx": "messagerie (hors de cette vague)",
+      // Charte d'homogénéité (R5, 16 décembre 2026) : comme le Fil et Spotter.
+      "app/(app)/envoyer-envie.tsx": "Envoyer à… : la recherche monte en haut de l'écran, « Annuler »",
+      // Charte d'homogénéité (R5, 16 décembre 2026) : comme « Envoyer à… ».
+      "app/(app)/choisir-conversation.tsx": "Envoyer dans… : la recherche monte en haut de l'écran, « Annuler »",
     };
     expect(searches).toEqual(Object.keys(decisions).sort());
   });

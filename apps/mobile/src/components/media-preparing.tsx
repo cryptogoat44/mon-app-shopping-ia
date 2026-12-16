@@ -10,7 +10,7 @@
 // Aucun délai de repli ici : c'est l'appelant qui replie (ses délais : lib/media-acquire.ts, NativeSpot).
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Text, View } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { LOADING_DRIFT_MS, LOADING_SLOW_MS, driftFraction, loadingLine } from "@/lib/viewer-state";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -100,7 +100,7 @@ const styles = themedStyles(() => ({
   frame: { backgroundColor: color.plinthe, borderRadius: radius.piece, overflow: "hidden", justifyContent: "flex-end" },
   bottom: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm },
   // Texte sur la plinthe : le gris prévu pour elle (acier seul : 4,48:1 en clair, sous le seuil AA).
-  label: { fontSize: font.caption, color: color.acierSurPlinthe, textAlign: "center", lineHeight: 18 },
+  label: { fontSize: font.caption, color: color.acierSurPlinthe, textAlign: "center", lineHeight: lineHeight.caption },
   track: { height: 2, borderRadius: 1, backgroundColor: color.filet, overflow: "hidden" },
   fill: { height: "100%", backgroundColor: color.encre },
 }));

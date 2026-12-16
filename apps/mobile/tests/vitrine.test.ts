@@ -36,10 +36,12 @@ function styleOf(source: string, name: string): string {
 }
 
 describe("jetons de rayon des pièces", () => {
-  it("permis : 14 pour les grandes images, 10 pour les grilles, 6 pour les vignettes", () => {
+  it("permis : 14 pour les grandes images, 10 pour toute vignette et toute tuile de grille (R27 : un rayon par rôle)", () => {
     expect(radius.piece).toBe(14);
-    expect(radius.pieceGrid).toBe(10);
-    expect(radius.pieceThumb).toBe(6);
+    expect(radius.thumb).toBe(10);
+    // Charte d'homogénéité (R27, 16 décembre 2026) : plus de second nom (pieceGrid) ni de vignette à 6 (pieceThumb).
+    expect(Object.keys(radius)).not.toContain("pieceGrid");
+    expect(Object.keys(radius)).not.toContain("pieceThumb");
   });
 
   it("refusé : radius.sm (bulles, verdict, squelettes) ne change pas", () => {
@@ -126,7 +128,7 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).toContain('overflow: "hidden"');
     expect(tile).toContain('borderCurve: "continuous"');
     expect(tile).toContain("hero: tile(radius.piece)");
-    expect(tile).toContain("grid: tile(radius.pieceGrid)");
+    expect(tile).toContain("grid: tile(radius.thumb)");
     expect(tile).toContain("backgroundColor: color.plinthe");
     expect(tile).not.toContain("maxWidth: 360");
   });
@@ -261,8 +263,9 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
     // Lot « finitions de l'œil » : resserré (8 au lieu de 12) pour que la rangée d'actions tienne sans défiler.
     expect(styleOf(screen, "rankLabel")).toContain("marginTop: space.sm");
     // Lot « fidélité aux maquettes » : « Voir chez … » de 52, la rangée d'actions soudée (sans écart), les marges du titre sur sa ligne.
-    expect(styleOf(screen, "primary")).toContain("minHeight: 52");
+    // Charte d'homogénéité (R9, 16 décembre 2026) : « Voir chez … » est le bouton principal commun (50 pt au moins).
     expect(styleOf(screen, "primary")).toContain("marginTop: 12");
+    expect(screen).toContain('<View style={styles.primary} ref={keepToastClear}>');
     expect(styleOf(screen, "actions")).toContain("marginTop: space.sm");
     expect(styleOf(screen, "actions")).not.toContain("gap:");
     expect(styleOf(screen, "sectionHead")).toContain("marginTop: space.lg, marginBottom: 12");
@@ -299,7 +302,8 @@ describe("zones tactiles intactes", () => {
     const bar = read("src/components/result-sort-bar.tsx");
     // Lot « fidélité aux maquettes » : la pastille du tri et les filtres, des pastilles de 32 dans une zone de 44.
     expect(styleOf(bar, "chipZone")).toContain("minHeight: size.touchTarget");
-    expect(bar.match(/style=\{styles\.chipZone\}/g)).toHaveLength(3);
+    // Charte d'homogénéité (R23, 16 décembre 2026) : la zone pâlit au toucher (l'appui commun).
+    expect(bar.match(/style=\{\(\{ pressed \}\) => \[styles\.chipZone, pressed \? pressedStyle : null\]\}/g)).toHaveLength(3);
     // Relecture du lot : grand texte, la pastille grandit et passe à la ligne ; refusé : une hauteur fixe, un libellé coupé.
     expect(styleOf(bar, "chip")).toContain("minHeight: 32,");
     expect(styleOf(bar, "chip")).not.toMatch(/\bheight: 32/);
@@ -311,7 +315,9 @@ describe("zones tactiles intactes", () => {
       expect(read(path), path).toMatch(/minHeight: (44|size\.touchTarget)/);
     }
     const publish = read("src/app/(app)/post-item/new.tsx");
-    expect(styleOf(publish, "mode")).toContain("minHeight: size.touchTarget");
+    // Charte d'homogénéité (R14, 16 décembre 2026) : « Une photo | Une pièce de mon Vault » est le choix en pastilles
+    // compactes commun (32 pt dessinés, 44 pt sous le doigt, components/segmented-choice.tsx).
+    expect(publish).toMatch(/<SegmentedChoice\s+compact\s+label=\{t\.publish\.modeLabel\}/);
     // Refusé : un hitSlop dans les fichiers resserrés par ce lot (non géré sur le site).
     for (const path of ["src/components/result-sort-bar.tsx", "src/components/proposal-card.tsx", "src/components/piece-tile.tsx", "src/components/product-frame.tsx"]) {
       expect(read(path), path).not.toContain("hitSlop");
@@ -330,7 +336,8 @@ describe("écran « Nouvelle publication », resserré", () => {
     expect(empty).not.toContain("aspectRatio");
     expect(styleOf(publish, "photoFilled")).toContain("aspectRatio: 1");
     expect(styleOf(publish, "photoFilled")).toContain("borderRadius: radius.piece");
-    expect(publish).toContain("style={imageUri ? styles.photoFilled : styles.photoEmpty}");
+    // Charte d'homogénéité (R23) : la case pâlit quand on la touche, comme tout ce qui se touche.
+    expect(publish).toContain("style={({ pressed }) => [imageUri ? styles.photoFilled : styles.photoEmpty, pressed ? pressedStyle : null]}");
   });
 
   it("marges : 8 en haut, 12 sous les modes et la légende, 16 / 8 autour des titres", () => {
@@ -343,22 +350,25 @@ describe("écran « Nouvelle publication », resserré", () => {
 
 describe("coins doux partout où une pièce s'affiche", () => {
   const cases: Array<[string, string, string]> = [
-    ["src/components/purchase-question-sheet.tsx", "thumb", "radius.pieceThumb"],
-    ["src/components/wish-picker.tsx", "thumb", "radius.pieceThumb"],
-    ["src/components/received-pieces.tsx", "thumb", "radius.pieceThumb"],
-    ["src/app/(app)/collection-ami.tsx", "thumb", "radius.pieceThumb"],
-    ["src/components/video-products.tsx", "thumb", "radius.pieceThumb"],
-    ["src/components/moderation-item.tsx", "postImage", "radius.pieceThumb"],
-    ["src/components/moderation-item.tsx", "itemImage", "radius.pieceThumb"],
-    ["src/components/spot-entry.tsx", "thumb", "radius.pieceThumb"],
-    ["src/app/(app)/post-item/new.tsx", "vaultThumb", "radius.pieceThumb"],
-    ["src/app/(app)/post-item/new.tsx", "stripCell", "radius.pieceThumb"],
-    ["src/components/friend-collections.tsx", "cover", "radius.pieceGrid"],
-    ["src/components/message-wish-card.tsx", "image", "radius.pieceGrid"],
-    ["src/components/message-post-card.tsx", "image", "radius.pieceGrid"],
-    ["src/app/(app)/enregistrees.tsx", "cell", "radius.pieceGrid"],
-    ["src/app/(app)/profil.tsx", "cell", "radius.pieceGrid"],
-    ["src/app/(app)/(tabs)/profile/index.tsx", "thumb", "radius.pieceGrid"],
+    // Charte d'homogénéité (R27, 16 décembre 2026) : UN rayon pour toutes les vignettes (radius.thumb).
+    ["src/components/purchase-question-sheet.tsx", "thumb", "radius.thumb"],
+    // Charte d'homogénéité (R27, 16 décembre 2026) : UN rayon pour toutes les vignettes (radius.thumb).
+    ["src/components/wish-picker.tsx", "thumb", "radius.thumb"],
+    ["src/components/received-pieces.tsx", "thumb", "radius.thumb"],
+    ["src/app/(app)/collection-ami.tsx", "thumb", "radius.thumb"],
+    ["src/components/video-products.tsx", "thumb", "radius.thumb"],
+    // Charte d'homogénéité (R27) : UN rayon pour toutes les vignettes (radius.thumb).
+    ["src/components/moderation-item.tsx", "postImage", "radius.thumb"],
+    ["src/components/moderation-item.tsx", "itemImage", "radius.thumb"],
+    ["src/components/spot-entry.tsx", "thumb", "radius.thumb"],
+    ["src/app/(app)/post-item/new.tsx", "vaultThumb", "radius.thumb"],
+    ["src/app/(app)/post-item/new.tsx", "stripCell", "radius.thumb"],
+    ["src/components/friend-collections.tsx", "cover", "radius.thumb"],
+    ["src/components/message-wish-card.tsx", "image", "radius.thumb"],
+    ["src/components/message-post-card.tsx", "image", "radius.thumb"],
+    ["src/app/(app)/enregistrees.tsx", "cell", "radius.thumb"],
+    ["src/app/(app)/profil.tsx", "cell", "radius.thumb"],
+    ["src/app/(app)/(tabs)/profile/index.tsx", "thumb", "radius.thumb"],
     ["src/components/post-card.tsx", "media", "radius.piece"],
     ["src/components/post-carousel.tsx", "frame", "radius.piece"],
     ["src/app/(app)/(tabs)/feed/index.tsx", "media", "radius.piece"],

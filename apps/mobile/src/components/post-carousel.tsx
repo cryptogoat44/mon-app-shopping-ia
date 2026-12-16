@@ -6,6 +6,8 @@ import { carouselFrameAccessibility, clampIndex, counterText, indexFromOffset, s
 import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { pressedStyle } from "@/theme/pressed";
+import { ChevronIcon } from "@/components/icons";
 
 // Plusieurs photos d'une publication (lot « vie sociale », migration 0047) :
 // une liste horizontale, page par page, des points et un compteur « 2/5 ».
@@ -87,13 +89,13 @@ export function PostCarousel({ photos, label, recyclingKey, onPress }: { photos:
       </View>
       {/* Site : des boutons, la souris ne fait pas glisser une liste. */}
       {Platform.OS === "web" && current > 0 ? (
-        <Pressable onPress={() => goTo(current - 1)} style={[styles.arrow, styles.arrowLeft]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
-          <Text style={styles.arrowText}>‹</Text>
+        <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
+          <ChevronIcon size={22} direction="left" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
       {Platform.OS === "web" && current < count - 1 ? (
-        <Pressable onPress={() => goTo(current + 1)} style={[styles.arrow, styles.arrowRight]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
-          <Text style={styles.arrowText}>›</Text>
+        <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
+          <ChevronIcon size={22} direction="right" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
     </View>
@@ -104,10 +106,12 @@ const styles = themedStyles(() => ({
   frame: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
   media: { width: "100%", aspectRatio: 1 },
   counter: { position: "absolute", top: space.sm, right: space.sm, backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 3 },
-  counterText: { fontSize: 12, fontWeight: "600", color: color.surImage },
+  // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
+  counterText: { fontSize: font.label, fontWeight: "600", color: color.surImage },
   dots: { position: "absolute", bottom: space.sm, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 5 },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.surImage, opacity: 0.5 },
   dotActive: { opacity: 1 },
+  // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.
   arrow: {
     position: "absolute",
     top: "50%",
@@ -121,5 +125,4 @@ const styles = themedStyles(() => ({
   },
   arrowLeft: { left: space.sm },
   arrowRight: { right: space.sm },
-  arrowText: { fontSize: font.title, lineHeight: font.title + 2, color: color.surImage, fontWeight: "600" },
 }));

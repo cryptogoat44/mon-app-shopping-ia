@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
-import { color, font, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { SpotResult } from "@/api/types";
@@ -112,11 +112,11 @@ export function CorrectionsSheet({
 }) {
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer ; `onDismiss` arrive toujours quand elle a fini de partir.
+  // Charte d'homogénéité (croquis 27 « La feuille type », validé le 16 décembre 2026) : le titre passé à la feuille
+  // commune (centré, 17 pt demi-gras, un en-tête pour VoiceOver), plus le grand titre éditorial dans la feuille ; 16 pt
+  // de marge sur les côtés.
   return (
-    <Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet}>
-      <Text style={styles.sheetTitle} accessibilityRole="header">
-        {t.result.notRight}
-      </Text>
+    <Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>
       {withoutPrice ? (
         <>
           <Text style={styles.sheetLead}>{t.result.notRightWithoutPriceLead}</Text>
@@ -133,13 +133,12 @@ const styles = themedStyles(() => ({
   notice: { marginTop: space.lg },
   // Dans la rangée de contexte (result.tsx) : boîte de 44 points, texte centré en hauteur, calé à gauche quand il est seul.
   link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
+  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
   // À droite de « Votre pièce » : calé à droite, sur deux lignes s'il le faut (jamais sous la vignette).
   linkTrailing: { alignItems: "flex-end" },
   linkLabelTrailing: { textAlign: "right" },
-  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
-  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl },
-  sheetTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  sheetLead: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: 21 },
+  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
+  sheet: { paddingHorizontal: space.md, paddingBottom: space.xl },
+  sheetLead: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
   leadAfter: { marginTop: space.lg },
 }));

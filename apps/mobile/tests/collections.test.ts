@@ -66,7 +66,8 @@ describe("cachées quand les collections ne sont pas disponibles", () => {
     // Étagères des amis (refonte) : trois états, dans lib/friend-shelves.ts (tests/etageres-amis.test.ts).
     expect(panel).toContain("wishlistPrivacyNote(profile, collectionsAvailable.enabled)");
     const wish = source("app/(app)/envie.tsx");
-    expect(wish).toMatch(/\{collections\.enabled \? \(\s*<Pressable[\s\S]*?t\.collections\.addToCollection/);
+    // Charte d'homogénéité (R7, 16 décembre 2026) : une case de la rangée d'actions sous la pièce, même condition.
+    expect(wish).toMatch(/\{collections\.enabled \? \(\s*<ActionCell[\s\S]*?accessibilityLabel=\{t\.collections\.addToCollection\}/);
     expect(wish).toContain("{collections.enabled ? <AddToCollectionSheet");
     const friend = source("components/friend-collections.tsx");
     expect(friend).toContain("if (!friendSectionVisible(status, collections) || !collections) return null;");
@@ -114,18 +115,14 @@ describe("écran Envies : « Toutes » puis une puce par collection", () => {
     expect(panel).toContain("getCollectionWishlist(selectedKey, cursor)");
     expect(panel).toContain("<CollectionSettingsSheet");
     // Retours du build 2 : un bouton « … » nommé, seulement quand une collection est choisie, hors des onglets.
-    expect(panel).toMatch(/\{selected \? \(\s*<Pressable[\s\S]*?onPress=\{\(\) => setOptionsOpen\(true\)\}[\s\S]*?accessibilityLabel=\{t\.collections\.ownOptionsLabel\(selected\.name\)\}/);
+    // Charte d'homogénéité (R2, 16 décembre 2026) : il ouvre le menu déroulant d'iOS (la feuille commune ailleurs) :
+    // qui la voit en tête, ses publications rangées, « Gérer » ; le même menu à l'appui long sur sa puce (R4).
+    expect(panel).toMatch(/\{selected \? \(\s*<ActionMenu\s+label=\{t\.collections\.ownOptionsLabel\(selected\.name\)\}\s+title=\{collectionState\(selected\)\}\s+actions=\{collectionActions\(selected\)\}/);
     expect(panel.indexOf('testID="options-collection"')).toBeGreaterThan(panel.indexOf("</ScrollView>"));
-    expect(panel).toContain("onManage={setManaging}");
-    // Changer de puce ferme la feuille.
-    expect(panel.slice(panel.indexOf("function choose("), panel.indexOf("function changeSort("))).toContain("setOptionsOpen(false);");
-    const options = source("components/collection-options-sheet.tsx");
-    expect(options).toContain("t.collections.manageLabel(collection.name)");
-    expect(options).toContain("{collectionState(collection)}");
-    // Jamais deux fenêtres à la fois : « Gérer » attend que la feuille soit fermée.
-    expect(options).toContain("onDismiss={() => afterClose.flush()}");
-    expect(options).toContain("onPress={() => then(() => onManage(collection))}");
-    expect(options).toMatch(/function then\(run: \(\) => void\) \{\s*onClose\(\);\s*afterClose\.schedule\(run\);/);
+    expect(panel).toContain('{ key: "manage", label: t.collections.manage, systemImage: "pencil", onPress: () => setManaging(collection) }');
+    expect(panel).toContain("<ActionContextMenu key={chip.key} actions={collection ? collectionActions(collection) : []} hug>");
+    // Le menu se referme de lui-même : plus de feuille d'options à fermer en changeant de puce.
+    expect(panel).not.toContain("CollectionOptionsSheet");
   });
 });
 
@@ -150,8 +147,13 @@ describe("créer, renommer, supprimer", () => {
     const settings = source("components/collection-settings-sheet.tsx");
     expect(settings).toContain("updateCollection(current.id, { name: cleanCollectionName(name) })");
     expect(settings).toContain("deleteCollection(current.id)");
-    expect(settings).toContain("t.collections.deleteConfirm");
-    expect(t.collections.deleteConfirm).toBe("Supprimer cette collection ? Vos envies restent dans vos Envies.");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : l'alerte au centre, la question en titre, une ligne dessous, le
+    // bouton rouge « Supprimer » ; seule l'alerte supprime.
+    expect(settings).toMatch(/confirmDestructive\(\{\s*title: t\.collections\.deleteTitle,\s*message: t\.collections\.deleteLine,\s*confirmLabel: t\.collections\.deleteConfirmCta,\s*onConfirm: handleDelete,/);
+    expect(settings).toContain("onPress={askDelete}");
+    expect(t.collections.deleteTitle).toBe("Supprimer cette collection\u00a0?");
+    expect(t.collections.deleteLine).toBe("Ses envies restent dans vos Envies.");
+    expect(t.collections.deleteConfirmCta).toBe("Supprimer");
   });
 });
 

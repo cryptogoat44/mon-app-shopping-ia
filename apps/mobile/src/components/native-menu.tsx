@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { NativeMenuAction, NativeMenuChoice } from "@/lib/native-menus";
+import type { MenuAction, NativeMenuAction, NativeMenuChoice } from "@/lib/native-menus";
 
 // Menus d'iOS (build 11, croquis 17 et 18) : la version iPhone est dans
 // native-menu.ios.tsx (les menus de SwiftUI, par @expo/ui). Ici, le site et
@@ -12,5 +12,15 @@ export function NativeMenuButton<T extends string>({ children }: { title: string
 }
 
 export function NativeContextMenu<T extends string>({ children }: { actions: NativeMenuAction<T>[]; onAction: (id: T) => void; children: ReactElement }) {
+  return children;
+}
+
+// Charte d'homogénéité (R2, R4) : les menus d'actions. Hors de l'iPhone, components/action-menu.tsx ouvre la feuille
+// de repli et ne monte jamais ceux-ci ; s'ils l'étaient, le bouton ou la case seuls.
+export function NativeActionMenu({ children }: { label: string; title?: string; actions: readonly MenuAction[]; children: ReactElement; testID?: string }) {
+  return children;
+}
+
+export function NativeActionContextMenu({ children }: { actions: readonly MenuAction[]; children: ReactElement; hug?: boolean }) {
   return children;
 }

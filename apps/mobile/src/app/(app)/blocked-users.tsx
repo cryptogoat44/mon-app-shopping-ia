@@ -1,23 +1,36 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { BlockedUser } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, fetchBlockedUsers, unblockUser } from "@/lib/api";
+import { loadErrorMessage } from "@/lib/load-error";
+import type { MenuAction } from "@/lib/native-menus";
 import { Skeleton } from "@/components/skeleton";
 import { useToast } from "@/lib/toast-context";
-import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { ActionContextMenu } from "@/components/action-menu";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+
+// Comptes bloqués (Réglages › Compte).
+// Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11) ; « Débloquer » est le bouton compact
+// commun (R9, 44 pt sous le doigt), nommé avec le compte pour VoiceOver (R13 : « Débloquer Alice ») ; l'appui long
+// sur une ligne propose aussi « Débloquer » (R4) ; un échec de chargement a « Réessayer », la liste vide est l'écran
+// vide commun (R16) ; tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 
 function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked: (id: string) => void }) {
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
 
   async function handleUnblock() {
+    if (busy) return;
     setBusy(true);
     try {
       await unblockUser(user.id);
@@ -29,16 +42,32 @@ function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked:
     }
   }
 
+  const actions: MenuAction[] = [{ key: "unblock", label: t.blockedUsers.unblock, systemImage: "hand.raised", disabled: busy, onPress: () => void handleUnblock() }];
   return (
     <View style={styles.row}>
-      <Avatar uri={user.avatarUrl} userId={user.id} displayName={user.displayName} username={user.username} size={40} />
-      <View style={styles.rowText}>
-        <Text style={styles.displayName}>{user.displayName}</Text>
-        <Text style={styles.username}>@{user.username}</Text>
+      {/* La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx). */}
+      <View style={styles.person}>
+        <ActionContextMenu actions={actions}>
+          {(menu) => (
+            // Rien à ouvrir : la ligne ne porte que l'appui long (et ses actions pour VoiceOver).
+            <Pressable {...menu} style={styles.personLine} accessibilityLabel={`${user.displayName}, @${user.username}`}>
+              <Avatar uri={user.avatarUrl} userId={user.id} displayName={user.displayName} username={user.username} size={44} />
+              <View style={styles.rowText}>
+                <Text style={styles.displayName}>{user.displayName}</Text>
+                <Text style={styles.username}>@{user.username}</Text>
+              </View>
+            </Pressable>
+          )}
+        </ActionContextMenu>
       </View>
-      <Pressable accessibilityRole="button" onPress={handleUnblock} disabled={busy} hitSlop={12}>
-        <Text style={styles.unblockLabel}>{t.blockedUsers.unblock}</Text>
-      </Pressable>
+      <Button
+        variant="secondary"
+        size="compact"
+        label={t.blockedUsers.unblock}
+        accessibilityLabel={t.blockedUsers.unblockLabel(user.displayName)}
+        onPress={handleUnblock}
+        loading={busy}
+      />
     </View>
   );
 }
@@ -47,17 +76,31 @@ export default function BlockedUsersScreen() {
   const router = useRouter();
   const [users, setUsers] = useState<BlockedUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const { scrolled, scrollProps } = useScrolledUnder();
 
-  useFocusEffect(
-    useCallback(() => {
+  const load = useCallback(
+    () =>
       fetchBlockedUsers()
         .then((data) => {
           setUsers(data);
           setError(null);
         })
-        .catch((e) => setError(e instanceof ApiError ? e.message : t.blockedUsers.loadError));
-    }, [])
+        .catch((e) => setError(loadErrorMessage(e, t.blockedUsers.loadError))),
+    []
   );
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
 
   function handleUnblocked(id: string) {
     setUsers((prev) => (prev ? prev.filter((u) => u.id !== id) : prev));
@@ -66,21 +109,10 @@ export default function BlockedUsersScreen() {
   const isEmpty = !error && users?.length === 0;
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={t.common.back}
-        >
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title} accessibilityRole="header">{t.blockedUsers.title}</Text>
-        <View style={styles.navSpacer} />
-      </View>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.blockedUsers.title} scrolled={scrolled} />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps}>
         {users === null && !error ? (
           [0, 1].map((i) => (
             <View key={i} style={styles.row}>
@@ -90,10 +122,10 @@ export default function BlockedUsersScreen() {
               </View>
             </View>
           ))
-        ) : error ? (
-          <ErrorMessage style={styles.error}>{error}</ErrorMessage>
+        ) : error && users === null ? (
+          <LoadFailure message={error} onRetry={() => void load()} />
         ) : isEmpty ? (
-          <Text style={styles.empty}>{t.blockedUsers.empty}</Text>
+          <EmptyState title={t.blockedUsers.empty} message={t.blockedUsers.emptyBody} />
         ) : (
           users?.map((user) => <BlockedUserRow key={user.id} user={user} onUnblocked={handleUnblocked} />)
         )}
@@ -104,24 +136,20 @@ export default function BlockedUsersScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg },
-  back: { fontSize: 26, color: color.encre },
-  navSpacer: { width: 26 },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  content: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  error: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg },
+  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.sm,
+    gap: space.sm + space.xs,
     paddingVertical: space.sm,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.filet,
   },
+  person: { flex: 1 },
+  personLine: { flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
   avatar: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: radius.full,
     backgroundColor: color.plinthe,
     alignItems: "center",
@@ -129,7 +157,6 @@ const styles = themedStyles(() => ({
     overflow: "hidden",
   },
   rowText: { flex: 1 },
-  displayName: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  username: { fontSize: font.caption, color: color.acier },
-  unblockLabel: { ...lienSouligne, fontSize: font.caption, fontWeight: "600", color: color.vert, alignSelf: "flex-start" },
+  displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

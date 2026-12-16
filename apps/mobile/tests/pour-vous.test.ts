@@ -183,7 +183,10 @@ describe("les écrans, lus comme du texte", () => {
 
   it("chaque publication de « Pour vous » a « ··· » (signaler, bloquer) ; un blocage ou un signalement la retire des deux fils", () => {
     const forYouList = feed.slice(feed.indexOf("data={forYouPosts}"), feed.indexOf("data={posts ?? []}"));
-    expect(forYouList).toContain("onOpenMenu={post.author.id === myId ? undefined : () => setMenuTarget({ userId: post.author.id, postId: post.id })}");
+    // Charte d'homogénéité (R2, R4 ; croquis 24) : le menu d'iOS de la publication (« ••• » et appui long).
+    expect(forYouList).toContain("menuActions={postMenu(post)}");
+    expect(feed).toContain("if (post.author.id === myId) return undefined;");
+    expect(feed).toContain("{ name: post.author.displayName, onBlocked: handleBlocked, onReported: () => handleReported(post.id) }");
     expect(feed).toContain("setForYouPosts((prev) => (prev ? prev.filter((p) => p.author.id !== userId) : prev));");
     expect(feed).toContain("setForYouPosts((prev) => (prev ? prev.filter((p) => p.id !== postId) : prev));");
   });
@@ -194,10 +197,11 @@ describe("les écrans, lus comme du texte", () => {
     const followingEmpty = feed.slice(feed.indexOf("ListEmptyComponent={\n              posts !== null"));
     expect(followingEmpty).toContain("<AccountSuggestions hiddenIds={blockedIds} />");
     expect(feed).not.toContain("viendront au lot 7");
-    const search = read("app/(app)/people-search.tsx");
-    // Champ vide (ou un « @ » seul, qui ne cherche rien) : les comptes à découvrir.
-    expect(search).toContain('{profileSearchQuery(query) === "" ? (');
-    expect(search).toContain("<AccountSuggestions hiddenIds={blockedIds} />");
+    // L'écran « Rechercher un profil » est la recherche du Fil (charte, R5) : champ vide (ou un « @ » seul, qui ne
+    // cherche rien), les comptes à découvrir.
+    const search = read("components/profile-search.tsx");
+    expect(search).toContain('const emptyField = profileSearchQuery(search.query) === "";');
+    expect(search).toContain("<AccountSuggestions hiddenIds={hiddenIds} />");
   });
 
   it("la rangée : une liste, chaque carte un bouton (le profil) et le bouton d'abonnement à trois états ; 404 ou panne : rien", () => {
@@ -209,8 +213,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(suggestions).toContain("accessibilityHint={button.hint}");
     expect(suggestions).toContain("if (unavailable || members === null) return null;");
     for (const key of ["suggestionsTitle", "suggestionsHow", "suggestionsEmpty"]) expect(suggestions, key).toContain(`t.forYou.${key}`);
-    // Les boutons font 44 points de haut.
-    expect(suggestions).toMatch(/followButton: \{[^}]*minHeight: 44/);
+    // Les boutons font 44 points de haut : le bouton compact commun (36 dessinés, 44 sous le doigt, charte R9).
+    expect(suggestions).toContain('size="compact"');
     expect(suggestions).toMatch(/person: \{[^}]*minHeight: 44/);
   });
 });
@@ -288,7 +292,9 @@ describe("textes", () => {
         "Des publications publiques récentes de comptes que vous ne suivez pas, classées selon leur date et leur nombre de j'aime et de commentaires. Le classement est le même pour tous les membres.",
         "Recent public posts from accounts you do not follow, ranked by date and by number of likes and comments. The ranking is the same for all members.",
       ],
-      ["empty", "Rien de nouveau pour l'instant. Revenez un peu plus tard.", "Nothing new for now. Check back a little later."],
+      // Charte d'homogénéité (R16, croquis 26) : la même phrase, en titre et en ligne de l'écran vide commun.
+      ["emptyTitle", "Rien de nouveau pour l'instant", "Nothing new for now"],
+      ["empty", "Revenez un peu plus tard.", "Check back a little later."],
       ["end", "Vous avez tout vu.", "You are all caught up."],
       ["suggestionsTitle", "Comptes à découvrir", "Accounts to discover"],
       ["suggestionsHow", "Des comptes suivis par vos abonnements, puis les comptes publics les plus actifs.", "Accounts followed by people you follow, then the most active public accounts."],

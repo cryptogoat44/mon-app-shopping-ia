@@ -79,28 +79,12 @@ function textesEnAccent(code: string): { cle: string; definition: string }[] {
 // Textes en accent qui ne sont PAS des liens, donc pas soulignés : libellés
 // d'un bouton encadré (filet) ou plein, textes d'état qu'on ne touche pas,
 // mentions « ⓘ » qui ouvrent une explication (le signe dit qu'on peut toucher).
+// Charte d'homogénéité (R9, 16 décembre 2026) : les boutons encadrés de Messages, du compte privé, de l'aide à
+// l'inscription et de l'essayage du site sont devenus LE bouton commun (components/button.tsx) : leurs libellés à
+// l'accent ont disparu de cette liste.
 const PAS_DES_LIENS: Record<string, string> = {
-  "app/(app)/(tabs)/activite.tsx:secondaryLabel": "bouton encadré",
-  "app/(app)/collection-ami.tsx:actionLabel": "bouton encadré",
-  "app/(app)/enregistrees.tsx:moreLabel": "bouton encadré",
-  "app/(app)/envie.tsx:secondaryLabel": "bouton encadré",
-  "app/(app)/messages.tsx:secondaryLabel": "bouton encadré",
-  "app/(app)/moderation.tsx:secondaryLabel": "bouton encadré",
-  "components/collection-settings-sheet.tsx:buttonLabel": "bouton encadré",
-  "components/load-failure.tsx:buttonLabel": "bouton encadré",
-  "components/member-list.tsx:moreLabel": "bouton encadré",
-  "components/moderation-item.tsx:actionLabel": "bouton encadré",
-  "components/piece-extra-actions.web.tsx:label": "bouton encadré",
-  "components/private-account-setting.tsx:buttonLabel": "bouton encadré",
-  "components/received-pieces.tsx:loadMoreLabel": "bouton encadré",
-  "components/robot-check.tsx:retryLabel": "bouton encadré",
-  "components/signup-help.tsx:buttonLabel": "bouton encadré",
-  "components/tryon-ui.web.tsx:secondaryLabel": "bouton encadré",
-  "components/wish-alert-sheet.tsx:buttonLabel": "bouton encadré",
-  "components/wish-bought-button.tsx:label": "bouton encadré",
   "components/wishlist-panel.tsx:chipNewLabel": "puce encadrée en pointillés",
   "app/(app)/envie.tsx:priceDrop": "texte d'état",
-  "app/(app)/moderation.tsx:lookOk": "texte d'état",
   "app/(app)/vault-item/[id].tsx:verifiedBadgeText": "texte d'état",
   "components/add-to-collection-sheet.tsx:badge": "texte d'état",
   "components/link-entry.tsx:detectedLabel": "texte d'état",
@@ -113,10 +97,12 @@ const PAS_DES_LIENS: Record<string, string> = {
 // 25 novembre 2026) : reconnues à leur place, comme partout sur iPhone, elles
 // ne sont PAS soulignées ; elles restent en demi-gras (600). Les liens dans le
 // corps d'un écran, eux, restent soulignés.
-const ACTIONS_DE_BARRE: Record<string, string> = {
-  "app/(app)/post-item/new.tsx:publishLabel": "« Publier », en haut à droite de l'écran de publication",
-  "components/tryon-sheet.web.tsx:closeLabel": "« Fermer », dans l'en-tête de la feuille d'essayage du site",
-};
+// Charte d'homogénéité (R9, 16 décembre 2026) : « Publier » est devenu le bouton principal commun, en bas du formulaire
+// (app/(app)/post-item/new.tsx) ; il n'est plus une action de barre.
+// Charte d'homogénéité (croquis 27, 16 décembre 2026 : « Pas de bouton « Fermer » ») : l'essayage du site est une
+// feuille commune, fermée par le fond, la poignée ou Échap ; son « Fermer » d'en-tête a disparu. Plus aucune action de
+// barre en accent : la liste reste, pour la prochaine.
+const ACTIONS_DE_BARRE: Record<string, string> = {};
 
 // Lot « soulignés nets et continus » : un lien seul sur sa ligne prend `...lienSouligne` (trait à nous sur
 // iPhone), un lien au milieu d'une phrase `...lienDansUnePhrase` (trait d'iOS) ; les deux sont soulignés.
@@ -131,7 +117,9 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
   it("chaque texte en accent est soit souligné (lien), soit une action de barre, soit un libellé de bouton ou un texte d'état listé ici", () => {
     // Lot « fidélité aux maquettes » : les liens de Réglages passent par le style commun de components/settings-group.tsx
     // (une définition au lieu de huit) ; ce lien commun est lui-même souligné.
-    expect(tous.length).toBeGreaterThanOrEqual(75);
+    // Charte d'homogénéité (R9, 16 décembre 2026) : les libellés de boutons écrits à la main en accent sont devenus le
+    // bouton commun (components/button.tsx) ; il en reste moins, la lecture doit toujours en trouver beaucoup.
+    expect(tous.length).toBeGreaterThanOrEqual(50);
     expect(souligne(tous.find(({ id }) => id === "components/settings-group.tsx:link")?.definition ?? "")).toBe(true);
     const nonClasses = tous.filter(({ id, definition }) => !souligne(definition) && !(id in PAS_DES_LIENS) && !(id in ACTIONS_DE_BARRE)).map(({ id }) => id);
     expect(nonClasses).toEqual([]);
@@ -143,7 +131,9 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     expect(Object.keys(ACTIONS_DE_BARRE).filter((id) => id in PAS_DES_LIENS)).toEqual([]);
     // Au moins les liens des réglages, des documents et de l'inscription.
     // (Lot « fidélité aux maquettes » : huit liens de Réglages réunis en un seul style commun, vérifié ci-dessus.)
-    expect(tous.filter(({ definition }) => souligne(definition)).length).toBeGreaterThanOrEqual(45);
+    // Charte d'homogénéité (croquis 28, 16 décembre 2026) : les lignes des Réglages qui ouvrent un écran ne sont plus
+    // des liens soulignés mais des lignes avec « › » ; il en reste moins.
+    expect(tous.filter(({ definition }) => souligne(definition)).length).toBeGreaterThanOrEqual(35);
   });
 
   it("actions de barre (« Publier », « Fermer » de la feuille d'essayage) : à leur place, sans soulignement, en demi-gras", () => {
@@ -155,9 +145,11 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     }
     // Elles sont bien dans une barre : à côté du titre de l'écran ou de la feuille.
     const publication = readFileSync(join(SRC, "app/(app)/post-item/new.tsx"), "utf8");
-    expect(publication.slice(publication.indexOf("<View style={styles.nav}>"), publication.indexOf("{/* Envoi des photos"))).toContain("styles.publishLabel");
+    expect(publication).not.toContain("publishLabel");
+    expect(publication).toMatch(/<Button\s+label=\{t\.publish\.publish\}/);
     const essayage = readFileSync(join(SRC, "components/tryon-sheet.web.tsx"), "utf8");
-    expect(essayage.slice(essayage.indexOf("<View style={styles.header}>"), essayage.indexOf("<ScrollView"))).toContain("styles.closeLabel");
+    expect(essayage).toContain("<Sheet ref={sheet} visible onClose={onClose} title={tryonText.sheet.title}");
+    expect(essayage).not.toContain("styles.closeLabel");
   });
 
   it("le garde-fou refuse une action de barre soulignée ou sans demi-gras, et accepte le demi-gras seul", () => {

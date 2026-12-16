@@ -8,9 +8,10 @@
 // secondes entières) ; sans instant, le libellé d'avant.
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { LinkIcon } from "@/components/icons";
+import { CloseIcon, LinkIcon } from "@/components/icons";
+import { withPressed } from "@/theme/pressed";
 import { formatPlayerTime } from "@/lib/player-state";
 import { detachVideoFromDraft, draftVideo } from "@/lib/video-context";
 import type { DraftVideoContext } from "@/lib/spot-draft";
@@ -40,11 +41,12 @@ export function VideoContextLabel({ preview, label: override }: { preview?: Draf
           }}
           hitSlop={12}
           disabled={preview !== undefined}
-          style={styles.cross}
+          style={withPressed(styles.cross)}
           accessibilityRole="button"
           accessibilityLabel={t.videoLink.detach}
         >
-          <Text style={styles.crossLabel}>×</Text>
+          {/* Charte (R31, R23) : la croix de la famille d'icônes (plus le signe « × » écrit en texte) ; touchée, elle pâlit. */}
+          <CloseIcon size={14} tint={color.acier} />
         </Pressable>
       </View>
       {/* Photos (lot « photos ») : « …de cette publication », jamais « vidéo ». */}
@@ -56,7 +58,7 @@ export function VideoContextLabel({ preview, label: override }: { preview?: Draf
 const styles = themedStyles(() => ({
   // Sous la photo, avant le champ et le bouton (lot « fidélité aux maquettes ») : sans marge du bas.
   block: { marginBottom: 0, gap: space.xs },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -72,5 +74,4 @@ const styles = themedStyles(() => ({
   },
   label: { fontSize: font.caption, color: color.encre, flexShrink: 1 },
   cross: { minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center" },
-  crossLabel: { fontSize: 20, color: color.acier, lineHeight: 22 },
 }));

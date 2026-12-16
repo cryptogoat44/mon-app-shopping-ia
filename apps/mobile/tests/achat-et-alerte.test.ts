@@ -160,7 +160,8 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     expect(keep).toContain('if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);');
     expect(keep).toContain("turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null)");
     expect(keep).toContain("setKeptWishes((prev) => new Map(prev).set(piece.id, saved));");
-    expect(screen).toContain("onPress={handleKeep} disabled={kept.has(piece.id)}");
+    // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
+    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+onPress=\{handleKeep\}\s+disabled=\{kept\.has\(piece\.id\)\}/);
     expect(code("api/client.ts")).toContain("return await addWishlistItem({");
   });
 });
@@ -557,7 +558,7 @@ describe("13. « Oui, je l'ai achetée »", () => {
     expect(body(sheet, "function share(", "async function keep(")).toContain("afterClose.schedule(() => router.push(vaultItemRoute(vaultItemId)));\n    onClose();");
     expect(sheet).toContain("onDismiss={() => afterClose.flush()}");
     // Écran Résultat : « Ajoutée au Vault » sur la pièce ; fiche : inVault.
-    expect(body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function openReport()")).toContain("setBought((prev) => new Set(prev).add(touched.id));");
+    expect(body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function reportActions(")).toContain("setBought((prev) => new Set(prev).add(touched.id));");
     expect(code("app/(app)/envie.tsx")).toContain("setItem((current) => (current ? { ...current, inVault: true } : current));");
   });
 
@@ -586,7 +587,7 @@ describe("14. « Non, pas encore »", () => {
   it("permis : pièce pas gardée → « Garder », puis la règle 1, sans changer la grande carte ; Envie connue, cloche éteinte → « Activer l'alerte »", () => {
     expect(noStepFor({ kept: false, wishKnown: false, alertPossible: true, alertOn: false })).toBe("keep_follow");
     expect(noStepFor({ kept: true, wishKnown: true, alertPossible: true, alertOn: false })).toBe("follow");
-    const actions = body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function openReport()");
+    const actions = body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function reportActions(");
     expect(actions).toContain('const saved = await keepPiece(touched, "question");');
     for (const forbidden of ["handleKeep", "holdPiece", "updateChoice", "selectPiece"]) expect(actions, forbidden).not.toContain(forbidden);
     expect(code("app/(app)/envie.tsx")).toContain('const saved = await turnOnKeepAlert(wish.id, piece, context, "question");');
@@ -621,7 +622,7 @@ describe("15. La pièce visée", () => {
   });
 
   it("refusé : jamais la grande carte affichée au retour", () => {
-    const actions = body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function openReport()");
+    const actions = body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function reportActions(");
     expect(actions).toContain("const touched = target.piece;");
     expect(actions.replace(/target\.piece/g, "")).not.toMatch(/\bpiece\b/);
     // Le contexte reçoit la proposition de la carte, pas celle de l'écran.
@@ -827,7 +828,7 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
     const sheet = code("components/purchase-question-sheet.tsx");
     expect(scrolls(sheet)).toBe(true);
     expect(body(sheet, "  sheet: {", "},")).toContain('maxHeight: "90%",');
-    expect(sheet).toContain('<ScrollView style={styles.scroll} bounces={false} testID="vous-l-avez-achetee-defilement">');
+    expect(sheet).toContain('<ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="vous-l-avez-achetee-defilement">');
     expect(sheet).toContain("scroll: { flexGrow: 0, flexShrink: 1 },");
   });
 

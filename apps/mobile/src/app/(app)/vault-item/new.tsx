@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { Stack, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { VaultCategory } from "@monapp/shared-types";
 import { addVaultItemFromPhoto } from "@/lib/api";
@@ -12,12 +12,17 @@ import {
   vaultCategoryChoices,
   vaultFormIssueMessage,
   vaultSaveErrorMessage,
+  type VaultFormIssue,
 } from "@/lib/vault-form";
-import { color, font, radius, space } from "@/theme/tokens";
+import { confirmDestructive } from "@/lib/confirm";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { CameraIcon } from "@/components/icons";
+import { Button } from "@/components/button";
 import { SpotImage } from "@/components/spot-image";
 import { SegmentedChoice } from "@/components/segmented-choice";
+import { TextField } from "@/components/text-field";
 import { useToast } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
 import { vaultFormNote } from "@/lib/friend-shelves";
@@ -30,12 +35,28 @@ import { themedStyles } from "@/theme/themed-styles";
 // publication » (feuille modale). La photo passe par le même import que
 // « Changer la photo » : réduite avant l'envoi, site et iPhone. Après
 // l'ajout, retour au Vault, qui se relit en reprenant la main (profil).
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+// que tu rates aucun endroit ») :
+// - la poignée de la feuille commune (R1) ; le champ commun (R8) ; les pastilles compactes (R14) ; « Ajouter », le
+//   bouton principal commun, sur toute la largeur en bas du formulaire (R9, il tourne sur place pendant l'envoi) ;
+// - chaque erreur à côté de ce qu'elle concerne : la photo, le titre, la catégorie (R28) ; rien de tapé n'est perdu ;
+// - « Annuler » après une saisie demande d'abord, au centre (R3 : « Abandonner cette pièce ? ») ; la feuille ne se
+//   ferme plus en la glissant vers le bas tant qu'elle garde une saisie (R6), ni pendant l'envoi.
 
-// iPhone : pendant l'envoi, la feuille ne se ferme pas non plus en la
-// glissant vers le bas, comme « Annuler ». Deux objets fixes : les options
-// de l'écran ne changent qu'au début et à la fin d'un envoi.
+// iPhone : pendant l'envoi, et tant qu'une photo, un titre ou une catégorie sont saisis, la feuille ne se ferme pas en
+// la glissant vers le bas (« Annuler » demande d'abord). Deux objets fixes : les options de l'écran ne changent qu'au
+// début et à la fin d'une saisie ou d'un envoi.
 const SHEET_OPEN = { gestureEnabled: true };
 const SHEET_LOCKED = { gestureEnabled: false };
+
+/** À quoi se rapporte une erreur du formulaire (R28 : elle s'affiche à côté). */
+type IssueField = "photo" | "title" | "category" | "form";
+
+function issueField(issue: VaultFormIssue): IssueField {
+  if (issue === "photo_missing") return "photo";
+  if (issue === "category_missing") return "category";
+  return "title";
+}
 
 export default function NewVaultItemScreen() {
   const router = useRouter();
@@ -44,7 +65,7 @@ export default function NewVaultItemScreen() {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<VaultCategory | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field: IssueField; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Garde immédiate contre un double appui : l'état `submitting` ne
   // désactive le bouton qu'au rendu suivant.
@@ -60,10 +81,36 @@ export default function NewVaultItemScreen() {
     };
   }, []);
 
+  // Une saisie à ne pas perdre sans le demander (R3, R6).
+  const dirty = imageUri !== null || title.trim().length > 0 || category !== null;
+
   function safeBack() {
     if (router.canGoBack()) router.back();
     else router.replace("/profile");
   }
+
+  /** « Annuler » : rien de saisi, la feuille se ferme ; sinon, la question au centre, et seul « Abandonner » ferme. */
+  function askDiscard() {
+    if (!dirty) {
+      safeBack();
+      return;
+    }
+    confirmDestructive({ title: t.vaultForm.discardTitle, message: t.vaultForm.discardLine, confirmLabel: t.vaultForm.discard, onConfirm: safeBack });
+  }
+
+  // Android : le bouton retour pose la même question tant qu'une saisie est là (l'envoi en cours va au bout).
+  const askDiscardRef = useRef(askDiscard);
+  askDiscardRef.current = askDiscard;
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android" || !dirty || submitting) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        askDiscardRef.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [dirty, submitting])
+  );
 
   // Le message d'erreur disparaît dès que la personne corrige le formulaire.
   function changeTitle(value: string) {
@@ -79,7 +126,7 @@ export default function NewVaultItemScreen() {
   async function handlePickPhoto() {
     setError(null);
     const picked = await importPhotoForSpotter();
-    if (picked.kind === "unavailable") return setError(t.common.photoUnavailable);
+    if (picked.kind === "unavailable") return setError({ field: "photo", message: t.common.photoUnavailable });
     if (picked.kind !== "picked") return;
     setImageUri(picked.uri);
   }
@@ -89,7 +136,7 @@ export default function NewVaultItemScreen() {
     setError(null);
     const checked = checkNewVaultItem({ imageUri, title, category });
     if (!checked.ok) {
-      setError(vaultFormIssueMessage(checked.issue));
+      setError({ field: issueField(checked.issue), message: vaultFormIssueMessage(checked.issue) });
       return;
     }
     submittingRef.current = true;
@@ -107,28 +154,33 @@ export default function NewVaultItemScreen() {
     } catch (e) {
       const message = vaultSaveErrorMessage(e, t.vaultForm.addError);
       if (!mountedRef.current) return showToast(message);
-      setError(message);
+      setError({ field: "form", message });
       submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
+  const errorFor = (field: IssueField) => (error?.field === field ? error.message : null);
+  const photoError = errorFor("photo");
+  const categoryError = errorFor("category");
+  const formError = errorFor("form");
+
   return (
     <View style={styles.sheet}>
-      <Stack.Screen options={submitting ? SHEET_LOCKED : SHEET_OPEN} />
+      <Stack.Screen options={submitting || dirty ? SHEET_LOCKED : SHEET_OPEN} />
       <View style={styles.handle} />
       <View style={styles.nav}>
         {/* Pas d'annulation pendant l'envoi : l'ajout ne peut plus être retenu. */}
-        <Pressable accessibilityRole="button" onPress={safeBack} disabled={submitting} hitSlop={12} style={styles.navSide}>
-          <Text style={styles.cancel}>{t.vaultForm.cancel}</Text>
-        </Pressable>
-        <Text style={styles.navTitle} accessibilityRole="header">
+        <View style={styles.navSide}>
+          <Button variant="tertiary" label={t.vaultForm.cancel} onPress={askDiscard} disabled={submitting} style={styles.cancel} />
+        </View>
+        <Text style={styles.navTitle} accessibilityRole="header" numberOfLines={1}>
           {t.vaultForm.title}
         </Text>
         <View style={styles.navSide} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
         {/* Étagères des amis (migration 0058) : la phrase suit « Montrer mon Vault à mes amis ». */}
         <Text style={styles.note}>{vaultFormNote(profile)}</Text>
 
@@ -138,13 +190,11 @@ export default function NewVaultItemScreen() {
             <View style={[styles.photo, styles.photoFilled]}>
               <SpotImage fallbackUri={imageUri} style={styles.photoPreview} accessibilityLabel={t.vaultForm.photoLabel} />
             </View>
-            <Pressable onPress={handlePickPhoto} disabled={submitting} hitSlop={8} style={styles.changePhoto} accessibilityRole="button">
-              <Text style={styles.changePhotoLabel}>{t.vaultForm.changePhoto}</Text>
-            </Pressable>
+            <Button variant="tertiary" label={t.vaultForm.changePhoto} onPress={handlePickPhoto} disabled={submitting} style={styles.changePhoto} />
           </>
         ) : (
           <Pressable
-            style={[styles.photo, styles.photoEmpty]}
+            style={withPressed([styles.photo, styles.photoEmpty])}
             onPress={handlePickPhoto}
             disabled={submitting}
             accessibilityRole="button"
@@ -154,42 +204,36 @@ export default function NewVaultItemScreen() {
             <Text style={styles.photoHint}>{t.vaultForm.addPhoto}</Text>
           </Pressable>
         )}
+        {photoError ? <ErrorMessage style={styles.fieldError}>{photoError}</ErrorMessage> : null}
 
-        <Text style={styles.label}>{t.vaultForm.titleLabel}</Text>
-        <TextInput
-          style={styles.input}
+        <TextField
+          label={t.vaultForm.titleLabel}
           value={title}
           onChangeText={changeTitle}
-          placeholder={t.vaultForm.titlePlaceholder}
-          placeholderTextColor={color.acier}
           maxLength={VAULT_TITLE_MAX_LENGTH}
+          autoCapitalize="sentences"
+          textContentType="none"
+          autoComplete="off"
           returnKeyType="done"
           editable={!submitting}
-          accessibilityLabel={t.vaultForm.titleLabel}
+          error={errorFor("title")}
+          containerStyle={styles.titleField}
         />
 
         <Text style={styles.label}>{t.vaultForm.categoryLabel}</Text>
         <SegmentedChoice
+          compact
           label={t.vaultForm.categoryLabel}
           options={vaultCategoryChoices()}
           value={category}
           onChange={chooseCategory}
           disabled={submitting}
         />
+        {categoryError ? <ErrorMessage style={styles.categoryError}>{categoryError}</ErrorMessage> : null}
 
-        {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+        {formError ? <ErrorMessage style={styles.error}>{formError}</ErrorMessage> : null}
 
-        <Pressable
-          style={[styles.cta, submitting ? styles.ctaDisabled : null]}
-          onPress={handleSubmit}
-          disabled={submitting}
-          accessibilityRole="button"
-          aria-busy={submitting}
-        >
-          <Text style={[styles.ctaLabel, submitting ? styles.ctaLabelDisabled : null]}>
-            {submitting ? t.vaultForm.submitting : t.vaultForm.submit}
-          </Text>
-        </Pressable>
+        <Button label={t.vaultForm.submit} onPress={handleSubmit} loading={submitting} fullWidth style={styles.cta} />
       </ScrollView>
     </View>
   );
@@ -197,21 +241,24 @@ export default function NewVaultItemScreen() {
 
 const styles = themedStyles(() => ({
   sheet: { flex: 1, backgroundColor: color.porcelaine },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.filet, alignSelf: "center", marginTop: 9 },
-  nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.md, paddingTop: 14, paddingBottom: 6 },
-  navSide: { minWidth: 64 },
-  cancel: { fontSize: font.secondary, color: color.acier },
-  navTitle: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  body: { paddingHorizontal: space.md, paddingTop: 18, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginBottom: space.md },
+  // La poignée de la feuille commune (components/sheet.tsx) : 36 × 5, même couleur, même place.
+  handle: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: color.filet, alignSelf: "center", marginTop: space.sm },
+  nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm, paddingTop: space.xs },
+  // Les deux côtés de la même largeur : le titre tombe au milieu.
+  navSide: { flex: 1, alignItems: "flex-start" },
+  cancel: { alignSelf: "flex-start" },
+  navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
+  body: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginBottom: space.md },
   // Cadre 4:5 de l'écran de la pièce, en plus petit : le formulaire tient
-  // presque entier sur un écran d'iPhone.
+  // presque entier sur un écran d'iPhone. Coins des grandes images (R27).
   photo: {
     width: "100%",
     maxWidth: 240,
     aspectRatio: 4 / 5,
     alignSelf: "center",
-    borderRadius: radius.sm,
+    borderRadius: radius.piece,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -221,14 +268,13 @@ const styles = themedStyles(() => ({
   photoEmpty: { borderWidth: 1, borderColor: color.filet, borderStyle: "dashed", gap: space.sm },
   photoFilled: { backgroundColor: color.plinthe },
   photoPreview: { width: "100%", height: "100%" },
-  photoHint: { fontSize: font.caption, color: color.acier },
-  changePhoto: { alignSelf: "center", minHeight: 40, justifyContent: "center" },
-  changePhotoLabel: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
-  label: { fontSize: font.caption, color: color.acier, marginTop: space.lg, marginBottom: space.xs },
-  input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre },
-  error: { fontSize: font.secondary, marginTop: space.lg },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
-  ctaDisabled: { backgroundColor: color.inactif },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  ctaLabelDisabled: { color: color.surInactif },
+  photoHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  changePhoto: { alignSelf: "center" },
+  titleField: { marginTop: space.lg },
+  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.lg, marginBottom: space.sm },
+  // Sous la photo (centrée, comme elle) ; sous les pastilles de la catégorie (à gauche, comme elles).
+  fieldError: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, textAlign: "center" },
+  categoryError: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.lg },
+  cta: { marginTop: space.lg },
 }));

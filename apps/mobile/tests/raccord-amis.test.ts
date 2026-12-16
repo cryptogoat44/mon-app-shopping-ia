@@ -28,7 +28,7 @@ describe("étagères d'un ami : la tuile « Écrin » de toute l'app", () => {
     expect(grid).toContain('<PieceTile variant="hero" size="large"');
     // Sans image : « Image indisponible » à la place de la tuile, au même rayon.
     expect(styleOf(grid, "cellEmpty")).toContain("aspectRatio: 4 / 5");
-    expect(styleOf(grid, "cellEmpty")).toContain("radius.pieceGrid");
+    expect(styleOf(grid, "cellEmpty")).toContain("radius.thumb");
   });
 
   it("refusé : plus de cadre à elle (carré, rayon des bulles, image posée à la main)", () => {
@@ -50,9 +50,13 @@ describe("étagères d'un ami : la tuile « Écrin » de toute l'app", () => {
     expect(source("app/(app)/(tabs)/profile/index.tsx")).toContain("edgeColor={item.edgeColor}");
   });
 
-  it("« Fermer » de la feuille : un bouton à la couleur du texte (refusé : l'accent sans soulignement)", () => {
-    expect(styleOf(grid, "closeLabel")).toContain("color: color.encre");
-    expect(styleOf(grid, "closeLabel")).not.toContain("color.vert");
+  // Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : plus de bouton
+  // « Fermer » (on tire vers le bas ou on touche le fond) ; le nom de la pièce en titre de la feuille.
+  it("la feuille : le nom de la pièce en titre, sans bouton « Fermer » (le voile garde son nom pour VoiceOver)", () => {
+    expect(grid).toContain("title={entry.item.title}");
+    expect(grid).toContain("closeLabel={t.friendShelves.close}");
+    expect(grid).not.toContain("closeButton");
+    expect(grid).not.toContain("{t.friendShelves.close}</Text>");
   });
 });
 
@@ -92,11 +96,13 @@ describe("Réglages : les deux réglages des amis comme les autres", () => {
 });
 
 describe("la carte d'information : une carte de la nouvelle interface", () => {
-  it("permis : la carte de Réglages (surface, coins doux, filet en thème clair seulement), boutons de 44 points", () => {
-    expect(notice).toContain("card: { ...settingsGroupValues().card");
+  // Charte d'homogénéité (R9, croquis 28, 16 décembre 2026) : le groupe des Réglages (coins de 12) et les boutons communs.
+  it("permis : la carte de Réglages (surface, coins de 12, filet en thème clair seulement), les boutons communs", () => {
+    expect(notice).toMatch(/\n  card: \{\s*backgroundColor: color\.surface,\s*borderRadius: radius\.card,/);
     expect(notice).toContain('borderCurve: "continuous"');
-    expect(styleOf(notice, "secondary")).toContain("borderWidth: 1, borderColor: color.filet");
-    expect(styleOf(notice, "primary")).toContain("backgroundColor: color.vert");
+    expect(notice).toContain('borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,');
+    expect(notice).toMatch(/<Button\s+variant="secondary"\s+label=\{t\.friendShelves\.noticeOff\}/);
+    expect(notice).toMatch(/<Button\s+label=\{t\.friendShelves\.noticeOk\}/);
   });
 
   it("refusé : le cadre d'avant (filet d'un point en thème sombre aussi) et une marge à elle", () => {
@@ -124,11 +130,11 @@ describe("les onglets du profil d'un ami : une seule rangée, jamais un onglet s
     const row = profil.slice(profil.indexOf("<ScrollView"), profil.indexOf('testID="onglets-ami"'));
     expect(row).toContain("horizontal");
     expect(row).toContain("contentContainerStyle={styles.tabs}");
-    expect(row).toContain('accessibilityRole="tablist"');
     expect(styleOf(profil, "tabs")).toContain('flexDirection: "row"');
-    // Le filet du bas reste sur toute la largeur de l'écran, pas seulement sous les onglets.
+    // Charte d'homogénéité (16 décembre 2026, R14) : les pastilles compactes communes, dans cette rangée qui défile
+    // (en largeur libre, elles ne passent jamais à la ligne) ; la rangée prend toute la largeur de l'écran.
+    expect(profil.slice(profil.indexOf('testID="onglets-ami"'), profil.indexOf("</ScrollView>", profil.indexOf('testID="onglets-ami"')))).toContain("<SegmentedChoice");
     expect(styleOf(profil, "tabsRow")).toContain('alignSelf: "stretch"');
-    expect(styleOf(profil, "tabsRow")).toContain("borderBottomWidth: 1");
   });
 
   it("refusé : le retour à la ligne, qui laissait « Vault » seul comme un titre", () => {

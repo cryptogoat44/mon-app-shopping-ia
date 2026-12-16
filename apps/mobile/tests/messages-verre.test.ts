@@ -338,8 +338,9 @@ describe("les écrans, lus comme du texte", () => {
     // La hauteur mesurée d'un autre menu (message précédent, avant « Supprimer ? ») ne sert pas.
     expect(sheet).toContain("const height = measured?.content === content ? measured.height : expected;");
     expect(sheet).toContain("onLayout={(event) => setMeasured({ content, height: event.nativeEvent.layout.height })}");
-    // « Supprimer ? » garde le côté du menu.
-    expect(sheet).toContain("side: confirmDelete ? (confirmSide ?? undefined) : undefined,");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : plus de « Supprimer ? » dans le menu (l'alerte au centre, posée par
+    // l'écran une fois le menu fermé) : le menu ne change plus de taille ni de côté.
+    expect(sheet).not.toContain("confirmDelete");
     // Toucher à côté ferme ; VoiceOver : « Annuler », ou le geste d'échappement.
     expect(sheet).toContain('<Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />');
     expect(sheet).toContain("onAccessibilityEscape={onClose}");
@@ -365,16 +366,20 @@ describe("les écrans, lus comme du texte", () => {
   });
 
   it("la liste : grand titre en Bodoni, surtitres des sections, photo de 52 points, filet après la photo et jamais sous la dernière ligne", () => {
-    expect(list).toContain("letterSpacing: serifDisplayLetterSpacing");
+    // Charte d'homogénéité (R11, 16 décembre 2026) : le grand titre commun (police éditoriale, resserré) et la barre
+    // commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour » pour VoiceOver).
+    expect(list).toContain("<ScreenTitle style={styles.title}>{t.messages.title}</ScreenTitle>");
+    expect(read("components/screen-header.tsx")).toContain("letterSpacing: serifDisplayLetterSpacing");
     expect(list).toContain("sectionTitle: { ...surtitre, color: color.acier,");
-    expect(list).toMatch(/accessibilityLabel=\{t\.messages\.back\}\s*>\s*<ChevronIcon direction="left"/);
+    expect(list).toContain('<PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/feed"))} backLabel={t.messages.back} scrolled={scrolled} />');
     expect(list).toContain("separator={index < conversations.length - 1}");
     expect(list).toContain("separator={index < page.invitations.length - 1}");
     expect(row).toContain("const AVATAR_SIZE = 52;");
     expect(row).toContain("left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet");
     expect(row).toContain("{conversationTime(summary.lastMessageAt, getActiveLocale())}");
     // Non lu : le nom en gras et la pastille (que VoiceOver ne lit pas : le libellé dit déjà « non lu »).
-    expect(row).toContain("nameUnread: { fontWeight: \"700\" },");
+    // Non lu : le demi-gras commun (theme/tokens.ts : plus de 700 dans l'app) et la pastille (jamais la couleur seule).
+    expect(row).toContain("nameUnread: { fontWeight: weight.semibold },");
     expect(row).toContain('{summary.unread ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : null}');
   });
 });

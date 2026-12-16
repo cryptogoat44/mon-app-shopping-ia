@@ -1,9 +1,11 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { AccessibilityInfo, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Children, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { AccessibilityInfo, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "@/lib/sheet-motion";
-import { color, radius, size, space } from "@/theme/tokens";
+import { CheckIcon } from "@/components/icons";
+import { pressedStyle } from "@/theme/pressed";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // La feuille partagée de toute l'app (build 11, troisième vague ; retours du fondateur du 15 décembre 2026 :
@@ -25,6 +27,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // - « Réduire les animations » : ni montée ni descente, un fondu de la feuille et du voile ;
 // - VoiceOver reste dans la feuille (accessibilityViewIsModal) ; sa poignée est un bouton « Fermer » pour lui.
 // Seulement Animated et PanResponder de React Native (ni reanimated, ni gesture-handler) ; même rendu sur le site.
+// Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026 : « Toutes les
+// feuilles : poignée, titre centré (17 pt), lignes de 56 pt séparées par un filet, au plus UN bouton principal en bas.
+// Pas de bouton « Fermer » : on tire vers le bas ou on touche le fond. ») : `title` (le titre centré, sous la
+// poignée), `footer` (le bouton principal, en bas, au-dessus de la barre d'accueil) et les lignes communes
+// (SheetRows, SheetRow, plus bas). Aucun bouton « Fermer » : le glissé, le voile, le retour et Échap suffisent.
 
 const useNativeDriver = Platform.OS !== "web";
 
@@ -77,11 +84,16 @@ export interface SheetProps {
   /** Une autre feuille ouverte par-dessus celle-ci (ex. « Nouvelle collection ») : rendue dans la même fenêtre, comme
    * avant (sur iPhone, une fenêtre ne s'ouvre que depuis celle du dessus). */
   nested?: ReactNode;
+  /** Le titre de la feuille (croquis 27) : centré, 17 pt demi-gras, sous la poignée ; un en-tête pour VoiceOver. */
+  title?: string;
+  /** Le bas de la feuille (croquis 27) : au plus UN bouton principal (components/button.tsx), au-dessus de la barre
+   * d'accueil, hors de ce qui défile. */
+  footer?: ReactNode;
 }
 
 type Phase = "closed" | "opening" | "open" | "closing";
 
-export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested }: SheetProps) {
+export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer }: SheetProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const keyboardUp = useKeyboardUp(avoidKeyboard);
@@ -280,7 +292,14 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
       >
         <View style={styles.grabber} />
       </Pressable>
+      {title ? (
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
       {children}
+      {/* Le bouton principal (croquis 27) : 16 pt de marge, 8 au-dessus de la barre d'accueil (16 sans elle). */}
+      {footer ? <View style={[styles.footer, bottomSpace > 0 ? styles.footerAboveHome : null]}>{footer}</View> : null}
       {/* La barre d'accueil de l'iPhone (rien au-dessus du clavier, qui la couvre). */}
       {bottomSpace > 0 ? <View style={{ height: bottomSpace }} /> : null}
     </Animated.View>
@@ -318,6 +337,82 @@ export function useSheetContent<T>(value: T | null): T | null {
   return value ?? last;
 }
 
+/** Les lignes d'une feuille (croquis 27) : séparées par un filet, sur toute la largeur. Les enfants vides
+ * (`cond ? <SheetRow …/> : null`) ne laissent ni ligne ni filet. */
+export function SheetRows({ children }: { children: ReactNode }) {
+  const rows = Children.toArray(children);
+  return (
+    <View>
+      {rows.map((row, index) => (
+        <Fragment key={index}>
+          {index > 0 ? <View style={styles.rowDivider} /> : null}
+          {row}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+/** Une ligne de feuille (croquis 27) : 56 pt au moins, 16 pt de marge, une vignette ou une icône facultative devant,
+ * le libellé en 16 pt (rouge si l'action détruit), la coche à droite pour le choix en cours (`checked`). */
+export function SheetRow({
+  label,
+  onPress,
+  leading,
+  trailing,
+  destructive = false,
+  checked,
+  disabled = false,
+  accessibilityLabel,
+  accessibilityHint,
+  accessibilityRole,
+  testID,
+}: {
+  label: string;
+  onPress: () => void;
+  /** Devant le libellé : vignette (40 pt, radius.thumb) ou icône (24 pt). Muette pour VoiceOver. */
+  leading?: ReactNode;
+  /** Après le libellé (une valeur, un « › ») ; muet pour VoiceOver. La coche de `checked` passe avant. */
+  trailing?: ReactNode;
+  destructive?: boolean;
+  /** Un choix parmi plusieurs : coché (la coche) ou non. Absent : une action ordinaire. */
+  checked?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  accessibilityRole?: AccessibilityRole;
+  testID?: string;
+}) {
+  const choice = checked !== undefined;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={choice ? { checked, disabled } : { disabled }}
+      // Le site ne lit pas accessibilityState (react-native-web) : l'état coché passe par aria-checked.
+      aria-checked={choice ? checked : undefined}
+      testID={testID}
+      style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
+    >
+      {leading ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {leading}
+        </View>
+      ) : null}
+      <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
+      {checked ? <CheckIcon size={18} tint={color.encre} strokeWidth={2} /> : null}
+      {trailing ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {trailing}
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 /** Le clavier est-il ouvert ? (Seulement pour une feuille qui l'évite ; sinon toujours faux.) */
 function useKeyboardUp(enabled: boolean): boolean {
   const [up, setUp] = useState(false);
@@ -348,4 +443,13 @@ const styles = themedStyles(() => ({
   // 44 de large pour le doigt et VoiceOver ; la poignée elle-même, 36 × 5, au centre.
   grabberZone: { alignSelf: "center", minWidth: size.touchTarget, alignItems: "center", paddingTop: space.sm, paddingBottom: space.sm },
   grabber: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: color.filet },
+  // Croquis 27 : le titre centré, 17 pt demi-gras, puis les lignes.
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm + space.xs },
+  footer: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.md },
+  footerAboveHome: { paddingBottom: space.sm },
+  row: { minHeight: size.sheetRow, paddingHorizontal: space.md, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs },
+  rowLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+  rowLabelDestructive: { color: color.danger },
+  rowLabelDisabled: { color: color.acier },
+  rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
 }));

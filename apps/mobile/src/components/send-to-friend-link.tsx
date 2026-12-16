@@ -1,5 +1,5 @@
 import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, size } from "@/theme/tokens";
+import { color, font, lineHeight, size } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
@@ -27,5 +27,5 @@ export function SendToFriendLink({ pieceName, onPress, style }: { pieceName: str
 
 const styles = themedStyles(() => ({
   link: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
-  label: { ...lienSouligne, fontSize: font.caption, lineHeight: 17, color: color.vert, fontWeight: "400" },
+  label: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
 }));

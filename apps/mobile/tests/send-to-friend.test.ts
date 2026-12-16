@@ -169,18 +169,19 @@ describe("la grande carte et la liste ne changent pas", () => {
   it("les boutons de la grande carte restent liés à sa pièce", () => {
     // Retours du build 5 : en tri par prix, la grande carte est celle du tri (bigIndex) ; ses boutons suivent `piece`.
     expect(screen).toContain("const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;");
+    // Charte d'homogénéité (16 décembre 2026, R2) : « Je l'ai achetée » et « Plus » sont des menus accrochés à leur
+    // case (components/action-row.tsx) ; leurs actions visent la pièce de la grande carte.
     for (const button of [
-      "onPress={handleKeep} disabled={kept.has(piece.id)}",
-      "onPress={openCategory} disabled={bought.has(piece.id)}",
+      "onPress={handleKeep}\n                disabled={kept.has(piece.id)}",
+      "actions={categoryActions(piece, true)}",
       "onPress={handleShare}",
-      // Lot « fidélité aux maquettes » : la case « Plus » de la rangée soudée.
-      "{piece.real ? <ResultFeedbackButton onPress={openReport} style={actionCell(3)} /> : null}",
+      "actions={reportActions(piece)}",
     ]) {
       expect(screen).toContain(button);
     }
     // Le lien « Envoyer à un ami » est sous les boutons de la grande carte, dans son bloc.
     const bigCard = body(screen, "{showBigCard ? (", "{priceSort ? (");
-    expect(bigCard.indexOf("<SendToFriendLink")).toBeGreaterThan(bigCard.indexOf("<ResultFeedbackButton"));
+    expect(bigCard.indexOf("<SendToFriendLink")).toBeGreaterThan(bigCard.indexOf("actions={reportActions(piece)}"));
   });
 });
 

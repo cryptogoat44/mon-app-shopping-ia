@@ -1,12 +1,14 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Dimensions, FlatList, PixelRatio, Platform, Pressable, RefreshControl, Text, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Dimensions, FlatList, PixelRatio, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { color, font, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
+import { LoadFailure } from "@/components/load-failure";
+import { AppRefreshControl } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
@@ -56,6 +58,7 @@ import {
 import { trackVisualCaptureOpened } from "@/lib/visual-capture-stats";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { firstRunHelps } from "@/lib/first-run-guide";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
@@ -407,7 +410,7 @@ function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistor
       </Text>
       {/* Lot « effacer l'historique » : à droite du titre, seulement quand le serveur le propose et qu'il y a un historique. */}
       {onEraseAll && history.loaded && !history.empty ? (
-        <Pressable onPress={onEraseAll} style={styles.eraseAll} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.eraseAllLinkLabel} testID="effacer-historique">
+        <Pressable onPress={onEraseAll} style={({ pressed }) => [styles.eraseAll, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.eraseAllLinkLabel} testID="effacer-historique">
           <Text style={styles.eraseAllLabel}>{t.retrouverPieces.eraseAllLink}</Text>
         </Pressable>
       ) : null}
@@ -426,11 +429,10 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
   }
   if (status === "failed" || status === "moreFailed") {
     return (
+      // Charte d'homogénéité (R16 ; croquis 26, validé par le fondateur le 16 décembre 2026) : l'état « erreur » commun,
+      // la phrase puis « Réessayer » (components/load-failure.tsx).
       <View style={styles.historyNote} accessibilityLiveRegion="polite">
-        <ErrorMessage style={styles.historyMessage}>{status === "failed" ? t.retrouverPieces.recentLoadError : t.retrouverPieces.historyMoreFailed}</ErrorMessage>
-        <Pressable onPress={history.retry} style={styles.retry} accessibilityRole="button">
-          <Text style={styles.retryLabel}>{t.common.retry}</Text>
-        </Pressable>
+        <LoadFailure message={status === "failed" ? t.retrouverPieces.recentLoadError : t.retrouverPieces.historyMoreFailed} onRetry={history.retry} />
       </View>
     );
   }
@@ -661,8 +663,11 @@ export default function SpotterScreen() {
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
+        // Charte d'homogénéité (R24, 16 décembre 2026) : glisser la liste range le clavier (champ du lien, recherche) ;
+        // pas sur le site, où react-native-web le fermerait à tout défilement.
+        keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       />
       </Animated.View>
       {/* Build 11 : la recherche ouverte, par-dessus tout l'écran (rien tant qu'elle est fermée). */}
@@ -683,29 +688,26 @@ export default function SpotterScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Le titre et l'icône des messages (croquis 21) : en très grand texte, le titre passe à la ligne, l'icône reste.
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  lead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
-  feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: 18 },
+  lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
+  feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
   sharedHelp: { marginTop: space.lg },
-  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.sm, textAlign: "center" },
+  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
   recentSection: { marginTop: space.lg },
   recentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   // Le champ, ligne collante : mêmes écarts qu'avant (4 pt sous le titre, 8 au-dessus de la phrase), fond de l'écran.
   fieldRow: { backgroundColor: color.porcelaine, paddingTop: space.xs, paddingBottom: space.xs },
   // Le champ ne colle pas à la première rangée de photos : 12 pt, la maquette (lot « fidélité aux maquettes »).
-  recentLead: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, marginBottom: 12 },
+  recentLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, marginBottom: 12 },
   // Deux cases côte à côte ; une case seule en fin de liste garde sa demi-largeur à côté d'une case vide.
   pairRow: { flexDirection: "row" },
   pairEmpty: { width: "50%" },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
-  historyNote: { alignItems: "center", marginTop: space.lg },
-  historyMessage: { fontSize: font.secondary, textAlign: "center", lineHeight: 21 },
-  retry: { marginTop: space.sm, minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
-  historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.lg, textAlign: "center" },
+  historyNote: { marginTop: space.sm },
+  historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },
   // Lot « effacer l'historique » : le titre et « Effacer » sur une ligne ; à 320 pt en grand texte, « Effacer » passe dessous.
   recentTitleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
   eraseAll: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },

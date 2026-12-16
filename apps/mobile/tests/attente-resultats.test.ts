@@ -313,7 +313,8 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
     expect(styleOf(yourPiece, "button")).toContain("minHeight: 44");
     expect(styleOf(yourPiece, "action")).toContain("...lienSouligne");
     // Sans action : l'image d'avant, non touchable.
-    expect(yourPiece).toContain('<View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece">');
+    // Charte d'homogénéité (R13, 16 décembre 2026) : l'appui long (la ligne d'une capture d'iOS) est aussi une action de VoiceOver.
+    expect(yourPiece).toMatch(/<View\s+style=\{styles\.row\}\s+accessible\s+accessibilityRole="image"\s+accessibilityLabel=\{t\.result\.yourPiece\}\s+accessibilityActions=\{diagnosticActions\}\s+onAccessibilityAction=\{onDiagnosticAction\}\s+testID="votre-piece"\s*>/);
   });
 
   it("permis : seulement quand l'image est encore là (« reframe »), la même action que dans « Ce n'est pas la bonne pièce ? »", () => {
@@ -391,6 +392,7 @@ describe("Corrections après relecture : « Entourer à nouveau » sur deux lign
     expect(styleOf(yourPiece, "action")).toContain("...lienSouligne");
     expect(styleOf(yourPiece, "actionWrapped")).toContain("...lienDansUnePhrase");
     expect(styleOf(yourPiece, "actionWrapped")).not.toContain("lienSouligne");
-    for (const same of ["fontSize: font.caption", "lineHeight: 18", "color: color.vert"]) expect(styleOf(yourPiece, "actionWrapped"), same).toContain(same);
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
+    for (const same of ["fontSize: font.caption", "lineHeight: lineHeight.caption", "color: color.vert"]) expect(styleOf(yourPiece, "actionWrapped"), same).toContain(same);
   });
 });

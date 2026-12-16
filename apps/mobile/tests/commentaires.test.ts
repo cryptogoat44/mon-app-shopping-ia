@@ -183,14 +183,15 @@ describe("le texte d'un commentaire : quels « @pseudo » deviennent des liens",
     expect(after.mentions).toEqual([{ handle: "dora", userId: DORA }]);
 
     const section = read("components/comments-section.tsx");
-    expect(section).toContain("const menuMentionsMe = menuFor !== null && mentionsViewer(menuFor, viewerId);");
-    expect(section).toContain("extraAction={menuFor && menuMentionsMe ? { label: t.commentThreads.removeMyMention, onPress: () => void handleRemoveMention(menuFor) } : undefined}");
+    // Charte d'homogénéité (16 décembre 2026, R2 et R4) : le menu d'iOS du commentaire (« ••• » et appui long).
+    expect(section).toContain("const menuMentionsMe = mentionsViewer(comment, viewerId);");
+    expect(section).toContain("extraAction: menuMentionsMe ? { label: t.commentThreads.removeMyMention, onPress: () => void handleRemoveMention(comment) } : undefined,");
     expect(section).toContain("await removeMyMention(comment.id);");
     const api = read("lib/api.ts");
     expect(api).toContain("await authorizedFetch(`/api/comments/${commentId}/mentions/me`, { method: \"DELETE\" });");
     // Le menu n'ajoute rien quand aucune action n'est donnée.
     const menu = read("components/report-block-menu.tsx");
-    expect(menu).toContain("{extraAction ? (");
+    expect(menu).toContain("if (extraAction) actions.push(");
   });
 });
 
@@ -224,7 +225,8 @@ describe("le fil : commentaires d'origine, réponses à part", () => {
     expect(rootIdOf(comment("r1", { parentId: "1" }))).toBe("1");
     const section = read("components/comments-section.tsx");
     // Un seul cran de retrait, et les réponses ne sont jamais chargées d'avance.
-    expect(section).toContain("replies: { marginLeft: 38 },");
+    // L'avatar d'un commentaire (32) et son écart (10) : la charte agrandit l'avatar, le cran suit.
+    expect(section).toContain("replies: { marginLeft: 42 },");
     expect(section).toContain("{thread.open ? thread.items.map((reply) => renderComment(reply, true)) : null}");
     expect(section.match(/fetchReplies\(/g)).toHaveLength(1);
     expect(section.slice(section.indexOf("const load = useCallback"), section.indexOf("async function loadMore"))).not.toContain("fetchReplies");
@@ -291,7 +293,7 @@ describe("le fil : commentaires d'origine, réponses à part", () => {
 
   it("après un blocage depuis le menu, le fil est relu auprès du serveur (les réponses faites à ce compte partent aussi)", () => {
     const section = read("components/comments-section.tsx");
-    const blocked = section.slice(section.indexOf("onBlocked={() => {"), section.indexOf("onReported={() => {"));
+    const blocked = section.slice(section.indexOf("onBlocked: () => {"), section.indexOf("onReported: () =>"));
     expect(blocked).toContain("void load();");
     expect(blocked).toContain("onChanged?.();");
   });

@@ -1,13 +1,13 @@
 import { formatLongDate, formatPrice } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type PressableStateCallbackType } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Share, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
 import type { MatchFeedbackReason, ProductSearch, ShopOffer, VaultCategory, VerdictLevel } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
@@ -63,16 +63,16 @@ import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
-import { BagCheckIcon, BookmarkIcon, ExternalLinkIcon, ShareIcon } from "@/components/icons";
+import { BagCheckIcon, BookmarkIcon, ExternalLinkIcon, MoreIcon, ShareIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
 import { NoPriceNotice } from "@/components/no-price-notice";
 import { CorrectionButtons, CorrectionsLink, CorrectionsSheet, useCorrections } from "@/components/spot-corrections";
 import { ActionButtons, type Action } from "@/components/spot-launch-views";
-import { ReportedLine, ResultFeedbackButton, ResultFeedbackSheet } from "@/components/result-feedback-sheet";
+import { ReportedLine, useResultFeedback } from "@/components/result-feedback-sheet";
 import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/components/result-complement";
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
-import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard } from "@/components/proposal-card";
+import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard, ProposalMenuContext } from "@/components/proposal-card";
 import { ShopPriceNote } from "@/components/shop-price-note";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
@@ -94,7 +94,7 @@ import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { BrandShopFirstContext, OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
 import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
-import { ACTION_ICON_SIZE, ACTION_LABEL_SIZE, actionsInTwoRows } from "@/lib/text-fit";
+import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { verdictToTrack } from "@/lib/verdict";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
@@ -116,8 +116,11 @@ import { LookConfirmSheet } from "@/components/look-confirm-sheet";
 import { createLook, rememberedLookReused, rememberedLookUrl, rememberLookUrl, shareLookLink, useLookPagesStatus } from "@/lib/look-pages";
 import { dayOf, lookShareAllowed } from "@/lib/look-page";
 import { ApiError } from "@/lib/api-error";
+import type { MenuAction } from "@/lib/native-menus";
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
+import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet } from "@/components/sheet";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 
 function displayPrice(piece: Piece): string {
@@ -198,12 +201,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // l'état de son alerte de baisse de prix (lib/keep-alert.ts).
   const [keptWishes, setKeptWishes] = useState<ReadonlyMap<string, KeptWish>>(new Map());
   const [bought, setBought] = useState<Set<string>>(new Set());
-  const [categoryOpen, setCategoryOpen] = useState(false);
-  // Proposition visée par la feuille ouverte (« Je l'ai achetée », « … ») :
-  // celle de la grande carte quand la personne a touché le bouton, quoi qu'il
-  // arrive ensuite à l'écran (relecture ORD-1).
-  const [categoryTarget, setCategoryTarget] = useState<Piece | null>(null);
-  const [reportTarget, setReportTarget] = useState<Piece | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // La page look (lot « page look ») : « Partager le look » quand le serveur
   // le permet, une feuille de confirmation, puis la feuille de partage.
@@ -215,9 +212,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Section « Sans prix » dépliée : son bouton, ou « Ce n'est pas la bonne pièce ? » (relecture ORD-5).
   const [noPriceOpen, setNoPriceOpen] = useState(false);
   const [correctionsOpen, setCorrectionsOpen] = useState(false);
-  // « Résultat incohérent » : motif changé ou retiré dans cet écran (null : retiré).
-  const [reportOpen, setReportOpen] = useState(false);
+  // « Résultat incohérent » : motif changé ou retiré dans cet écran (null : retiré). Charte d'homogénéité (R2, 16 décembre
+  // 2026) : le menu de « Plus » (components/result-feedback-sheet.tsx), plus de feuille.
+  const feedbackMenu = useResultFeedback();
   const [feedbackOverrides, setFeedbackOverrides] = useState<ReadonlyMap<string, MatchFeedbackReason | null>>(new Map());
+  const reportedFor = (p: Piece) => (feedbackOverrides.has(p.id) ? (feedbackOverrides.get(p.id) ?? null) : (p.feedbackReason ?? null));
   // Voie B (lot c) : seconde recherche avec les mots refusée, sans leurs propositions pour l'instant.
   const [textSearchUsed, setTextSearchUsed] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -286,7 +285,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,
     owned: (target) => bought.has(target.matchId),
-    sheetOpen: categoryOpen || reportOpen || correctionsOpen || stockReport !== null,
+    sheetOpen: correctionsOpen || stockReport !== null,
   });
   // Pays de la recherche, pour l'alerte de baisse de prix de « Garder » (lib/keep-alert.ts).
   const keepAlertCountry = searchCountryFrom(acceptLanguage());
@@ -457,9 +456,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setBought((previous) => withIds(previous, owned.bought));
   }, [owned]);
 
-  useEffect(() => {
-    if (result?.status === "success") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-  }, [result?.status]);
+  // Charte d'homogénéité (R17, 16 décembre 2026) : plus de vibration à l'arrivée d'un résultat (iOS la garde pour ce
+  // qui est enregistré : « Garder », « Je l'ai achetée »).
 
   // Build 7 : venue de l'attente, VoiceOver dit le nombre de propositions, en file d'attente (une fois).
   const arrivalAnnounced = useRef(false);
@@ -664,8 +662,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     if (!piece || kept.has(piece.id)) return;
     holdPiece();
     setActionError(null);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);
+  }
+
+  /** L'appui long sur une carte (R4) : « Garder » cette pièce-là, sans toucher à la grande carte ; un message court
+   * le dit (la carte n'a pas la ligne « Ajoutée à vos Envies » de la grande carte). */
+  async function keepCard(target: Piece) {
+    if (kept.has(target.id)) return;
+    if (await keepPiece(target, "save")) showToast(t.result.kept);
+    else showToast(t.result.keepError);
   }
 
   /** Garder `piece` : la grande carte (« Garder »), ou la pièce visée par
@@ -681,6 +686,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setKept((prev) => new Set(prev).add(piece.id));
     try {
       const wish = await addToWishlist(piece);
+      // Charte d'homogénéité (R17, 16 décembre 2026) : la vibration « enregistré » d'iOS, une fois l'Envie créée (la même
+      // que l'enregistrement d'une publication, components/post-card.tsx), jamais au toucher.
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       const alert = wish ? await turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null) : null;
       const saved: KeptWish = { wishId: wish?.id ?? null, alert: alert ? "on" : "none" };
       setKeptWishes((prev) => new Map(prev).set(piece.id, saved));
@@ -696,18 +704,22 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     }
   }
 
-  function openCategory() {
-    if (!piece) return;
-    holdPiece();
-    setCategoryTarget(piece);
-    setCategoryOpen(true);
+  /** « Je l'ai achetée » : le menu des catégories (R2 ; croquis 17, décision du fondateur du 16 décembre 2026 : un
+   * menu d'iOS accroché à la case, plus une feuille) ; chaque catégorie vise la pièce du menu ouvert, jamais celle
+   * affichée au moment du choix. `hold` : la grande carte (elle ne change plus d'elle-même ensuite). */
+  function categoryActions(target: Piece, hold: boolean): MenuAction[] {
+    return VAULT_CATEGORIES.map((category) => ({
+      key: category,
+      label: t.vaultLabels.categories[category],
+      onPress: () => {
+        if (hold) holdPiece();
+        void handleBought(target, category);
+      },
+    }));
   }
 
-  /** La proposition retenue à l'ouverture de la feuille, jamais celle affichée au moment du choix. */
-  async function handleBought(category: VaultCategory) {
-    setCategoryOpen(false);
-    const target = categoryTarget;
-    if (!target || bought.has(target.id)) return;
+  async function handleBought(target: Piece, category: VaultCategory) {
+    if (bought.has(target.id)) return;
     setActionError(null);
     try {
       const added = await addVaultItemFromMatch({ title: pieceTitle(target.name), imageUrl: target.imageUrl, category, productMatchId: target.id });
@@ -770,12 +782,24 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     };
   }
 
-  /** « … » et la ligne « Signalé : … » : la feuille vise la grande carte de ce moment. */
-  function openReport() {
-    if (!piece) return;
-    holdPiece();
-    setReportTarget(piece);
-    setReportOpen(true);
+  /** « Plus », la ligne « Signalé : … » et l'appui long sur une carte : le menu du signalement de CETTE pièce. */
+  function reportActions(target: Piece): MenuAction[] {
+    return feedbackMenu(target.id, reportedFor(target), (reason) => setFeedbackOverrides((previous) => new Map(previous).set(target.id, reason)));
+  }
+
+  /** L'appui long sur une carte (R4) : les actions de la rangée de la grande carte, pour cette pièce. */
+  function cardMenu(target: Piece): MenuAction[] {
+    const actions: MenuAction[] = [
+      kept.has(target.id)
+        ? { key: "keep", label: t.result.kept, systemImage: "bookmark", disabled: true }
+        : { key: "keep", label: t.result.keep, systemImage: "bookmark", onPress: () => void keepCard(target) },
+      bought.has(target.id)
+        ? { key: "bought", label: t.result.bought, disabled: true }
+        : { key: "bought", label: t.result.markAsBought, submenu: categoryActions(target, false) },
+      { key: "share", label: t.result.share, systemImage: "square.and.arrow.up", onPress: () => void shareFor(target) },
+    ];
+    if (target.real) actions.push(...reportActions(target));
+    return actions;
   }
 
   /** « Envoyer à un ami » depuis la grande carte : sa pièce, retenue comme
@@ -791,15 +815,20 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   async function handleShare() {
     if (!piece) return;
     holdPiece();
-    if (lookAllowed) {
+    await shareFor(piece);
+  }
+
+  /** Partager une pièce : la grande carte (« Partager »), ou une carte (appui long, R4). */
+  async function shareFor(target: Piece) {
+    if (lookShareAllowed(lookStatus, target, result)) {
       // Même pièce déjà partagée pendant cette visite : le même lien, sans nouvelle feuille.
-      const known = rememberedLookUrl(piece.id);
-      if (known) await shareLook(piece, known, rememberedLookReused(piece.id));
-      else setLookTarget(piece);
+      const known = rememberedLookUrl(target.id);
+      if (known) await shareLook(target, known, rememberedLookReused(target.id));
+      else setLookTarget(target);
       return;
     }
-    const url = piece.affiliateUrl ?? piece.merchantUrl ?? "";
-    const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));
+    const url = target.affiliateUrl ?? target.merchantUrl ?? "";
+    const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));
     try {
       if (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator)) {
         // Le message entier, pas le lien seul : la mention « lien affilié »
@@ -961,7 +990,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       <Pressable
         onPress={() => closeSpotter(router)}
         onLayout={(event) => setCloseWidth(event.nativeEvent.layout.width + event.nativeEvent.layout.x)}
-        style={styles.navSide}
+        style={withPressed(styles.navSide)}
         accessibilityRole="button"
       >
         <Text style={styles.close}>{t.spotter.close}</Text>
@@ -994,18 +1023,17 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     return (
       <SafeAreaView style={styles.screen}>
         {nav}
+        {/* Charte d'homogénéité (R16 ; croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) :
+            l'état commun, un titre court, une phrase, UNE action (« Réessayer », ou « Retour à Spotter »). */}
         <View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
-          <Text style={styles.failTitle} accessibilityRole="header">
-            {isError ? t.result.loadErrorTitle : t.result.missingTitle}
-          </Text>
-          <Text style={styles.failTip}>{isError ? t.result.loadErrorTip : t.result.missingTip}</Text>
-          <Pressable
-            style={styles.primary}
-            accessibilityRole="button"
-            onPress={() => (state.kind === "error" ? setState({ kind: "loading", searchId: state.searchId }) : closeSpotter(router))}
-          >
-            <Text style={styles.primaryLabel}>{isError ? t.result.retry : t.result.backToSpotter}</Text>
-          </Pressable>
+          <EmptyState
+            title={isError ? t.result.loadErrorTitle : t.result.missingTitle}
+            message={isError ? t.result.loadErrorTip : t.result.missingTip}
+            action={{
+              label: isError ? t.result.retry : t.result.backToSpotter,
+              onPress: () => (state.kind === "error" ? setState({ kind: "loading", searchId: state.searchId }) : closeSpotter(router)),
+            }}
+          />
         </View>
         {/* Sheet 2b : la barre reste sur l'écran des résultats, dans chaque état (rien n'y défile : la loupe ferme). */}
         {tabBar}
@@ -1061,10 +1089,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     );
   }
 
-  const reportedFor = (p: Piece) => (feedbackOverrides.has(p.id) ? (feedbackOverrides.get(p.id) ?? null) : (p.feedbackReason ?? null));
   const reported = reportedFor(piece);
-  // La feuille « … » vise la proposition retenue à son ouverture (relecture ORD-1).
-  const reportPiece = reportTarget ?? piece;
   // Prix d'abord (lib/price-first.ts) : « Autres propositions » avec un prix,
   // le complément, puis la section repliée « Sans prix » ; tout comme avant
   // quand rien n'a de prix. Chaque clic garde son rang d'origine.
@@ -1153,30 +1178,26 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Cases de la rangée d'actions (build 11, croquis 10, décision du fondateur du 14 décembre 2026) : ni cadre ni
   // filets, des parts égales de la largeur ; grand texte, deux rangées de deux ; avec trois cases, la troisième prend
   // toute la largeur (son pictogramme reste centré). Un toucher estompe la case (aucun fond qui la dessinerait).
-  const actionCount = piece.real ? 4 : 3;
+  // Charte d'homogénéité (16 décembre 2026) : la rangée commune (components/action-row.tsx) fait ce calcul elle-même.
   // Les libellés de départ (jamais ceux d'après un toucher : la rangée ne change pas de forme sous le doigt), ceux qui
   // doivent tenir sur une ligne. « Partager le look » n'en est pas (correctif du lot « finitions de l'œil ») : il passe
   // à la ligne dans sa case (contenu calé en haut), au lieu de mettre toute la rangée sur deux rangées à 390 points.
   const actionLabels = [t.result.keep, t.result.markAsBought, t.result.share, ...(piece.real ? [t.result.moreShort] : [])];
-  const wideText = actionsInTwoRows(windowWidth, fontScale, actionLabels, actionCount);
-  const actionCell =
-    (position: number) =>
-    ({ pressed }: PressableStateCallbackType) => [
-      wideText ? styles.actionHalf : styles.action,
-      wideText && actionCount === 3 && position === 2 ? styles.actionFull : null,
-      pressed ? styles.actionPressed : null,
-    ];
   const screen = (
     <SafeAreaView style={styles.screen}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query)) : nav}
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <OfferWatchContext.Provider value={offerWatch}>
+      <ProposalMenuContext.Provider value={cardMenu}>
       <BrandShopFirstContext.Provider value={allPieces(result).some((p) => p.brandShop === true)}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
         scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}
         keyboardShouldPersistTaps="handled"
+        // Charte d'homogénéité (R24, 16 décembre 2026) : glisser la page range le clavier (« Que cherchez-vous ? » est en
+        // bas) ; pas sur le site, où react-native-web le fermerait à tout défilement.
+        keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
         onScroll={onListScroll}
         // iPhone : le dernier onScroll peut arriver avant la fin d'un mouvement (toucher l'heure, doigt relâché, élan) ;
@@ -1331,12 +1352,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
 
             {piece.merchantUrl ? (
-              <Pressable style={styles.primary} onPress={handleOpenMerchant} accessibilityRole="link" ref={keepToastClear}>
-                <Text style={styles.primaryLabel}>{opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "")}</Text>
-                <View accessible={false}>
-                  <ExternalLinkIcon size={18} tint={color.blanc} />
-                </View>
-              </Pressable>
+              // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; la flèche « hors de l'app » devant.
+              <View style={styles.primary} ref={keepToastClear}>
+                <Button
+                  label={opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "")}
+                  onPress={handleOpenMerchant}
+                  icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />}
+                  fullWidth
+                />
+              </View>
             ) : null}
             {blockedMerchantUrl ? (
               <Pressable
@@ -1345,6 +1369,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   setBlockedMerchantUrl(null);
                 }}
                 accessibilityRole="link"
+                style={withPressed()}
               >
                 <Text style={styles.blockedLink}>{t.result.merchantLinkBlocked}</Text>
               </Pressable>
@@ -1358,27 +1383,42 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 libellé, sans cadre ni filets, à parts égales, comme la rangée sous une publication Instagram ; chaque case
                 touchable fait 44 points au moins. États inchangés : signet plein une fois gardée, libellés d'état, cases
                 désactivées (lues « estompé » par VoiceOver), « Partager » occupé pendant la création du lien. */}
-            <View style={[styles.actions, wideText ? styles.actionsWrap : null]}>
-              <Pressable style={actionCell(0)} onPress={handleKeep} disabled={kept.has(piece.id)} accessibilityRole="button">
-                <View accessible={false}>
-                  <BookmarkIcon size={ACTION_ICON_SIZE} strokeWidth={1.5} filled={kept.has(piece.id)} />
-                </View>
-                <Text style={styles.actionLabel}>{kept.has(piece.id) ? t.result.kept : t.result.keep}</Text>
-              </Pressable>
-              <Pressable style={actionCell(1)} onPress={openCategory} disabled={bought.has(piece.id)} accessibilityRole="button">
-                <View accessible={false}>
-                  <BagCheckIcon size={ACTION_ICON_SIZE} strokeWidth={1.5} />
-                </View>
-                <Text style={styles.actionLabel}>{bought.has(piece.id) ? t.result.bought : t.result.markAsBought}</Text>
-              </Pressable>
-              <Pressable style={actionCell(2)} onPress={handleShare} disabled={lookBusy} accessibilityRole="button" accessibilityState={{ busy: lookBusy }}>
-                <View accessible={false}>
-                  <ShareIcon size={ACTION_ICON_SIZE} tint={color.encre} strokeWidth={1.5} />
-                </View>
-                <Text style={styles.actionLabel}>{lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}</Text>
-              </Pressable>
-              {piece.real ? <ResultFeedbackButton onPress={openReport} style={actionCell(3)} /> : null}
-            </View>
+            {/* Charte d'homogénéité (R2, R7, 16 décembre 2026) : la rangée commune (components/action-row.tsx, la même que
+                sur la fiche d'une envie) ; « Je l'ai achetée » et « Plus » ouvrent chacun un menu d'iOS accroché à leur
+                case (la feuille commune sur le site) : les catégories du Vault, et le signalement. */}
+            <ActionRow labels={actionLabels} style={styles.actions}>
+              <ActionCell
+                icon={(tint) => <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={kept.has(piece.id)} />}
+                label={kept.has(piece.id) ? t.result.kept : t.result.keep}
+                onPress={handleKeep}
+                disabled={kept.has(piece.id)}
+              />
+              {bought.has(piece.id) ? (
+                <ActionCell icon={(tint) => <BagCheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />} label={t.result.bought} onPress={() => {}} disabled />
+              ) : (
+                <ActionCellMenu
+                  icon={(tint) => <BagCheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
+                  label={t.result.markAsBought}
+                  menuLabel={t.result.markAsBought}
+                  title={t.result.categoryTitle}
+                  actions={categoryActions(piece, true)}
+                />
+              )}
+              <ActionCell
+                icon={(tint) => <ShareIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
+                label={lookBusy ? t.look.creating : lookAllowed ? t.look.share : t.result.share}
+                onPress={handleShare}
+                busy={lookBusy}
+              />
+              {piece.real ? (
+                <ActionCellMenu
+                  icon={(tint) => <MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />}
+                  label={t.result.moreShort}
+                  menuLabel={`${t.result.moreShort}, ${t.result.reportMenuLabel}`}
+                  actions={reportActions(piece)}
+                />
+              ) : null}
+            </ActionRow>
             {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
             <PieceExtraActions
               matchId={piece.real ? piece.id : null}
@@ -1400,7 +1440,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {keptSaved.has(piece.id) ? (
               <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} onTurnOff={() => turnOffAlertFor(piece)} />
             ) : null}
-            {piece.real && reported ? <ReportedLine reason={reported} onPress={openReport} /> : null}
+            {piece.real && reported ? <ReportedLine reason={reported} actions={reportActions(piece)} /> : null}
             {actionError ? <ErrorMessage style={styles.actionError}>{actionError}</ErrorMessage> : null}
           </>
         ) : null}
@@ -1453,17 +1493,17 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   ))}
                 </View>
                 {hiddenCount > 0 ? (
-                  <Pressable
-                    style={styles.secondary}
+                  <Button
+                    variant="secondary"
+                    label={t.result.showMore(hiddenCount)}
                     onPress={() => {
                       setShowAllOthers(true);
                       // price_first : cette section ne montre que des propositions avec prix (analytics-events.ts, relecture F5).
                       track("similar_results_opened", { price_first: !noPriceAnywhere(result) });
                     }}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.secondaryLabel}>{t.result.showMore(hiddenCount)}</Text>
-                  </Pressable>
+                    fullWidth
+                    style={styles.secondary}
+                  />
                 ) : null}
               </>
             ) : null}
@@ -1509,6 +1549,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
       </BrandShopFirstContext.Provider>
+      </ProposalMenuContext.Provider>
       </OfferWatchContext.Provider>
 
       {/* Retours du build 4 (proposition du fondateur) : la barre d'icônes du bas, la même que sur les onglets ; la loupe
@@ -1518,16 +1559,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
       {lookTarget ? (
         <LookConfirmSheet date={formatLongDate(dayOf(result.createdAt) ?? "", getActiveLocale())} onConfirm={confirmLook} onClose={() => setLookTarget(null)} />
-      ) : null}
-
-      {reportPiece.real ? (
-        <ResultFeedbackSheet
-          visible={reportOpen}
-          matchId={reportPiece.id}
-          current={reportedFor(reportPiece)}
-          onClose={() => setReportOpen(false)}
-          onChanged={(reason) => setFeedbackOverrides((previous) => new Map(previous).set(reportPiece.id, reason))}
-        />
       ) : null}
 
       {alerts.available ? <StockReportSheet target={stockReport} onClose={() => setStockReport(null)} /> : null}
@@ -1544,19 +1575,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           <ActionButtons secondary={successList.map((correction) => fromSheet(corrections.actions[correction]))} />
         )}
       </CorrectionsSheet>
-
-      {/* Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu,
-          la feuille qui monte, glisser vers le bas pour fermer. */}
-      <Sheet visible={categoryOpen} onClose={() => setCategoryOpen(false)} style={styles.sheet}>
-        <Text style={styles.sheetTitle} accessibilityRole="header">
-          {t.result.categoryTitle}
-        </Text>
-        {VAULT_CATEGORIES.map((category) => (
-          <Pressable key={category} style={styles.sheetRow} onPress={() => handleBought(category)} accessibilityRole="button">
-            <Text style={styles.sheetRowLabel}>{t.vaultLabels.categories[category]}</Text>
-          </Pressable>
-        ))}
-      </Sheet>
 
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet question={purchase.question} actions={purchase.question ? questionActionsFor(purchase.question.target) : null} onClose={purchase.close} />
@@ -1662,6 +1680,7 @@ function FailureView({
       contentContainerStyle={[styles.failContent, { paddingBottom: bottomSpace }]}
       scrollIndicatorInsets={{ bottom: barCover }}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
       automaticallyAdjustKeyboardInsets
       onScroll={onScroll}
       onScrollToTop={onScroll}
@@ -1669,17 +1688,15 @@ function FailureView({
       onMomentumScrollEnd={onScroll}
       scrollEventThrottle={32}
     >
-      <Text style={styles.failTitle} accessibilityRole="header">
-        {copy[0]}
-      </Text>
-      <Text style={styles.failTip}>{copy[1]}</Text>
+      {/* Charte d'homogénéité (R16 ; croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) : le
+          titre court et la phrase de l'état commun ; dessous, les corrections et « Que cherchez-vous ? » restent (ils
+          relancent la recherche), puis « Retour à Spotter » en texte seul. */}
+      <EmptyState title={copy[0]} message={copy[1]} style={styles.failState} />
       {textNote ? <Text style={styles.failTip}>{textNote}</Text> : null}
       {error ? <ErrorMessage style={styles.actionError}>{error}</ErrorMessage> : null}
       {corrections.length > 0 ? <CorrectionButtons list={corrections} actions={actions} onAddVideo={onAddVideo} importing={importing} /> : null}
       {textSearch}
-      <Pressable style={styles.textButton} onPress={onBack} accessibilityRole="button">
-        <Text style={styles.textButtonLabel}>{t.result.backToSpotter}</Text>
-      </Pressable>
+      <Button variant="tertiary" label={t.result.backToSpotter} onPress={onBack} style={styles.textButton} />
     </ScrollView>
   );
 }
@@ -1698,8 +1715,8 @@ const styles = themedStyles(() => ({
   // Même taille que « Fermer » (maquette 4) : les deux lignes de base sont alignées (lot « finitions de l'œil »).
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
   // Retours du build 4 (barre du bas) : la page des résultats prend en plus la place de la barre (resultBottomSpace, au rendu).
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  count: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginBottom: space.xs },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
   rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
@@ -1708,7 +1725,7 @@ const styles = themedStyles(() => ({
   price: { fontSize: font.title, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre, marginTop: space.xs },
   priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
   // Sans prix : toute la ligne en gris, jamais ce long texte en grand.
-  noPrice: { fontSize: font.secondary, lineHeight: 21, color: color.acier, marginTop: space.xs },
+  noPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   // « Votre pièce » à gauche, « Ce n'est pas la bonne pièce ? » à droite (ou seul, à gauche) : une rangée de 44 points au moins.
   contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.md },
   // Le lien seul (sans « Votre pièce ») : sa boîte de 44 points a déjà du vide sous le texte.
@@ -1720,32 +1737,19 @@ const styles = themedStyles(() => ({
   marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
   // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, 6 avec
   // « Le moins cher » (pastille de 19 points), moins au grand texte (retours du build 4, lib/price-row.ts, marksPullUp).
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: 12 },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600", flexShrink: 1 },
+  // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton principal commun (components/button.tsx).
+  primary: { marginTop: 12 },
   // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas (image estompée, ce qui lui manque à l'encre).
   dimmed: { opacity: 0.5 },
   outsideNote: { color: color.encre },
   // Croquis 11 (décision du fondateur du 14 décembre 2026) : son titre en gris, comme le surtitre (contraste AA gardé).
   nameOutside: { color: color.acier },
-  secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: space.sm },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
-  textButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  textButtonLabel: { fontSize: font.secondary, color: color.acier, fontWeight: "600" },
+  secondary: { marginTop: space.sm },
+  textButton: { alignSelf: "center", marginTop: space.sm },
   blockedLink: { ...lienSouligne, textAlign: "center", fontSize: font.caption, color: color.vert, fontWeight: "600", marginTop: 10, alignSelf: "center" },
   // Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : plus de cadre ni de filets, des pictogrammes nus
-  // à parts égales (flex: 1, le même écart que « space-around » du croquis). minHeight (jamais height) : un libellé long
-  // passe à la ligne et la case grandit ; 44 points au moins (size.touchTarget), 56 avec le pictogramme et le libellé.
-  actions: { flexDirection: "row", marginTop: space.sm },
-  actionsWrap: { flexWrap: "wrap" },
-  // Lot « finitions de l'œil » : contenu calé en haut (pictogrammes sur une même ligne, libellés alignés entre eux
-  // même quand l'un passe sur deux lignes) ; aucune marge sur les côtés (lib/text-fit.ts, actionsInTwoRows).
-  action: { flex: 1, minHeight: size.touchTarget, alignItems: "center", justifyContent: "flex-start", gap: 4, paddingHorizontal: 0, paddingVertical: 6 },
-  actionHalf: { width: "50%", minHeight: size.touchTarget, alignItems: "center", justifyContent: "flex-start", gap: 4, paddingHorizontal: 0, paddingVertical: 6 },
-  actionFull: { width: "100%" },
-  // Sans fond ni cadre, le toucher se voit à l'estompe de la case entière (pictogramme et libellé).
-  actionPressed: { opacity: 0.5 },
-  // Petit libellé du croquis : 12 points, graisse normale, à l'encre (lisible dans les deux thèmes).
-  actionLabel: { fontSize: ACTION_LABEL_SIZE, lineHeight: 14, fontWeight: "400", color: color.encre, textAlign: "center" },
+  // à parts égales ; la rangée commune (components/action-row.tsx) porte cases, libellés et deux rangées au grand texte.
+  actions: { marginTop: space.sm },
   actionError: { fontSize: font.caption, marginTop: space.sm },
   extraActions: { marginTop: space.sm },
   quietLinks: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg, marginTop: 4 },
@@ -1756,11 +1760,8 @@ const styles = themedStyles(() => ({
   sectionCount: { fontSize: font.caption, color: color.acier },
   // Deux colonnes à 8 pt (4 + 4, portés par chaque carte) : une carte seule en fin de rangée garde sa demi-largeur.
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
-  failContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  failTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
-  failTip: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm },
-  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl },
-  sheetTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.sm },
-  sheetRow: { minHeight: 48, justifyContent: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
-  sheetRowLabel: { fontSize: font.body, color: color.encre },
+  failContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // L'état commun, sans ses marges propres : l'écran a déjà les siennes (16 pt).
+  failState: { paddingHorizontal: 0, paddingVertical: 0 },
+  failTip: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm, textAlign: "center" },
 }));

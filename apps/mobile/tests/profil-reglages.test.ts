@@ -67,7 +67,7 @@ describe("avatar partagé partout où une personne apparaît", () => {
     "app/(app)/collection-ami.tsx", // collections
     "components/moderation-item.tsx", // modération
     "app/(app)/(tabs)/activite.tsx",
-    "app/(app)/people-search.tsx",
+    "components/profile-search.tsx", // « Rechercher un profil » (l'écran et le Fil : la même recherche)
     "app/(app)/envoyer-envie.tsx",
     "app/(app)/blocked-users.tsx",
   ];
@@ -100,6 +100,7 @@ describe("avatar partagé partout où une personne apparaît", () => {
     expect(screen).toContain("<AvatarPhotoFlow open={photoOpen}");
     const edit = read("app/(app)/edit-profile.tsx");
     expect(edit).toContain("nextBioInput(previous, typed)");
-    expect(edit).toContain("<AvatarPhotoFlow open={photoOpen}");
+    // Charte d'homogénéité (R2) : posé autour de la photo et de « Changer la photo », le menu d'iOS s'y accroche.
+    expect(edit).toContain("<AvatarPhotoFlow label={t.profile.changeAvatar}>");
   });
 });

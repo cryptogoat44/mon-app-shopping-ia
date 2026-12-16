@@ -1,5 +1,8 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { color, font, radius, space } from "@/theme/tokens";
+import type { ReactNode } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import * as Haptics from "expo-haptics";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Choix exclusif en pastilles (lot 3 : langue, apparence). Annoncé comme un
@@ -11,6 +14,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // (maxWidth) ; un long libellé (nom d'une pièce, texte agrandi) passe à la ligne.
 // Build 11 (croquis 16 « Premier écran », 14 décembre 2026) : `compact`, des pastilles de 32 pt dessinées, dont la
 // zone de toucher garde 44 pt (hitSlop).
+// Charte d'homogénéité (R14, 16 décembre 2026 : « une application homogène… ») : ajout compatible pour les onglets
+// du Profil (Vault · Lifestyle · Envies) : une pastille peut porter son nom pour VoiceOver (`accessibilityLabel`) et
+// une petite marque après son libellé (`badge`, ex. la pastille des nouveautés des Envies). Sans eux : inchangé.
+// Charte (R17, R23) : changer de choix donne le petit toucher de la barre d'onglets (iPhone seulement, jamais au
+// choix déjà pris) ; la pastille touchée pâlit comme tout ce qui se touche. Les écrans n'ont plus à le faire.
 export function SegmentedChoice<V extends string>({
   label,
   options,
@@ -20,7 +28,7 @@ export function SegmentedChoice<V extends string>({
   compact = false,
 }: {
   label: string;
-  options: readonly { value: V; label: string }[];
+  options: readonly { value: V; label: string; accessibilityLabel?: string; badge?: ReactNode }[];
   value: V | null;
   onChange: (value: V) => void;
   disabled?: boolean;
@@ -36,13 +44,28 @@ export function SegmentedChoice<V extends string>({
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
             aria-checked={selected}
-            accessibilityLabel={option.label}
+            accessibilityLabel={option.accessibilityLabel ?? option.label}
             disabled={disabled}
-            onPress={() => (selected ? undefined : onChange(option.value))}
+            onPress={() => {
+              if (selected) return;
+              if (Platform.OS === "ios") Haptics.selectionAsync().catch(() => {});
+              onChange(option.value);
+            }}
             hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
-            style={[styles.pill, compact ? styles.pillCompact : null, selected ? styles.pillActive : null]}
+            style={({ pressed }) => [
+              styles.pill,
+              compact ? styles.pillCompact : null,
+              selected ? styles.pillActive : null,
+              option.badge ? styles.pillWithBadge : null,
+              pressed && !selected ? pressedStyle : null,
+            ]}
           >
             <Text style={[styles.pillLabel, compact ? styles.pillLabelCompact : null, selected ? styles.pillLabelActive : null]}>{option.label}</Text>
+            {option.badge ? (
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {option.badge}
+              </View>
+            ) : null}
           </Pressable>
         );
       })}
@@ -69,7 +92,8 @@ const styles = themedStyles(() => ({
   },
   pillCompact: { minHeight: 32, paddingHorizontal: 12, paddingVertical: 0, borderWidth: StyleSheet.hairlineWidth },
   pillActive: { backgroundColor: color.vert, borderColor: color.vert },
-  pillLabel: { fontSize: font.secondary, color: color.encre, textAlign: "center" },
-  pillLabelCompact: { fontSize: font.caption },
-  pillLabelActive: { color: color.blanc, fontWeight: "600" },
+  pillWithBadge: { flexDirection: "row", gap: space.xs },
+  pillLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, textAlign: "center" },
+  pillLabelCompact: { fontSize: font.caption, lineHeight: lineHeight.caption },
+  pillLabelActive: { color: color.blanc, fontWeight: weight.semibold },
 }));

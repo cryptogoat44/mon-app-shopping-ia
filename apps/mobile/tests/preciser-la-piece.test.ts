@@ -115,15 +115,17 @@ describe("en sortir en un geste ; les mots restent", () => {
 });
 
 describe("plus de fondu : un contour entier", () => {
-  it("un point sur les quatre côtés, dans les deux thèmes ; refusé : un côté à 0 ou un contour réservé au thème clair", () => {
-    const boxed = styleOf("inputBoxed");
-    expect(boxed).toContain("borderWidth: 1,");
-    expect(boxed).not.toContain("borderBottomWidth");
-    expect(boxed).not.toContain("getActiveScheme");
+  // Charte d'homogénéité (R8, 16 décembre 2026) : l'aspect du champ commun (components/text-field.tsx) : un filet fin sur
+  // les quatre côtés dans les deux thèmes, le bord à l'encre au toucher (comme les champs de connexion).
+  it("un filet sur les quatre côtés, dans les deux thèmes ; refusé : un côté à 0 ou un contour réservé au thème clair", () => {
+    const input = styleOf("input");
+    expect(input).toContain("borderWidth: StyleSheet.hairlineWidth,");
+    expect(input).not.toContain("borderBottomWidth");
+    expect(input).not.toContain("getActiveScheme");
   });
 
-  it("au toucher, seule la couleur change (aucune épaisseur)", () => {
-    expect(styleOf("inputBoxedFocused")).toBe("\n  inputBoxedFocused: { borderColor: color.vert },");
+  it("au toucher, le bord passe à l'encre (le champ commun)", () => {
+    expect(styleOf("inputFocused")).toBe("\n  inputFocused: { borderWidth: 1, borderColor: color.encre },");
   });
 });
 

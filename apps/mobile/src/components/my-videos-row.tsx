@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { videoPlatformName } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { PhotosIcon } from "@/components/icons";
-import { MediaRemoveSheet } from "@/components/media-remove-sheet";
+import { ActionContextMenu } from "@/components/action-menu";
+import { confirmMediaRemove } from "@/components/media-remove-sheet";
 import { PieceTile } from "@/components/piece-tile";
 import { track } from "@/lib/analytics";
 import { remove, sweep } from "@/lib/media-library";
 import type { KeptMedia } from "@/lib/media-library-rules";
 import { useKeptMedia } from "@/lib/use-media-library";
+import type { MenuAction } from "@/lib/native-menus";
 import { useToast } from "@/lib/toast-context";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le ménage de « Mes vidéos » attend que l'accueil soit affiché (jamais au démarrage). */
@@ -26,8 +29,10 @@ const SWEEP_DELAY_MS = 2000;
 // Sous chaque affiche : le nom de la plateforme (jamais son logo), puis le
 // nombre de pièces cherchées ; la petite icône « photos » sur un carrousel.
 // Toucher : la publication se rouvre par le même chemin qu'un lien partagé
-// (spot/lecteur et son lien) ; appui long (ou action VoiceOver) : la feuille
-// « Retirer cette vidéo ? ». Le ménage (expirées, fichiers abîmés, plafonds)
+// (spot/lecteur et son lien) ; appui long (ou action VoiceOver) : le menu de la publication.
+// Charte d'homogénéité (R4 et R3, décision du fondateur du 16 décembre 2026) : l'appui long ouvre le menu d'iOS de
+// l'affiche (« Rouvrir », puis « Retirer de Mes vidéos et photos » en rouge), et « Retirer » pose l'alerte au centre
+// (components/media-remove-sheet.tsx) ; VoiceOver garde les deux actions. Le ménage (expirées, fichiers abîmés, plafonds)
 // passe une fois par visite, deux secondes après l'affichage de l'accueil.
 // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme. L'affiche est la copie du moment
 // spotté (l'image sur laquelle vous avez entouré, prise sur ce téléphone), sinon la photo de boutique de la pièce
@@ -37,7 +42,6 @@ export function MyVideosRow() {
   const router = useRouter();
   const { showToast } = useToast();
   const { items, reload, userId } = useKeptMedia();
-  const [removing, setRemoving] = useState<KeptMedia | null>(null);
   // Retour sur Spotter : relue (une publication gardée ou ouverte entre-temps).
   useFocusEffect(useCallback(() => reload(), [reload]));
   useEffect(() => {
@@ -54,10 +58,14 @@ export function MyVideosRow() {
   }
 
   async function confirmRemove(item: KeptMedia) {
-    setRemoving(null);
     if (!userId) return;
     await remove(userId, item.id);
     showToast(t.retrouverPieces.library.removedOne);
+  }
+
+  /** « Retirer » : l'alerte au centre d'abord (R3) ; rien n'est retiré sans son bouton rouge. */
+  function askRemove(item: KeptMedia) {
+    confirmMediaRemove({ scope: "one", item }, () => void confirmRemove(item));
   }
 
   if (items.length === 0) return null;
@@ -68,54 +76,63 @@ export function MyVideosRow() {
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.row}>
         {items.map((item) => (
-          <KeptPoster key={item.id} item={item} onOpen={() => open(item)} onRemove={() => setRemoving(item)} />
+          <KeptPoster key={item.id} item={item} onOpen={() => open(item)} onRemove={() => askRemove(item)} />
         ))}
       </ScrollView>
-      {removing ? <MediaRemoveSheet target={{ scope: "one", item: removing }} onConfirm={() => void confirmRemove(removing)} onClose={() => setRemoving(null)} /> : null}
     </View>
   );
 }
 
 function KeptPoster({ item, onOpen, onRemove }: { item: KeptMedia; onOpen: () => void; onRemove: () => void }) {
   const platform = videoPlatformName(item.platform);
+  // Une seule liste pour l'appui long et VoiceOver (R4) : « Rouvrir », puis « Retirer » en rouge, en dernier.
+  const actions: MenuAction[] = [
+    { key: "open", label: t.retrouverPieces.tileMenuOpen, systemImage: "magnifyingglass", onPress: onOpen },
+    { key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },
+  ];
   return (
-    <Pressable
-      style={({ pressed }) => [styles.cell, pressed ? styles.pressed : null]}
-      onPress={onOpen}
-      onLongPress={onRemove}
-      accessibilityRole="button"
-      accessibilityLabel={t.retrouverPieces.library.posterLabel(item.kind, platform, item.creatorHandle, item.pieces)}
-      accessibilityHint={t.retrouverPieces.library.traces.reopenHint}
-      accessibilityActions={[{ name: "remove", label: t.retrouverPieces.library.removeAction }]}
-      onAccessibilityAction={(event) => event.nativeEvent.actionName === "remove" && onRemove()}
-    >
-      <View style={styles.poster}>
-        {item.posterUri ? (
-          <Image source={{ uri: item.posterUri }} style={styles.posterImage} contentFit="cover" recyclingKey={item.id} transition={0} accessible={false} />
-        ) : item.pieceImage ? (
-          <PieceTile variant="grid" size="small" fallbackUri={item.pieceImage.url} hdUri={item.pieceImage.hdUrl} aspectRatio={3 / 4} recyclingKey={item.id} style={styles.posterImage} />
-        ) : (
-          <View style={styles.markBox} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Text style={styles.mark} numberOfLines={2}>
+    // iPhone : la largeur de la case soulevée vient de cette vue (components/recent-searches.tsx).
+    <View style={styles.cell}>
+      <ActionContextMenu actions={actions}>
+        {(menu) => (
+          <Pressable
+            style={({ pressed }) => [styles.cell, pressed ? pressedStyle : null]}
+            onPress={onOpen}
+            {...menu}
+            accessibilityRole="button"
+            accessibilityLabel={t.retrouverPieces.library.posterLabel(item.kind, platform, item.creatorHandle, item.pieces)}
+            accessibilityHint={t.retrouverPieces.library.traces.reopenHint}
+          >
+            <View style={styles.poster}>
+              {item.posterUri ? (
+                <Image source={{ uri: item.posterUri }} style={styles.posterImage} contentFit="cover" recyclingKey={item.id} transition={0} accessible={false} />
+              ) : item.pieceImage ? (
+                <PieceTile variant="grid" size="small" fallbackUri={item.pieceImage.url} hdUri={item.pieceImage.hdUrl} aspectRatio={3 / 4} recyclingKey={item.id} style={styles.posterImage} />
+              ) : (
+                <View style={styles.markBox} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Text style={styles.mark} numberOfLines={2}>
+                    {platform}
+                  </Text>
+                </View>
+              )}
+              {item.kind === "photos" ? (
+                <View style={styles.photosMark}>
+                  <PhotosIcon size={14} />
+                </View>
+              ) : null}
+            </View>
+            <Text style={styles.platform} numberOfLines={1}>
               {platform}
             </Text>
-          </View>
+            {item.pieces > 0 ? (
+              <Text style={styles.pieces} numberOfLines={1}>
+                {t.retrouverPieces.library.pieces(item.pieces)}
+              </Text>
+            ) : null}
+          </Pressable>
         )}
-        {item.kind === "photos" ? (
-          <View style={styles.photosMark}>
-            <PhotosIcon size={14} />
-          </View>
-        ) : null}
-      </View>
-      <Text style={styles.platform} numberOfLines={1}>
-        {platform}
-      </Text>
-      {item.pieces > 0 ? (
-        <Text style={styles.pieces} numberOfLines={1}>
-          {t.retrouverPieces.library.pieces(item.pieces)}
-        </Text>
-      ) : null}
-    </Pressable>
+      </ActionContextMenu>
+    </View>
   );
 }
 
@@ -130,14 +147,14 @@ const styles = themedStyles(() => ({
   scroller: { marginHorizontal: -space.md, marginTop: space.sm },
   row: { paddingHorizontal: space.md, gap: 10 },
   cell: { width: POSTER_WIDTH },
-  pressed: { opacity: 0.7 },
-  poster: { width: POSTER_WIDTH, aspectRatio: 3 / 4, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  poster: { width: POSTER_WIDTH, aspectRatio: 3 / 4, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   posterImage: { width: "100%", height: "100%" },
   // Build 9 (traces), sans copie du moment ni photo de boutique : le nom de la plateforme, écrit (jamais son logo).
   markBox: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xs },
-  mark: { fontSize: font.caption, lineHeight: 18, color: color.acier, textAlign: "center" },
+  // Charte (R22) : le nom écrit sur la plinthe prend l'acier de la plinthe (4,5:1 au moins dans les deux thèmes).
+  mark: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acierSurPlinthe, textAlign: "center" },
   // La marque des carrousels de l'app (enregistrees.tsx, profil.tsx) : lisible sur une photo claire comme sombre.
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  platform: { fontSize: font.caption, lineHeight: 18, color: color.encre, marginTop: space.xs },
-  pieces: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  platform: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.xs },
+  pieces: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

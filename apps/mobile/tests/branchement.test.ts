@@ -287,7 +287,9 @@ describe("retours du build 7 : l'ouverture du lecteur du build 6 (site, Android)
 
   it("permis : lien court TikTok et /photo/ → « Ouverture de la publication… »", () => {
     expect(screen).toContain('const neutralOpening = post || (platform === "tiktok" && (parseVideoLink(url)?.kind === "tiktok_short" || /\\/photo\\/\\d/.test(url)));');
-    expect(screen).toContain("{neutralOpening ? t.player.postOpening : t.player.opening}");
+    // Charte d'homogénéité (R25, 16 décembre 2026) : l'attente commune des médias (components/media-preparing.tsx) ;
+    // « post » y dit « Ouverture de la publication… », « video » « Préparation de la vidéo… ».
+    expect(screen).toContain('<MediaPreparing kind={neutralOpening ? "post" : "video"}');
   });
 
   it("refusé : la phrase d'ouverture qui ne regarde que les /p/ d'Instagram", () => {

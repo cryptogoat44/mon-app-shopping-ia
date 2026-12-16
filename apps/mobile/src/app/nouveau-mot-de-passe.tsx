@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { supabase } from "@/lib/supabase";
@@ -8,9 +8,10 @@ import { INITIAL_WEB_URL } from "@/lib/initial-url";
 import { isTestBackend, newPasswordProblem, parseRecoveryUrl, recoveryExchangeProblem } from "@/lib/password-recovery";
 import { useToast } from "@/lib/toast-context";
 import { t } from "@/i18n";
-import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
-import { AUTH_BUTTON_HEIGHT, AuthField, AuthScreen } from "@/components/auth-form";
+import { AuthField, AuthScreen } from "@/components/auth-form";
+import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Phase = "checking" | "ready" | "expired" | "invalid" | "other_device";
@@ -32,6 +33,10 @@ function clearAddressHash(): void {
 // lien ouvre justement une session de réinitialisation.
 // Build 11 (croquis 9 et 13 « Connexion », 14 décembre 2026) : la même page que la connexion (components/auth-form.tsx),
 // sans retour (on arrive par le lien de l'e-mail) ; chaque mot de passe a son œil.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+// - la vérification du lien : la roue ET sa phrase, écrite et lue par VoiceOver (avant, une roue seule, muette) ;
+// - les boutons communs (R9) ; occupé, la roue dans le bouton, et la touche du clavier ne renvoie rien pendant l'envoi ;
+// - un lien expiré ou invalide n'est plus une impasse (R18) : « ‹ » ramène à l'accueil (connexion, ou l'app).
 export default function NewPasswordScreen() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -114,11 +119,16 @@ export default function NewPasswordScreen() {
     router.replace("/");
   }
 
+  const ctaDisabled = submitting || !password || !confirmation;
+  // Le lien n'a rien ouvert (expiré, invalide, autre appareil) : le retour mène à l'accueil.
+  const leave = phase === "expired" || phase === "invalid" || phase === "other_device" ? () => router.replace("/") : undefined;
+
   return (
-    <AuthScreen>
+    <AuthScreen onBack={leave}>
       {phase === "checking" ? (
-        <View style={styles.centered} accessibilityLabel={t.auth.reset.checking}>
+        <View style={styles.centered} accessible accessibilityRole="progressbar" accessibilityLabel={t.auth.reset.checking}>
           <ActivityIndicator color={color.encre} />
+          <Text style={styles.checking}>{t.auth.reset.checking}</Text>
         </View>
       ) : phase === "ready" ? (
         <>
@@ -149,16 +159,20 @@ export default function NewPasswordScreen() {
             autoCorrect={false}
             value={confirmation}
             onChangeText={setConfirmation}
-            onSubmitEditing={handleSave}
+            returnKeyType="done"
+            onSubmitEditing={() => {
+              if (!ctaDisabled) void handleSave();
+            }}
           />
-          <Pressable
-            style={[styles.cta, submitting || !password || !confirmation ? styles.ctaDisabled : null]}
+          <Button
+            fullWidth
+            label={t.auth.reset.cta}
+            accessibilityLabel={submitting ? t.auth.reset.ctaLoading : undefined}
+            loading={submitting}
+            disabled={!password || !confirmation}
             onPress={handleSave}
-            disabled={submitting || !password || !confirmation}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.ctaLabel, submitting || !password || !confirmation ? styles.ctaLabelDisabled : null]}>{submitting ? t.auth.reset.ctaLoading : t.auth.reset.cta}</Text>
-          </Pressable>
+            style={styles.cta}
+          />
         </>
       ) : (
         <>
@@ -168,9 +182,7 @@ export default function NewPasswordScreen() {
           <Text style={styles.subtitle}>
             {phase === "expired" ? t.auth.reset.expiredBody : phase === "other_device" ? t.accountSafety.resetOtherDeviceBody : t.auth.reset.invalidBody}
           </Text>
-          <Pressable style={styles.cta} onPress={() => router.replace("/mot-de-passe-oublie")} accessibilityRole="button">
-            <Text style={styles.ctaLabel}>{t.auth.reset.newLink}</Text>
-          </Pressable>
+          <Button fullWidth label={t.auth.reset.newLink} onPress={() => router.replace("/mot-de-passe-oublie")} style={styles.cta} />
         </>
       )}
     </AuthScreen>
@@ -178,13 +190,11 @@ export default function NewPasswordScreen() {
 }
 
 const styles = themedStyles(() => ({
-  centered: { alignItems: "center", paddingTop: space.xxl },
+  centered: { alignItems: "center", paddingTop: space.xxl, gap: space.sm },
+  checking: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: 21 },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, marginBottom: space.md },
-  gap: { height: 12 },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: AUTH_BUTTON_HEIGHT, paddingVertical: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.lg },
-  ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  ctaLabelDisabled: { color: color.surInactif },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
+  gap: { height: space.sm + space.xs },
+  cta: { marginTop: space.lg },
 }));

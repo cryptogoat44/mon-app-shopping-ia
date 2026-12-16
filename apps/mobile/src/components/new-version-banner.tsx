@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
-import { color, font, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { Platform } from "react-native";
 import { t } from "@/i18n";
 import { entryScriptOf, isNewVersion } from "@/lib/site-version";
-import { themedStyles } from "@/theme/themed-styles";
+import { NoticeBanner } from "@/components/notice-banner";
 
 /** Une vérification au plus par minute. */
 const MIN_INTERVAL_MS = 60_000;
@@ -42,26 +40,13 @@ function useNewVersionAvailable(): boolean {
   return available;
 }
 
-/** Bandeau discret en haut du site : « Nouvelle version disponible. Recharger ». */
+/** Site : « Nouvelle version disponible. Recharger ».
+ * Charte d'homogénéité (R10, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+ * le bandeau commun des annonces (components/notice-banner.tsx), à la même place et avec le même aspect que les
+ * autres (avant : une barre à lui en haut du site, qui poussait la page vers le bas), « Recharger » pour seule action.
+ * Posé par-dessus la navigation (app/_layout.tsx) : il ne se déclare pas aux messages courts. */
 export function NewVersionBanner() {
   const available = useNewVersionAvailable();
   if (!available) return null;
-  return (
-    <View style={styles.bar} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <View style={styles.inner}>
-        <Text style={styles.text}>{t.siteVersion.available}</Text>
-        <Pressable onPress={() => window.location.reload()} style={styles.action} accessibilityRole="button">
-          <Text style={styles.actionLabel}>{t.siteVersion.reload}</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
+  return <NoticeBanner overNavigation message={t.siteVersion.available} actions={[{ label: t.siteVersion.reload, role: "button", emphasis: true, onPress: () => window.location.reload() }]} />;
 }
-
-const styles = themedStyles(() => ({
-  bar: { backgroundColor: color.surface, borderBottomWidth: 1, borderBottomColor: color.filet, paddingHorizontal: space.lg },
-  inner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, maxWidth: 480, width: "100%", alignSelf: "center" },
-  text: { flex: 1, fontSize: font.caption, color: color.encre, lineHeight: 18 },
-  action: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
-  actionLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-}));

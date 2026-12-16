@@ -34,13 +34,18 @@ describe("écrans au geste de retour réglé (bord gauche seulement) : le retour
     expect(screensWithBackGestureRule().sort()).toEqual(["spot/analysis", "spot/ciblage", "spot/lancer", "spot/lecteur", "spot/video"]);
   });
 
-  it("permis : chacun de ces écrans montre « Retour » en toutes lettres ; refusé : la flèche « ‹ » seule", () => {
+  // Charte d'homogénéité (R11, décision du 16 décembre 2026 : « pushed screens = ‹ back (44 pt) + the same title style
+  // everywhere ») : ces écrans prennent la barre commune du Spotter (components/spot-flow-header.tsx) : le « ‹ » de 44 pt
+  // des écrans poussés, nommé « Retour » pour VoiceOver, et « Fermer » ; jamais un « ‹ » écrit en texte.
+  it("permis : chacun de ces écrans a le retour commun (« ‹ » de 44 pt nommé « Retour ») ; refusé : la flèche « ‹ » écrite en texte", () => {
     for (const screen of screensWithBackGestureRule()) {
       const text = source(`app/(app)/${screen}.tsx`);
-      const written = text.includes("‹ {t.common.back}") || text.includes("label: t.common.back");
-      expect(written, screen).toBe(true);
+      const shared = text.includes("<SpotFlowHeader") || text.includes("label: t.common.back");
+      expect(shared, screen).toBe(true);
       expect(text.includes(">‹</Text>"), screen).toBe(false);
+      expect(text.includes("‹ {t.common.back}"), screen).toBe(false);
     }
+    expect(source("components/screen-header.tsx")).toContain("accessibilityLabel={backLabel ?? t.common.back}");
   });
 
   it("le mot affiché existe en français et en anglais", () => {

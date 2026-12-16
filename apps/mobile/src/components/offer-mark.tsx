@@ -1,10 +1,12 @@
 import { createContext, useContext, useRef, useState } from "react";
 import { Pressable, Text } from "react-native";
 import type { Piece } from "@/api/types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { Button } from "@/components/button";
 import { VerifiedIcon } from "@/components/icons";
 import { Sheet, type SheetHandle } from "@/components/sheet";
+import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Boutiques douteuses (lot « recherche confiance ») : la mention d'une offre,
@@ -32,7 +34,7 @@ export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
         onPress={() => setOpen(true)}
         // 32 points + 12 : la zone tactile minimale (44), sans mordre sur le lien de la boutique.
         hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-        style={styles.note}
+        style={withPressed(styles.note)}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={t.result.offerMark.hint}
@@ -50,36 +52,25 @@ export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
 
 // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; montée seulement
 // ouverte, elle se ferme par sa référence pour garder son mouvement.
-/** La feuille d'une phrase : la mention touchée, ce que fait Spotto, « J'ai compris ». */
+// Charte d'homogénéité (croquis 27 « La feuille type », R9 ; décision du fondateur du 16 décembre 2026) : le titre
+// centré de la feuille commune, la phrase, et UN bouton principal commun en bas (« OK », glossaire R30).
+/** La feuille d'une phrase : la mention touchée, ce que fait Spotto, « OK ». */
 function OfferMarkSheet({ title, body, onClose }: { title: string; body: string; onClose: () => void }) {
   const sheet = useRef<SheetHandle>(null);
   return (
-    <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>
-      <Text style={styles.title} accessibilityRole="header">
-        {title}
-      </Text>
+    <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} footer={<Button label={t.result.offerMark.close} onPress={() => sheet.current?.close()} fullWidth testID="mention-offre-fermer" />}>
       <Text style={styles.body}>{body}</Text>
-      <Pressable style={styles.close} onPress={() => sheet.current?.close()} accessibilityRole="button" testID="mention-offre-fermer">
-        <Text style={styles.closeLabel}>{t.result.offerMark.close}</Text>
-      </Pressable>
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  note: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 32 },
-  label: { fontSize: 12, color: color.acier, flexShrink: 1 },
-  known: { color: color.vert, fontWeight: "600" },
-  more: { fontSize: 12 },
-  sheet: {
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xl,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-  },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm, textAlign: "center" },
-  close: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
-  closeLabel: { fontSize: font.body, fontWeight: "600", color: color.blanc },
+  note: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", minHeight: 32 },
+  // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
+  label: { fontSize: font.label, color: color.acier, flexShrink: 1 },
+  known: { color: color.vert, fontWeight: weight.semibold },
+  more: { fontSize: font.label },
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
+  sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
+  body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, paddingHorizontal: space.md, textAlign: "center" },
 }));

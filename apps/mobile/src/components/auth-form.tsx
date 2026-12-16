@@ -1,10 +1,8 @@
-import { useEffect, useState, type ReactNode, type Ref } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Keyboard, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path } from "react-native-svg";
-import { t } from "@/i18n";
-import { ChevronIcon } from "@/components/icons";
-import { color, font, getActiveScheme, size, space } from "@/theme/tokens";
+import { PushedHeader } from "@/components/screen-header";
+import { color, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Écrans de connexion, d'inscription et de mot de passe (build 11, croquis 9 et 13 « Connexion », validés par le
@@ -15,6 +13,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // - les champs sont pleins et arrondis, le libellé sert d'indication dans le champ et reste lu par VoiceOver ;
 // - le pied (« Pas encore de compte ? » + « Créer un compte ») est posé en bas, au-dessus de la barre d'accueil ;
 //   le clavier passe dessus quand il s'ouvre.
+// Charte d'homogénéité (R11, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+// le retour est celui de tous les écrans poussés (components/screen-header.tsx : « ‹ » de 28 pt dans 44 pt, « Retour »
+// pour VoiceOver, l'appui commun) ; sans retour, la même hauteur reste, pour que les titres tombent au même endroit.
+// Charte (R19, R24) : 16 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
+// page range le clavier.
 
 /** Le clavier est-il ouvert ? (iPhone : dès qu'il commence à monter.) */
 function useKeyboardShown(): boolean {
@@ -39,19 +42,12 @@ export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; 
   const footerBottom = useSafeAreaInsets().bottom > 0 ? space.sm : space.md;
   return (
     <SafeAreaView style={styles.screen}>
-      {onBack ? (
-        <View style={styles.nav}>
-          <Pressable onPress={onBack} hitSlop={4} style={styles.back} accessibilityRole="button" accessibilityLabel={t.common.back}>
-            <ChevronIcon direction="left" />
-          </Pressable>
-        </View>
-      ) : (
-        <View style={styles.nav} />
-      )}
+      {onBack ? <PushedHeader onBack={onBack} /> : <View style={styles.nav} />}
       <ScrollView
         style={styles.flex}
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
       >
         <View style={styles.content}>{children}</View>
@@ -71,96 +67,21 @@ export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; 
   );
 }
 
-/** L'œil : ouvert pour « Afficher », barré pour « Masquer ». */
-function EyeIcon({ crossed }: { crossed: boolean }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke={color.acier} strokeWidth={1.4} />
-      <Circle cx={12} cy={12} r={3} stroke={color.acier} strokeWidth={1.4} />
-      {crossed ? <Path d="M4 4l16 16" stroke={color.acier} strokeWidth={1.4} strokeLinecap="round" /> : null}
-    </Svg>
-  );
-}
+// Le champ de ces écrans est devenu LE champ de l'app (charte d'homogénéité, R8, 16 décembre 2026) :
+// components/text-field.tsx. `AuthField` reste son nom ici, pour les écrans de connexion.
+export { TextField as AuthField } from "@/components/text-field";
 
-type AuthFieldProps = Omit<TextInputProps, "style" | "placeholder" | "placeholderTextColor" | "accessibilityLabel" | "secureTextEntry"> & {
-  /** Le libellé : écrit dans le champ vide, et nom du champ pour VoiceOver. */
-  label: string;
-  /** Mot de passe : caché, avec l'œil pour le relire (« Afficher » / « Masquer », 44 pt). */
-  secure?: boolean;
-  inputRef?: Ref<TextInput>;
-};
-
-/** Un champ plein et arrondi (52 pt de haut au moins, coins de 12), sur la surface avec un filet fin ; touché, son bord passe
- * à l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
-export function AuthField({ label, secure = false, inputRef, onFocus, onBlur, ...input }: AuthFieldProps) {
-  const [focused, setFocused] = useState(false);
-  // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
-  const [passwordShown, setPasswordShown] = useState(false);
-  return (
-    <View style={[styles.field, focused ? styles.fieldFocused : null]}>
-      <TextInput
-        {...input}
-        ref={inputRef}
-        style={[styles.input, secure ? styles.inputWithEye : null]}
-        placeholder={label}
-        placeholderTextColor={color.acier}
-        accessibilityLabel={label}
-        // Le clavier aux couleurs du thème de l'app, pas de celui du téléphone (croquis 9 : clavier sombre).
-        keyboardAppearance={getActiveScheme()}
-        secureTextEntry={secure && !passwordShown}
-        onFocus={(event) => {
-          setFocused(true);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          onBlur?.(event);
-        }}
-      />
-      {secure ? (
-        <Pressable
-          onPress={() => setPasswordShown((shown) => !shown)}
-          style={styles.eye}
-          accessibilityRole="button"
-          accessibilityLabel={passwordShown ? t.auth.hidePassword : t.auth.showPassword}
-          testID="oeil-mot-de-passe"
-        >
-          <EyeIcon crossed={passwordShown} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
-/** Hauteur d'un champ et des boutons de ces écrans (croquis : 52 et 50 pt). */
-export const AUTH_FIELD_HEIGHT = 52;
-export const AUTH_BUTTON_HEIGHT = 50;
+/** Hauteur d'un champ et des boutons de ces écrans (croquis : 52 et 50 pt) : celles de toute l'app (theme/tokens.ts). */
+export const AUTH_FIELD_HEIGHT = size.field;
+export const AUTH_BUTTON_HEIGHT = size.button;
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
   scroll: { flexGrow: 1 },
-  nav: { height: size.touchTarget, justifyContent: "center", paddingHorizontal: space.sm },
-  back: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  content: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  footer: { paddingHorizontal: space.lg, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // La place de la barre (44 pt) quand l'écran n'a pas de retour.
+  nav: { minHeight: size.touchTarget },
+  content: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  footer: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   footerHidden: { display: "none" },
-  // 52 pt au repos (le croquis), plus haut si le texte grandit (« Texte plus grand » d'iOS, relecture du build 11) :
-  // une hauteur fixe rognait le texte tapé et le libellé.
-  field: {
-    minHeight: AUTH_FIELD_HEIGHT,
-    borderRadius: 12,
-    borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingLeft: 14,
-  },
-  fieldFocused: { borderWidth: 1, borderColor: color.encre },
-  // Site : le bord du champ montre déjà où l'on écrit ; pas d'anneau du navigateur en plus, dans la boîte.
-  input: { flex: 1, minWidth: 0, alignSelf: "stretch", paddingRight: 14, fontSize: font.body, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },
-  inputWithEye: { paddingRight: 0 },
-  eye: { minHeight: 44, minWidth: 44, marginRight: 4, alignItems: "center", justifyContent: "center" },
 }));

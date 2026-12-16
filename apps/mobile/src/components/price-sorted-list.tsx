@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { Text, View } from "react-native";
+import { color, font, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import { hasPrice, type ClickPlacement } from "@/lib/price-first";
 import { PRICE_LIST_SHOWN_FIRST } from "@/lib/result-sort";
+import { Button } from "@/components/button";
 import { ProposalCard } from "@/components/proposal-card";
 import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
@@ -72,9 +73,7 @@ export function PriceSortedList({
         </>
       ) : null}
       {hiddenCount > 0 ? (
-        <Pressable style={styles.more} onPress={() => setShowAll(true)} accessibilityRole="button">
-          <Text style={styles.moreLabel}>{t.result.showMore(hiddenCount)}</Text>
-        </Pressable>
+        <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
       ) : null}
     </>
   );
@@ -84,15 +83,6 @@ const styles = themedStyles(() => ({
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
   // Même titre que la section « Sans prix affiché » de « Pertinence » (components/no-price-section.tsx).
   subtitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.xl, marginBottom: space.md },
-  // Même bouton que « Voir plus » sous « Autres propositions ».
-  more: {
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    minHeight: 52,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: space.md,
-  },
-  moreLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  // Même bouton que « Voir plus » sous « Autres propositions » : le bouton secondaire commun (R9, 16 décembre 2026).
+  more: { marginTop: space.md },
 }));

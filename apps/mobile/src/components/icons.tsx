@@ -118,13 +118,15 @@ export function ClockIcon({ size = 24, tint = color.encre, strokeWidth = 1.1 }: 
   );
 }
 
-export function HeartIcon({ size = 19, tint = color.acier, filled = false }: IconProps & { filled?: boolean }) {
+/** Le cœur. `strokeWidth` (pour sa boîte de 18) : réglable comme les autres icônes (charte d'homogénéité, R31 : la
+ * rangée d'actions d'une publication garde un seul trait, croquis 24) ; 1,2 par défaut, comme avant. */
+export function HeartIcon({ size = 19, tint = color.acier, filled = false, strokeWidth = 1.2 }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
       <Path
         d="M9 15.3S2.5 11.4 2.5 6.9A3.4 3.4 0 019 4.8a3.4 3.4 0 016.5 2.1c0 4.5-6.5 8.4-6.5 8.4z"
         stroke={tint}
-        strokeWidth={1.2}
+        strokeWidth={strokeWidth}
         fill={filled ? tint : "none"}
       />
     </Svg>

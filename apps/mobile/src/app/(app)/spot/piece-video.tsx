@@ -11,8 +11,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { VideoFoundPieceDetail, VideoPieceOffer } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { getActiveLocale, t } from "@/i18n";
 import { fetchFoundPiece } from "@/lib/api";
@@ -25,6 +24,12 @@ import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { useShopWatch } from "@/lib/use-purchase-question";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { EmptyState } from "@/components/empty-state";
+import { ChevronIcon } from "@/components/icons";
+import { LoadFailure } from "@/components/load-failure";
+import { Skeleton } from "@/components/skeleton";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
+import { pressedStyle } from "@/theme/pressed";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { ResultTabBar } from "@/components/result-tab-bar";
@@ -47,7 +52,7 @@ function OfferRow({ offer }: { offer: VideoPieceOffer }) {
     <View>
       <Pressable
         onPress={() => void shop.open("result", () => openMerchantLink({ matchId: null, url: offer.merchantUrl, context: "result" }))}
-        style={({ pressed }) => [styles.offer, pressed ? styles.offerPressed : null]}
+        style={({ pressed }) => [styles.offer, pressed ? pressedStyle : null]}
         accessibilityRole="link"
         accessibilityLabel={label}
       >
@@ -58,7 +63,10 @@ function OfferRow({ offer }: { offer: VideoPieceOffer }) {
           <AffiliateMention isAffiliate={offer.isAffiliate} />
         </View>
         {price ? <Text style={styles.offerPrice}>{price}</Text> : null}
-        <Text style={styles.chevron}>›</Text>
+        {/* La flèche des lignes (R31 : une icône de la famille, jamais un caractère). */}
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <ChevronIcon direction="right" size={18} tint={color.acier} />
+        </View>
       </Pressable>
       {offer.mark ? <OfferMarkNote piece={{ offerMark: offer.mark }} /> : null}
     </View>
@@ -98,39 +106,38 @@ export default function PieceVideoScreen() {
     return () => run.current?.abort();
   }, [load]);
 
-  const nav = (
-    <View style={styles.nav}>
-      <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-        <Text style={styles.navLabel}>‹ {t.common.back}</Text>
-      </Pressable>
-      <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-        <Text style={styles.navLabel}>{t.spotter.close}</Text>
-      </Pressable>
-    </View>
-  );
+  // Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter.
+  const nav = <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />;
   const tabBar = <ResultTabBar viewport={heroReveal.viewport} scrolled={heroReveal.scrolled} scrollToTop={heroReveal.scrollToTop} />;
 
+  // Charte d'homogénéité (R16 et R25 ; croquis 26, validé par le fondateur le 16 décembre 2026) : l'attente a la forme
+  // de la page (l'image, le titre, le prix, le bouton : le squelette commun, jamais un rond qui tourne) ; l'échec et la
+  // pièce plus montrée sont l'état commun (une phrase, UNE action).
+  if (state.kind === "loading") {
+    const skeletonHero = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
+    return (
+      <SafeAreaView style={styles.screen}>
+        {nav}
+        <View style={styles.content} accessible accessibilityRole="progressbar" accessibilityLabel={t.videoLink.elsewhere.pieceSurtitle}>
+          <Skeleton style={[styles.skeletonLine, styles.skeletonTop]} />
+          <Skeleton style={[styles.hero, { height: skeletonHero }]} />
+          <Skeleton style={[styles.skeletonLine, styles.skeletonName]} />
+          <Skeleton style={[styles.skeletonLine, styles.skeletonPrice]} />
+          <Skeleton style={styles.skeletonButton} />
+        </View>
+        {tabBar}
+      </SafeAreaView>
+    );
+  }
   if (state.kind !== "ready") {
     return (
       <SafeAreaView style={styles.screen}>
         {nav}
         <View style={[styles.center, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
-          {state.kind === "loading" ? (
-            // Une ligne fine, pas de rond qui tourne.
-            <View style={styles.loadingTrack} accessible accessibilityRole="progressbar" accessibilityLabel={t.videoLink.elsewhere.pieceSurtitle}>
-              <View style={styles.loadingFill} />
-            </View>
+          {state.kind === "failed" ? (
+            <LoadFailure message={state.offline ? t.common.offline : t.common.genericError} onRetry={load} />
           ) : (
-            <>
-              <Text style={styles.stateText} accessibilityRole={state.kind === "failed" ? "alert" : undefined}>
-                {state.kind === "gone" ? t.videoLink.elsewhere.pieceGone : state.offline ? t.common.offline : t.common.genericError}
-              </Text>
-              {state.kind === "failed" ? (
-                <Pressable onPress={load} style={styles.retry} accessibilityRole="button" hitSlop={8}>
-                  <Text style={styles.retryLabel}>{t.videoLink.retry}</Text>
-                </Pressable>
-              ) : null}
-            </>
+            <EmptyState title={t.videoLink.elsewhere.pieceGone} action={{ label: t.common.back, onPress: () => router.back(), variant: "tertiary" }} />
           )}
         </View>
         {tabBar}
@@ -191,31 +198,26 @@ export default function PieceVideoScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl, gap: space.sm },
-  loadingTrack: { width: "60%", height: 2, borderRadius: 1, backgroundColor: color.filet, overflow: "hidden" },
-  loadingFill: { width: "30%", height: "100%", backgroundColor: color.encre },
-  stateText: { fontSize: font.secondary, lineHeight: 21, color: color.acier, textAlign: "center" },
-  retry: { minHeight: size.touchTarget, justifyContent: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "center" },
-  top: { minHeight: 36, marginBottom: space.xs, fontSize: font.caption, lineHeight: 18, color: color.acier, paddingTop: space.sm },
+  center: { flex: 1, justifyContent: "center" },
+  // Le squelette : les places de la ligne du haut, du titre, du prix et du bouton (mêmes hauteurs que la page).
+  skeletonLine: { height: 14, borderRadius: radius.sm },
+  skeletonTop: { width: "55%", marginTop: space.sm + space.xs, marginBottom: space.md },
+  skeletonName: { width: "70%", height: 22, marginTop: space.lg },
+  skeletonPrice: { width: "40%", height: 20, marginTop: space.sm },
+  skeletonButton: { height: size.button, borderRadius: radius.md, marginTop: space.md },
+  top: { minHeight: 36, marginBottom: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm },
   hero: { borderRadius: radius.piece, borderCurve: "continuous", backgroundColor: color.plinthe, borderWidth: 0.5, borderColor: color.filet, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   heroImage: { width: "100%", height: "100%" },
   surtitle: { ...surtitre, marginTop: space.sm, color: color.acier },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, marginTop: space.xs, color: color.encre },
   price: { marginTop: space.xs, fontSize: font.title, lineHeight: 28, fontWeight: "500", color: color.encre },
   priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
-  shopAlone: { marginTop: space.xs, fontSize: font.secondary, lineHeight: 21, color: color.acier },
+  shopAlone: { marginTop: space.xs, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   button: { marginTop: 12 },
   sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, marginTop: space.lg, marginBottom: space.sm, color: color.encre },
   offer: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: color.filet, paddingVertical: space.xs },
-  offerPressed: { opacity: 0.7 },
   offerText: { flex: 1, minWidth: 0 },
-  offerName: { fontSize: font.secondary, lineHeight: 20, color: color.encre },
+  offerName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   offerPrice: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  chevron: { fontSize: 22, lineHeight: 22, color: color.acier },
 }));

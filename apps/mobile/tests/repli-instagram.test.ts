@@ -121,7 +121,8 @@ describe("lien « /p/ » : des textes neutres (photo, carrousel ou vidéo)", () 
   it("écran d'ouverture et indice VoiceOver : permis « /p/ » → neutres ; refusé : « vidéo » sans condition", () => {
     // Permis : « /p/ » prend les textes neutres, « /reel/ » et « /tv/ » gardent ceux d'aujourd'hui.
     // Retours du build 7 : la phrase d'ouverture suit `neutralOpening`, qui contient `post` (et le lien court TikTok).
-    expect(SCREEN).toContain("{neutralOpening ? t.player.postOpening : t.player.opening}");
+    // Charte d'homogénéité (R25, 16 décembre 2026) : l'attente commune des médias, neutre pour une publication.
+    expect(SCREEN).toContain('<MediaPreparing kind={neutralOpening ? "post" : "video"}');
     expect(SCREEN).toContain("const neutralOpening = post || ");
     expect(SCREEN).toContain("accessibilityHint={post ? t.player.postHint : t.player.firstPlay.hint}");
     // Refusé : le texte « vidéo » affiché ou lu sans tenir compte de « /p/ ».

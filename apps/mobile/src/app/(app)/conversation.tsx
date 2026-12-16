@@ -24,8 +24,8 @@ import {
   type ConversationThread,
   type MessageReactionKind,
 } from "@monapp/shared-types";
-import { color, font, getActiveScheme, radius, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import {
   ApiError,
@@ -80,7 +80,9 @@ import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
 import { loadErrorMessage } from "@/lib/load-error";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
-import { ChevronIcon, HeartIcon, MoreIcon, PlusIcon } from "@/components/icons";
+import { useAuth } from "@/lib/auth-context";
+import { confirmDestructive } from "@/lib/confirm";
+import { ChevronIcon, CloseIcon, HeartIcon, MoreIcon, PlusIcon } from "@/components/icons";
 import { SendArrowIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ErrorMessage } from "@/components/error-message";
@@ -88,7 +90,12 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
-import { ReportBlockMenu } from "@/components/report-block-menu";
+import { ReportBlockMenu, useReportBlock } from "@/components/report-block-menu";
+import { ActionMenu } from "@/components/action-menu";
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { Skeleton } from "@/components/skeleton";
 import { SpotImage } from "@/components/spot-image";
 import { WishPicker, type PickedWish } from "@/components/wish-picker";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -101,8 +108,30 @@ const DOUBLE_TAP_DELAY_MS = 300;
 /** Coins d'une bulle (croquis « Conversation ») : arrondis, plus petits du côté où deux bulles d'un groupe se touchent. */
 const BUBBLE_RADIUS = 20;
 const JOINED_RADIUS = 6;
-/** Hauteur de l'en-tête, sous la zone de l'heure. */
+/** Hauteur de l'en-tête, sous la zone de l'heure (au moins : avec le texte agrandi, il grandit et se mesure). */
 const NAV_HEIGHT = 52;
+/** Le « + » rond (40 pt dessinés) : 2 pt de plus de chaque côté pour 44 pt sous le doigt (R13). */
+const ATTACH_HIT_SLOP = 2;
+/** Le chargement (R25) : des bulles grisées de chaque côté, à la place des vraies. */
+const SKELETON_BUBBLES = [
+  { mine: false, width: "58%" },
+  { mine: false, width: "36%" },
+  { mine: true, width: "48%" },
+  { mine: false, width: "64%" },
+  { mine: true, width: "30%" },
+] as const;
+
+// Charte d'homogénéité (R6, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne
+// veux que tu rates aucun endroit ») : le geste de retour depuis le bord gauche reste ouvert ici, comme « ‹ ». Pour
+// que revenir ne perde rien, le message en cours d'écriture est gardé, par compte et par conversation, le temps que
+// l'app reste ouverte (en mémoire seulement, jamais écrit sur l'iPhone) ; il revient quand la conversation se rouvre
+// et part une fois envoyé.
+const drafts = new Map<string, string>();
+
+/** La clé du brouillon : le compte, puis la conversation (ou le membre, si elle n'existe pas encore). */
+function draftKey(owner: string | undefined, conversation: string | undefined): string | null {
+  return owner && conversation ? `${owner}/${conversation}` : null;
+}
 
 /** Le clavier est-il ouvert ? La zone d'écriture garde alors sa seule petite
  * marge : le bas de l'écran (la barre d'accueil de l'iPhone) est sous le clavier. */
@@ -126,7 +155,6 @@ interface MenuView {
   actions: MessageAction[];
   anchor: MessageMenuAnchor | null;
   position: BubblePosition;
-  confirmDelete: boolean;
   /** Lot réactions : la capsule des six réactions au-dessus du message. */
   reacting: boolean;
 }
@@ -386,10 +414,21 @@ export default function ConversationScreen() {
   const insets = useSafeAreaInsets();
   const glass = useMessageGlass();
   const keyboardShown = useKeyboardShown();
+  const reportBlock = useReportBlock();
+  const owner = useAuth().session?.user.id;
   const [thread, setThread] = useState<ConversationThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
-  const [draft, setDraft] = useState("");
+  // Le brouillon gardé de cette conversation (R6), repris à l'ouverture.
+  const draftFor = draftKey(owner, id ?? userId);
+  const [draft, setDraftText] = useState(() => (draftFor ? (drafts.get(draftFor) ?? "") : ""));
+  /** Le champ, et le brouillon gardé avec lui (vide : oublié). */
+  function setDraft(text: string) {
+    setDraftText(text);
+    if (!draftFor) return;
+    if (text) drafts.set(draftFor, text);
+    else drafts.delete(draftFor);
+  }
   const [wish, setWish] = useState<PickedWish | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -408,12 +447,13 @@ export default function ConversationScreen() {
   const reactionsEnabled = useMessagesStatus().reactions === true;
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
-  const [profileMenu, setProfileMenu] = useState(false);
-  const [confirmDecline, setConfirmDecline] = useState(false);
   const [answering, setAnswering] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Hauteur de la zone d'écriture posée sur la conversation : la fin de la conversation s'arrête au-dessus d'elle.
   const [footerHeight, setFooterHeight] = useState(0);
+  // Hauteur mesurée de l'en-tête posé sur la conversation (R20) : avec le texte agrandi, le nom et le @ passent sur
+  // plus de hauteur ; la conversation commence toujours sous lui.
+  const [measuredHeader, setMeasuredHeader] = useState<number | null>(null);
   // Lot notifications : proposées une fois, après votre premier message envoyé (build 11, point 10b).
   const pushOffer = usePushOffer();
   const offerPush = pushOffer.offer;
@@ -541,7 +581,9 @@ export default function ConversationScreen() {
     try {
       const text = draft.trim();
       const sent = await sendMessage({ recipientId: thread.other.id, ...(text ? { text } : {}), ...(replyTo ? { replyToId: replyTo.id } : {}), ...attachmentFor(wish) });
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      // Charte (R17) : plus de vibration à chaque message envoyé (seulement aux changements de choix, et pour « enregistré »
+      // ou « supprimé »). Le message est parti : son brouillon gardé aussi (R6).
+      if (draftFor) drafts.delete(draftFor);
       if (wish?.kind === "match") {
         // Statistiques : d'où la pièce est partie, rien d'autre (liste fermée, consentement).
         track("piece_sent_to_friend", { from: pieceToSend(wish.id)?.from });
@@ -604,7 +646,7 @@ export default function ConversationScreen() {
       setMenuStep("root");
       setMenuFor(message);
     } else {
-      setMenuView({ message, actions: list, anchor, position, confirmDelete: false, reacting });
+      setMenuView({ message, actions: list, anchor, position, reacting });
       setSheetFor(message);
     }
   }
@@ -678,7 +720,14 @@ export default function ConversationScreen() {
     return null;
   }
 
-  /** Supprimer un de ses messages, pour les deux membres (déjà confirmé dans le menu). */
+  /** « Supprimer » (charte d'homogénéité, R3, 16 décembre 2026) : l'alerte au centre (lib/confirm.ts : celle d'iOS sur
+   * l'iPhone, la boîte au centre de la page sur le site), « Annuler » et « Supprimer » en rouge ; seul ce bouton
+   * supprime. Plus de confirmation dans le menu en verre : il se ferme d'abord. */
+  function askDelete(message: ChatMessage) {
+    confirmDestructive({ title: t.messageActions.deleteConfirm, confirmLabel: t.messageActions.delete, onConfirm: () => void handleDelete(message) });
+  }
+
+  /** Supprimer un de ses messages, pour les deux membres (une fois confirmé par l'alerte au centre). */
   async function handleDelete(message: ChatMessage) {
     try {
       await deleteMessage(message.id);
@@ -694,13 +743,12 @@ export default function ConversationScreen() {
   }
 
   /** Une action choisie par VoiceOver sur la bulle (build 11 : plus de bouton
-   * « ••• ») : « Supprimer » ouvre le menu sur sa confirmation ; « Signaler »
-   * et « Bloquer », le menu existant à la bonne étape (aucun menu à attendre :
-   * rien ne se ferme) ; le reste, comme depuis le menu. */
+   * « ••• ») : « Supprimer » pose l'alerte au centre tout de suite (aucun menu
+   * à attendre : rien ne se ferme) ; « Signaler » et « Bloquer », le menu
+   * existant à la bonne étape ; le reste, comme depuis le menu. */
   function handleBubbleAction(message: ChatMessage, action: MessageAction) {
     if (action === "delete") {
-      setMenuView({ message, actions: actionsFor(message), anchor: null, position: "alone", confirmDelete: true, reacting: false });
-      setSheetFor(message);
+      askDelete(message);
     } else if (action === "report" || action === "block") {
       setMenuStep(action === "report" ? "report" : "confirmBlock");
       setMenuFor(message);
@@ -712,7 +760,9 @@ export default function ConversationScreen() {
   function handleAction(message: ChatMessage, action: MessageAction) {
     if (action === "like" || action === "unlike") void toggleLike(message, action === "like");
     else if (action === "reply") setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
-    else if (action === "delete") void handleDelete(message);
+    // L'alerte une fois le menu en verre fermé : sur l'iPhone, une alerte demandée pendant qu'une fenêtre se referme
+    // n'est jamais montrée (lib/after-sheet-close.ts).
+    else if (action === "delete") afterSheet.schedule(() => askDelete(message));
     else if (action === "openPost") {
       // Même chemin que la carte dans la bulle (VoiceOver ne peut pas la toucher).
       if (message.post?.available) openPost(message.post.id);
@@ -738,6 +788,16 @@ export default function ConversationScreen() {
     } finally {
       setAnswering(false);
     }
+  }
+
+  /** « Refuser » (charte, R3) : l'alerte au centre, la question et une ligne, « Annuler » et « Refuser » en rouge. */
+  function askDecline() {
+    confirmDestructive({
+      title: t.messages.declineConfirm,
+      message: t.messages.declineConfirmLine,
+      confirmLabel: t.messages.declineConfirmCta,
+      onConfirm: () => void handleDecline(),
+    });
   }
 
   async function handleDecline() {
@@ -775,19 +835,29 @@ export default function ConversationScreen() {
   }
 
   const other = thread?.other;
-  const headerHeight = insets.top + NAV_HEIGHT;
+  // La hauteur de l'en-tête : mesurée (texte agrandi compris), sinon celle du croquis.
+  const headerHeight = measuredHeader ?? insets.top + NAV_HEIGHT;
+  // Charte d'homogénéité (R2, croquis 24, 16 décembre 2026) : le « ••• » de l'en-tête ouvre le menu d'iOS accroché à
+  // lui (« Signaler › » et ses motifs, « Bloquer {nom} » en rouge, qui demande l'alerte au centre) ; sur le site, la
+  // feuille commune des menus, mêmes actions (components/action-menu.tsx). Toujours visible (règle 1.2 d'Apple).
+  const profileActions = other ? reportBlock.actionsFor({ userId: other.id }, { name: other.displayName, onBlocked: () => goBack() }) : [];
   // L'en-tête : retour (chevron, « Retour » pour VoiceOver), l'autre membre, « Signaler ou bloquer ».
   // En verre et posé sur la conversation (`floating`) ; dans le flux tant qu'elle n'est pas là.
   const header = (floating: boolean) => (
-    <GlassSurface glass={glass} solid={styles.barSolid} style={[floating ? styles.headerFloating : null, { paddingTop: insets.top }]}>
+    <GlassSurface
+      glass={glass}
+      solid={styles.barSolid}
+      style={[floating ? styles.headerFloating : null, { paddingTop: insets.top }]}
+      onLayout={floating ? (event) => setMeasuredHeader(event.nativeEvent.layout.height) : undefined}
+    >
       <View style={styles.nav}>
-        <Pressable onPress={goBack} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.messages.back}>
+        <Pressable onPress={goBack} style={({ pressed }) => [styles.navSide, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.messages.back}>
           <ChevronIcon direction="left" size={28} tint={color.encre} />
         </Pressable>
         {other ? (
           <Pressable
             onPress={() => router.push({ pathname: "/profil", params: { id: other.id } })}
-            style={styles.navTitle}
+            style={({ pressed }) => [styles.navTitle, pressed ? pressedStyle : null]}
             accessibilityRole="link"
             accessibilityLabel={t.common.viewProfile(other.displayName)}
           >
@@ -805,9 +875,9 @@ export default function ConversationScreen() {
           <View style={styles.navTitle} />
         )}
         {other ? (
-          <Pressable onPress={() => setProfileMenu(true)} hitSlop={12} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.messages.more}>
+          <ActionMenu label={t.messages.more} actions={profileActions} testID="conversation-options">
             <MoreIcon size={20} tint={color.encre} />
-          </Pressable>
+          </ActionMenu>
         ) : (
           <View style={styles.navSide} />
         )}
@@ -817,23 +887,23 @@ export default function ConversationScreen() {
   );
 
   if (state !== "ready" || !thread || !other) {
+    // Charte d'homogénéité (R16, R25 ; croquis 26) : le chargement a la forme de la conversation (des bulles grisées,
+    // de chaque côté) ; l'échec, l'état d'erreur commun et « Réessayer » ; une conversation introuvable, l'écran vide
+    // commun avec UNE action, « Retour ».
     return (
       <View style={styles.screen}>
         {header(false)}
-        <View style={styles.centered}>
-          {state === "loading" ? (
-            <ActivityIndicator color={color.encre} />
-          ) : (
-            <>
-              <ErrorMessage style={styles.message}>{state === "not_found" ? t.messages.notFound : t.messages.loadConversationError}</ErrorMessage>
-              {state === "error" ? (
-                <Pressable onPress={() => void load()} style={styles.retry} accessibilityRole="button">
-                  <Text style={styles.retryLabel}>{t.common.retry}</Text>
-                </Pressable>
-              ) : null}
-            </>
-          )}
-        </View>
+        {state === "loading" ? (
+          <View style={styles.thread} accessibilityLabel={t.messages.loadingConversation} accessibilityRole="progressbar" testID="conversation-chargement">
+            {SKELETON_BUBBLES.map((bubble, index) => (
+              <Skeleton key={index} style={[styles.skeletonBubble, bubble.mine ? styles.skeletonMine : null, { width: bubble.width }]} />
+            ))}
+          </View>
+        ) : state === "error" ? (
+          <LoadFailure message={t.messages.loadConversationError} onRetry={() => void load()} />
+        ) : (
+          <EmptyState title={t.messages.notFound} action={{ label: t.common.back, onPress: goBack, variant: "tertiary" }} />
+        )}
       </View>
     );
   }
@@ -857,6 +927,8 @@ export default function ConversationScreen() {
             contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm, paddingBottom: footerHeight + space.md }]}
             scrollIndicatorInsets={{ top: headerHeight, bottom: footerHeight }}
             keyboardShouldPersistTaps="handled"
+            // Charte (R24) : glisser la conversation range le clavier.
+            keyboardDismissMode="on-drag"
             // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue.
             onLayout={scrollToEndIfStuck}
             onContentSizeChange={() => {
@@ -864,9 +936,8 @@ export default function ConversationScreen() {
             }}
           >
             {thread.hasOlder ? (
-              <Pressable onPress={() => void loadOlder()} disabled={loadingOlder} style={styles.older} accessibilityRole="button" accessibilityState={{ busy: loadingOlder }}>
-                {loadingOlder ? <ActivityIndicator color={color.encre} /> : <Text style={styles.olderLabel}>{t.messages.loadOlder}</Text>}
-              </Pressable>
+              // Charte (R9, R25) : le lien d'action commun ; occupé, la roue à la place du libellé.
+              <Button variant="tertiary" label={t.messages.loadOlder} onPress={loadOlder} loading={loadingOlder} style={styles.older} />
             ) : null}
             {messages.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
             {messages.map((message, index) => (
@@ -905,39 +976,18 @@ export default function ConversationScreen() {
             <View style={styles.footerInner} ref={keepToastClear}>
               {notice ? <Text style={styles.notice}>{notice}</Text> : null}
               {thread.sendMode === "answer" ? (
-                confirmDecline ? (
-                  <View style={styles.confirm}>
-                    <Text style={styles.confirmText} accessibilityRole="alert">
-                      {t.messages.declineConfirm}
-                    </Text>
-                    <View style={styles.answerRow}>
-                      <Pressable style={styles.answerButton} onPress={() => setConfirmDecline(false)} disabled={answering} accessibilityRole="button">
-                        <Text style={styles.answerLabel}>{t.messages.cancel}</Text>
-                      </Pressable>
-                      <Pressable style={styles.answerButton} onPress={() => void handleDecline()} disabled={answering} accessibilityRole="button" accessibilityState={{ busy: answering }}>
-                        <Text style={[styles.answerLabel, styles.danger]}>{t.messages.declineConfirmCta}</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ) : (
-                  <View style={styles.answerRow}>
-                    <Pressable
-                      style={[styles.answerButton, styles.acceptButton]}
-                      onPress={() => void handleAccept()}
-                      disabled={answering}
-                      accessibilityRole="button"
-                      accessibilityState={{ busy: answering }}
-                    >
-                      <Text style={[styles.answerLabel, styles.acceptLabel]}>{t.messages.accept}</Text>
-                    </Pressable>
-                    <Pressable style={styles.answerButton} onPress={() => setConfirmDecline(true)} disabled={answering} accessibilityRole="button">
-                      <Text style={styles.answerLabel}>{t.messages.decline}</Text>
-                    </Pressable>
-                    <Pressable style={styles.answerButton} onPress={() => setProfileMenu(true)} disabled={answering} accessibilityRole="button">
-                      <Text style={[styles.answerLabel, styles.danger]}>{t.messages.block}</Text>
-                    </Pressable>
-                  </View>
-                )
+                // Charte d'homogénéité (R3, R9) : les boutons communs ; « Refuser » et « Bloquer » demandent l'alerte au
+                // centre (la question, une ligne, « Annuler » et le verbe en rouge), plus une confirmation écrite ici.
+                <View style={styles.answerRow}>
+                  <Button label={t.messages.accept} onPress={handleAccept} loading={answering} style={styles.answerButton} />
+                  <Button variant="secondary" label={t.messages.decline} onPress={askDecline} disabled={answering} style={styles.answerButton} />
+                  <Button
+                    variant="destructive"
+                    label={t.messages.block}
+                    onPress={() => reportBlock.askBlock(other.id, { name: other.displayName, onBlocked: () => goBack() })}
+                    disabled={answering}
+                  />
+                </View>
               ) : canWrite(thread.sendMode) ? (
                 <>
                   {/* Réponse à un message précis : rappelé au-dessus du champ, avec un bouton pour l'annuler. */}
@@ -953,8 +1003,13 @@ export default function ConversationScreen() {
                           </Text>
                         ) : null}
                       </View>
-                      <Pressable onPress={() => setReplyTo(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.messageActions.cancelReply}>
-                        <Text style={styles.attachedRemove}>×</Text>
+                      <Pressable
+                        onPress={() => setReplyTo(null)}
+                        style={({ pressed }) => [styles.remove, pressed ? pressedStyle : null]}
+                        accessibilityRole="button"
+                        accessibilityLabel={t.messageActions.cancelReply}
+                      >
+                        <CloseIcon size={14} tint={color.acier} />
                       </Pressable>
                     </View>
                   ) : null}
@@ -966,15 +1021,21 @@ export default function ConversationScreen() {
                       <Text style={styles.attachedTitle} numberOfLines={1}>
                         {attachedLabels(wish).title}
                       </Text>
-                      <Pressable onPress={() => setWish(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={attachedLabels(wish).remove}>
-                        <Text style={styles.attachedRemove}>×</Text>
+                      <Pressable
+                        onPress={() => setWish(null)}
+                        style={({ pressed }) => [styles.remove, pressed ? pressedStyle : null]}
+                        accessibilityRole="button"
+                        accessibilityLabel={attachedLabels(wish).remove}
+                      >
+                        <CloseIcon size={14} tint={color.acier} />
                       </Pressable>
                     </View>
                   ) : null}
                   <View style={styles.composer}>
                     <Pressable
                       onPress={() => setPickerOpen(true)}
-                      style={styles.attach}
+                      hitSlop={ATTACH_HIT_SLOP}
+                      style={({ pressed }) => [styles.attach, pressed ? pressedStyle : null]}
                       accessibilityRole="button"
                       accessibilityLabel={t.messages.attachWish}
                       testID="joindre-envie"
@@ -1054,7 +1115,6 @@ export default function ConversationScreen() {
         // du message quand la place manque dessous) ; le message soulevé ne passe jamais sous l'en-tête.
         headerHeight={headerHeight}
         composerHeight={footerHeight}
-        confirmDeleteFirst={menuView?.confirmDelete === true}
         preview={
           menuView?.anchor ? (
             <Bubble
@@ -1081,7 +1141,6 @@ export default function ConversationScreen() {
           if (sheetFor) handleAction(sheetFor, action);
         }}
       />
-      <ReportBlockMenu visible={profileMenu} onClose={() => setProfileMenu(false)} userId={other.id} onBlocked={() => goBack()} />
       {pushOffer.sheet}
     </View>
   );
@@ -1093,29 +1152,29 @@ const styles = themedStyles(() => ({
   // En-tête et zone d'écriture : pleins (porcelaine) quand le verre n'est pas là.
   barSolid: { backgroundColor: color.porcelaine },
   headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },
-  nav: { height: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs, gap: space.xs },
-  navSide: { minWidth: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  navTitle: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
+  // Au moins 52 pt (R20) : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
+  nav: { minHeight: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs, gap: space.xs },
+  navSide: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  navTitle: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.touchTarget },
   navText: { flexShrink: 1 },
-  navName: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  navHandle: { fontSize: font.caption, color: color.acier },
+  navName: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  navHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Le filet du verre : une vue à part, posée au-dessus de lui (une bordure passerait dessous).
   hairlineBottom: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
-  message: { fontSize: font.secondary, textAlign: "center", marginTop: space.xs },
-  retry: { marginTop: space.md, minHeight: 44, justifyContent: "center" },
-  retryLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
+  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
   thread: { paddingHorizontal: space.md, maxWidth: 640, alignSelf: "center", width: "100%" },
-  older: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
-  olderLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.xl },
+  // Le chargement : des bulles grisées, chacune de son côté (R25).
+  skeletonBubble: { height: 36, borderRadius: BUBBLE_RADIUS, marginTop: space.sm + 2, alignSelf: "flex-start" },
+  skeletonMine: { alignSelf: "flex-end" },
+  older: { alignSelf: "center" },
+  empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.xl },
   // Entre deux bulles d'un groupe : 2 points ; entre deux groupes : 10 (le croquis).
   blockJoined: { marginTop: 2 },
   blockGroup: { marginTop: 10 },
   // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
   blockLiked: { marginBottom: 8 },
-  separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.xs },
+  separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.xs },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
   rowTheirs: { justifyContent: "flex-start" },
@@ -1131,13 +1190,13 @@ const styles = themedStyles(() => ({
   // Le message soulevé au-dessus du menu en verre : une ombre légère, d'une couleur d'ombre dans les deux thèmes
   // (`ombre` ; l'encre faisait un halo ivoire en sombre).
   bubbleLifted: { shadowColor: color.ombre, shadowOpacity: 0.14, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
-  bubbleText: { fontSize: font.body, color: color.encre, lineHeight: 22 },
+  bubbleText: { fontSize: font.body, color: color.encre, lineHeight: lineHeight.body },
   bubbleTextMine: { color: color.blanc },
-  bubbleDeleted: { fontSize: font.secondary, fontStyle: "italic", color: color.acier, lineHeight: 21 },
+  bubbleDeleted: { fontSize: font.secondary, fontStyle: "italic", color: color.acier, lineHeight: lineHeight.secondary },
   quote: { borderLeftWidth: 2, borderLeftColor: color.acier, paddingLeft: space.sm, gap: 1 },
   quoteMine: { borderLeftColor: color.blanc },
-  quoteWho: { fontSize: font.caption, fontWeight: "600", color: color.encre },
-  quoteText: { fontSize: font.caption, color: color.encre, lineHeight: 17, opacity: 0.85 },
+  quoteWho: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
+  quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption, opacity: 0.85 },
   // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis).
   liked: {
     position: "absolute",
@@ -1161,12 +1220,12 @@ const styles = themedStyles(() => ({
   // Le « ••• » du site, centré sur la bulle, à côté d'elle (24 points au moins à viser, règle du site).
   webOptions: { minWidth: 28, minHeight: 28, marginHorizontal: 2, alignSelf: "center", alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   replyText: { flex: 1, minWidth: 0 },
-  replyTitle: { fontSize: font.caption, fontWeight: "600", color: color.encre },
-  replyExcerpt: { fontSize: font.caption, color: color.acier },
-  receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: 18, fontSize: font.caption, color: color.acier },
+  replyTitle: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
+  replyExcerpt: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingTop: space.sm },
   footerInner: { gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
-  notice: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  notice: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   attach: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
   // La capsule du croquis : le champ, et le rond d'envoi dedans, en bas à droite (le champ grandit vers le haut).
@@ -1187,7 +1246,7 @@ const styles = themedStyles(() => ({
   input: { flex: 1, minHeight: 38, maxHeight: 120, paddingTop: 9, paddingBottom: 9, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
   send: { width: 30, height: 30, marginBottom: 4, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
   sendDisabled: { backgroundColor: color.inactif },
-  counter: { fontSize: font.caption, color: color.acier, alignSelf: "flex-end" },
+  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end" },
   attached: {
     flexDirection: "row",
     alignItems: "center",
@@ -1200,26 +1259,13 @@ const styles = themedStyles(() => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
   },
-  attachedThumb: { width: 36, height: 36, borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.filet },
+  // La vignette jointe : le rayon des vignettes de toute l'app (R27).
+  attachedThumb: { width: 36, height: 36, borderRadius: radius.thumb, overflow: "hidden", backgroundColor: color.filet },
   fill: { width: "100%", height: "100%" },
-  attachedTitle: { flex: 1, fontSize: font.secondary, color: color.encre },
-  attachedRemove: { fontSize: 22, color: color.acier, paddingHorizontal: space.xs },
-  answerRow: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
-  answerButton: {
-    flexGrow: 1,
-    minHeight: 44,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.filet,
-    backgroundColor: color.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  acceptButton: { backgroundColor: color.vert, borderColor: color.vert },
-  answerLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  acceptLabel: { color: color.blanc },
-  danger: { color: color.danger },
-  confirm: { gap: space.sm },
-  confirmText: { fontSize: font.secondary, color: color.encre, lineHeight: 19 },
+  attachedTitle: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  // « × » : l'icône fine des croix, dans 44 pt sous le doigt (R13, R31).
+  remove: { minWidth: size.touchTarget, minHeight: size.touchTarget, marginVertical: -space.xs, alignItems: "center", justifyContent: "center" },
+  // Accepter / Refuser côte à côte (le même bouton que partout, R9), « Bloquer » en texte rouge au bout.
+  answerRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  answerButton: { flexGrow: 1, flexBasis: 120 },
 }));

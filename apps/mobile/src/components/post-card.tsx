@@ -1,13 +1,13 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Animated, Pressable, Text, View } from "react-native";
+import { Animated, Platform, Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
 import { ApiError, reactToPost, savePost, unsavePost } from "@/lib/api";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
-import { color, font, radius, space } from "@/theme/tokens";
-import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, ShareIcon, TaggedPeopleIcon, VerifiedIcon } from "@/components/icons";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon } from "@/components/icons";
 import { sharePost } from "@/lib/share-post";
 import { sendPostHref } from "@/lib/send-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
@@ -28,8 +28,30 @@ import { peopleShown, photosOf } from "@/lib/post-extras";
 import { useAuth } from "@/lib/auth-context";
 import { SavePostSheet } from "@/components/save-post-sheet";
 import { bookmarkA11y, bookmarkShown, bookmarkTapAction, filedMessage, saveReducer, saveRequestCollection, saveStateOf, type SaveState } from "@/lib/saved-posts";
+import type { MenuAction } from "@/lib/native-menus";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { pressedStyle, withPressed } from "@/theme/pressed";
 
 const DOUBLE_TAP_DELAY_MS = 300;
+
+// Charte d'homogénéité (16 décembre 2026, règles R2, R4, R7, R13, R17, R31 ; croquis 24 « Publication », validé par le
+// fondateur le même jour : « Comme Instagram : icônes seules avec leur nombre, cibles de 44 pt, Enregistrer à droite.
+// « ••• » ou appui long sur la publication → ce menu d'iOS (le même partout). Bloquer → alerte au centre. ») :
+// - la rangée : le cœur et son nombre, les commentaires et leur nombre, « Envoyer », puis le signet tout à droite ;
+//   icônes de 26 pt à l'encre, chacune dans sa cible de 44 pt (le remplissage, pas `hitSlop` que le site ignore) ;
+//   « Partager » passe dans le menu (croquis 24) ;
+// - « ••• » (en haut à droite) et l'appui long sur la photo ouvrent LE MÊME menu : Enregistrer, Ajouter à une
+//   collection, Partager, puis les actions de l'écran (`menuActions` : Signaler › et Bloquer, ou celles de l'auteur) ;
+//   VoiceOver les garde sur la photo (actions d'accessibilité) ;
+// - aimer ne fait plus vibrer (R17 : jamais à chaque toucher) ; enregistrer, si (le « succès » d'iOS) ;
+// - « Réduire les animations » : le cœur du double toucher paraît en fondu, sans rebond (R13).
+
+/** La taille des icônes de la rangée d'actions (R31 : 26 pt, croquis 10 et 24). */
+const ACTION_ICON = 26;
+/** Leur trait, pour une boîte de 24 (1,5) ; le cœur, dessiné dans une boîte de 18, prend le même trait rendu. */
+const ACTION_STROKE = 1.5;
+const HEART_STROKE = (ACTION_STROKE * 18) / 24;
 
 function mediaLabel(post: Post): string {
   const label = post.type === "wish" ? t.post.wishBy(post.author.displayName) : t.post.photoBy(post.author.displayName);
@@ -51,13 +73,15 @@ function PostMedia({ post }: { post: Post }) {
 // photo de l'auteur ouvrent son profil quand `onPressAuthor` est fourni.
 export function PostCard({
   post,
-  onOpenMenu,
+  menuActions,
   onPressAuthor,
   onOpenComments,
   commentCount,
 }: {
   post: Post;
-  onOpenMenu?: () => void;
+  /** Les actions de l'écran dans le menu « ••• » et l'appui long (Signaler › et Bloquer, ou celles de l'auteur), après
+   * Enregistrer et Partager. */
+  menuActions?: readonly MenuAction[];
   onPressAuthor?: () => void;
   /** Ouvre la publication et ses commentaires (absent : déjà dessus). */
   onOpenComments?: () => void;
@@ -66,6 +90,7 @@ export function PostCard({
 }) {
   const { showToast } = useToast();
   const router = useRouter();
+  const reduceMotion = useReduceMotion();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
   const canSendInMessage = useMessagesStatus().actions === true;
@@ -102,9 +127,9 @@ export function PostCard({
     if (e instanceof ApiError && e.status === 429) showToast(e.message);
   }
 
+  // Aimer : affiché tout de suite, confirmé par le serveur, annulé s'il refuse (R26) ; sans vibration (R17).
   async function like() {
     if (reacted) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setReacted(true);
     setReactionCount((c) => c + 1);
     try {
@@ -120,7 +145,6 @@ export function PostCard({
 
   async function handleReactButton() {
     setBusy(true);
-    if (!reacted) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setReacted((r) => !r);
     setReactionCount((c) => c + (reacted ? -1 : 1));
     try {
@@ -145,7 +169,8 @@ export function PostCard({
     if (action === "save") dispatchSave({ type: "save" });
     else if (action === "unsave") dispatchSave({ type: "unsave" });
     else dispatchSave({ type: "file", collectionId: action.collectionId });
-    if (action !== "unsave") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    // Enregistrée (ou ajoutée à une collection) : le « succès » d'iOS ; retirée : rien (R17).
+    if (action !== "unsave") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     try {
       if (action === "unsave") {
         await unsavePost(post.id);
@@ -169,18 +194,39 @@ export function PostCard({
     else void changeSave("save");
   }
 
+  async function share() {
+    const outcome = await sharePost(post);
+    if (outcome === "copied") showToast(t.comments.linkCopied);
+  }
+
   function handleMediaPress() {
     const now = Date.now();
     if (now - lastTapRef.current < DOUBLE_TAP_DELAY_MS) {
       like();
       heartPop.setValue(0);
+      // « Réduire les animations » : le cœur paraît et s'efface en fondu, sans rebond ni changement de taille.
       Animated.sequence([
-        Animated.spring(heartPop, { toValue: 1, useNativeDriver: true, friction: 4 }),
-        Animated.timing(heartPop, { toValue: 0, duration: 220, delay: 300, useNativeDriver: true }),
+        reduceMotion
+          ? Animated.timing(heartPop, { toValue: 1, duration: 150, useNativeDriver: Platform.OS !== "web" })
+          : Animated.spring(heartPop, { toValue: 1, useNativeDriver: Platform.OS !== "web", friction: 4 }),
+        Animated.timing(heartPop, { toValue: 0, duration: 220, delay: 300, useNativeDriver: Platform.OS !== "web" }),
       ]).start();
     }
     lastTapRef.current = now;
   }
+
+  // Le menu de la publication (croquis 24) : le même pour « ••• », l'appui long et VoiceOver.
+  const actions: MenuAction[] = [];
+  if (withBookmark) {
+    actions.push(
+      saveState.saved
+        ? { key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", disabled: saveBusy, onPress: () => void changeSave("unsave") }
+        : { key: "save", label: t.savedPosts.save, systemImage: "bookmark", disabled: saveBusy, onPress: () => void changeSave("save") },
+      { key: "file", label: t.savedPosts.file, disabled: saveBusy, onPress: () => setSaveSheetOpen(true) }
+    );
+  }
+  actions.push({ key: "share", label: t.post.share, systemImage: "square.and.arrow.up", onPress: () => void share() });
+  actions.push(...(menuActions ?? []));
 
   return (
     <View style={styles.post}>
@@ -188,7 +234,7 @@ export function PostCard({
         <Pressable
           onPress={onPressAuthor}
           disabled={!onPressAuthor}
-          style={styles.authorLink}
+          style={withPressed(styles.authorLink)}
           accessibilityRole={onPressAuthor ? "link" : undefined}
           accessibilityLabel={onPressAuthor ? t.common.viewProfile(post.author.displayName) : undefined}
         >
@@ -198,24 +244,29 @@ export function PostCard({
         {/* Badge « achat vérifié » : jamais sur une envie (lot 5). */}
         {post.type !== "wish" && post.vaultItem?.verified ? <VerifiedIcon size={13} /> : null}
         <Text style={styles.timestamp}>{timeAgo(post.createdAt, getActiveLocale())}</Text>
-        {onOpenMenu ? (
-          <Pressable onPress={onOpenMenu} hitSlop={11} style={styles.moreButton} accessibilityRole="button" accessibilityLabel={t.common.moreOptions}>
-            <MoreIcon size={18} tint={color.acier} />
-          </Pressable>
-        ) : null}
+        {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
+        <ActionMenu label={t.common.moreOptions} actions={actions} style={styles.moreButton} testID="publication-options">
+          <MoreIcon size={22} tint={color.encre} />
+        </ActionMenu>
       </View>
 
       <View>
       {photos.length > 1 ? (
         <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} />
       ) : (
-      <Pressable
-        onPress={handleMediaPress}
-        accessibilityRole="image"
-        accessibilityLabel={mediaLabel(post)}
-      >
-        <PostMedia post={post} />
-      </Pressable>
+      // L'appui long sur la photo : le même menu que « ••• » (R4) ; deux touchers aiment toujours.
+      <ActionContextMenu actions={actions}>
+        {(menu) => (
+          <Pressable
+            onPress={handleMediaPress}
+            {...menu}
+            accessibilityRole="image"
+            accessibilityLabel={mediaLabel(post)}
+          >
+            <PostMedia post={post} />
+          </Pressable>
+        )}
+      </ActionContextMenu>
       )}
         <Animated.View
           pointerEvents="none"
@@ -223,7 +274,7 @@ export function PostCard({
             styles.heartOverlay,
             {
               opacity: heartPop,
-              transform: [{ scale: heartPop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.15] }) }],
+              transform: reduceMotion ? [] : [{ scale: heartPop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.15] }) }],
             },
           ]}
         >
@@ -233,7 +284,7 @@ export function PostCard({
         {people.length > 0 ? (
           <Pressable
             onPress={() => setPeopleOpen(true)}
-            style={styles.peopleButton}
+            style={withPressed(styles.peopleButton)}
             accessibilityRole="button"
             accessibilityLabel={t.carousel.showPeople(people.length)}
             testID="personnes-identifiees"
@@ -241,6 +292,87 @@ export function PostCard({
             <View style={styles.peopleBadge}>
               <TaggedPeopleIcon size={15} />
             </View>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {/* Croquis 24 : la rangée d'actions juste sous la photo, puis la légende. */}
+      <View style={styles.actions}>
+        {/* Le cœur aime ou n'aime plus ; le nombre, à côté, ouvre la liste
+            « Aimé par » (lot « vie sociale »). À zéro : un simple texte, dans
+            le bouton du cœur — le toucher aime, comme avant. */}
+        <View style={styles.likeGroup}>
+          <Pressable
+            onPress={handleReactButton}
+            disabled={busy}
+            style={({ pressed }) => [styles.likeButton, likeCountOpensList(reactionCount) ? styles.likeButtonBeforeCount : styles.likeButtonAlone, pressed ? pressedStyle : null]}
+            accessibilityRole="button"
+            accessibilityLabel={reacted ? t.post.unlike : t.post.like}
+            accessibilityState={{ selected: reacted }}
+            testID="bouton-jaime"
+          >
+            <HeartIcon size={ACTION_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+            {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}
+          </Pressable>
+          {likeCountOpensList(reactionCount) ? (
+            <Pressable
+              onPress={() => router.push(likesListRoute(post.id, reactionCount))}
+              style={withPressed(styles.likeCount)}
+              accessibilityRole="link"
+              accessibilityLabel={t.memberLists.openLikes(reactionCount)}
+              testID="nombre-jaime"
+            >
+              <Text style={styles.reactCount}>{reactionCount}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <Pressable
+          onPress={onOpenComments}
+          disabled={!onOpenComments}
+          style={withPressed(styles.reactRow)}
+          accessibilityRole="button"
+          accessibilityLabel={t.comments.countLabel(commentCount ?? post.commentCount)}
+        >
+          <CommentIcon size={ACTION_ICON} tint={color.encre} strokeWidth={ACTION_STROKE} />
+          <Text style={styles.reactCount}>{commentCount ?? post.commentCount}</Text>
+        </Pressable>
+        {/* Envoyer cette publication dans un message : le choix de la conversation,
+            puis la conversation avec la publication jointe. La personne qui la
+            reçoit ne la voit que si elle a le droit de la voir (jamais proposé
+            pour une publication que vous seul pouvez voir). */}
+        {canSendInMessage && post.privacy !== "private" ? (
+          <Pressable
+            onPress={() => router.push(sendPostHref(post.id))}
+            style={withPressed(styles.iconButton)}
+            accessibilityRole="button"
+            accessibilityLabel={t.messageActions.sendPost}
+            testID="envoyer-publication"
+          >
+            <SendIcon size={ACTION_ICON} tint={color.encre} strokeWidth={ACTION_STROKE} />
+          </Pressable>
+        ) : null}
+        {/* Publications enregistrées (migration 0048) : le signet, au bout de la
+            rangée (croquis 24 : « Enregistrer à droite »). Pas enregistrée : le
+            toucher l'enregistre ; enregistrée : il ouvre les choix (ajouter à une
+            collection, retirer). L'appui long les ouvre aussi (iPhone). */}
+        {withBookmark ? (
+          <Pressable
+            onPress={handleBookmarkPress}
+            onLongPress={() => setSaveSheetOpen(true)}
+            disabled={saveBusy}
+            style={({ pressed }) => [styles.bookmarkButton, pressed ? pressedStyle : null]}
+            accessibilityRole="button"
+            accessibilityLabel={bookmarkA11y(saveState).label}
+            accessibilityHint={bookmarkA11y(saveState).hint}
+            accessibilityState={{ selected: saveState.saved, disabled: saveBusy }}
+            // VoiceOver : « Ajouter à une collection » ouvre les choix, comme l'appui long, même avant d'enregistrer.
+            accessibilityActions={[{ name: "file", label: t.savedPosts.file }]}
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === "file") setSaveSheetOpen(true);
+            }}
+            testID="bouton-enregistrer"
+          >
+            <BookmarkIcon size={ACTION_ICON} tint={color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
           </Pressable>
         ) : null}
       </View>
@@ -280,7 +412,7 @@ export function PostCard({
             piece.merchantUrl ? (
               <Pressable
                 key={piece.id}
-                style={styles.tagChip}
+                style={withPressed(styles.tagChip)}
                 hitSlop={{ top: 9, bottom: 9 }}
                 onPress={() =>
                   openMerchantLink({ matchId: piece.productMatchId, url: piece.merchantUrl!, context: "post" })
@@ -308,97 +440,6 @@ export function PostCard({
         </View>
       ) : null}
 
-      <View style={styles.actions}>
-        {/* Le cœur aime ou n'aime plus ; le nombre, à côté, ouvre la liste
-            « Aimé par » (lot « vie sociale »). À zéro : un simple texte, dans
-            le bouton du cœur — le toucher aime, comme avant. */}
-        <View style={styles.likeGroup}>
-          <Pressable
-            onPress={handleReactButton}
-            disabled={busy}
-            style={[styles.likeButton, likeCountOpensList(reactionCount) ? styles.likeButtonBeforeCount : styles.likeButtonAlone]}
-            accessibilityRole="button"
-            accessibilityLabel={reacted ? t.post.unlike : t.post.like}
-            testID="bouton-jaime"
-          >
-            <HeartIcon size={19} tint={reacted ? color.encre : color.acier} filled={reacted} />
-            {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}
-          </Pressable>
-          {likeCountOpensList(reactionCount) ? (
-            <Pressable
-              onPress={() => router.push(likesListRoute(post.id, reactionCount))}
-              style={styles.likeCount}
-              accessibilityRole="link"
-              accessibilityLabel={t.memberLists.openLikes(reactionCount)}
-              testID="nombre-jaime"
-            >
-              <Text style={styles.reactCount}>{reactionCount}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        <Pressable
-          onPress={onOpenComments}
-          disabled={!onOpenComments}
-          style={styles.reactRow}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={t.comments.countLabel(commentCount ?? post.commentCount)}
-        >
-          <CommentIcon size={19} />
-          <Text style={styles.reactCount}>{commentCount ?? post.commentCount}</Text>
-        </Pressable>
-        <Pressable
-          onPress={async () => {
-            const outcome = await sharePost(post);
-            if (outcome === "copied") showToast(t.comments.linkCopied);
-          }}
-          style={[styles.reactRow, styles.shareButton]}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={t.comments.share}
-        >
-          <ShareIcon size={19} />
-        </Pressable>
-        {/* Envoyer cette publication dans un message : le choix de la conversation,
-            puis la conversation avec la publication jointe. La personne qui la
-            reçoit ne la voit que si elle a le droit de la voir (jamais proposé
-            pour une publication que vous seul pouvez voir). */}
-        {canSendInMessage && post.privacy !== "private" ? (
-          <Pressable
-            onPress={() => router.push(sendPostHref(post.id))}
-            style={styles.reactRow}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel={t.messageActions.sendPost}
-            testID="envoyer-publication"
-          >
-            <SendIcon size={19} />
-          </Pressable>
-        ) : null}
-        {/* Publications enregistrées (migration 0048) : le signet, au bout de la
-            rangée. Pas enregistrée : le toucher l'enregistre ; enregistrée : il
-            ouvre les choix (ranger, retirer). L'appui long les ouvre aussi (iPhone). */}
-        {withBookmark ? (
-          <Pressable
-            onPress={handleBookmarkPress}
-            onLongPress={() => setSaveSheetOpen(true)}
-            disabled={saveBusy}
-            style={styles.bookmarkButton}
-            accessibilityRole="button"
-            accessibilityLabel={bookmarkA11y(saveState).label}
-            accessibilityHint={bookmarkA11y(saveState).hint}
-            accessibilityState={{ selected: saveState.saved, disabled: saveBusy }}
-            // VoiceOver : « Ranger » ouvre les choix, comme l'appui long, même avant d'enregistrer.
-            accessibilityActions={[{ name: "file", label: t.savedPosts.file }]}
-            onAccessibilityAction={(event) => {
-              if (event.nativeEvent.actionName === "file") setSaveSheetOpen(true);
-            }}
-            testID="bouton-enregistrer"
-          >
-            <BookmarkIcon size={19} tint={saveState.saved ? color.encre : color.acier} filled={saveState.saved} />
-          </Pressable>
-        ) : null}
-      </View>
       {withBookmark ? (
         <SavePostSheet
           visible={saveSheetOpen}
@@ -423,44 +464,46 @@ export function PostCard({
   );
 }
 
+/** Une cible de 44 pt autour d'une icône de 26 : 9 pt de chaque côté. */
+const ICON_PAD = (44 - ACTION_ICON) / 2;
+
 const styles = themedStyles(() => ({
-  post: { paddingHorizontal: space.lg, paddingBottom: 26 },
-  author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
-  authorName: { fontSize: 14, fontWeight: "600", color: color.encre },
-  timestamp: { fontSize: 12, color: color.acier, marginLeft: "auto" },
-  moreButton: { marginLeft: space.xs, padding: 2 },
+  // R19 : 16 pt de marge, comme le reste de l'app.
+  post: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
+  authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, flexShrink: 1 },
+  timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto" },
+  // « ••• » : sa zone de 44 pt déborde dans la marge, l'icône rejoint le bord du contenu (croquis 24).
+  moreButton: { marginRight: -ICON_PAD },
   media: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
   heartOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   // Cible de 44 points, l'icône de 28 dans le coin bas gauche de la photo.
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   peopleBadge: { width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  caption: { fontSize: 14.5, color: color.encre, marginTop: 12, lineHeight: 20 },
-  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.xs },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: 10 },
   wishBox: { marginTop: 12, gap: 2 },
-  wishLabel: { alignSelf: "flex-start", fontSize: 11.5, fontWeight: "600", color: color.acier, borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 2, marginBottom: 4 },
-  wishTitle: { fontSize: 14.5, fontWeight: "600", color: color.encre },
-  wishMeta: { fontSize: font.caption, color: color.acier },
+  wishLabel: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 2, marginBottom: 4 },
+  wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   tagChip: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 5, paddingHorizontal: 11 },
-  tagChipLabel: { fontSize: font.caption, color: color.encre },
-  actions: { flexDirection: "row", alignItems: "center", gap: space.lg, marginTop: 12 },
-  reactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 },
+  tagChipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
+  // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
+  actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },
+  reactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: ICON_PAD },
+  iconButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   likeGroup: { flexDirection: "row", alignItems: "center" },
   // Le cœur : une cible de 44 points au moins, par le remplissage (pas par
-  // « hitSlop », que le site ignore). Elle s'étend vers la gauche, dans la
-  // marge de la publication (24), et couvre les 6 points jusqu'au nombre :
-  // 19 + 19 (l'icône) + 6 = 44. Les marges négatives gardent l'icône, la
-  // rangée (32 de haut) et les écarts à leur place.
-  likeButton: { flexDirection: "row", alignItems: "center", minHeight: 44, minWidth: 44, paddingLeft: 19, marginLeft: -19, marginVertical: -6 },
-  likeButtonBeforeCount: { paddingRight: 6 },
+  // « hitSlop », que le site ignore) : 9 + 26 (l'icône) + 9 = 44.
+  likeButton: { flexDirection: "row", alignItems: "center", minHeight: 44, minWidth: 44, paddingLeft: 9 },
+  likeButtonBeforeCount: { paddingRight: 9 },
   // À zéro, le nombre est dans le bouton : le toucher aime.
-  likeButtonAlone: { gap: 6, paddingRight: 12, marginRight: -12 },
-  // Cible de 44 points de haut par le remplissage, sans grossir le texte.
-  likeCount: { minHeight: 44, paddingRight: 12, marginVertical: -6, marginRight: -12, justifyContent: "center" },
-  shareButton: { marginLeft: "auto" },
-  // Le signet : une cible de 44 points par le remplissage (le site ignore
-  // « hitSlop »), qui déborde dans la marge de droite de la publication ; les
-  // marges négatives gardent l'icône et la rangée à leur place.
-  bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "flex-end", justifyContent: "center", paddingRight: 12, marginRight: -12, marginVertical: -6, marginLeft: -space.sm },
-  reactCount: { fontSize: font.secondary, color: color.acier },
+  likeButtonAlone: { gap: 6, paddingRight: 9 },
+  // Le nombre qui ouvre « Aimé par » : 44 points de haut par le remplissage, sans grossir le texte.
+  likeCount: { minHeight: 44, paddingRight: 9, justifyContent: "center", marginLeft: -3 },
+  // Le signet, au bout de la rangée.
+  bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", marginLeft: "auto" },
+  reactCount: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   authorLink: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
 }));

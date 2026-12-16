@@ -1,33 +1,32 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { color, font, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { ReceivedPieces } from "@/components/received-pieces";
+import { ReceivedPieces, useReceivedPieces } from "@/components/received-pieces";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { AppRefreshControl } from "@/components/refresh-control";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Pièces reçues (lot 5, 5.C), ouvert depuis l'Activité (« … vous a envoyé
 // une pièce »). Même liste que l'onglet « Reçues » des Envies.
+// Charte d'homogénéité (16 décembre 2026, règles R11, R24, R32) : la barre commune des écrans poussés (« ‹ » de 44 pt,
+// le titre en 16 pt demi-gras, le filet seulement quand la liste passe dessous), le geste de retour par le bord gauche
+// (la pile), et « tirer pour rafraîchir ».
 export default function ReceivedPiecesScreen() {
   const router = useRouter();
+  const received = useReceivedPieces();
+  const { scrolled, scrollProps } = useScrolledUnder();
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/activite"))}
-          hitSlop={12}
-          style={styles.navBack}
-          accessibilityRole="button"
-          accessibilityLabel={t.received.back}
-        >
-          <Text style={styles.backLabel}>‹ {t.received.back}</Text>
-        </Pressable>
-      </View>
-      <ScrollView>
-        <Text style={styles.title} accessibilityRole="header">
-          {t.received.title}
-        </Text>
-        <ReceivedPieces />
+      <PushedHeader
+        onBack={() => (router.canGoBack() ? router.back() : router.replace("/activite"))}
+        title={t.received.title}
+        backLabel={t.received.back}
+        scrolled={scrolled}
+      />
+      <ScrollView {...scrollProps} refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />}>
+        <ReceivedPieces list={received} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -35,8 +34,4 @@ export default function ReceivedPiecesScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: space.lg },
-  navBack: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
-  backLabel: { color: color.encre, fontSize: font.secondary },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, paddingHorizontal: space.lg, maxWidth: 640, alignSelf: "center", width: "100%" },
 }));

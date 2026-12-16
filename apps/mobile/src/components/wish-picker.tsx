@@ -1,16 +1,20 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { ScrollView, View } from "react-native";
 import type { WishlistItem } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { fetchWishlist } from "@/lib/api";
 import type { AttachedKind } from "@/lib/conversations";
 import { loadErrorMessage } from "@/lib/load-error";
+import { BookmarkIcon } from "@/components/icons";
+import { Button } from "@/components/button";
+import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
+import { LoadFailure } from "@/components/load-failure";
+import { Skeleton } from "@/components/skeleton";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet } from "@/components/sheet";
+import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 
 /** Une envie choisie pour être jointe à un message : une de vos Envies, ou
  * (lot collections, « En parler ») une envie d'une collection de la personne
@@ -26,39 +30,52 @@ export interface PickedWish {
 
 // « Joindre une envie » (lot messages) : une de vos Envies, choisie dans la
 // liste. Le serveur en copie l'image au moment de l'envoi.
+// Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type » et 26 « Un écran vide », validés par le
+// fondateur le même jour) : le titre centré sous la poignée, une ligne de 56 pt par envie (vignette de 40 pt, filet
+// entre les lignes), plus de bouton « Fermer » (on tire vers le bas ou on touche le fond). Pendant la lecture, des
+// lignes-squelettes ; en échec, la phrase et « Réessayer » ; sans envie, l'écran vide commun.
 export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (wish: PickedWish) => void }) {
   const [items, setItems] = useState<WishlistItem[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  // Une lecture abandonnée (feuille refermée, « Réessayer » touché) ne remplit plus la liste.
+  const [run, setRun] = useState(0);
 
-  useEffect(() => {
-    if (!visible) return;
-    let cancelled = false;
+  const load = useCallback((isCurrent: () => boolean) => {
     setError(null);
+    setMoreError(null);
     fetchWishlist()
       .then((page) => {
-        if (cancelled) return;
+        if (!isCurrent()) return;
         setItems(page.items);
         setNextCursor(page.nextCursor);
       })
       .catch((e) => {
-        if (!cancelled) setError(loadErrorMessage(e, t.messages.pickerError));
+        if (isCurrent()) setError(loadErrorMessage(e, t.messages.pickerError));
       });
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    load(() => !cancelled);
     return () => {
       cancelled = true;
     };
-  }, [visible]);
+  }, [visible, run, load]);
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
+    setMoreError(null);
     try {
       const page = await fetchWishlist(nextCursor);
       setItems((current) => [...(current ?? []), ...page.items]);
       setNextCursor(page.nextCursor);
     } catch (e) {
-      setError(loadErrorMessage(e, t.messages.pickerError));
+      setMoreError(loadErrorMessage(e, t.messages.pickerError));
     } finally {
       setLoadingMore(false);
     }
@@ -67,55 +84,60 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer.
   return (
-    <Sheet visible={visible} onClose={onClose} closeLabel={t.messages.pickerClose} style={styles.sheet}>
-      <Text style={styles.title} accessibilityRole="header">
-        {t.messages.pickerTitle}
-      </Text>
+    <Sheet visible={visible} onClose={onClose} closeLabel={t.messages.pickerClose} style={styles.sheet} title={t.messages.pickerTitle}>
       <ScrollView contentContainerStyle={styles.list}>
-        {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        {items === null && !error ? <ActivityIndicator color={color.encre} /> : null}
-        {items?.length === 0 ? <Text style={styles.empty}>{t.messages.pickerEmpty}</Text> : null}
-        {items?.map((item) => (
-          <Pressable
-            key={item.id}
-            style={styles.row}
-            onPress={() => onPick({ id: item.id, title: item.title, imageUrl: item.imageUrl })}
-            accessibilityRole="button"
-            accessibilityLabel={t.messages.pickWish(item.title)}
-          >
-            <View style={styles.thumb}>
-              <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.fill} fit="cover" size="small" />
-            </View>
-            <Text style={styles.rowTitle} numberOfLines={2}>
-              {item.title}
-            </Text>
-          </Pressable>
-        ))}
-        {nextCursor ? (
-          <Pressable style={styles.more} onPress={() => void loadMore()} disabled={loadingMore} accessibilityRole="button" accessibilityState={{ busy: loadingMore }}>
-            {loadingMore ? <ActivityIndicator color={color.encre} /> : <Text style={styles.moreLabel}>{t.messages.loadMore}</Text>}
-          </Pressable>
+        {items === null && error ? (
+          <LoadFailure message={error} onRetry={() => setRun((n) => n + 1)} />
+        ) : items === null ? (
+          // Des lignes de la forme des vraies (R25), le temps de la lecture.
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={styles.skeletonRow}>
+                <Skeleton style={styles.thumb} />
+                <Skeleton style={styles.skeletonText} />
+              </View>
+            ))}
+          </View>
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+            title={t.messages.pickerEmptyTitle}
+            message={t.messages.pickerEmpty}
+          />
+        ) : (
+          <SheetRows>
+            {items.map((item) => (
+              <SheetRow
+                key={item.id}
+                label={item.title}
+                onPress={() => onPick({ id: item.id, title: item.title, imageUrl: item.imageUrl })}
+                accessibilityLabel={t.messages.pickWish(item.title)}
+                leading={
+                  <View style={styles.thumb}>
+                    <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.fill} fit="cover" size="small" />
+                  </View>
+                }
+              />
+            ))}
+          </SheetRows>
+        )}
+        {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
+        {items !== null && nextCursor ? (
+          <Button variant="tertiary" label={t.messages.pickerLoadMore} onPress={loadMore} loading={loadingMore} style={styles.more} />
         ) : null}
       </ScrollView>
-      <Pressable style={styles.cancel} onPress={onClose} accessibilityRole="button">
-        <Text style={styles.cancelLabel}>{t.messages.pickerClose}</Text>
-      </Pressable>
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  sheet: { maxHeight: "75%", paddingBottom: space.xl },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, paddingHorizontal: space.lg, marginBottom: space.sm },
-  list: { paddingHorizontal: space.lg, paddingBottom: space.md },
-  error: { fontSize: font.secondary, marginBottom: space.sm },
-  empty: { fontSize: font.secondary, color: color.acier, lineHeight: 20 },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.xs, minHeight: 56 },
-  thumb: { width: 52, height: 52, borderRadius: radius.pieceThumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  sheet: { maxHeight: "75%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
+  list: { paddingBottom: space.lg },
+  // Croquis 27 : la vignette de 40 pt d'une ligne de feuille, au rayon des vignettes (R27).
+  thumb: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
-  rowTitle: { flex: 1, fontSize: font.secondary, color: color.encre },
-  more: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  moreLabel: { ...lienSouligne, fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  cancel: { marginTop: space.sm, marginHorizontal: space.lg, paddingVertical: space.md, alignItems: "center", backgroundColor: color.plinthe, borderRadius: radius.md },
-  cancelLabel: { fontSize: font.body, color: color.encre, fontWeight: "600" },
+  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, paddingHorizontal: space.md },
+  skeletonText: { width: "55%", height: 13 },
+  moreError: { marginTop: space.sm, paddingHorizontal: space.md },
+  more: { alignSelf: "center", marginTop: space.xs },
 }));

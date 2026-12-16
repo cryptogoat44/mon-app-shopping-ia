@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { SearchVerdict } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { verdictSentence } from "@/lib/verdict";
+import { Button } from "@/components/button";
 import { Sheet, type SheetHandle } from "@/components/sheet";
+import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Le verdict (lot « verdict ») : une phrase en tête de l'écran Résultat,
@@ -37,7 +39,7 @@ export function VerdictLine({ verdict }: { verdict: SearchVerdict | undefined })
     <View>
       <Pressable
         onPress={() => setOpen(true)}
-        style={styles.box}
+        style={withPressed(styles.box)}
         // Deux lignes (36 points) : la zone touchable garde ses 44 points sur l'iPhone, sans espace vide à l'œil.
         hitSlop={{ top: 4, bottom: 4 }}
         accessibilityRole="button"
@@ -57,22 +59,18 @@ export function VerdictLine({ verdict }: { verdict: SearchVerdict | undefined })
 
 // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) ; montée seulement
 // ouverte, elle se ferme par sa référence pour garder son mouvement.
-/** La feuille : comment Spotto décide, ce qu'il ne fait pas, « J'ai compris ». */
+// Charte d'homogénéité (croquis 27 « La feuille type », R9 ; décision du fondateur du 16 décembre 2026) : le titre
+// centré de la feuille commune, les deux paragraphes, et UN bouton principal commun en bas (« OK », glossaire R30).
+/** La feuille : comment Spotto décide, ce qu'il ne fait pas, « OK ». */
 function VerdictSheet({ onClose }: { onClose: () => void }) {
   const sheet = useRef<SheetHandle>(null);
   return (
-    <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>
-      <Text style={styles.title} accessibilityRole="header">
-        {t.result.verdict.sheetTitle}
-      </Text>
-      {/* Grand texte sur un petit écran : les deux paragraphes défilent, « J'ai compris » reste visible. */}
-      <ScrollView style={styles.scroll}>
+    <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={t.result.verdict.sheetTitle} footer={<Button label={t.result.verdict.closeButton} onPress={() => sheet.current?.close()} fullWidth testID="verdict-fermer" />}>
+      {/* Grand texte sur un petit écran : les deux paragraphes défilent, « OK » reste visible. */}
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <Text style={styles.body}>{t.result.verdict.how}</Text>
         <Text style={styles.body}>{t.result.verdict.limits}</Text>
       </ScrollView>
-      <Pressable style={styles.close} onPress={() => sheet.current?.close()} accessibilityRole="button" testID="verdict-fermer">
-        <Text style={styles.closeLabel}>{t.result.verdict.closeButton}</Text>
-      </Pressable>
     </Sheet>
   );
 }
@@ -83,19 +81,11 @@ const styles = themedStyles(() => ({
   // Lot « fidélité aux maquettes » : la même phrase, mot pour mot, sans encadré, en 13 pt acier.
   // Lot « finitions de l'œil » : sous les pastilles (barre de tri), à la place du résumé ; aucune marge propre.
   box: { minHeight: 36, justifyContent: "center" },
-  sentence: { fontSize: font.caption, lineHeight: 18, color: color.acier, flexShrink: 1 },
+  sentence: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
   more: { fontSize: font.caption, color: color.acier },
-  sheet: {
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xl,
-    width: "100%",
-    maxWidth: 560,
-    maxHeight: "85%",
-    alignSelf: "center",
-  },
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
+  sheet: { width: "100%", maxWidth: size.contentMaxWidth, maxHeight: "85%", alignSelf: "center" },
   scroll: { flexGrow: 0 },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center" },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.sm, textAlign: "center" },
-  close: { marginTop: space.lg, minHeight: 48, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
-  closeLabel: { fontSize: font.body, fontWeight: "600", color: color.blanc },
+  scrollContent: { paddingHorizontal: space.md, gap: space.sm },
+  body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center" },
 }));

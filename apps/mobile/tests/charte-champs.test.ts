@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { appSources, elements, fakeSource, type Source } from "./charte-sources";
+
+// Garde de la charte d'homogénéité, règles R8 et R12 (décision du fondateur du 16 décembre 2026 : « une application
+// homogène, élégante… Je ne veux que tu rates aucun endroit ») : un champ de saisie est LE champ commun
+// (components/text-field.tsx : plein, coins de 12, 52 pt, filet fin, bord à l'encre quand on écrit, libellé dans le
+// champ et nom pour VoiceOver). Un <TextInput> écrit ailleurs : seulement les places listées, chacune avec sa raison,
+// et chacune garde le clavier aux couleurs de l'app et un nom pour VoiceOver. Les réglages de clavier et de
+// remplissage de chaque champ sont relus par tests/champs-de-saisie.test.ts.
+
+const SHARED_FIELD = "components/text-field.tsx";
+
+/** Les <TextInput> hors du champ commun, et pourquoi. */
+const INPUT_ALLOWED: Record<string, string> = {
+  "app/(app)/conversation.tsx": "la zone d'écriture d'un message : la capsule avec le rond d'envoi dedans (croquis « Conversation »)",
+  "components/profile-search.tsx": "le champ de recherche de profils (R5, croquis 15) : la loupe et la croix dans la pastille",
+  "components/recent-searches.tsx": "le champ de recherche de Spotter (R5, croquis 14), dans la barre qui monte en haut",
+  "components/wishlist-tools.tsx": "le champ de recherche des Envies, avec sa loupe et sa croix",
+  "app/(app)/choisir-conversation.tsx": "le champ de recherche d'une conversation (envoyer à un membre)",
+  "app/(app)/envoyer-envie.tsx": "le champ de recherche d'un profil (envoyer une envie, R5)",
+  "app/(app)/post-item/new.tsx": "le champ de recherche des personnes à identifier sur une photo",
+  "components/spot-launch-views.tsx": "le champ des mots d'une recherche de pièce (« Préciser », croquis 22) : un champ de recherche",
+  "components/link-entry.tsx": "le champ du lien collé, avec l'icône du lien, la croix et le bouton « Coller » d'Apple dans la même ligne",
+};
+
+/** Les <TextInput> d'un source, hors du champ commun. */
+function inputs(source: Source) {
+  return source.name === SHARED_FIELD ? [] : elements(source.code, "TextInput");
+}
+
+/** Les écarts à R8 et R12 : un <TextInput> hors des places listées ; ou, dans une place listée, sans le clavier aux
+ * couleurs de l'app ou sans nom pour VoiceOver. */
+function fieldFindings(sources: Source[]): string[] {
+  return sources.flatMap((source) =>
+    inputs(source)
+      .filter((input) => !(source.name in INPUT_ALLOWED) || !/\bkeyboardAppearance=\{getActiveScheme\(\)\}/.test(input.open) || !/\baccessibilityLabel=/.test(input.open))
+      .map((input) => `${source.name}:${input.line}`),
+  );
+}
+
+describe("R8 : un champ de saisie est le champ commun (components/text-field.tsx)", () => {
+  const sources = appSources();
+
+  it("aucun <TextInput> hors du champ commun et des places listées ; chacune au clavier de l'app, avec un nom", () => {
+    expect(fieldFindings(sources)).toEqual([]);
+  });
+
+  it("le champ commun garde le clavier aux couleurs de l'app, le libellé comme indication et comme nom", () => {
+    const shared = elements(sources.find((source) => source.name === SHARED_FIELD)!.code, "TextInput");
+    expect(shared).toHaveLength(1);
+    for (const rule of ["keyboardAppearance={getActiveScheme()}", "placeholder={label}", "accessibilityLabel={label}"]) expect(shared[0]!.open).toContain(rule);
+  });
+
+  it("les listes restent courtes : chaque place permise a encore son champ", () => {
+    for (const file of Object.keys(INPUT_ALLOWED)) expect(inputs(sources.find((source) => source.name === file)!).length, file).toBeGreaterThan(0);
+  });
+
+  it("le garde-fou refuse un champ dessiné à la main, et un champ permis sans le clavier de l'app ; un type ou un commentaire ne comptent pas", () => {
+    const handmade = '<TextInput style={styles.input} value={name} onChangeText={setName} placeholder={t.x.name} />';
+    expect(fieldFindings([fakeSource("app/(app)/edit-profile.tsx", handmade)])).toEqual(["app/(app)/edit-profile.tsx:1"]);
+    expect(fieldFindings([fakeSource("components/wishlist-tools.tsx", '<TextInput accessibilityLabel={t.x.search} returnKeyType="search" />')])).toEqual(["components/wishlist-tools.tsx:1"]);
+    expect(
+      fieldFindings([fakeSource("components/wishlist-tools.tsx", '<TextInput accessibilityLabel={t.x.search} keyboardAppearance={getActiveScheme()} returnKeyType="search" />')]),
+    ).toEqual([]);
+    expect(fieldFindings([fakeSource("app/sign-in.tsx", "const passwordRef = useRef<TextInput>(null);\n// Avant : <TextInput style={styles.input} />\n<TextField label={t.auth.password} secure />")])).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 import { WebTitle } from "@/components/web-title";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View, type StyleProp, type TextStyle } from "react-native";
+import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, isProfileComplete, type ConsentStatus, type VersionedConsentType } from "@monapp/shared-types";
@@ -12,16 +12,25 @@ import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } fro
 import type { LegalDocument } from "@/legal/types";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { getActiveLocale, t } from "@/i18n";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
 import { CheckboxRow } from "@/components/checkbox-row";
+import { Button } from "@/components/button";
+import { LoadFailure } from "@/components/load-failure";
+import { Skeleton } from "@/components/skeleton";
+import { PushedHeader, ScreenTitle, useScrolledUnder } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Affiche un document juridique (Lot Q, bloc 5). Lisible par tous, connecté
 // ou non (lien depuis l'inscription, adresse publique du site). Pour une
 // personne connectée au profil complet : état de son acceptation et bouton
 // « J'accepte cette version » si la version en vigueur n'est pas acceptée.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+// que tu rates aucun endroit ») : la barre commune des écrans poussés (« ‹ » de 44 pt, « Retour » pour VoiceOver, un
+// filet quand la page passe dessous ; R11, R32), le grand titre dans la page (comme Messages et l'Aide), 16 pt de
+// marge (R19), les titres de rubrique dans la police du système (R21). L'état de l'acceptation : une ligne grisée
+// pendant la lecture (R25), l'état d'erreur commun et « Réessayer » (R16), puis LE bouton plein commun (R9), occupé
+// pendant l'envoi, grisé tant que la case de l'âge n'est pas cochée (la case, juste au-dessus, dit pourquoi).
 
 function Paragraph({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
   return (
@@ -76,14 +85,17 @@ function Acceptance({ document }: { document: LegalDocument }) {
     }
   }
 
-  if (state.kind === "loading") return <ActivityIndicator color={color.acier} style={styles.acceptance} />;
+  if (state.kind === "loading") {
+    return (
+      <View style={styles.acceptance} accessibilityLabel={t.settings.consentLoading} accessibilityRole="progressbar">
+        <Skeleton style={styles.skeletonLine} />
+      </View>
+    );
+  }
   if (state.kind === "failed") {
     return (
       <View style={styles.acceptance}>
-        <ErrorMessage style={styles.body}>{t.legal.statusFailed}</ErrorMessage>
-        <Pressable accessibilityRole="button" onPress={load} hitSlop={12}>
-          <Text style={styles.link}>{t.legal.retry}</Text>
-        </Pressable>
+        <LoadFailure message={t.legal.statusFailed} onRetry={load} />
       </View>
     );
   }
@@ -94,21 +106,22 @@ function Acceptance({ document }: { document: LegalDocument }) {
   }
   const pending = state.pending;
   const needsAge = pending.includes("age_declaration");
-  const disabled = saving || (needsAge && !ageChecked);
+  const disabled = needsAge && !ageChecked;
   return (
     <View style={styles.acceptance}>
       {saveError ? <ErrorMessage style={styles.body}>{t.legal.acceptFailed}</ErrorMessage> : null}
       {needsAge ? (
         <CheckboxRow style={styles.ageRow} label={t.legal.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        style={[styles.cta, disabled ? styles.ctaDisabled : null]}
-        onPress={() => accept(pending)}
+      {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». */}
+      <Button
+        fullWidth
+        label={t.legal.accept}
+        accessibilityLabel={saving ? t.legal.accepting : undefined}
+        loading={saving}
         disabled={disabled}
-      >
-        <Text style={[styles.ctaLabel, disabled ? styles.ctaLabelDisabled : null]}>{saving ? t.legal.accepting : t.legal.accept}</Text>
-      </Pressable>
+        onPress={() => accept(pending)}
+      />
     </View>
   );
 }
@@ -116,6 +129,7 @@ function Acceptance({ document }: { document: LegalDocument }) {
 export function LegalDocumentView({ document }: { document: LegalDocument }) {
   const router = useRouter();
   const { profile } = useAuth();
+  const { scrolled, scrollProps } = useScrolledUnder();
   const version = parseLegalVersion(LEGAL_DOCUMENT_VERSIONS[document.type]);
   const versionLabel = version.day
     ? version.isDraft
@@ -126,20 +140,9 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
   return (
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${document.title} — ${APP_NAME_DISPLAY}`} />
-      <View style={styles.nav}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={t.common.back}
-        >
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title} accessibilityRole="header">
-          {document.title}
-        </Text>
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} />
+      <ScrollView contentContainerStyle={styles.content} {...scrollProps}>
+        <ScreenTitle>{document.title}</ScreenTitle>
         <Text style={styles.meta}>{t.legal.version(versionLabel)}</Text>
         {version.isDraft ? (
           <View style={styles.banner}>
@@ -177,25 +180,20 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: 12 },
-  back: { fontSize: 26, color: color.encre },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  meta: { fontSize: font.caption, color: color.acier, marginTop: space.xs },
-  banner: { borderWidth: 1, borderColor: color.encre, borderRadius: radius.sm, padding: space.sm, marginTop: space.md },
-  bannerText: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
+  // R19 : 16 pt de marge ; une largeur de lecture gardée sur le site.
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
+  banner: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.encre, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.md },
+  bannerText: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   section: { marginTop: space.lg },
-  sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre, marginBottom: space.sm },
-  body: { fontSize: font.secondary, color: color.encre, lineHeight: 22, marginBottom: space.sm },
-  placeholder: { fontWeight: "700", textDecorationLine: "underline" },
+  sectionTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
+  body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.sm },
+  placeholder: { fontWeight: weight.semibold, textDecorationLine: "underline" },
   list: { marginBottom: space.sm },
   listItem: { flexDirection: "row", gap: space.sm },
   listText: { flex: 1 },
   acceptance: { marginTop: space.xl },
+  // La ligne grisée de « J'accepte… » / « Acceptée le… » pendant la lecture (R25).
+  skeletonLine: { width: "70%", height: 15, borderRadius: radius.sm },
   ageRow: { marginBottom: space.md },
-  link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 48, alignItems: "center", justifyContent: "center" },
-  ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  ctaLabelDisabled: { color: color.surInactif },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
 }));

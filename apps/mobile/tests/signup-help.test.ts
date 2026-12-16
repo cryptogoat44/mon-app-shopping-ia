@@ -141,7 +141,8 @@ describe("inscription plus courte", () => {
   const SRC = join(__dirname, "../src");
   const signUp = readFileSync(join(SRC, "app/sign-up.tsx"), "utf8");
   // Build 11 (croquis 9 et 13 « Connexion ») : le champ et son œil, communs à la connexion, l'inscription et au mot de passe.
-  const authForm = readFileSync(join(SRC, "components/auth-form.tsx"), "utf8");
+  // Charte d'homogénéité (R8, 16 décembre 2026) : ce champ est devenu celui de toute l'app (components/text-field.tsx).
+  const authForm = readFileSync(join(SRC, "components/text-field.tsx"), "utf8");
   const completeProfile = readFileSync(join(SRC, "app/complete-profile.tsx"), "utf8");
 
   it("permis : la création est possible sans « confirmer le mot de passe » ; refusé : jamais sans les cases d'âge et de conditions", () => {

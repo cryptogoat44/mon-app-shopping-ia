@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { closeSpotter } from "@/lib/spot-navigation";
 import type { Size } from "@/lib/crop-geometry";
 import { WHOLE_IMAGE_ZONE, zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { draftImageUri, getDraft, leaveLaunchScreen, updateDraft } from "@/lib/spot-draft";
@@ -21,6 +20,7 @@ import { importPhotoForSpotter } from "@/lib/image-import";
 import { beginPhotoSearch } from "@/lib/video-context";
 import { photoPickerEntry } from "@/lib/journey-entries";
 import { ErrorMessage } from "@/components/error-message";
+import { SpotDraftMissing, SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 const PREVIEW_EDGE = 900;
@@ -64,21 +64,6 @@ function useLaunchPreview({ video, draft }: Media) {
     };
   }, [video, draft]);
   return state;
-}
-
-/** Parcours perdu (page rechargée sur le site) : on repart proprement. */
-function MissingView() {
-  const router = useRouter();
-  return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.centered}>
-        <Text style={styles.lead}>{t.preview.missing}</Text>
-        <Pressable style={styles.primary} onPress={() => closeSpotter(router)} accessibilityRole="button">
-          <Text style={styles.primaryLabel}>{t.preview.back}</Text>
-        </Pressable>
-      </View>
-    </SafeAreaView>
-  );
 }
 
 // Parcours unique du Spotter (lot 4 ter) : après le choix d'une vidéo ou
@@ -167,21 +152,16 @@ export default function LaunchScreen() {
     }, [media])
   );
 
-  if (!media.video && !media.draft) return <MissingView />;
+  // Parcours perdu (page rechargée sur le site) : on repart proprement (l'état commun, components/spot-flow-header.tsx).
+  if (!media.video && !media.draft) return <SpotDraftMissing />;
   const photoUri = media.source === "photo" && media.draft ? draftImageUri(media.draft) : null;
   // L'attente de la recherche, en plein écran : rendue par le bloc partagé (components/spot-question.tsx).
   if (question.flow.phase.kind === "working") return <SpotQuestionWaiting question={question} />;
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={() => router.back()} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹ {t.common.back}</Text>
-        </Pressable>
-        <Pressable onPress={question.flow.close} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-          <Text style={styles.close}>{t.spotter.close}</Text>
-        </Pressable>
-      </View>
+      {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
+      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
@@ -248,17 +228,7 @@ export default function LaunchScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  centered: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
-  back: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   limits: { marginTop: 0, marginBottom: space.md },
   pickMessage: { marginTop: space.xs },
-  lead: { fontSize: font.secondary, color: color.acier, lineHeight: 21 },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, alignItems: "center", justifyContent: "center" },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
 }));

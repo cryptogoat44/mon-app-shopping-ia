@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { color, font, space } from "@/theme/tokens";
+import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { draftImageUri, getDraft } from "@/lib/spot-draft";
@@ -15,6 +15,7 @@ import { waitBeforeResults } from "@/lib/use-spot-launch";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { SpotWaitingScreen } from "@/components/spot-waiting";
 import { SearchRecoveryView } from "@/components/search-recovery";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 const SLOW_AFTER_MS = 20_000;
@@ -99,11 +100,9 @@ export default function AnalysisScreen() {
   if (unsettled) {
     return (
       <SafeAreaView style={styles.page}>
-        <View style={styles.nav}>
-          <Pressable onPress={handleClose} hitSlop={12} style={styles.navClose} accessibilityRole="button">
-            <Text style={styles.close}>{t.spotter.close}</Text>
-          </Pressable>
-        </View>
+        {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, « Fermer » seul (le
+            retour est l'action du contenu). */}
+        <SpotFlowHeader onClose={handleClose} />
         <ScrollView contentContainerStyle={styles.content}>
           <SearchRecoveryView
             state={unsettled.state}
@@ -131,8 +130,6 @@ export default function AnalysisScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   page: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", paddingHorizontal: 12 },
-  navClose: { minWidth: 44, height: 44, justifyContent: "center", alignItems: "flex-end" },
-  close: { fontSize: font.secondary, color: color.encre, fontWeight: "600" },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
 }));

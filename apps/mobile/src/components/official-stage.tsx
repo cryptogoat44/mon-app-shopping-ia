@@ -207,7 +207,7 @@ export function OfficialStage(p: OfficialStageProps) {
                 <View pointerEvents="none" style={styles.badge} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <InstagramGlyph />
                   {p.badge.account ? (
-                    <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                    <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.4}>
                       {accountTag(p.badge.account)}
                     </Text>
                   ) : null}
@@ -264,5 +264,6 @@ const styles = themedStyles(() => ({
     backgroundColor: color.voileImage,
   },
   glyph: { width: GLYPH, height: GLYPH },
-  badgeText: { flexShrink: 1, fontSize: font.caption + 2, fontWeight: "600", color: color.surNuit },
+  // Charte (R21) : 15 pt, le jeton `secondary` (avant écrit `font.caption + 2`, la même taille).
+  badgeText: { flexShrink: 1, fontSize: font.secondary, fontWeight: "600", color: color.surNuit },
 }));

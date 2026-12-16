@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
-import { color, font } from "@/theme/tokens";
+import { color, font, lineHeight } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
@@ -119,6 +119,6 @@ export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string
 const styles = themedStyles(() => ({
   // Mêmes mesures que « Ce n'est pas la bonne pièce ? » (components/spot-corrections.tsx), qu'il remplace pour ces recherches.
   link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
-  label: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
-  labelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400" },
+  label: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
+  labelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
 }));

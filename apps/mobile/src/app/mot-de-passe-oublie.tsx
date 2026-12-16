@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Platform, Pressable, Text } from "react-native";
+import { Platform, Text } from "react-native";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { supabase } from "@/lib/supabase";
@@ -7,10 +7,11 @@ import { translateAuthError } from "@/lib/auth-errors";
 import { RECOVERY_PATH } from "@/lib/password-recovery";
 import { rememberedEmail } from "@/lib/remembered-email";
 import { t } from "@/i18n";
-import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
 import { useRobotCheck } from "@/components/robot-check";
-import { AUTH_BUTTON_HEIGHT, AuthField, AuthScreen } from "@/components/auth-form";
+import { AuthField, AuthScreen } from "@/components/auth-form";
+import { Button } from "@/components/button";
 import { withCaptcha } from "@/lib/robot-check";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -25,6 +26,8 @@ function recoveryRedirectUrl(): string {
 // la même, qu'un compte existe ou non pour l'adresse : on ne révèle jamais
 // qui est inscrit.
 // Build 11 (croquis 9 et 13 « Connexion », 14 décembre 2026) : la même page que la connexion (components/auth-form.tsx).
+// Charte d'homogénéité (R9, R25, 16 décembre 2026) : le bouton plein commun ; occupé, la roue dans le bouton, et
+// « Envoyer » du clavier ne part pas une seconde fois pendant l'envoi.
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   // E-mail déjà tapé à la connexion ou à l'inscription (lot « premier essai »).
@@ -63,9 +66,7 @@ export default function ForgotPasswordScreen() {
         <>
           <Text style={styles.title} accessibilityRole="header">{t.auth.forgot.sentTitle}</Text>
           <Text style={styles.subtitle} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
-          <Pressable style={styles.cta} onPress={() => router.replace("/sign-in")} accessibilityRole="button">
-            <Text style={styles.ctaLabel}>{t.auth.forgot.back}</Text>
-          </Pressable>
+          <Button fullWidth label={t.auth.forgot.back} onPress={() => router.replace("/sign-in")} style={styles.cta} />
         </>
       ) : (
         <>
@@ -81,18 +82,22 @@ export default function ForgotPasswordScreen() {
             autoCorrect={false}
             value={email}
             onChangeText={setEmail}
-            onSubmitEditing={handleSend}
+            onSubmitEditing={() => {
+              if (!ctaDisabled) void handleSend();
+            }}
             returnKeyType="send"
           />
           {robot.widget}
-          <Pressable
-            style={[styles.cta, ctaDisabled ? styles.ctaDisabled : null]}
+          {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Envoi… ». */}
+          <Button
+            fullWidth
+            label={t.auth.forgot.cta}
+            accessibilityLabel={submitting ? t.auth.forgot.ctaLoading : undefined}
+            loading={submitting}
+            disabled={!email.trim() || !robot.ready}
             onPress={handleSend}
-            disabled={ctaDisabled}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.ctaLabel, ctaDisabled ? styles.ctaLabelDisabled : null]}>{submitting ? t.auth.forgot.ctaLoading : t.auth.forgot.cta}</Text>
-          </Pressable>
+            style={styles.cta}
+          />
         </>
       )}
     </AuthScreen>
@@ -101,10 +106,7 @@ export default function ForgotPasswordScreen() {
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: 21 },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, marginBottom: space.md },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: AUTH_BUTTON_HEIGHT, paddingVertical: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.lg },
-  ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  ctaLabelDisabled: { color: color.surInactif },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
+  cta: { marginTop: space.lg },
 }));

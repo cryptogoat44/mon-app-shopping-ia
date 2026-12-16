@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import type { FollowState, MemberPage, MemberRow } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, acceptFollowRequest, declineFollowRequest, fetchFollowRequests, fetchFollowers, fetchFollowing, fetchPostLikes, followUser, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -29,7 +27,11 @@ import {
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { MemberList } from "@/components/member-list";
-import { RemoveFollowerSheet } from "@/components/remove-follower-sheet";
+import { useRemoveFollower } from "@/components/remove-follower-sheet";
+import { useReportBlock } from "@/components/report-block-menu";
+import { Button } from "@/components/button";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Écran « membres » (lot « vie sociale ») : une liste de membres, choisie par
@@ -42,6 +44,11 @@ import { themedStyles } from "@/theme/themed-styles";
 //   - `kind=likes` + `id` (la publication) : « Aimé par », les membres qui
 //     ont aimé une publication, avec le bouton d'abonnement sur chaque ligne.
 // Toute autre valeur ramène à l'onglet Activité.
+// Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11, « ‹ » de 44 pt et le titre commun) ;
+// les boutons des lignes sont le bouton compact commun (R9 : « Suivre » plein, les autres encadrés) ; suivre change
+// la ligne tout de suite et revient en arrière, avec un message, si le serveur refuse (R26) ; plus de vibration à
+// chaque toucher (R17) ; retirer un abonné passe par l'alerte au centre (R3) ; l'appui long sur une ligne ouvre ses
+// actions (R4 : Retirer, Signaler, Bloquer).
 
 /** Les pages d'une liste : première page, suite, erreurs. Le serveur filtre
  * après avoir lu une page : elle peut arriver vide alors qu'il en reste.
@@ -148,33 +155,19 @@ function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: st
 
   return (
     <>
-      <Pressable
-        style={[styles.action, styles.accept, busy ? styles.busy : null]}
-        onPress={() => void answer(true)}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)}
-        accessibilityState={{ disabled: busy }}
-      >
-        <Text style={[styles.actionLabel, styles.acceptLabel]}>{t.privateAccount.accept}</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.action, busy ? styles.busy : null]}
-        onPress={() => void answer(false)}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityLabel={t.privateAccount.declineLabel(member.displayName)}
-        accessibilityState={{ disabled: busy }}
-      >
-        <Text style={styles.actionLabel}>{t.privateAccount.decline}</Text>
-      </Pressable>
+      <Button size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} />
+      <Button variant="secondary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} />
     </>
   );
 }
 
-function RequestsList() {
+/** Le défilement d'une liste, suivi par la barre de l'écran (R32). */
+type ScrollProps = ReturnType<typeof useScrolledUnder>["scrollProps"];
+
+function RequestsList({ scrollProps }: { scrollProps: ScrollProps }) {
   const router = useRouter();
   const { refreshProfile } = useAuth();
+  const reportBlock = useReportBlock();
   const pages = useMemberPages(fetchFollowRequests, t.privateAccount.requestsLoadError);
   const { load, remove } = pages;
 
@@ -204,6 +197,8 @@ function RequestsList() {
       loadMoreLabel={t.privateAccount.requestsMore}
       onOpenProfile={(member) => router.push({ pathname: "/profil", params: { id: member.id } })}
       renderActions={(member) => <RequestActions member={member} onDone={handled} />}
+      rowActions={(member) => reportBlock.actionsFor({ userId: member.id }, { name: member.displayName, onBlocked: handled })}
+      scrollProps={scrollProps}
       refreshing={pages.refreshing}
       onRefresh={() => void pages.refresh()}
     />
@@ -218,14 +213,18 @@ function RequestsList() {
 function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; onState: (id: string, followState: FollowState) => void; onChanged: () => void }) {
   const { showToast } = useToast();
   const state = followStateOf(member);
-  const [busy, setBusy] = useState(false);
+  // Une demande à la fois (sans griser le bouton : la ligne a déjà changé).
+  const busy = useRef(false);
 
   async function toggle() {
-    if (busy) return;
-    setBusy(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (busy.current) return;
+    busy.current = true;
+    // R26 : la ligne change tout de suite (compte privé : « Demandé ») ; la réponse du serveur fait foi.
+    const before = state;
+    const follow = followActionFor(state) === "follow";
+    onState(member.id, follow ? (member.isPrivate ? "requested" : "following") : "none");
     try {
-      if (followActionFor(state) === "follow") {
+      if (follow) {
         // Compte privé : le serveur répond « demandé ».
         onState(member.id, await followUser(member.id, "list"));
       } else {
@@ -235,36 +234,33 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
       }
       onChanged();
     } catch (e) {
+      onState(member.id, before);
       showToast(e instanceof ApiError ? e.message : t.userProfile.followError);
     } finally {
-      setBusy(false);
+      busy.current = false;
     }
   }
 
   const button = followButton(state, t.peopleSearch.following);
   return (
-    <Pressable
-      style={[styles.action, button.primary ? styles.accept : null, busy ? styles.busy : null]}
-      onPress={() => void toggle()}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityLabel={button.label}
+    <Button
+      variant={button.primary ? "primary" : "secondary"}
+      size="compact"
+      label={button.label}
       accessibilityHint={button.hint}
-      accessibilityState={{ disabled: busy }}
-    >
-      <Text style={[styles.actionLabel, button.primary ? styles.acceptLabel : null]}>{button.label}</Text>
-    </Pressable>
+      onPress={() => void toggle()}
+    />
   );
 }
 
 /** Les abonnés ou les abonnements de `ownerId`. `own` : la liste du membre connecté. */
-function FollowList({ kind, ownerId, own }: { kind: FollowListKind; ownerId: string; own: boolean }) {
+function FollowList({ kind, ownerId, own, scrollProps }: { kind: FollowListKind; ownerId: string; own: boolean; scrollProps: ScrollProps }) {
   const router = useRouter();
-  const { profile, refreshProfile } = useAuth();
+  const { refreshProfile } = useAuth();
   const fetchPage = useCallback((cursor?: string) => (kind === "followers" ? fetchFollowers(ownerId, cursor) : fetchFollowing(ownerId, cursor)), [kind, ownerId]);
   const pages = useMemberPages(fetchPage, t.memberLists.loadError);
   const { load, remove } = pages;
-  const [removing, setRemoving] = useState<MemberRow | null>(null);
+  const reportBlock = useReportBlock();
 
   useEffect(() => {
     void load();
@@ -280,6 +276,17 @@ function FollowList({ kind, ownerId, own }: { kind: FollowListKind; ownerId: str
     },
     [countsChanged, remove]
   );
+  // « Retirer » un abonné : l'alerte au centre, puis sa ligne quitte la liste.
+  const askRemove = useRemoveFollower(gone);
+
+  /** L'appui long sur une ligne (R4) : « Retirer » (ses abonnés), puis Signaler et Bloquer. */
+  function rowActions(member: MemberRow): MenuAction[] {
+    if (member.isMe) return [];
+    const remove: MenuAction[] = showsRemoveFollower(kind, own, member)
+      ? [{ key: "remove", label: t.memberLists.remove, systemImage: "minus.circle", destructive: true, onPress: () => askRemove(member) }]
+      : [];
+    return [...remove, ...reportBlock.actionsFor({ userId: member.id }, { name: member.displayName, onBlocked: gone })];
+  }
 
   return (
     <>
@@ -288,13 +295,7 @@ function FollowList({ kind, ownerId, own }: { kind: FollowListKind; ownerId: str
         error={pages.error}
         onRetry={() => void load()}
         emptyText={memberListEmptyText(kind, own)}
-        emptyAction={
-          showsFindPeople(kind, own) ? (
-            <Pressable style={styles.findPeople} onPress={() => router.push("/people-search")} accessibilityRole="link">
-              <Text style={styles.findPeopleLabel}>{t.memberLists.findPeople}</Text>
-            </Pressable>
-          ) : null
-        }
+        emptyAction={showsFindPeople(kind, own) ? { label: t.memberLists.findPeople, onPress: () => router.push("/people-search") } : undefined}
         hasMore={pages.hasMore}
         loadingMore={pages.loadingMore}
         moreError={pages.moreError}
@@ -306,21 +307,19 @@ function FollowList({ kind, ownerId, own }: { kind: FollowListKind; ownerId: str
         refreshing={pages.refreshing}
         onRefresh={() => void pages.refresh()}
         onOpenProfile={(member) => router.push({ pathname: "/profil", params: { id: member.id } })}
+        rowActions={rowActions}
+        scrollProps={scrollProps}
         renderActions={(member) =>
           member.isMe ? null : (
             <>
               <RowFollowButton member={member} onState={pages.setFollowState} onChanged={countsChanged} />
               {showsRemoveFollower(kind, own, member) ? (
-                <Pressable style={styles.action} onPress={() => setRemoving(member)} accessibilityRole="button" accessibilityLabel={t.memberLists.removeLabel(member.displayName)}>
-                  <Text style={styles.actionLabel}>{t.memberLists.remove}</Text>
-                </Pressable>
+                <Button variant="secondary" size="compact" label={t.memberLists.remove} accessibilityLabel={t.memberLists.removeLabel(member.displayName)} onPress={() => askRemove(member)} />
               ) : null}
             </>
           )
         }
       />
-      {/* Compte public (ou serveur d'avant le compte privé) : la personne pourra se réabonner. */}
-      <RemoveFollowerSheet member={removing} publicAccount={profile?.isPrivate !== true} onClose={() => setRemoving(null)} onGone={gone} />
     </>
   );
 }
@@ -330,9 +329,10 @@ function FollowList({ kind, ownerId, own }: { kind: FollowListKind; ownerId: str
  * été ouverte (null : inconnu). Le serveur laisse de côté, sans dire combien,
  * les comptes que le lecteur ne peut pas voir : une fois la liste chargée en
  * entier, une phrase le dit si elle est plus courte que ce nombre. */
-function LikesList({ postId, reactionCount }: { postId: string; reactionCount: number | null }) {
+function LikesList({ postId, reactionCount, scrollProps }: { postId: string; reactionCount: number | null; scrollProps: ScrollProps }) {
   const router = useRouter();
   const { refreshProfile } = useAuth();
+  const reportBlock = useReportBlock();
   // Publication supprimée, masquée ou plus visible : l'état « indisponible », sans « Réessayer ».
   const [gone, setGone] = useState(false);
   const fetchPage = useCallback(
@@ -347,7 +347,7 @@ function LikesList({ postId, reactionCount }: { postId: string; reactionCount: n
     [postId]
   );
   const pages = useMemberPages(fetchPage, t.memberLists.loadError);
-  const { load } = pages;
+  const { load, remove } = pages;
 
   useEffect(() => {
     void load();
@@ -384,6 +384,8 @@ function LikesList({ postId, reactionCount }: { postId: string; reactionCount: n
       onRefresh={() => void pages.refresh()}
       onOpenProfile={(member) => router.push({ pathname: "/profil", params: { id: member.id } })}
       renderActions={(member) => (member.isMe ? null : <RowFollowButton member={member} onState={pages.setFollowState} onChanged={countsChanged} />)}
+      rowActions={(member) => (member.isMe ? [] : reportBlock.actionsFor({ userId: member.id }, { name: member.displayName, onBlocked: remove }))}
+      scrollProps={scrollProps}
     />
   );
 }
@@ -391,6 +393,7 @@ function LikesList({ postId, reactionCount }: { postId: string; reactionCount: n
 export default function MembersScreen() {
   const router = useRouter();
   const { profile } = useAuth();
+  const { scrolled, scrollProps } = useScrolledUnder();
   const params = useLocalSearchParams<{ kind?: string; id?: string; count?: string }>();
   const target = parseMemberListParams(params);
   if (!target) return <Redirect href="/activite" />;
@@ -406,18 +409,16 @@ export default function MembersScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={goBack} hitSlop={12} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title} accessibilityRole="header">
-          {memberListTitle(target.kind)}
-        </Text>
-        <View style={styles.navSpacer} />
-      </View>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <PushedHeader onBack={goBack} title={memberListTitle(target.kind)} scrolled={scrolled} />
       <View style={styles.body}>
-        {target.kind === "requests" ? <RequestsList /> : target.kind === "likes" ? <LikesList key={target.postId} postId={target.postId} reactionCount={parseLikeCount(params.count)} /> : ownerId ? <FollowList key={`${target.kind}-${ownerId}`} kind={target.kind} ownerId={ownerId} own={own} /> : null}
+        {target.kind === "requests" ? (
+          <RequestsList scrollProps={scrollProps} />
+        ) : target.kind === "likes" ? (
+          <LikesList key={target.postId} postId={target.postId} reactionCount={parseLikeCount(params.count)} scrollProps={scrollProps} />
+        ) : ownerId ? (
+          <FollowList key={`${target.kind}-${ownerId}`} kind={target.kind} ownerId={ownerId} own={own} scrollProps={scrollProps} />
+        ) : null}
       </View>
     </SafeAreaView>
   );
@@ -425,18 +426,7 @@ export default function MembersScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg },
-  back: { fontSize: 26, color: color.encre },
-  navSpacer: { width: 26 },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   body: { flex: 1 },
-  action: { minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  accept: { backgroundColor: color.vert, borderColor: color.vert },
-  actionLabel: { fontSize: font.caption, fontWeight: "600", color: color.encre },
-  acceptLabel: { color: color.blanc },
-  busy: { opacity: 0.6 },
-  findPeople: { alignSelf: "center", minHeight: 44, marginTop: space.sm, paddingHorizontal: space.lg, justifyContent: "center" },
-  findPeopleLabel: { ...lienSouligne, fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  gone: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  gone: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
   goneMessage: { fontSize: font.secondary, textAlign: "center" },
 }));

@@ -1,0 +1,443 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Charte d'homogénéité du front-end (décision du fondateur du 16 décembre 2026 : « une application homogène,
+// élégante… Je ne veux que tu rates aucun endroit ») : les pièces communes que tous les écrans prennent — le bouton,
+// le champ, l'écran vide, les menus d'actions, la question avant de détruire, les barres du haut, les lignes des
+// Réglages et des feuilles, l'appui visible, le rafraîchissement, les images. Pas de rendu de composants ici
+// (vitest.config.ts) : la logique pure est appelée, les composants lus comme du texte, l'API d'@expo/ui vérifiée
+// dans le paquet installé (rien d'inventé).
+
+const platform = vi.hoisted(() => ({ OS: "ios" as string }));
+const alert = vi.hoisted(() => vi.fn());
+vi.mock("react-native", () => ({ Platform: platform, Alert: { alert } }));
+
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+import { setActiveLocale } from "../src/i18n";
+import { font, lineHeight, radius, size, weight } from "../src/theme/tokens";
+import { PRESS_LOCK_MS, pressOnce } from "../src/lib/press-lock";
+import { confirmDestructive, setWebConfirmListener } from "../src/lib/confirm";
+import { menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "../src/lib/native-menus";
+
+const SRC = join(__dirname, "../src");
+const read = (path: string) => readFileSync(join(SRC, path), "utf8");
+/** Du code seulement (les commentaires racontent l'ancienne forme). */
+const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+const EXPO_UI = dirname(createRequire(import.meta.url).resolve("@expo/ui/package.json"));
+const expoUi = (path: string) => readFileSync(join(EXPO_UI, path), "utf8");
+
+beforeEach(() => {
+  setActiveLocale("fr");
+  platform.OS = "ios";
+  alert.mockReset();
+});
+
+describe("les jetons : un rôle, une valeur", () => {
+  it("16 pt demi-gras pour les boutons et les lignes (R9, croquis 25 à 28) ; hauteurs de ligne et graisses", () => {
+    expect(font.button).toBe(16);
+    expect([font.display, font.title, font.body, font.secondary, font.caption]).toEqual([34, 23, 17, 15, 13]);
+    expect(lineHeight).toEqual({ body: 22, button: 21, secondary: 21, caption: 18, label: 17 });
+    // R21 : les petits libellés de 12 pt des croquis validés (10, 16, 39 à 52) ont leur jeton ; la rangée d'actions le lit.
+    expect(font.label).toBe(12);
+    expect(weight).toEqual({ regular: "400", medium: "500", semibold: "600" });
+  });
+
+  it("un rayon par rôle : vignette 10, carte 12, champ 12 ; boutons 10, feuilles 16 inchangés", () => {
+    expect([radius.thumb, radius.card, radius.field]).toEqual([10, 12, 12]);
+    expect([radius.md, radius.lg, radius.piece]).toEqual([10, 16, 14]);
+  });
+
+  it("hauteurs minimales : bouton 50, compact 36, champ 52, ligne de Réglages 48, ligne de feuille 56", () => {
+    expect([size.button, size.buttonCompact, size.field, size.settingsRow, size.sheetRow]).toEqual([50, 36, 52, 48, 56]);
+    expect(size.touchTarget).toBe(44);
+  });
+});
+
+describe("le bouton commun ne part jamais deux fois (lib/press-lock.ts, R25)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("refusé : un second toucher pendant qu'une action immédiate vient de partir ; permis : après le court verrou", () => {
+    vi.useFakeTimers();
+    const lock = { current: false };
+    const action = vi.fn();
+    const busy = vi.fn();
+    expect(pressOnce(lock, action, busy)).toBe(true);
+    expect(pressOnce(lock, action, busy)).toBe(false);
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(busy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PRESS_LOCK_MS);
+    expect(pressOnce(lock, action, busy)).toBe(true);
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(PRESS_LOCK_MS).toBeLessThanOrEqual(500);
+  });
+
+  it("une action qui rend une promesse tient le bouton occupé jusqu'à sa fin, réussie ou non", async () => {
+    const lock = { current: false };
+    const busy = vi.fn();
+    let finish!: () => void;
+    const action = () => new Promise<void>((resolve) => (finish = resolve));
+    pressOnce(lock, action, busy);
+    expect(busy).toHaveBeenLastCalledWith(true);
+    expect(pressOnce(lock, action, busy)).toBe(false);
+    finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(busy).toHaveBeenLastCalledWith(false);
+    expect(lock.current).toBe(false);
+    // En échec aussi, le bouton se libère.
+    pressOnce(lock, () => Promise.reject(new Error("réseau")), busy);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(lock.current).toBe(false);
+  });
+
+  it("une action qui lève une erreur ne laisse pas le bouton fermé", () => {
+    const lock = { current: false };
+    expect(() =>
+      pressOnce(
+        lock,
+        () => {
+          throw new Error("x");
+        },
+        () => {},
+      ),
+    ).toThrow();
+    expect(lock.current).toBe(false);
+  });
+});
+
+describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
+  const button = read("components/button.tsx");
+
+  it("quatre variantes, deux tailles ; le rayon et les hauteurs des jetons ; 16 et 15 pt demi-gras", () => {
+    expect(button).toContain('export type ButtonVariant = "primary" | "secondary" | "tertiary" | "destructive";');
+    expect(button).toContain('export type ButtonSize = "regular" | "compact";');
+    expect(button).toMatch(/base: \{[^\n]*borderRadius: radius\.md, borderCurve: "continuous" \}/);
+    expect(button).toContain("regular: { minHeight: size.button,");
+    expect(button).toContain("compact: { minHeight: size.buttonCompact,");
+    // Le texte seul : 44 pt sous le doigt ; le compact aussi, par sa marge de toucher.
+    expect(button).toContain("textRegular: { minHeight: size.touchTarget,");
+    expect(button).toContain("const COMPACT_HIT_SLOP = { top: 4, bottom: 4 };");
+    expect(button).toContain("label: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold,");
+    expect(button).toContain("labelCompact: { fontSize: font.secondary, lineHeight: lineHeight.secondary },");
+    // Refusé : une hauteur fixe (le texte agrandi serait rogné).
+    expect(code(button)).not.toMatch(/[{ ,]height: /);
+  });
+
+  it("plein à l'encre, encadré d'un filet, le texte seul ; destructif en rouge ; désactivé : il en a l'air", () => {
+    expect(button).toContain("primary: { backgroundColor: color.vert },");
+    expect(button).toContain("primaryDisabled: { backgroundColor: color.inactif },");
+    expect(button).toContain("secondary: { borderWidth: 1, borderColor: color.filet },");
+    expect(button).toContain('if (variant === "primary") return disabled ? color.surInactif : color.blanc;');
+    expect(button).toContain('return variant === "destructive" ? color.danger : color.encre;');
+    expect(code(button)).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
+  });
+
+  it("occupé : la roue par-dessus le libellé gardé invisible (même largeur), plus touchable, et dit à VoiceOver", () => {
+    expect(button).toContain("<View style={[styles.content, busy ? styles.hidden : null]}>");
+    expect(button).toContain("hidden: { opacity: 0 },");
+    expect(button).toContain("{busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}");
+    expect(button).toContain("accessibilityState={{ disabled: disabled || busy, busy }}");
+    expect(button).toContain("disabled={disabled || busy}");
+    expect(button).toContain("if (!busy && !disabled) pressOnce(lock, onPress, setPending);");
+    expect(button).toContain("const busy = loading || pending;");
+  });
+
+  it("touché, il pâlit ; son nom pour VoiceOver est son libellé, sauf mention contraire", () => {
+    expect(button).toContain("pressed ? (textOnly ? styles.pressedText : styles.pressedShape) : null,");
+    expect(button).toContain("pressedText: { opacity: PRESSED_OPACITY },");
+    expect(button).toContain("accessibilityLabel={accessibilityLabel ?? label}");
+    expect(button).toContain('accessibilityRole="button"');
+    expect(read("theme/pressed.ts")).toContain("export const PRESSED_OPACITY = 0.6;");
+  });
+});
+
+describe("la question avant de détruire (lib/confirm.ts, R3)", () => {
+  const request = () => ({ title: "Supprimer cette collection ?", message: "Les pièces restent dans vos Envies.", confirmLabel: "Supprimer", onConfirm: vi.fn(), onCancel: vi.fn() });
+
+  it("iPhone : l'alerte centrée d'iOS, « Annuler » puis le verbe en rouge ; seul le bouton rouge agit", () => {
+    const asked = request();
+    confirmDestructive(asked);
+    expect(alert).toHaveBeenCalledTimes(1);
+    const [title, message, buttons, options] = alert.mock.calls[0]!;
+    expect([title, message]).toEqual([asked.title, asked.message]);
+    expect(buttons).toEqual([
+      { text: "Annuler", style: "cancel", onPress: asked.onCancel },
+      { text: "Supprimer", style: "destructive", onPress: asked.onConfirm },
+    ]);
+    expect(options).toEqual({ cancelable: true, onDismiss: asked.onCancel });
+    expect(asked.onConfirm).not.toHaveBeenCalled();
+    setActiveLocale("en");
+    confirmDestructive(request());
+    expect(alert.mock.calls[1]![2][0].text).toBe("Cancel");
+  });
+
+  it("Android : la même alerte (toucher à côté vaut « Annuler »)", () => {
+    platform.OS = "android";
+    confirmDestructive(request());
+    expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it("site : la boîte au centre de l'app reçoit la question ; jamais Alert.alert (il n'y fait rien)", () => {
+    platform.OS = "web";
+    const listener = vi.fn();
+    const stop = setWebConfirmListener(listener);
+    const asked = request();
+    confirmDestructive(asked);
+    expect(listener).toHaveBeenCalledWith(asked);
+    expect(alert).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("site sans la boîte : la question du navigateur ; refusée, rien n'est détruit", () => {
+    platform.OS = "web";
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmSpy);
+    const asked = request();
+    confirmDestructive(asked);
+    expect(confirmSpy).toHaveBeenCalledWith(`${asked.title}\n\n${asked.message}`);
+    expect(asked.onConfirm).not.toHaveBeenCalled();
+    expect(asked.onCancel).toHaveBeenCalled();
+    confirmSpy.mockReturnValue(true);
+    const accepted = request();
+    confirmDestructive(accepted);
+    expect(accepted.onConfirm).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("la boîte du site : au centre, en fondu, posée une fois à la racine ; Échap vaut « Annuler »", () => {
+    const dialog = read("components/confirm-dialog.tsx");
+    expect(dialog).toContain('<Modal visible={request !== null} transparent animationType="fade" onRequestClose={cancel}>');
+    expect(dialog).toContain('if (Platform.OS !== "web") return null;');
+    expect(dialog).toContain('<Button variant="destructive" label={shown?.confirmLabel ?? ""} onPress={confirm}');
+    expect(dialog).toContain("accessibilityViewIsModal");
+    const layout = read("app/_layout.tsx");
+    expect(layout).toMatch(/<RootNavigator \/>[\s\S]{0,300}<ConfirmDialogHost \/>\s*<\/ToastProvider>/);
+  });
+});
+
+describe("les menus d'actions : une liste pour « ••• », l'appui long et VoiceOver (R2, R4)", () => {
+  const report = vi.fn();
+  const actions = (): MenuAction[] => [
+    { key: "save", label: "Enregistrer", systemImage: "bookmark", onPress: vi.fn() },
+    { key: "share", label: "Partager", systemImage: "square.and.arrow.up", onPress: vi.fn(), disabled: true },
+    { key: "report", label: "Signaler", systemImage: "flag", submenu: [{ key: "spam", label: "Spam", onPress: report }, { key: "other", label: "Autre", onPress: vi.fn(), disabled: true }] },
+    { key: "block", label: "Bloquer", systemImage: "hand.raised", destructive: true, onPress: vi.fn() },
+  ];
+
+  it("VoiceOver : une action par entrée qu'on peut choisir, sous-menus compris (« Signaler : Spam ») ; les grisées n'y sont pas", () => {
+    expect(menuAccessibilityActions(actions())).toEqual([
+      { name: "menu:save", label: "Enregistrer" },
+      { name: "menu:report/spam", label: "Signaler : Spam" },
+      { name: "menu:block", label: "Bloquer" },
+    ]);
+    setActiveLocale("en");
+    expect(menuAccessibilityActions(actions())[1]!.label).toBe("Signaler: Spam");
+  });
+
+  it("l'action choisie par VoiceOver se retrouve ; jamais une action de React Native, une grisée ou un sous-menu entier", () => {
+    const list = actions();
+    expect(menuActionByName(list, "menu:block")).toBe(list[3]);
+    menuActionByName(list, "menu:report/spam")?.onPress?.();
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(menuActionByName(list, "activate")).toBeUndefined();
+    expect(menuActionByName(list, "menu:share")).toBeUndefined();
+    expect(menuActionByName(list, "menu:report")).toBeUndefined();
+    expect(menuActionByName(list, "menu:report/other")).toBeUndefined();
+    expect(menuActionByName(list, "menu:inconnue")).toBeUndefined();
+  });
+
+  it("la feuille de repli : la liste du haut, ou le sous-menu ouvert avec son titre", () => {
+    const list = actions();
+    expect(menuLevel(list, null)).toEqual({ title: null, actions: list });
+    expect(menuLevel(list, "report")).toEqual({ title: "Signaler", actions: list[2]!.submenu });
+    expect(menuLevel(list, "save")).toEqual({ title: null, actions: list });
+  });
+
+  it("textes : la même clé, au même rang, en FR (espace insécable avant « : ») et en EN", () => {
+    expect(Object.keys(fr.common).indexOf("menuPath")).toBe(Object.keys(en.common).indexOf("menuPath"));
+    expect(fr.common.menuPath("Signaler", "Spam")).toBe("Signaler : Spam");
+    expect(en.common.menuPath("Report", "Spam")).toBe("Report: Spam");
+  });
+
+  it("iPhone : les menus de SwiftUI — rouge pour détruire, coche pour un choix, menu imbriqué pour un sous-menu", () => {
+    const ios = read("components/native-menu.ios.tsx");
+    const items = ios.slice(ios.indexOf("function actionItems("), ios.indexOf("export function NativeActionMenu("));
+    expect(items).toContain("<Menu key={action.key} label={action.label} systemImage={action.systemImage} modifiers={modifiers}>");
+    expect(items).toContain("{actionItems(action.submenu)}");
+    expect(items).toContain("isOn={action.checked}");
+    expect(items).toContain('role={action.destructive ? "destructive" : undefined}');
+    expect(items).toContain("const modifiers = action.disabled ? [disabled(true)] : undefined;");
+    const menu = ios.slice(ios.indexOf("export function NativeActionMenu("));
+    expect(menu).toContain('<Menu label={<RNHostView matchContents>{children}</RNHostView>} modifiers={[accessibilityLabel(label), menuOrder("fixed")]}>');
+    expect(menu).toContain("<ContextMenu.Items>{actionItems(actions)}</ContextMenu.Items>");
+    // L'API existe dans le paquet installé : un menu imbriqué (string + symbole), le modificateur « disabled ».
+    expect(expoUi("build/swift-ui/Menu/types.d.ts")).toContain("Can contain `Button`, `Toggle`, `Picker`, `Section`, `Divider` or nested `Menu` components.");
+    expect(expoUi("build/swift-ui/Menu/types.d.ts")).toContain("systemImage?: string;");
+    expect(expoUi("build/swift-ui/modifiers/index.d.ts")).toContain("export declare const disabled: (disabled?: boolean) => ModifierConfig;");
+    // Le site et Android ne chargent rien d'@expo/ui.
+    expect(read("components/native-menu.tsx")).not.toMatch(/from "@expo\/ui/);
+  });
+
+  it("ActionMenu : le menu d'iOS sur l'iPhone (zone de 44 pt cachée à VoiceOver, le menu porte le nom) ; la feuille ailleurs", () => {
+    const menu = read("components/action-menu.tsx");
+    const ios = menu.slice(menu.indexOf('if (Platform.OS === "ios") {'), menu.indexOf("  return (\n    <>"));
+    expect(ios).toContain("<NativeActionMenu label={label} title={title} actions={actions} testID={testID}>");
+    expect(ios).toContain('<View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
+    expect(menu).toContain('zone: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },');
+    expect(menu).toContain("<ActionSheet visible={open} onClose={() => setOpen(false)} title={title} actions={actions} />");
+    expect(menu).toContain("accessibilityState={{ expanded: open }}");
+  });
+
+  it("ActionContextMenu : la même liste pour l'appui long et pour VoiceOver ; sur l'iPhone, l'appui long est au menu d'iOS", () => {
+    const menu = read("components/action-menu.tsx");
+    expect(menu).toContain("onLongPress: native ? holdForNativeMenu : () => setOpen(actions.length > 0),");
+    expect(menu).toContain("accessibilityActions: menuAccessibilityActions(actions),");
+    expect(menu).toContain("onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),");
+    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} hug={hug}>{trigger}</NativeActionContextMenu>;");
+    // Groupe « envies » (16 décembre 2026) : `hug`, une pastille dans une rangée qui défile prend la largeur de son contenu
+    // (sans lui, la largeur vient de la vue autour, comme avant).
+    const ios = read("components/native-menu.ios.tsx");
+    expect(ios).toContain("const fit = hug ? true : { vertical: true };");
+    expect(ios).toContain("<RNHostView matchContents={fit}>{children}</RNHostView>");
+  });
+
+  it("la feuille de repli : une ligne par action, l'action part une fois la feuille redescendue ; rouverte, la liste du haut", () => {
+    const menu = read("components/action-menu.tsx");
+    const sheet = menu.slice(menu.indexOf("export function ActionSheet("));
+    expect(sheet).toContain("sheet.current?.close(() => {\n      onClose();\n      action.onPress?.();\n    });");
+    expect(sheet).toContain("destructive={action.destructive}");
+    expect(sheet).toContain("checked={action.checked}");
+    expect(sheet).toContain("<SheetRow label={t.common.back} onPress={() => setSubmenu(null)}");
+    expect(sheet).toContain("if (visible) setSubmenu(null);");
+  });
+});
+
+describe("la feuille type (components/sheet.tsx, croquis 27)", () => {
+  const sheet = read("components/sheet.tsx");
+
+  it("titre centré de 17 pt demi-gras sous la poignée ; au plus un bouton en bas ; aucun « Fermer » ajouté", () => {
+    expect(sheet).toContain('<Text style={styles.title} accessibilityRole="header">');
+    expect(sheet).toMatch(/title: \{ fontSize: font\.body, lineHeight: lineHeight\.body, fontWeight: weight\.semibold, color: color\.encre, textAlign: "center",/);
+    const panel = sheet.slice(sheet.indexOf('testID="feuille-poignee"'), sheet.indexOf("</Animated.View>", sheet.indexOf('testID="feuille-poignee"')));
+    expect(panel.indexOf("{title ? (")).toBeLessThan(panel.indexOf("{children}"));
+    expect(panel.indexOf("{children}")).toBeLessThan(panel.indexOf("{footer ? <View"));
+    // Le bouton au-dessus de la barre d'accueil, puis la place de la barre.
+    expect(panel.indexOf("{footer ? <View")).toBeLessThan(panel.indexOf("{bottomSpace > 0 ?"));
+  });
+
+  it("les lignes : 56 pt au moins, 16 pt de libellé, un filet entre elles, rouge pour détruire, la coche pour un choix", () => {
+    expect(sheet).toMatch(/row: \{ minHeight: size\.sheetRow, paddingHorizontal: space\.md,/);
+    expect(sheet).toContain("rowLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },");
+    expect(sheet).toContain("rowLabelDestructive: { color: color.danger },");
+    expect(sheet).toContain("rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet },");
+    expect(sheet).toContain("{index > 0 ? <View style={styles.rowDivider} /> : null}");
+    expect(sheet).toContain('accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}');
+    expect(sheet).toContain("accessibilityState={choice ? { checked, disabled } : { disabled }}");
+  });
+});
+
+describe("l'écran vide et l'écran en échec (components/empty-state.tsx, croquis 26, R16)", () => {
+  const empty = read("components/empty-state.tsx");
+
+  it("une icône fine muette, un titre en police éditoriale, une phrase, UNE action (jamais un bouton plein)", () => {
+    expect(empty).toContain('<View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
+    expect(empty).toContain("title: { fontFamily: serifFont, fontWeight: \"500\", fontSize: font.title, lineHeight: serifLineHeight.title,");
+    expect(empty).toContain('variant?: "secondary" | "tertiary";');
+    expect(empty.match(/<Button\b/g)).toHaveLength(1);
+    expect(empty).toContain('variant={action.variant ?? "secondary"}');
+  });
+
+  it("l'échec : même modèle, la phrase annoncée par VoiceOver, « Réessayer » en texte seul ; LoadFailure le prend", () => {
+    expect(empty).toContain('{ label: t.common.retry, onPress: props.onRetry, variant: "tertiary" }');
+    expect(empty).toContain('<ErrorMessage tone="plain" style={styles.message}>');
+    expect(read("components/load-failure.tsx")).toContain('return <EmptyState variant="error" message={message} onRetry={onRetry} />;');
+    const message = read("components/error-message.tsx");
+    expect(message).toContain('style={[style, tone === "plain" ? styles.plain : styles.error]} accessibilityRole="alert" accessibilityLiveRegion="assertive"');
+    expect(message).toContain('if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(children);');
+  });
+});
+
+describe("le champ commun (components/text-field.tsx, R8, R28)", () => {
+  const field = read("components/text-field.tsx");
+
+  it("l'erreur du champ sous lui, annoncée, son bord à la couleur d'erreur ; le texte tapé reste", () => {
+    expect(field).toContain("{error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}");
+    expect(field).toContain("fieldInvalid: { borderWidth: 1, borderColor: color.erreur },");
+    expect(field).toContain("accessibilityHint={error ?? input.accessibilityHint}");
+    expect(field).not.toMatch(/value=\{""\}|onChangeText\?\.\(""\)/);
+  });
+
+  it("sur plusieurs lignes, il part de la même hauteur et grandit ; jamais une hauteur fixe", () => {
+    expect(field).toContain("inputMultiline: { minHeight: size.field,");
+    expect(code(field)).not.toMatch(/[{ ,]height: /);
+    expect(read("components/auth-form.tsx")).toContain('export { TextField as AuthField } from "@/components/text-field";');
+  });
+});
+
+describe("les barres du haut (components/screen-header.tsx, R11, R32)", () => {
+  const header = read("components/screen-header.tsx");
+
+  it("racine d'onglet : le grand titre éditorial à gauche, 16 pt de marge ; écran poussé : « ‹ » de 44 pt nommé « Retour »", () => {
+    expect(header).toMatch(/rootBar: \{[\s\S]*?paddingHorizontal: space\.md,/);
+    expect(header).toContain("title: { fontFamily: serifFont, fontWeight: \"500\", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },");
+    expect(header).toContain("accessibilityLabel={backLabel ?? t.common.back}");
+    expect(header).toContain("side: { minWidth: size.touchTarget, minHeight: size.touchTarget,");
+    expect(header).toMatch(/pushedBar: \{[\s\S]*?paddingHorizontal: space\.sm,/);
+    expect(header).toContain("pushedTitle: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },");
+  });
+
+  it("le filet seulement quand le contenu passe dessous, à une place toujours gardée (la barre ne saute pas)", () => {
+    expect(header).toContain("onScroll: (event) => setScrolled(event.nativeEvent.contentOffset.y > 0),");
+    expect(header.match(/borderBottomWidth: StyleSheet\.hairlineWidth,\n\s+borderBottomColor: color\.porcelaine,/g)).toHaveLength(2);
+    expect(header).toContain("hairlineShown: { borderBottomColor: color.filet },");
+    expect(code(header)).not.toMatch(/scrolled \? StyleSheet\.hairlineWidth|borderBottomWidth: scrolled/);
+  });
+});
+
+describe("les lignes des Réglages (components/settings-rows.tsx, croquis 28)", () => {
+  const rows = read("components/settings-rows.tsx");
+
+  it("groupes arrondis (radius.card), lignes de 48 pt en 16 pt, « › » et la valeur à droite, un filet entre elles", () => {
+    expect(rows).toMatch(/card: \{\s*backgroundColor: color\.surface,\s*borderRadius: radius\.card,/);
+    expect(rows).toContain("row: { minHeight: size.settingsRow,");
+    expect(rows).toContain("title: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },");
+    expect(rows).toContain('<ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />');
+    expect(rows).toContain("accessibilityValue={props.value ? { text: props.value } : undefined}");
+    expect(rows).toContain("{index > 0 ? <View style={styles.divider} /> : null}");
+  });
+
+  it("l'interrupteur commun (couleurs de theme/accent.ts), nommé par la ligne ; « Se déconnecter » centré en rouge", () => {
+    expect(rows).toContain("<Switch accessibilityLabel={props.title} value={on} disabled={props.switchDisabled} onValueChange={props.onSwitchChange} testID={props.testID} {...couleursInterrupteur(on)} />");
+    expect(rows).toContain('import { Switch } from "@/components/switch";');
+    expect(rows).toContain("destructive: { fontSize: font.button, lineHeight: lineHeight.button, color: color.danger, textAlign: \"center\" },");
+  });
+});
+
+describe("petites pièces communes : appui, rafraîchissement, images (R23, R24, R27)", () => {
+  it("l'appui visible commun", () => {
+    const pressed = read("theme/pressed.ts");
+    expect(pressed).toContain("export const pressedStyle: ViewStyle = { opacity: PRESSED_OPACITY };");
+    expect(pressed).toContain("return ({ pressed }) => [base, pressed ? pressedStyle : null];");
+  });
+
+  it("tirer pour rafraîchir : la roue à l'encre du thème, jamais une couleur passée par l'écran", () => {
+    const refresh = read("components/refresh-control.tsx");
+    expect(refresh).toContain('Omit<RefreshControlProps, "tintColor" | "colors" | "progressBackgroundColor" | "titleColor">');
+    expect(refresh).toContain("<RefreshControl {...props} tintColor={color.encre} titleColor={color.acier} colors={[color.encre]} progressBackgroundColor={color.surface} />");
+  });
+
+  it("les images : fond neutre puis fondu (aucun sous « Réduire les animations »), un rayon par rôle, muettes sans nom", () => {
+    const image = read("components/fade-in-image.tsx");
+    expect(image).toContain("transition={reduceMotion ? 0 : IMAGE_FADE_MS}");
+    expect(image).toContain("placeholder: { backgroundColor: color.plinthe },");
+    expect(image).toContain("thumb: { borderRadius: radius.thumb,");
+    expect(image).toContain("piece: { borderRadius: radius.piece,");
+    expect(image).toContain('importantForAccessibility={named ? "yes" : "no-hide-descendants"}');
+    expect(image).toContain('contentFit = "cover"');
+  });
+});

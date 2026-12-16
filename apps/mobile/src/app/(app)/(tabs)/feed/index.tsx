@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
@@ -9,14 +9,18 @@ import { appendUnique, fetchUntilShown, forYouShown, noteForYouFailure, remember
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { LoadFailure } from "@/components/load-failure";
 import { AccountSuggestions } from "@/components/account-suggestions";
-import { SearchIcon } from "@/components/icons";
+import { FeedIcon, SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
 import { MessagesButton } from "@/components/messages-button";
-import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { Skeleton } from "@/components/skeleton";
-import { ReportBlockMenu } from "@/components/report-block-menu";
+import { useReportBlock } from "@/components/report-block-menu";
 import { ErrorMessage } from "@/components/error-message";
+import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { useScrolledUnder } from "@/components/screen-header";
 import { PostCard } from "@/components/post-card";
+import { pressedStyle } from "@/theme/pressed";
 import { useAuth } from "@/lib/auth-context";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
@@ -36,6 +40,12 @@ function FeedSkeletonRow() {
   );
 }
 
+// Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre à gauche, 16 pt de
+// marge, un filet seulement quand le fil passe dessous, R32) ; croquis 21 « Messages en haut à droite » : à droite, la
+// loupe (44 pt) qui ouvre la recherche de profils sur place (croquis 15 : le champ arrondi de 12, « Annuler »), puis
+// les messages ; « Abonnements | Pour vous » en pastilles compactes (R14) ; « ••• » et l'appui long d'une publication
+// ouvrent le menu d'iOS (R2, R4 ; croquis 24) ; un fil vide est l'écran vide commun (R16, croquis 26 : une phrase,
+// UNE action) ; tirer pour rafraîchir a la roue du thème (R24).
 export default function FeedScreen() {
   const router = useRouter();
   // Retours du build 3 (point 5) : la barre flotte au-dessus des deux listes ; la dernière publication remonte au-dessus d'elle.
@@ -47,7 +57,8 @@ export default function FeedScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [menuTarget, setMenuTarget] = useState<{ userId: string; postId: string } | null>(null);
+  const reportBlock = useReportBlock();
+  const { scrolled, scrollProps } = useScrolledUnder();
   // Lot « découverte » : « Abonnements | Pour vous ». Chaque fil garde sa
   // liste, sa suite et sa position (les deux listes restent montées) ; le
   // choix est gardé pour la session. Serveur d'avant ce lot : pas de choix.
@@ -79,6 +90,16 @@ export default function FeedScreen() {
   function handleReported(postId: string) {
     setPosts((prev) => (prev ? prev.filter((p) => p.id !== postId) : prev));
     setForYouPosts((prev) => (prev ? prev.filter((p) => p.id !== postId) : prev));
+  }
+
+  /** Le menu d'une publication (« ••• », appui long) : Signaler › et Bloquer pour celles des autres (règle 1.2
+   * d'Apple) ; ses propres publications (Lot F) : rien de plus qu'Enregistrer et Partager. */
+  function postMenu(post: Post) {
+    if (post.author.id === myId) return undefined;
+    return reportBlock.actionsFor(
+      { userId: post.author.id, postId: post.id },
+      { name: post.author.displayName, onBlocked: handleBlocked, onReported: () => handleReported(post.id) }
+    );
   }
 
   /** Échec de « Pour vous » : un serveur d'avant ce lot (404) cache le choix
@@ -197,29 +218,28 @@ export default function FeedScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         {profileSearch.active ? null : <Text style={styles.title} accessibilityRole="header">{t.feed.title}</Text>}
-        {/* Retours du build 2 : une pastille en forme de champ de recherche, dans la même ligne que le titre
-            (aucune hauteur perdue). Build 11 (croquis « Rechercher un profil, sur place », validé le 14 décembre
-            2026) : elle s'ouvre sur place, étirée sur toute la ligne, clavier ouvert, « Annuler » à sa droite
-            (components/profile-search.tsx) ; l'écran « Rechercher un profil » reste pour les autres chemins. */}
+        {/* Croquis 21 (validé le 15 décembre 2026) : la loupe de 44 pt, à côté des messages. Build 11 (croquis 15
+            « Rechercher un profil, sur place », validé le 14 décembre 2026) : touchée, elle devient le champ, sur place,
+            étiré sur toute la ligne, clavier ouvert, « Annuler » à sa droite (components/profile-search.tsx) ; l'écran
+            « Rechercher un profil » reste pour les autres chemins. */}
         <Pressable
-          style={[styles.searchPill, profileSearch.active ? styles.searchPillOpen : null]}
+          style={({ pressed }) => [profileSearch.active ? styles.searchField : styles.searchButton, pressed && !profileSearch.active ? pressedStyle : null]}
           accessibilityRole="button"
           accessibilityLabel={t.feed.searchProfiles}
           accessibilityHint={t.feed.searchProfilesHint}
-          // Ouverte, la pastille n'est plus un bouton : VoiceOver atteint le champ qu'elle contient.
+          // Ouvert, le champ n'est plus un bouton : VoiceOver atteint le champ qu'il contient.
           accessible={!profileSearch.active}
           disabled={profileSearch.active}
           onPress={profileSearch.start}
-          hitSlop={{ top: 4, bottom: 4 }}
           testID="fil-rechercher-profil"
         >
-          <SearchIcon size={16} tint={color.acierSurPlinthe} strokeWidth={1.6} />
           {profileSearch.active ? (
-            <ProfileSearchInput search={profileSearch} />
+            <>
+              <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+              <ProfileSearchInput search={profileSearch} />
+            </>
           ) : (
-            <Text style={styles.searchPillLabel} numberOfLines={1}>
-              {t.feed.searchProfiles}
-            </Text>
+            <SearchIcon size={24} tint={color.encre} strokeWidth={1.6} />
           )}
         </Pressable>
         {profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}
@@ -232,6 +252,7 @@ export default function FeedScreen() {
       {withForYou ? (
         <View style={styles.segments}>
           <SegmentedChoice
+            compact
             label={t.forYou.tabsLabel}
             options={[
               { value: "following", label: t.forYou.tabFollowing },
@@ -244,6 +265,9 @@ export default function FeedScreen() {
           {segment === "forYou" ? <Text style={styles.how}>{t.forYou.how}</Text> : null}
         </View>
       ) : null}
+      {/* R32 : le filet sous le haut fixe (titre, choix du fil), seulement quand le fil passe dessous ; sa place est
+          toujours là (rien ne saute). */}
+      <View style={[styles.hairline, scrolled && !profileSearch.active ? styles.hairlineShown : null]} />
 
       {/* « Pour vous » : monté dès qu'il a été ouvert, caché sans être démonté quand on revient aux abonnements. */}
       {withForYou && (segment === "forYou" || forYouPosts !== null) ? (
@@ -269,12 +293,13 @@ export default function FeedScreen() {
               removeClippedSubviews={Platform.OS !== "web"}
               contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
               scrollIndicatorInsets={{ bottom: tabBarSpace }}
-              refreshControl={<RefreshControl refreshing={forYouRefreshing} onRefresh={handleForYouRefresh} tintColor={color.encre} />}
+              refreshControl={<AppRefreshControl refreshing={forYouRefreshing} onRefresh={handleForYouRefresh} />}
+              {...scrollProps}
               renderItem={({ item: post }) => (
                 <PostCard
                   post={post}
                   // Publications de membres que l'on ne suit pas : toujours « signaler / bloquer » (règle 1.2 d'Apple).
-                  onOpenMenu={post.author.id === myId ? undefined : () => setMenuTarget({ userId: post.author.id, postId: post.id })}
+                  menuActions={postMenu(post)}
                   onPressAuthor={() =>
                     post.author.id === myId ? router.push("/profile") : router.push({ pathname: "/profil", params: { id: post.author.id } })
                   }
@@ -288,7 +313,15 @@ export default function FeedScreen() {
                   <AccountSuggestions hiddenIds={blockedIds} />
                 </View>
               }
-              ListEmptyComponent={forYouNext === null ? <Text style={styles.forYouNote}>{t.forYou.empty}</Text> : null}
+              ListEmptyComponent={
+                forYouNext === null ? (
+                  <EmptyState
+                    icon={<FeedIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+                    title={t.forYou.emptyTitle}
+                    message={t.forYou.empty}
+                  />
+                ) : null
+              }
               onEndReached={handleForYouMore}
               onEndReachedThreshold={0.4}
               ListFooterComponent={
@@ -324,12 +357,13 @@ export default function FeedScreen() {
             removeClippedSubviews={Platform.OS !== "web"}
             contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
             scrollIndicatorInsets={{ bottom: tabBarSpace }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+            refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+            {...scrollProps}
             renderItem={({ item: post }) => (
               <PostCard
                 post={post}
                 // Ses propres publications (Lot F) : pas de « signaler / bloquer ».
-                onOpenMenu={post.author.id === myId ? undefined : () => setMenuTarget({ userId: post.author.id, postId: post.id })}
+                menuActions={postMenu(post)}
                 onPressAuthor={() =>
                   post.author.id === myId ? router.push("/profile") : router.push({ pathname: "/profil", params: { id: post.author.id } })
                 }
@@ -340,24 +374,16 @@ export default function FeedScreen() {
             ListHeaderComponent={error ? <ErrorMessage style={styles.errorText}>{error}</ErrorMessage> : null}
             ListEmptyComponent={
               posts !== null && !error ? (
-                // Fil vide (Lot F) : expliquer quoi faire, avec des boutons ; et,
-                // lot « découverte », des comptes à découvrir.
+                // Fil vide (Lot F) : lot « découverte », des comptes à découvrir ; puis l'écran vide commun
+                // (croquis 26) : une icône fine, un titre, une phrase et UNE action, trouver des profils à suivre.
                 <View>
                   <AccountSuggestions hiddenIds={blockedIds} />
-                  <View style={styles.empty}>
-                    <Text style={styles.emptyTitle} accessibilityRole="header">{t.feed.emptyTitle}</Text>
-                    <Text style={styles.emptyText}>{t.feed.emptyBody}</Text>
-                    <Pressable style={styles.emptyPrimary} onPress={() => router.push("/")} accessibilityRole="button">
-                      <Text style={styles.emptyPrimaryLabel}>{t.feed.emptySpot}</Text>
-                    </Pressable>
-                    <Pressable style={styles.emptySecondary} onPress={() => router.push("/post-item/new")} accessibilityRole="button">
-                      <Text style={styles.emptySecondaryLabel}>{t.feed.emptyPublish}</Text>
-                    </Pressable>
-                    <Pressable style={[styles.emptySecondary, styles.emptyFind]} onPress={() => router.push("/people-search")} accessibilityRole="button">
-                      <SearchIcon size={18} tint={color.encre} strokeWidth={1.6} />
-                      <Text style={styles.emptySecondaryLabel}>{t.feed.emptyFind}</Text>
-                    </Pressable>
-                  </View>
+                  <EmptyState
+                    icon={<SearchIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+                    title={t.feed.emptyTitle}
+                    message={t.feed.emptyBody}
+                    action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
+                  />
                 </View>
               ) : null
             }
@@ -368,16 +394,6 @@ export default function FeedScreen() {
         )}
       </View>
 
-      <ReportBlockMenu
-        visible={menuTarget !== null}
-        onClose={() => setMenuTarget(null)}
-        userId={menuTarget?.userId ?? ""}
-        postId={menuTarget?.postId}
-        onBlocked={handleBlocked}
-        onReported={() => {
-          if (menuTarget) handleReported(menuTarget.postId);
-        }}
-      />
 
       {profileSearch.active ? <ProfileSearchPanel search={profileSearch} top={searchTop} bottomSpace={tabBarSpace} hiddenIds={blockedIds} onBlocked={handleBlocked} /> : null}
     </SafeAreaView>
@@ -386,57 +402,53 @@ export default function FeedScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  // La barre d'une racine d'onglet (components/screen-header.tsx, TabRootHeader) : 16 pt de marge.
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: space.lg,
+    gap: space.xs,
+    paddingHorizontal: space.md,
     paddingTop: space.md,
     paddingBottom: space.sm,
     // Build 11 : la hauteur de la ligne du titre, même quand la recherche ouverte l'efface (rien ne saute dessous).
     minHeight: space.md + serifLineHeight.display + space.sm,
   },
+  // Le filet de R32 : toujours à sa place, de la couleur du fond tant que rien ne passe dessous.
+  hairline: { height: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
+  hairlineShown: { backgroundColor: color.filet },
   // `marginRight: "auto"` (croquis 21) : la place qui reste va après le titre ; la pastille et l'icône des messages
   // restent ensemble à droite (site large compris).
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
-  // Pastille « Rechercher un profil » : même forme que le champ de people-search.tsx ; texte acierSurPlinthe (seul gris lisible sur plinthe).
-  searchPill: {
+  // Croquis 21 : la loupe, dans sa zone de 44 pt, à côté de l'icône des messages.
+  searchButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  // Croquis 15 : ouverte, le champ arrondi (12) de 40 pt sur la plinthe prend toute la ligne (le titre s'efface,
+  // « Annuler » à sa droite) ; texte acierSurPlinthe (seul gris lisible sur la plinthe).
+  searchField: {
     flex: 1,
-    maxWidth: 260,
     minHeight: 40,
-    marginLeft: space.md,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: space.sm,
     backgroundColor: color.plinthe,
-    borderRadius: radius.full,
-    paddingHorizontal: space.md,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    paddingLeft: 12,
+    paddingRight: space.sm,
   },
-  searchPillLabel: { flexShrink: 1, fontSize: font.secondary, color: color.acierSurPlinthe },
-  // Build 11 : ouverte, la pastille prend toute la ligne (le titre s'efface, « Annuler » à sa droite).
-  searchPillOpen: { maxWidth: "100%", marginLeft: 0 },
   // « Abonnements | Pour vous », puis la phrase qui explique le classement.
-  segments: { paddingHorizontal: space.lg, paddingBottom: space.sm, gap: space.sm, maxWidth: 480, alignSelf: "center", width: "100%" },
-  how: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  segments: { paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
-  forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.lg, lineHeight: 20 },
-  content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  errorText: { color: color.acier, fontSize: font.secondary, paddingHorizontal: space.lg, marginBottom: space.md },
-  empty: { alignItems: "center", marginTop: space.xl, paddingHorizontal: space.lg },
-  emptyTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, textAlign: "center", marginBottom: space.sm },
-  emptyText: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginBottom: space.lg, lineHeight: 20 },
-  emptyPrimary: { alignSelf: "stretch", minHeight: 50, borderRadius: radius.md, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
-  emptyPrimaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  emptySecondary: { alignSelf: "stretch", minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  emptySecondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "600" },
-  // « Rechercher des profils » : la loupe avant le texte, comme la pastille du haut.
-  emptyFind: { flexDirection: "row", gap: 8 },
-  // Squelette de chargement (mêmes proportions qu'une publication).
-  post: { paddingHorizontal: space.lg, paddingBottom: 26 },
-  author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
+  forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.md, lineHeight: lineHeight.secondary },
+  content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  errorText: { color: color.acier, fontSize: font.secondary, paddingHorizontal: space.md, marginBottom: space.md },
+  // Squelette de chargement (mêmes proportions qu'une publication, components/post-card.tsx).
+  post: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
   avatar: { width: 32, height: 32, borderRadius: radius.full },
   media: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
-  divider: { height: 1, backgroundColor: color.filet, marginHorizontal: space.lg, marginBottom: 26 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginHorizontal: space.md, marginBottom: space.lg },
   footerLoader: { paddingVertical: space.lg },
 }));

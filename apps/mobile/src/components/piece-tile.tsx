@@ -216,7 +216,7 @@ const tile = (rounded: number): ViewStyle => ({
 
 const styles = themedStyles(() => ({
   hero: tile(radius.piece),
-  grid: tile(radius.pieceGrid),
+  grid: tile(radius.thumb),
   // Enveloppe de zoom (agrandissable) : aussi large que la tuile le serait seule.
   zoomFrame: { width: "100%" },
   // Photo entière, centrée (position au pixel : heroPhotoBox).
@@ -224,7 +224,7 @@ const styles = themedStyles(() => ({
   // Entière dans le passe-partout du fond neutre : coins arrondis au rayon des tuiles, et en thème clair le même filet
   // très fin que la tuile (une photo sur fond blanc garde son bord ; aucun en sombre).
   wholeOnTile: {
-    borderRadius: radius.pieceGrid,
+    borderRadius: radius.thumb,
     borderCurve: "continuous",
     overflow: "hidden",
     borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,

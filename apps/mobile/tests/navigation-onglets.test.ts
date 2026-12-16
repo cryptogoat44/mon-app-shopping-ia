@@ -532,7 +532,11 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
   it("le bandeau d'annonces : 16 points au-dessus de la pilule ; refusé : les 72 fixes d'avant", () => {
     const banner = read("components/notice-banner.tsx");
     expect(banner).not.toContain("TAB_BAR_CLEARANCE");
-    expect(banner).toContain('{ bottom: tabBarSpace(insets.bottom, Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height) }');
+    // Charte d'homogénéité (R10, 16 décembre 2026) : la place des messages courts (lib/toast-placement.ts), le même calcul
+    // que la pilule (16 pt au-dessus), au-dessus du clavier s'il est ouvert ; jamais empilé avec un message court.
+    expect(banner).toContain("const bottom = toastBottom({");
+    expect(banner).toContain('barHeight: Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height,');
+    expect(banner).toContain("const keepClear = useToastKeepClear();");
   });
 });
 
@@ -540,7 +544,8 @@ describe("le profil défile en entier (son propre profil)", () => {
   const fixedPart = profile.slice(profile.indexOf('<SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>'), profile.indexOf("{loading ? ("));
 
   it("refusé : la photo, les compteurs et les onglets ne restent plus fixes ; permis : la barre du haut (@pseudo, réglages) reste", () => {
-    expect(fixedPart).toContain("<View style={styles.nav}>");
+    // Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des racines d'onglet (le grand titre à gauche).
+    expect(fixedPart).toContain("<TabRootHeader");
     expect(fixedPart).toContain('router.push("/settings")');
     for (const part of ["styles.head", "styles.stats", "styles.seg", "<Avatar"]) expect(fixedPart).not.toContain(part);
   });
@@ -551,7 +556,7 @@ describe("le profil défile en entier (son propre profil)", () => {
     expect(profile.match(/profileHeader\(/g)).toHaveLength(4);
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
     expect(profile).toMatch(/ListHeaderComponent=\{\s*<>\s*\{profileHeader\(!\(vaultError \|\| isEmptyVault\)\)\}/);
-    expect(profile).toMatch(/refreshControl=\{<RefreshControl[^\n]*\/>\}\s*>\s*\{profileHeader\(false\)\}/);
+    expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*>\s*\{profileHeader\(false\)\}/);
     // Envies : tout en haut de la liste, avant « Mes envies | Reçues ».
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
     expect(header.indexOf("{profileHeader ?")).toBeGreaterThan(-1);
@@ -559,18 +564,22 @@ describe("le profil défile en entier (son propre profil)", () => {
   });
 
   it("aucune fonction ne disparaît : tirer pour rafraîchir et le chargement par pages restent dans chaque onglet", () => {
-    expect(profile.match(/<RefreshControl refreshing=\{refreshing\} onRefresh=\{handleRefresh\}/g)).toHaveLength(2);
+    // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.
+    expect(profile.match(/<AppRefreshControl refreshing=\{refreshing\} onRefresh=\{handleRefresh\} \/>/g)).toHaveLength(2);
     expect(profile).toContain("onEndReached={handleLoadMoreVault}");
-    expect(panel).toContain("refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}");
+    // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.
+    expect(panel).toContain("refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}");
     expect(panel).toContain("onEndReached={handleLoadMore}");
-    for (const part of ['router.push("/edit-profile")', "setPhotoOpen(true)", 'memberListRoute("followers"', 'memberListRoute("following"', 'setSegment("vault")', 'setSegment("lifestyle")', 'setSegment("wishlist")', 'testID="pastille-envies"']) {
+    // Charte d'homogénéité (R14) : les trois onglets sont les options des pastilles compactes communes.
+    for (const part of ['router.push("/edit-profile")', "setPhotoOpen(true)", 'memberListRoute("followers"', 'memberListRoute("following"', '{ value: "vault", label: t.profile.vault }', '{ value: "lifestyle", label: t.profile.lifestyle }', 'value: "wishlist",', "onChange={chooseSegment}", 'testID="pastille-envies"']) {
       expect(profile).toContain(part);
     }
   });
 
   it("refusé : sous l'en-tête, un message vide ne remonte plus par-dessus les onglets ; permis : centré dans la place qui reste", () => {
     expect(profile).toContain('emptyBelowHeader: { marginTop: 0, paddingVertical: space.xl },');
-    expect(profile.match(/<View style=\{\[styles\.empty, styles\.emptyBelowHeader\]\}>/g)).toHaveLength(3);
+    // Charte d'homogénéité (R16) : Vault vide, Vault en échec, Lifestyle vide, Lifestyle en échec : l'écran vide commun.
+    expect(profile.match(/<View style=\{\[styles\.empty, styles\.emptyBelowHeader\]\}>/g)).toHaveLength(4);
     expect(profile).not.toMatch(/<View style=\{styles\.empty\}>/);
   });
 });

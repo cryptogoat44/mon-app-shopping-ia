@@ -5,12 +5,14 @@ import { authErrorKey, translateAuthError } from "@/lib/auth-errors";
 import { forgetEmail, rememberEmail, rememberedEmail } from "@/lib/remembered-email";
 import { supabase } from "@/lib/supabase";
 import { t } from "@/i18n";
-import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
+import { withPressed } from "@/theme/pressed";
 import { ErrorMessage } from "@/components/error-message";
 import { ResendEmailButton } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
-import { AUTH_BUTTON_HEIGHT, AuthField, AuthScreen } from "@/components/auth-form";
+import { AuthField, AuthScreen } from "@/components/auth-form";
+import { Button } from "@/components/button";
 import { withCaptchaOption } from "@/lib/robot-check";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -18,6 +20,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // 2026) : le contenu reste en haut quand le clavier s'ouvre, champs pleins, l'œil sur le mot de passe, « Mot de passe
 // oublié ? » à droite, « Se connecter » sur toute la largeur ; en bas, « Pas encore de compte ? » et « Créer un
 // compte », que le clavier recouvre quand il est ouvert (components/auth-form.tsx).
+// Charte d'homogénéité (R9, 16 décembre 2026) : ses deux boutons sont LE bouton commun (components/button.tsx), la
+// référence de toute l'app : « Se connecter » plein, « Créer un compte » encadré ; occupé, la roue dans le bouton.
 export default function SignInScreen() {
   const router = useRouter();
   // E-mail tapé à l'inscription, repris ici (lot « premier essai »).
@@ -29,7 +33,9 @@ export default function SignInScreen() {
   const [submitting, setSubmitting] = useState(false);
   // Anti-robots (point 17) : aussi pour « Renvoyer l'e-mail » ci-dessous.
   const robot = useRobotCheck();
-  const ctaDisabled = submitting || !email || !password || !robot.ready;
+  // Rien à envoyer encore (champ vide, anti-robots pas prêt) : le bouton est désactivé ; pendant l'envoi, il est occupé.
+  const missing = !email || !password || !robot.ready;
+  const ctaDisabled = submitting || missing;
   // « Suivant » du clavier de l'e-mail : passe au mot de passe (croquis 9).
   const passwordRef = useRef<TextInput>(null);
 
@@ -62,11 +68,7 @@ export default function SignInScreen() {
       footer={
         <>
           <Text style={styles.footerQuestion}>{t.auth.signIn.noAccount}</Text>
-          <Link href="/sign-up" asChild>
-            <Pressable accessibilityRole="button" style={styles.secondary}>
-              <Text style={styles.secondaryLabel}>{t.auth.signIn.createAccount}</Text>
-            </Pressable>
-          </Link>
+          <Button variant="secondary" fullWidth label={t.auth.signIn.createAccount} onPress={() => router.push("/sign-up")} />
         </>
       }
     >
@@ -107,40 +109,37 @@ export default function SignInScreen() {
       />
 
       <Link href="/mot-de-passe-oublie" asChild>
-        <Pressable accessibilityRole="link" hitSlop={8} style={styles.forgot}>
+        <Pressable accessibilityRole="link" style={withPressed(styles.forgot)}>
           <Text style={styles.forgotLabel}>{t.auth.signIn.forgot}</Text>
         </Pressable>
       </Link>
 
       {robot.widget}
 
-      <Pressable accessibilityRole="button"
-        accessibilityState={{ disabled: ctaDisabled, busy: submitting }}
-        style={[styles.cta, ctaDisabled ? styles.ctaDisabled : null]}
+      {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Connexion… ». */}
+      <Button
+        variant="primary"
+        fullWidth
+        label={t.auth.signIn.cta}
+        accessibilityLabel={submitting ? t.auth.signIn.ctaLoading : undefined}
+        loading={submitting}
+        disabled={missing}
         onPress={handleSignIn}
-        disabled={ctaDisabled}
-      >
-        <Text style={[styles.ctaLabel, ctaDisabled ? styles.ctaLabelDisabled : null]}>{submitting ? t.auth.signIn.ctaLoading : t.auth.signIn.cta}</Text>
-      </Pressable>
+        style={styles.cta}
+      />
     </AuthScreen>
   );
 }
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: 21 },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
   resend: { marginBottom: space.lg },
-  gap: { height: 12 },
-  // Le trait (iPhone) se pose sous le texte, de la couleur du lien.
-  forgot: { alignSelf: "flex-end", minHeight: 32, justifyContent: "center", marginTop: space.sm },
+  gap: { height: space.sm + space.xs },
+  // Le trait (iPhone) se pose sous le texte, de la couleur du lien ; 44 pt sous le doigt (R13), sans zone agrandie.
+  forgot: { alignSelf: "flex-end", minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },
   forgotLabel: { ...lienSouligne, fontSize: font.caption, color: color.acier, borderBottomColor: color.acier },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: AUTH_BUTTON_HEIGHT, paddingVertical: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.md },
-  ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  ctaLabelDisabled: { color: color.surInactif },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  footerQuestion: { fontSize: font.caption, color: color.acier, textAlign: "center", marginBottom: 10 },
-  // Bouton encadré (filet) : le libellé à l'encre, jamais souligné.
-  secondary: { borderRadius: radius.md, minHeight: AUTH_BUTTON_HEIGHT, paddingVertical: space.sm, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "600" },
+  cta: { marginTop: space.md },
+  footerQuestion: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginBottom: space.sm },
 }));

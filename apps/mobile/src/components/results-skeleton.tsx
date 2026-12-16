@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { getActiveScheme } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
@@ -217,7 +217,7 @@ const styles = themedStyles(() => ({
   nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   verdictPlace: { minHeight: 1 },
   contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.md },
   // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`), avec le
@@ -233,9 +233,9 @@ const styles = themedStyles(() => ({
   },
   rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
-  query: { fontSize: font.secondary, lineHeight: 20, color: color.acier, marginTop: space.xs },
-  note: { fontSize: font.secondary, lineHeight: 20, color: color.acier, marginTop: space.xs },
+  query: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
+  note: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   // La ligne discrète des étapes de l'envoi : 13/18, acier, comme la ligne grise des résultats ; la coche à l'encre.
-  upload: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
+  upload: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   uploadCheck: { color: color.encre },
 }));

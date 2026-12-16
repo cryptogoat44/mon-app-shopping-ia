@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 //   passe gardent le leur (mot de passe enregistré, nouveau mot de passe proposé par l'iPhone).
 // - Un lien : clavier d'adresse web, ni majuscule ni correction. Le pseudo : clavier ASCII, aucune suggestion.
 // - Un seul mécanisme par écran à l'ouverture du clavier (jamais deux sauts), et rien de visible sous l'heure.
-// Lecture du code (aucun rendu) : chaque <TextInput …> et chaque <AuthField …> de src est relu.
+// Lecture du code (aucun rendu) : chaque <TextInput …>, chaque <AuthField …> et chaque <TextField …> de src est relu
+// (charte d'homogénéité, R8, 16 décembre 2026 : components/text-field.tsx est le champ commun de toute l'app).
 
 const SRC = join(__dirname, "../src");
 
@@ -56,13 +57,14 @@ function openingTag(source: string, start: number): string {
   throw new Error("balise non fermée");
 }
 
-/** Les champs d'un source : les <TextInput> (sauf le champ générique qui reçoit tout de l'écran) et les <AuthField>. */
+/** Les champs d'un source : les <TextInput> (sauf le champ générique qui reçoit tout de l'écran), les <AuthField> et
+ * les <TextField>. */
 function fieldsOf(file: string, source: string): Field[] {
   const fields: Field[] = [];
-  for (const match of source.matchAll(/<(TextInput|AuthField)(?=\s)/g)) {
+  for (const match of source.matchAll(/<(TextInput|AuthField|TextField)(?=\s)/g)) {
     const props = openingTag(source, match.index);
-    // components/auth-form.tsx : le TextInput d'AuthField prend ses réglages de l'écran ({...input}) ; ce sont
-    // les <AuthField> des écrans qui sont relus.
+    // components/text-field.tsx : le TextInput du champ commun (AuthField, TextField) prend ses réglages de l'écran
+    // ({...input}) ; ce sont les <AuthField> et <TextField> des écrans qui sont relus.
     if (match[1] === "TextInput" && props.includes("{...input}")) continue;
     fields.push({ file, line: source.slice(0, match.index).split("\n").length, tag: match[1]!, props });
   }
@@ -116,7 +118,8 @@ describe("revue des champs (build 11) : la lecture trouve bien tous les champs",
     for (const file of [
       "app/(app)/choisir-conversation.tsx",
       "app/(app)/envoyer-envie.tsx",
-      "app/(app)/people-search.tsx",
+      // Charte d'homogénéité (16 décembre 2026, R5) : l'écran « Rechercher un profil » est la recherche du Fil ouverte
+      // d'emblée ; son champ est celui de components/profile-search.tsx (plus de champ à lui).
       "app/(app)/post-item/new.tsx",
       "components/profile-search.tsx",
       "components/recent-searches.tsx",
@@ -139,7 +142,7 @@ describe("revue des champs (build 11) : la lecture trouve bien tous les champs",
 describe("revue des champs (build 11) : recherches sans « Remplir », e-mail et mots de passe avec", () => {
   it("chaque champ de recherche : textContentType « none », autoComplete « off », ni correction ni majuscule, touche « Rechercher »", () => {
     const searches = FIELDS.filter(isSearchField);
-    expect(searches.length).toBeGreaterThanOrEqual(8);
+    expect(searches.length).toBeGreaterThanOrEqual(7);
     for (const field of searches) expect(searchFieldProblems(field), where(field)).toEqual([]);
     // La touche par défaut de QueryInput.
     expect(readFileSync(join(SRC, "components/spot-launch-views.tsx"), "utf8")).toContain('returnKeyType = "search",');
@@ -175,7 +178,8 @@ describe("revue des champs (build 11) : recherches sans « Remplir », e-mail et
   });
 
   it("le pseudo (inscription et « Modifier le profil ») : clavier ASCII, sans majuscule, sans suggestion (jamais l'e-mail du trousseau)", () => {
-    const usernames = FIELDS.filter((field) => has(field, "accessibilityLabel={t.editProfile.username}"));
+    // Le champ commun (components/text-field.tsx) porte son nom dans `label`.
+    const usernames = FIELDS.filter((field) => has(field, "label={t.editProfile.username}") || has(field, "accessibilityLabel={t.editProfile.username}"));
     expect(usernames.map((field) => field.file).sort()).toEqual(["app/(app)/edit-profile.tsx", "app/complete-profile.tsx"]);
     for (const field of usernames) {
       expect(prop(field, "keyboardType"), where(field)).toBe("ascii-capable");
@@ -244,8 +248,13 @@ describe("revue des champs (build 11) : un seul mouvement à l'ouverture du clav
     const scroll = openingTag(settings, settings.search(/<ScrollView\s/));
     expect(scroll).toContain('keyboardShouldPersistTaps="handled"');
     expect(scroll).toContain("automaticallyAdjustKeyboardInsets");
+    // Charte d'homogénéité (R5, R24, 16 décembre 2026) : le choix d'une conversation garde ce réglage ; le champ monte
+    // en plus en haut de l'écran pendant la recherche, et glisser la liste range le clavier.
     const choose = readFileSync(join(SRC, "app/(app)/choisir-conversation.tsx"), "utf8");
-    expect(choose).toContain('<ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>');
+    const chooseScroll = openingTag(choose, choose.search(/<ScrollView\s/));
+    expect(chooseScroll).toContain('keyboardShouldPersistTaps="handled"');
+    expect(chooseScroll).toContain("automaticallyAdjustKeyboardInsets");
+    expect(chooseScroll).toContain('keyboardDismissMode="on-drag"');
   });
 
   it("rien sous l'heure : un fond plein à la hauteur de la barre d'état pendant que l'accueil glisse, un voile au-dessus de la feuille d'alerte", () => {
@@ -257,7 +266,7 @@ describe("revue des champs (build 11) : un seul mouvement à l'ouverture du clav
     const sheet = readFileSync(join(SRC, "components/wish-alert-sheet.tsx"), "utf8");
     // Build 11 (troisième vague, 15 décembre 2026) : toutes les feuilles passent par la feuille partagée
     // (components/sheet.tsx), qui s'arrête sous la barre d'état (le voile, en fondu, la couvre).
-    expect(sheet).toContain("avoidKeyboard style={styles.sheet}>");
+    expect(sheet).toMatch(/avoidKeyboard\s+style=\{styles\.sheet\}/);
     expect(sheet).toMatch(/flexShrink: 1,\s+justifyContent: "flex-end",\s+overflow: "hidden",/);
     const shared = readFileSync(join(SRC, "components/sheet.tsx"), "utf8");
     expect(shared).toContain('<View style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');

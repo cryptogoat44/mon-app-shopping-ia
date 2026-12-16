@@ -830,7 +830,7 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       expect(tileSrc).toContain("const box = heroPhotoBox(sight.natural, inner, shown, PixelRatio.get(), sight.sharperComing);");
       expect(tileSrc).toContain('shown.kind === "whole-on-tile" ? styles.wholeOnTile : null');
       const whole = tileSrc.slice(tileSrc.indexOf("wholeOnTile: {"), tileSrc.indexOf("hidden: { opacity: 0 }"));
-      expect(whole).toContain("borderRadius: radius.pieceGrid,");
+      expect(whole).toContain("borderRadius: radius.thumb,");
       expect(whole).toContain('borderCurve: "continuous",');
       expect(whole).toContain('overflow: "hidden",');
       // Thème clair seulement : le filet des tuiles autour de la photo (refusé : un filet en sombre).

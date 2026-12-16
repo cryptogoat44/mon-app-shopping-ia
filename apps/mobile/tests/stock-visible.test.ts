@@ -283,7 +283,8 @@ describe("les textes et l'accessibilité", () => {
       source: "d'après Google, au moment de la recherche",
       hint: "Explique d'où vient cette information.",
       explanation: "D'après Google, au moment de la recherche. Le stock a pu changer depuis : vérifiez-le sur le site de la boutique avant d'acheter.",
-      close: "J'ai compris",
+      // Glossaire (R30, 16 décembre 2026) : « OK » accuse réception.
+      close: "OK",
     });
     expect(en.result.stock).toEqual({
       inStock: "In stock",
@@ -291,7 +292,7 @@ describe("les textes et l'accessibilité", () => {
       source: "according to Google, at the time of the search",
       hint: "Explains where this information comes from.",
       explanation: "According to Google, at the time of the search. Stock may have changed since then: check it on the shop's website before you buy.",
-      close: "Got it",
+      close: "OK",
     });
     expect([fr.result.inStockOnly, en.result.inStockOnly]).toEqual(["En stock seulement", "In stock only"]);
     // Retours du build 5 (relecture du lot « résultats-données ») : le filtre masque aussi ce que la page de la boutique dit épuisé.
@@ -315,7 +316,7 @@ describe("les textes et l'accessibilité", () => {
     expect(note).toContain(": t.result.stock.explanation;");
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu).
-    expect(note).toContain("<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet}>");
+    expect(note).toContain("<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} footer={<Button ");
     const sheet = read("src/components/sheet.tsx");
     expect(sheet).toContain("accessibilityViewIsModal");
     expect(sheet).toContain("if (reduceMotion) {");

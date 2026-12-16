@@ -157,7 +157,10 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     expect(header).toContain("<ProfileSearchInput search={profileSearch} />");
     expect(header).toContain("{profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}");
     expect(header).not.toContain("router.push");
-    expect(feed).toContain('searchPillOpen: { maxWidth: "100%", marginLeft: 0 }');
+    // Charte d'homogénéité (16 décembre 2026, croquis 21 et 15) : la loupe de 44 pt devient le champ, qui prend la
+    // ligne (`flex: 1`), arrondi de 12.
+    expect(header).toContain("style={({ pressed }) => [profileSearch.active ? styles.searchField : styles.searchButton,");
+    expect(feed).toMatch(/searchField: \{\s*flex: 1,/);
     // Rien ne saute sous la ligne quand le titre s'efface.
     expect(feed).toContain("minHeight: space.md + serifLineHeight.display + space.sm,");
     // Les résultats sous la ligne du titre, par-dessus le Fil, l'espace de la barre flottante en bas.
@@ -190,19 +193,19 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     const back = panel.slice(panel.indexOf("useFocusEffect("), panel.indexOf("return () => subscription.remove();"));
     expect(back).toContain('BackHandler.addEventListener("hardwareBackPress"');
     expect(back).toContain("stopRef.current();");
-    expect(panel).toContain("stopRef.current = search.stop;");
+    // L'écran « Rechercher un profil » (la même recherche, ouverte d'emblée) revient en arrière à la place.
+    expect(panel).toContain("stopRef.current = onCancel ?? search.stop;");
     expect(panel).not.toMatch(/useEffect\(/);
   });
 
   it("relecture du build 11 : « ••• » (Signaler, Bloquer) sur chaque résultat ; refusé : un compte bloqué qui reste dans les résultats ou dans « Récents »", () => {
     const row = panel.slice(panel.indexOf("function ResultRow("), panel.indexOf("function RecentRow("));
-    expect(row).toContain('<Pressable onPress={onOpenMenu} style={styles.more} accessibilityRole="button" accessibilityLabel={t.common.moreOptions}>');
-    expect(row).toContain("<MoreIcon size={18} tint={color.acier} />");
-    expect(panel).toMatch(/\n  more: \{[^}]*width: size\.touchTarget, height: size\.touchTarget/);
-    // Le menu existant ; clavier rangé d'abord (la feuille serait cachée dessous sur iPhone).
-    expect(panel).toContain('<ReportBlockMenu visible={menuUserId !== null} onClose={() => setMenuUserId(null)} userId={menuUserId ?? ""} onBlocked={handleBlocked} />');
-    const menu = panel.slice(panel.indexOf("onOpenMenu={() => {"), panel.indexOf("setMenuUserId(person.id);"));
-    expect(menu).toContain("Keyboard.dismiss();");
+    // Charte d'homogénéité (16 décembre 2026, R2 et R4) : le menu d'iOS accroché au « ••• » (sa zone de 44 pt :
+    // components/action-menu.tsx), le même à l'appui long sur la ligne ; clavier rangé d'abord.
+    expect(row).toContain("<ActionMenu label={t.common.moreOptions} actions={menuActions} style={styles.more}>");
+    expect(row).toContain("<ActionContextMenu actions={menuActions}>");
+    expect(row).toContain("<View onTouchStart={() => Keyboard.dismiss()}>");
+    expect(panel).toContain("menuActions={reportBlock.actionsFor({ userId: person.id }, { name: person.displayName, onBlocked: handleBlocked })}");
     const blocked = panel.slice(panel.indexOf("function handleBlocked(userId: string)"), panel.indexOf("const recentShown"));
     for (const step of ["search.dropResult(userId);", "recents.forget(userId);", "onBlocked(userId);"]) expect(blocked, step).toContain(step);
     // Les comptes bloqués depuis le Fil ne sont pas montrés dans « Récents ».
@@ -212,10 +215,11 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     // Tout blocage (menu « Signaler / Bloquer », retrait d'un abonné) retire le compte des « Récents » rangés, avant le retour.
     expect(code("lib/recent-profiles-store.ts")).toContain("if (owner) void recentProfiles.forget(owner, id);");
     const reportMenu = code("components/report-block-menu.tsx");
-    const block = reportMenu.slice(reportMenu.indexOf("async function handleBlock()"), reportMenu.indexOf("return (", reportMenu.indexOf("async function handleBlock()")));
+    const block = reportMenu.slice(reportMenu.indexOf("async function handleBlock("), reportMenu.indexOf("function askBlock("));
     expect(block.indexOf("forgetBlockedProfile(owner, userId);")).toBeGreaterThan(block.indexOf("await blockUser(userId);"));
     expect(block.indexOf("forgetBlockedProfile(owner, userId);")).toBeLessThan(block.indexOf("onBlocked?.(userId);"));
-    expect(code("components/remove-follower-sheet.tsx")).toContain("forgetBlockedProfile(owner, member.id);");
+    // Charte (R3) : retirer un abonné ne propose plus de bloquer (seul le menu « Signaler / Bloquer » bloque).
+    expect(code("components/remove-follower-sheet.tsx")).not.toContain("blockUser(");
     // Relue au retour sur le Fil : un compte bloqué depuis son profil n'y est plus.
     const hook = code("lib/use-recent-profiles.ts");
     expect(hook).toContain("useFocusEffect(");
@@ -224,7 +228,8 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
 
   it("la même recherche que l'écran « Rechercher un profil », qui reste (liens, fil vide, listes d'abonnés)", () => {
     expect(panel).toContain("const search = usePeopleSearch();");
-    expect(screen).toContain("usePeopleSearch();");
+    // Charte (R5) : l'écran est cette recherche, ouverte d'emblée.
+    expect(screen).toContain("const search = useProfileSearch({ openAtStart: true });");
     expect(feed).toContain('router.push("/people-search")');
     expect(panel).toContain('setState(await followUser(person.id, "search"));');
     expect(panel).toContain("const button = followButton(state, t.peopleSearch.following);");
@@ -234,10 +239,10 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     expect(panel).toContain("const recents = useRecentProfiles(active);");
     const open = panel.slice(panel.indexOf("function open(person: RecentProfile)"), panel.indexOf("const emptyField"));
     expect(open.indexOf("recents.remember(person);")).toBeLessThan(open.indexOf('router.push({ pathname: "/profil", params: { id: person.id } });'));
-    expect(screen).toContain("const recents = useRecentProfiles(false);");
-    expect(screen).toContain("recents.remember(person);");
     expect(panel).toContain("{t.peopleSearch.recentTitle}");
-    expect(panel).toContain("<Pressable onPress={recents.clearAll} style={styles.clearAll} accessibilityRole=\"button\" accessibilityLabel={t.peopleSearch.recentClearAllLabel}>");
+    // Charte (R3) : « Tout effacer » demande d'abord, au centre ; seul « Effacer » efface.
+    expect(panel).toContain("<Pressable onPress={askClearAll} style={withPressed(styles.clearAll)} accessibilityRole=\"button\" accessibilityLabel={t.peopleSearch.recentClearAllLabel}>");
+    expect(panel).toContain("confirmDestructive({ title: t.peopleSearch.recentClearConfirm, confirmLabel: t.peopleSearch.recentClearCta, onConfirm: recents.clearAll });");
     expect(panel).toContain("accessibilityLabel={t.peopleSearch.recentRemove(person.displayName)}");
     expect(panel).toContain("onRemove={() => recents.forget(person.id)}");
     expect(panel).toMatch(/\n  remove: \{[^}]*width: size\.touchTarget, height: size\.touchTarget/);
@@ -291,9 +296,10 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
     expect(mode).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
     expect(mode).toContain("const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;");
     expect(mode).toContain('headerBack: { position: "absolute", top: 0, left: 0, right: 0 },');
-    // Verre une fois en place, plein pendant le mouvement et avec « Réduire la transparence » (useMessageGlass).
-    expect(mode).toContain("<GlassSurface glass={glass && mode.settled} solid={styles.headerSolid} style={StyleSheet.absoluteFill} />");
-    expect(mode).toContain("const glass = useMessageGlass();");
+    // Charte d'homogénéité (R15, 16 décembre 2026 : « menu en verre sur les messages seulement ») : un fond plein et un
+    // filet, comme la recherche de profils du Fil ; plus de verre ici.
+    expect(mode).toContain("style={[styles.headerBack, styles.headerSolid, { height: headerHeight, opacity: veil }]}");
+    expect(mode).not.toMatch(/GlassSurface|useMessageGlass/);
   });
 
   it("un seul mouvement : l'accueil glisse avec le champ et s'efface sous la recherche ; « Annuler » fait le chemin inverse et efface les mots", () => {

@@ -319,7 +319,8 @@ const styles = themedStyles(() => ({
     paddingHorizontal: 11,
     paddingVertical: 6,
   },
-  pillText: { color: MESSAGE_PILL.text, fontSize: font.caption - 1, fontWeight: "500" },
+  // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
+  pillText: { color: MESSAGE_PILL.text, fontSize: font.label, fontWeight: "500" },
   // L'image posée cachée à ×1 (pause tenue) : toujours montée, donc déjà décodée quand on agrandit.
   rest: { opacity: 0 },
 }));

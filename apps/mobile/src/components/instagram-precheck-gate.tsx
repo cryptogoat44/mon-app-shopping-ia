@@ -16,7 +16,7 @@ import { Animated, Linking, Pressable, ScrollView, Text, View } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { normalizeVideoLink } from "@monapp/shared-types";
-import { color, font, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { lienDansUnePhrase } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
@@ -29,6 +29,7 @@ import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { pendingVideoLinks } from "@/lib/pending-video-link-store";
 import { InstagramElsewhereCard, type FoundPiecesState } from "@/components/instagram-elsewhere-card";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** L'attente la plus longue de la pré-lecture ; au-delà, l'écran du build 8, et le verdict tardif n'est que compté. */
@@ -50,18 +51,10 @@ const FADE_MS = 200;
 
 type GateState = { kind: "waiting" } | { kind: "card"; reason: IgCardReason } | { kind: "children" };
 
+/** Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, la même que le lecteur. */
 function TopBar({ onBack }: { onBack: () => void }) {
   const router = useRouter();
-  return (
-    <View style={styles.nav}>
-      <Pressable onPress={onBack} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-        <Text style={styles.navLabel}>‹ {t.common.back}</Text>
-      </Pressable>
-      <Pressable onPress={() => closeSpotter(router)} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-        <Text style={styles.navLabel}>{t.spotter.close}</Text>
-      </Pressable>
-    </View>
-  );
+  return <SpotFlowHeader onBack={onBack} onClose={() => closeSpotter(router)} />;
 }
 
 /** « La vidéo ne démarre pas ? Ouvrir dans Instagram › » : la ligne passagère d'un cas inconnu (jamais « réservée »),
@@ -191,13 +184,9 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   fill: { flex: 1 },
-  nav: { height: NAV_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   waiting: { alignItems: "center" },
   hintLine: { minHeight: size.touchTarget, justifyContent: "center" },
-  hintText: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  hintText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   hintLink: { ...lienDansUnePhrase, color: color.vert },
 }));

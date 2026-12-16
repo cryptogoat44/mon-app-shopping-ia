@@ -450,7 +450,10 @@ describe("corrections après relecture", () => {
       const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
       return (hi! + 0.05) / (lo! + 0.05);
     };
-    expect(ratio(lightPalette.acier, lightPalette.plinthe)).toBeLessThan(4.5);
+    // Charte d'homogénéité (R22, 16 décembre 2026) : l'acier passe AA sur la plinthe aussi (de justesse, 4,55:1) ; le gris
+    // prévu pour la plinthe reste le plus lisible des deux, et c'est lui que prend ce texte.
+    expect(ratio(lightPalette.acier, lightPalette.plinthe)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(lightPalette.acierSurPlinthe, lightPalette.plinthe)).toBeGreaterThan(ratio(lightPalette.acier, lightPalette.plinthe));
     for (const palette of [lightPalette, darkPalette]) expect(ratio(palette.acierSurPlinthe, palette.plinthe)).toBeGreaterThanOrEqual(4.5);
   });
 });

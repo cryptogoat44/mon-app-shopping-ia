@@ -1,6 +1,7 @@
-import { ActivityIndicator, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { Platform, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { Button } from "@/components/button";
 import { VideoIcon } from "@/components/icons";
 import { linkStep } from "@/lib/link-step";
 import { recordingDevice } from "@/lib/screen-recording";
@@ -27,10 +28,7 @@ export function LinkNotice({ onAddVideo, busy = false, style, link }: { onAddVid
           {t.player.linkNotice.title}
         </Text>
         <Text style={styles.body}>{Platform.OS === "web" ? t.player.linkNotice.bodyWeb : t.player.linkNotice.body}</Text>
-        <Pressable style={styles.button} onPress={() => void openLink(link, "paste")} accessibilityRole="button">
-          <VideoIcon size={18} tint={color.encre} />
-          <Text style={styles.buttonLabel}>{t.player.open}</Text>
-        </Pressable>
+        <Button variant="secondary" label={t.player.open} onPress={() => openLink(link, "paste")} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.button} />
       </View>
     );
   }
@@ -40,28 +38,16 @@ export function LinkNotice({ onAddVideo, busy = false, style, link }: { onAddVid
         {t.linkNotice.title}
       </Text>
       <Text style={styles.body}>{t.linkNotice.body(t.linkNotice.how[currentDevice()])}</Text>
-      <Pressable style={styles.button} onPress={onAddVideo} disabled={busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={color.encre} /> : <VideoIcon size={18} tint={color.encre} />}
-        <Text style={styles.buttonLabel}>{t.linkNotice.addVideo}</Text>
-      </Pressable>
+      <Button variant="secondary" label={t.linkNotice.addVideo} onPress={onAddVideo} loading={busy} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.button} />
     </View>
   );
 }
 
+// Charte d'homogénéité (R9, R21, R27 ; décision du fondateur du 16 décembre 2026) : l'encadré au rayon des encadrés,
+// son titre dans la police du téléphone (la police éditoriale reste aux grands titres), le bouton secondaire commun.
 const styles = themedStyles(() => ({
-  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: 21, marginTop: space.xs },
-  button: {
-    borderWidth: 1,
-    borderColor: color.filet,
-    borderRadius: radius.md,
-    minHeight: 48,
-    flexDirection: "row",
-    gap: space.sm,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: space.md,
-  },
-  buttonLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs },
+  button: { marginTop: space.md },
 }));

@@ -1,32 +1,45 @@
 import { useCallback, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
-import { color, font, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import { usePolling } from "@/lib/use-polling";
-import { ChevronIcon } from "@/components/icons";
+import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Skeleton } from "@/components/skeleton";
+import { Button } from "@/components/button";
+import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { PushedHeader, ScreenTitle, useScrolledUnder } from "@/components/screen-header";
+import { MessagesIcon } from "@/components/message-icons";
+import { useReportBlock } from "@/components/report-block-menu";
 import { themedStyles } from "@/theme/themed-styles";
 
-// Messages (lot messages), ouvert depuis l'Activité : les invitations reçues
-// (des membres qui ne sont pas vos amis), puis les conversations, des plus
-// récentes aux plus anciennes. Relu toutes les 5 s environ tant que l'écran
-// est ouvert (pas de temps réel).
+// Messages (lot messages), ouvert depuis l'icône des messages en haut à droite du Fil et de Spotter (croquis 21) :
+// les invitations reçues (des membres qui ne sont pas vos amis), puis les conversations, des plus récentes aux plus
+// anciennes. Relu toutes les 5 s environ tant que l'écran est ouvert (pas de temps réel).
 // Build 11 (croquis « Conversations » validé par le fondateur le 14 décembre
 // 2026) : un retour en chevron (« Retour » pour VoiceOver), le grand titre
 // en Bodoni, les sections « Invitations » puis « Conversations » en
 // surtitres, des lignes séparées par un filet fin qui commence après la
 // photo (components/conversation-row.tsx).
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+// que tu rates aucun endroit ») : la barre commune des écrans poussés (« ‹ » de 44 pt, un filet seulement quand la
+// liste passe dessous, R11, R32) ; le grand titre dans la liste (croquis 3) ; tirer pour relire (R24) ; l'appui long
+// sur une conversation ouvre ses actions (R4 : « Voir le profil », « Signaler › », « Bloquer ») ; liste vide : l'écran
+// vide commun, une phrase et UNE action (R16, croquis 26) ; « Afficher les conversations plus anciennes » : le bouton
+// encadré commun (R9).
 export default function MessagesScreen() {
   const router = useRouter();
+  const reportBlock = useReportBlock();
+  const { scrolled, scrollProps } = useScrolledUnder();
   const [page, setPage] = useState<ConversationsPage | null>(null);
   const [older, setOlder] = useState<ConversationSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -84,42 +97,45 @@ export default function MessagesScreen() {
   }
 
   const open = (summary: ConversationSummary) => router.push({ pathname: "/conversation", params: { id: summary.id } });
+  /** L'appui long sur une conversation : les actions du « ••• » de la conversation, et son profil. */
+  const rowActions = (summary: ConversationSummary): MenuAction[] => [
+    {
+      key: "profile",
+      label: t.messages.viewProfile,
+      systemImage: "person.crop.circle",
+      onPress: () => router.push({ pathname: "/profil", params: { id: summary.other.id } }),
+    },
+    // Bloqué : la conversation quitte la liste à la relecture.
+    ...reportBlock.actionsFor({ userId: summary.other.id }, { name: summary.other.displayName, onBlocked: () => void load().catch(() => {}) }),
+  ];
   const recentIds = new Set(page?.conversations.map((summary) => summary.id));
   const conversations = [...(page?.conversations ?? []), ...older.filter((summary) => !recentIds.has(summary.id))];
   const isEmpty = page !== null && conversations.length === 0 && page.invitations.length === 0;
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      <View style={styles.nav}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/activite"))}
-          style={styles.navBack}
-          accessibilityRole="button"
-          accessibilityLabel={t.messages.back}
-        >
-          <ChevronIcon direction="left" size={28} tint={color.encre} />
-        </Pressable>
-      </View>
+      {/* Sans écran d'avant (ouvert par son adresse) : le Fil, d'où s'ouvrent les messages (croquis 21). */}
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/feed"))} backLabel={t.messages.back} scrolled={scrolled} />
       {page === null && error ? (
         <LoadFailure message={error} onRetry={() => void load().catch(() => {})} />
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
-        >
-          <Text style={styles.title} accessibilityRole="header">
-            {t.messages.title}
-          </Text>
+        <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />} {...scrollProps}>
+          <ScreenTitle style={styles.title}>{t.messages.title}</ScreenTitle>
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           {page === null ? (
             [0, 1, 2].map((i) => (
               <View key={i} style={styles.skeletonRow}>
                 <Skeleton style={styles.skeletonAvatar} />
-                <Skeleton style={{ width: "60%", height: 13 }} />
+                <Skeleton style={styles.skeletonLine} />
               </View>
             ))
           ) : isEmpty ? (
-            <Text style={styles.empty}>{t.messages.empty}</Text>
+            <EmptyState
+              icon={<MessagesIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+              title={t.messages.emptyTitle}
+              message={t.messages.emptyBody}
+              action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
+            />
           ) : (
             <>
               {page.invitations.length > 0 ? (
@@ -129,7 +145,13 @@ export default function MessagesScreen() {
                   </Text>
                   <Text style={styles.hint}>{t.messages.invitationsHint}</Text>
                   {page.invitations.map((summary, index) => (
-                    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < page.invitations.length - 1} />
+                    <ConversationRow
+                      key={summary.id}
+                      summary={summary}
+                      onPress={() => open(summary)}
+                      separator={index < page.invitations.length - 1}
+                      actions={rowActions(summary)}
+                    />
                   ))}
                 </View>
               ) : null}
@@ -141,22 +163,12 @@ export default function MessagesScreen() {
                     </Text>
                   ) : null}
                   {conversations.map((summary, index) => (
-                    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < conversations.length - 1} />
+                    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < conversations.length - 1} actions={rowActions(summary)} />
                   ))}
                 </View>
               ) : null}
               {moreError ? <ErrorMessage style={styles.error}>{moreError}</ErrorMessage> : null}
-              {nextCursor ? (
-                <Pressable
-                  style={styles.secondaryButton}
-                  onPress={() => void loadMore()}
-                  disabled={loadingMore}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: loadingMore, busy: loadingMore }}
-                >
-                  <Text style={styles.secondaryLabel}>{t.messages.loadMore}</Text>
-                </Pressable>
-              ) : null}
+              {nextCursor ? <Button variant="secondary" label={t.messages.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
             </>
           )}
         </ScrollView>
@@ -167,27 +179,15 @@ export default function MessagesScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 44, justifyContent: "center", paddingHorizontal: space.sm },
-  navBack: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginBottom: space.sm },
-  error: { fontSize: font.secondary, marginBottom: space.md },
-  empty: { fontSize: font.secondary, color: color.acier, lineHeight: 20, marginTop: space.lg },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  title: { marginBottom: space.sm },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   section: { marginBottom: space.md },
   // « INVITATIONS », « CONVERSATIONS » : les surtitres du croquis.
   sectionTitle: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginBottom: space.xs },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginBottom: space.xs },
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76 },
   skeletonAvatar: { width: 52, height: 52, borderRadius: radius.full },
-  secondaryButton: {
-    minHeight: 44,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-  },
-  secondaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
+  skeletonLine: { width: "60%", height: 13 },
+  loadMore: { alignSelf: "center" },
 }));

@@ -304,13 +304,14 @@ describe("envoyer une publication", () => {
   it("le bouton « Envoyer dans un message » du fil : caché tant que le serveur n'a pas ces actions, et pour une publication que vous seul voyez", () => {
     const card = read("components/post-card.tsx");
     expect(card).toContain("const canSendInMessage = useMessagesStatus().actions === true;");
-    const button = /\{canSendInMessage && post\.privacy !== "private" \? \(\s*<Pressable([\s\S]*?)>\s*<SendIcon size=\{19\} \/>\s*<\/Pressable>\s*\) : null\}/.exec(card);
+    const button = /\{canSendInMessage && post\.privacy !== "private" \? \(\s*<Pressable([\s\S]*?)>\s*<SendIcon size=\{ACTION_ICON\} tint=\{color\.encre\} strokeWidth=\{ACTION_STROKE\} \/>\s*<\/Pressable>\s*\) : null\}/.exec(card);
     expect(button).not.toBeNull();
     expect(button![1]).toContain("onPress={() => router.push(sendPostHref(post.id))}");
     expect(button![1]).toContain("accessibilityLabel={t.messageActions.sendPost}");
-    // À la fin de la rangée d'actions, après le partage (les autres boutons ne changent pas d'ordre).
-    expect(card.indexOf("<ShareIcon size={19} />")).toBeLessThan(card.indexOf("<SendIcon size={19} />"));
-    expect(card.indexOf("<SendIcon size={19} />")).toBeLessThan(card.indexOf("const styles = themedStyles"));
+    // Croquis 24 (charte d'homogénéité, 16 décembre 2026) : après les commentaires, avant le signet ; « Partager » est
+    // passé dans le menu de la publication.
+    expect(card.indexOf("<CommentIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<SendIcon size={ACTION_ICON}"));
+    expect(card.indexOf("<SendIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<BookmarkIcon size={ACTION_ICON}"));
   });
 
   it("la carte reçue : « Publication indisponible » sans rien d'autre quand le serveur ne transmet rien", () => {
@@ -380,8 +381,11 @@ describe("les écrans, lus comme du texte", () => {
     for (const action of ["like", "unlike", "reply", "delete", "report", "block"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
     expect(sheet).toContain("openPost: t.messageActions.viewPost,");
     expect(fr.messageActions.viewPost).toBe("Voir la publication");
-    expect(sheet).toContain('if (action === "delete" && !confirmDelete) {');
-    expect(sheet).toContain("{t.messageActions.deleteConfirm}");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : le menu en verre se ferme, puis l'écran pose l'alerte au centre
+    // (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au centre de la page sur le site) ; seul « Supprimer » supprime.
+    expect(sheet).not.toContain("confirmDelete");
+    expect(screen).toContain("confirmDestructive({ title: t.messageActions.deleteConfirm, confirmLabel: t.messageActions.delete, onConfirm: () => void handleDelete(message) });");
+    expect(screen).toContain('else if (action === "delete") afterSheet.schedule(() => askDelete(message));');
     expect(sheet).not.toContain("Platform.OS");
     expect(sheet).not.toContain("onLongPress");
     expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
@@ -394,7 +398,10 @@ describe("les écrans, lus comme du texte", () => {
 
   it("« Signaler » et « Bloquer » passent par le menu existant (règle 1.2 d'Apple), ouvert à la bonne étape", () => {
     const menu = read("components/report-block-menu.tsx");
-    expect(menu).toContain("if (visible && initialStep) setStep(initialStep);");
+    // Charte d'homogénéité (16 décembre 2026, R3) : « Signaler » ouvre la feuille sur ses motifs ; « Bloquer », l'alerte
+    // au centre seule.
+    expect(menu).toContain('const asking = visible && initialStep === "confirmBlock";');
+    expect(menu).toContain('const reportOnly = initialStep === "report";');
     expect(menu).toContain("await reportContent(reportRequest(target, reason));");
     expect(screen).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
     // La feuille ne signale ni ne bloque elle-même.

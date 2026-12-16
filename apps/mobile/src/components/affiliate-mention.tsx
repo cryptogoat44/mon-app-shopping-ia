@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { color, font, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { affiliateMentionForm } from "@/lib/affiliate-link";
 import { themedStyles } from "@/theme/themed-styles";
@@ -73,13 +73,14 @@ export function AffiliateMention({
 }
 
 const styles = themedStyles(() => ({
-  mention: { fontSize: 11.5, color: color.acier },
-  more: { fontSize: 12 },
+  // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
+  mention: { fontSize: font.label, color: color.acier },
+  more: { fontSize: font.label },
   toggle: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
   centered: { alignSelf: "center" },
   centeredText: { textAlign: "center" },
   explanation: { gap: 2, marginBottom: space.xs },
   explanationCentered: { paddingHorizontal: space.md },
   explanationTitle: { fontSize: font.caption, color: color.encre, fontWeight: "600" },
-  explanationText: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  explanationText: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
 }));

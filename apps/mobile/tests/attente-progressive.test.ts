@@ -89,7 +89,8 @@ describe("temps 2 : la pièce, sans rien que les boutiques pourraient démentir"
     expect(reservedInfoHeight(1.5, 0)).toBe(54);
     // Le squelette réserve deux lignes vides du même style (13/18).
     expect(skeleton).toContain("const RESERVED_INFO = `${NBSP}\\n${NBSP}`;");
-    expect(bar).toMatch(/\n  summary: \{ fontSize: font\.caption, lineHeight: 18, /);
+    // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
+    expect(bar).toMatch(/\n  summary: \{ fontSize: font\.caption, lineHeight: lineHeight\.caption, /);
     expect(INFO_LINE_HEIGHT).toBe(18);
     // Valeurs illisibles : deux lignes, jamais rien.
     expect(reservedInfoHeight(Number.NaN, Number.NaN)).toBe(36);

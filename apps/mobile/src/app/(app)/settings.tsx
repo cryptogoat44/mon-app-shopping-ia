@@ -4,8 +4,9 @@ import { Switch } from "@/components/switch";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus } from "@monapp/shared-types";
-import { color, font, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
+import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { SettingsChoice } from "@/components/settings-choice";
 import { usePreferences } from "@/lib/preferences-context";
@@ -36,7 +37,13 @@ import { ContactEntry } from "@/components/contact-entry";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { consentFor, pendingConsents } from "@/lib/legal";
 import { formatLongDate } from "@/lib/format";
+import { confirmDestructive } from "@/lib/confirm";
+import type { MenuAction } from "@/lib/native-menus";
 import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { SettingsDestructiveRow, SettingsGroup, SettingsRow } from "@/components/settings-rows";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { ActionMenu } from "@/components/action-menu";
+import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
 import { useLookPagesStatus } from "@/lib/look-pages";
 import { HistoryEraseSetting } from "@/components/history-erase-setting";
@@ -85,6 +92,20 @@ async function saveExportFile(file: ExportFile) {
   }
 }
 
+// Réglages. Charte d'homogénéité (16 décembre 2026 ; croquis 28 « Les lignes des réglages », validé par le fondateur
+// le même jour : « Comme les Réglages d'iOS : groupes arrondis, lignes de 48 pt avec ›, choix affiché à droite (menu
+// d'iOS). Se déconnecter → alerte au centre. ») :
+// - la barre des écrans poussés, « ‹ » et le titre juste après lui (R11, croquis 28) ; un filet seulement quand la
+//   page passe dessous (R32) ; 16 pt de marge (R19) ;
+// - les blocs de cet écran (Compte, Préférences, Documents, Aide) : les lignes communes (components/settings-rows.tsx),
+//   « › » pour ce qui ouvre un écran, un seul rôle (bouton) pour toutes ces lignes (R13) ;
+// - Langue et Apparence (iPhone) : une ligne, le choix à droite, le menu d'iOS coché (R2) ; le site garde sa liste à
+//   cocher dans la page ;
+// - « Exporter mes données » (iPhone) : le menu d'iOS accroché à la ligne, avec les deux formats ; le choix lance
+//   l'export ; le site garde son choix dans la page ;
+// - « Se déconnecter » : seul dans sa carte, en rouge, après l'alerte au centre (R3), un seul départ.
+// Les réglages posés par leurs propres composants (confidentialité, notifications, « Vos données ») gardent leurs cartes
+// (components/settings-group.tsx) tant qu'ils ne sont pas passés aux lignes communes.
 export default function SettingsScreen() {
   const router = useRouter();
   const { locale, themePreference, chooseLocale, chooseTheme } = usePreferences();
@@ -100,6 +121,9 @@ export default function SettingsScreen() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [analyticsSaving, setAnalyticsSaving] = useState(false);
   const [analyticsError, setAnalyticsError] = useState(false);
+  // Se déconnecter peut prendre quelques secondes (l'appareil est oublié pour les notifications) : un seul départ.
+  const [signingOut, setSigningOut] = useState(false);
+  const { scrolled, scrollProps } = useScrolledUnder();
 
   // Retours du build 5 : changer la langue ou l'apparence recrée l'écran (lib/settings-scroll.ts). La place notée
   // juste avant est lue une seule fois à la naissance ; le bloc touché est reposé à la même distance du haut de
@@ -223,6 +247,42 @@ export default function SettingsScreen() {
     setExportError(null);
   }
 
+  /** « Se déconnecter » : l'alerte au centre d'abord (R3) ; seul le bouton rouge déconnecte, une fois. */
+  function askSignOut() {
+    if (signingOut) return;
+    confirmDestructive({
+      title: t.settings.signOutConfirm,
+      confirmLabel: t.settings.signOut,
+      onConfirm: () => {
+        setSigningOut(true);
+        void signOut().finally(() => setSigningOut(false));
+      },
+    });
+  }
+
+  // iPhone : les formats de l'export dans le menu d'iOS ; le choix lance l'export (une fois à la fois).
+  const exportActions: MenuAction[] = [
+    { key: "html", label: t.settings.exportReadable, disabled: exporting !== null, onPress: () => void handleExport("html") },
+    { key: "json", label: t.settings.exportJson, disabled: exporting !== null, onPress: () => void handleExport("json") },
+  ];
+  // iPhone : Langue et Apparence, des menus d'iOS cochés sur le choix en cours (R2) ; le même choix ne refait rien.
+  const languageActions: MenuAction[] = LOCALES.map((value) => ({
+    key: value,
+    label: t.preferences.languageNames[value],
+    checked: value === locale,
+    onPress: () => {
+      if (value !== locale) keepPlaceThen("language", () => chooseLocale(value, "settings"));
+    },
+  }));
+  const appearanceActions: MenuAction[] = THEME_PREFERENCES.map((value) => ({
+    key: value,
+    label: t.preferences.themeNames[value],
+    checked: value === themePreference,
+    onPress: () => {
+      if (value !== themePreference) keepPlaceThen("appearance", () => chooseTheme(value));
+    },
+  }));
+
   function consentLine(type: "terms" | "privacy_policy"): string {
     if (consentsFailed) return t.settings.consentFailed;
     if (!consents) return t.settings.consentLoading;
@@ -234,30 +294,24 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/profile"))}
-          style={styles.navBack}
-          accessibilityRole="button"
-          accessibilityLabel={t.common.back}
-        >
-          {/* « ‹ Retour » (jamais « ‹ Profil ») : l'écran s'ouvre aussi depuis le lecteur. */}
-          <Text style={styles.back}>‹ {t.common.back}</Text>
-        </Pressable>
-      </View>
+      {/* Sans écran d'avant (ouvert par son adresse) : le Profil. « Retour » (jamais « Profil ») : l'écran s'ouvre aussi
+          depuis le lecteur. */}
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/profile"))} title={t.settings.title} align="leading" scrolled={scrolled} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
         // Build 11 (revue des champs, 14 décembre 2026) : le champ « Supprimer mon compte » est tout en bas ; au clavier,
         // la page le remonte au-dessus de lui en un seul mouvement (avant, on tapait le mot sans le voir), et le premier
-        // toucher sur « Supprimer » agit sans d'abord fermer le clavier.
+        // toucher sur « Supprimer » agit sans d'abord fermer le clavier. Glisser la page range le clavier (R24).
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
         // iOS pose cette position dès la création (aucune image en haut) ; le site l'ignore et passe par restore().
         contentOffset={place ? { x: 0, y: place.scrollY } : undefined}
         scrollEventThrottle={16}
         onScroll={(e) => {
           scrollY.current = e.nativeEvent.contentOffset.y;
+          scrollProps.onScroll(e);
         }}
         onLayout={(e) => {
           viewportHeight.current = e.nativeEvent.layout.height;
@@ -270,34 +324,14 @@ export default function SettingsScreen() {
         onScrollBeginDrag={stopRestoring}
         onTouchStart={stopRestoring}
       >
-        <Text style={styles.title} accessibilityRole="header">{t.settings.title}</Text>
-
-        {/* Lot « fidélité aux maquettes » (maquette « Écrin » 7) : des blocs groupés à la façon d'iOS — un surtitre, une carte
-            (components/settings-group.tsx). Mêmes composants, mêmes textes ; ordre de la maquette : Compte, confidentialité,
-            notifications, Langue, Apparence, Vos données, Documents, Aide. */}
-        <View style={group.section}>
-          <Text style={group.label}>{t.settings.account}</Text>
-          <View style={group.card}>
-            {profile?.username ? (
-              <>
-                <View style={group.row}>
-                  <Text style={group.rowTitle}>{t.settings.usernameLabel}</Text>
-                  <Text style={styles.username} numberOfLines={1}>
-                    @{profile.username}
-                  </Text>
-                </View>
-                <View style={group.divider} />
-              </>
-            ) : null}
-            <Pressable accessibilityRole="button" onPress={() => router.push("/edit-profile")} style={group.linkRow}>
-              <Text style={styles.link}>{t.settings.editProfile}</Text>
-            </Pressable>
-            <View style={group.divider} />
-            <Pressable accessibilityRole="button" onPress={() => router.push("/blocked-users")} style={group.linkRow}>
-              <Text style={styles.link}>{t.blockedUsers.title}</Text>
-            </Pressable>
-          </View>
-        </View>
+        {/* Lot « fidélité aux maquettes » (maquette « Écrin » 7) puis croquis 28 : des blocs groupés à la façon d'iOS.
+            Ordre : Compte, confidentialité, notifications, Langue, Apparence, Vos données, Documents, Aide. */}
+        <SettingsGroup label={t.settings.account}>
+          {/* Le nom d'utilisateur : une ligne à lire, pas un bouton (il se change dans « Modifier le profil »). */}
+          {profile?.username ? <SettingsRow title={t.settings.usernameLabel} value={`@${profile.username}`} /> : null}
+          <SettingsRow title={t.settings.editProfile} onPress={() => router.push("/edit-profile")} />
+          <SettingsRow title={t.blockedUsers.title} onPress={() => router.push("/blocked-users")} />
+        </SettingsGroup>
 
         {/* Lot « vie sociale » : bloc « Confidentialité du compte », caché tant que le serveur n'a pas le compte privé. */}
         <PrivateAccountSetting />
@@ -320,45 +354,76 @@ export default function SettingsScreen() {
         {/* Migration 0051 : « Notifications d'activité », sur l'iPhone seulement, caché tant que le serveur ne les propose pas. */}
         <ActivityPushSetting />
 
-        <View
-          ref={languageBlock}
-          style={group.section}
-          onLayout={(e) => {
-            anchorY.current.language = e.nativeEvent.layout.y;
-            if (place?.anchor === "language") restore();
-          }}
-        >
-          <Text style={group.label}>{t.preferences.language}</Text>
-          {/* Lot « finitions de l'œil » : la même liste à cocher que les autres choix des Réglages. */}
-          <View style={group.card}>
-            <SettingsChoice
-              label={t.preferences.language}
-              options={LOCALES.map((value) => ({ value, label: t.preferences.languageNames[value] }))}
-              value={locale}
-              onChange={(value) => keepPlaceThen("language", () => chooseLocale(value, "settings"))}
-            />
-          </View>
-        </View>
+        {Platform.OS === "ios" ? (
+          // iPhone (croquis 28) : une carte « Préférences », chaque choix sur sa ligne, ouvert par le menu d'iOS.
+          <SettingsGroup label={t.settings.preferences}>
+            <View
+              ref={languageBlock}
+              onLayout={(e) => {
+                anchorY.current.language = e.nativeEvent.layout.y;
+                if (place?.anchor === "language") restore();
+              }}
+            >
+              <SettingsRow title={t.preferences.language} value={t.preferences.languageNames[locale]} menu={{ label: t.preferences.language, actions: languageActions }} />
+            </View>
+            <View
+              ref={appearanceBlock}
+              onLayout={(e) => {
+                anchorY.current.appearance = e.nativeEvent.layout.y;
+                if (place?.anchor === "appearance") restore();
+              }}
+            >
+              <SettingsRow
+                title={t.preferences.appearance}
+                value={t.preferences.themeNames[themePreference]}
+                footnote={t.preferences.appearanceHint}
+                menu={{ label: t.preferences.appearance, actions: appearanceActions }}
+              />
+            </View>
+          </SettingsGroup>
+        ) : (
+          <>
+            <View
+              ref={languageBlock}
+              style={group.section}
+              onLayout={(e) => {
+                anchorY.current.language = e.nativeEvent.layout.y;
+                if (place?.anchor === "language") restore();
+              }}
+            >
+              <Text style={group.label}>{t.preferences.language}</Text>
+              {/* Site : la même liste à cocher que les autres choix des Réglages, dans la page. */}
+              <View style={group.card}>
+                <SettingsChoice
+                  label={t.preferences.language}
+                  options={LOCALES.map((value) => ({ value, label: t.preferences.languageNames[value] }))}
+                  value={locale}
+                  onChange={(value) => keepPlaceThen("language", () => chooseLocale(value, "settings"))}
+                />
+              </View>
+            </View>
 
-        <View
-          ref={appearanceBlock}
-          style={group.section}
-          onLayout={(e) => {
-            anchorY.current.appearance = e.nativeEvent.layout.y;
-            if (place?.anchor === "appearance") restore();
-          }}
-        >
-          <Text style={group.label}>{t.preferences.appearance}</Text>
-          <View style={group.card}>
-            <SettingsChoice
-              label={t.preferences.appearance}
-              options={THEME_PREFERENCES.map((value) => ({ value, label: t.preferences.themeNames[value] }))}
-              value={themePreference}
-              onChange={(value) => keepPlaceThen("appearance", () => chooseTheme(value))}
-            />
-            <Text style={styles.sectionBody}>{t.preferences.appearanceHint}</Text>
-          </View>
-        </View>
+            <View
+              ref={appearanceBlock}
+              style={group.section}
+              onLayout={(e) => {
+                anchorY.current.appearance = e.nativeEvent.layout.y;
+                if (place?.anchor === "appearance") restore();
+              }}
+            >
+              <Text style={group.label}>{t.preferences.appearance}</Text>
+              <View style={group.card}>
+                <SettingsChoice
+                  label={t.preferences.appearance}
+                  options={THEME_PREFERENCES.map((value) => ({ value, label: t.preferences.themeNames[value] }))}
+                  value={themePreference}
+                  onChange={(value) => keepPlaceThen("appearance", () => chooseTheme(value))}
+                />
+                <Text style={styles.sectionBody}>{t.preferences.appearanceHint}</Text>
+              </View>
+            </View>
+          </>
+        )}
 
         <View style={group.section}>
           <Text style={group.label}>{t.settings.dataSection}</Text>
@@ -395,7 +460,7 @@ export default function SettingsScreen() {
             {lookStatus?.manage ? (
               <>
                 <View style={group.divider} />
-                <Pressable accessibilityRole="button" onPress={() => router.push("/looks-partages")} style={group.linkRow}>
+                <Pressable accessibilityRole="button" onPress={() => router.push("/looks-partages")} style={withPressed(group.linkRow)}>
                   <Text style={styles.link}>{t.look.settingsEntry}</Text>
                 </Pressable>
               </>
@@ -405,79 +470,64 @@ export default function SettingsScreen() {
             {/* Build 7, lot « garder » : « Retirer toutes les vidéos gardées », seulement s'il y en a (filet compris). */}
             <MediaLibrarySetting />
             <View style={group.divider} />
-            {!choosingExport ? (
-              <Pressable accessibilityRole="button" onPress={() => setChoosingExport(true)} style={group.linkRow}>
+            {Platform.OS === "ios" ? (
+              // iPhone (R2) : le menu d'iOS accroché à la ligne, les deux formats ; l'export part au choix.
+              <>
+                <ActionMenu label={t.settings.exportData} title={t.settings.exportData} actions={exportActions} style={styles.exportTrigger} testID="reglages-exporter">
+                  <View style={group.linkRow}>
+                    <Text style={styles.link}>{exporting !== null ? t.settings.exporting : t.settings.exportData}</Text>
+                  </View>
+                </ActionMenu>
+                <Text style={styles.sectionBody}>{t.settings.exportChoiceIntro}</Text>
+                {exportError ? <ErrorMessage style={styles.sectionBody}>{exportError}</ErrorMessage> : null}
+              </>
+            ) : !choosingExport ? (
+              <Pressable accessibilityRole="button" onPress={() => setChoosingExport(true)} style={withPressed(group.linkRow)}>
                 <Text style={styles.link}>{t.settings.exportData}</Text>
               </Pressable>
             ) : (
+              // Site : le choix dans la page (un fichier téléchargé, sans menu d'iOS).
               <View style={styles.exportChoice}>
                 <Text style={styles.sectionBody}>{t.settings.exportChoiceIntro}</Text>
-                <Pressable accessibilityRole="button" onPress={() => handleExport("html")} disabled={exporting !== null} style={group.linkRow}>
+                <Pressable accessibilityRole="button" onPress={() => handleExport("html")} disabled={exporting !== null} style={withPressed(group.linkRow)}>
                   <Text style={styles.link}>{exporting === "html" ? t.settings.exporting : t.settings.exportReadable}</Text>
                 </Pressable>
                 <Text style={styles.sectionBody}>{t.settings.exportReadableHint}</Text>
-                <Pressable accessibilityRole="button" onPress={() => handleExport("json")} disabled={exporting !== null} style={group.linkRow}>
+                <Pressable accessibilityRole="button" onPress={() => handleExport("json")} disabled={exporting !== null} style={withPressed(group.linkRow)}>
                   <Text style={styles.link}>{exporting === "json" ? t.settings.exporting : t.settings.exportJson}</Text>
                 </Pressable>
                 <Text style={styles.sectionBody}>{t.settings.exportJsonHint}</Text>
                 {exportError ? <ErrorMessage style={styles.sectionBody}>{exportError}</ErrorMessage> : null}
-                <Pressable accessibilityRole="button" onPress={cancelExport} disabled={exporting !== null} style={group.linkRow}>
-                  <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-                </Pressable>
+                {/* Charte (R9) : « Annuler », le lien d'action commun. */}
+                <Button variant="tertiary" label={t.common.cancel} onPress={cancelExport} disabled={exporting !== null} style={styles.exportCancel} />
               </View>
             )}
           </View>
         </View>
 
-        <View style={group.section}>
-          <Text style={group.label}>{t.settings.documents}</Text>
-          <View style={group.card}>
-            <Pressable accessibilityRole="link" onPress={() => router.push("/conditions")} style={group.linkRow}>
-              <Text style={styles.link}>{t.settings.terms}</Text>
-            </Pressable>
-            <Text style={styles.sectionBody}>{consentLine("terms")}</Text>
-            <View style={group.divider} />
-            <Pressable accessibilityRole="link" onPress={() => router.push("/confidentialite")} style={group.linkRow}>
-              <Text style={styles.link}>{t.settings.privacyPolicy}</Text>
-            </Pressable>
-            <Text style={styles.sectionBody}>{consentLine("privacy_policy")}</Text>
-          </View>
-        </View>
+        <SettingsGroup label={t.settings.documents}>
+          <SettingsRow title={t.settings.terms} footnote={consentLine("terms")} onPress={() => router.push("/conditions")} />
+          <SettingsRow title={t.settings.privacyPolicy} footnote={consentLine("privacy_policy")} onPress={() => router.push("/confidentialite")} />
+        </SettingsGroup>
 
         {/* Aide : « Aide et contact » toujours (chantier 3) ; « Nous contacter » seulement avec une adresse réelle.
             Retour du fondateur du 15 décembre 2026 : une seule ligne « Nous contacter », comme ses voisines, sans
-            l'adresse écrite dessous ; elle ouvre la messagerie comme avant. */}
-        <View style={group.section}>
-          <Text style={group.label}>{t.contact.settingsSection}</Text>
-          <View style={group.card}>
-            <Pressable accessibilityRole="link" onPress={() => router.push("/aide")} style={group.linkRow}>
-              <Text style={styles.link}>{t.help.entry}</Text>
-            </Pressable>
-            {CONTACT_EMAIL ? (
-              <>
-                <View style={group.divider} />
-                <ContactEntry email={CONTACT_EMAIL} rowStyle={group.linkRow} linkStyle={styles.link} textStyle={styles.sectionBody} />
-              </>
-            ) : null}
-          </View>
-        </View>
+            l'adresse écrite dessous ; elle ouvre la messagerie comme avant (une autre app : pas de « › »). */}
+        <SettingsGroup label={t.contact.settingsSection}>
+          <SettingsRow title={t.help.entry} onPress={() => router.push("/aide")} />
+          {CONTACT_EMAIL ? <ContactEntry email={CONTACT_EMAIL} rowStyle={styles.contactRow} linkStyle={styles.contactLabel} textStyle={styles.contactError} /> : null}
+        </SettingsGroup>
 
-        <View style={[group.section, group.card]}>
-          <Pressable accessibilityRole="button" onPress={signOut} style={group.linkRow}>
-            <Text style={styles.link}>{t.settings.signOut}</Text>
-          </Pressable>
-        </View>
+        <SettingsDestructiveRow title={t.settings.signOut} onPress={askSignOut} testID="reglages-se-deconnecter" />
 
         <DeleteAccountSection onDeleted={signOutAfterDeletion} />
 
         {/* Lot 5 : entrée discrète, visible des seuls administrateurs (le
             serveur revérifie le rôle à chaque appel). */}
         {profile?.isAdmin ? (
-          <View style={styles.adminSection}>
-            <Pressable accessibilityRole="link" onPress={() => router.push("/moderation")} style={styles.adminLink}>
-              <Text style={styles.adminLabel}>{t.moderationQueue.settingsEntry}</Text>
-            </Pressable>
-          </View>
+          <SettingsGroup>
+            <SettingsRow title={t.moderationQueue.settingsEntry} onPress={() => router.push("/moderation")} />
+          </SettingsGroup>
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -488,21 +538,20 @@ const styles = themedStyles(() => {
   const g = settingsGroupValues();
   return {
     screen: { flex: 1, backgroundColor: color.porcelaine },
-    nav: { height: 44, flexDirection: "row", alignItems: "center", paddingHorizontal: 8 },
-    navBack: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-    back: { fontSize: font.body, fontWeight: "400", color: color.encre },
-    content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-    title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginBottom: 0 },
-    username: { flexShrink: 1, fontSize: font.secondary, color: color.acier },
+    // R19 : 16 pt de marge, la largeur du contenu gardée sur le site.
+    content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
     analyticsTitle: g.rowTitle,
     // Explications et lignes d'acceptation : 13 pt acier, sous leur ligne, dans la carte, mot pour mot.
     sectionBody: g.hint,
     link: g.link,
     exportChoice: { paddingTop: 12 },
-    cancelLabel: { color: color.acier, fontSize: font.secondary, fontWeight: "600" },
-    adminSection: { marginTop: space.xl, borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.sm },
-    adminLink: { minHeight: 44, minWidth: 44, justifyContent: "center", alignSelf: "flex-start" },
-    adminLabel: { fontSize: font.caption, fontWeight: "600", color: color.acier },
+    // Le déclencheur du menu d'export : la ligne, calée à gauche comme ses voisines.
+    exportTrigger: { alignItems: "flex-start", justifyContent: "center" },
+    exportCancel: { alignSelf: "flex-start", marginLeft: -space.sm },
+    // « Nous contacter » : une ligne de la carte (croquis 28 : 48 pt, 16 pt), sans « › » (elle ouvre la messagerie).
+    contactRow: { minHeight: size.settingsRow, paddingHorizontal: 14, justifyContent: "center" },
+    contactLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+    contactError: { fontSize: font.caption, lineHeight: lineHeight.caption, paddingHorizontal: 14, paddingBottom: 12 },
   };
 });
 const group = settingsGroup;

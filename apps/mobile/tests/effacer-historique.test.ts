@@ -108,11 +108,14 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
 describe("confirmation obligatoire", () => {
   it("refusé : l'appui long, le lien et la ligne n'ouvrent que la feuille (aucun appel) ; permis : seul « Effacer » efface", () => {
     const sheet = source("components/history-erase-sheet.tsx");
-    // Demander = ouvrir la feuille ; seul onConfirm (bouton « Effacer ») appelle remove / clearAll / deleteSearch.
+    // Demander = poser la question ; seul onConfirm (bouton rouge) appelle remove / clearAll / deleteSearch.
+    // Charte d'homogénéité (R3, 16 décembre 2026) : l'alerte au centre commune (lib/confirm.ts) ; « Annuler », toucher à
+    // côté (Android) et Échap (site) appellent onCancel, ici onClose.
     expect(sheet.match(/history\.remove\(|history\.clearAll\(|deleteSearch\(/g)?.length).toBe(3);
-    expect(sheet).toMatch(/<Pressable style=\{styles\.confirm\} onPress=\{onConfirm\}/);
-    expect(sheet).toMatch(/<Pressable style=\{styles\.backdrop\} onPress=\{onClose\}/);
-    expect(sheet).toContain("onRequestClose={onClose}");
+    expect(sheet).toContain("confirmDestructive({ title: text.title, message: text.message, confirmLabel: text.confirm, onConfirm, onCancel: onClose });");
+    const confirm = source("lib/confirm.ts");
+    expect(confirm).toContain('{ text: request.confirmLabel, style: "destructive", onPress: request.onConfirm },');
+    expect(confirm).toContain('{ text: t.common.cancel, style: "cancel", onPress: request.onCancel },');
     const setting = source("components/history-erase-setting.tsx");
     expect(setting.match(/deleteAllSearches\(/g)?.length).toBe(1);
     expect(setting).toMatch(/async function confirm\(\) \{[\s\S]*?deleteAllSearches\(\)/);
@@ -129,13 +132,14 @@ describe("confirmation obligatoire", () => {
     expect(fr.retrouverPieces.eraseCancel).toBe("Annuler");
   });
 
-  it("refusé : « Effacer » n'est jamais le bouton plein ; permis : « Annuler » est le bouton par défaut (plein, gras), « Effacer » en couleur de danger", () => {
-    const sheet = source("components/history-erase-sheet.tsx");
-    const style = (name: string) => sheet.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
-    expect(style("confirm")).not.toContain("backgroundColor");
-    expect(style("confirmLabel")).toContain("color: color.danger");
-    expect(style("cancel")).toContain("backgroundColor: color.plinthe");
-    expect(style("cancelLabel")).toContain('fontWeight: "600"');
+  it("refusé : « Effacer » n'est jamais le bouton par défaut ; permis : « Annuler » en gras (le bouton par défaut d'iOS), « Effacer » en rouge", () => {
+    // Charte d'homogénéité (R3, 16 décembre 2026) : l'alerte au centre commune : « Annuler » (style cancel, en gras sur
+    // l'iPhone), le verbe en rouge (style destructive) ; la boîte du site, de même.
+    const confirm = source("lib/confirm.ts");
+    expect(confirm).toContain('style: "cancel"');
+    expect(confirm).toContain('style: "destructive"');
+    const dialog = source("components/confirm-dialog.tsx");
+    expect(dialog).toContain('<Button variant="destructive" label={shown?.confirmLabel ?? ""}');
   });
 });
 

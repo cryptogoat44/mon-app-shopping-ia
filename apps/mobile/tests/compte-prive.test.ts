@@ -50,7 +50,8 @@ describe("bouton d'abonnement : Suivre, Demandé, Abonné(e)", () => {
     expect(followButton("none", fr.userProfile.unfollow)).toEqual({ label: "Suivre", hint: undefined, primary: true });
     expect(followButton("requested", fr.userProfile.unfollow)).toEqual({ label: "Demandé", hint: "Touchez pour annuler", primary: false });
     expect(followButton("following", fr.userProfile.unfollow)).toEqual({ label: "Ne plus suivre", hint: undefined, primary: false });
-    expect(followButton("following", fr.peopleSearch.following).label).toBe("Suivi(e)");
+    // Glossaire de la charte (R30, 16 décembre 2026) : l'état d'un abonnement est « Suivi », sans « (e) ».
+    expect(followButton("following", fr.peopleSearch.following).label).toBe("Suivi");
     setActiveLocale("en");
     expect(followButton("requested", en.userProfile.unfollow)).toEqual({ label: "Requested", hint: "Tap to cancel", primary: false });
     expect(followButton("none", en.userProfile.unfollow).label).toBe("Follow");
@@ -65,10 +66,13 @@ describe("bouton d'abonnement : Suivre, Demandé, Abonné(e)", () => {
   it("les deux écrans passent par ces fonctions, et l'app demande le nouveau vocabulaire (« v=2 »)", () => {
     expect(CLIENT_LEVEL_QUERY).toBe("v=2");
     const profil = read("app/(app)/profil.tsx");
-    expect(profil).toContain("const follow = followButton(followState, t.userProfile.unfollow);");
-    expect(profil).toContain("accessibilityHint={follow.hint}");
+    // Charte (R30) : « Suivi », comme partout ; VoiceOver dit que le toucher ne suit plus.
+    expect(profil).toContain("const follow = followButton(followState, t.peopleSearch.following);");
+    expect(profil).toContain('const followHint = followState === "following" ? t.userProfile.unfollowHint : follow.hint;');
+    expect(profil).toContain("accessibilityHint={followHint}");
     expect(profil).toContain('if (action === "follow") await followUser(profile.id, "profile");');
-    const search = read("app/(app)/people-search.tsx");
+    // L'écran « Rechercher un profil » est la recherche du Fil (charte, R5) : ses lignes sont celles du panneau.
+    const search = read("components/profile-search.tsx");
     expect(search).toContain("const button = followButton(state, t.peopleSearch.following);");
     expect(search).toContain('setState(await followUser(person.id, "search"));');
     const api = read("lib/api.ts");
@@ -176,7 +180,7 @@ describe("écran des demandes", () => {
     for (const kind of ["", "autre", undefined, null, ["requests"], 3]) expect(parseMemberListKind(kind)).toBeNull();
     const screen = read("app/(app)/membres.tsx");
     expect(screen).toContain('if (!target) return <Redirect href="/activite" />;');
-    expect(screen).toContain('{target.kind === "requests" ? <RequestsList /> : ');
+    expect(screen).toContain("{target.kind === \"requests\" ? (\n          <RequestsList scrollProps={scrollProps} />");
   });
 
   it("Accepter et Refuser sur chaque ligne, états vide et erreur, suite tant que le serveur en annonce une", () => {
@@ -192,7 +196,8 @@ describe("écran des demandes", () => {
     expect(list).toContain("<LoadFailure message={error} onRetry={onRetry} />");
     // La phrase « personne » n'apparaît que s'il ne reste rien à charger.
     expect(list).toMatch(/ListEmptyComponent=\{\s*hasMore \? null : \(/);
-    expect(list).toContain("<Text style={styles.empty}>{emptyText}</Text>");
+    // Charte (R16, croquis 26) : l'écran vide commun, la phrase en titre.
+    expect(list).toContain("title={emptyText} action={emptyAction} />");
     // Jamais de date dans une ligne.
     expect(list).not.toMatch(/createdAt|timeAgo|formatLongDate/);
     const api = read("lib/api.ts");
@@ -228,9 +233,12 @@ describe("réglage « Compte privé »", () => {
 
   it("repasser en public demande une confirmation ; l'interrupteur revient et un message le dit si l'enregistrement échoue", () => {
     // Couper ne fait qu'ouvrir la confirmation : rien n'est envoyé avant « Repasser en public ».
-    expect(setting).toContain("if (!next) setConfirming(true);\n    else void apply(true);");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : la confirmation est l'alerte au centre (lib/confirm.ts), la question
+    // et une ligne ; « Annuler » laisse le compte privé. Refusé : le cadre et ses deux boutons sous l'interrupteur.
+    expect(setting).toContain("if (!next) askGoPublic();\n    else void apply(true);");
     expect(setting.match(/apply\(false\)/g)).toHaveLength(1);
-    expect(setting).toContain("<Text style={styles.confirmText}>{t.privateAccount.goPublicConfirm}</Text>");
+    expect(setting).toContain("confirmDestructive({\n      title: t.privateAccount.goPublicConfirm,\n      message: t.privateAccount.goPublicConfirmLine,\n      confirmLabel: t.privateAccount.goPublicYes,\n      onConfirm: () => void apply(false),");
+    expect(setting).not.toContain("setConfirming");
     expect(setting).toContain("setValue(previous);\n      showToast(t.privateAccount.settingError);");
   });
 
@@ -253,7 +261,9 @@ describe("textes", () => {
       decline: "Refuser",
       requestsEmpty: "Aucune demande en attente.",
       postNote: "Compte privé : seuls vos abonnés voient vos publications.",
-      goPublicConfirm: "Repasser en compte public ? Tout le monde pourra vous suivre et voir vos publications publiques. Les demandes en attente seront effacées.",
+      goPublicConfirm: "Repasser en compte public\u00a0?",
+      goPublicConfirmLine: "Tout le monde pourra vous suivre. Les demandes en attente seront effacées.",
+      goPublicYes: "Repasser en public",
     });
     expect(en.privateAccount).toMatchObject({
       settingTitle: "Private account",
@@ -265,7 +275,9 @@ describe("textes", () => {
       decline: "Decline",
       requestsEmpty: "No pending requests.",
       postNote: "Private account: only your followers see your posts.",
-      goPublicConfirm: "Switch back to a public account? Anyone will be able to follow you and see your public posts. Pending requests will be erased.",
+      goPublicConfirm: "Switch back to a public account?",
+      goPublicConfirmLine: "Anyone will be able to follow you. Pending requests will be erased.",
+      goPublicYes: "Switch to public",
     });
   });
 

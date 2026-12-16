@@ -1,31 +1,36 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { COLLECTION_NAME_MAX_LENGTH, type CollectionSummary } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, createCollection } from "@/lib/api";
 import { canSaveName, cleanCollectionName, collectionNameLength } from "@/lib/collections";
-import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/button";
+import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 
-/** Champ du nom d'une collection, avec son compteur (création, renommage). */
-export function CollectionNameField({ value, onChange, onSubmit }: { value: string; onChange: (value: string) => void; onSubmit?: () => void }) {
+/** Champ du nom d'une collection, avec son compteur (création, renommage).
+ * Charte d'homogénéité (R8, R28 ; décision du fondateur du 16 décembre 2026 : « une application homogène, élégante… ») :
+ * le champ commun (components/text-field.tsx), plein et arrondi, son libellé dans le champ vide et pour VoiceOver ;
+ * jamais la bulle « Remplir » d'iOS (un nom de collection ne se remplit pas) ; l'erreur sous le champ. */
+export function CollectionNameField({ value, onChange, onSubmit, error }: { value: string; onChange: (value: string) => void; onSubmit?: () => void; error?: string | null }) {
   const length = collectionNameLength(value);
   return (
     <View style={styles.field}>
-      <TextInput
-        style={styles.input}
+      <TextField
+        label={t.collections.nameLabel}
         value={value}
         onChangeText={onChange}
-        placeholder={t.collections.namePlaceholder}
-        placeholderTextColor={color.acier}
-        accessibilityLabel={t.collections.nameLabel}
         // Un peu plus que la limite : les espaces en trop sont retirés à l'enregistrement.
         maxLength={COLLECTION_NAME_MAX_LENGTH + 10}
         autoFocus
+        autoCapitalize="sentences"
+        textContentType="none"
+        autoComplete="off"
         returnKeyType="done"
         onSubmitEditing={onSubmit}
+        error={error}
       />
       <Text style={[styles.counter, length > COLLECTION_NAME_MAX_LENGTH ? styles.counterOver : null]} accessibilityLiveRegion="polite">
         {t.collections.nameCounter(length, COLLECTION_NAME_MAX_LENGTH)}
@@ -36,6 +41,10 @@ export function CollectionNameField({ value, onChange, onSubmit }: { value: stri
 
 // « Nouvelle collection » (lot collections) : un nom, et c'est tout — une
 // nouvelle collection est toujours privée.
+// Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026 : « poignée, titre
+// centré (17 pt)… au plus UN bouton principal en bas. Pas de bouton « Fermer » : on tire vers le bas ou on touche le
+// fond. ») : le titre de la feuille, le champ commun, et « Créer », le bouton principal commun, en bas (il tourne sur
+// place pendant l'envoi et ne part jamais deux fois). « Annuler » disparaît : glisser la feuille ou toucher le fond.
 export function CollectionNameSheet({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (collection: CollectionSummary) => void }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -54,55 +63,42 @@ export function CollectionNameSheet({ visible, onClose, onCreated }: { visible: 
     try {
       onCreated(await createCollection(cleanCollectionName(name)));
     } catch (e) {
+      // Le nom tapé reste (R28) ; la phrase est sous le champ.
       setError(e instanceof ApiError ? e.message : t.collections.saveError);
     } finally {
       setSaving(false);
     }
   }
 
-  const ready = canSaveName(name) && !saving;
+  function changeName(value: string) {
+    setName(value);
+    setError(null);
+  }
+
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer. Retours du build 2 : au-dessus du clavier de l'iPhone (le
-  // champ s'ouvre avec lui), comme wish-alert-sheet.tsx (avoidKeyboard).
+  // champ s'ouvre avec lui), comme wish-alert-sheet.tsx (avoidKeyboard). Pendant l'envoi, elle reste ouverte.
   return (
-    <Sheet visible={visible} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet}>
-      <Text style={styles.title} accessibilityRole="header">
-        {t.collections.newCollection}
-      </Text>
-      <CollectionNameField value={name} onChange={setName} onSubmit={() => void handleCreate()} />
-      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-      <View style={styles.buttons}>
-        <Pressable style={styles.button} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.buttonLabel}>{t.collections.cancel}</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.button, styles.primary, ready ? null : styles.disabled]}
-          onPress={() => void handleCreate()}
-          disabled={!ready}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !ready, busy: saving }}
-          testID="creer-collection"
-        >
-          <Text style={[styles.buttonLabel, styles.primaryLabel, ready ? null : styles.disabledLabel]}>{saving ? t.collections.creating : t.collections.create}</Text>
-        </Pressable>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      closeLabel={t.collections.close}
+      dismissible={!saving}
+      avoidKeyboard
+      title={t.collections.newCollection}
+      footer={<Button label={t.collections.create} onPress={handleCreate} loading={saving} disabled={!canSaveName(name)} fullWidth testID="creer-collection" />}
+    >
+      <View style={styles.body}>
+        <CollectionNameField value={name} onChange={changeName} onSubmit={() => void handleCreate()} error={error} />
       </View>
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  field: { gap: 4 },
-  input: { minHeight: 44, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, paddingHorizontal: space.sm, fontSize: font.body, color: color.encre },
-  counter: { fontSize: font.caption, color: color.acier, alignSelf: "flex-end" },
-  counterOver: { color: color.danger },
-  error: { fontSize: font.secondary },
-  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
-  button: { flex: 1, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  primary: { backgroundColor: color.vert, borderColor: color.vert },
-  disabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  buttonLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  primaryLabel: { color: color.blanc },
-  disabledLabel: { color: color.surInactif },
+  // Croquis 27 : 16 pt de marge, comme le titre et le bouton du bas de la feuille.
+  body: { paddingHorizontal: space.md },
+  field: { gap: space.xs },
+  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end" },
+  counterOver: { color: color.erreur },
 }));

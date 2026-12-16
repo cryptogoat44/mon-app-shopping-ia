@@ -13,8 +13,23 @@ export interface NativeMenuChoice<T extends string> {
   checked: boolean;
 }
 
-/** Les symboles d'iOS (SF Symbols) servis dans les menus de l'app. */
-export type NativeMenuSymbol = "magnifyingglass" | "trash";
+/** Les symboles d'iOS (SF Symbols) servis dans les menus de l'app. Charte d'homogénéité (R2, R4) : ceux des menus
+ * « ••• » et d'appui long (enregistrer, partager, modifier, signaler, bloquer, retirer, copier un lien). */
+export type NativeMenuSymbol =
+  | "magnifyingglass"
+  | "trash"
+  | "bookmark"
+  | "square.and.arrow.up"
+  | "pencil"
+  | "flag"
+  | "hand.raised"
+  | "minus.circle"
+  | "link"
+  | "paperplane"
+  | "person.crop.circle"
+  // Ajout compatible du groupe « compte » (16 décembre 2026) : le menu de la photo de profil (galerie, appareil photo).
+  | "photo.on.rectangle"
+  | "camera";
 
 /** Une action d'un menu d'appui long. `destructive` : en rouge, comme partout dans iOS. */
 export interface NativeMenuAction<T extends string> {
@@ -40,3 +55,66 @@ export function recentSearchMenuActions(): NativeMenuAction<RecentSearchMenuActi
  * (le `onLongPress` du Pressable) empêche seulement qu'un doigt resté posé rouvre aussi la recherche en se levant :
  * après un appui long, Pressable ne déclenche plus le toucher simple. */
 export function holdForNativeMenu(): void {}
+
+// ——— Menus d'actions (charte d'homogénéité du 16 décembre 2026, règles R2 et R4 ; croquis 24 « Publication » validé
+// par le fondateur le même jour : « « ••• » ou appui long sur la publication → ce menu d'iOS (le même partout :
+// profils, commentaires, pièces reçues). Bloquer → alerte au centre. ») ———
+// Une seule liste d'actions sert au menu « ••• » (components/action-menu.tsx, ActionMenu), à l'appui long
+// (ActionContextMenu) et à VoiceOver (ses actions d'accessibilité) : jamais trois listes qui divergent.
+
+/** Une action d'un menu « ••• » ou d'appui long. */
+export interface MenuAction {
+  /** Unique dans son menu (et dans son sous-menu). */
+  key: string;
+  label: string;
+  /** Le symbole d'iOS devant le libellé (iPhone seulement). */
+  systemImage?: NativeMenuSymbol;
+  /** En rouge, comme partout dans iOS. Une action qui détruit ou retire passe ensuite par l'alerte au centre
+   * (lib/confirm.ts, R3) : le menu ne détruit rien lui-même. */
+  destructive?: boolean;
+  /** Visible mais grisée (iPhone), absente des actions de VoiceOver. */
+  disabled?: boolean;
+  /** Un choix parmi plusieurs (tri, filtre) : la coche d'iOS sur le choix en cours (R2). */
+  checked?: boolean;
+  /** Ce que fait l'action, une fois le menu refermé. */
+  onPress?: () => void;
+  /** Un sous-menu (« Signaler › » et ses motifs) : il s'ouvre à la place de l'action. */
+  submenu?: MenuAction[];
+}
+
+/** Le préfixe des noms d'actions d'accessibilité : jamais confondues avec celles de React Native (« activate »,
+ * « longpress », « escape »…). */
+const ACCESSIBILITY_PREFIX = "menu:";
+
+/** Une action d'accessibilité (VoiceOver : balayer vers le haut ou le bas) pour chaque action du menu qu'on peut
+ * choisir, sous-menus compris (« Signaler : Spam ») ; les actions grisées n'y sont pas. */
+export function menuAccessibilityActions(actions: readonly MenuAction[]): { name: string; label: string }[] {
+  return actions.flatMap((action) => {
+    if (action.disabled) return [];
+    if (action.submenu) {
+      return action.submenu
+        .filter((child) => !child.disabled && !child.submenu && child.onPress)
+        .map((child) => ({ name: `${ACCESSIBILITY_PREFIX}${action.key}/${child.key}`, label: t.common.menuPath(action.label, child.label) }));
+    }
+    return action.onPress ? [{ name: `${ACCESSIBILITY_PREFIX}${action.key}`, label: action.label }] : [];
+  });
+}
+
+/** L'action choisie par VoiceOver (`event.nativeEvent.actionName`), ou rien (une action de React Native). */
+export function menuActionByName(actions: readonly MenuAction[], name: string): MenuAction | undefined {
+  if (!name.startsWith(ACCESSIBILITY_PREFIX)) return undefined;
+  const [key, childKey] = name.slice(ACCESSIBILITY_PREFIX.length).split("/");
+  const action = actions.find((candidate) => candidate.key === key);
+  if (!action || action.disabled) return undefined;
+  if (childKey === undefined) return action.submenu ? undefined : action;
+  const child = action.submenu?.find((candidate) => candidate.key === childKey);
+  return child && !child.disabled ? child : undefined;
+}
+
+/** Le niveau affiché par la feuille de repli (site, Android) : la liste du haut, ou le sous-menu ouvert (son titre :
+ * le libellé de l'action qui l'ouvre). Un sous-menu introuvable ramène au haut. */
+export function menuLevel(actions: readonly MenuAction[], submenuKey: string | null): { title: string | null; actions: readonly MenuAction[] } {
+  if (submenuKey === null) return { title: null, actions };
+  const parent = actions.find((action) => action.key === submenuKey && action.submenu);
+  return parent?.submenu ? { title: parent.label, actions: parent.submenu } : { title: null, actions };
+}

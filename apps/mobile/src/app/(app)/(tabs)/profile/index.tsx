@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
 import { PieceTile } from "@/components/piece-tile";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { WishlistPanel } from "@/components/wishlist-panel";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { color, font, radius, serifFont, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
-import { ApiError, fetchMyLifestylePosts, fetchVault } from "@/lib/api";
-import type { Post, VaultItem } from "@monapp/shared-types";
-import { CameraIcon, ClockIcon, PhotosIcon, PinIcon, PlusIcon, SettingsIcon, TagIcon, VerifiedIcon } from "@/components/icons";
+import { useToast } from "@/lib/toast-context";
+import { ApiError, deletePost, deleteVaultItem, fetchMyLifestylePosts, fetchVault, fetchVaultItem, updatePostPin, updatePostPrivacy } from "@/lib/api";
+import type { Post, PrivacyLevel, VaultItem } from "@monapp/shared-types";
+import { BagCheckIcon, CameraIcon, ClockIcon, PhotosIcon, PinIcon, PlusIcon, SettingsIcon, TagIcon, VerifiedIcon } from "@/components/icons";
 import { hasSeveralPhotos } from "@/lib/post-extras";
-import { gridCellLabel, pinnedFirst } from "@/lib/profile-pins";
+import { gridCellLabel, pinActionOf, pinEntryShown, pinnedFirst } from "@/lib/profile-pins";
+import { PRIVACY_LEVELS } from "@/lib/vault-labels";
+import { confirmDestructive } from "@/lib/confirm";
+import { loadErrorMessage } from "@/lib/load-error";
+import type { MenuAction } from "@/lib/native-menus";
 import { ProfileLink } from "@/components/profile-link";
 import { Avatar } from "@/components/avatar";
 import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
@@ -24,6 +30,13 @@ import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-lin
 import { memberListRoute } from "@/lib/member-lists";
 import { Skeleton } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/button";
+import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { ActionContextMenu } from "@/components/action-menu";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { SegmentedChoice } from "@/components/segmented-choice";
+import { TabRootHeader } from "@/components/screen-header";
 import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
@@ -35,8 +48,20 @@ function chunk<T>(items: T[], size: number): T[][] {
   return rows;
 }
 
+// Son propre profil (onglet). Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application
+// homogène, élégante… Je ne veux que tu rates aucun endroit ») :
+// - la barre des racines d'onglet (R11) : le nom d'utilisateur en grand titre à gauche, comme Spotter et le Fil, les
+//   réglages à droite ; un filet dessous seulement quand la liste passe dessous (R32) ;
+// - « Modifier le profil » : le bouton compact encadré commun (R9, croquis 25) ;
+// - Vault · Lifestyle · Envies : les pastilles compactes communes (R14), avec le petit toucher de la barre du bas
+//   (R17), comme les onglets du profil d'un ami ;
+// - l'appui long sur une case (R4) : le menu d'iOS de la pièce (Modifier, Supprimer en rouge) ou de la publication
+//   (Épingler, Visibilité ›, Supprimer en rouge, comme son « ••• ») ; une suppression demande d'abord, au centre (R3) ;
+// - vide : l'écran vide commun, une icône fine, un titre, une phrase, UNE action (R16, croquis 26) ; échec : la phrase
+//   et « Réessayer » ; tirer pour rafraîchir aux couleurs du thème (R24) ; 16 pt de marge (R19).
 export default function ProfileScreen() {
   const router = useRouter();
+  const { showToast } = useToast();
   // Retours du build 3 (point 5) : la barre flotte au-dessus des listes du profil (chargement,
   // Envies, Vault, Lifestyle) ; leur dernière rangée remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
@@ -57,6 +82,11 @@ export default function ProfileScreen() {
   const [photoOpen, setPhotoOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  // R32 : le filet sous la barre, seulement quand la liste affichée passe dessous (remis à zéro en changeant d'onglet).
+  const [scrolled, setScrolled] = useState(false);
+  // Un geste du menu d'une publication à la fois (épingle, visibilité, suppression) : deux réponses croisées
+  // remettraient à l'écran l'ancien état (même règle que l'écran de la publication).
+  const ownerBusy = useRef(false);
   // Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026) : la recherche des
   // Envies ouverte monte en haut de l'écran ; la barre du haut (@pseudo, réglages) s'efface avec le reste de la page.
   const [wishlistSearching, setWishlistSearching] = useState(false);
@@ -83,16 +113,25 @@ export default function ProfileScreen() {
             setVaultTotal(page.totalCount ?? page.items.length);
             setVaultError(null);
           })
-          .catch((e) => setVaultError(e instanceof ApiError ? e.message : t.profile.loadError)),
+          .catch((e) => setVaultError(loadErrorMessage(e, t.profile.loadError))),
         fetchMyLifestylePosts()
           .then((data) => {
             setLifestylePosts(data);
             setLifestyleError(null);
           })
-          .catch((e) => setLifestyleError(e instanceof ApiError ? e.message : t.profile.loadError)),
+          .catch((e) => setLifestyleError(loadErrorMessage(e, t.profile.loadError))),
       ]).finally(() => setLoading(false)),
     []
   );
+
+  /** Un onglet choisi : la liste repart du haut (sans filet). Le petit toucher de la barre du bas (R17) vient des
+   * pastilles communes (components/segmented-choice.tsx) : le donner ici aussi le faisait vibrer deux fois. */
+  function chooseSegment(next: ProfileSegment) {
+    setScrolled(false);
+    setSegment(next);
+  }
+
+  const onListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => setScrolled(event.nativeEvent.contentOffset.y > 0);
 
   // Profil déjà ouvert : l'onglet demandé s'affiche aussi. Le paramètre est
   // ensuite retiré, pour qu'un prochain « Voir mes Envies » rouvre l'onglet
@@ -158,6 +197,130 @@ export default function ProfileScreen() {
     router.push("/vault-item/new");
   }
 
+  function openVaultItem(item: VaultItem, edit = false) {
+    router.push({ pathname: "/vault-item/[id]", params: edit ? { id: item.id, edit: "1" } : { id: item.id } });
+  }
+
+  /** « Supprimer » une pièce depuis sa case : le nombre de ses publications est relu d'abord (décision 1 du fondateur,
+   * 23 septembre 2026 : on le dit AVANT la confirmation), puis la question au centre (R3) ; seul le bouton rouge
+   * supprime. La case part alors de la grille, avec le petit « succès » d'iOS (R17). */
+  async function askDeleteVaultItem(item: VaultItem) {
+    let posts: number;
+    try {
+      posts = (await fetchVaultItem(item.id)).purchasePostCount;
+    } catch (e) {
+      showToast(loadErrorMessage(e, t.vaultItem.loadError));
+      return;
+    }
+    confirmDestructive({
+      title: t.vaultItem.removeConfirm,
+      message: posts === 0 ? undefined : posts === 1 ? t.vaultItem.removeConfirmWithPost : t.vaultItem.removeConfirmWithPosts(posts),
+      confirmLabel: t.vaultItem.confirm,
+      onConfirm: () => void deleteFromVault(item),
+    });
+  }
+
+  async function deleteFromVault(item: VaultItem) {
+    try {
+      await deleteVaultItem(item.id);
+      setItems((current) => current.filter((other) => other.id !== item.id));
+      setVaultTotal((count) => Math.max(0, count - 1));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast(t.vaultItem.removedToast);
+      // Ses publications « achat » partent avec elle : la grille Lifestyle et les compteurs se relisent.
+      load();
+      refreshProfile().catch(() => {});
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : t.vaultItem.removeError);
+    }
+  }
+
+  /** Le menu de l'appui long sur une pièce du Vault (R4) : la modifier (sa page s'ouvre sur la modification), la
+   * supprimer (en rouge, la question au centre d'abord). */
+  function vaultActions(item: VaultItem): MenuAction[] {
+    return [
+      { key: "edit", label: t.vaultItem.edit, systemImage: "pencil", onPress: () => openVaultItem(item, true) },
+      { key: "delete", label: t.vaultItem.remove, systemImage: "trash", destructive: true, onPress: () => void askDeleteVaultItem(item) },
+    ];
+  }
+
+  /** Un geste du menu d'une publication : un seul à la fois ; la réponse du serveur fait foi, un refus se dit en
+   * message flottant (R10). */
+  async function ownerAction(run: () => Promise<void>, fallbackError: string) {
+    if (ownerBusy.current) return;
+    ownerBusy.current = true;
+    try {
+      await run();
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : fallbackError);
+    } finally {
+      ownerBusy.current = false;
+    }
+  }
+
+  function replacePost(id: string, change: (post: Post) => Post) {
+    setLifestylePosts((current) => current.map((post) => (post.id === id ? change(post) : post)));
+  }
+
+  /** Le menu de l'appui long sur une de ses publications (R4) : le même que son « ••• » (app/(app)/publication.tsx). */
+  function postActions(post: Post): MenuAction[] {
+    const actions: MenuAction[] = [];
+    // Épingler sur mon profil (migration 0049) : ses photos seulement ; caché sans 0049.
+    if (pinEntryShown(post, true)) {
+      const pin = pinActionOf(post) === "pin";
+      actions.push({
+        key: "pin",
+        label: pin ? t.profilePins.pin : t.profilePins.unpin,
+        onPress: () =>
+          void ownerAction(async () => {
+            const { pinnedAt } = await updatePostPin(post.id, pin);
+            replacePost(post.id, (current) => ({ ...current, pinnedAt }));
+            showToast(pinnedAt === null ? t.profilePins.unpinned : t.profilePins.pinned);
+          }, t.profilePins.pinError),
+      });
+    }
+    // Lot F : la visibilité change sans supprimer la publication ; la coche sur le choix en cours (R2).
+    actions.push({
+      key: "visibility",
+      label: t.postDetail.visibilityMenu,
+      submenu: PRIVACY_LEVELS.map((level: PrivacyLevel) => ({
+        key: level,
+        label: t.vaultLabels.privacy[level],
+        checked: post.privacy === level,
+        onPress: () => {
+          if (post.privacy === level) return;
+          void ownerAction(async () => {
+            const updated = await updatePostPrivacy(post.id, level);
+            replacePost(post.id, () => updated);
+            showToast(t.postDetail.visibilityChanged(t.vaultLabels.privacy[level]));
+          }, t.postDetail.visibilityError);
+        },
+      })),
+    });
+    actions.push({
+      key: "delete",
+      label: t.postDetail.delete,
+      systemImage: "trash",
+      destructive: true,
+      onPress: () =>
+        confirmDestructive({
+          title: t.postDetail.deleteTitle,
+          message: post.type === "purchase" ? t.postDetail.deleteConfirmPurchase : post.type === "wish" ? t.postDetail.deleteConfirmWish : t.postDetail.deleteConfirm,
+          confirmLabel: t.postDetail.confirm,
+          onConfirm: () =>
+            void ownerAction(async () => {
+              await deletePost(post.id);
+              setLifestylePosts((current) => current.filter((other) => other.id !== post.id));
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+              showToast(t.postDetail.deleted);
+              // Le nombre de publications se relit.
+              refreshProfile().catch(() => {});
+            }, t.postDetail.deleteError),
+        }),
+    });
+    return actions;
+  }
+
   // Retours du build 2 (« ça prend beaucoup trop de place ») : la photo, les
   // compteurs et la rangée Vault · Lifestyle · Envies défilent avec le contenu
   // de chaque onglet, comme sur les réseaux sociaux ; seule la barre du haut
@@ -167,7 +330,7 @@ export default function ProfileScreen() {
   const profileHeader = (inset: boolean) => (
     <View style={inset ? styles.headerInset : styles.headerFull}>
       <View style={styles.head}>
-        <Pressable style={styles.avatar} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
+        <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
           <View style={styles.avatarBadge}>
             <CameraIcon size={12} tint={color.blanc} strokeWidth={1.6} />
@@ -178,15 +341,8 @@ export default function ProfileScreen() {
           {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
           {/* Lien en bio (migration 0049) : le même écran d'avertissement que pour les autres. */}
           <ProfileLink url={profile?.linkUrl} align="start" />
-          <Pressable
-            onPress={() => router.push("/edit-profile")}
-            hitSlop={{ top: 4, bottom: 4 }}
-            style={styles.editButton}
-            accessibilityRole="button"
-            accessibilityLabel={t.editProfile.title}
-          >
-            <Text style={styles.editLabel}>{t.editProfile.title}</Text>
-          </Pressable>
+          {/* Croquis 25 : le bouton compact encadré commun (36 pt dessinés, 44 sous le doigt). */}
+          <Button variant="secondary" size="compact" label={t.editProfile.title} onPress={() => router.push("/edit-profile")} style={styles.editButton} />
         </View>
       </View>
       <View style={styles.stats}>
@@ -202,7 +358,7 @@ export default function ProfileScreen() {
         </View>
         {/* Lot « vie sociale » : les deux compteurs ouvrent la liste des abonnés et celle des abonnements. */}
         <Pressable
-          style={styles.statItem}
+          style={withPressed(styles.statItem)}
           onPress={() => (profile ? router.push(memberListRoute("followers", profile.id)) : undefined)}
           disabled={!profile}
           accessibilityRole="link"
@@ -213,7 +369,7 @@ export default function ProfileScreen() {
           <Text style={styles.statLabel}>{t.profile.followers}</Text>
         </Pressable>
         <Pressable
-          style={styles.statItem}
+          style={withPressed(styles.statItem)}
           onPress={() => (profile ? router.push(memberListRoute("following", profile.id)) : undefined)}
           disabled={!profile}
           accessibilityRole="link"
@@ -229,32 +385,26 @@ export default function ProfileScreen() {
           Sa marge n'existe que si elle est montrée : sinon, l'en-tête reste celui d'avant. */}
       <FriendShelvesNotice style={styles.noticeWrap} />
 
+      {/* Charte (R14, R17) : les pastilles compactes communes (un choix parmi trois pour VoiceOver) et le petit toucher
+          de la barre du bas. Lot « alertes visibles » : une pastille discrète sur « Envies » tant qu'il reste des
+          nouveautés non vues. */}
       <View style={styles.seg}>
-        <Pressable
-          onPress={() => setSegment("vault")}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: segment === "vault" }}
-        >
-          <Text style={[styles.segItem, segment === "vault" ? styles.segItemActive : null]}>{t.profile.vault}</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSegment("lifestyle")}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: segment === "lifestyle" }}
-        >
-          <Text style={[styles.segItem, segment === "lifestyle" ? styles.segItemActive : null]}>{t.profile.lifestyle}</Text>
-        </Pressable>
-        {/* Lot « alertes visibles » : une pastille discrète tant qu'il reste des nouveautés non vues. */}
-        <Pressable
-          onPress={() => setSegment("wishlist")}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: segment === "wishlist" }}
-          accessibilityLabel={news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title}
-          style={styles.segWithDot}
-        >
-          <Text style={[styles.segItem, segment === "wishlist" ? styles.segItemActive : null]}>{t.wishlist.title}</Text>
-          {news.hasUnseen ? <View style={styles.segDot} testID="pastille-envies" /> : null}
-        </Pressable>
+        <SegmentedChoice
+          compact
+          label={t.profile.tabsLabel}
+          value={segment}
+          onChange={chooseSegment}
+          options={[
+            { value: "vault", label: t.profile.vault },
+            { value: "lifestyle", label: t.profile.lifestyle },
+            {
+              value: "wishlist",
+              label: t.wishlist.title,
+              accessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title,
+              badge: news.hasUnseen ? <View style={[styles.segDot, segment === "wishlist" ? styles.segDotActive : null]} testID="pastille-envies" /> : null,
+            },
+          ]}
+        />
       </View>
     </View>
   );
@@ -262,22 +412,25 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {wishlistSearching && segment === "wishlist" ? null : (
-        <View style={styles.nav}>
-          <Text style={styles.navHandle}>@{profile?.username}</Text>
-          <Pressable onPress={() => router.push("/settings")} hitSlop={12} style={styles.navButton} accessibilityRole="button" accessibilityLabel={t.settings.title}>
-            <SettingsIcon tint={color.encre} />
-          </Pressable>
-        </View>
+        <TabRootHeader
+          title={profile?.username ?? ""}
+          scrolled={scrolled && segment !== "wishlist"}
+          right={
+            <Pressable onPress={() => router.push("/settings")} style={withPressed(styles.navButton)} accessibilityRole="button" accessibilityLabel={t.settings.title}>
+              <SettingsIcon tint={color.encre} />
+            </Pressable>
+          }
+        />
       )}
 
       {loading ? (
         <ScrollView ref={loadingList} contentContainerStyle={bottomSpace} scrollIndicatorInsets={{ bottom: tabBarSpace }}>
           {profileHeader(false)}
-          <View style={styles.grid}>
+          <View style={styles.grid} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {[0, 1, 2].map((i) => (
               <View key={i} style={styles.piece}>
                 <Skeleton style={styles.vaultThumb} />
-                <Skeleton style={{ width: "80%", height: 11, marginTop: space.xs }} />
+                <Skeleton style={styles.nameSkeleton} />
               </View>
             ))}
           </View>
@@ -291,65 +444,78 @@ export default function ProfileScreen() {
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[vaultError || isEmptyVault ? styles.emptyContent : styles.gridContent, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          onScroll={onListScroll}
+          scrollEventThrottle={16}
           renderItem={({ item: row }) => (
             <View style={styles.gridRow}>
               {row.map((item) => (
-                <Pressable accessibilityRole="button"
-                  key={item.id}
-                  style={styles.piece}
-                  onPress={() => router.push({ pathname: "/vault-item/[id]", params: { id: item.id } })}
-                >
-                  {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) : 4:5, la pièce entière. */}
-                  {item.imageUrl ? (
-                    <PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} />
-                  ) : (
-                    <View style={styles.vaultThumb}>
-                      <ClockIcon size={30} tint={color.encre} />
-                    </View>
-                  )}
-                  {item.verified ? (
-                    <View style={styles.verifiedBadge}>
-                      <VerifiedIcon size={16} />
-                    </View>
-                  ) : null}
-                  <Text style={styles.pname} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                </Pressable>
+                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
+                <View key={item.id} style={styles.piece}>
+                  <ActionContextMenu actions={vaultActions(item)}>
+                    {(menu) => (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={item.verified ? `${item.title}, ${t.profile.verified}` : item.title}
+                        style={withPressed(styles.pieceButton)}
+                        onPress={() => openVaultItem(item)}
+                        {...menu}
+                      >
+                        {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) : 4:5, la pièce entière. */}
+                        {item.imageUrl ? (
+                          <PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} />
+                        ) : (
+                          <View style={styles.vaultThumb}>
+                            <ClockIcon size={30} tint={color.encre} />
+                          </View>
+                        )}
+                        {item.verified ? (
+                          <View style={styles.verifiedBadge}>
+                            <VerifiedIcon size={16} />
+                          </View>
+                        ) : null}
+                        <Text style={styles.pname} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </ActionContextMenu>
+                </View>
               ))}
             </View>
           )}
           ListHeaderComponent={
             <>
               {profileHeader(!(vaultError || isEmptyVault))}
-              {vaultError ? <ErrorMessage style={styles.emptyText}>{vaultError}</ErrorMessage> : null}
+              {/* La grille déjà là, une relecture ratée : la phrase au-dessus, la grille reste. */}
+              {vaultError && items.length > 0 ? <ErrorMessage style={styles.inlineError}>{vaultError}</ErrorMessage> : null}
               {items.length > 0 ? (
-                <Pressable
+                <Button
+                  variant="tertiary"
+                  label={t.profile.addPiece}
+                  icon={(tint) => <PlusIcon size={16} tint={tint} strokeWidth={1.8} />}
                   onPress={openAddPiece}
-                  hitSlop={8}
                   style={styles.addPiece}
-                  accessibilityRole="button"
-                  accessibilityLabel={t.profile.addPiece}
-                >
-                  <PlusIcon size={16} tint={color.vert} strokeWidth={1.8} />
-                  <Text style={styles.addPieceLabel}>{t.profile.addPiece}</Text>
-                </Pressable>
+                />
               ) : null}
             </>
           }
           ListEmptyComponent={
-            !vaultError ? (
+            vaultError ? (
               <View style={[styles.empty, styles.emptyBelowHeader]}>
-                <Text style={styles.emptyText}>{t.profile.emptyVault}</Text>
-                <Pressable accessibilityRole="button" onPress={openAddPiece} style={styles.emptyButton}>
-                  <Text style={styles.emptyButtonLabel}>{t.profile.addPiece}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => router.push("/(app)/(tabs)")}>
-                  <Text style={styles.emptyCta}>{t.profile.emptyVaultCta}</Text>
-                </Pressable>
+                <LoadFailure message={vaultError} onRetry={() => void load()} />
               </View>
-            ) : null
+            ) : (
+              <View style={[styles.empty, styles.emptyBelowHeader]}>
+                {/* Croquis 26 : une icône fine, un titre, une phrase, UNE action. */}
+                <EmptyState
+                  icon={<BagCheckIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+                  title={t.profile.emptyVaultTitle}
+                  message={t.profile.emptyVault}
+                  action={{ label: t.profile.addPiece, onPress: openAddPiece }}
+                />
+              </View>
+            )
           }
           onEndReached={handleLoadMoreVault}
           onEndReachedThreshold={0.4}
@@ -360,64 +526,74 @@ export default function ProfileScreen() {
           ref={lifestyleList}
           contentContainerStyle={[isEmptyLifestyle || lifestyleError ? styles.emptyContent : null, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+          onScroll={onListScroll}
+          scrollEventThrottle={16}
+          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
         >
           {profileHeader(false)}
           {lifestyleError ? (
             <View style={[styles.empty, styles.emptyBelowHeader]}>
-              <ErrorMessage style={styles.emptyText}>{lifestyleError}</ErrorMessage>
+              <LoadFailure message={lifestyleError} onRetry={() => void load()} />
             </View>
           ) : isEmptyLifestyle ? (
             <View style={[styles.empty, styles.emptyBelowHeader]}>
-              <Text style={styles.emptyText}>{t.profile.emptyLifestyle}</Text>
-              <Pressable accessibilityRole="button" onPress={() => router.push("/post-item/new")}>
-                <Text style={styles.emptyCta}>{t.profile.emptyLifestyleCta}</Text>
-              </Pressable>
+              <EmptyState
+                icon={<CameraIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE * 0.75} />}
+                title={t.profile.emptyLifestyle}
+                message={t.profile.emptyLifestyleBody}
+                action={{ label: t.profile.emptyLifestyleCta, onPress: () => router.push("/post-item/new") }}
+              />
             </View>
           ) : (
             <View style={styles.grid}>
               {lifestyleGrid.posts.map((post) => (
-                <Pressable
-                  key={post.id}
-                  style={styles.piece}
-                  onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
-                  accessibilityRole="button"
-                  accessibilityLabel={gridCellLabel(post.caption ?? t.profile.lifestylePhoto, lifestyleGrid.pinnedIds.has(post.id))}
-                >
-                  <View style={styles.thumb}>
-                    {post.mediaUrl === null ? (
-                      <ImageUnavailable variant="tile" />
-                    ) : (
-                      <SpotImage
-                        size="small"
-                        hdUri={post.mediaUrl}
-                        fallbackUri={post.mediaThumbUrl ?? post.mediaUrl}
-                        style={styles.thumbImage}
-                        fit="cover"
-                        recyclingKey={post.id}
-                        accessibilityLabel={post.caption ?? t.profile.lifestylePhoto}
-                      />
+                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
+                <View key={post.id} style={styles.piece}>
+                  <ActionContextMenu actions={postActions(post)}>
+                    {(menu) => (
+                      <Pressable
+                        style={withPressed(styles.thumb)}
+                        onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
+                        {...menu}
+                        accessibilityRole="button"
+                        // R13 : « plusieurs photos » est dit avec la case (la marque, dedans, n'est jamais atteinte).
+                        accessibilityLabel={cellLabel(gridCellLabel(post.caption ?? t.profile.lifestylePhoto, lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}
+                      >
+                        {post.mediaUrl === null ? (
+                          <ImageUnavailable variant="tile" />
+                        ) : (
+                          <SpotImage
+                            size="small"
+                            hdUri={post.mediaUrl}
+                            fallbackUri={post.mediaThumbUrl ?? post.mediaUrl}
+                            style={styles.thumbImage}
+                            fit="cover"
+                            recyclingKey={post.id}
+                            accessibilityLabel={post.caption ?? t.profile.lifestylePhoto}
+                          />
+                        )}
+                        {post.taggedPieces.length > 0 ? (
+                          <View style={styles.tagBadge}>
+                            <TagIcon size={14} tint={color.surImage} />
+                          </View>
+                        ) : null}
+                        {/* Plusieurs photos (migration 0047) : une petite marque dans le coin. */}
+                        {hasSeveralPhotos(post) ? (
+                          <View style={styles.photosMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                            <PhotosIcon size={14} />
+                          </View>
+                        ) : null}
+                        {/* Épinglée (migration 0049) : une punaise dans le coin opposé ;
+                            VoiceOver lit « Épinglée » dans le libellé de la case. */}
+                        {lifestyleGrid.pinnedIds.has(post.id) ? (
+                          <View style={styles.pinMark} testID="marque-epinglee">
+                            <PinIcon size={14} />
+                          </View>
+                        ) : null}
+                      </Pressable>
                     )}
-                  </View>
-                  {post.taggedPieces.length > 0 ? (
-                    <View style={styles.tagBadge}>
-                      <TagIcon size={12} tint={color.surImage} />
-                    </View>
-                  ) : null}
-                  {/* Plusieurs photos (migration 0047) : une petite marque dans le coin. */}
-                  {hasSeveralPhotos(post) ? (
-                    <View style={styles.photosMark} accessible accessibilityLabel={t.carousel.morePhotos}>
-                      <PhotosIcon size={12} />
-                    </View>
-                  ) : null}
-                  {/* Épinglée (migration 0049) : une punaise dans le coin opposé ;
-                      VoiceOver lit « Épinglée » dans le libellé de la case. */}
-                  {lifestyleGrid.pinnedIds.has(post.id) ? (
-                    <View style={styles.pinMark} testID="marque-epinglee">
-                      <PinIcon size={12} />
-                    </View>
-                  ) : null}
-                </Pressable>
+                  </ActionContextMenu>
+                </View>
               ))}
             </View>
           )}
@@ -428,12 +604,17 @@ export default function ProfileScreen() {
   );
 }
 
+/** Le nom d'une case de la grille Lifestyle pour VoiceOver : sa légende (et « Épinglée »), puis « plusieurs photos ». */
+function cellLabel(label: string, severalPhotos: boolean): string {
+  return severalPhotos ? `${label}, ${t.carousel.morePhotos}` : label;
+}
+
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg },
-  navHandle: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  head: { paddingHorizontal: space.lg, flexDirection: "row", gap: space.lg, alignItems: "center" },
-  navButton: { minWidth: 44, minHeight: 44, alignItems: "flex-end", justifyContent: "center" },
+  // Les réglages : 44 pt sous le doigt, l'icône au bord du contenu (comme l'icône des messages du Fil).
+  navButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "flex-end", justifyContent: "center" },
+  // R19 : 16 pt de marge, comme toutes les racines d'onglet.
+  head: { paddingHorizontal: space.md, flexDirection: "row", gap: space.lg, alignItems: "center" },
   avatar: { width: 72, height: 72 },
   avatarBadge: {
     position: "absolute",
@@ -450,33 +631,21 @@ const styles = themedStyles(() => ({
   },
   // Compteurs sur toute la largeur, sous la photo et le nom : quatre
   // colonnes égales (les libellés se chevauchaient à côté de la photo).
-  stats: { flexDirection: "row", paddingHorizontal: space.lg, paddingTop: space.md },
-  statItem: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 44 },
-  statNumber: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  statLabel: { fontSize: font.caption, color: color.acier, marginTop: 2 },
+  stats: { flexDirection: "row", paddingHorizontal: space.md, paddingTop: space.md },
+  statItem: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: size.touchTarget },
+  statNumber: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  statLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   who: { flex: 1 },
-  name: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  bio: { fontSize: font.secondary, color: color.acier, marginTop: 4, lineHeight: 19 },
-  editButton: {
-    alignSelf: "flex-start",
-    // 36 points + 4 au-dessus et au-dessous (hitSlop) : zone tactile de 44.
-    minHeight: 36,
-    justifyContent: "center",
-    paddingHorizontal: space.md,
-    marginTop: space.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.filet,
-  },
-  editLabel: { fontSize: font.caption, fontWeight: "600", color: color.encre },
-  noticeWrap: { paddingHorizontal: space.lg, paddingTop: space.md },
-  seg: { flexDirection: "row", gap: 22, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: color.filet },
-  segItem: { fontSize: 14.5, color: color.acier, paddingBottom: 12 },
-  segItemActive: { color: color.encre, fontWeight: "600" },
-  segWithDot: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
-  segDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.vert, marginTop: 2 },
+  name: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  bio: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
+  editButton: { alignSelf: "flex-start", marginTop: space.sm },
+  noticeWrap: { paddingHorizontal: space.md, paddingTop: space.md },
+  seg: { paddingHorizontal: space.md, paddingTop: space.md + space.xs, paddingBottom: space.sm },
+  // Sur la pastille d'à côté (libellé encre) : l'accent ; sur la pastille choisie (pleine, à l'accent) : sa couleur de texte.
+  segDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.vert },
+  segDotActive: { backgroundColor: color.blanc },
   grid: {
-    paddingHorizontal: space.lg,
+    paddingHorizontal: space.md,
     paddingTop: space.md,
     flexDirection: "row",
     flexWrap: "wrap",
@@ -489,7 +658,7 @@ const styles = themedStyles(() => ({
     width: "100%",
   },
   gridContent: {
-    paddingHorizontal: space.lg,
+    paddingHorizontal: space.md,
     paddingTop: space.md,
     maxWidth: 640,
     alignSelf: "center",
@@ -498,33 +667,23 @@ const styles = themedStyles(() => ({
   gridRow: { flexDirection: "row", gap: space.md, marginBottom: space.md },
   footerLoader: { paddingVertical: space.lg },
   emptyContent: { flexGrow: 1 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl, marginTop: -60 },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", marginTop: -60 },
   // Sous l'en-tête du profil, dans la liste : plus de remontée de 60 points (elle
   // chevaucherait les onglets en grand texte), un peu d'air à la place.
   emptyBelowHeader: { marginTop: 0, paddingVertical: space.xl },
   // L'en-tête du profil en tête d'une liste : même largeur que la grille sur le site.
   headerFull: { width: "100%", maxWidth: 640, alignSelf: "center" },
   // … dans une liste qui a ses marges (Vault) : il les annule, et garde l'écart d'avant sous les onglets.
-  headerInset: { marginHorizontal: -space.lg, marginTop: -space.md, marginBottom: space.md },
-  emptyText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: 20, marginBottom: space.md },
-  emptyCta: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
-  // Vault vide : l'ajout à la main en bouton plein, Spotter en lien dessous.
-  emptyButton: {
-    backgroundColor: color.vert,
-    borderRadius: radius.md,
-    minHeight: 44,
-    paddingHorizontal: space.lg,
-    justifyContent: "center",
-    marginBottom: space.md,
-  },
-  emptyButtonLabel: { color: color.blanc, fontSize: font.secondary, fontWeight: "600" },
-  addPiece: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, minHeight: 44, marginBottom: space.xs },
-  addPieceLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  headerInset: { marginHorizontal: -space.md, marginTop: -space.md, marginBottom: space.md },
+  inlineError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.sm },
+  // Le texte seul du bouton commun, aligné sur le bord de la grille.
+  addPiece: { alignSelf: "flex-start", marginLeft: -space.sm, marginBottom: space.xs },
   piece: { width: "31%" },
-  // Grille « Lifestyle » (photos des membres) : carrée, coins des tuiles de grille.
+  pieceButton: { width: "100%" },
+  // Grille « Lifestyle » (photos des membres) : carrée, le rayon de toutes les vignettes (R27).
   thumb: {
     backgroundColor: color.plinthe,
-    borderRadius: radius.pieceGrid,
+    borderRadius: radius.thumb,
     borderCurve: "continuous",
     aspectRatio: 1,
     alignItems: "center",
@@ -533,7 +692,8 @@ const styles = themedStyles(() => ({
   },
   thumbImage: { width: "100%", height: "100%" },
   // Vault sans image (et squelette) : la forme de la tuile, sans photo donc sans bande.
-  vaultThumb: { backgroundColor: color.plinthe, borderRadius: radius.pieceGrid, borderCurve: "continuous", aspectRatio: 4 / 5, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  vaultThumb: { backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", aspectRatio: 4 / 5, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  nameSkeleton: { width: "80%", height: 11, marginTop: space.xs },
   verifiedBadge: {
     position: "absolute",
     top: 8,
@@ -547,10 +707,10 @@ const styles = themedStyles(() => ({
   },
   photosMark: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    width: 20,
-    height: 20,
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
     borderRadius: radius.full,
     backgroundColor: color.voileImage,
     alignItems: "center",
@@ -558,10 +718,10 @@ const styles = themedStyles(() => ({
   },
   pinMark: {
     position: "absolute",
-    top: 8,
-    left: 8,
-    width: 20,
-    height: 20,
+    top: 6,
+    left: 6,
+    width: 22,
+    height: 22,
     borderRadius: radius.full,
     backgroundColor: color.voileImage,
     alignItems: "center",
@@ -569,14 +729,14 @@ const styles = themedStyles(() => ({
   },
   tagBadge: {
     position: "absolute",
-    bottom: 8,
-    right: 8,
-    width: 20,
-    height: 20,
+    bottom: 6,
+    right: 6,
+    width: 22,
+    height: 22,
     borderRadius: radius.full,
     backgroundColor: color.voileImage,
     alignItems: "center",
     justifyContent: "center",
   },
-  pname: { fontSize: font.caption, color: color.encre, marginTop: space.xs },
+  pname: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.xs },
 }));

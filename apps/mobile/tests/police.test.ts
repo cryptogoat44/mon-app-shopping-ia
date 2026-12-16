@@ -82,7 +82,9 @@ describe("hauteur de ligne : ni les 1,5 fois la taille du texte que Bodoni Moda 
 
   it("chaque texte en police éditoriale prend la hauteur de ligne prévue pour sa taille, jamais un nombre à lui", () => {
     const styles = serifStyles();
-    expect(styles.length).toBeGreaterThan(40);
+    // Le relevé trouve bien les styles (charte d'homogénéité, R21, 16 décembre 2026 : la police éditoriale recule aux
+    // grands titres ; les titres de rubrique et des feuilles sont passés à la police du système).
+    expect(styles.length).toBeGreaterThan(20);
     const faulty = styles.filter(({ file, style }) => {
       // Le mot-symbole calcule la sienne avec sa taille (lib/wordmark.ts, tests/wordmark.test.ts).
       if (file === "components/wordmark.tsx") return false;
@@ -100,8 +102,10 @@ describe("hauteur de ligne : ni les 1,5 fois la taille du texte que Bodoni Moda 
     expect(display.filter(({ style }) => !style.includes("letterSpacing: serifDisplayLetterSpacing")).map(({ file }) => file)).toEqual([]);
   });
 
-  it("petits textes, prix et boutons restent dans la police du téléphone : la police éditoriale ne sert qu'à trois tailles", () => {
+  it("petits textes, prix et boutons restent dans la police du téléphone : la police éditoriale ne sert qu'aux grands titres", () => {
     const sizes = serifStyles().map(({ style }) => /fontSize: font\.(\w+)/.exec(style)?.[1]).filter((size) => size !== undefined);
-    expect([...new Set(sizes)].sort()).toEqual(["body", "display", "title"]);
+    // Charte d'homogénéité (R21, 16 décembre 2026) : plus de titre de section éditorial à la taille du texte courant
+    // (« Comment ça marche », « Pièces repérées », la section de la page look) : le surtitre commun.
+    expect([...new Set(sizes)].sort()).toEqual(["display", "title"]);
   });
 });

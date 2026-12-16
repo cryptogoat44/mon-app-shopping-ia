@@ -273,7 +273,9 @@ describe("plus de clavier qui s'ouvre tout seul", () => {
   });
 
   it("permis : les champs ouverts après un geste gardent leur clavier", () => {
-    expect(code("src/app/(app)/people-search.tsx")).toContain("autoFocus");
+    // « Rechercher un profil » (charte d'homogénéité, R5) : le champ de la recherche du Fil, ouvert d'emblée.
+    expect(code("src/app/(app)/people-search.tsx")).toContain("useProfileSearch({ openAtStart: true })");
+    expect(code("src/components/profile-search.tsx")).toContain("autoFocus");
     expect(code("src/components/wishlist-tools.tsx")).toContain("autoFocus={searchOpened}");
     expect(code("src/components/collection-name-sheet.tsx")).toContain("autoFocus");
     expect(code("src/app/(app)/vault-item/[id].tsx")).toContain("autoFocus");

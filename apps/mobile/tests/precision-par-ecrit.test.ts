@@ -96,7 +96,7 @@ describe("le champ à l'écran (source)", () => {
   it("dans la question, AVANT « Chercher cette pièce » ; refusé : après le bouton", () => {
     const placed = ask.indexOf('{p.wordsPrompt && p.wordsPrompt.mode !== "none" ? <PhotoWords prompt={p.wordsPrompt} ask={p} /> : null}');
     expect(placed).toBeGreaterThan(-1);
-    expect(placed).toBeLessThan(ask.indexOf("<Pressable\n        style={[styles.primary"));
+    expect(placed).toBeLessThan(ask.indexOf("<Button label={p.launchLabel}"));
   });
 
   it("jamais de clavier d'office ; refusé : un autoFocus ou un focus forcé de VoiceOver dans le bloc", () => {
@@ -439,7 +439,8 @@ describe("le bloc des mots tient la place de l'issue « trouvé » (components/w
     expect(component).toContain("{t.result.wordsFoundTitle(quoted)}");
     expect(component).toContain("{[0, 1, 2, 3].map((position) => (");
     expect(component).toContain("<ProposalCard key={position} piece={GHOST_PIECE}");
-    expect(component).toContain('<View style={[styles.secondary, styles.invisible]} />');
+    // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton secondaire commun (sa hauteur, size.button).
+    expect(component).toContain('<View style={[styles.moreGhost, styles.invisible]} />');
     // Invisible et jamais lue par VoiceOver, jamais touchable.
     expect(component).toContain('<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">');
     // La carte fictive ne charge aucune image et n'ouvre aucun lien réel.

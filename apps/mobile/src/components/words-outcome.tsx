@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View } from "react-native";
 import type { Piece } from "@/api/types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
 import { WORDS_SHOP_SHOWN_FIRST, type WordsOutcome as Outcome } from "@/lib/words-outcome";
+import { Button } from "@/components/button";
 import { ProposalCard } from "@/components/proposal-card";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -185,7 +185,7 @@ export function WordsOutcome({
                 ))}
               </View>
             </View>
-            <View style={[styles.secondary, styles.invisible]} />
+            <View style={[styles.moreGhost, styles.invisible]} />
           </View>
         </View>
       ) : null}
@@ -208,17 +208,13 @@ export function WordsOutcome({
             ))}
           </View>
           {hiddenCount > 0 ? (
-            <Pressable style={styles.secondary} onPress={() => setShowAll(true)} accessibilityRole="button">
-              <Text style={styles.secondaryLabel}>{t.result.showMore(hiddenCount)}</Text>
-            </Pressable>
+            <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
           ) : null}
         </>
       ) : null}
       {outcome === "unmatched-empty" ? <Text style={styles.caption}>{t.result.wordsShopsEmpty(quoted)}</Text> : null}
       {onReframe ? (
-        <Pressable onPress={onReframe} style={styles.reframe} accessibilityRole="button">
-          <Text style={styles.reframeLabel}>{t.result.reframe}</Text>
-        </Pressable>
+        <Button variant="tertiary" label={t.result.reframe} onPress={onReframe} style={styles.reframe} />
       ) : null}
     </Animated.View>
   );
@@ -227,9 +223,9 @@ export function WordsOutcome({
 // Mêmes mesures que les sections du complément (components/result-complement.tsx).
 const styles = themedStyles(() => ({
   block: { marginBottom: space.md },
-  unmatched: { fontSize: font.secondary, color: color.encre, lineHeight: 21 },
-  foundByAi: { fontSize: font.secondary, color: color.encre, lineHeight: 21, marginBottom: space.xs },
-  caption: { fontSize: font.caption, color: color.acier, lineHeight: 18, marginTop: space.xs },
+  unmatched: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  foundByAi: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.xs },
+  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.lg, marginBottom: space.md },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg, marginTop: space.sm },
   invisible: { opacity: 0 },
@@ -244,8 +240,10 @@ const styles = themedStyles(() => ({
   ghostRight: { paddingLeft: 4 },
   // Une place vide (pas un cadre de photo) : la surface des cartes, jamais la plinthe.
   ghost: { aspectRatio: 4 / 5, borderRadius: radius.sm, backgroundColor: color.surface },
-  secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
-  reframe: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
-  reframeLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun, et le lien d'action commun (texte seul).
+  more: { marginTop: space.sm },
+  // La place de « Voir plus » pendant l'attente : la hauteur du bouton commun.
+  moreGhost: { minHeight: size.button, marginTop: space.sm },
+  // Le texte seul s'aligne sur le texte voisin (sa marge de 8 pt rentrée dans la colonne).
+  reframe: { alignSelf: "flex-start", marginLeft: -space.sm },
 }));

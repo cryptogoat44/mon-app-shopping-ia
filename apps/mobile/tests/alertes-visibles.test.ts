@@ -207,8 +207,10 @@ describe("4. Bandeau et pastille", () => {
 
   it("le Profil : pastille et libellé VoiceOver seulement s'il reste du non-vu ; nouveautés relues à chaque retour", () => {
     const profile = code("app/(app)/(tabs)/profile/index.tsx");
-    expect(profile).toContain('{news.hasUnseen ? <View style={styles.segDot} testID="pastille-envies" /> : null}');
-    expect(profile).toContain("accessibilityLabel={news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title}");
+    // Charte d'homogénéité (R14, 16 décembre 2026) : les onglets du Profil sont les pastilles compactes communes ; la
+    // pastille des nouveautés et le libellé VoiceOver passent par l'option « Envies » (components/segmented-choice.tsx).
+    expect(profile).toContain('badge: news.hasUnseen ? <View style={[styles.segDot, segment === "wishlist" ? styles.segDotActive : null]} testID="pastille-envies" /> : null,');
+    expect(profile).toContain("accessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title,");
     expect(profile).toContain("refreshNews();");
     // Lot « navigation » : l'en-tête du profil défile avec les Envies.
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");

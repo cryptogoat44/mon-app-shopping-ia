@@ -2,9 +2,10 @@ import { useCallback, useContext, useRef, useState, type ReactElement } from "re
 import { Animated, BackHandler, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { color, font, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { getActiveLocale, t } from "@/i18n";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { ChevronIcon, ClockIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
@@ -13,7 +14,6 @@ import { HistoryEraseContext } from "@/components/history-erase-sheet";
 import { NativeContextMenu } from "@/components/native-menu";
 import { holdForNativeMenu, recentSearchMenuActions } from "@/lib/native-menus";
 // Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
-import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -101,7 +101,7 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
   const day = recentDayShort(entry.createdAt, getActiveLocale());
   const row = (
     <Pressable
-      style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`${piece.name}, ${spoken}`}
@@ -162,7 +162,6 @@ function SearchOverlay({
   footer,
 }: SearchModeProps) {
   const insets = useSafeAreaInsets();
-  const glass = useMessageGlass();
   const tabBarSpace = useTabBarSpace();
   const { progress, travel } = mode;
   const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;
@@ -231,9 +230,10 @@ function SearchOverlay({
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
       />
-      {/* L'en-tête couvre la barre d'état : la liste passe dessous (verre une fois en place, plein pendant le mouvement). */}
-      <Animated.View pointerEvents="none" style={[styles.headerBack, { height: headerHeight, opacity: veil }]}>
-        <GlassSurface glass={glass && mode.settled} solid={styles.headerSolid} style={StyleSheet.absoluteFill} />
+      {/* L'en-tête couvre la barre d'état : la liste passe dessous. Charte d'homogénéité (règle R15 ; décision du fondateur :
+          « menu en verre sur les messages seulement ») : un fond plein et un filet, comme la recherche de profils du Fil ;
+          le verre reste à la barre du bas et à la messagerie. */}
+      <Animated.View pointerEvents="none" style={[styles.headerBack, styles.headerSolid, { height: headerHeight, opacity: veil }]}>
         <View style={styles.headerEdge} />
       </Animated.View>
       <Animated.View style={[styles.headerRow, { top: insets.top + SEARCH_HEADER.top, transform: [{ translateY: rise }] }]}>
@@ -242,7 +242,7 @@ function SearchOverlay({
             <HistorySearchField inHeader value={history.text} onChangeText={onChangeText} onClear={onClear} />
           </Animated.View>
           <Animated.View style={{ opacity: cancelIn, transform: [{ translateX: cancelShift }] }}>
-            <Pressable onPress={onCancel} style={styles.cancel} accessibilityRole="button" testID="recherche-historique-annuler">
+            <Pressable onPress={onCancel} style={({ pressed }) => [styles.cancel, pressed ? pressedStyle : null]} accessibilityRole="button" testID="recherche-historique-annuler">
               <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
             </Pressable>
           </Animated.View>
@@ -256,15 +256,14 @@ const styles = themedStyles(() => ({
   backdrop: { backgroundColor: color.porcelaine },
   statusBarBackdrop: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
   // Même largeur que l'accueil (site et iPad : 480 au plus, centrée).
-  list: { paddingHorizontal: space.md, maxWidth: 480, alignSelf: "center", width: "100%" },
+  list: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   section: { ...surtitre, color: color.acier, paddingBottom: space.sm },
   row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
-  pressed: { opacity: 0.7 },
   thumb: { width: 52, flexShrink: 0 },
-  thumbEmpty: { height: 52, borderRadius: radius.pieceGrid, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
+  thumbEmpty: { height: 52, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
-  name: { fontSize: font.secondary, lineHeight: 20, fontWeight: "500", color: color.encre },
-  meta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
+  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Filet fin, décalé après la vignette (52 + 12).
   separator: { position: "absolute", left: 64, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   headerBack: { position: "absolute", top: 0, left: 0, right: 0 },
@@ -272,7 +271,7 @@ const styles = themedStyles(() => ({
   headerEdge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   // Le champ et « Annuler », à la largeur de l'accueil (480 au plus, centrés).
   headerRow: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  headerInner: { width: "100%", maxWidth: 480, minHeight: SEARCH_HEADER.field, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.md },
+  headerInner: { width: "100%", maxWidth: size.contentMaxWidth, minHeight: SEARCH_HEADER.field, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.md },
   field: { flex: 1, minWidth: 0 },
   cancel: { minHeight: size.touchTarget, justifyContent: "center" },
   cancelLabel: { fontSize: font.body, color: color.encre },

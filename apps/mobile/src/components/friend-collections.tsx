@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { SharedCollectionSummary } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchUserCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { canReportCollection, friendSectionVisible, withoutCollection } from "@/lib/collections";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
+import type { MenuAction } from "@/lib/native-menus";
 import { MoreIcon } from "@/components/icons";
+import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { ImageUnavailable } from "@/components/image-unavailable";
-import { ReportBlockMenu } from "@/components/report-block-menu";
+import { useReportBlock } from "@/components/report-block-menu";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -21,13 +24,18 @@ import { themedStyles } from "@/theme/themed-styles";
 // quand l'abonnement change (devenir amis, ou ne plus l'être). Lot modération
 // des collections : « … » sur chaque collection pour la signaler (ou bloquer
 // ce compte) ; signalée, elle disparaît aussitôt de la section.
+// Charte d'homogénéité (16 décembre 2026, règles R2, R3, R4 ; croquis 24 « Publication », validé par le fondateur le
+// même jour) : « ••• » ouvre le menu déroulant d'iOS (« Signaler cette collection › motif », « Bloquer ce compte » en
+// rouge, confirmé par l'alerte au centre), sur une zone de 44 pt ; l'appui long sur la carte ouvre le même menu (menu
+// contextuel d'iOS), et VoiceOver a les mêmes actions sur la carte. Ailleurs que sur l'iPhone, la feuille commune.
 export function FriendCollections({ userId, displayName, refreshKey }: { userId: string; displayName: string; refreshKey: string }) {
   const router = useRouter();
   const status = useCollectionsStatus();
   const { session } = useAuth();
   const [collections, setCollections] = useState<SharedCollectionSummary[] | null>(null);
-  const [menuFor, setMenuFor] = useState<SharedCollectionSummary | null>(null);
   const reportable = canReportCollection(status, userId, session?.user.id);
+  // Signaler et Bloquer : les actions communes (components/report-block-menu.tsx), Bloquer confirmé au centre.
+  const { actionsFor: reportBlockActions } = useReportBlock();
 
   useEffect(() => {
     if (!status.enabled) {
@@ -49,6 +57,22 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
   }, [status.enabled, userId, refreshKey]);
 
   if (!friendSectionVisible(status, collections) || !collections) return null;
+
+  /** Les actions d'une collection (les mêmes pour « ••• », l'appui long et VoiceOver) ; aucune sur la sienne. */
+  function actionsFor(collection: SharedCollectionSummary): MenuAction[] {
+    if (!reportable) return [];
+    return reportBlockActions(
+      { userId, collectionId: collection.id },
+      {
+        name: displayName,
+        // Signalée : elle disparaît aussitôt de la section.
+        onReported: () => setCollections((current) => withoutCollection(current, collection.id)),
+        // Compte bloqué : plus aucune de ses collections.
+        onBlocked: () => setCollections([]),
+      }
+    );
+  }
+
   return (
     <View style={styles.section} testID="collections-ami">
       <Text style={styles.title} accessibilityRole="header">
@@ -57,78 +81,65 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
       <Text style={styles.hint}>{t.collections.friendSectionHint(displayName)}</Text>
       {/* Retours du build 4 : le toucher de l'heure remonte le profil, jamais cette rangée. */}
       <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {collections.map((collection) => (
-          <View key={collection.id} style={styles.card}>
-            <Pressable
-              onPress={() => router.push({ pathname: "/collection-ami", params: { id: collection.id } })}
-              accessibilityRole="button"
-              accessibilityLabel={t.collections.openCollection(collection.name, collection.itemCount)}
-            >
-              <View style={styles.cover}>
-                {collection.coverUrl ? (
-                  <SpotImage hdUri={null} fallbackUri={collection.coverUrl} style={styles.fill} fit="cover" size="small" recyclingKey={collection.id} />
-                ) : (
-                  <ImageUnavailable variant="thumb" accessible={false} />
+        {collections.map((collection) => {
+          const actions = actionsFor(collection);
+          return (
+            // La largeur de la carte vient de cette vue (le menu d'appui long d'iOS prend celle de son parent).
+            <View key={collection.id} style={styles.card}>
+              <ActionContextMenu actions={actions}>
+                {(menu) => (
+                  <Pressable
+                    onPress={() => router.push({ pathname: "/collection-ami", params: { id: collection.id } })}
+                    {...menu}
+                    style={withPressed()}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.collections.openCollection(collection.name, collection.itemCount)}
+                  >
+                    <View style={styles.cover}>
+                      {collection.coverUrl ? (
+                        <SpotImage hdUri={null} fallbackUri={collection.coverUrl} style={styles.fill} fit="cover" size="small" recyclingKey={collection.id} />
+                      ) : (
+                        <ImageUnavailable variant="thumb" accessible={false} />
+                      )}
+                    </View>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {collection.name}
+                    </Text>
+                    <Text style={styles.count}>{t.collections.itemCount(collection.itemCount)}</Text>
+                  </Pressable>
                 )}
-              </View>
-              <Text style={styles.name} numberOfLines={1}>
-                {collection.name}
-              </Text>
-              <Text style={styles.count}>{t.collections.itemCount(collection.itemCount)}</Text>
-            </Pressable>
-            {/* Un bouton à part, jamais dans celui qui ouvre la collection. */}
-            {reportable ? (
-              <Pressable
-                style={styles.more}
-                onPress={() => setMenuFor(collection)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={t.collections.optionsLabel(collection.name)}
-                testID={`options-collection-${collection.id}`}
-              >
-                <MoreIcon size={16} tint={color.encre} />
-              </Pressable>
-            ) : null}
-          </View>
-        ))}
+              </ActionContextMenu>
+              {/* Un bouton à part, jamais dans celui qui ouvre la collection : 44 pt sous le doigt, le disque dessiné
+                  dedans. La vue autour le pose sur le coin de la couverture (sur l'iPhone, le menu d'iOS l'enveloppe). */}
+              {actions.length > 0 ? (
+                <View style={styles.moreSpot}>
+                  <ActionMenu label={t.collections.optionsLabel(collection.name)} actions={actions} testID={`options-collection-${collection.id}`}>
+                    <View style={styles.moreDisc}>
+                      <MoreIcon size={16} tint={color.encre} />
+                    </View>
+                  </ActionMenu>
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
       </ScrollView>
-      {reportable ? (
-        <ReportBlockMenu
-          visible={menuFor !== null}
-          onClose={() => setMenuFor(null)}
-          userId={userId}
-          collectionId={menuFor?.id}
-          onReported={() => {
-            const reportedId = menuFor?.id;
-            if (reportedId) setCollections((current) => withoutCollection(current, reportedId));
-          }}
-          // Compte bloqué : plus aucune de ses collections.
-          onBlocked={() => setCollections([])}
-        />
-      ) : null}
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
   section: { alignSelf: "stretch", marginTop: space.xl },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  hint: { fontSize: font.caption, color: color.acier, marginTop: 2, marginBottom: space.sm },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2, marginBottom: space.sm },
   row: { gap: space.sm },
   card: { width: 120 },
-  more: {
-    position: "absolute",
-    top: space.xs,
-    right: space.xs,
-    width: 32,
-    height: 32,
-    borderRadius: radius.full,
-    backgroundColor: color.porcelaine,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cover: { width: 120, height: 120, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  // La zone de 44 pt sur le coin de la couverture ; le disque de 32 pt y est centré (6 pt du bord, comme avant).
+  moreSpot: { position: "absolute", top: space.xs - 6, right: space.xs - 6, width: size.touchTarget, height: size.touchTarget },
+  moreDisc: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.porcelaine, alignItems: "center", justifyContent: "center" },
+  // Charte R27 : UN rayon pour toutes les vignettes et tuiles (radius.thumb).
+  cover: { width: 120, height: 120, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
-  name: { fontSize: font.caption, fontWeight: "600", color: color.encre, marginTop: space.xs },
-  count: { fontSize: 11.5, color: color.acier },
+  name: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
+  count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

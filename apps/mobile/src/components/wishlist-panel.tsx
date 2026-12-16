@@ -1,32 +1,43 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { color, font, radius, size, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import * as Haptics from "expo-haptics";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { pressedStyle, withPressed } from "@/theme/pressed";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
 import type { CollectionSummary, WishAlertState } from "@monapp/shared-types";
 import { getCollectionWishlist, getWishlist } from "@/api/client";
 import type { Piece, WishlistItem } from "@/api/types";
-import { ApiError, fetchCollections, fetchWishAlertStates, fetchWishAlertsStatus } from "@/lib/api";
+import { ApiError, deleteWishlistItem, fetchCollections, fetchWishAlertStates, fetchWishAlertsStatus, fetchWishlistItem } from "@/lib/api";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { bellVisible, priceDropPrices, trackPriceDropsShown } from "@/lib/wish-alerts";
-import { collectionChips, selectedCollection } from "@/lib/collections";
+import { bellButtonText, bellVisible, priceDropPrices, trackPriceDropsShown } from "@/lib/wish-alerts";
+import { collectionChips, collectionState, selectedCollection } from "@/lib/collections";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
+import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useAuth } from "@/lib/auth-context";
 import { wishlistPrivacyNote } from "@/lib/friend-shelves";
 import { useToast } from "@/lib/toast-context";
+import { confirmDestructive } from "@/lib/confirm";
+import type { MenuAction } from "@/lib/native-menus";
+import { shareWishOutside } from "@/lib/share-wish";
+import { wishShareActions } from "@/lib/wish-menu";
 import { BookmarkIcon, ClockIcon, LockIcon, MoreIcon, PlusIcon } from "@/components/icons";
-import { CollectionOptionsSheet } from "@/components/collection-options-sheet";
 import { savedListRoute } from "@/lib/saved-posts";
+import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
+import { Button } from "@/components/button";
 import { CollectionNameSheet } from "@/components/collection-name-sheet";
 import { CollectionSettingsSheet } from "@/components/collection-settings-sheet";
+import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
+import { LoadFailure } from "@/components/load-failure";
+import { AppRefreshControl } from "@/components/refresh-control";
 import { Skeleton } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
 import { SegmentedChoice } from "@/components/segmented-choice";
-import { ReceivedPieces } from "@/components/received-pieces";
+import { ReceivedPieces, useReceivedPieces } from "@/components/received-pieces";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { usePreferences } from "@/lib/preferences-context";
@@ -82,6 +93,17 @@ function chunk<T>(items: T[], size: number): T[][] {
 // « Reçues ») pour que toucher l'onglet Profil déjà ouvert la remonte.
 // Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026) : `onSearchChange` dit
 // au Profil quand la recherche des Envies est ouverte en haut de l'écran (il range alors sa barre du haut).
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+// que tu rates aucun endroit ») :
+// - R14 : « Mes Envies | Reçues » dans le choix commun, forme compacte ; les puces des collections ont la même forme
+//   (32 pt dessinées, 44 pt sous le doigt, filet fin) ;
+// - R2 et R4 : « ••• » de la collection choisie ouvre le menu déroulant d'iOS (qui la voit en tête, « Publications
+//   rangées ici », « Gérer ») ; l'appui long sur une puce ouvre le même menu pour sa collection ; l'appui long sur une
+//   envie ouvre ses actions (Ouvrir, Ajouter à une collection, l'alerte, Partager ›, Retirer de mes Envies, confirmé
+//   par l'alerte au centre, R3) ; VoiceOver a les mêmes actions ;
+// - R16 : rien n'a pu être lu : la phrase et « Réessayer » ; vide : l'écran vide commun (croquis 26) ;
+// - R19, R24 : 16 pt de marge, « tirer pour rafraîchir » aux couleurs du thème ; la feuille « Qui voit vos Envies »
+//   est la feuille type (croquis 27 : titre centré, « Compris » en bouton principal).
 export function WishlistPanel({
   news,
   header,
@@ -106,19 +128,29 @@ export function WishlistPanel({
       ]}
       value={view}
       onChange={setView}
+      compact
     />
   );
   return view === "mine" ? (
     <MyWishlist news={news} switcher={switcher} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} />
   ) : (
+    <ReceivedList header={header} switcher={switcher} bottomSpace={bottomSpace} attachScroll={attachScroll} />
+  );
+}
+
+/** « Reçues » : l'en-tête du profil, « Mes Envies | Reçues », puis les pièces reçues ; tirer pour rafraîchir (R24). */
+function ReceivedList({ header, switcher, bottomSpace, attachScroll }: { header?: ReactNode; switcher: ReactNode; bottomSpace?: number; attachScroll: (node: ScrollTopTarget | null) => void }) {
+  const received = useReceivedPieces();
+  return (
     <ScrollView
       ref={attachScroll}
       contentContainerStyle={bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null}
       scrollIndicatorInsets={bottomSpace !== undefined ? { bottom: bottomSpace } : undefined}
+      refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />}
     >
       {header}
       <View style={styles.switcher}>{switcher}</View>
-      <ReceivedPieces />
+      <ReceivedPieces list={received} />
     </ScrollView>
   );
 }
@@ -167,9 +199,11 @@ function MyWishlist({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState<CollectionSummary | null>(null);
-  // Retours du build 2 : la feuille « Qui voit vos Envies » (cadenas) et celle de la collection choisie (« … »).
+  // Retours du build 2 : la feuille « Qui voit vos Envies » (cadenas). La collection choisie (« … ») ouvre son menu.
   const [privacyOpen, setPrivacyOpen] = useState(false);
-  const [optionsOpen, setOptionsOpen] = useState(false);
+  // Appui long sur une envie : « Ajouter à une collection » ouvre la feuille de l'envie touchée.
+  const [collectionTarget, setCollectionTarget] = useState<string | null>(null);
+  const messages = useMessagesStatus();
   const selected = selectedCollection(collections, selectedId);
   const chips = collectionChips(collectionsAvailable, collections);
   // Identifiant seul (jamais l'objet, recréé à chaque relecture des puces) : pas de rechargement en boucle.
@@ -298,7 +332,6 @@ function MyWishlist({
   }
 
   const loading = list === null;
-  const isEmpty = !error && list?.items.length === 0;
   const hasItems = (list?.items.length ?? 0) > 0;
   const inCollection = selectedKey !== null;
   // Ce qui est affiché : la puce choisie, puis la recherche, puis le tri.
@@ -328,7 +361,6 @@ function MyWishlist({
   function choose(collectionId: string | null) {
     if (collectionId === selectedId) return;
     loadRun.current += 1;
-    setOptionsOpen(false);
     setSelectedId(collectionId);
     // Build 11 (point 8) : une puce déjà vue s'affiche tout de suite, relue sans bruit ; le squelette, la première fois.
     setList(cachedWishlist<WishlistItem>(userId, collectionId));
@@ -337,6 +369,73 @@ function MyWishlist({
 
   function changeSort(next: WishlistSort) {
     chooseWishlistSort(next, { inCollection });
+  }
+
+  /** Les actions d'une collection (« ••• » de la puce choisie, appui long sur une puce) : qui la voit en tête,
+   * ses publications rangées (vous seul les voyez ; seulement quand le serveur les connaît) et « Gérer ». */
+  function collectionActions(collection: CollectionSummary): MenuAction[] {
+    return [
+      ...(collectionsAvailable.savedPosts
+        ? [{ key: "posts", label: t.collections.ownOptionsPosts, systemImage: "bookmark" as const, onPress: () => router.push(savedListRoute(collection.id)) }]
+        : []),
+      { key: "manage", label: t.collections.manage, systemImage: "pencil", onPress: () => setManaging(collection) },
+    ];
+  }
+
+  /** Retirer une envie depuis la grille : son détail dit d'abord si une publication partira avec elle (la même
+   * question que sur sa fiche), puis l'alerte au centre ; rien n'est retiré avant le bouton rouge (R3). */
+  async function askRemove(item: WishlistItem) {
+    let withPost: boolean;
+    try {
+      withPost = (await fetchWishlistItem(item.id)).sharedPost !== null;
+    } catch {
+      showToast(t.wishlistItem.removeError);
+      return;
+    }
+    confirmDestructive({
+      title: t.wishlistItem.removeConfirm,
+      message: withPost ? t.wishlistItem.removeConfirmWithPost : undefined,
+      confirmLabel: t.wishlistItem.confirm,
+      onConfirm: () => void removeWish(item.id),
+    });
+  }
+
+  async function removeWish(id: string) {
+    try {
+      await deleteWishlistItem(id);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast(t.wishlistItem.removed);
+      setList((current) => (current ? { ...current, items: current.items.filter((item) => item.id !== id) } : current));
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : t.wishlistItem.removeError);
+    }
+  }
+
+  /** Les actions d'une envie de la grille (appui long, VoiceOver) : les mêmes que sur sa fiche. */
+  function wishActions(item: WishlistItem): MenuAction[] {
+    const state = alertStates.get(item.id) ?? null;
+    return [
+      { key: "open", label: t.wishlist.openWish, onPress: () => router.push({ pathname: "/envie", params: { id: item.id } }) },
+      ...(collectionsAvailable.enabled ? [{ key: "collection", label: t.collections.addToCollection, onPress: () => setCollectionTarget(item.id) }] : []),
+      ...(bellVisible(alerts, state) ? [{ key: "alert", label: bellButtonText(state), onPress: () => setAlertTarget(item) }] : []),
+      {
+        key: "share",
+        label: t.wishlistItem.share,
+        systemImage: "square.and.arrow.up",
+        submenu: wishShareActions({
+          sendToSomeone: () => router.push({ pathname: "/envoyer-envie", params: { id: item.id } }),
+          sendToConversation: messages.enabled ? () => router.push({ pathname: "/choisir-conversation", params: { wishId: item.id } }) : null,
+          shareOutside: item.merchantUrl
+            ? () => {
+                void shareWishOutside({ title: item.name, merchantName: item.merchantName, merchantUrl: item.merchantUrl, affiliateUrl: item.affiliateUrl }).then((outcome) => {
+                  if (outcome === "copied") showToast(t.wishlistItem.linkCopied);
+                });
+              }
+            : null,
+        }),
+      },
+      { key: "remove", label: t.wishlistItem.remove, systemImage: "trash", destructive: true, onPress: () => void askRemove(item) },
+    ];
   }
 
   // Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026 : taper dans une
@@ -362,23 +461,23 @@ function MyWishlist({
               {/* Publications enregistrées (migration 0048) : un signet, caché sans elles sur le serveur. */}
               {collectionsAvailable.savedPosts ? (
                 <Pressable
-                  style={styles.iconButton}
+                  style={withPressed(styles.iconButton)}
                   onPress={() => router.push(savedListRoute())}
                   accessibilityRole="link"
                   accessibilityLabel={t.savedPosts.listTitle}
                   testID="entree-enregistrees"
                 >
-                  <BookmarkIcon size={21} tint={color.encre} />
+                  <BookmarkIcon size={22} tint={color.encre} />
                 </Pressable>
               ) : null}
               <Pressable
-                style={styles.iconButton}
+                style={withPressed(styles.iconButton)}
                 onPress={() => setPrivacyOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel={t.wishlist.privacyTitle}
                 testID="qui-voit-vos-envies"
               >
-                <LockIcon size={20} tint={color.encre} />
+                <LockIcon size={22} tint={color.encre} />
               </Pressable>
             </View>
           </View>
@@ -396,39 +495,56 @@ function MyWishlist({
               >
                 {chips.map((chip) => {
                   const active = selectedKey === chip.collectionId;
+                  const collection = chip.collectionId ? (collections?.find((c) => c.id === chip.collectionId) ?? null) : null;
                   return (
-                    <Pressable
-                      key={chip.key}
-                      style={[styles.chip, active ? styles.chipActive : null]}
-                      onPress={() => choose(chip.collectionId)}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      aria-selected={active}
-                      accessibilityLabel={chip.accessibilityLabel}
-                    >
-                      <Text style={[styles.chipLabel, active ? styles.chipLabelActive : null]} numberOfLines={1}>
-                        {chip.label}
-                        {chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : ""}
-                      </Text>
-                    </Pressable>
+                    // Appui long sur une puce de collection : le menu de cette collection (le même que « ••• »).
+                    <ActionContextMenu key={chip.key} actions={collection ? collectionActions(collection) : []} hug>
+                      {(menu) => (
+                        // 44 pt sous le doigt par la zone elle-même (jamais une zone élargie : sur l'iPhone, le menu
+                        // d'iOS enveloppe la puce et ne laisse passer que les touchers posés sur elle).
+                        <Pressable
+                          style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
+                          onPress={() => choose(chip.collectionId)}
+                          {...menu}
+                          accessibilityRole="tab"
+                          accessibilityState={{ selected: active }}
+                          aria-selected={active}
+                          accessibilityLabel={chip.accessibilityLabel}
+                        >
+                          <View style={[styles.chip, active ? styles.chipActive : null]}>
+                            <Text style={[styles.chipLabel, active ? styles.chipLabelActive : null]} numberOfLines={1}>
+                              {chip.label}
+                              {chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : ""}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      )}
+                    </ActionContextMenu>
                   );
                 })}
-                <Pressable style={[styles.chip, styles.chipNew]} onPress={() => setCreating(true)} accessibilityRole="button" testID="puce-nouvelle-collection">
-                  <PlusIcon size={12} tint={color.vert} />
-                  <Text style={styles.chipNewLabel}>{t.collections.newCollection}</Text>
+                <Pressable
+                  style={({ pressed }) => [styles.chipZone, pressed ? pressedStyle : null]}
+                  onPress={() => setCreating(true)}
+                  accessibilityRole="button"
+                  testID="puce-nouvelle-collection"
+                >
+                  <View style={[styles.chip, styles.chipNew]}>
+                    <PlusIcon size={12} tint={color.vert} />
+                    <Text style={styles.chipNewLabel}>{t.collections.newCollection}</Text>
+                  </View>
                 </Pressable>
               </ScrollView>
-              {/* La collection choisie : « … », hors de la liste d'onglets (VoiceOver ne le compte pas comme un onglet). */}
+              {/* La collection choisie : « … », hors de la liste d'onglets (VoiceOver ne le compte pas comme un onglet).
+                  Son menu : qui la voit (en tête), ses publications rangées, « Gérer ». */}
               {selected ? (
-                <Pressable
-                  style={styles.iconButton}
-                  onPress={() => setOptionsOpen(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t.collections.ownOptionsLabel(selected.name)}
+                <ActionMenu
+                  label={t.collections.ownOptionsLabel(selected.name)}
+                  title={collectionState(selected)}
+                  actions={collectionActions(selected)}
                   testID="options-collection"
                 >
-                  <MoreIcon size={20} tint={color.encre} />
-                </Pressable>
+                  <MoreIcon size={22} tint={color.encre} />
+                </ActionMenu>
               ) : null}
             </View>
           ) : null}
@@ -443,7 +559,9 @@ function MyWishlist({
             }}
             onHide={() => setNewsShown(new Set())}
           />
-          {error ? <ErrorMessage style={styles.emptyText}>{error}</ErrorMessage> : null}
+          {/* Une relecture en échec, envies déjà affichées : la phrase au-dessus d'elles (rien lu du tout : l'écran
+              d'échec, plus bas, avec « Réessayer »). */}
+          {error && hasItems ? <ErrorMessage style={styles.errorLine}>{error}</ErrorMessage> : null}
         </>
       )}
       {/* Recherche, tri et total : seulement quand il y a des envies à chercher. */}
@@ -457,27 +575,31 @@ function MyWishlist({
     <>
       {/* « Qui voit vos Envies » : la phrase de confidentialité, mot pour mot, derrière le cadenas ;
           celle des amis quand « Montrer mes Envies à mes amis » est allumé (migration 0058). Build 11 (troisième vague,
-          15 décembre 2026) : la feuille partagée (components/sheet.tsx), le voile en fondu, glisser vers le bas pour fermer. */}
-      <Sheet visible={privacyOpen} onClose={() => setPrivacyOpen(false)} style={styles.sheet}>
-        <Text style={styles.sheetTitle} accessibilityRole="header">
-          {t.wishlist.privacyTitle}
-        </Text>
+          15 décembre 2026) : la feuille partagée (components/sheet.tsx), le voile en fondu, glisser vers le bas pour fermer.
+          Charte (croquis 27) : le titre centré sous la poignée, « Compris » en bouton principal en bas. */}
+      <Sheet
+        visible={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+        style={styles.sheet}
+        title={t.wishlist.privacyTitle}
+        footer={<Button label={t.wishlist.privacyOk} onPress={() => setPrivacyOpen(false)} fullWidth testID="compris-confidentialite" />}
+      >
         <Text style={styles.sheetBody}>
           {wishlistPrivacyNote(profile, collectionsAvailable.enabled)}
         </Text>
-        <Pressable style={[styles.sheetButton, styles.sheetPrimary]} onPress={() => setPrivacyOpen(false)} accessibilityRole="button" testID="compris-confidentialite">
-          <Text style={[styles.sheetButtonLabel, styles.sheetPrimaryLabel]}>{t.wishlist.privacyOk}</Text>
-        </Pressable>
       </Sheet>
-      {/* « … » de la collection choisie : qui la voit, ses publications rangées (vous seul les voyez), « Gérer ». */}
-      <CollectionOptionsSheet
-        collection={selected}
-        visible={optionsOpen}
-        savedPosts={collectionsAvailable.savedPosts === true}
-        onClose={() => setOptionsOpen(false)}
-        onPosts={(collection) => router.push(savedListRoute(collection.id))}
-        onManage={setManaging}
-      />
+      {collectionsAvailable.enabled ? (
+        <AddToCollectionSheet
+          wishId={collectionTarget ?? ""}
+          visible={collectionTarget !== null}
+          onClose={() => {
+            setCollectionTarget(null);
+            // Une collection a pu changer (ajout, retrait de celle qu'on regarde) : la liste et les puces sont relues.
+            loadCollections();
+            void load();
+          }}
+        />
+      ) : null}
       <CollectionNameSheet
         visible={creating}
         onClose={() => setCreating(false)}
@@ -516,17 +638,22 @@ function MyWishlist({
           ref={attachScroll}
           data={loading ? [] : chunk(view.visible, 3)}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
-          contentContainerStyle={[styles.gridContent, isEmpty || error ? styles.emptyContent : null, bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}
+          contentContainerStyle={[styles.gridContent, !hasItems ? styles.emptyContent : null, bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}
           scrollIndicatorInsets={bottomSpace !== undefined ? { bottom: bottomSpace } : undefined}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.encre} />}
+          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
           renderItem={({ item: row }) => (
             <View style={styles.gridRow}>
               {row.map((item) => (
                 <View key={item.id} style={styles.card}>
+                  {/* Appui long : les actions de l'envie (la largeur vient de la carte, la vue autour du menu). */}
+                  <ActionContextMenu actions={wishActions(item)}>
+                    {(menu) => (
                   <Pressable
                     onPress={() => router.push({ pathname: "/envie", params: { id: item.id } })}
+                    {...menu}
+                    style={withPressed()}
                     accessibilityRole="button"
                     accessibilityLabel={[item.name, dropLabel(item.id)].filter(Boolean).join(", ")}
                   >
@@ -544,6 +671,8 @@ function MyWishlist({
                     {displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}
                     {dropLabel(item.id) ? <Text style={styles.priceDrop}>{dropLabel(item.id)}</Text> : null}
                   </Pressable>
+                    )}
+                  </ActionContextMenu>
                   {/* Lot 2 : la cloche, sur le coin de la vignette — zone à part, jamais dans celle qui ouvre la fiche. */}
                   {bellVisible(alerts, alertStates.get(item.id)) ? (
                     <WishAlertBell title={item.name} state={alertStates.get(item.id) ?? null} onPress={() => setAlertTarget(item)} style={styles.bell} />
@@ -575,21 +704,32 @@ function MyWishlist({
                   </View>
                 ))}
               </View>
-            ) : error ? null : hasItems ? (
+            ) : error && !hasItems ? (
+              // Rien n'a pu être lu : la phrase et « Réessayer » (croquis 26, même modèle pour une erreur).
+              <View style={styles.empty}>
+                <LoadFailure message={error} onRetry={() => void load()} />
+              </View>
+            ) : hasItems ? (
               // Recherche sans résultat ; pages suivantes encore en lecture : le chargement en bas.
               readingNext ? null : (
                 <WishlistSearchEmpty message={t.wishlist.searchEmpty(query.trim(), inCollection)} onClear={() => setQuery("")} />
               )
             ) : selected ? (
               <View style={styles.empty}>
-                <Text style={styles.emptyText}>{t.collections.empty}</Text>
+                <EmptyState
+                  icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+                  title={t.collections.emptyTitle}
+                  message={t.collections.empty}
+                />
               </View>
             ) : (
               <View style={styles.empty}>
-                <Text style={styles.emptyText}>{t.wishlist.empty}</Text>
-                <Pressable accessibilityRole="button" onPress={() => router.push("/")}>
-                  <Text style={styles.emptyCta}>{t.wishlist.emptyCta}</Text>
-                </Pressable>
+                <EmptyState
+                  icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+                  title={t.wishlist.emptyTitle}
+                  message={t.wishlist.empty}
+                  action={{ label: t.wishlist.emptyCta, onPress: () => router.push("/") }}
+                />
               </View>
             )
           }
@@ -602,37 +742,34 @@ function MyWishlist({
 }
 
 const styles = themedStyles(() => ({
-  switcher: { paddingHorizontal: space.lg, paddingTop: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
+  switcher: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
   // En-tête du profil en haut de la liste (lot « navigation ») : sans les marges de la grille, avec l'écart d'avant dessous.
-  profileHeader: { marginHorizontal: -space.lg, marginTop: -space.sm, marginBottom: space.sm },
-  // Ligne 1 : « Mes envies | Reçues », puis le signet et le cadenas (passe à la ligne en grand texte).
+  profileHeader: { marginHorizontal: -space.md, marginTop: -space.sm, marginBottom: space.sm },
+  // Ligne 1 : « Mes Envies | Reçues », puis le signet et le cadenas (passe à la ligne en grand texte).
   topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.xs, paddingBottom: space.xs },
   topSwitcher: { flexShrink: 1 },
   topIcons: { flexDirection: "row", alignItems: "center", marginLeft: "auto" },
   iconButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // Ligne 2 : les puces, d'un bord à l'autre de l'écran (la liste a ses marges), puis « … ».
-  chipsWrap: { flexDirection: "row", alignItems: "center", marginHorizontal: -space.lg, paddingRight: space.sm, paddingBottom: space.xs },
+  chipsWrap: { flexDirection: "row", alignItems: "center", marginHorizontal: -space.md, paddingRight: space.xs, paddingBottom: space.xs },
   chipsScroll: { flex: 1 },
-  chips: { paddingHorizontal: space.lg, gap: space.xs, alignItems: "center", minHeight: size.touchTarget },
-  chip: { minHeight: 36, maxWidth: 220, paddingHorizontal: space.md, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 },
+  chips: { paddingHorizontal: space.md, gap: space.xs, alignItems: "center", minHeight: size.touchTarget },
+  // La forme compacte du choix commun (components/segmented-choice.tsx, R14) : 32 pt dessinés, filet fin, pastille,
+  // dans une zone de 44 pt sous le doigt.
+  chipZone: { minHeight: size.touchTarget, justifyContent: "center", maxWidth: 220 },
+  chip: { minHeight: 32, maxWidth: 220, paddingHorizontal: 12, borderRadius: radius.full, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: space.xs },
   chipActive: { backgroundColor: color.vert, borderColor: color.vert },
-  chipLabel: { fontSize: font.caption, color: color.encre },
-  chipLabelActive: { color: color.blanc, fontWeight: "600" },
-  chipNew: { borderStyle: "dashed", borderColor: color.vert },
-  chipNewLabel: { fontSize: font.caption, color: color.vert, fontWeight: "600" },
-  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
-  sheetTitle: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  sheetBody: { fontSize: font.secondary, color: color.acier, lineHeight: 20 },
-  sheetButton: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  sheetPrimary: { backgroundColor: color.vert, borderColor: color.vert, marginTop: space.xs },
-  sheetButtonLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre, textAlign: "center" },
-  sheetPrimaryLabel: { color: color.blanc },
+  chipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  chipLabelActive: { color: color.blanc, fontWeight: weight.semibold },
+  chipNew: { borderStyle: "dashed", borderWidth: 1, borderColor: color.vert },
+  chipNewLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
+  sheet: { paddingHorizontal: space.md, gap: space.sm, width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
+  sheetBody: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
   emptyContent: { flexGrow: 1 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
-  emptyText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: 20, marginBottom: space.md },
-  emptyCta: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600" },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center" },
+  errorLine: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginBottom: space.sm },
   gridContent: {
-    paddingHorizontal: space.lg,
+    paddingHorizontal: space.md,
     paddingTop: space.sm,
     paddingBottom: space.xxl,
     maxWidth: 640,
@@ -641,13 +778,14 @@ const styles = themedStyles(() => ({
   },
   gridRow: { flexDirection: "row", gap: space.md, marginBottom: space.md },
   card: { width: "31%" },
-  bell: { position: "absolute", top: space.xs, right: space.xs },
+  // La zone de 44 pt de la cloche (son disque de 30 pt au centre) : le disque reste à 4 pt du coin de la vignette.
+  bell: { position: "absolute", top: space.xs - 7, right: space.xs - 7 },
   tile: { marginBottom: space.xs },
   // Sans image (et squelette) : la même forme que la tuile, sans photo donc sans bande.
-  thumb: { backgroundColor: color.plinthe, borderRadius: radius.pieceGrid, borderCurve: "continuous", aspectRatio: 4 / 5, alignItems: "center", justifyContent: "center", marginBottom: space.xs, overflow: "hidden" },
-  name: { fontSize: font.caption, color: color.encre },
-  price: { fontSize: 11, color: color.acier, marginTop: 2 },
+  thumb: { backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", aspectRatio: 4 / 5, alignItems: "center", justifyContent: "center", marginBottom: space.xs, overflow: "hidden" },
+  name: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  price: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Parcours 3 : « Baisse de prix · 89 € », en vert (le seul accent).
-  priceDrop: { fontSize: 11, color: color.vert, fontWeight: "600", marginTop: 2 },
+  priceDrop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   footerLoader: { paddingVertical: space.lg },
 }));

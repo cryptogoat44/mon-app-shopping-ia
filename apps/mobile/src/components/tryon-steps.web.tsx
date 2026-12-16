@@ -3,15 +3,22 @@
 // personne mineure, consentement, texte mis à jour (page à recharger). Les
 // textes viennent du catalogue réservé au site (src/i18n/tryon-*.web.ts).
 // Fichier .web : jamais dans l'app iPhone.
+// Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour : « Pas
+// de bouton « Fermer » : on tire vers le bas ou on touche le fond ») : le parcours est une feuille commune ; ses étapes
+// n'ont plus de « Fermer » (la feuille se ferme par le fond, la poignée ou Échap). L'échec de lecture est l'état
+// d'erreur commun (une phrase, « Réessayer », R16) ; le champ de la date a l'aspect du champ commun (R8 : plein,
+// arrondi, 52 pt, bord à l'encre quand il est touché), son libellé reste visible au-dessus (un champ de date n'a pas
+// d'indication dedans) ; l'action principale de chaque étape vient en premier, toute la largeur (R9).
 import { useState, type CSSProperties } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
-import { color, font, getActiveScheme, radius, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { tryonText } from "@/i18n/tryon.web";
 import { birthDateIssueMessage, parisDay } from "@/lib/tryon-flow.web";
 import { OLDEST_BIRTH_DATE, checkBirthDate, type BirthDateIssue } from "@/lib/tryon-read.web";
 import { ErrorMessage } from "@/components/error-message";
-import { BulletList, ButtonRow, Paragraph, PrimaryButton, SecondaryButton, StepTitle, SubTitle, TextButton } from "./tryon-ui.web";
+import { LoadFailure } from "@/components/load-failure";
+import { BulletList, ButtonRow, Paragraph, PrimaryButton, StepTitle, SubTitle, TextButton } from "./tryon-ui.web";
 
 /** Identifiants du champ de date (libellé et aide lus par les lecteurs d'écran). */
 const BIRTH_LABEL_ID = "essai-date-naissance-libelle";
@@ -26,47 +33,41 @@ export function LoadingStep() {
   );
 }
 
-export function LoadFailedStep({ message, onRetry, onClose }: { message: string; onRetry: () => void; onClose: () => void }) {
-  return (
-    <View>
-      <ErrorMessage style={styles.error}>{message}</ErrorMessage>
-      <ButtonRow>
-        <SecondaryButton label={tryonText.sheet.close} onPress={onClose} />
-        <PrimaryButton label={tryonText.sheet.retry} onPress={onRetry} />
-      </ButtonRow>
-    </View>
-  );
+/** Le statut n'a pas pu être lu : l'état d'erreur commun, « Réessayer ». */
+export function LoadFailedStep({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return <LoadFailure message={message} onRetry={onRetry} />;
 }
 
-export function UnavailableStep({ onClose }: { onClose: () => void }) {
+/** Essayage indisponible : la phrase ; la feuille se ferme par le fond, la poignée ou Échap. */
+export function UnavailableStep() {
   return (
     <View>
       <Paragraph strong>{tryonText.sheet.unavailable}</Paragraph>
-      <SecondaryButton label={tryonText.sheet.close} onPress={onClose} />
     </View>
   );
 }
 
-/** Personne mineure : un message neutre, sans autre choix que fermer. */
-export function MinorStep({ onClose }: { onClose: () => void }) {
+/** Personne mineure : un message neutre, sans autre choix que fermer la feuille. */
+export function MinorStep() {
   return (
     <View>
       <StepTitle>{tryonText.minor.title}</StepTitle>
       <Paragraph strong>{tryonText.minor.body}</Paragraph>
-      <SecondaryButton label={tryonText.sheet.close} onPress={onClose} />
     </View>
   );
 }
 
-/** Champ de date du navigateur (son calendrier, accessible) aux couleurs du thème. */
-function dateFieldStyle(): CSSProperties {
+/** Champ de date du navigateur (son calendrier, accessible) à l'aspect du champ commun (components/text-field.tsx) :
+ * plein, arrondi, 52 pt, un filet fin ; touché, son bord passe à l'encre ; en erreur, à la couleur d'erreur. */
+function dateFieldStyle(focused: boolean, invalid: boolean): CSSProperties {
   return {
     boxSizing: "border-box",
     width: "100%",
-    minHeight: 48,
-    padding: "10px 12px",
-    borderRadius: radius.md,
-    border: `1px solid ${color.filet}`,
+    minHeight: size.field,
+    padding: "0 14px",
+    borderRadius: radius.field,
+    border: invalid ? `1px solid ${color.erreur}` : focused ? `1px solid ${color.encre}` : `0.5px solid ${color.filet}`,
+    outline: "none",
     backgroundColor: color.surface,
     color: color.encre,
     fontSize: font.body,
@@ -80,6 +81,7 @@ function dateFieldStyle(): CSSProperties {
 export function AgeStep({ failure, busy, onSubmit }: { failure: string | null; busy: boolean; onSubmit: (birthDate: string) => void }) {
   const [value, setValue] = useState("");
   const [issue, setIssue] = useState<BirthDateIssue | null>(null);
+  const [focused, setFocused] = useState(false);
   const today = parisDay(new Date());
 
   function submit() {
@@ -116,7 +118,9 @@ export function AgeStep({ failure, busy, onSubmit }: { failure: string | null; b
         onKeyDown={(event) => {
           if (event.key === "Enter") submit();
         }}
-        style={dateFieldStyle()}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={dateFieldStyle(focused, issue !== null)}
       />
       <Text nativeID={BIRTH_HINT_ID} style={styles.hint}>
         {tryonText.age.hint}
@@ -165,8 +169,8 @@ export function ConsentStep({
       <BulletList items={tryonText.consent.rules} />
       {failure ? <ErrorMessage style={styles.error}>{failure}</ErrorMessage> : null}
       <ButtonRow>
-        <SecondaryButton label={tryonText.consent.cancel} onPress={onCancel} disabled={busy} />
         <PrimaryButton label={busy ? tryonText.consent.accepting : tryonText.consent.accept} onPress={onAccept} busy={busy} />
+        <TextButton label={tryonText.consent.cancel} onPress={onCancel} disabled={busy} />
       </ButtonRow>
     </View>
   );
@@ -176,24 +180,21 @@ export function ConsentStep({
  * textes de cette page (ouverte avant une mise à jour) : rien à accepter
  * ici, jamais de bouton « J'accepte ». Recharger la page apporte le nouveau
  * texte. */
-export function ConsentReloadStep({ onReload, onClose }: { onReload: () => void; onClose: () => void }) {
+export function ConsentReloadStep({ onReload }: { onReload: () => void }) {
   return (
     <View>
       <StepTitle>{tryonText.consent.reloadTitle}</StepTitle>
       <Paragraph strong>{tryonText.consent.reloadBody}</Paragraph>
-      <ButtonRow>
-        <SecondaryButton label={tryonText.sheet.close} onPress={onClose} />
-        <PrimaryButton label={tryonText.consent.reload} onPress={onReload} />
-      </ButtonRow>
+      <PrimaryButton label={tryonText.consent.reload} onPress={onReload} />
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
   centered: { alignItems: "center", justifyContent: "center", gap: space.sm, paddingVertical: space.xl },
-  muted: { fontSize: font.secondary, color: color.acier },
-  error: { fontSize: font.secondary, marginTop: space.sm, lineHeight: 21 },
-  label: { fontSize: font.caption, fontWeight: "600", color: color.acier, marginTop: space.md, marginBottom: space.xs },
-  hint: { fontSize: font.caption, color: color.acier, marginTop: space.xs },
+  muted: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  error: { fontSize: font.secondary, marginTop: space.sm, lineHeight: lineHeight.secondary },
+  label: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, marginTop: space.md, marginBottom: space.xs },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   details: { borderLeftWidth: 2, borderLeftColor: color.filet, paddingLeft: space.md, marginBottom: space.sm },
 }));

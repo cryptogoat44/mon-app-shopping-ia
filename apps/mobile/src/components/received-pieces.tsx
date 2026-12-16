@@ -1,33 +1,47 @@
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { ReceivedPiece } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError, fetchReceivedPieces, removeReceivedPiece } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import { formatPrice, timeAgo } from "@/lib/format";
 import { useToast } from "@/lib/toast-context";
-import { MoreIcon } from "@/components/icons";
+import { confirmDestructive } from "@/lib/confirm";
+import type { MenuAction } from "@/lib/native-menus";
+import { MoreIcon, SendIcon } from "@/components/icons";
+import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { Button } from "@/components/button";
+import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
-import { ReportBlockMenu } from "@/components/report-block-menu";
+import { useReportBlock } from "@/components/report-block-menu";
 import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { themedStyles } from "@/theme/themed-styles";
 
-function PieceRow({ piece, onOpenMenu, onRemoved }: { piece: ReceivedPiece; onOpenMenu: () => void; onRemoved: (id: string) => void }) {
+// Charte d'homogénéité (16 décembre 2026, règles R2, R3, R4, R9, R16, R24 ; croquis 24 « Publication », validé par le
+// fondateur le même jour : « « ••• » ou appui long sur la publication → ce menu d'iOS (le même partout : profils,
+// commentaires, pièces reçues). Bloquer → alerte au centre. »). Une pièce reçue a UNE liste d'actions : « Supprimer
+// cette pièce » (en rouge ; la copie de l'image est effacée, d'où « Supprimer », glossaire R30), « Signaler cette
+// pièce › motif » et « Bloquer ce compte » (en rouge). Elle s'ouvre par « ••• » (menu déroulant d'iOS, 44 pt) ou par un
+// appui long sur la pièce (menu contextuel d'iOS) ; ailleurs que sur l'iPhone, la feuille commune. Supprimer et
+// Bloquer passent par l'alerte au centre (lib/confirm.ts) : plus de boîte de confirmation dans la ligne.
+function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRemoved: (id: string) => void; actionsFor: (piece: ReceivedPiece, remove: () => void) => MenuAction[] }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const [confirming, setConfirming] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  // Une seule suppression à la fois, vue tout de suite (l'alerte peut être confirmée deux fois très vite).
+  const removing = useRef(false);
   const price = piece.priceMin === null ? null : formatPrice(piece.priceMin, piece.currency, getActiveLocale());
 
   async function handleRemove() {
-    setRemoving(true);
+    if (removing.current) return;
+    removing.current = true;
     try {
       await removeReceivedPiece(piece.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -35,84 +49,84 @@ function PieceRow({ piece, onOpenMenu, onRemoved }: { piece: ReceivedPiece; onOp
       onRemoved(piece.id);
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.received.removeError);
-      setRemoving(false);
+    } finally {
+      removing.current = false;
     }
   }
 
+  // Rien n'est supprimé avant le bouton rouge de l'alerte (R3).
+  const askRemove = () =>
+    confirmDestructive({ title: t.received.removeConfirm, confirmLabel: t.received.removeConfirmCta, onConfirm: () => void handleRemove() });
+  const actions = actionsFor(piece, askRemove);
+
   return (
     <View style={styles.row} testID={`piece-recue-${piece.id}`}>
-      <View style={styles.thumb}>
-        {/* Image retirée par la modération (lot 5, partie B) : « Image indisponible ». */}
-        {piece.imageThumbUrl === null ? (
-          <ImageUnavailable variant="thumb" />
-        ) : (
-          <SpotImage hdUri={null} fallbackUri={piece.imageThumbUrl} style={styles.fill} fit="cover" accessibilityLabel={piece.title} />
-        )}
+      {/* La largeur de la ligne vient de cette vue (le menu d'appui long d'iOS prend celle de son parent). */}
+      <View style={styles.rowMain}>
+        <ActionContextMenu actions={actions}>
+          {(menu) => (
+            // L'appui long seulement : les liens de la ligne (profil, boutique) restent chacun lus par VoiceOver, qui a
+            // les mêmes actions sur « ••• ».
+            <Pressable onLongPress={menu.onLongPress} accessible={false} style={styles.rowPress}>
+              <View style={styles.thumb}>
+                {/* Image retirée par la modération (lot 5, partie B) : « Image indisponible ». */}
+                {piece.imageThumbUrl === null ? (
+                  <ImageUnavailable variant="thumb" />
+                ) : (
+                  <SpotImage hdUri={null} fallbackUri={piece.imageThumbUrl} style={styles.fill} fit="cover" accessibilityLabel={piece.title} />
+                )}
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.title} numberOfLines={2}>
+                  {piece.title}
+                </Text>
+                <Pressable
+                  onPress={() => router.push({ pathname: "/profil", params: { id: piece.sender.id } })}
+                  hitSlop={6}
+                  style={withPressed()}
+                  accessibilityRole="link"
+                  accessibilityLabel={t.common.viewProfile(piece.sender.displayName)}
+                >
+                  <Text style={styles.meta}>
+                    {[t.received.from(piece.sender.displayName), timeAgo(piece.createdAt, getActiveLocale()), price].filter(Boolean).join(" · ")}
+                  </Text>
+                </Pressable>
+                {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
+                {piece.merchantUrl ? (
+                  <MerchantLinkButton
+                    url={piece.merchantUrl}
+                    merchantName={piece.merchantName}
+                    matchId={piece.productMatchId}
+                    context="received"
+                    isAffiliate={piece.isAffiliate}
+                    compact
+                  />
+                ) : null}
+              </View>
+            </Pressable>
+          )}
+        </ActionContextMenu>
       </View>
-      <View style={styles.rowText}>
-        <Text style={styles.title} numberOfLines={2}>
-          {piece.title}
-        </Text>
-        <Pressable
-          onPress={() => router.push({ pathname: "/profil", params: { id: piece.sender.id } })}
-          hitSlop={6}
-          accessibilityRole="link"
-          accessibilityLabel={t.common.viewProfile(piece.sender.displayName)}
-        >
-          <Text style={styles.meta}>
-            {[t.received.from(piece.sender.displayName), timeAgo(piece.createdAt, getActiveLocale()), price].filter(Boolean).join(" · ")}
-          </Text>
-        </Pressable>
-        {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
-        {piece.merchantUrl ? (
-          <MerchantLinkButton
-            url={piece.merchantUrl}
-            merchantName={piece.merchantName}
-            matchId={piece.productMatchId}
-            context="received"
-            isAffiliate={piece.isAffiliate}
-            compact
-          />
-        ) : null}
-        {/* Retrait définitif (la copie de l'image est effacée) : toujours confirmé. */}
-        {!confirming ? (
-          <Pressable onPress={() => setConfirming(true)} hitSlop={8} style={styles.remove} accessibilityRole="button">
-            <Text style={styles.removeLabel}>{t.received.remove}</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.confirm}>
-            <Text style={styles.confirmText} accessibilityRole="alert">
-              {t.received.removeConfirm}
-            </Text>
-            <View style={styles.confirmButtons}>
-              <Pressable onPress={() => setConfirming(false)} disabled={removing} hitSlop={8} style={styles.remove} accessibilityRole="button">
-                <Text style={styles.cancelLabel}>{t.received.removeCancel}</Text>
-              </Pressable>
-              <Pressable onPress={handleRemove} disabled={removing} hitSlop={8} style={styles.remove} accessibilityRole="button" accessibilityState={{ busy: removing }}>
-                <Text style={styles.removeLabel}>{t.received.removeConfirmCta}</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
+      {/* La vue autour place la zone de 44 pt (sur l'iPhone, le menu d'iOS l'enveloppe). */}
+      <View style={styles.more}>
+        <ActionMenu label={t.received.options(piece.title)} actions={actions} testID={`options-piece-recue-${piece.id}`}>
+          <MoreIcon size={22} tint={color.acier} />
+        </ActionMenu>
       </View>
-      <Pressable onPress={onOpenMenu} hitSlop={11} style={styles.more} accessibilityRole="button" accessibilityLabel={t.received.options(piece.title)}>
-        <MoreIcon size={18} tint={color.acier} />
-      </Pressable>
     </View>
   );
 }
 
-// Pièces reçues (lot 5, 5.C) : onglet « Reçues » des Envies, et écran ouvert
-// depuis l'Activité. Chaque pièce : sa copie d'image (jamais l'adresse
-// d'origine), qui l'a envoyée, le lien marchand (mention « lien affilié »),
-// « Retirer », et le menu « Signaler cette pièce » / « Bloquer ».
-export function ReceivedPieces() {
+/** Les pièces reçues, lues depuis le serveur : l'écran qui les montre pose la liste (ScrollView) et son « tirer pour
+ * rafraîchir » (R24) avec `refreshing` / `refresh`, puis `<ReceivedPieces list={…} />` dedans. Relues à chaque retour
+ * sur l'écran. */
+export function useReceivedPieces() {
   const [pieces, setPieces] = useState<ReceivedPiece[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
-  const [menuPiece, setMenuPiece] = useState<ReceivedPiece | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(
     () =>
@@ -133,6 +147,12 @@ export function ReceivedPieces() {
     }, [load])
   );
 
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
@@ -148,12 +168,42 @@ export function ReceivedPieces() {
     }
   }
 
+  return { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore, refreshing, refresh };
+}
+
+export type ReceivedPiecesList = ReturnType<typeof useReceivedPieces>;
+
+// Pièces reçues (lot 5, 5.C) : onglet « Reçues » des Envies, et écran ouvert
+// depuis l'Activité. Chaque pièce : sa copie d'image (jamais l'adresse
+// d'origine), qui l'a envoyée, le lien marchand (mention « lien affilié »),
+// et son menu : « Supprimer cette pièce », « Signaler cette pièce » / « Bloquer ».
+export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
+  const { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore } = list;
+  // Signaler et Bloquer : les actions communes (components/report-block-menu.tsx), Bloquer confirmé au centre.
+  const { actionsFor: reportBlockActions } = useReportBlock();
+
+  /** La liste d'actions d'une pièce (la même pour « ••• », l'appui long et VoiceOver). */
+  function actionsFor(piece: ReceivedPiece, remove: () => void): MenuAction[] {
+    return [
+      { key: "remove", label: t.received.remove, systemImage: "trash", destructive: true, onPress: remove },
+      ...reportBlockActions(
+        { userId: piece.sender.id, pieceId: piece.id },
+        {
+          name: piece.sender.displayName,
+          // Signalée : elle disparaît aussitôt ; compte bloqué : toutes ses pièces aussi.
+          onReported: () => setPieces((current) => (current ?? []).filter((p) => p.id !== piece.id)),
+          onBlocked: (blockedId) => setPieces((current) => (current ?? []).filter((p) => p.sender.id !== blockedId)),
+        }
+      ),
+    ];
+  }
+
   if (pieces === null && error) return <LoadFailure message={error} onRetry={() => void load()} />;
   if (pieces === null) {
     return (
       <View style={styles.list}>
         {[0, 1].map((i) => (
-          <View key={i} style={styles.row}>
+          <View key={i} style={[styles.row, styles.rowPress]}>
             <Skeleton style={styles.thumb} />
             <View style={styles.rowText}>
               <Skeleton style={{ width: "70%", height: 13, marginBottom: 6 }} />
@@ -165,55 +215,42 @@ export function ReceivedPieces() {
     );
   }
 
+  if (pieces.length === 0) {
+    // Croquis 26 « Un écran vide » : l'icône fine, un titre court, une phrase ; rien à faire ici, donc aucune action.
+    return (
+      <EmptyState
+        icon={<SendIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+        title={t.received.emptyTitle}
+        message={t.received.empty}
+        testID="pieces-recues-vide"
+      />
+    );
+  }
+
   return (
     <View style={styles.list}>
-      {pieces.length === 0 ? <Text style={styles.empty}>{t.received.empty}</Text> : null}
       {pieces.map((piece) => (
-        <PieceRow
-          key={piece.id}
-          piece={piece}
-          onOpenMenu={() => setMenuPiece(piece)}
-          onRemoved={(id) => setPieces((current) => (current ?? []).filter((p) => p.id !== id))}
-        />
+        <PieceRow key={piece.id} piece={piece} actionsFor={actionsFor} onRemoved={(id) => setPieces((current) => (current ?? []).filter((p) => p.id !== id))} />
       ))}
       {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
-      {nextCursor ? (
-        <Pressable style={styles.loadMore} onPress={() => void loadMore()} disabled={loadingMore} accessibilityRole="button" accessibilityState={{ busy: loadingMore }}>
-          {loadingMore ? <ActivityIndicator color={color.encre} /> : <Text style={styles.loadMoreLabel}>{t.received.loadMore}</Text>}
-        </Pressable>
-      ) : null}
-      <ReportBlockMenu
-        visible={menuPiece !== null}
-        onClose={() => setMenuPiece(null)}
-        userId={menuPiece?.sender.id ?? ""}
-        pieceId={menuPiece?.id}
-        onBlocked={(blockedId) => setPieces((current) => (current ?? []).filter((p) => p.sender.id !== blockedId))}
-        onReported={() => {
-          const reportedId = menuPiece?.id;
-          if (reportedId) setPieces((current) => (current ?? []).filter((p) => p.id !== reportedId));
-        }}
-      />
+      {nextCursor ? <Button variant="secondary" label={t.received.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  list: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: 20, marginTop: space.xl, paddingHorizontal: space.lg },
-  row: { flexDirection: "row", gap: space.md, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.filet },
-  thumb: { width: 76, height: 76, borderRadius: radius.pieceThumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  list: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: space.xs, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.filet },
+  rowMain: { flex: 1, minWidth: 0 },
+  rowPress: { flexDirection: "row", gap: space.md },
+  // Charte R27 : UN rayon pour toutes les vignettes (radius.thumb).
+  thumb: { width: 76, height: 76, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  rowText: { flex: 1, gap: 2 },
-  title: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  meta: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
-  remove: { alignSelf: "flex-start", minHeight: 32, justifyContent: "center" },
-  removeLabel: { fontSize: font.caption, color: color.danger, fontWeight: "600" },
-  confirm: { backgroundColor: color.plinthe, borderRadius: radius.md, padding: space.sm, marginTop: space.xs },
-  confirmText: { fontSize: font.caption, color: color.encre, lineHeight: 18 },
-  confirmButtons: { flexDirection: "row", gap: space.lg },
-  cancelLabel: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
-  more: { paddingTop: 2, minWidth: 32, alignItems: "flex-end" },
-  moreError: { fontSize: font.secondary, marginTop: space.md },
-  loadMore: { alignSelf: "center", marginTop: space.md, minHeight: 44, minWidth: 44, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, justifyContent: "center" },
-  loadMoreLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
+  rowText: { flex: 1, minWidth: 0, gap: 2 },
+  title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // « ••• » : sa zone de 44 pt (ActionMenu) déborde dans la marge de droite, l'icône s'aligne sur le bord du contenu.
+  more: { marginRight: -space.sm, marginTop: -space.sm },
+  moreError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.md },
+  loadMore: { alignSelf: "center", marginTop: space.md },
 }));

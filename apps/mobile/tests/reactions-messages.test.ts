@@ -196,7 +196,9 @@ describe("les écrans, lus comme du texte", () => {
   });
 
   it("la capsule : six ronds de 44 points, la vôtre surlignée et « sélectionnée », la toucher ferme le menu ; pas pendant « Supprimer ? »", () => {
-    expect(sheet).toContain("{reactions && !confirmDelete ? (");
+    // Charte d'homogénéité (R3) : plus de « Supprimer ? » dans le menu ; la capsule est là tant que le menu est ouvert.
+    expect(sheet).toContain("{reactions ? (");
+    expect(sheet).not.toContain("confirmDelete");
     expect(sheet).toContain("{MESSAGE_REACTION_KINDS.map((kind) => {");
     expect(sheet).toContain("accessibilityLabel={reactionActionLabel(kind, reactions.mine)}");
     expect(sheet).toContain("accessibilityState={{ selected: chosen }}");

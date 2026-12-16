@@ -60,7 +60,7 @@ import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSta
 import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
-import { color, font, radius, size as sizes, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
@@ -92,6 +92,8 @@ import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/compone
 import { searchUnderway } from "@/lib/back-gesture";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { VideoContextLabel } from "@/components/video-context-label";
+import { Button } from "@/components/button";
+import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le changement d'état « entourée » : un seul mouvement doux. */
@@ -1022,14 +1024,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         accessibilityElementsHidden={working}
         importantForAccessibility={working ? "no-hide-descendants" : "auto"}
       >
-        <View style={styles.nav}>
-          <Pressable onPress={onBack ?? (() => router.back())} style={styles.navSide} accessibilityRole="button" accessibilityLabel={t.common.back}>
-            <Text style={styles.navLabel}>‹ {t.common.back}</Text>
-          </Pressable>
-          <Pressable onPress={question.flow.close} style={[styles.navSide, styles.navRight]} accessibilityRole="button">
-            <Text style={styles.navLabel}>{t.spotter.close}</Text>
-          </Pressable>
-        </View>
+        {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
+        <SpotFlowHeader onBack={onBack ?? (() => router.back())} onClose={question.flow.close} />
         <ScrollView
           ref={question.scrollRef}
           contentContainerStyle={styles.content}
@@ -1105,7 +1101,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
             {momentHintShown ? (
               <View pointerEvents="none" style={styles.momentHint} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <View style={styles.momentHintPill}>
-                  <Text style={styles.momentHintText} numberOfLines={2} maxFontSizeMultiplier={1.3}>
+                  <Text style={styles.momentHintText} numberOfLines={2} maxFontSizeMultiplier={1.4}>
                     {t.player.native.slideThenCircle}
                   </Text>
                 </View>
@@ -1151,7 +1147,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                             <ChevronIcon back stroke={arrows.back ? color.encre : color.acier} />
                           </View>
                         </Pressable>
-                        <Text style={styles.counter} numberOfLines={1} maxFontSizeMultiplier={1.3} accessibilityLabel={stepLabel}>
+                        <Text style={styles.counter} numberOfLines={1} maxFontSizeMultiplier={1.4} accessibilityLabel={stepLabel}>
                           {counterText}
                         </Text>
                         <Pressable
@@ -1255,9 +1251,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                       <Text style={styles.link}>{t.player.officialCard.unfreeze(platformName)}</Text>
                     </Pressable>
                   ) : (
-                    <Pressable onPress={() => void freeze()} style={styles.freezeButton} accessibilityRole="button" accessibilityHint={t.player.officialCard.freezeHint}>
-                      <Text style={styles.freezeLabel}>{t.player.officialCard.freeze}</Text>
-                    </Pressable>
+                    <Button variant="secondary" label={t.player.officialCard.freeze} onPress={() => void freeze()} accessibilityHint={t.player.officialCard.freezeHint} fullWidth />
                   )}
                   <Pressable onPress={openInApp} style={styles.inlineAction} accessibilityRole="link" accessibilityLabel={`${t.videoLink.elsewhere.notStartingLead} ${t.videoLink.elsewhere.notStartingLink}`}>
                     <Text style={styles.noticeText}>
@@ -1358,19 +1352,14 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Le cadre glisse depuis son bord haut (useStageGlide).
   stageGlide: { transformOrigin: "top" },
-  nav: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  navRight: { alignItems: "flex-end" },
-  // « ‹ Retour » écrit en toutes lettres : le geste « glisser pour revenir » ne part que du bord gauche (build 11).
-  navLabel: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: sizes.contentMaxWidth, alignSelf: "center", width: "100%" },
   controls: { marginTop: OFFICIAL_GAP },
   reserved: { height: CONTROLS_HEIGHT },
   // Posé sur la rangée des points, à gauche (les points restent au centre) : 44 pt à toucher, centré dans les 52 pt.
   musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
   attribution: { flexShrink: 1, minWidth: 0 },
-  caption: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   openLink: { alignSelf: "flex-start" },
   link: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   wholeSlot: { flexShrink: 0 },
@@ -1392,15 +1381,13 @@ const styles = themedStyles(() => ({
   // Build 11 (croquis 23) : la consigne sur le cadre, en bas au centre, sur le voile des images (lisible sur toute image).
   momentHint: { position: "absolute", left: space.md, right: space.md, bottom: 14, alignItems: "center" },
   momentHintPill: { minHeight: 34, paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.full, backgroundColor: color.voileImage, justifyContent: "center" },
-  momentHintText: { fontSize: font.caption, lineHeight: 18, color: color.surNuit, textAlign: "center" },
+  momentHintText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.surNuit, textAlign: "center" },
   failedBlock: { marginTop: space.xs },
-  frameFailed: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  frameFailed: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   inlineAction: { minHeight: sizes.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
   noticeBlock: { marginTop: OFFICIAL_GAP, justifyContent: "center" },
-  noticeText: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  noticeText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   sentenceLink: { ...lienDansUnePhrase, color: color.vert },
-  freezeButton: { minHeight: sizes.touchTarget, borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md, alignSelf: "stretch" },
-  freezeLabel: { fontSize: font.body, fontWeight: "500", color: color.encre },
   limits: { marginTop: space.sm, marginBottom: 0 },
   shield: { position: "absolute", top: 0, left: space.md, right: space.md },
 }));

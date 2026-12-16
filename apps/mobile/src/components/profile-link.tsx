@@ -3,7 +3,8 @@ import { Pressable, Text } from "react-native";
 import { linkDisplay } from "@/lib/bio-link";
 import { ExternalLinkSheet } from "@/components/external-link-sheet";
 import { LinkIcon } from "@/components/icons";
-import { color, font, space } from "@/theme/tokens";
+import { color, font, size, space, weight } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
@@ -27,9 +28,8 @@ export function ProfileLink({ url, align = "center" }: ProfileLinkProps) {
   return (
     <>
       <Pressable
-        style={[styles.row, align === "start" ? styles.start : null]}
+        style={({ pressed }) => [styles.row, align === "start" ? styles.start : null, pressed ? pressedStyle : null]}
         onPress={() => setOpen(true)}
-        hitSlop={{ top: 8, bottom: 8 }}
         accessibilityRole="link"
         accessibilityLabel={t.profilePins.linkA11y(shown.host)}
         testID="lien-profil"
@@ -45,7 +45,9 @@ export function ProfileLink({ url, align = "center" }: ProfileLinkProps) {
 }
 
 const styles = themedStyles(() => ({
-  row: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: space.xs, minHeight: 28, marginTop: space.xs, maxWidth: "100%" },
+  // Charte d'homogénéité (R13) : 44 pt sous le doigt par la hauteur de la ligne elle-même (le site ignore `hitSlop`) ;
+  // les marges négatives gardent le lien à sa place sous la bio.
+  row: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: space.xs, minHeight: size.touchTarget, marginVertical: -space.xs, maxWidth: "100%" },
   start: { alignSelf: "flex-start" },
-  label: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", flexShrink: 1 },
+  label: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: weight.semibold, flexShrink: 1 },
 }));

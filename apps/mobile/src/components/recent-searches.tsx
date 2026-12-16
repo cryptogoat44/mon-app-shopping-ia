@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
 import { Platform, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { color, font, getActiveScheme, radius, size, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
 import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
@@ -8,6 +8,8 @@ import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { placeholderFor } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
+// Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
+import { pressedStyle } from "@/theme/pressed";
 import { HistoryEraseContext } from "@/components/history-erase-sheet";
 import { NativeContextMenu } from "@/components/native-menu";
 import { holdForNativeMenu, recentSearchMenuActions } from "@/lib/native-menus";
@@ -48,7 +50,7 @@ export function RecentSearchTile({ entry, column, onOpen }: { entry: RecentSearc
   const tile = (
     <Pressable
       // Avec le menu d'iOS, la colonne (largeur, écart, marge) passe à la vue qui l'entoure : la case soulevée n'emporte qu'elle-même.
-      style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [nativeMenu ? null : cellStyle, pressed ? pressedStyle : null]}
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`${piece.name}, ${spoken}`}
@@ -154,6 +156,8 @@ export function HistorySearchField({
         autoComplete="off"
         importantForAutofill="no"
         returnKeyType="search"
+        // Charte d'homogénéité (R12, 16 décembre 2026) : le clavier aux couleurs du thème de l'app, pas du téléphone.
+        keyboardAppearance={getActiveScheme()}
         // Ouvert par un toucher sur le champ de l'accueil : le clavier vient avec la recherche.
         autoFocus={inHeader}
         maxLength={60}
@@ -161,7 +165,8 @@ export function HistorySearchField({
       />
       {value.length > 0 ? (
         <Pressable onPress={onClear} style={styles.clearButton} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.historySearchClear}>
-          {inHeader ? <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} /> : <Text style={styles.clearLabel}>×</Text>}
+          {/* Charte (R31) : la croix de la famille d'icônes, jamais le signe « × » écrit en texte. */}
+          <CloseIcon size={18} filled tint={inHeader ? color.acierSurPlinthe : color.acier} cross={inHeader ? color.plinthe : color.surface} />
         </Pressable>
       ) : null}
     </View>
@@ -173,12 +178,11 @@ const styles = themedStyles(() => ({
   cell: { width: "50%", marginBottom: space.md },
   cellLeft: { paddingRight: 4 },
   cellRight: { paddingLeft: 4 },
-  pressed: { opacity: 0.7 },
-  tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.pieceGrid, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
+  tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   // Une ligne (le nom entier est dans l'étiquette VoiceOver de la case) : même hauteur pour toutes les cases.
-  name: { fontSize: font.secondary, lineHeight: 20, fontWeight: "500", color: color.encre, marginTop: space.sm },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre, marginTop: space.sm },
   metaRow: { flexDirection: "row", marginTop: 2 },
-  meta: { fontSize: font.caption, color: color.acier, lineHeight: 18 },
+  meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   // maxWidth : la boutique disparaît d'abord, puis la date se raccourcit DANS la case (grand texte, année affichée).
   metaDay: { flexShrink: 0, maxWidth: "100%" },
   metaShop: { flexShrink: 1 },
@@ -187,8 +191,9 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     gap: 10,
     minHeight: size.touchTarget,
-    // Bloc plein de la maquette « Écrin » (lot « fidélité aux maquettes »), filet en thème clair seulement.
-    borderRadius: radius.md,
+    // Bloc plein de la maquette « Écrin » (lot « fidélité aux maquettes »), filet en thème clair seulement. Charte (R8) :
+    // les coins du champ commun (12).
+    borderRadius: radius.field,
     borderCurve: "continuous",
     backgroundColor: color.surface,
     borderWidth: getActiveScheme() === "light" ? 1 : 0,
@@ -204,8 +209,7 @@ const styles = themedStyles(() => ({
   searchPlaceholder: { color: color.acier },
   // Build 11, en haut de la recherche (croquis « Taper dans une recherche ») : bloc plein de la plinthe, 40 de haut,
   // coins de 12 ; le gris lisible sur la plinthe pour la loupe et le texte d'attente.
-  searchBarHeader: { minHeight: 40, borderRadius: 12, backgroundColor: color.plinthe, borderWidth: 0, paddingLeft: 12, gap: 8 },
+  searchBarHeader: { minHeight: 40, borderRadius: radius.field, backgroundColor: color.plinthe, borderWidth: 0, paddingLeft: 12, gap: 8 },
   searchInputHeader: { paddingVertical: 8 },
   clearButton: { flexShrink: 0, minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  clearLabel: { fontSize: 22, color: color.acier, lineHeight: 24 },
 }));

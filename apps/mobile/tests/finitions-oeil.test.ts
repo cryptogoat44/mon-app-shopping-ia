@@ -277,13 +277,17 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
 
   it("les écrans s'en servent : rangée d'actions, fiche d'une envie, trois champs (le nom lu reste le libellé entier)", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
-    expect(screen).toContain("const wideText = actionsInTwoRows(windowWidth, fontScale, actionLabels, actionCount);");
+    // Charte d'homogénéité (16 décembre 2026) : le Résultat passe par la rangée commune (components/action-row.tsx),
+    // qui fait la même mesure ; contenu calé en haut dans chaque case.
+    expect(screen).toContain("<ActionRow labels={actionLabels} style={styles.actions}>");
     expect(screen).not.toContain("fontScale > 1.3");
-    expect(screen).toMatch(/\n  action: \{[^}]*justifyContent: "flex-start"/);
-    expect(screen).toMatch(/\n  actionHalf: \{[^}]*justifyContent: "flex-start"/);
+    expect(read("src/components/action-row.tsx")).toMatch(/\n  inner: \{[^}]*justifyContent: "flex-start"/);
     const envie = read("src/app/(app)/envie.tsx");
     expect(envie).not.toContain("fontScale > 1.3");
-    expect(envie).toContain('flexDirection: pairStackedNow ? "column" : "row"');
+    // Charte d'homogénéité (R7, 16 décembre 2026) : la fiche d'une envie a la rangée d'actions du Résultat
+    // (components/action-row.tsx), qui passe à deux cases par rangée avec la même mesure.
+    expect(envie).toContain("<ActionRow");
+    expect(read("src/components/action-row.tsx")).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
     const link = read("src/components/link-entry.tsx");
     expect(link).toContain("accessibilityLabel={label}");
     expect(link).toContain("onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}");
@@ -404,9 +408,10 @@ describe("9 · la famille visuelle", () => {
     expect(lecteur).not.toMatch(/\n  content: \{ paddingHorizontal: space\.lg,/);
   });
 
-  it("« Voir chez … » : la même taille (17 points) sur le Résultat et sur la fiche d'une envie", () => {
-    expect(read("src/app/(app)/spot/result.tsx")).toMatch(/\n  primaryLabel: \{[^}]*fontSize: font\.body/);
-    expect(read("src/components/merchant-link-button.tsx")).toMatch(/\n  primaryLabel: \{[^}]*fontSize: font\.body/);
+  it("« Voir chez … » : le même bouton sur le Résultat et sur la fiche d'une envie", () => {
+    // Charte d'homogénéité (R9, 16 décembre 2026) : les deux sont le bouton principal commun (16 pt demi-gras).
+    expect(read("src/app/(app)/spot/result.tsx")).toMatch(/<Button\s+label=\{opensOfferPage\(piece\) \? t\.result\.viewOffer : t\.result\.viewAt\(piece\.merchantName \?\? ""\)\}/);
+    expect(read("src/components/merchant-link-button.tsx")).toContain('variant={primary ? "primary" : "secondary"}');
   });
 
   it("« Dernier prix vu » : le libellé en gris, la valeur en clair ; phrase d'une autre forme : tout en valeur", () => {

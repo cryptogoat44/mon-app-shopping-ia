@@ -72,7 +72,7 @@ describe("guide de la première recherche : montré, passé, terminé", () => {
     const guide = code("components/first-run-guide.tsx");
     expect(guide).toContain('if (following === null) {\n      trackFirstRunGuide("finished", step);\n      return onClose();\n    }');
     expect(guide).toContain('function skip() {\n    trackFirstRunGuide("skipped", step);\n    onClose();\n  }');
-    expect(guide).toContain("<Pressable onPress={skip} hitSlop={8} style={styles.skip}");
+    expect(guide).toContain("<Pressable onPress={skip} hitSlop={8} style={({ pressed }) => [styles.skip, pressed ? pressedStyle : null]}");
   });
 });
 
@@ -102,7 +102,7 @@ describe("enregistrer depuis l'écran Résultat : les deux gestes sont déjà co
   it("les boutons de l'écran passent par ces deux appels", () => {
     const screen = code("app/(app)/spot/result.tsx");
     expect(screen.slice(screen.indexOf("async function handleKeep()"), screen.indexOf("function openCategory()"))).toContain("await addToWishlist(piece);");
-    expect(screen.slice(screen.indexOf("async function handleBought("), screen.indexOf("function openReport()"))).toContain("await addVaultItemFromMatch(");
+    expect(screen.slice(screen.indexOf("async function handleBought("), screen.indexOf("function reportActions("))).toContain("await addVaultItemFromMatch(");
     expect(code("api/client.ts")).toContain("await addWishlistItem({");
   });
 });

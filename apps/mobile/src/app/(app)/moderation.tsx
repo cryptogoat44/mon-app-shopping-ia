@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ModerationPage, ModerationStatus } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { fetchModerationQueue } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
+import { confirmDestructive } from "@/lib/confirm";
+import { useToast } from "@/lib/toast-context";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { Skeleton } from "@/components/skeleton";
 import { LoadFailure } from "@/components/load-failure";
 import { ErrorMessage } from "@/components/error-message";
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/button";
+import { TextField } from "@/components/text-field";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { ModerationItemCard } from "@/components/moderation-item";
 import { themedStyles } from "@/theme/themed-styles";
 import { ApiError } from "@/lib/api-error";
@@ -20,6 +27,10 @@ import { stopLookAsAdmin, useLookPagesStatus } from "@/lib/look-pages";
 // des Réglages ne s'affiche que pour eux, et le serveur revérifie le rôle à
 // chaque appel (404 pour tout autre compte). Signalements regroupés par
 // contenu, « À traiter » et « Traités ».
+// Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés, titre compris (R11) ; « À traiter | Traités »
+// en pastilles compactes (R14) ; le champ du lien est le champ commun, clavier d'adresse (R8) ; « Arrêter » demande
+// d'abord, au centre (R3), et son résultat est un message flottant (R10), son échec une erreur sous le champ ; les
+// boutons sont les boutons communs (R9) ; la file vide est l'écran vide commun (R16) ; tirer pour rafraîchir (R24).
 
 const STATUSES: readonly ModerationStatus[] = ["open", "handled"];
 
@@ -82,48 +93,56 @@ function QueueSkeleton() {
 /** Lot « page look » : arrêter une page signalée, à partir du lien collé (le serveur revérifie le rôle). */
 function StopLookField() {
   const status = useLookPagesStatus();
+  const { showToast } = useToast();
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   if (!status?.manage) return null;
 
   async function stop() {
     setBusy(true);
-    setMessage(null);
+    setError(null);
     try {
       await stopLookAsAdmin(link.trim());
       setLink("");
-      setMessage({ ok: true, text: t.look.moderationStopped });
+      showToast(t.look.moderationStopped);
     } catch (e) {
-      setMessage({ ok: false, text: e instanceof ApiError ? e.message : t.common.genericError });
+      // R28 : l'erreur sous son champ, le lien collé reste.
+      setError(e instanceof ApiError ? e.message : t.common.genericError);
     } finally {
       setBusy(false);
     }
   }
 
+  /** Arrêter une page la coupe pour tout le monde, tout de suite : la question au centre d'abord (R3). */
+  function askStop() {
+    confirmDestructive({ title: t.look.stopConfirm, message: t.look.stopConfirmLine, confirmLabel: t.look.stopConfirmCta, onConfirm: () => void stop() });
+  }
+
   return (
     <View style={styles.lookField}>
-      <Text style={styles.lookLabel} nativeID="look-stop-label">
-        {t.look.moderationField}
-      </Text>
-      <TextInput
+      <TextField
+        label={t.look.moderationField}
         value={link}
-        onChangeText={setLink}
+        onChangeText={(text) => {
+          setLink(text);
+          setError(null);
+        }}
+        error={error}
+        keyboardType="url"
+        inputMode="url"
+        textContentType="URL"
+        autoComplete="off"
         autoCapitalize="none"
         autoCorrect={false}
-        inputMode="url"
-        style={styles.lookInput}
-        accessibilityLabel={t.look.moderationField}
-        accessibilityLabelledBy="look-stop-label"
+        spellCheck={false}
+        returnKeyType="done"
+        submitBehavior="blurAndSubmit"
+        onSubmitEditing={() => {
+          if (link.trim() !== "" && !busy) askStop();
+        }}
       />
-      <Pressable style={styles.secondaryButton} onPress={stop} disabled={busy || link.trim() === ""} accessibilityRole="button" accessibilityState={{ disabled: busy || link.trim() === "", busy }}>
-        <Text style={styles.secondaryLabel}>{t.look.stop}</Text>
-      </Pressable>
-      {message ? (
-        <Text accessibilityLiveRegion="polite" style={message.ok ? styles.lookOk : styles.lookError}>
-          {message.text}
-        </Text>
-      ) : null}
+      <Button variant="secondary" label={t.look.stop} onPress={askStop} loading={busy} disabled={link.trim() === ""} style={styles.lookButton} />
     </View>
   );
 }
@@ -139,24 +158,30 @@ export default function ModerationScreen() {
     }, [reload])
   );
 
+  const [refreshing, setRefreshing] = useState(false);
+  const { scrolled, scrollProps } = useScrolledUnder();
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  }
+
   const items = queue?.items ?? [];
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={t.common.back}
-        >
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title} accessibilityRole="header">{t.moderationQueue.title}</Text>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.moderationQueue.title} scrolled={scrolled} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />}
+        {...scrollProps}
+      >
         <StopLookField />
         <View style={styles.tabs}>
           <SegmentedChoice
+            compact
             label={t.moderationQueue.tabs}
             options={STATUSES.map((value) => ({ value, label: value === "open" ? t.moderationQueue.open : t.moderationQueue.handled }))}
             value={status}
@@ -169,12 +194,10 @@ export default function ModerationScreen() {
         ) : !queue ? (
           <QueueSkeleton />
         ) : items.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>{status === "open" ? t.moderationQueue.emptyOpen : t.moderationQueue.emptyHandled}</Text>
-            <Pressable style={styles.secondaryButton} onPress={() => void reload()} accessibilityRole="button" accessibilityLabel={t.moderationQueue.refresh}>
-              <Text style={styles.secondaryLabel}>{t.moderationQueue.refresh}</Text>
-            </Pressable>
-          </View>
+          <EmptyState
+            title={status === "open" ? t.moderationQueue.emptyOpen : t.moderationQueue.emptyHandled}
+            action={{ label: t.moderationQueue.refresh, onPress: () => reload() }}
+          />
         ) : (
           <>
             {error ? <ErrorMessage style={styles.inlineError}>{error}</ErrorMessage> : null}
@@ -182,18 +205,7 @@ export default function ModerationScreen() {
               <ModerationItemCard key={`${item.targetType}:${item.targetId}`} item={item} status={status} onChanged={() => void reload()} />
             ))}
             {moreError ? <ErrorMessage style={styles.inlineError}>{moreError}</ErrorMessage> : null}
-            {queue.nextCursor ? (
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => void loadMore()}
-                disabled={loadingMore}
-                accessibilityRole="button"
-                accessibilityLabel={t.moderationQueue.loadMore}
-                accessibilityState={{ disabled: loadingMore, busy: loadingMore }}
-              >
-                <Text style={styles.secondaryLabel}>{t.moderationQueue.loadMore}</Text>
-              </Pressable>
-            ) : null}
+            {queue.nextCursor ? <Button variant="secondary" label={t.moderationQueue.loadMore} onPress={() => loadMore()} loading={loadingMore} style={styles.loadMore} /> : null}
           </>
         )}
       </ScrollView>
@@ -203,30 +215,12 @@ export default function ModerationScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: 12 },
-  back: { fontSize: 26, color: color.encre },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, maxWidth: 560, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.md },
+  // Les écrans de réglages : la largeur du contenu de l'app (R19), 16 pt de marge.
+  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   tabs: { marginBottom: space.lg },
-  skeletonCard: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, marginBottom: space.md },
-  empty: { alignItems: "center", paddingVertical: space.xl, gap: space.md },
-  emptyText: { fontSize: font.secondary, color: color.acier, textAlign: "center" },
+  skeletonCard: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginBottom: space.md },
   inlineError: { fontSize: font.secondary, marginBottom: space.md },
-  secondaryButton: {
-    minHeight: 44,
-    minWidth: 44,
-    alignSelf: "center",
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  lookField: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, marginBottom: space.lg, gap: space.sm },
-  lookLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  lookInput: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.sm, minHeight: 44, paddingHorizontal: space.sm, fontSize: font.secondary, color: color.encre },
-  lookOk: { fontSize: font.secondary, color: color.vert },
-  lookError: { fontSize: font.secondary, color: color.encre },
+  loadMore: { alignSelf: "center" },
+  lookField: { marginBottom: space.lg, gap: space.sm },
+  lookButton: { alignSelf: "flex-start" },
 }));

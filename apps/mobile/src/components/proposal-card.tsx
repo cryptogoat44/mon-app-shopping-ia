@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
-import { color, font, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { lienSouligne, RETRAIT_DU_TRAIT } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { formatPrice } from "@/lib/format";
@@ -18,6 +18,9 @@ import { ShopPriceNote } from "@/components/shop-price-note";
 import { offerWanted, shownPrice } from "@/lib/shop-offer";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { ActionContextMenu } from "@/components/action-menu";
+import type { MenuAction } from "@/lib/native-menus";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 
@@ -41,6 +44,12 @@ import { afterForeignScreen } from "@/lib/foreign-screen";
  * prix pour demander leur prix, seulement celles qui sont à l'écran (spot/result.tsx). Une carte qui en a besoin se
  * signale (sa vue), puis se retire (null). Sans écran qui guette (autres écrans, serveur sans `shopOffers`) : rien. */
 export const OfferWatchContext = createContext<((matchId: string, node: View | null) => void) | null>(null);
+
+/** Charte d'homogénéité (règle R4 ; décision du fondateur du 16 décembre 2026 : « une application homogène,
+ * élégante… ») : l'appui long sur une carte ouvre le menu d'iOS avec les actions de la pièce, les mêmes que la rangée
+ * de la grande carte (« Garder », « Je l'ai achetée › », « Partager », « Signaler un résultat incohérent › »), données
+ * par l'écran Résultat ; VoiceOver les garde (ses actions). Sans écran qui les donne : aucun menu, rien ne change. */
+export const ProposalMenuContext = createContext<((piece: Piece) => MenuAction[]) | null>(null);
 
 /** Le prix d'une carte, tel qu'affiché : celui de Google, ou celui lu sur le site (« à partir de » s'il y en a plusieurs). */
 export function cardPriceText(piece: Pick<Piece, "priceFrom" | "currency" | "shopOffer" | "priceReadOnSite">): string | null {
@@ -75,6 +84,8 @@ export function ProposalCard({
   const marksRow = hasMarks(piece) || rowHasMarks === true;
   // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
   const watch = useContext(OfferWatchContext);
+  const menuFor = useContext(ProposalMenuContext);
+  const actions = menuFor ? menuFor(piece) : [];
   const wanted = watch !== null && offerWanted(piece, true);
   const root = useRef<View>(null);
   useEffect(() => {
@@ -85,22 +96,27 @@ export function ProposalCard({
 
   return (
     <View style={column === undefined ? styles.card : [styles.cardColumn, column === "left" ? styles.cardLeft : styles.cardRight]} ref={root} collapsable={false}>
-      <Pressable onPress={onSelect} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
-        {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) ; le libellé est celui du bouton. */}
-        <View>
-          <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} />
-          {/* Lot « finitions de l'œil » : « Le moins cher » posé sur le coin de la photo, pour que les lignes de la
-              carte restent alignées sur celles de sa voisine (lu avec la carte : son libellé le contient). */}
-          {cheapest ? <CheapestBadge onTile /> : null}
-        </View>
-        <Text style={styles.cardName} numberOfLines={2}>
-          {piece.name}
-        </Text>
-        {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}
-        <ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />
-        {/* Lot premier essai : prix dans la devise d'un autre pays que celui de la recherche. */}
-        <ForeignShopNote piece={piece} compact />
-      </Pressable>
+      {/* La largeur de la carte soulevée (iPhone) vient de la vue de la carte, autour du menu. */}
+      <ActionContextMenu actions={actions}>
+        {(menu) => (
+          <Pressable onPress={onSelect} {...menu} style={({ pressed }) => (pressed ? pressedStyle : null)} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
+            {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) ; le libellé est celui du bouton. */}
+            <View>
+              <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} />
+              {/* Lot « finitions de l'œil » : « Le moins cher » posé sur le coin de la photo, pour que les lignes de la
+                  carte restent alignées sur celles de sa voisine (lu avec la carte : son libellé le contient). */}
+              {cheapest ? <CheapestBadge onTile /> : null}
+            </View>
+            <Text style={styles.cardName} numberOfLines={2}>
+              {piece.name}
+            </Text>
+            {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}
+            <ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />
+            {/* Lot premier essai : prix dans la devise d'un autre pays que celui de la recherche. */}
+            <ForeignShopNote piece={piece} compact />
+          </Pressable>
+        )}
+      </ActionContextMenu>
       {/* Côte à côte quand elles tiennent (« Boutique connue · En stock »), sinon l'une sous l'autre (retours du build 3).
           Rien à dire dans la rangée (ni ici ni chez la voisine) : pas de rangée (ses marges négatives, rythme de la
           maquette 5, ne tirent rien sur le prix). La voisine en a une : rangée vide de même hauteur (cartes alignées). */}
@@ -218,7 +234,7 @@ function ShopLink({ piece, placement, tight = false }: { piece: Piece; placement
     <>
       <Pressable
         onPress={handlePress}
-        style={tight ? [styles.shopLink, styles.shopLinkTight] : styles.shopLink}
+        style={({ pressed }) => [styles.shopLink, tight ? styles.shopLinkTight : null, pressed ? pressedStyle : null]}
         accessibilityRole="link"
         // Le nom de la pièce : parmi les liens de la page (rotor de VoiceOver), « Voir chez … » seul serait ambigu.
         accessibilityLabel={[label, piece.name, isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")}
@@ -261,11 +277,11 @@ const styles = themedStyles(() => ({
   // Sous les mentions (32 points, texte de 12 centré : 8 points vides en bas), le lien commence où finit leur texte :
   // marginBottom -8 seul, jamais de marge négative du lien en plus (shopLinkTight). minHeight : rangée vide réservée.
   marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, marginTop: -5, marginBottom: -8, alignItems: "center", minHeight: 32 },
-  markDot: { fontSize: 12, color: color.acier },
+  markDot: { fontSize: font.label, color: color.acier },
   // Deux lignes réservées : les rangées restent alignées (minHeight, jamais height).
-  cardName: { fontSize: font.secondary, lineHeight: 20, fontWeight: "500", color: color.encre, marginTop: 8, minHeight: 40 },
+  cardName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre, marginTop: 8, minHeight: 2 * lineHeight.secondary },
   cardMetaRow: { flexDirection: "row", marginTop: 2 },
-  cardMeta: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  cardMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   cardShop: { flexShrink: 1 },
   cardPrice: { flexShrink: 0 },
   cardMetaStack: { marginTop: 2 },
@@ -273,12 +289,12 @@ const styles = themedStyles(() => ({
   // Carte de grille : la zone de 44 points remonte sur l'espace vide de la ligne d'au-dessus.
   shopLinkTight: { marginTop: -6 },
   shopLinkLine: { flexDirection: "row", alignItems: "center" },
-  shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: 17, color: color.vert, fontWeight: "400", flexShrink: 1 },
-  shopLinkChevron: { fontSize: font.caption, lineHeight: 17, color: color.encre, flexShrink: 0 },
+  shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400", flexShrink: 1 },
+  shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },
   blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
   // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).
   badge: { alignSelf: "flex-start", backgroundColor: color.vert, borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2, marginTop: 4 },
-  badgeLabel: { fontSize: 12, color: color.blanc, fontWeight: "600" },
+  badgeLabel: { fontSize: font.label, color: color.blanc, fontWeight: "600" },
   badgeOnTileZone: { position: "absolute", top: space.sm, left: space.sm, right: space.sm, alignItems: "flex-start" },
   badgeOnTile: { marginTop: 0, maxWidth: "100%" },
   // Sur la rangée des mentions de la grande carte : centrée sur la ligne, sans marge.

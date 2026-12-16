@@ -1,11 +1,14 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ConversationSummary } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { conversationTime } from "@/lib/message-thread";
 import { conversationPreview } from "@/lib/conversations";
+import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { ActionContextMenu, type ContextMenuTriggerProps } from "@/components/action-menu";
 
 /** Taille de la photo (croquis « Conversations »), et l'écart qui la suit : le filet commence après eux. */
 const AVATAR_SIZE = 52;
@@ -18,22 +21,52 @@ const AVATAR_GAP = 12;
 // n'est pas lu, l'heure du dernier message comme le croquis (« 14 h 32 »,
 // « Hier », « lun. » ; lib/message-thread.ts), et un filet fin entre deux
 // lignes, qui commence après la photo (`separator` : jamais sous la dernière).
+// Charte d'homogénéité (R4, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne
+// veux que tu rates aucun endroit ») : avec `actions`, l'appui long ouvre le menu d'iOS de la ligne (la ligne se
+// soulève : « Voir le profil », « Signaler › », « Bloquer » en rouge, les actions du « ••• » de la conversation) ;
+// VoiceOver les trouve sur la ligne (balayer vers le haut ou le bas) ; le site, la feuille commune des menus.
 export function ConversationRow({
   summary,
   onPress,
   label,
   separator = false,
+  actions,
 }: {
   summary: ConversationSummary;
   onPress: () => void;
   label?: string;
   separator?: boolean;
+  /** Les actions de l'appui long (facultatives : sans elles, la ligne se touche seulement). */
+  actions?: readonly MenuAction[];
+}) {
+  if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} label={label} separator={separator} />;
+  // iPhone : la largeur de la ligne vient de la vue autour du menu (components/action-menu.tsx).
+  return (
+    <View>
+      <ActionContextMenu actions={actions}>{(menu) => <RowContent summary={summary} onPress={onPress} label={label} separator={separator} menu={menu} />}</ActionContextMenu>
+    </View>
+  );
+}
+
+function RowContent({
+  summary,
+  onPress,
+  label,
+  separator,
+  menu,
+}: {
+  summary: ConversationSummary;
+  onPress: () => void;
+  label?: string;
+  separator: boolean;
+  menu?: ContextMenuTriggerProps;
 }) {
   const preview = conversationPreview(summary);
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
+      {...menu}
+      style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
       accessibilityRole="button"
       accessibilityLabel={label ?? t.messages.rowLabel(summary.other.displayName, preview, summary.unread)}
       testID={`conversation-${summary.id}`}
@@ -59,15 +92,16 @@ export function ConversationRow({
 }
 
 const styles = themedStyles(() => ({
-  row: { flexDirection: "row", alignItems: "center", gap: AVATAR_GAP, paddingVertical: space.sm + 4, minHeight: 76 },
-  rowPressed: { opacity: 0.6 },
+  // Le fond de l'écran sous la ligne : soulevée par l'appui long (iPhone), elle reste lisible.
+  row: { flexDirection: "row", alignItems: "center", gap: AVATAR_GAP, paddingVertical: space.sm + 4, minHeight: 76, backgroundColor: color.porcelaine },
   text: { flex: 1, minWidth: 0, gap: 2 },
   topLine: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
   bottomLine: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  name: { flex: 1, fontSize: font.body, fontWeight: "500", color: color.encre },
-  nameUnread: { fontWeight: "700" },
-  time: { fontSize: font.caption, color: color.acier },
-  preview: { flex: 1, fontSize: font.secondary, color: color.acier },
+  name: { flex: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.medium, color: color.encre },
+  // Non lu : le nom en gras ET la pastille (jamais la couleur seule, R22).
+  nameUnread: { fontWeight: weight.semibold },
+  time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  preview: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   previewUnread: { color: color.encre },
   dot: { width: 9, height: 9, borderRadius: radius.full, backgroundColor: color.vert },
   separator: { position: "absolute", left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },

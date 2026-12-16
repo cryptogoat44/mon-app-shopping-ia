@@ -198,27 +198,31 @@ describe("la feuille", () => {
     expect([frTexts.close, enTexts.close]).toEqual(["Fermer", "Close"]);
   });
 
-  it("« Vous allez quitter … » : la même annonce que la feuille des liens extérieurs, toujours montrée dans la feuille, avant « Fermer »", () => {
+  it("« Vous allez quitter … » : la même annonce que la feuille des liens extérieurs, toujours montrée dans la feuille, après les boutons", () => {
     expect(fr.result.luxuryResale.leave.startsWith(fr.profilePins.leaveTitle)).toBe(true);
     expect(component).toContain("{texts.leave}");
     expect(component.indexOf("{texts.leave}")).toBeGreaterThan(component.indexOf("resale.sites.map("));
-    expect(component.indexOf("{texts.leave}")).toBeLessThan(component.indexOf("{texts.close}</Text>"));
   });
 
-  it("dans l'ordre : titre (rôle header), introduction, mots sélectionnables, boutons, limites, « vous quittez », « Fermer »", () => {
-    const order = ["{texts.sheetTitle}", "{texts.intro(resale.house)}", "{texts.words(resale.words)}", "resale.sites.map(", "{texts.limits}", "{texts.leave}", "{texts.close}</Text>"].map((part) => component.indexOf(part));
+  it("dans l'ordre : titre (celui de la feuille commune), introduction, mots sélectionnables, boutons, limites, « vous quittez » ; « Fermer » nomme la poignée", () => {
+    // Charte d'homogénéité (croquis 27 « La feuille type », 16 décembre 2026) : le titre centré de la feuille commune,
+    // aucun bouton « Fermer » (on tire la feuille vers le bas ou on touche le fond) ; « Fermer » reste le nom lu de la poignée.
+    const order = ["title={texts.sheetTitle}", "{texts.intro(resale.house)}", "{texts.words(resale.words)}", "resale.sites.map(", "{texts.limits}", "{texts.leave}"].map((part) => component.indexOf(part));
     for (const position of order) expect(position).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(component).not.toContain("{texts.close}</Text>");
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu).
-    for (const part of ['accessibilityRole="header"', "<Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet}>", "selectable", '"80%"', "<ScrollView"]) expect(component, part).toContain(part);
+    for (const part of ["<Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet} title={texts.sheetTitle}>", "selectable", '"80%"', "<ScrollView"]) expect(component, part).toContain(part);
+    expect(read("src/components/sheet.tsx")).toContain('<Text style={styles.title} accessibilityRole="header">');
     for (const part of ["accessibilityViewIsModal", "if (reduceMotion) {"]) expect(read("src/components/sheet.tsx"), part).toContain(part);
     // Ni hauteur fixe ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
   });
 
-  it("chaque bouton : rôle « link », le libellé VoiceOver avec l'hôte, l'hôte visible sous le libellé ; l'entrée : rôle « button », libellé et indice", () => {
-    expect(component).toContain('accessibilityRole="link"');
+  it("chaque bouton : le bouton commun, son libellé VoiceOver avec l'hôte (« s'ouvre hors de Spotto »), l'hôte visible sous le libellé ; l'entrée : rôle « button », libellé et indice", () => {
+    // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; le nom lu dit où il mène.
+    expect(component).toContain("<Button label={texts.site(site.name)}");
     expect(component).toContain("accessibilityLabel={texts.siteLabel(site.name, host)}");
     expect(component.indexOf("{texts.site(site.name)}")).toBeLessThan(component.indexOf("{host}</Text>"));
     expect(component).toContain("accessibilityLabel={t.result.luxuryResale.entryLabel(resale.house)}");

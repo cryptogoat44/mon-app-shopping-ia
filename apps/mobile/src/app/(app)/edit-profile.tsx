@@ -1,35 +1,54 @@
-import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useRef, useState } from "react";
+import { ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { BIO_LINK_MAX_LENGTH, BIO_MAX_LENGTH, BIO_MAX_LINES, normalizeBio } from "@monapp/shared-types";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError, updateMyProfile } from "@/lib/api";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { useToast } from "@/lib/toast-context";
+import { confirmDestructive } from "@/lib/confirm";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { ErrorMessage } from "@/components/error-message";
 import { Avatar } from "@/components/avatar";
 import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
+import { Button } from "@/components/button";
+import { TextField } from "@/components/text-field";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { bioCounter, bioError, nextBioInput } from "@/lib/bio-input";
 import { bioLinkError, linkToSend } from "@/lib/bio-link";
 import { themedStyles } from "@/theme/themed-styles";
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 
+// « Modifier le profil » : la photo, le nom d'utilisateur, le nom affiché, la bio et le lien.
+// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
+// que tu rates aucun endroit ») :
+// - la barre des écrans poussés (R11 : « ‹ » de 44 pt, le titre de la barre, un filet quand la page passe dessous) ;
+// - R6 : tant que le formulaire diffère du profil enregistré, le geste de retour est coupé et « ‹ » demande d'abord
+//   (alerte au centre : « Abandonner les modifications ? ») ; rien n'est perdu sans le vouloir ;
+// - les champs communs (R8 : pleins, arrondis, le libellé dans le champ et lu par VoiceOver) ; « Suivant » passe au
+//   champ d'après ; chaque erreur sous son champ (R28) ; le compteur de la bio sous elle ;
+// - la photo : le menu d'iOS accroché à elle (R2, components/avatar-photo-flow.tsx) ;
+// - « Enregistrer » : le bouton plein commun, occupé pendant l'envoi (R9, R25) ; enregistré : le petit toucher de
+//   réussite, comme pour les autres enregistrements (R17).
 export default function EditProfileScreen() {
   const router = useRouter();
   const { profile, refreshProfile } = useAuth();
   const { showToast } = useToast();
+  const { scrolled, scrollProps } = useScrolledUnder();
 
   const [username, setUsername] = useState(profile?.username ?? "");
   const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
   const [bio, setBio] = useState(profile?.bio ?? "");
   const [error, setError] = useState<string | null>(null);
+  // Les erreurs d'un champ, sous lui (R28).
+  const [usernameError, setUsernameError] = useState<string | null>(null);
+  const [displayNameError, setDisplayNameError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // Lot « profil et icône des réglages » : photo de profil et bio limitée.
-  const [photoOpen, setPhotoOpen] = useState(false);
   const counter = bioCounter(bio);
   const bioIssue = bioError(bio);
   // Lien en bio (migration 0049) : le champ n'existe que si le serveur connaît
@@ -39,22 +58,45 @@ export default function EditProfileScreen() {
   const [link, setLink] = useState(profile?.linkUrl ?? "");
   const linkIssue = linkShown ? bioLinkError(link) : null;
   const blocked = bioIssue !== null || linkIssue !== null;
+  const displayNameRef = useRef<TextInput>(null);
+  const bioRef = useRef<TextInput>(null);
+  const linkRef = useRef<TextInput>(null);
+
+  // Le formulaire diffère-t-il du profil enregistré ? (R6 : revenir le perdrait.)
+  const dirty =
+    username !== (profile?.username ?? "") ||
+    displayName !== (profile?.displayName ?? "") ||
+    bio !== (profile?.bio ?? "") ||
+    (linkShown && link !== (profile?.linkUrl ?? ""));
+  useBackGesture(!dirty && !submitting);
+  const saveDisabled = !username || !displayName || blocked;
 
   function safeBack() {
     if (router.canGoBack()) router.back();
     else router.replace("/profile");
   }
 
+  /** « ‹ » : avec des modifications, l'alerte au centre d'abord ; seul « Abandonner » revient sans enregistrer. */
+  function handleBack() {
+    if (!dirty || submitting) {
+      if (!submitting) safeBack();
+      return;
+    }
+    confirmDestructive({ title: t.editProfile.discardTitle, message: t.editProfile.discardLine, confirmLabel: t.editProfile.discard, onConfirm: safeBack });
+  }
+
   async function handleSubmit() {
     setError(null);
+    setUsernameError(null);
+    setDisplayNameError(null);
 
     const normalizedUsername = username.trim().toLowerCase();
     if (!USERNAME_REGEX.test(normalizedUsername)) {
-      setError(t.editProfile.usernameError);
+      setUsernameError(t.editProfile.usernameError);
       return;
     }
     if (!displayName.trim()) {
-      setError(t.editProfile.displayNameError);
+      setDisplayNameError(t.editProfile.displayNameError);
       return;
     }
     if (bioIssue) {
@@ -76,11 +118,12 @@ export default function EditProfileScreen() {
         ...(linkUrl !== undefined ? { linkUrl } : {}),
       });
       await refreshProfile();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.editProfile.saved);
       safeBack();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        setError(t.editProfile.usernameTaken);
+        setUsernameError(t.editProfile.usernameTaken);
       } else {
         setError(e instanceof ApiError ? e.message : t.editProfile.saveError);
       }
@@ -91,85 +134,88 @@ export default function EditProfileScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <Pressable onPress={safeBack} hitSlop={12} accessibilityRole="button" accessibilityLabel={t.common.back}>
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-      </View>
+      <PushedHeader onBack={handleBack} title={t.editProfile.title} scrolled={scrolled} />
       <View style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-          <Text style={styles.title} accessibilityRole="header">{t.editProfile.title}</Text>
-
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
+          {...scrollProps}
+        >
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
 
-          <View style={styles.photoRow}>
-            <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
+          <AvatarPhotoFlow label={t.profile.changeAvatar}>
+            <View style={styles.photoRow}>
               <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={displayName || profile?.displayName} username={username} size={72} />
-            </Pressable>
-            <Pressable onPress={() => setPhotoOpen(true)} hitSlop={8} accessibilityRole="button" style={styles.photoLink}>
               <Text style={styles.photoLinkLabel}>{profile?.avatarUrl ? t.editProfile.changePhoto : t.editProfile.addPhoto}</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>{t.editProfile.username}</Text>
-            <TextInput
-              style={styles.input}
-              placeholderTextColor={color.acier}
-              autoCapitalize="none"
-              autoCorrect={false}
-              // Build 11 (revue des champs, 14 décembre 2026) : le pseudo n'a que des lettres sans accent, des chiffres et
-              // « _ » (clavier ASCII, sans émojis) ; il est public : l'iPhone n'y propose ni l'adresse e-mail enregistrée
-              // avec le mot de passe, ni une fiche de contact.
-              keyboardType="ascii-capable"
-              textContentType="none"
-              autoComplete="off"
-              value={username}
-              onChangeText={setUsername}
-              maxLength={20}
-              accessibilityLabel={t.editProfile.username}
-            />
-          </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>{t.editProfile.displayName}</Text>
-            <TextInput
-              style={styles.input}
-              placeholderTextColor={color.acier}
-              autoCapitalize="words"
-              value={displayName}
-              onChangeText={setDisplayName}
-              maxLength={60}
-              accessibilityLabel={t.editProfile.displayName}
-            />
-          </View>
-          <View style={styles.field}>
-            <View style={styles.labelRow}>
-              <Text style={styles.label}>{t.editProfile.bio}</Text>
-              <Text style={[styles.counter, counter.over ? styles.counterOver : null]} accessibilityLabel={counter.label} accessibilityLiveRegion="polite" testID="compteur-bio">
-                {counter.text}
-              </Text>
             </View>
-            <TextInput
-              style={[styles.input, styles.bioInput]}
-              placeholderTextColor={color.acier}
-              placeholder={t.editProfile.bioPlaceholder}
-              value={bio}
-              onChangeText={(typed) => setBio((previous) => nextBioInput(previous, typed))}
-              maxLength={Math.max(BIO_MAX_LENGTH, bio.length)}
-              multiline
-              numberOfLines={4}
-              accessibilityLabel={t.editProfile.bio}
-              accessibilityHint={t.editProfile.bioHint(BIO_MAX_LENGTH, BIO_MAX_LINES)}
-            />
-            {bioIssue ? <ErrorMessage style={styles.fieldError}>{bioIssue}</ErrorMessage> : <Text style={styles.hint}>{t.editProfile.bioHint(BIO_MAX_LENGTH, BIO_MAX_LINES)}</Text>}
+          </AvatarPhotoFlow>
+
+          <TextField
+            label={t.editProfile.username}
+            autoCapitalize="none"
+            autoCorrect={false}
+            // Build 11 (revue des champs, 14 décembre 2026) : le pseudo n'a que des lettres sans accent, des chiffres et
+            // « _ » (clavier ASCII, sans émojis) ; il est public : l'iPhone n'y propose ni l'adresse e-mail enregistrée
+            // avec le mot de passe, ni une fiche de contact.
+            keyboardType="ascii-capable"
+            textContentType="none"
+            autoComplete="off"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => displayNameRef.current?.focus()}
+            value={username}
+            onChangeText={(value) => {
+              setUsername(value);
+              setUsernameError(null);
+            }}
+            maxLength={20}
+            error={usernameError}
+            containerStyle={styles.field}
+          />
+          <TextField
+            label={t.editProfile.displayName}
+            inputRef={displayNameRef}
+            autoCapitalize="words"
+            // Un nom de personne : l'iPhone peut proposer le sien (sa fiche de contact).
+            textContentType="name"
+            autoComplete="name"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => bioRef.current?.focus()}
+            value={displayName}
+            onChangeText={(value) => {
+              setDisplayName(value);
+              setDisplayNameError(null);
+            }}
+            maxLength={60}
+            error={displayNameError}
+            containerStyle={styles.field}
+          />
+          <TextField
+            label={t.editProfile.bio}
+            inputRef={bioRef}
+            value={bio}
+            onChangeText={(typed) => setBio((previous) => nextBioInput(previous, typed))}
+            maxLength={Math.max(BIO_MAX_LENGTH, bio.length)}
+            multiline
+            autoCapitalize="sentences"
+            accessibilityHint={t.editProfile.bioHint(BIO_MAX_LENGTH, BIO_MAX_LINES)}
+            error={bioIssue}
+          />
+          {/* Sous la bio : la règle (tant qu'elle passe), puis le compteur, à droite. */}
+          <View style={styles.underBio}>
+            {bioIssue ? <View style={styles.flex} /> : <Text style={styles.hint}>{t.editProfile.bioHint(BIO_MAX_LENGTH, BIO_MAX_LINES)}</Text>}
+            <Text style={[styles.counter, counter.over ? styles.counterOver : null]} accessibilityLabel={counter.label} accessibilityLiveRegion="polite" testID="compteur-bio">
+              {counter.text}
+            </Text>
           </View>
           {linkShown ? (
             <View style={styles.field}>
-              <Text style={styles.label}>{t.profilePins.linkLabel}</Text>
-              <TextInput
-                style={styles.input}
-                placeholderTextColor={color.acier}
-                placeholder="https://"
+              <TextField
+                label={t.profilePins.linkLabel}
+                inputRef={linkRef}
                 value={link}
                 onChangeText={setLink}
                 keyboardType="url"
@@ -179,28 +225,30 @@ export default function EditProfileScreen() {
                 autoCorrect={false}
                 spellCheck={false}
                 maxLength={BIO_LINK_MAX_LENGTH + 20}
-                accessibilityLabel={t.profilePins.linkLabel}
                 accessibilityHint={t.profilePins.linkHelp}
+                returnKeyType="done"
+                onSubmitEditing={() => {
+                  if (!saveDisabled && !submitting) void handleSubmit();
+                }}
+                error={linkIssue}
                 testID="champ-lien"
               />
-              {linkIssue ? <ErrorMessage style={styles.fieldError}>{linkIssue}</ErrorMessage> : <Text style={styles.hint}>{t.profilePins.linkHelp}</Text>}
+              {linkIssue ? null : <Text style={styles.hint}>{t.profilePins.linkHelp}</Text>}
             </View>
           ) : null}
 
-          <Pressable
-            style={[styles.cta, submitting || !username || !displayName || blocked ? styles.ctaDisabled : null]}
+          {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». */}
+          <Button
+            fullWidth
+            label={t.editProfile.save}
+            accessibilityLabel={submitting ? t.editProfile.saving : undefined}
+            loading={submitting}
+            disabled={saveDisabled}
             onPress={handleSubmit}
-            disabled={submitting || !username || !displayName || blocked}
-            accessibilityRole="button"
-            accessibilityLabel={t.editProfile.save}
-          >
-            <Text style={[styles.ctaLabel, submitting || !username || !displayName || blocked ? styles.ctaLabelDisabled : null]}>
-              {submitting ? t.editProfile.saving : t.editProfile.save}
-            </Text>
-          </Pressable>
+            style={styles.cta}
+          />
         </ScrollView>
       </View>
-      <AvatarPhotoFlow open={photoOpen} onClose={() => setPhotoOpen(false)} />
     </SafeAreaView>
   );
 }
@@ -208,26 +256,16 @@ export default function EditProfileScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
-  nav: { height: 47, justifyContent: "center", paddingHorizontal: 12 },
-  back: { fontSize: 26, color: color.encre },
-  content: { paddingHorizontal: space.xl, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginBottom: space.lg },
-  error: { fontSize: font.caption, color: color.danger, marginBottom: space.md },
+  // R19 : 16 pt de marge sur les côtés, comme les autres écrans poussés ; la largeur du contenu gardée sur le site.
+  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  error: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.danger, marginBottom: space.md },
   field: { marginBottom: space.md },
-  label: { fontSize: font.caption, color: color.acier, marginBottom: space.xs },
-  input: { borderBottomWidth: 1, borderBottomColor: color.filet, paddingVertical: 10, fontSize: font.body, color: color.encre },
-  // Trois lignes de bio, dont une longue qui passe à la ligne : toutes visibles.
-  bioInput: { minHeight: 112, textAlignVertical: "top" },
-  labelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  counter: { fontSize: font.caption, color: color.acier, fontVariant: ["tabular-nums"] },
-  counterOver: { color: color.erreur, fontWeight: "600" },
-  hint: { fontSize: font.caption, color: color.acier, marginTop: space.xs },
-  fieldError: { fontSize: font.caption, marginTop: space.xs },
-  photoRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg },
-  photoLink: { minHeight: 44, justifyContent: "center" },
-  photoLinkLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
-  cta: { backgroundColor: color.vert, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: space.lg },
-  ctaDisabled: { backgroundColor: color.inactif, borderColor: color.inactif },
-  ctaLabelDisabled: { color: color.surInactif },
-  ctaLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
+  hint: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: 14 },
+  underBio: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginBottom: space.md },
+  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"], marginTop: space.xs, paddingRight: 14 },
+  counterOver: { color: color.erreur, fontWeight: weight.semibold },
+  // La photo et « Changer la photo » : un seul déclencheur, celui du menu de la photo.
+  photoRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg, minHeight: 72 },
+  photoLinkLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: weight.semibold, alignSelf: "center" },
+  cta: { marginTop: space.lg },
 }));

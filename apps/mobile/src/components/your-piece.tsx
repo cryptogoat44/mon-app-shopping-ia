@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Platform, Pressable, Text, View, type AccessibilityActionEvent } from "react-native";
 import { Image } from "expo-image";
-import { color, font, radius } from "@/theme/tokens";
+import { color, font, lineHeight, radius } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { yourPieceView, type YourPieceImage } from "@/lib/your-piece";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Taille maximale de la vignette : assez pour reconnaître couleur et forme,
@@ -45,6 +46,9 @@ export function YourPiece({ image, action, actionPlace = false }: { image: YourP
         if (!diagnosticShown && text && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
       }
     : undefined;
+  // Charte d'homogénéité (R13 et R4, 16 décembre 2026) : ce que fait l'appui long, VoiceOver le fait aussi (une action).
+  const diagnosticActions = toggleDiagnostic ? [{ name: "diagnostic", label: diagnosticShown ? t.result.yourPieceDetailsHide : t.result.yourPieceDetailsShow }] : undefined;
+  const onDiagnosticAction = toggleDiagnostic ? (event: AccessibilityActionEvent) => event.nativeEvent.actionName === "diagnostic" && toggleDiagnostic() : undefined;
   const view = yourPieceView(image, THUMB_MAX.width, THUMB_MAX.height);
   const picture = (
     <Image
@@ -68,11 +72,13 @@ export function YourPiece({ image, action, actionPlace = false }: { image: YourP
   if (action) {
     return (
       <Pressable
-        style={[styles.row, styles.button]}
+        style={({ pressed }) => [styles.row, styles.button, pressed ? pressedStyle : null]}
         onPress={action.onPress}
         onLongPress={toggleDiagnostic}
         accessibilityRole="button"
         accessibilityLabel={action.accessibilityLabel}
+        accessibilityActions={diagnosticActions}
+        onAccessibilityAction={onDiagnosticAction}
         testID="votre-piece"
       >
         {frame}
@@ -88,7 +94,15 @@ export function YourPiece({ image, action, actionPlace = false }: { image: YourP
   }
 
   const plain = (
-    <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece} testID="votre-piece">
+    <View
+      style={styles.row}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={t.result.yourPiece}
+      accessibilityActions={diagnosticActions}
+      onAccessibilityAction={onDiagnosticAction}
+      testID="votre-piece"
+    >
       {frame}
       <PieceLabel actionPlace={actionPlace} diagnostic={diagnostic} />
     </View>
@@ -145,19 +159,20 @@ const styles = themedStyles(() => ({
   // sa largeur (« Entourer à nouveau » sur une ligne) jusqu'à 62 % de la rangée ; le lien de droite rétrécit.
   button: { minHeight: 44, maxWidth: "62%" },
   texts: { flexShrink: 1, gap: 4 },
-  frame: { borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.plinthe },
+  // Charte d'homogénéité (R27, 16 décembre 2026) : le rayon de toutes les vignettes.
+  frame: { borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   absolute: { position: "absolute" },
   fill: { width: "100%", height: "100%" },
   // Même style que « Meilleure proposition », sous la grande image.
   label: { fontSize: font.caption, color: color.acier, fontWeight: "600" },
   // Le lien seul sur sa ligne : le style commun des liens (souligné fin), à la largeur de ses mots.
-  action: { ...lienSouligne, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
+  action: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
   // Passé sur deux lignes : le trait de chaque ligne (même taille, même hauteur de ligne, même couleur).
-  actionWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: 18, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
+  actionWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400", alignSelf: "flex-start" },
   // Sa place vide pendant l'attente : la même hauteur (le trait du lien compris), sans trait.
-  actionPlace: { fontSize: font.caption, lineHeight: 18 },
+  actionPlace: { fontSize: font.caption, lineHeight: lineHeight.caption },
   // Build 9 (lot 7a) : la ligne locale d'une capture d'iOS (appui long), discrète, chiffres alignés.
-  diagnostic: { fontSize: font.caption, lineHeight: 18, color: color.acier, fontVariant: ["tabular-nums"] },
+  diagnostic: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
   // L'enveloppe de l'appui long sans action : elle ne rétrécit pas plus que la rangée.
   longPress: { flexShrink: 0 },
 }));

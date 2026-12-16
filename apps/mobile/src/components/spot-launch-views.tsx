@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { AccessibilityInfo, ActivityIndicator, Keyboard, Platform, Pressable, Text, TextInput, useWindowDimensions, View, type ReturnKeyTypeOptions, type StyleProp, type TextStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type ReturnKeyTypeOptions, type StyleProp, type TextStyle } from "react-native";
 import { Image } from "expo-image";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
+import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { VideoIcon } from "@/components/icons";
 import { LinkNotice } from "@/components/link-notice";
@@ -15,6 +16,7 @@ import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
 import type { PhotoWordsMode } from "@/lib/words-outcome";
 import type { FramePreview } from "@/lib/video-timeline";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Vues de l'écran unique du Spotter (lot 4 ter) : l'aperçu, la question
@@ -22,21 +24,15 @@ import { themedStyles } from "@/theme/themed-styles";
 
 export type Action = { label: string; onPress: () => void; busy?: boolean };
 
-/** Bouton principal puis boutons secondaires (zones tactiles de 52 pt). */
+/** Bouton principal puis boutons secondaires. Charte d'homogénéité (R9 ; décision du fondateur du 16 décembre 2026) :
+ * les boutons communs (components/button.tsx) : une hauteur, un rayon, une typographie ; occupés, la roue à la place
+ * du libellé, même largeur, jamais deux départs. */
 export function ActionButtons({ primary, secondary = [] }: { primary?: Action; secondary?: Action[] }) {
   return (
     <>
-      {primary ? (
-        <Pressable style={styles.primary} onPress={primary.onPress} disabled={primary.busy} accessibilityRole="button">
-          {primary.busy ? <ActivityIndicator color={color.blanc} /> : null}
-          <Text style={styles.primaryLabel}>{primary.label}</Text>
-        </Pressable>
-      ) : null}
+      {primary ? <Button label={primary.label} onPress={primary.onPress} loading={primary.busy} fullWidth style={styles.primary} /> : null}
       {secondary.map((action) => (
-        <Pressable key={action.label} style={styles.secondary} onPress={action.onPress} disabled={action.busy} accessibilityRole="button">
-          {action.busy ? <ActivityIndicator color={color.encre} /> : null}
-          <Text style={styles.secondaryLabel}>{action.label}</Text>
-        </Pressable>
+        <Button key={action.label} variant="secondary" label={action.label} onPress={action.onPress} loading={action.busy} fullWidth style={styles.secondary} />
       ))}
     </>
   );
@@ -169,9 +165,12 @@ function WideZoneHint({ wide, onMeasure }: { wide: boolean; onMeasure?: (height:
   );
 }
 
-/** Le champ « Que cherchez-vous ? » : exemples précis en gris. Au focus, un
- * soulignement vert remplace le cadre du navigateur : le repère reste visible
- * au clavier (contraste AA), sans encadrer le texte. */
+/** Le champ « Que cherchez-vous ? » : exemples précis en gris.
+ * Charte d'homogénéité (règle R8 ; décision du fondateur du 16 décembre 2026 : « une application homogène,
+ * élégante… ») : l'aspect du champ commun (components/text-field.tsx) : plein, sur la surface avec un filet fin,
+ * coins de 12, 52 pt de haut au moins ; touché, son bord passe à l'encre (le repère reste visible au clavier, sans
+ * l'anneau du navigateur). Les deux formes d'avant (soulignée et en bloc) n'en font plus qu'une ; `boxed` ne règle
+ * plus que la taille du texte (16 sur le site). Le clavier suit le thème de l'app. */
 export function QueryInput({
   value,
   onChangeText,
@@ -211,7 +210,7 @@ export function QueryInput({
     placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 28 : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
   return (
     <TextInput
-      style={boxed ? [styles.inputBoxed, focused ? styles.inputBoxedFocused : null, style] : [styles.input, focused ? styles.inputFocused : null, style]}
+      style={[styles.input, boxed ? styles.inputBoxed : null, focused ? styles.inputFocused : null, style]}
       value={value}
       onChangeText={onChangeText}
       placeholder={shownPlaceholder}
@@ -227,6 +226,7 @@ export function QueryInput({
       textContentType="none"
       autoComplete="off"
       importantForAutofill="no"
+      keyboardAppearance={getActiveScheme()}
       autoFocus={autoFocus}
       returnKeyType={returnKeyType}
       onSubmitEditing={onSubmit}
@@ -449,16 +449,10 @@ export function AskView(p: AskProps) {
         </Text>
       ) : null}
       {p.message ? <ErrorMessage style={styles.message}>{p.message}</ErrorMessage> : null}
-      <Pressable
-        style={[styles.primary, p.photoWords ? styles.primaryPhoto : null, p.canLaunch ? null : styles.primaryDisabled]}
-        onPress={p.onLaunch}
-        disabled={!p.canLaunch}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !p.canLaunch }}
-        ref={p.buttonRef}
-      >
-        <Text style={[styles.primaryLabel, p.canLaunch ? null : styles.primaryLabelDisabled]}>{p.launchLabel}</Text>
-      </Pressable>
+      {/* Le bouton principal commun (R9) ; la vue autour garde la référence que l'écran mesure. */}
+      <View ref={p.buttonRef} style={[styles.primary, p.photoWords ? styles.primaryPhoto : null]}>
+        <Button label={p.launchLabel} onPress={p.onLaunch} disabled={!p.canLaunch} fullWidth />
+      </View>
       {/* Photo : le conseil de cadrage, sous le bouton (le bouton reste grisé tant que rien n'est entouré). */}
       {p.photoWords && p.frameHint ? (
         <Text style={styles.frameHint} accessibilityLiveRegion="polite">
@@ -468,7 +462,7 @@ export function AskView(p: AskProps) {
       {p.declined ? (
         <>
           <Text style={styles.note}>{t.launch.declinedNote}</Text>
-          <Pressable onPress={p.onEnableAi} style={styles.discreet} accessibilityRole="button">
+          <Pressable onPress={p.onEnableAi} style={({ pressed }) => [styles.discreet, pressed ? pressedStyle : null]} accessibilityRole="button">
             <Text style={styles.discreetLabel}>{t.launch.enableAi}</Text>
           </Pressable>
         </>
@@ -508,12 +502,12 @@ export function ConsentView({
           {paragraph}
         </Text>
       ))}
-      <Pressable onPress={onPolicy} style={styles.link} accessibilityRole="link">
+      <Pressable onPress={onPolicy} style={({ pressed }) => [styles.link, pressed ? pressedStyle : null]} accessibilityRole="link">
         <Text style={styles.linkLabel}>{t.videoAuto.consentPolicy}</Text>
       </Pressable>
       {error ? <ErrorMessage style={styles.message}>{error}</ErrorMessage> : null}
       <ActionButtons primary={{ label: t.videoAuto.accept, onPress: onAccept, busy: saving }} />
-      <Pressable onPress={onChooseMyself} disabled={saving} style={styles.discreet} accessibilityRole="button">
+      <Pressable onPress={onChooseMyself} disabled={saving} style={({ pressed }) => [styles.discreet, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityState={{ disabled: saving }}>
         <Text style={styles.discreetLabel}>{declineLabel}</Text>
       </Pressable>
     </>
@@ -559,7 +553,7 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.lg },
   fieldLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600", marginTop: space.lg },
   frameTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
-  caption: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: 18 },
+  caption: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },
   cropArea: { marginTop: 12 },
   // Centré sous l'image, elle-même centrée (le cadre a la forme de l'image).
   wholeImage: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center", marginTop: 4 },
@@ -567,42 +561,41 @@ const styles = themedStyles(() => ({
   // Build 11 : « Choisir une autre photo » (ou « … un autre moment ») à gauche, « Utiliser toute l'image » à droite.
   frameActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
   anotherAction: { minHeight: size.touchTarget, justifyContent: "center", marginTop: 4, flexShrink: 1 },
-  body: { fontSize: font.secondary, color: color.encre, marginTop: space.md, lineHeight: 21 },
-  // Contour « plein » de largeur nulle : remplace le cadre du navigateur (« auto », qui ignore la largeur).
-  input: { minHeight: 48, marginTop: space.xs, borderBottomWidth: 1, borderBottomColor: color.filet, fontSize: font.body, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },
-  inputFocused: { borderBottomWidth: 2, borderBottomColor: color.vert },
-  // Photo : un bloc plein ; 16 sur le site (Safari sur iPhone zoome toute la page sous 16 px). Retours du build 5 (« le fondu en
-  // bas de l'encadré ») : un contour entier d'un point sur ses quatre côtés, dans les deux thèmes ; au toucher, seule sa couleur change.
-  inputBoxed: {
-    minHeight: 44,
-    borderRadius: radius.md,
+  body: { fontSize: font.secondary, color: color.encre, marginTop: space.md, lineHeight: lineHeight.secondary },
+  // Le champ commun (R8, components/text-field.tsx) : plein, filet fin, coins de 12, 52 pt au moins (le texte agrandi le
+  // fait grandir) ; touché, le bord à l'encre. Contour « plein » de largeur nulle : remplace l'anneau du navigateur.
+  input: {
+    minHeight: size.field,
+    borderRadius: radius.field,
     borderCurve: "continuous",
     backgroundColor: color.surface,
     paddingHorizontal: 14,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
     marginTop: space.sm,
-    fontSize: BOXED_FONT_SIZE,
+    fontSize: font.body,
     color: color.encre,
     outlineStyle: "solid",
     outlineWidth: 0,
   },
-  inputBoxedFocused: { borderColor: color.vert },
-  photoNote: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs },
+  inputFocused: { borderWidth: 1, borderColor: color.encre },
+  // Photo : 16 sur le site (Safari sur iPhone zoome toute la page sous 16 px), 15 sur l'iPhone, comme avant.
+  inputBoxed: { fontSize: BOXED_FONT_SIZE },
+  photoNote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   // Lot 7B : la demande d'accord sous le champ (texte, puis deux boutons texte de 44 pt).
   consentBox: { marginTop: space.sm },
-  consentText: { fontSize: font.caption, lineHeight: 18, color: color.encre },
+  consentText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.lg },
   consentButton: { minHeight: size.touchTarget, justifyContent: "center" },
   consentAccept: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
   consentDecline: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
-  frameHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: 12 },
+  frameHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 12 },
   // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
-  wideHint: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: space.xs, textAlign: "center" },
+  wideHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, textAlign: "center" },
   primaryPhoto: { marginTop: 12 },
   // Retours du build 5 (« pas assez visible ») : la question en texte courant, à l'encre ; dessous, ce qui arrive sans précision.
-  wordsQuestion: { fontSize: font.secondary, lineHeight: 20, color: color.encre, fontWeight: "500", marginTop: space.xs },
-  wordsRisk: { fontSize: font.caption, lineHeight: 18, color: color.acier, marginTop: 2 },
+  wordsQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "500", marginTop: space.xs },
+  wordsRisk: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
   // Lot 7A : mesure invisible de la question et de la note (aucune place dans la page, à la largeur du contenu).
   measureBox: { height: 0, overflow: "hidden", opacity: 0 },
   measureLayer: { position: "absolute", left: 0, right: 0, top: 0 },
@@ -611,12 +604,9 @@ const styles = themedStyles(() => ({
   linkLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600", alignSelf: "flex-start" },
   discreet: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.xs },
   discreetLabel: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
-  message: { fontSize: font.secondary, marginTop: space.md, lineHeight: 21 },
-  note: { fontSize: font.caption, color: color.acier, marginTop: space.md, lineHeight: 18, textAlign: "center" },
-  primary: { backgroundColor: color.vert, borderRadius: radius.md, minHeight: 52, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.lg },
-  primaryDisabled: { backgroundColor: color.inactif },
-  primaryLabel: { color: color.blanc, fontSize: font.body, fontWeight: "600" },
-  primaryLabelDisabled: { color: color.surInactif },
-  secondary: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, minHeight: 52, flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  secondaryLabel: { color: color.encre, fontSize: font.body, fontWeight: "500" },
+  message: { fontSize: font.secondary, marginTop: space.md, lineHeight: lineHeight.secondary },
+  note: { fontSize: font.caption, color: color.acier, marginTop: space.md, lineHeight: lineHeight.caption, textAlign: "center" },
+  // Charte d'homogénéité (R9, 16 décembre 2026) : la place des boutons communs (components/button.tsx).
+  primary: { marginTop: space.lg },
+  secondary: { marginTop: space.sm },
 }));

@@ -90,7 +90,8 @@ describe("branchement de l'écran et de l'envoi au serveur", () => {
   it("la carte de la file passe par profileRemovalActions, demande un motif (même panneau que masquer et suspendre) et appelle la route de 0037", () => {
     const card = source("components/moderation-item.tsx");
     expect(card).toContain("const removals = profileRemovalActions(item);");
-    expect(card).toContain("removal={{ warning: removal.warning }}");
+    // Charte (R3) : le libellé du retrait sert aussi de question à l'alerte au centre (« Retirer la bio ? »).
+    expect(card).toContain("removal={{ warning: removal.warning, label: removal.label }}");
     expect(card).toContain("removeProfilePart({ userId: item.targetId, part, reason");
     expect(card).toMatch(/removals\.map\(\(entry\) => \(\s*<ActionButton key=\{entry\.part\} label=\{entry\.label\}/);
     const api = source("lib/api.ts");

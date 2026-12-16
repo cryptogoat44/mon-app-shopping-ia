@@ -162,7 +162,8 @@ describe("tout est caché sans les alertes sur le serveur (migration 0036 absent
 
   it("les écrans ne montrent rien sans `available` (cloche, feuilles, interrupteur, « Plus disponible »)", () => {
     // Lot « fidélité aux maquettes » : la cloche dans sa moitié de rangée, toujours sous la même condition.
-    expect(envie).toMatch(/\{bellVisible\(alerts, alertState, item\.inVault\) \? \(\s*<View style=\{pairItem\}>\s*<WishAlertButton/);
+    // Charte d'homogénéité (R7, 16 décembre 2026) : une case de la rangée d'actions sous la pièce, même condition.
+    expect(envie).toMatch(/\{bellVisible\(alerts, alertState, item\.inVault\) \? <WishAlertButton /);
     expect(envie).toContain("{canReportWish(alerts, alertState) ? (");
     expect(envie).toContain("{alerts.available ? (");
     expect(envie).toContain("setAlertState(status.available ? await fetchWishAlert(id) : null);");
@@ -240,7 +241,9 @@ describe("la cloche et sa feuille", () => {
     expect(sheet).toContain("accessibilityLabel={alertKindLabel(kind)}");
     expect(sheet).toContain("accessibilityHint={t.wishAlerts.kindHints[kind]}");
     expect(sheet.match(/accessibilityLabel=\{bellLabel\(title, state\)\}/g)?.length).toBe(2);
-    expect(sheet).toContain('accessibilityRole="header"');
+    // Charte (croquis 27) : le titre de la feuille commune, un en-tête pour VoiceOver (components/sheet.tsx).
+    expect(sheet).toContain("title={choosing ? t.wishAlerts.sheetTitle : undefined}");
+    expect(read("components/sheet.tsx")).toContain('accessibilityRole="header"');
     expect(bellLabel("Veste en daim", null)).toBe("Créer une alerte pour Veste en daim");
     expect(bellLabel("Veste en daim", state({ priceDrop: true, restock: true }))).toBe(
       "Alerte activée pour Veste en daim : baisse de prix et retour en stock. Toucher pour la modifier"
@@ -251,7 +254,8 @@ describe("la cloche et sa feuille", () => {
 
   it("une cloche sur la fiche et sur chaque envie des listes (Envies et vos collections), zone à part", () => {
     // Lot « fidélité aux maquettes » : posée à côté de « Je l'ai achetée », la moitié de la rangée.
-    expect(envie).toContain('<WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} style={styles.pairButton} />');
+    // Charte d'homogénéité (R7, croquis 10) : une case de la rangée d'actions sous la pièce.
+    expect(envie).toContain("<WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} />");
     expect(envie).toContain("<WishAlertSheet wish={{ id: item.id, title: item.title }} state={alertState} visible={alertSheet}");
     // Liste : la même grille sert à « Toutes » et aux collections (getCollectionWishlist).
     expect(panel).toContain("selectedKey ? getCollectionWishlist(selectedKey, cursor) : getWishlist(cursor)");
@@ -391,11 +395,14 @@ describe("notifications coupées sur le serveur, et le site", () => {
 describe("« Plus disponible », avec une confirmation", () => {
   it("le lien n'envoie rien : il ouvre la confirmation ; seul « Oui, plus disponible » signale", () => {
     expect(using(/\breportStockGone\(/)).toEqual(["components/stock-report-sheet.tsx", "lib/api.ts"]);
-    const confirm = body(stockSheet, "async function confirm()", "const dismiss");
-    expect(confirm).toContain("await reportStockGone(stockReportRequest(target));");
-    expect(stockSheet).toContain('onPress={() => void confirm()}');
-    expect(stockSheet).toContain('testID="confirmer-plus-disponible"');
-    expect(stockSheet).toContain("{t.wishAlerts.reportCancel}");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : la confirmation est l'alerte au centre commune (lib/confirm.ts) :
+    // « Annuler » ne signale rien, seul le bouton de l'action (« Oui, plus disponible ») appelle confirm().
+    const confirm = body(stockSheet, "async function confirm(current: StockReportTarget)", "useEffect(");
+    expect(confirm).toContain("await reportStockGone(stockReportRequest(current));");
+    expect(stockSheet).toContain("confirmDestructive({");
+    expect(stockSheet).toContain("confirmLabel: t.wishAlerts.reportConfirm,");
+    expect(stockSheet).toContain("onConfirm: () => void confirm(target),");
+    expect(stockSheet).toContain("onCancel: onClose,");
     expect(stockSheet).toContain("accessibilityLabel={t.wishAlerts.reportLinkLabel(pieceName)}");
     // Les écrans retiennent seulement la pièce visée.
     expect(body(result, "function handleStockReport()", "/** Voie B (lot c)")).toContain('setStockReport({ kind: "match", id: piece.id, title: pieceTitle(piece.name) });');
@@ -651,7 +658,9 @@ describe("nouvelle version (0041) : le seuil de la baisse de prix", () => {
     expect(en.wishAlerts.targetLabel).toBe("Notify me if the price drops below");
     expect(sheet).toContain("{choice.price_drop && targetFieldShown ? (");
     expect(sheet).toContain('keyboardType="decimal-pad"');
-    expect(sheet).toContain("accessibilityLabel={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}");
+    // Charte (R8) : le champ commun, dont le libellé est aussi le nom lu par VoiceOver (components/text-field.tsx).
+    expect(sheet).toContain("<TextField\n                  label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}");
+    expect(read("components/text-field.tsx")).toContain("accessibilityLabel={label}");
     expect(sheet).toContain("const changedTarget = targetFieldShown && targetText !== initialTargetText.current && target !== \"invalid\" ? target : undefined;");
   });
 });
@@ -709,7 +718,8 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
     expect(sheet).toContain("onSubmitEditing={() => Keyboard.dismiss()}");
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) monte au-dessus du
     // clavier quand on le lui demande (avoidKeyboard) ; « Enregistrer » est dedans.
-    expect(sheet).toContain("<Sheet visible={visible} onClose={dismiss} dismissible={!saving} closeViaVisible avoidKeyboard style={styles.sheet}>");
+    // Charte (croquis 27) : le titre et « Enregistrer » (footer) passés à la feuille commune.
+    expect(sheet).toMatch(/<Sheet\s+visible=\{visible\}\s+onClose=\{dismiss\}\s+dismissible=\{!saving\}\s+closeViaVisible\s+avoidKeyboard\s+style=\{styles\.sheet\}/);
     expect(sheet.indexOf("<Sheet visible")).toBeLessThan(sheet.indexOf('testID="enregistrer-alerte"'));
     expect(sheet.indexOf("</Sheet>")).toBeGreaterThan(sheet.indexOf('testID="enregistrer-alerte"'));
     const shared = read("components/sheet.tsx");

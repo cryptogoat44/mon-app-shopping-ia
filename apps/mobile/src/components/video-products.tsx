@@ -7,7 +7,8 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { VideoProduct } from "@monapp/shared-types";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
+import { surtitre } from "@/theme/surtitre";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { confirmVideoProduct } from "@/lib/api";
@@ -79,18 +80,21 @@ export function VideoProducts({ products, videoUrl, showEmpty, post = false }: {
 
 const styles = themedStyles(() => ({
   section: { gap: space.md, alignSelf: "stretch", marginTop: space.lg },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.body, lineHeight: serifLineHeight.body, color: color.encre },
-  card: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.md, padding: space.md, gap: space.sm },
+  // Charte (R21) : la police éditoriale seulement pour les grands titres ; un titre de section prend le surtitre commun
+  // (comme « Autres propositions » des résultats, croquis 10, et les sections des Messages).
+  title: { ...surtitre, color: color.acier },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  card: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.sm },
   row: { flexDirection: "row", gap: space.md, alignItems: "center" },
-  thumb: { width: 72, height: 72, borderRadius: radius.pieceThumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  thumb: { width: 72, height: 72, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
   text: { flex: 1, gap: 4 },
-  name: { fontSize: font.secondary, color: color.encre, fontWeight: "600", lineHeight: 19 },
-  details: { fontSize: font.caption, color: color.acier, lineHeight: 17 },
+  name: { fontSize: font.secondary, color: color.encre, fontWeight: "600", lineHeight: lineHeight.secondary },
+  details: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   confirm: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   confirmDone: { opacity: 0.7 },
   confirmLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
   confirmDoneLabel: { color: color.acier, textDecorationLine: "none", borderBottomWidth: 0 },
-  error: { fontSize: font.caption, lineHeight: 18 },
-  empty: { fontSize: font.caption, color: color.acier, lineHeight: 18, textAlign: "center", marginTop: space.lg, alignSelf: "stretch" },
+  error: { fontSize: font.caption, lineHeight: lineHeight.caption },
+  empty: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, textAlign: "center", marginTop: space.lg, alignSelf: "stretch" },
 }));

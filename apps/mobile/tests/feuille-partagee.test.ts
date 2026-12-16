@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "../src/lib/sheet-motion";
@@ -136,8 +136,11 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
 
 describe("toutes les feuilles de l'app passent par elle", () => {
   // Hors de ce lot : les menus (barre de tri des résultats, effacer l'historique), la messagerie (menu en verre, déjà en
-  // fondu), les écrans entiers (image en grand, cadrage de la photo de profil, essayage sur le site).
+  // fondu), les écrans entiers (image en grand, cadrage de la photo de profil, essayage sur le site). Charte
+  // d'homogénéité (R3, 16 décembre 2026) : la question avant une action qui détruit, sur le site, est une boîte AU
+  // CENTRE qui apparaît en fondu (components/confirm-dialog.tsx), jamais une feuille : vérifiée plus bas.
   const ELSEWHERE = new Set([
+    "components/confirm-dialog.tsx",
     "components/result-sort-bar.tsx",
     "components/history-erase-sheet.tsx",
     "components/message-actions-sheet.tsx",
@@ -152,6 +155,11 @@ describe("toutes les feuilles de l'app passent par elle", () => {
       if (ELSEWHERE.has(name)) continue;
       expect(code(text), name).not.toMatch(/<Modal\b[^>]*\btransparent\b/);
     }
+    // La question du site : au centre, en fondu, jamais un panneau qui monte du bas.
+    const dialog = read("components/confirm-dialog.tsx");
+    expect(dialog).toContain('<Modal visible={request !== null} transparent animationType="fade" onRequestClose={cancel}>');
+    expect(dialog).toMatch(/backdrop: \{ flex: 1, backgroundColor: color\.voile, alignItems: "center", justifyContent: "center",/);
+    expect(code(dialog)).not.toContain('animationType="slide"');
     // La photo de profil : son menu est une feuille partagée ; seul le cadrage (écran entier, sans voile) reste une Modal.
     const avatar = read("components/avatar-photo-flow.tsx");
     expect(avatar).toContain("<Sheet visible={sheetVisible} onClose={close} onDismiss={launchPending}");
@@ -160,39 +168,55 @@ describe("toutes les feuilles de l'app passent par elle", () => {
 
   it("chaque feuille garde ses fermetures, sa suite et ses repères", () => {
     for (const [file, opening] of [
-      ["components/report-block-menu.tsx", "<Sheet visible={visible} onClose={close} closeLabel={t.moderation.cancel} style={styles.sheet}>"],
       ["components/push-offer-sheet.tsx", "<Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>"],
-      ["components/collection-options-sheet.tsx", "<Sheet visible={visible && opened !== null} onClose={onClose} onDismiss={() => afterClose.flush()} style={styles.sheet}>"],
-      ["components/spot-corrections.tsx", "<Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet}>"],
+      // Charte d'homogénéité (R2, 16 décembre 2026) : la feuille d'options de la collection choisie (« ••• » des Envies)
+      // est devenue le menu d'iOS (components/wishlist-panel.tsx) : components/collection-options-sheet.tsx n'existe plus.
+      // Charte d'homogénéité (croquis 27) : le titre de la feuille passé à la feuille commune.
+      ["components/spot-corrections.tsx", "<Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>"],
       ["components/purchase-question-sheet.tsx", '<Sheet visible={question !== null} onClose={dismiss} dismissible={!busy} onDismiss={() => afterClose.flush()} testID="vous-l-avez-achetee" style={styles.sheet}>'],
-      ["components/stock-report-sheet.tsx", "<Sheet visible={target !== null} onClose={onClose} dismissible={!sending} style={styles.sheet}>"],
-      ["components/wish-alert-sheet.tsx", "<Sheet visible={visible} onClose={dismiss} dismissible={!saving} closeViaVisible avoidKeyboard style={styles.sheet}>"],
-      ["components/friend-shelf-grid.tsx", '<Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet}>'],
-      ["app/(app)/spot/result.tsx", "<Sheet visible={categoryOpen} onClose={() => setCategoryOpen(false)} style={styles.sheet}>"],
+      // Charte d'homogénéité (croquis 27, 16 décembre 2026) : le titre de la feuille passé à la feuille commune.
+      ["components/friend-shelf-grid.tsx", '<Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>'],
     ] as const) {
       expect(read(file), file).toContain(opening);
     }
+    // La feuille de la cloche : ses fermetures inchangées, plus son titre et « Enregistrer » en bas (croquis 27).
+    expect(read("components/wish-alert-sheet.tsx")).toMatch(/<Sheet\s+visible=\{visible\}\s+onClose=\{dismiss\}\s+dismissible=\{!saving\}\s+closeViaVisible\s+avoidKeyboard\s+style=\{styles\.sheet\}\s+title=\{choosing \? t\.wishAlerts\.sheetTitle : undefined\}\s+footer=\{/);
+    // Charte d'homogénéité (16 décembre 2026, R2 et R3) : « Signaler / Bloquer » est la feuille commune des menus
+    // (components/action-menu.tsx, ActionSheet, une feuille partagée) ; « Bloquer » y est confirmé par l'alerte au centre.
+    expect(read("components/report-block-menu.tsx")).toContain("<ActionSheet visible={visible && !asking} onClose={onClose}");
     // « Nouvelle collection » s'ouvre par-dessus « Ajouter à une collection », dans la même fenêtre.
     expect(read("components/add-to-collection-sheet.tsx")).toMatch(/nested=\{\s*<CollectionNameSheet/);
+    // Croquis 27 : les deux feuilles des collections, leur titre centré et UN bouton principal en bas, sans « Fermer ».
+    expect(read("components/add-to-collection-sheet.tsx")).toMatch(/title=\{t\.collections\.sheetTitle\}\s+footer=\{/);
+    expect(read("components/collection-name-sheet.tsx")).toMatch(/title=\{t\.collections\.newCollection\}\s+footer=\{<Button label=\{t\.collections\.create\}/);
+    expect(existsSync(join(__dirname, "../src/components/collection-options-sheet.tsx"))).toBe(false);
     expect(sheet).toMatch(/\{nested\}\s*<\/View>\s*<\/Modal>/);
   });
 
   it("une feuille montée seulement ouverte se ferme par sa référence : son mouvement d'abord, puis la suite", () => {
-    for (const file of ["components/offer-mark.tsx", "components/shop-price-note.tsx", "components/stock-note.tsx", "components/verdict-line.tsx", "components/luxury-resale.tsx", "components/media-remove-sheet.tsx", "components/look-confirm-sheet.tsx"]) {
+    for (const file of ["components/offer-mark.tsx", "components/shop-price-note.tsx", "components/stock-note.tsx", "components/verdict-line.tsx", "components/luxury-resale.tsx", "components/look-confirm-sheet.tsx"]) {
       const text = read(file);
       expect(text, file).toContain("const sheet = useRef<SheetHandle>(null);");
       expect(text, file).toMatch(/<Sheet ref=\{sheet\} visible onClose=\{onClose\}/);
       expect(text, file).toContain("sheet.current?.close(");
     }
-    // « Retirer » et « Créer le lien » partent une fois la feuille descendue.
-    expect(read("components/media-remove-sheet.tsx")).toContain("onPress={() => sheet.current?.close(onConfirm)}");
+    // « Créer le lien » part une fois la feuille descendue.
     expect(read("components/look-confirm-sheet.tsx")).toContain("onPress={() => sheet.current?.close(onConfirm)}");
+    // Charte d'homogénéité (R3, 16 décembre 2026) : retirer de « Mes vidéos et photos », signaler « Plus disponible ? »,
+    // effacer l'historique : plus des feuilles, l'alerte au centre commune (lib/confirm.ts).
+    for (const file of ["components/media-remove-sheet.tsx", "components/stock-report-sheet.tsx", "components/history-erase-sheet.tsx"]) {
+      expect(read(file), file).toContain("confirmDestructive({");
+      expect(read(file), file).not.toMatch(/<Sheet\b|<Modal\b/);
+    }
+    // « Je l'ai achetée » et « Plus » du Résultat : des menus accrochés à leur case (R2), plus des feuilles.
+    expect(read("app/(app)/spot/result.tsx")).not.toMatch(/<Sheet\b|<ResultFeedbackSheet\b/);
   });
 
   it("ouverte sur une donnée, elle la garde affichée en redescendant (jamais une feuille qui se vide en partant)", () => {
     expect(sheet).toMatch(/export function useSheetContent<T>\(value: T \| null\): T \| null \{\s*const \[last, setLast\] = useState\(value\);\s*if \(value !== null && value !== last\) setLast\(value\);\s*return value \?\? last;/);
     expect(read("components/external-link-sheet.tsx")).toContain("const shownUrl = useSheetContent(url);");
-    expect(read("components/remove-follower-sheet.tsx")).toContain("const member = useSheetContent(opened);");
+    // Charte (R3) : retirer un abonné n'est plus une feuille, mais l'alerte au centre (components/remove-follower-sheet.tsx).
+    expect(read("components/remove-follower-sheet.tsx")).toContain("confirmDestructive({");
     expect(read("components/collection-settings-sheet.tsx")).toContain("const shown = useSheetContent(collection);");
   });
 });

@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, LayoutAnimation, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { color, font, radius, size, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { pressedStyle } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { searchFieldOpen, type WishlistSort } from "@/lib/wishlist-view";
 import { scrollTargetToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
-import { CloseIcon, SearchIcon } from "@/components/icons";
+import { ChevronIcon, CloseIcon, SearchIcon } from "@/components/icons";
+import { ActionMenu } from "@/components/action-menu";
+import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet } from "@/components/sheet";
 
 // Écran Envies (2026-11-09, lib/wishlist-view.ts) : en haut de la liste, la
 // recherche (nom ou boutique), le tri (« Récentes », « Prix croissant »,
@@ -31,6 +32,11 @@ import { Sheet } from "@/components/sheet";
 // (wishlist-panel.tsx efface le reste, comme la recherche de profils du Fil) ;
 // sur sa ligne, le champ (une croix efface les mots) et « Annuler », qui
 // efface les mots et rend les Envies. L'état ouvert vient du panneau.
+// Charte d'homogénéité (16 décembre 2026, règles R2, R5, R16, R22) : le tri s'ouvre dans le menu déroulant d'iOS
+// accroché à sa pastille (croquis 17 « Trier, menu d'iOS »), la coche sur le tri en cours (ailleurs, la feuille commune
+// avec les mêmes lignes cochables) ; la pastille est celle du tri des résultats. Le champ de recherche a la forme de
+// celui de Spotter en haut de l'écran (coins de 12, croquis 14), son texte d'attente dans le gris lisible sur son fond.
+// Recherche sans résultat : l'écran vide commun (croquis 26), « Effacer la recherche » en seule action.
 
 /** La recherche des Envies ouverte en haut de l'écran (build 11, troisième vague) : un seul mouvement, celui de la
  * recherche de profils du Fil (LayoutAnimation : ce qui est au-dessus du champ s'efface, la ligne du champ monte, et la
@@ -119,7 +125,6 @@ export function WishlistTools({
   /** Total calculé sur une partie des envies seulement : le dire. */
   note: string | null;
 }) {
-  const [sortOpen, setSortOpen] = useState(false);
   const searching = searchFieldOpen(searchOpened, query);
   const currentSort = sortOptions().find((option) => option.value === sort) ?? sortOptions()[0]!;
 
@@ -136,13 +141,13 @@ export function WishlistTools({
         {searching ? (
           <>
             <View style={styles.searchBar}>
-              <SearchIcon size={18} tint={color.acier} strokeWidth={1.6} />
+              <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
               <TextInput
                 style={styles.searchInput}
                 value={query}
                 onChangeText={onQueryChange}
                 placeholder={t.wishlist.searchPlaceholder}
-                placeholderTextColor={color.acier}
+                placeholderTextColor={color.acierSurPlinthe}
                 accessibilityLabel={t.wishlist.searchLabel}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -153,12 +158,20 @@ export function WishlistTools({
                 importantForAutofill="no"
                 autoFocus={searchOpened}
                 returnKeyType="search"
+                // Le clavier suit le thème de l'app (R12), pas celui du téléphone.
+                keyboardAppearance={getActiveScheme()}
                 maxLength={80}
                 testID="recherche-envies"
               />
               {/* La croix efface les mots ; la recherche reste ouverte. */}
               {query.length > 0 ? (
-                <Pressable onPress={() => onQueryChange("")} style={styles.iconButton} accessibilityRole="button" accessibilityLabel={t.wishlist.clearSearch} testID="effacer-recherche-envies">
+                <Pressable
+                  onPress={() => onQueryChange("")}
+                  style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.wishlist.clearSearch}
+                  testID="effacer-recherche-envies"
+                >
                   <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
                 </Pressable>
               ) : null}
@@ -170,7 +183,7 @@ export function WishlistTools({
                 onQueryChange("");
                 setSearchOpened(false);
               }}
-              style={styles.cancel}
+              style={({ pressed }) => [styles.cancel, pressed ? pressedStyle : null]}
               accessibilityRole="button"
               testID="fermer-recherche-envies"
             >
@@ -182,75 +195,55 @@ export function WishlistTools({
             <View style={styles.totalSlot}>{totalLine}</View>
             <Pressable
               onPress={() => setSearchOpened(true)}
-              style={styles.iconButton}
+              style={({ pressed }) => [styles.iconButton, pressed ? pressedStyle : null]}
               accessibilityRole="button"
               accessibilityLabel={t.wishlist.searchLabel}
               testID="ouvrir-recherche-envies"
             >
-              <SearchIcon size={20} tint={color.encre} strokeWidth={1.6} />
+              <SearchIcon size={22} tint={color.encre} strokeWidth={1.6} />
             </Pressable>
-            {/* Le tri, hors de la recherche ouverte (sa ligne : le champ et « Annuler », rien d'autre). */}
-            <Pressable
-              onPress={() => setSortOpen(true)}
+            {/* Le tri, hors de la recherche ouverte (sa ligne : le champ et « Annuler », rien d'autre). Le tri ne change
+                que si le choix est nouveau ; VoiceOver lit le tri choisi en entier. */}
+            <ActionMenu
+              label={t.wishlist.sortButtonLabel(currentSort.label)}
+              title={t.wishlist.sortLabel}
+              actions={sortOptions().map((option) => ({
+                key: option.value,
+                label: option.label,
+                checked: option.value === sort,
+                onPress: () => {
+                  if (option.value !== sort) onSortChange(option.value);
+                },
+              }))}
               style={styles.sortButton}
-              accessibilityRole="button"
-              accessibilityLabel={t.wishlist.sortButtonLabel(currentSort.label)}
               testID="bouton-tri-envies"
             >
-              <Text style={styles.sortButtonLabel} numberOfLines={1}>
-                {t.wishlist.sortShort[sort]} ▾
-              </Text>
-            </Pressable>
+              <View style={styles.sortChip}>
+                <Text style={styles.sortChipLabel} numberOfLines={1}>
+                  {t.wishlist.sortShort[sort]}
+                </Text>
+                <ChevronIcon direction="down" size={14} tint={color.blanc} strokeWidth={1.7} />
+              </View>
+            </ActionMenu>
           </>
         )}
       </View>
       {searching ? totalLine : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
-      {/* Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu,
-          la feuille qui monte, glisser vers le bas pour fermer. */}
-      <Sheet visible={sortOpen} onClose={() => setSortOpen(false)} style={styles.sheet}>
-        <Text style={styles.sheetTitle} accessibilityRole="header">
-          {t.wishlist.sortLabel}
-        </Text>
-        <View style={styles.radios} accessibilityRole="radiogroup" accessibilityLabel={t.wishlist.sortLabel}>
-          {sortOptions().map((option) => {
-            const selected = option.value === sort;
-            return (
-              <Pressable
-                key={option.value}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                aria-checked={selected}
-                accessibilityLabel={option.label}
-                onPress={() => {
-                  if (!selected) onSortChange(option.value);
-                  setSortOpen(false);
-                }}
-                style={[styles.radio, selected ? styles.radioActive : null]}
-                testID={`tri-envies-${option.value}`}
-              >
-                <Text style={[styles.radioLabel, selected ? styles.radioLabelActive : null]}>{option.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable style={styles.closeButton} onPress={() => setSortOpen(false)} accessibilityRole="button">
-          <Text style={styles.closeLabel}>{t.common.close}</Text>
-        </Pressable>
-      </Sheet>
     </View>
   );
 }
 
-/** Recherche sans résultat : le dire, et proposer de l'effacer. */
+/** Recherche sans résultat : le dire, et proposer de l'effacer (l'écran vide commun, croquis 26). */
 export function WishlistSearchEmpty({ message, onClear }: { message: string; onClear: () => void }) {
   return (
-    <View style={styles.empty} testID="recherche-envies-vide">
-      <Text style={styles.emptyText}>{message}</Text>
-      <Pressable style={styles.emptyButton} onPress={onClear} accessibilityRole="button">
-        <Text style={styles.emptyButtonLabel}>{t.wishlist.clearSearch}</Text>
-      </Pressable>
-    </View>
+    <EmptyState
+      icon={<SearchIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+      title={t.wishlist.searchEmptyTitle}
+      message={message}
+      action={{ label: t.wishlist.clearSearch, onPress: onClear, variant: "tertiary" }}
+      testID="recherche-envies-vide"
+    />
   );
 }
 
@@ -258,6 +251,7 @@ const styles = themedStyles(() => ({
   tools: { paddingBottom: space.sm },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.xs, minHeight: size.touchTarget },
   totalSlot: { flex: 1, minWidth: 140 },
+  // Le champ de Spotter en haut de l'écran (components/recent-searches.tsx, croquis 14) : plein, coins de 12.
   searchBar: {
     flex: 1,
     minWidth: 180,
@@ -266,39 +260,33 @@ const styles = themedStyles(() => ({
     gap: space.sm,
     minHeight: size.touchTarget,
     backgroundColor: color.plinthe,
-    borderRadius: radius.full,
-    paddingLeft: space.md,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    paddingLeft: 12,
   },
-  searchInput: { flex: 1, fontSize: font.secondary, color: color.encre, paddingVertical: 10 },
+  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
+  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   iconButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // « Annuler », à droite du champ, comme la recherche de profils du Fil (components/profile-search.tsx).
   cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center", paddingLeft: space.sm },
-  cancelLabel: { fontSize: font.body, color: color.encre },
+  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  // La zone de 44 pt du menu du tri ; la pastille de 32 pt dessinée dedans (celle du tri des résultats, croquis 17).
   sortButton: {
     minWidth: size.touchTarget,
     minHeight: size.touchTarget,
-    paddingHorizontal: space.md,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  sortButtonLabel: { fontSize: font.caption, color: color.encre, fontWeight: "600" },
-  total: { fontSize: font.caption, color: color.encre, fontWeight: "600", lineHeight: 18 },
+  sortChip: {
+    minHeight: 32,
+    paddingVertical: space.xs,
+    paddingHorizontal: 12,
+    borderRadius: radius.full,
+    backgroundColor: color.vert,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+  },
+  sortChipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.medium, color: color.blanc, flexShrink: 1 },
+  total: { fontSize: font.caption, color: color.encre, fontWeight: weight.semibold, lineHeight: lineHeight.caption },
   totalUnder: { marginTop: space.xs },
-  note: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: 18 },
-  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
-  sheetTitle: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  radios: { gap: space.xs },
-  radio: { minHeight: size.touchTarget, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, justifyContent: "center", paddingHorizontal: space.md },
-  radioActive: { backgroundColor: color.vert, borderColor: color.vert },
-  radioLabel: { fontSize: font.secondary, color: color.encre },
-  radioLabelActive: { color: color.blanc, fontWeight: "600" },
-  closeButton: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", marginTop: space.xs },
-  closeLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  empty: { alignItems: "center", paddingHorizontal: space.md, paddingTop: space.lg },
-  emptyText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: 20 },
-  emptyButton: { minHeight: size.touchTarget, justifyContent: "center", paddingHorizontal: space.md, marginTop: space.xs },
-  emptyButtonLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  note: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },
 }));

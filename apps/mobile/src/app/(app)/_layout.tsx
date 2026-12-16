@@ -1,4 +1,5 @@
-import { Stack } from "expo-router";
+import { View } from "react-native";
+import { Stack, useSegments } from "expo-router";
 import { AppNotices } from "@/components/app-notices";
 import { EDGE_BACK_GESTURE, NO_BACK_GESTURE } from "@/lib/back-gesture";
 import { SHARED_LINK_ENTRY } from "@/lib/use-link-entry";
@@ -6,6 +7,7 @@ import { useSharedItemArrival } from "@/lib/use-shared-item";
 import { usePushNotifications } from "@/lib/use-push-notifications";
 import { useStatusesLoaded } from "@/lib/use-statuses-loaded";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
+import { themedStyles } from "@/theme/themed-styles";
 
 /** Le paramètre `entree` de l'adresse des résultats (« attente » quand ils s'ouvrent depuis l'attente) et du lecteur
  * (« partage » quand il s'ouvre par un partage). */
@@ -26,9 +28,19 @@ export default function AppLayout() {
   // son adresse ou rechargé (profil d'un membre, collection d'un ami, envie,
   // Réglages…) montre lui aussi « Message », « Collections »…
   useStatusesLoaded();
+  // Charte d'homogénéité (R10, 16 décembre 2026) : les bandeaux discrets (politique, statistiques) seulement à la
+  // racine d'un onglet, à la place des messages courts au-dessus de la pilule ; jamais sur un écran poussé, où ils
+  // couvraient la zone d'écriture d'une conversation ou le bouton du bas. Cachés (pas retirés) : ils reviennent tels
+  // quels au retour sur un onglet, sans relire le serveur.
+  const segments = useSegments() as string[];
+  const onTabRoot = segments[1] === "(tabs)" && segments.length <= 3;
   return (
     <>
-      <Stack screenOptions={{ headerShown: false }}>
+      {/* Charte d'homogénéité (R6, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
+          partout où « ‹ » revient simplement en arrière, le geste de l'iPhone revient en arrière DEPUIS LE BORD GAUCHE
+          (jamais le plein écran d'iOS 26, qui prenait les gestes du contenu : listes qui glissent, frises, tracés).
+          Chaque écran qui perdrait quelque chose le coupe lui-même (lib/use-back-gesture.ts). */}
+      <Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>
         <Stack.Screen name="(tabs)" />
         {/* Build 11, troisième vague (« slider vers la droite pour retourner, avec une transition fluide », essai du
             fondateur du 15 décembre 2026 ; lib/back-gesture.ts) : sur les écrans du parcours de Spotter, l'iPhone revient
@@ -56,7 +68,14 @@ export default function AppLayout() {
         <Stack.Screen name="spot/result" options={({ route }) => (resultEntry(route.params) === WAITING_ENTRY ? { animation: "none" } : {})} />
       </Stack>
       {/* Messages discrets (information de mise à jour, demande « statistiques ») et réglage de la collecte. */}
-      <AppNotices />
+      <View pointerEvents="box-none" style={[styles.notices, onTabRoot ? null : styles.hidden]}>
+        <AppNotices />
+      </View>
     </>
   );
 }
+
+const styles = themedStyles(() => ({
+  notices: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  hidden: { display: "none" },
+}));

@@ -52,7 +52,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { color, font, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
@@ -74,8 +74,9 @@ const STEP_REPEAT_MS = 100;
 /** VoiceOver : balayer haut/bas sur la barre avance ou recule d'une seconde (les pas font le dixième). */
 const ACCESSIBILITY_STEP_S = 1;
 const ICON = 20;
-/** Le temps grandit avec le texte, au plus de 30 %. */
-export const TIME_MAX_FONT_SCALE = 1.3;
+/** Le temps grandit avec le texte, au plus de 40 % (charte d'homogénéité, R20, 16 décembre 2026 : un plafond seulement là où
+ * la rangée ne peut pas grandir, et alors jamais sous 1,4). */
+export const TIME_MAX_FONT_SCALE = 1.4;
 /** Rond au repos et pendant le glissé ; le toucher l'attrape à 22 pt près. */
 const KNOB = 24;
 const KNOB_DRAGGING = 32;
@@ -693,7 +694,7 @@ const styles = themedStyles(() => ({
   fill: { height: "100%", borderRadius: TRACK_HEIGHT / 2, backgroundColor: color.encre },
   knob: { position: "absolute", top: TRACK_Y - KNOB / 2, left: 0, width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: color.encre },
   tick: { position: "absolute", top: TRACK_Y - TICK_HEIGHT / 2, width: TICK_WIDTH, height: TICK_HEIGHT, borderRadius: TICK_WIDTH / 2, backgroundColor: color.acier },
-  hint: { position: "absolute", top: HINT_TOP, left: 0, right: 0, textAlign: "center", fontSize: font.caption, lineHeight: 18, color: color.acier },
+  hint: { position: "absolute", top: HINT_TOP, left: 0, right: 0, textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   tail: { position: "absolute", top: BUBBLE_TOP + BUBBLE_HEIGHT - 7, left: 0, width: 10, height: 10, backgroundColor: color.encre },
   bubble: { position: "absolute", top: BUBBLE_TOP, left: 0, width: BUBBLE_WIDTH, height: BUBBLE_HEIGHT, borderRadius: BUBBLE_HEIGHT / 2, backgroundColor: color.encre, alignItems: "center", justifyContent: "center" },
   bubbleText: { fontSize: font.body, fontWeight: "600", color: color.blanc, fontVariant: ["tabular-nums"] },
@@ -720,7 +721,8 @@ const styles = themedStyles(() => ({
   capsuleTouch: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   capsule: { height: 36, minWidth: 44, paddingHorizontal: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
   capsuleNarrow: { paddingHorizontal: space.sm },
-  capsuleLabel: { fontSize: 14, fontWeight: "600", color: color.encre, fontVariant: ["tabular-nums"] },
+  // Charte (R21) : une taille des jetons (13, la légende) ; au plus grand texte, la même taille qu'avant (14 × 1,3 = 13 × 1,4).
+  capsuleLabel: { fontSize: font.caption, fontWeight: "600", color: color.encre, fontVariant: ["tabular-nums"] },
   capsuleLabelOff: { color: color.acier },
   // La carte du moment : exactement la place de la barre et de sa rangée (108 pt), rien ne saute.
   momentCard: {
@@ -736,10 +738,10 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  momentThumb: { width: 50, height: 88, borderRadius: radius.pieceThumb, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
+  momentThumb: { width: 50, height: 88, borderRadius: radius.thumb, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
   momentText: { flex: 1, justifyContent: "center", gap: 2 },
   momentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  momentLine: { fontSize: font.caption, lineHeight: 18, color: color.acier },
+  momentLine: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   momentLinkBox: { alignSelf: "flex-start", paddingTop: 2 },
   momentLink: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   momentCancel: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, justifyContent: "center", alignItems: "center" },

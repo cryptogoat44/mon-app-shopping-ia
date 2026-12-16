@@ -176,12 +176,13 @@ describe("la carte « À voir dans Instagram »", () => {
     expect(card).not.toMatch(/\.sort\(/);
   });
 
-  it("chaque état : chargement (ligne fine, pas de rond), vide, erreur ou hors ligne avec « Réessayer », section absente quand le serveur ne la donne pas", () => {
+  it("chaque état : chargement (squelette des lignes, pas de rond), vide, erreur ou hors ligne avec « Réessayer », section absente quand le serveur ne la donne pas", () => {
     expect(card).toContain('state.kind === "loading"');
     expect(card).not.toContain("ActivityIndicator");
+    // Charte d'homogénéité (R25 et R16, 16 décembre 2026) : le squelette commun, puis l'état « erreur » commun.
+    expect(card).toContain("<Skeleton style={styles.thumb} />");
     expect(card).toContain("t.videoLink.elsewhere.piecesEmpty");
-    expect(card).toContain("{state.offline ? t.common.offline : t.videoLink.elsewhere.piecesFailed}");
-    expect(card).toContain("t.videoLink.retry");
+    expect(card).toContain("<LoadFailure message={state.offline ? t.common.offline : t.videoLink.elsewhere.piecesFailed} onRetry={onRetry} />");
     expect(card).toContain('{pieces.kind !== "off" ? <FoundPiecesSection state={pieces} onRetry={onRetry} onOpen={openPiece} /> : null}');
   });
 
@@ -222,7 +223,11 @@ describe("la page « La pièce trouvée depuis cette vidéo »", () => {
   });
 
   it("chaque état : chargement (ligne fine), pièce plus montrée, erreur, hors ligne avec « Réessayer » ; prix datés du jour de la recherche", () => {
-    expect(page).toContain('{state.kind === "gone" ? t.videoLink.elsewhere.pieceGone : state.offline ? t.common.offline : t.common.genericError}');
+    // Charte d'homogénéité (R16 et R25, 16 décembre 2026) : le squelette de la page, l'état « erreur » commun, l'état vide
+    // commun pour la pièce plus montrée (une phrase, UNE action).
+    expect(page).toContain("<LoadFailure message={state.offline ? t.common.offline : t.common.genericError} onRetry={load} />");
+    expect(page).toContain("<EmptyState title={t.videoLink.elsewhere.pieceGone}");
+    expect(page).toContain("<Skeleton style={styles.skeletonButton} />");
     expect(page).not.toContain("ActivityIndicator");
     expect(page).toContain("t.videoLink.elsewhere.pieceTop(formatDayMonth(notedOn, locale))");
     expect(page).toContain("<ResultTabBar");

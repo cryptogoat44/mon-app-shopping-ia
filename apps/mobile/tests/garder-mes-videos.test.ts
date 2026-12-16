@@ -162,7 +162,11 @@ describe("branchements", () => {
     expect(row).toContain("if (items.length === 0) return null;");
     // Le toucher rouvre le lecteur officiel au dernier moment spotté (la trace), sinon le lien seul.
     expect(row).toContain('if (item.lastSearchId) return router.push({ pathname: "/spot/lecteur", params: { url: item.url, search: item.lastSearchId } });');
-    expect(row).toContain("onLongPress={onRemove}");
+    // Charte d'homogénéité (R4 et R3, 16 décembre 2026) : l'appui long ouvre le menu de l'affiche (« Rouvrir »,
+    // « Retirer » en rouge, qui pose l'alerte au centre) ; VoiceOver garde les deux actions.
+    expect(row).toContain("<ActionContextMenu actions={actions}>");
+    expect(row).toContain('{ key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },');
+    expect(row).toContain('confirmMediaRemove({ scope: "one", item }, () => void confirmRemove(item));');
     expect(row).toContain("setTimeout(() => void sweep(userId), SWEEP_DELAY_MS)");
     const settings = source("app/(app)/settings.tsx");
     expect(settings.indexOf("<MediaLibrarySetting />")).toBeGreaterThan(settings.indexOf("<HistoryEraseSetting />"));

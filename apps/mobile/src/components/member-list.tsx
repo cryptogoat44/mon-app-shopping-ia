@@ -1,14 +1,20 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { MemberRow } from "@monapp/shared-types";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space, size, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
+import { EmptyState, type EmptyStateAction } from "@/components/empty-state";
+import { Button } from "@/components/button";
+import { AppRefreshControl } from "@/components/refresh-control";
+import { ActionContextMenu } from "@/components/action-menu";
 import { LockIcon } from "@/components/icons";
 import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
+import type { MenuAction } from "@/lib/native-menus";
 import { Skeleton } from "@/components/skeleton";
+import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Une liste de membres (lot « vie sociale ») : demandes d'abonnement reçues,
@@ -16,6 +22,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // y figure (lib/memberRows.ts) : une page peut être plus courte que prévu, ou
 // vide, alors qu'il en reste — seul `hasMore` dit s'il y a une suite. Jamais
 // de date dans une ligne. La liste occupe l'écran et défile elle-même.
+// Charte d'homogénéité (16 décembre 2026) : 16 pt de marge (R19) ; l'appui long sur une ligne ouvre le menu d'iOS
+// avec ses actions (R4, `rowActions`), que VoiceOver garde ; la liste vide est l'écran vide commun (R16, croquis 26 :
+// une icône fine, une phrase, au plus une action) ; « Afficher la suite » est le bouton encadré commun (R9) ; tirer
+// pour rafraîchir a la roue aux couleurs du thème (R24).
 
 export interface MemberListProps {
   /** null : premier chargement en cours. */
@@ -34,8 +44,10 @@ export interface MemberListProps {
   onOpenProfile: (member: MemberRow) => void;
   /** Boutons propres à la liste, à droite de chaque ligne (Accepter / Refuser…). */
   renderActions?: (member: MemberRow) => ReactNode;
-  /** Sous la phrase d'une liste vide (par exemple « Trouver des profils »). */
-  emptyAction?: ReactNode;
+  /** Le menu de l'appui long d'une ligne (R4) : les mêmes gestes que ses boutons, et Signaler / Bloquer. */
+  rowActions?: (member: MemberRow) => readonly MenuAction[];
+  /** L'action unique d'une liste vide (par exemple « Rechercher des profils »). */
+  emptyAction?: EmptyStateAction;
   /** La fin de la liste est atteinte en défilant : charger la suite, si l'écran le veut. */
   onEndReached?: () => void;
   /** Tirer pour rafraîchir. */
@@ -43,6 +55,8 @@ export interface MemberListProps {
   onRefresh?: () => void;
   /** Une phrase sous la liste (« Aimé par » : certains comptes n'apparaissent pas). */
   footerNote?: string | null;
+  /** Le défilement suivi par la barre de l'écran (R32 : son filet quand la liste passe dessous). */
+  scrollProps?: { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number };
 }
 
 export function MemberList({
@@ -57,11 +71,13 @@ export function MemberList({
   loadMoreLabel,
   onOpenProfile,
   renderActions,
+  rowActions,
   emptyAction,
   onEndReached,
   refreshing,
   onRefresh,
   footerNote,
+  scrollProps,
 }: MemberListProps) {
   if (members === null) {
     if (error) {
@@ -93,71 +109,76 @@ export function MemberList({
       contentContainerStyle={styles.content}
       renderItem={({ item: member }) => (
         <View style={styles.row}>
-          <Pressable onPress={() => onOpenProfile(member)} style={styles.person} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(member.displayName)}>
-            <Avatar uri={member.avatarUrl} userId={member.id} displayName={member.displayName} username={member.username} size={40} />
-            <View style={styles.rowText}>
-              <View style={styles.nameLine}>
-                <Text style={styles.displayName} numberOfLines={1}>
-                  {member.displayName}
-                </Text>
-                {member.isPrivate ? (
-                  <View accessible accessibilityLabel={t.privateAccount.lockLabel}>
-                    <LockIcon size={14} tint={color.acier} />
+          {/* La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx). */}
+          <View style={styles.person}>
+            <ActionContextMenu actions={rowActions?.(member) ?? []}>
+              {(menu) => (
+                <Pressable
+                  onPress={() => onOpenProfile(member)}
+                  {...menu}
+                  style={withPressed(styles.personLink)}
+                  accessibilityRole="link"
+                  accessibilityLabel={t.common.viewProfile(member.displayName)}
+                >
+                  <Avatar uri={member.avatarUrl} userId={member.id} displayName={member.displayName} username={member.username} size={44} />
+                  <View style={styles.rowText}>
+                    <View style={styles.nameLine}>
+                      <Text style={styles.displayName} numberOfLines={1}>
+                        {member.displayName}
+                      </Text>
+                      {member.isPrivate ? (
+                        <View accessible accessibilityLabel={t.privateAccount.lockLabel}>
+                          <LockIcon size={14} tint={color.acier} />
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.username} numberOfLines={1}>
+                      @{member.username}
+                    </Text>
                   </View>
-                ) : null}
-              </View>
-              <Text style={styles.username} numberOfLines={1}>
-                @{member.username}
-              </Text>
-            </View>
-          </Pressable>
+                </Pressable>
+              )}
+            </ActionContextMenu>
+          </View>
           {renderActions ? <View style={styles.actions}>{renderActions(member)}</View> : null}
         </View>
       )}
-      // Personne à montrer, et plus rien à charger : la phrase de la liste vide.
+      // Personne à montrer, et plus rien à charger : l'écran vide commun (croquis 26).
       ListEmptyComponent={
         hasMore ? null : (
-          <View>
-            <Text style={styles.empty}>{emptyText}</Text>
-            {emptyAction}
-          </View>
+          <EmptyState title={emptyText} action={emptyAction} />
         )
       }
       ListFooterComponent={
         <View>
           {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
-          {loadingMore ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
-          {hasMore && !loadingMore ? (
-            <Pressable style={styles.more} onPress={onLoadMore} accessibilityRole="button">
-              <Text style={styles.moreLabel}>{loadMoreLabel}</Text>
-            </Pressable>
-          ) : null}
+          {/* Occupé : la roue dans le bouton, qui garde sa largeur (R25). */}
+          {hasMore || loadingMore ? <Button variant="secondary" label={loadMoreLabel} onPress={onLoadMore} loading={loadingMore} style={styles.more} /> : null}
           {footerNote ? <Text style={styles.footerNote}>{footerNote}</Text> : null}
         </View>
       }
       onEndReached={onEndReached}
       onEndReachedThreshold={0.4}
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing === true} onRefresh={onRefresh} tintColor={color.encre} /> : undefined}
+      refreshControl={onRefresh ? <AppRefreshControl refreshing={refreshing === true} onRefresh={onRefresh} /> : undefined}
+      {...scrollProps}
     />
   );
 }
 
 const styles = themedStyles(() => ({
-  content: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: 480, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Écran étroit ou texte agrandi : les boutons passent sous le nom, alignés à
   // droite, plutôt que de l'écraser (lib/member-lists.ts).
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.filet },
-  person: { flex: 1, minWidth: MEMBER_NAME_MIN_WIDTH, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
-  avatarPlaceholder: { width: 40, height: 40, borderRadius: radius.full },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
+  person: { flex: 1, minWidth: MEMBER_NAME_MIN_WIDTH },
+  personLink: { flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
+  avatarPlaceholder: { width: 44, height: 44, borderRadius: radius.full },
   rowText: { flex: 1 },
   nameLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  displayName: { flexShrink: 1, fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  username: { fontSize: font.caption, color: color.acier },
-  actions: { flexDirection: "row", alignItems: "center", gap: space.xs, marginLeft: "auto" },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, lineHeight: 20 },
+  displayName: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  actions: { flexDirection: "row", alignItems: "center", gap: space.sm, marginLeft: "auto" },
   moreError: { fontSize: font.secondary, marginTop: space.md },
-  loader: { marginTop: space.md },
-  more: { alignSelf: "center", marginTop: space.md, minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  moreLabel: { fontSize: font.secondary, fontWeight: "600", color: color.vert },
-  footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.lg, lineHeight: 18 },
+  more: { alignSelf: "center", marginTop: space.md },
+  footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.lg, lineHeight: lineHeight.caption },
 }));

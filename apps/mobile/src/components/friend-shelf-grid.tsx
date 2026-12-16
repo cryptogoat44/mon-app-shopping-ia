@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { color, font, radius, size, space } from "@/theme/tokens";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { fetchUserVault, fetchUserWishlist } from "@/lib/api";
 import { sharedItemImage, sharedItemPrice } from "@/lib/collections";
 import { loadErrorMessage } from "@/lib/load-error";
+import { openMerchantLink } from "@/lib/merchant-links";
+import type { MenuAction } from "@/lib/native-menus";
 import { friendShelfDetails, shelfCellImageSize, shelfCellLabel, type ShelfItem, type ShelfKind } from "@/lib/friend-shelves";
 
 export type { ShelfItem } from "@/lib/friend-shelves";
+import { ActionContextMenu } from "@/components/action-menu";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
@@ -123,21 +127,49 @@ export function useFriendShelf(userId: string, kind: ShelfKind, active: boolean,
   return { items, status, error, loadingMore, moreError, reload, loadMore, retryMore };
 }
 
-/** Une case de la grille (3 par rangée) : la tuile de grille seule ; le nom est dans le libellé. */
+/** Une case de la grille (3 par rangée) : la tuile de grille seule ; le nom est dans le libellé.
+ * Charte d'homogénéité (16 décembre 2026, règle R4) : l'appui long ouvre le menu contextuel d'iOS avec ce qu'on peut
+ * faire de la case (lecture seule) : « Ouvrir », et pour une envie, sur l'iPhone, « Voir chez … » (la mention « lien
+ * affilié » dans le libellé, comme le bouton de la feuille ; le site garde le bouton de la feuille, qui ouvre la
+ * boutique dans le geste même, sans être pris pour une fenêtre indésirable). VoiceOver a les mêmes actions. */
 export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (entry: ShelfItem) => void }) {
   const thumb = entry.kind === "wishes" ? sharedItemImage(entry.item) : entry.item.imageUrl;
   const hd = entry.kind === "wishes" ? entry.item.imageUrl : (entry.item.imageHdUrl ?? entry.item.imageUrl);
   return (
-    <Pressable style={styles.cell} onPress={() => onOpen(entry)} accessibilityRole="button" accessibilityLabel={shelfCellLabel(entry)} testID={`etagere-${entry.kind}-${entry.item.id}`}>
-      {thumb === null ? (
-        <View style={styles.cellEmpty}>
-          <ImageUnavailable variant="tile" accessible={false} />
-        </View>
-      ) : (
-        <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} />
-      )}
-    </Pressable>
+    // La largeur de la case vient de cette vue (le menu d'appui long d'iOS prend celle de son parent).
+    <View style={styles.cell}>
+      <ActionContextMenu actions={shelfCellActions(entry, onOpen)}>
+        {(menu) => (
+          <Pressable onPress={() => onOpen(entry)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={shelfCellLabel(entry)} testID={`etagere-${entry.kind}-${entry.item.id}`}>
+            {thumb === null ? (
+              <View style={styles.cellEmpty}>
+                <ImageUnavailable variant="tile" accessible={false} />
+              </View>
+            ) : (
+              <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} />
+            )}
+          </Pressable>
+        )}
+      </ActionContextMenu>
+    </View>
   );
+}
+
+/** Les actions de l'appui long sur une case (lecture seule : rien ne se garde ni ne se modifie ici). */
+function shelfCellActions(entry: ShelfItem, onOpen: (entry: ShelfItem) => void): MenuAction[] {
+  const actions: MenuAction[] = [{ key: "open", label: t.friendShelves.open, onPress: () => onOpen(entry) }];
+  if (Platform.OS === "ios" && entry.kind === "wishes" && entry.item.merchantUrl) {
+    const url = entry.item.merchantUrl;
+    const label = t.merchant.viewAt(entry.item.merchantName);
+    actions.push({
+      key: "shop",
+      label: entry.item.isAffiliate ? `${label} ${t.wishlistItem.affiliateMention}` : label,
+      systemImage: "link",
+      // Le même passage que le bouton de la feuille (même contexte, aucune proposition d'origine pour un ami).
+      onPress: () => void openMerchantLink({ matchId: null, url, context: "received" }),
+    });
+  }
+  return actions;
 }
 
 /** La petite feuille d'une case : l'image en grand, le nom, puis le prix et
@@ -156,17 +188,16 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   const details = friendShelfDetails(entry, getActiveLocale());
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer.
+  // Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : le nom de la
+  // pièce en titre de la feuille (centré, 17 pt), et plus de bouton « Fermer » : on tire vers le bas ou on touche le fond.
   return (
-    <Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet}>
+    <Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>
       <ScrollView contentContainerStyle={styles.sheetContent}>
         {small === null || large === null ? (
           <ImageUnavailable variant="frame" />
         ) : (
           <PieceTile variant="hero" size="large" hdUri={large} fallbackUri={small} accessibilityLabel={entry.item.title} style={styles.image} />
         )}
-        <Text style={styles.title} accessibilityRole="header">
-          {entry.item.title}
-        </Text>
         {meta ? <Text style={styles.meta}>{meta}</Text> : null}
         {details.map((line) => (
           <Text key={line} style={styles.meta}>
@@ -177,9 +208,6 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
         {entry.kind === "wishes" && entry.item.merchantUrl ? (
           <MerchantLinkButton url={entry.item.merchantUrl} merchantName={entry.item.merchantName} matchId={null} context="received" isAffiliate={entry.item.isAffiliate} />
         ) : null}
-        <Pressable style={styles.closeButton} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.closeLabel}>{t.friendShelves.close}</Text>
-        </Pressable>
       </ScrollView>
     </Sheet>
   );
@@ -188,18 +216,15 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
 const styles = themedStyles(() => ({
   cell: { width: "32%" },
   // Case sans image : la place de la tuile, « Image indisponible » sur le fond des pièces.
-  cellEmpty: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.pieceGrid, borderCurve: "continuous", overflow: "hidden" },
+  cellEmpty: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   sheet: {
     maxHeight: "85%",
     flexShrink: 1,
     width: "100%",
-    maxWidth: 640,
+    maxWidth: size.contentMaxWidth,
     alignSelf: "center",
   },
-  sheetContent: { padding: space.lg, gap: space.sm, paddingBottom: space.xxl },
+  sheetContent: { paddingHorizontal: space.md, paddingBottom: space.xl, gap: space.sm },
   image: { maxWidth: size.contentMaxWidth, alignSelf: "center" },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre, marginTop: space.sm },
-  meta: { fontSize: font.secondary, color: color.acier },
-  closeButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  closeLabel: { fontSize: font.body, color: color.encre, fontWeight: "600" },
+  meta: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
 }));

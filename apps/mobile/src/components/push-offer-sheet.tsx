@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Keyboard, Linking, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Linking, Platform, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { disablePush, enablePush, loadActivityDecisions, loadPushDecision, pushPermission, pushSupported } from "@/lib/push";
@@ -10,6 +10,7 @@ import { afterKeyboardHidden } from "@/lib/after-keyboard";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
+import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 
@@ -23,6 +24,10 @@ import { Sheet } from "@/components/sheet";
 // feuille de la cloche (PushOfferPanel, components/wish-alert-sheet.tsx).
 // Lot « découverte » : celle de l'activité (`kind` « activity ») : « Activer »
 // allume les quatre sortes d'un coup, « Plus tard » est gardé pour les quatre.
+// Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour) : le
+// titre centré, puis l'explication ; en bas, UN bouton plein, toute la largeur (« Activer les notifications », la roue
+// à la place du libellé pendant la demande, R9, R25), et « Plus tard » en texte seul dessous. Refusées par iOS :
+// « Ouvrir les Réglages » seul (R29) ; plus de bouton « Fermer » (on tire la feuille vers le bas ou on touche le fond).
 
 /** Ce qu'une feuille propose : les messages, les alertes, ou l'activité (ses quatre sortes ensemble). */
 export type PushOfferKind = "messages" | "alerts" | "activity";
@@ -111,29 +116,19 @@ export function PushOfferPanel({ kind, offer, saving = false }: { kind: PushOffe
       {outcome === "open_failed" ? <ErrorMessage style={styles.hint}>{t.push.openSettingsFailed}</ErrorMessage> : null}
       <View style={styles.buttons}>
         {denied ? (
-          <>
-            <Pressable style={styles.button} onPress={offer.close} accessibilityRole="button">
-              <Text style={styles.buttonLabel}>{t.push.offerClose}</Text>
-            </Pressable>
-            <Pressable style={[styles.button, styles.primary]} onPress={() => void Linking.openSettings().catch(offer.openFailed)} accessibilityRole="link">
-              <Text style={[styles.buttonLabel, styles.primaryLabel]}>{t.push.openSettings}</Text>
-            </Pressable>
-          </>
+          <Button fullWidth label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(offer.openFailed)} testID="notifications-reglages" />
         ) : (
           <>
-            <Pressable style={styles.button} onPress={later} disabled={busy} accessibilityRole="button" testID="notifications-plus-tard">
-              <Text style={styles.buttonLabel}>{texts.later}</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.primary]}
+            {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Activation… ». */}
+            <Button
+              fullWidth
+              label={texts.accept}
+              accessibilityLabel={busy ? t.push.enabling : undefined}
+              loading={busy}
               onPress={() => void accept()}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityState={{ busy }}
               testID="notifications-activer"
-            >
-              <Text style={[styles.buttonLabel, styles.primaryLabel]}>{busy ? t.push.enabling : texts.accept}</Text>
-            </Pressable>
+            />
+            <Button variant="tertiary" fullWidth label={texts.later} onPress={later} disabled={busy} testID="notifications-plus-tard" />
           </>
         )}
       </View>
@@ -219,13 +214,12 @@ export function usePushOffer(kind: "messages" | "activity" = "messages"): { offe
 }
 
 const styles = themedStyles(() => ({
-  sheet: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm },
-  title: { fontSize: font.body, fontWeight: "600", color: color.encre },
-  body: { fontSize: font.secondary, color: color.encre, lineHeight: 20 },
-  hint: { fontSize: font.secondary, color: color.acier, lineHeight: 19 },
-  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
-  button: { flex: 1, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm },
-  primary: { backgroundColor: color.vert, borderColor: color.vert },
-  buttonLabel: { fontSize: font.secondary, fontWeight: "600", color: color.encre, textAlign: "center" },
-  primaryLabel: { color: color.blanc },
+  // R19 : 16 pt de marge ; le bas de la feuille garde la place de la barre d'accueil (components/sheet.tsx).
+  sheet: { paddingHorizontal: space.md, paddingBottom: space.lg, gap: space.sm },
+  // Le titre des feuilles (croquis 27) : centré, 17 pt demi-gras.
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", marginBottom: space.xs },
+  body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  hint: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
+  // Le bouton plein, toute la largeur, puis « Plus tard » dessous (le pouce les atteint, R19).
+  buttons: { gap: space.xs, marginTop: space.sm },
 }));
